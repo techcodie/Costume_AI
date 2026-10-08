@@ -23,9 +23,20 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { newIdempotencyKey, sha256, type Moodboard, type MoodboardListResponse } from '../lib/api';
+import {
+  newIdempotencyKey, sha256, MOODBOARD_IMAGE_CATEGORIES,
+  type Moodboard, type MoodboardImage, type MoodboardImageCategory, type MoodboardListResponse,
+} from '../lib/api';
 
 interface CharacterOption { id: string; canonicalName: string }
+
+/** Title case for a reader; the wire value stays the lower-case vocabulary
+ * word everywhere else — one spelling stored, one spelling computed for
+ * display, never two independently typed. */
+const CATEGORY_LABEL: Record<MoodboardImageCategory, string> = {
+  costume: 'Costume', fabric: 'Fabric', color: 'Color', print: 'Print',
+  embroidery: 'Embroidery', silhouette: 'Silhouette', merchandise: 'Merchandise', other: 'Other',
+};
 
 type UploadFailureCode =
   | 'TOO_LARGE' | 'WRONG_TYPE' | 'UPLOAD_URL_FAILED' | 'UPLOAD_FAILED'
@@ -68,6 +79,18 @@ export function MoodboardsWorkspace(
   const [createError, setCreateError] = useState<string | null>(null);
   const [uploadFailures, setUploadFailures] = useState<Record<string, UploadFailure>>({});
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
+  // THE CATEGORY FOR THE NEXT UPLOAD ON THIS BOARD — a per-board pending
+  // choice, not a per-image one: the picker sits beside "Add image" and
+  // applies to whatever is chosen next, same as a camera roll's "save to
+  // album" picker. Changing an already-saved image's category happens in the
+  // detail panel below, which PATCHes that one row directly.
+  const [uploadCategory, setUploadCategory] = useState<Record<string, MoodboardImageCategory>>({});
+  // THE OPEN REFERENCE — at most one, identified by (board id, image id), never
+  // by a position in either board's array: a second upload finishing while a
+  // detail panel is open must not make the panel silently point at a
+  // different row.
+  const [selected, setSelected] = useState<{ boardId: string; imageId: string } | null>(null);
+  const [noteSaving, setNoteSaving] = useState(false);
 
   const refresh = useCallback(async () => {
     const response = await fetch('/api/moodboards');
@@ -128,6 +151,17 @@ export function MoodboardsWorkspace(
     await refresh();
   }, [refresh]);
 
+  const patchImage = useCallback(async (
+    boardId: string, imageId: string, patch: { category?: MoodboardImageCategory; note?: string | null },
+  ) => {
+    await fetch(`/api/moodboards/${boardId}/images/${imageId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    await refresh();
+  }, [refresh]);
+
   const upload = useCallback(async (boardId: string, file: File) => {
     setUploadFailures((prev) => { const next = { ...prev }; delete next[boardId]; return next; });
 
@@ -170,7 +204,7 @@ export function MoodboardsWorkspace(
     const added = await fetch(`/api/moodboards/${boardId}/images`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sha256: digest, mediaType: file.type }),
+      body: JSON.stringify({ sha256: digest, mediaType: file.type, category: uploadCategory[boardId] ?? 'other' }),
     });
     if (!added.ok) {
       const body = await readJson(added);
@@ -185,7 +219,7 @@ export function MoodboardsWorkspace(
       return;
     }
     await refresh();
-  }, [refresh]);
+  }, [refresh, uploadCategory]);
 
   return (
     <div className="moodboards" data-testid="moodboards-page" data-hydrated={hydrated ? 'true' : 'false'}>
@@ -285,6 +319,13 @@ export function MoodboardsWorkspace(
                   data-testid="moodboards-board"
                   data-subject-kind={board.subjectKind}
                   data-orphaned={board.subjectKind === 'costume' ? String(board.orphaned) : undefined}
+                  // THE NAME, AS AN ATTRIBUTE, NOT ONLY AS AN INPUT'S VALUE. The
+                  // visible name lives in an <input defaultValue=...>, and an
+                  // input's value is never part of an element's rendered text
+                  // content — a `:has-text()` / Playwright `hasText` filter
+                  // against this article can never match it, found only by
+                  // actually running the suite that assumed otherwise.
+                  data-board-name={board.name}
                 >
                   <header className="moodboards__board-head">
                     <input
@@ -323,11 +364,20 @@ export function MoodboardsWorkspace(
                         </p>
                         <div className="moodboards__image-grid">
                           {board.images.map((image) => (
-                            <div
+                            <button
                               key={image.id}
+                              type="button"
                               className="moodboards__image"
                               data-testid="moodboards-image"
                               data-available={image.available}
+                              data-category={image.category}
+                              // A BUTTON, NOT A DIV WITH onClick: the remove
+                              // control nested inside it is a second
+                              // interactive element, which is invalid inside a
+                              // <button> — see the stopPropagation note below
+                              // for how that is kept legal instead.
+                              onClick={() => setSelected({ boardId: board.id, imageId: image.id })}
+                              aria-label={`Open details for this reference image on ${board.name}`}
                             >
                               {image.available && image.url !== null ? (
                                 <img
@@ -347,15 +397,26 @@ export function MoodboardsWorkspace(
                                   missing from storage
                                 </div>
                               )}
-                              <button
-                                type="button"
+                              <span className="moodboards__image-category" data-testid="moodboards-image-category-badge">
+                                {CATEGORY_LABEL[image.category]}
+                              </span>
+                              <span
+                                role="button"
+                                tabIndex={0}
                                 className="moodboards__image-remove"
+                                data-testid="moodboards-image-remove"
                                 aria-label={`Remove this reference image from ${board.name}`}
-                                onClick={() => void removeImage(board.id, image.id)}
+                                onClick={(e) => { e.stopPropagation(); void removeImage(board.id, image.id); }}
+                                onKeyDown={(e) => {
+                                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  void removeImage(board.id, image.id);
+                                }}
                               >
                                 ×
-                              </button>
-                            </div>
+                              </span>
+                            </button>
                           ))}
                         </div>
                       </>
@@ -367,6 +428,22 @@ export function MoodboardsWorkspace(
                       {failure.message}
                     </p>
                   ) : null}
+
+                  <label className="field" style={{ marginBottom: 'var(--space-xs)' }}>
+                    <span className="field__label">Category for the next upload</span>
+                    <select
+                      className="field__input"
+                      data-testid="moodboards-upload-category"
+                      value={uploadCategory[board.id] ?? 'other'}
+                      onChange={(e) => setUploadCategory((p) => (
+                        { ...p, [board.id]: e.target.value as MoodboardImageCategory }
+                      ))}
+                    >
+                      {MOODBOARD_IMAGE_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
+                      ))}
+                    </select>
+                  </label>
 
                   <input
                     ref={(el) => { fileInputs.current[board.id] = el; }}
@@ -398,6 +475,117 @@ export function MoodboardsWorkspace(
           </div>
         </>
       )}
+
+      {(() => {
+        // RE-DERIVED FROM CURRENT STATE BY ID, NEVER FROM A CAPTURED OBJECT —
+        // a board that finishes an upload while its detail panel is open must
+        // update the panel, not leave it showing a stale image list.
+        if (selected === null) return null;
+        const board = moodboards.find((b) => b.id === selected.boardId);
+        const image = board?.images.find((i) => i.id === selected.imageId);
+        if (board === undefined || image === undefined) return null;
+        return (
+          <DetailPanel
+            board={board}
+            image={image}
+            saving={noteSaving}
+            onClose={() => setSelected(null)}
+            onCategoryChange={(category) => void patchImage(board.id, image.id, { category })}
+            onNoteSave={(note) => {
+              setNoteSaving(true);
+              void patchImage(board.id, image.id, { note: note === '' ? null : note })
+                .finally(() => setNoteSaving(false));
+            }}
+          />
+        );
+      })()}
     </div>
+  );
+}
+
+/**
+ * THE SELECTED REFERENCE. A larger view, its category and note, and — the
+ * actual Moodboard <-> Merchandise link — a way to carry this exact image
+ * into the merch customiser as a print source, by id, in the URL.
+ */
+function DetailPanel({ board, image, saving, onClose, onCategoryChange, onNoteSave }: {
+  board: Moodboard;
+  image: MoodboardImage;
+  saving: boolean;
+  onClose: () => void;
+  onCategoryChange: (category: MoodboardImageCategory) => void;
+  onNoteSave: (note: string) => void;
+}): React.ReactElement {
+  return (
+    <aside className="moodboards__detail" data-testid="moodboards-detail" aria-label="Reference details">
+      <header className="moodboards__detail-head">
+        <span className="moodboards__detail-eyebrow">REFERENCE DETAILS</span>
+        <button
+          type="button"
+          className="moodboards__detail-close"
+          data-testid="moodboards-detail-close"
+          aria-label="Close reference details"
+          onClick={onClose}
+        >
+          ×
+        </button>
+      </header>
+
+      <div className="moodboards__detail-image">
+        {image.available && image.url !== null ? (
+          <img src={image.url} alt={`Reference image on ${board.name}`} />
+        ) : (
+          <div className="moodboards__image-missing" role="img" aria-label="This image is no longer in storage">
+            missing from storage
+          </div>
+        )}
+      </div>
+
+      <p className="moodboards__detail-board">On <b>{board.name}</b></p>
+
+      <label className="field">
+        <span className="field__label">Category</span>
+        <select
+          className="field__input"
+          data-testid="moodboards-detail-category"
+          value={image.category}
+          onChange={(e) => onCategoryChange(e.target.value as MoodboardImageCategory)}
+        >
+          {MOODBOARD_IMAGE_CATEGORIES.map((c) => (
+            <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
+          ))}
+        </select>
+      </label>
+
+      <label className="field">
+        <span className="field__label">Note{saving ? ' — saving…' : ''}</span>
+        <textarea
+          className="field__input moodboards__detail-note"
+          data-testid="moodboards-detail-note"
+          // UNCONTROLLED, KEYED ON THE IMAGE ID: a controlled value re-synced
+          // from the server on every keystroke is how a text field loses the
+          // second character a user types — see this repo's own standing rule
+          // on a React key built from mutable content. `key` forces a remount
+          // (and a fresh defaultValue) only when the SELECTED IMAGE changes,
+          // never while this one's note is being typed.
+          key={image.id}
+          defaultValue={image.note ?? ''}
+          maxLength={500}
+          placeholder="What is this reference for — a fabric, a mood, a scene?"
+          onBlur={(e) => {
+            const value = e.target.value.trim();
+            if (value !== (image.note ?? '')) onNoteSave(value);
+          }}
+        />
+      </label>
+
+      <a
+        className="button button--ghost"
+        data-testid="moodboards-detail-merch-link"
+        href={`/merchandise?printImage=${encodeURIComponent(image.id)}&printLabel=${encodeURIComponent(board.name)}`}
+      >
+        Use as print on Movie Merch →
+      </a>
+    </aside>
   );
 }

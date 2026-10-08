@@ -1,0 +1,293 @@
+/**
+ * Movie Merchandise — collection, product, the customiser (colour, front/back,
+ * print pulled from a moodboard reference, embroidery via the real stitch-plan
+ * pipeline), save, and the honest states around missing context.
+ *
+ * Reuses the moodboards suite's own in-memory PNG encoder and direct-SQL
+ * character seed — same reasoning as that file's own header: exercising the
+ * print-source link needs one real moodboard image, and parsing a script to
+ * get one would make this suite depend on a system it is not testing.
+ */
+import { deflateSync } from 'node:zlib';
+import postgres from 'postgres';
+import { expect, test, type Page } from '@playwright/test';
+
+import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+
+const CRC_TABLE = ((): Uint32Array => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (const byte of buf) c = (CRC_TABLE[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type: string, data: Buffer): Buffer {
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([len, body, crc]);
+}
+function png(w: number, h: number, rgb: readonly [number, number, number]): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(w, 0);
+  header.writeUInt32BE(h, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.alloc(1 + w * 3);
+  for (let x = 0; x < w; x += 1) {
+    row[1 + x * 3] = rgb[0];
+    row[2 + x * 3] = rgb[1];
+    row[3 + x * 3] = rgb[2];
+  }
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+async function seedCharacter(org: Seeded, canonicalName: string): Promise<string> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${org.orgId}, ${org.projectId}, ${canonicalName.toUpperCase()}, ${canonicalName})
+      returning id`;
+    return row?.id ?? '';
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/** A real moodboard image via the UI's own upload path, so it is a genuine
+ * reference the print picker's list is drawn from — not a row inserted
+ * straight into the table under a different trust boundary. */
+async function uploadMoodboardImage(page: Page, characterName: string, boardName: string): Promise<void> {
+  await page.goto('/moodboards');
+  await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
+  await page.getByTestId('moodboards-new-name').fill(boardName);
+  const characterSelect = page.getByTestId('moodboards-new-character');
+  // BY LABEL, never by position — the picker is a list of characters this
+  // project has, which is exactly the kind of list this repo's own standing
+  // rule warns against addressing by index.
+  await expect(characterSelect.locator('option', { hasText: characterName })).toHaveCount(1);
+  await characterSelect.selectOption({ label: characterName });
+  await page.getByTestId('moodboards-create-submit').click();
+  // BY ITS OWN NAME, as an ATTRIBUTE — the board-name field is an
+  // `<input defaultValue=...>`, so a board's name is never part of the
+  // article's rendered text and `.filter({ hasText })` against it cannot
+  // match. See moodboards.spec.ts's own `boardByName` for the same fix.
+  const board = page.locator(`[data-testid="moodboards-board"][data-board-name="${boardName}"]`);
+  await expect(board).toHaveCount(1);
+  await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Merchandise' });
+  await board.getByTestId('moodboards-file-input').setInputFiles({
+    name: 'poster.png', mimeType: 'image/png', buffer: png(6, 6, [40, 60, 140]),
+  });
+  await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+}
+
+async function createCollection(page: Page, name: string): Promise<void> {
+  await page.goto('/merchandise');
+  await expect(page.getByTestId('merchandise-page')).toBeVisible();
+  await page.getByTestId('merchandise-new-name').fill(name);
+  await page.getByTestId('merchandise-create-submit').click();
+  await expect(page.getByTestId('merchandise-collection-card').filter({ hasText: name })).toHaveCount(1);
+}
+
+/** Fills and submits the product form — assumes the catalogue is ALREADY
+ * open. Separate from `createProduct` below because some tests navigate into
+ * the collection themselves first (to assert the empty state on the way),
+ * and re-clicking a collection card that is no longer on screen is exactly
+ * the kind of locator that times out rather than failing fast. */
+async function addProduct(
+  page: Page, productType: string, productName: string, packSize?: number,
+): Promise<void> {
+  await expect(page.getByTestId('merchandise-catalogue')).toBeVisible();
+  await page.getByTestId('merchandise-new-product-type').selectOption({ value: productType });
+  await page.getByTestId('merchandise-new-product-name').fill(productName);
+  if (packSize !== undefined) {
+    await page.getByTestId('merchandise-new-product-pack-size').fill(String(packSize));
+  }
+  await page.getByTestId('merchandise-product-create-submit').click();
+  await expect(page.getByTestId('merchandise-product-card').filter({ hasText: productName })).toHaveCount(1);
+}
+
+/** Opens a collection from the `/merchandise` landing page, then adds a
+ * product. For a test that is already sitting on the catalogue page, call
+ * `addProduct` directly instead. */
+async function createProduct(
+  page: Page, collectionName: string, productType: string, productName: string, packSize?: number,
+): Promise<void> {
+  await page.getByTestId('merchandise-collection-card').filter({ hasText: collectionName }).click();
+  await addProduct(page, productType, productName, packSize);
+}
+
+test.describe('movie merchandise', () => {
+  test('collection and product context: empty states, then a real catalogue', async ({ page, context }) => {
+    const org = await seedOrg('merch-context');
+    await useSession(context, org);
+
+    await page.goto('/merchandise');
+    await expect(page.getByTestId('merchandise-empty')).toBeVisible();
+    await expect(page.getByTestId('merchandise-empty')).toContainText('Create a collection');
+
+    await createCollection(page, 'Launch Collection');
+    await expect(page.getByTestId('merchandise-collection-product-count')).toHaveText('0 products');
+
+    await page.getByTestId('merchandise-collection-card').filter({ hasText: 'Launch Collection' }).click();
+    await expect(page.getByTestId('merchandise-products-empty')).toBeVisible();
+
+    await addProduct(page, 'hoodie', 'Hoodie 3-pack', 3);
+    await expect(
+      page.getByTestId('merchandise-product-card').filter({ hasText: 'Hoodie 3-pack' }),
+    ).toContainText('Pack of 3');
+  });
+
+  test('customizing a product: front/back, colour, print from a moodboard reference, save', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('merch-customize');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Yelena');
+    expect(characterId).not.toBe('');
+    await uploadMoodboardImage(page, 'Yelena', 'Yelena — posters');
+
+    await createCollection(page, 'Studio Pravah Merch');
+    await createProduct(page, 'Studio Pravah Merch', 'tshirt', 'Classic Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+
+    const customizer = page.getByTestId('merchandise-customizer');
+    await expect(customizer).toBeVisible();
+    // FIRST TOUCH of async-rendered content (the SVG garment is built and
+    // loaded client-side): wait for the canvas, not a one-shot read.
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await expect(page.getByTestId('merchandise-view-front')).toHaveAttribute('aria-selected', 'true');
+
+    await page.getByTestId('merchandise-view-back').click();
+    await expect(page.getByTestId('merchandise-view-back')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('merchandise-view-front')).toHaveAttribute('aria-selected', 'false');
+
+    const swatches = page.getByTestId('merchandise-color-swatch');
+    await swatches.nth(4).click();
+    await expect(swatches.nth(4)).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatches.nth(0)).toHaveAttribute('aria-pressed', 'false');
+
+    const printSelect = page.getByTestId('merchandise-print-select');
+    await expect(printSelect.locator('option')).toHaveCount(2); // "No print" + the one reference
+    await printSelect.selectOption({ label: 'Yelena — posters — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('First pass');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    await expect(page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load'))
+      .toContainText('First pass');
+  });
+
+  test('embroidery: an uploaded artwork becomes a real stitch plan on the garment', async ({ page, context }) => {
+    const org = await seedOrg('merch-embroidery');
+    await useSession(context, org);
+    await createCollection(page, 'Embroidery Test Collection');
+    await createProduct(page, 'Embroidery Test Collection', 'sweatshirt', 'Crest Sweatshirt');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'crest.png', mimeType: 'image/png', buffer: png(12, 12, [180, 20, 20]),
+    });
+
+    // THE PIPELINE ACTUALLY RAN: placement presets only render once a plan
+    // exists (`embroideryPlan !== null` in MerchandiseCustomizer), so their
+    // presence is itself the assertion that sampling, palette extraction,
+    // region-building and stitch-plan generation all completed without error.
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-error')).toHaveCount(0);
+
+    await page.getByTestId('merchandise-embroidery-placements')
+      .getByRole('button', { name: 'Centre chest' }).click();
+  });
+
+  test('an unknown product id is handled honestly, not as an empty customiser', async ({ page, context }) => {
+    const org = await seedOrg('merch-not-found');
+    await useSession(context, org);
+    // The collection segment in this URL is never resolved by the product
+    // page — only `productId` gates the lookup (see MerchandiseProductPage) —
+    // so an arbitrary uuid there is the honest test, not a stand-in for a
+    // real collection this test does not otherwise need.
+    await page.goto('/merchandise/00000000-0000-0000-0000-00000000aaaa'
+      + '/products/00000000-0000-0000-0000-000000000000');
+    await expect(page.getByTestId('merchandise-product-not-found')).toBeVisible();
+  });
+
+  test('an unknown collection id is handled honestly', async ({ page, context }) => {
+    const org = await seedOrg('merch-collection-not-found');
+    await useSession(context, org);
+    await page.goto('/merchandise/00000000-0000-0000-0000-000000000000');
+    await expect(page.getByTestId('merchandise-collection-not-found')).toBeVisible();
+  });
+
+  test('a reference carried from Moodboards pre-selects the print and shows the context banner', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('merch-moodboard-link');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Dmitri');
+    expect(characterId).not.toBe('');
+    await uploadMoodboardImage(page, 'Dmitri', 'Dmitri — set dressing');
+
+    // FOLLOW THE ACTUAL LINK, not a hand-built URL: the detail panel's own
+    // merch-link href is what a person clicks, so following it is what
+    // proves the two pages agree on the query param's name. Not `.first()`:
+    // exactly one image exists on this freshly seeded org, so the plain
+    // locator fails loudly (a count mismatch) rather than silently picking a
+    // position if that ever stops being true.
+    await expect(page.getByTestId('moodboards-image')).toHaveCount(1);
+    await page.getByTestId('moodboards-image').click();
+    const merchLink = page.getByTestId('moodboards-detail-merch-link');
+    const href = await merchLink.getAttribute('href');
+    expect(href).toBeTruthy();
+    await page.goto(href ?? '/merchandise');
+    await expect(page.getByTestId('merchandise-print-context')).toBeVisible();
+    await expect(page.getByTestId('merchandise-print-context')).toContainText('Dmitri — set dressing');
+
+    // Create a collection WITHOUT navigating away first (unlike the
+    // `createCollection` helper, which goes to a bare `/merchandise` and would
+    // discard exactly the query string this test is about) — then follow its
+    // card, which must carry `printImage` forward the way Sidebar.tsx's own
+    // `?script=` thread already does for other pages.
+    await page.getByTestId('merchandise-new-name').fill('Carried Context Collection');
+    await page.getByTestId('merchandise-create-submit').click();
+    const card = page.getByTestId('merchandise-collection-card').filter({ hasText: 'Carried Context Collection' });
+    await expect(card).toHaveCount(1);
+    await expect(card).toHaveAttribute('href', /printImage=/);
+    await card.click();
+    await expect(page).toHaveURL(/printImage=/);
+  });
+
+  test('the customizer does not overflow horizontally at narrower widths', async ({ page, context }) => {
+    const org = await seedOrg('merch-responsive');
+    await useSession(context, org);
+    await createCollection(page, 'Responsive Collection');
+    await createProduct(page, 'Responsive Collection', 'bag', 'Tote');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-customizer')).toBeVisible();
+
+    for (const width of [1440, 1280, 1024, 900]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflow = await page.evaluate(() => (
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      ));
+      expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  });
+});

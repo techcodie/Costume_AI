@@ -1198,11 +1198,21 @@ export interface SceneSummary {
  * 0073 for the full reasoning.
  */
 
+/** The eight-value closed vocabulary 0079 adds, shared with Movie Merch's own
+ * print-source picker — a reference categorised 'merchandise' reads as that
+ * on both sides of the link. */
+export const MOODBOARD_IMAGE_CATEGORIES = [
+  'costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other',
+] as const;
+export type MoodboardImageCategory = (typeof MOODBOARD_IMAGE_CATEGORIES)[number];
+
 export interface MoodboardImage {
   id: string;
   contentHash: string;
   byteSize: number;
   mediaType: string;
+  category: MoodboardImageCategory;
+  note: string | null;
   createdAt: string;
   /** A storage object confirmed present at read time — never assumed from
    * the row existing. A missing object renders as a named state, never a
@@ -1361,4 +1371,67 @@ export interface SceneTag {
   propagated: boolean;
   /** The log entry that applied it. */
   seq: number;
+}
+
+/**
+ * Movie Merchandise — see packages/db migration 0080 and
+ * apps/api/src/routes/merchandise.ts. No provider, no model, no cost column
+ * anywhere here: a collection, a product and a design are production
+ * bookkeeping, not model output.
+ */
+
+export interface MerchandiseCollection {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MerchandiseCollectionListResponse {
+  projectId: string;
+  collections: (MerchandiseCollection & { productCount: number })[];
+}
+
+export interface MerchandiseProduct {
+  id: string;
+  collectionId: string;
+  productType: string;
+  name: string;
+  packSize: number;
+  createdAt: string;
+}
+
+export interface MerchandiseProductListResponse {
+  collection: MerchandiseCollection;
+  products: MerchandiseProduct[];
+}
+
+export interface MerchandiseProductDetail {
+  product: MerchandiseProduct;
+  collection: MerchandiseCollection;
+  project: { id: string; title: string } | null;
+}
+
+export interface MerchandiseDesign {
+  id: string;
+  productId: string;
+  name: string;
+  garmentColorHex: string;
+  /** Set when this design's print was pulled from an existing moodboard
+   * reference rather than left blank — the actual Moodboard <-> Merchandise
+   * link, by id. */
+  printSourceMoodboardImageId: string | null;
+  /** View, print placement, embroidery placement/settings, sleeve selection.
+   * Opaque here — the web layer owns the shape, same trade `costumes.config`
+   * makes for its own callers. */
+  config: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MerchandiseDesignListResponse {
+  product: MerchandiseProduct;
+  designs: MerchandiseDesign[];
 }

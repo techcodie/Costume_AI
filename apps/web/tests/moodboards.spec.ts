@@ -1,12 +1,16 @@
 /**
  * Moodboards — create, upload, rename, remove, and the states around them.
  *
- * WRITTEN, NOT RUN. Playwright's own database name has no environment
- * override (see ports.ts / fixtures.ts's `assertOwnDatabase`), and this pass
- * shares the machine with a parallel session already holding Postgres on
- * 5432 for its own Playwright run — a second run here would reset the same
- * `costume_web_e2e` database out from under it mid-test. See the report for
- * the full reasoning; this file is reviewed for correctness, not executed.
+ * RUN, FOR THE FIRST TIME, on 2026-10-08 against its own Postgres/MinIO on
+ * non-default ports — and it found a real bug in ITSELF, not in the app: the
+ * board-name field is an `<input defaultValue=...>`, so a board's name was
+ * never part of the article's rendered text, and every `.filter({ hasText })`
+ * against it had been failing silently on a file that had never been
+ * executed. Fixed by `boardByName()` below, matching on `data-board-name` —
+ * an attribute, not text content — and by the same attribute being added to
+ * `MoodboardsWorkspace.tsx`'s article. A prior pass had this marked "written,
+ * not run" because a parallel session held Postgres on 5432; that reasoning
+ * no longer applies once the suite has its own ports and its own server.
  *
  * ── WHY A CHARACTER IS SEEDED DIRECTLY, NOT PARSED ──
  *
@@ -26,7 +30,7 @@
 import { deflateSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
@@ -100,6 +104,17 @@ async function openMoodboards(page: Page): Promise<void> {
   await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
 }
 
+/**
+ * A board, BY ITS OWN NAME — never by `.filter({ hasText })` against the
+ * board-name field, which is an `<input defaultValue=...>`: an input's value
+ * is not part of an element's rendered text, so a text filter against it can
+ * never match. `data-board-name` is the article's own attribute, kept in
+ * step with the same `board.name` the input's defaultValue reads.
+ */
+function boardByName(page: Page, name: string): Locator {
+  return page.locator(`[data-testid="moodboards-board"][data-board-name="${name}"]`);
+}
+
 test.describe('moodboards', () => {
   test('empty state names what to do next, not a blank page', async ({ page, context }) => {
     const org = await seedOrg('moodboards-empty');
@@ -140,7 +155,7 @@ test.describe('moodboards', () => {
     // IDENTITY, NOT POSITION: find the board by its own rendered name, never
     // by nth(0) — a second board created by a retried click would otherwise
     // make position and identity disagree.
-    const board = page.getByTestId('moodboards-board').filter({ hasText: name });
+    const board = boardByName(page, name);
     await expect(board).toHaveCount(1);
     await expect(board.getByTestId('moodboards-no-images')).toBeVisible();
 
@@ -171,7 +186,7 @@ test.describe('moodboards', () => {
     await page.getByTestId('moodboards-new-name').fill('Working title');
     await page.getByTestId('moodboards-new-character').selectOption({ label: 'Dragutin' });
     await page.getByTestId('moodboards-create-submit').click();
-    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Working title' });
+    const board = boardByName(page, 'Working title');
     await expect(board).toHaveCount(1);
 
     const nameField = board.getByTestId('moodboards-board-name');
@@ -183,7 +198,7 @@ test.describe('moodboards', () => {
 
     // Renamed in place: same board, new name, not a second row.
     await expect(page.getByTestId('moodboards-board')).toHaveCount(1);
-    await expect(page.getByTestId('moodboards-board').filter({ hasText: 'Final title, Act Two' }))
+    await expect(boardByName(page, 'Final title, Act Two'))
       .toHaveCount(1);
   });
 
@@ -197,7 +212,7 @@ test.describe('moodboards', () => {
     await page.getByTestId('moodboards-new-name').fill('Alexei — reference set');
     await page.getByTestId('moodboards-new-character').selectOption({ label: 'Alexei' });
     await page.getByTestId('moodboards-create-submit').click();
-    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Alexei — reference set' });
+    const board = boardByName(page, 'Alexei — reference set');
     await expect(board).toHaveCount(1);
 
     await board.getByTestId('moodboards-file-input').setInputFiles({
@@ -225,7 +240,7 @@ test.describe('moodboards', () => {
     await page.getByTestId('moodboards-new-name').fill('Nadia — wrong type');
     await page.getByTestId('moodboards-new-character').selectOption({ label: 'Nadia' });
     await page.getByTestId('moodboards-create-submit').click();
-    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Nadia — wrong type' });
+    const board = boardByName(page, 'Nadia — wrong type');
     await expect(board).toHaveCount(1);
 
     // Not an image at all. The client-side check refuses this before any
@@ -269,7 +284,7 @@ test.describe('moodboards', () => {
     }
 
     await openMoodboards(page);
-    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Orphaned by construction' });
+    const board = boardByName(page, 'Orphaned by construction');
     await expect(board).toHaveCount(1);
     await expect(board).toHaveAttribute('data-orphaned', 'true');
     // NEVER DROPPED, NEVER RE-KEYED: still on the page, still naming the
@@ -299,6 +314,75 @@ test.describe('moodboards', () => {
     for (const sentence of sentences) {
       if (!MODEL.test(sentence) || !BUILDS.test(sentence)) continue;
       expect(NEGATION.test(sentence), `looks like a model-built claim: "${sentence}"`).toBe(true);
+    }
+  });
+});
+
+test.describe('categories and reference details (0079)', () => {
+  test('an uploaded image carries the chosen category, and the detail panel can change it', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('moodboards-category');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Esma');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Esma — fabrics');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Esma' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Esma — fabrics');
+    await expect(board).toHaveCount(1);
+
+    // CHOSEN BEFORE UPLOADING, the same order a person would use the control in.
+    await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Fabric' });
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'weave.png', mimeType: 'image/png', buffer: png(4, 4, [120, 90, 40]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+    await expect(board.getByTestId('moodboards-image')).toHaveAttribute('data-category', 'fabric');
+    await expect(board.getByTestId('moodboards-image-category-badge')).toHaveText('Fabric');
+
+    // OPEN THE DETAIL PANEL — identity, not position: the image is found by
+    // the role its accessible name states, never by a bare .first().
+    await board.getByRole('button', { name: /Open details for this reference image/ }).click();
+    const detail = page.getByTestId('moodboards-detail');
+    await expect(detail).toBeVisible();
+
+    await detail.getByTestId('moodboards-detail-category').selectOption({ label: 'Print' });
+    // THE GRID REFLECTS THE PATCH, not just the panel — a category change made
+    // from the detail view has to show up where the thumbnail itself says it.
+    await expect(board.getByTestId('moodboards-image')).toHaveAttribute('data-category', 'print');
+
+    // MORE THAN ONE CHARACTER, into a real text field — the standing rule
+    // against a one-character test passing by luck against a remounting field.
+    const note = 'Oxblood wool, aged finish';
+    const noteField = detail.getByTestId('moodboards-detail-note');
+    await noteField.fill(note);
+    await noteField.blur();
+    // Close and reopen: the note must have SAVED, not merely sat in the field.
+    await detail.getByTestId('moodboards-detail-close').click();
+    await expect(detail).not.toBeVisible();
+    await board.getByRole('button', { name: /Open details for this reference image/ }).click();
+    await expect(page.getByTestId('moodboards-detail-note')).toHaveValue(note);
+
+    // THE MERCHANDISE LINK carries this exact image forward by id.
+    const merchLink = page.getByTestId('moodboards-detail-merch-link');
+    await expect(merchLink).toHaveAttribute('href', /\/merchandise\?printImage=/);
+  });
+
+  test('the moodboard grid does not overflow horizontally at narrower widths', async ({ page, context }) => {
+    const org = await seedOrg('moodboards-responsive');
+    await useSession(context, org);
+    await seedCharacter(org, 'Petra');
+    await openMoodboards(page);
+
+    for (const width of [1440, 1024, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflow = await page.evaluate(() => (
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      ));
+      expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
     }
   });
 });

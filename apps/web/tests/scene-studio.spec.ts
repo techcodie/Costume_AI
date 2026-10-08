@@ -465,7 +465,13 @@ test.describe('navigation', () => {
     // recording that the tripwire fired a second time and worked: the route
     // and the nav item landed together, so the review this number exists to
     // force was "does /embroidery render", and it does.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(18);
+    //
+    // NINETEEN since Movie Merch (/merchandise). Same story again — and this
+    // round also caught a STALE assertion rather than a missing one: the
+    // moodboard checks below had drifted to expect it disabled on a branch
+    // where it had already been built, which this count failing to move is
+    // exactly the kind of thing meant to force a look.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(19);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
@@ -483,10 +489,20 @@ test.describe('navigation', () => {
     await expect(embroidery).toHaveAttribute('href', '/embroidery');
 
     const moodboard = page.getByTestId('nav-moodboard');
-    await expect(moodboard).toHaveAttribute('aria-disabled', 'true');
-    await expect(moodboard).toHaveAttribute('data-built', 'false');
-    await expect(moodboard).not.toHaveAttribute('href', /./);
-    await expect(moodboard).toContainText('SOON');
+    await expect(moodboard).toHaveAttribute('data-built', 'true');
+    await expect(moodboard).toHaveAttribute('href', '/moodboards');
+
+    const merchandise = page.getByTestId('nav-merchandise');
+    await expect(merchandise).toHaveAttribute('data-built', 'true');
+    await expect(merchandise).toHaveAttribute('href', '/merchandise');
+
+    // Still unbuilt, and still honest about it — the shape this test is
+    // actually about: a visible item with no href.
+    const vendors = page.getByTestId('nav-vendors');
+    await expect(vendors).toHaveAttribute('aria-disabled', 'true');
+    await expect(vendors).toHaveAttribute('data-built', 'false');
+    await expect(vendors).not.toHaveAttribute('href', /./);
+    await expect(vendors).toContainText('SOON');
 
     // The invented counts are gone. A number beside a disabled item reads as
     // real data behind a locked door.

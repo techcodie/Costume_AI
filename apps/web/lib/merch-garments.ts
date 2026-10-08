@@ -1,0 +1,252 @@
+/**
+ * Flat garment templates for Movie Merchandise — drawn for this repository,
+ * same discipline `public/embroidery/garment-front.svg`'s own header states:
+ * no photograph, no third-party asset, no brand. These are PLACEMENT AND
+ * COLOUR SURFACES, not a render of a real manufactured product; a costume
+ * department reads them as "a plain tee", "a plain hoodie" and judges size,
+ * position and colour against that, the same job garment-front.svg already
+ * does for Embroidery Studio.
+ *
+ * ── WHY A FUNCTION OF A COLOUR, NOT FIVE STATIC FILES TIMES TWO VIEWS ──
+ *
+ * "Change garment colour and immediately understand the result" (the brief,
+ * verbatim) means the recolour has to be instant and needs no server round
+ * trip — there is no AI image call here, unlike `costume-image.ts`'s
+ * swatch-seeded generation. A flat vector's fill is just a fill. Each
+ * template is a path plus a gradient keyed off ONE base hex (the garment
+ * colour a person picked from `COLOR_SWATCHES`), so picking Oxblood recolours
+ * the same shape `composeOnGarment` already knows how to draw the embroidery
+ * multiply-pass over — no second renderer, the exact rule this feature is
+ * built under.
+ *
+ * ── FRONT AND BACK ARE GENUINELY DIFFERENT DRAWINGS, NOT A LABEL FLIP ──
+ *
+ * The brief calls out front/back as a named feature, so a view toggle that
+ * swaps a label under an unchanged picture would be exactly the kind of
+ * claim this codebase's honesty rules exist to catch. Every product's back
+ * view drops the front-only details (placket, pocket, kangaroo pouch) and
+ * raises the neckline where a real back does — the smallest change that is
+ * still an honest "this is the other side", not a redraw effort beyond what
+ * a demo needs.
+ */
+
+export const MERCH_PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const;
+export type MerchProductType = (typeof MERCH_PRODUCT_TYPES)[number];
+
+export const PRODUCT_TYPE_LABEL: Record<MerchProductType, string> = {
+  tshirt: 'T-Shirt', hoodie: 'Hoodie', sweatshirt: 'Sweatshirt', pyjama: 'Pyjama', bag: 'Bag',
+};
+
+export const PRODUCT_TYPE_ICON: Record<MerchProductType, string> = {
+  tshirt: '👕', hoodie: '🧥', sweatshirt: '🎽', pyjama: '🥼', bag: '👜',
+};
+
+export type MerchView = 'front' | 'back';
+
+/** Width×height every template is drawn against — the frame `composeOnGarment`
+ * composites onto and the frame a saved `Placement`'s fractions are relative
+ * to, same convention `lib/embroidery.ts` already documents for `Placement`. */
+export const MERCH_FRAME = { w: 640, h: 760 } as const;
+
+function clamp255(n: number): number {
+  return Math.max(0, Math.min(255, Math.round(n)));
+}
+
+/** Mix `hex` toward white (`amount` > 0) or black (`amount` < 0). The same
+ * three-line algorithm `EmbroideryCanvas.tsx`'s own (unexported) `shade` uses
+ * — reimplemented rather than imported because that one is a module-private
+ * helper of a file this feature does not otherwise touch, and the algorithm
+ * itself is generic colour arithmetic, not a domain rule to keep in one place. */
+function shade(hex: string, amount: number): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const mix = (c: number): number => clamp255(amount >= 0 ? c + (255 - c) * amount : c * (1 + amount));
+  const r = mix((n >> 16) & 255);
+  const g = mix((n >> 8) & 255);
+  const b = mix(n & 255);
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The five-stop body gradient `garment-front.svg` uses, generalised to any
+ * base colour instead of the one neutral off-white it was drawn with. */
+function bodyGradientStops(hex: string): { offset: number; color: string }[] {
+  return [
+    { offset: 0, color: shade(hex, -0.16) },
+    { offset: 0.18, color: shade(hex, 0.08) },
+    { offset: 0.5, color: shade(hex, 0.18) },
+    { offset: 0.82, color: shade(hex, 0.04) },
+    { offset: 1, color: shade(hex, -0.2) },
+  ];
+}
+
+interface TemplateParts {
+  /** Extra <defs> content beyond the shared gradients every template gets. */
+  extraDefs?: string;
+  /** The garment body outline — filled with the body gradient. */
+  body: string;
+  /** Folds and seams drawn over the body — what the embroidery multiply pass
+   * has to work with, same role garment-front.svg's own fold lines play. */
+  lines: string;
+  /** Front-only or back-only trim (collar rib, cuffs, placket, pocket). */
+  trim?: string;
+}
+
+function wrapSvg(hex: string, parts: TemplateParts): string {
+  const { w, h } = MERCH_FRAME;
+  const stops = bodyGradientStops(hex)
+    .map((s) => `<stop offset="${s.offset}" stop-color="${s.color}"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+    <defs>
+      <linearGradient id="body" x1="0" x2="1" y1="0" y2="0">${stops}</linearGradient>
+      <linearGradient id="hem" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="#000" stop-opacity="0"/>
+        <stop offset="1" stop-color="#000" stop-opacity="0.12"/>
+      </linearGradient>
+      ${parts.extraDefs ?? ''}
+    </defs>
+    <rect width="${w}" height="${h}" fill="none"/>
+    ${parts.body}
+    <g stroke="${shade(hex, -0.3)}" fill="none" opacity="0.3">${parts.lines}</g>
+    ${parts.trim ?? ''}
+  </svg>`;
+}
+
+const TEE_BODY = 'M240 70 L182 96 L92 156 L48 238 L118 280 L156 214 L156 660 '
+  + 'C156 676 162 682 178 682 L462 682 C478 682 484 676 484 660 '
+  + 'L484 214 L522 280 L592 238 L548 156 L458 96 L400 70 '
+  + 'C388 116 346 138 320 138 C294 138 252 116 240 70 Z';
+const TEE_COLLAR_FRONT = 'M240 70 C253 112 294 134 320 134 C346 134 387 112 400 70 '
+  + 'C387 80 361 94 320 94 C279 94 253 80 240 70 Z';
+const TEE_COLLAR_BACK = 'M246 70 C258 100 292 116 320 116 C348 116 382 100 394 70 '
+  + 'C382 86 356 100 320 100 C284 100 258 86 246 70 Z';
+
+function tshirt(hex: string, view: MerchView): string {
+  const collar = view === 'front' ? TEE_COLLAR_FRONT : TEE_COLLAR_BACK;
+  return wrapSvg(hex, {
+    body: `<path d="${TEE_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
+      <path d="${collar}" fill="${shade(hex, -0.08)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`,
+    lines: view === 'front'
+      ? `<path d="M206 240 C214 350 210 450 200 630" stroke-width="3"/>
+         <path d="M434 240 C426 350 430 450 440 630" stroke-width="3"/>`
+      : `<path d="M320 100 L320 630" stroke-width="2" opacity="0.5"/>
+         <path d="M206 240 C214 350 210 450 200 630" stroke-width="3"/>
+         <path d="M434 240 C426 350 430 450 440 630" stroke-width="3"/>`,
+    trim: `<rect x="156" y="624" width="328" height="56" fill="url(#hem)"/>`,
+  });
+}
+
+const HOODIE_BODY = 'M230 86 L160 118 L64 192 L28 262 L108 300 L140 230 L140 670 '
+  + 'C140 686 146 692 162 692 L478 692 C494 692 500 686 500 670 '
+  + 'L500 230 L532 300 L612 262 L576 192 L480 118 L410 86 '
+  + 'C402 150 356 182 320 182 C284 182 238 150 230 86 Z';
+
+function hoodie(hex: string, view: MerchView): string {
+  const hood = view === 'front'
+    ? `<path d="M232 86 Q320 20 408 86 Q380 60 320 60 Q260 60 232 86Z"
+         fill="${shade(hex, -0.1)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
+       <path d="M300 70 L300 110 M340 70 L340 110" stroke="${shade(hex, -0.3)}" stroke-width="3"/>`
+    : `<path d="M220 86 Q320 10 420 86 Q380 110 320 112 Q260 110 220 86Z"
+         fill="${shade(hex, -0.14)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`;
+  return wrapSvg(hex, {
+    body: `<path d="${HOODIE_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${hood}`,
+    lines: `<path d="M190 280 C198 380 194 500 184 640" stroke-width="3"/>
+            <path d="M450 280 C442 380 446 500 456 640" stroke-width="3"/>`,
+    trim: view === 'front'
+      ? `<path d="M220 420 Q320 460 420 420 L420 520 Q320 560 220 520 Z"
+           fill="${shade(hex, -0.1)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
+         <rect x="140" y="664" width="360" height="28" fill="${shade(hex, -0.12)}"/>
+         <rect x="124" y="190" width="32" height="90" rx="12" fill="${shade(hex, -0.12)}"/>
+         <rect x="484" y="190" width="32" height="90" rx="12" fill="${shade(hex, -0.12)}"/>`
+      : `<rect x="140" y="664" width="360" height="28" fill="${shade(hex, -0.12)}"/>`,
+  });
+}
+
+const SWEATSHIRT_BODY = 'M236 80 L172 110 L80 176 L40 250 L116 288 L150 222 L150 664 '
+  + 'C150 680 156 686 172 686 L468 686 C484 686 490 680 490 664 '
+  + 'L490 222 L524 288 L600 250 L560 176 L468 110 L404 80 '
+  + 'C394 136 350 162 320 162 C290 162 246 136 236 80 Z';
+
+function sweatshirt(hex: string, view: MerchView): string {
+  const collar = view === 'front'
+    ? `<path d="M240 80 C252 118 288 136 320 136 C352 136 388 118 400 80
+        C388 92 358 104 320 104 C282 104 252 92 240 80 Z"
+        fill="${shade(hex, -0.08)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`
+    : `<path d="M250 80 C260 104 290 116 320 116 C350 116 380 104 390 80
+        C380 94 352 102 320 102 C288 102 260 94 250 80 Z"
+        fill="${shade(hex, -0.12)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`;
+  return wrapSvg(hex, {
+    body: `<path d="${SWEATSHIRT_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${collar}`,
+    lines: `<path d="M198 260 C206 370 202 480 192 650" stroke-width="3"/>
+            <path d="M442 260 C434 370 438 480 448 650" stroke-width="3"/>`,
+    trim: `<rect x="150" y="648" width="340" height="30" fill="${shade(hex, -0.14)}"/>
+           <rect x="116" y="258" width="34" height="32" rx="6" fill="${shade(hex, -0.14)}"/>
+           <rect x="490" y="258" width="34" height="32" rx="6" fill="${shade(hex, -0.14)}"/>`,
+  });
+}
+
+const PYJAMA_BODY = 'M250 92 L190 118 L108 170 L76 232 L140 264 L166 210 L166 640 '
+  + 'C166 654 172 660 186 660 L454 660 C468 660 474 654 474 640 '
+  + 'L474 210 L500 264 L564 232 L532 170 L450 118 L390 92 '
+  + 'C382 136 348 158 320 158 C292 158 258 136 250 92 Z';
+
+function pyjama(hex: string, view: MerchView): string {
+  const collar = `<path d="M252 92 C262 124 290 140 320 140 C350 140 378 124 388 92
+      C378 102 354 112 320 112 C286 112 262 102 252 92 Z"
+      fill="${shade(hex, -0.08)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`;
+  return wrapSvg(hex, {
+    body: `<path d="${PYJAMA_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${collar}`,
+    lines: view === 'front'
+      ? `<path d="M320 150 L320 636" stroke-width="2" stroke-dasharray="6 6"/>
+         <path d="M210 260 C216 370 212 480 204 620" stroke-width="2"/>
+         <path d="M430 260 C424 370 428 480 436 620" stroke-width="2"/>`
+      : `<path d="M320 112 L320 636" stroke-width="2" opacity="0.5"/>
+         <path d="M210 260 C216 370 212 480 204 620" stroke-width="2"/>
+         <path d="M430 260 C424 370 428 480 436 620" stroke-width="2"/>`,
+    trim: view === 'front'
+      ? [218, 280, 342, 404, 466, 528].map((y) => (
+        `<circle cx="320" cy="${y}" r="4" fill="${shade(hex, -0.3)}"/>`
+      )).join('') + `<rect x="236" y="300" width="60" height="46" rx="4"
+          fill="none" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`
+      : '',
+  });
+}
+
+const BAG_BODY = 'M120 180 L520 180 L540 660 C540 674 530 684 516 684 L124 684 '
+  + 'C110 684 100 674 100 660 Z';
+const BAG_HANDLE = 'M220 180 C220 110 260 70 320 70 C380 70 420 110 420 180';
+
+function bag(hex: string, view: MerchView): string {
+  return wrapSvg(hex, {
+    body: `<path d="${BAG_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
+      <path d="${BAG_HANDLE}" fill="none" stroke="${shade(hex, -0.3)}" stroke-width="14"/>
+      <path d="${BAG_HANDLE}" fill="none" stroke="${shade(hex, 0.1)}" stroke-width="7"/>`,
+    lines: `<path d="M100 300 L540 300" stroke-width="1.5" opacity="0.5"/>
+            <path d="M120 180 L100 660" stroke-width="2"/>
+            <path d="M520 180 L540 660" stroke-width="2"/>`,
+    trim: view === 'front'
+      ? `<rect x="230" y="420" width="180" height="140" rx="6"
+           fill="none" stroke="${shade(hex, -0.26)}" stroke-width="2" stroke-dasharray="4 5"/>`
+      : `<rect x="100" y="470" width="440" height="4" fill="${shade(hex, -0.2)}" opacity="0.4"/>`,
+  });
+}
+
+const TEMPLATES: Record<MerchProductType, (hex: string, view: MerchView) => string> = {
+  tshirt, hoodie, sweatshirt, pyjama, bag,
+};
+
+/** The SVG markup for one product/colour/view — pure, deterministic, no
+ * network call, which is what makes "change colour and see it immediately"
+ * possible with no AI spend. */
+export function merchGarmentSvg(type: MerchProductType, hex: string, view: MerchView): string {
+  return TEMPLATES[type](hex, view);
+}
+
+/** A data: URL an `HTMLImageElement` can load — what `composeOnGarment`
+ * (apps/web/components/EmbroideryPlacement.tsx) needs as its `garment`
+ * argument. Reusing that function verbatim, with this as its base image, is
+ * the whole of how embroidery composes onto a Movie Merch product: no second
+ * compositor. */
+export function merchGarmentDataUrl(type: MerchProductType, hex: string, view: MerchView): string {
+  const svg = merchGarmentSvg(type, hex, view);
+  if (typeof window === 'undefined') return '';
+  return `data:image/svg+xml;base64,${window.btoa(unescape(encodeURIComponent(svg)))}`;
+}

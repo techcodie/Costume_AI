@@ -5603,3 +5603,150 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .moodboards__upload-error {
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
 }
+
+/* An image card is now a <button> (keyboard- and click-selectable), so the
+   browser's own button chrome is reset back to how the div it replaces
+   looked. */
+.moodboards__image {
+  display: block; width: 100%; padding: 0; border-radius: var(--radius);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.moodboards__image:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.moodboards__image-category {
+  position: absolute; left: var(--space-xs); bottom: var(--space-xs);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .4px; text-transform: uppercase;
+  color: var(--on-accent); background: rgba(28, 24, 20, .62);
+  padding: 2px var(--space-xs); border-radius: var(--radius);
+}
+
+.moodboards__detail {
+  position: fixed; top: 0; right: 0; height: 100vh; width: min(360px, 100vw);
+  background: var(--surface); border-left: 1px solid var(--rule-soft);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+  overflow-y: auto; z-index: 20; box-shadow: -8px 0 24px rgba(0, 0, 0, .08);
+}
+.moodboards__detail-head { display: flex; align-items: center; justify-content: space-between; }
+.moodboards__detail-eyebrow {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+.moodboards__detail-close {
+  width: 24px; height: 24px; border-radius: var(--radius); border: 1px solid var(--rule-soft);
+  background: var(--inset); cursor: pointer; font-family: var(--font-sans); line-height: 1;
+}
+.moodboards__detail-image {
+  aspect-ratio: 1; border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--rule-soft); background: var(--inset);
+}
+.moodboards__detail-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.moodboards__detail-board {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-secondary);
+}
+.moodboards__detail-note { min-height: 80px; resize: vertical; }
+
+/* ── Movie Merchandise ──────────────────────────────────────────────────── */
+
+.merchandise, .merchandise-catalogue { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+.merchandise__create {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.merchandise__create-row { display: flex; align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
+
+.merchandise__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-lg);
+}
+
+.merchandise__card {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+  text-decoration: none; color: inherit;
+}
+.merchandise__card:hover { border-color: var(--accent); }
+.merchandise__card-title { font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink); margin: 0; }
+.merchandise__card-description { font-size: var(--size-body); color: var(--ink-body); margin: 0; }
+.merchandise__card-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px;
+}
+
+.merchandise-catalogue__description { font-size: var(--size-body-lg); color: var(--ink-body); max-width: 62ch; }
+
+.merchandise-product-card {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); align-items: flex-start;
+}
+.merchandise-product-card__icon { font-size: 32px; line-height: 1; }
+.merchandise-product-card__name { font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink); }
+.merchandise-product-card__type {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px; margin: 0;
+}
+
+/* ── the customiser ── */
+
+.merch-customizer__layout {
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr); gap: var(--space-xl);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .merch-customizer__layout { grid-template-columns: 1fr; }
+}
+
+.merch-customizer__preview {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md); align-items: center;
+}
+.merch-customizer__view-toggle { display: flex; gap: var(--space-sm); align-self: flex-start; }
+.merch-customizer__view-tab {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .4px; text-transform: uppercase;
+  padding: var(--space-xs) var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--inset); color: var(--ink-tertiary); cursor: pointer;
+}
+.merch-customizer__view-tab.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+.merch-customizer__frame {
+  position: relative; width: 100%; max-width: 420px; aspect-ratio: 640 / 760;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius); background: var(--inset);
+  overflow: hidden;
+}
+.merch-customizer__canvas { display: block; }
+.merch-customizer__loading {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: var(--size-body); color: var(--ink-tertiary);
+}
+.merch-customizer__print-overlay {
+  position: absolute; transform: translate(-50%, -50%); max-width: 90%; max-height: 90%;
+  object-fit: contain; pointer-events: none; mix-blend-mode: multiply;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .18));
+}
+.merch-customizer__caption { font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0; }
+
+.merch-customizer__controls { display: flex; flex-direction: column; gap: var(--space-xl); }
+.merch-customizer__group {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+}
+.merch-customizer__group-title {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px; text-transform: uppercase;
+  color: var(--ink-tertiary); margin: 0;
+}
+.merch-customizer__hint { font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0; }
+
+.merch-customizer__swatch-row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
+.merch-customizer__swatch {
+  width: 24px; height: 24px; border-radius: var(--radius); border: 1px solid var(--rule-soft); cursor: pointer;
+}
+.merch-customizer__swatch.is-active { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.merch-customizer__placement-presets { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+
+.merch-customizer__success { color: var(--good-ink); font-size: var(--size-meta); margin: 0; }
+
+.merch-customizer__design-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+.merch-customizer__design-swatch {
+  display: inline-block; width: 12px; height: 12px; border-radius: var(--radius); margin-right: var(--space-sm);
+  border: 1px solid var(--rule-soft); vertical-align: middle;
+}

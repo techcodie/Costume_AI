@@ -38,9 +38,28 @@ async function loadInitial(): Promise<{ data: MoodboardListResponse | null; unre
   }
 }
 
+/** The session pins exactly one project (see apps/web/app/projects/page.tsx's
+ * own header) — there is no switcher, so "which movie am I working on" is
+ * this one project's title, read once for the page header. A failed read
+ * degrades to the id rather than hiding the row — a page that knows which
+ * project it is must say so even when the title call did not answer. */
+async function loadProjectTitle(session: Awaited<ReturnType<typeof readSession>>): Promise<string | null> {
+  if (session === null) return null;
+  try {
+    const result = await apiFetch<{ projects?: { id: string; title: string }[] }>(session, '/v1/projects');
+    if (!result.ok) return session.projectId;
+    const match = (result.body.projects ?? []).find((p) => p.id === session.projectId);
+    return match?.title ?? session.projectId;
+  } catch {
+    return session.projectId;
+  }
+}
+
 export default async function MoodboardsPage(): Promise<React.ReactElement> {
   const session = await readSession();
-  const { data, unreachable } = await loadInitial();
+  const [{ data, unreachable }, projectTitle] = await Promise.all([
+    loadInitial(), loadProjectTitle(session),
+  ]);
 
   return (
     <div className="shell">
@@ -51,8 +70,13 @@ export default async function MoodboardsPage(): Promise<React.ReactElement> {
           <h1 className="page-head__title">
             Moodboards <em>Reference Images</em>
           </h1>
-          <div className="page-head__crumb">
-            {session === null ? 'NOT SIGNED IN' : 'human-uploaded references only'}
+          <div className="page-head__crumb" data-testid="moodboards-project-crumb">
+            {session === null ? 'NOT SIGNED IN' : (
+              <>
+                <span data-testid="moodboards-project-name">{projectTitle}</span>
+                {' · human-uploaded references only'}
+              </>
+            )}
           </div>
         </header>
 

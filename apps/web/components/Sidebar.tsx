@@ -1,8 +1,9 @@
 /**
- * Navigation. Eighteen items visible, eleven of them real (`grep -c` on the
+ * Navigation. Nineteen items visible, twelve of them real (`grep -c` on the
  * item list, not a count carried forward — this line said "sixteen, nine"
  * before Embroidery and Moodboards each flipped their own item to enabled in
- * their own commit, which is what this comment failing to keep up looks like).
+ * their own commit, which is what this comment failing to keep up looks like;
+ * it then said "eighteen, eleven" until Movie Merch did the same).
  *
  * Keeping the unbuilt seven visible is deliberate: a costume director seeing
  * the full shape understands what the product is, and hiding them makes it look
@@ -21,7 +22,9 @@
  *
  *   2. The six workspace tabs — Students, Marketplace, Movie Merch, Graphic
  *      Designers, Budget Calc, Designer. Seven disabled items read as a
- *      roadmap; thirteen read as vapourware.
+ *      roadmap; thirteen read as vapourware. Movie Merch is no longer one of
+ *      the six: it is `/merchandise` below, re-added in the same commit that
+ *      made the route real, same as every other item in this file.
  *
  *   3. The AI PIPELINE panel: "Scene → characters → emotions → garments →
  *      budget → tailors. Six steps, fully automated." One step works. That is
@@ -129,6 +132,17 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { key: 'costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
       // Enabled in the SAME commit that makes the route real — never before.
       { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
+      /*
+       * THIS IS ONE OF THE SIX WORKSPACE TABS THE FILE HEADER SAYS WERE CUT —
+       * on purpose, now undone on purpose. "Movie Merch" was vapourware in
+       * the prototype: a customiser with no garment behind it, invented
+       * prices, a stock-photo template grid. `/merchandise` is a real route
+       * reusing real systems (composeOnGarment, COLOR_SWATCHES, Moodboard
+       * references as print sources) — re-enabling it here, in the same
+       * commit that makes the route real, is the same discipline Moodboards
+       * and Embroidery Studio above it already follow.
+       */
+      { key: 'merchandise', icon: '👕', name: 'Movie Merch', href: '/merchandise' },
       { key: 'vendors', icon: '✂', name: 'Tailor Network' },
     ],
   },
