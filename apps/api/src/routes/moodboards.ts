@@ -49,6 +49,34 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/i;
 const COSTUME_KEY = /^c:[^:]+:(p|m|a):[0-9a-z]+$/;
 const MAX_NAME = 120;
+const MAX_NOTE = 500;
+
+/** The closed vocabulary `moodboard_images_category_valid` enforces too
+ * (0079) — checked here first so a bad request gets a 400 with a reason
+ * rather than a bare 500 from the database. 'merchandise' is shared with
+ * Movie Merch's own print-source picker: a reference categorised that way
+ * reads as the same thing on both sides of the link. */
+const CATEGORIES = [
+  'costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other',
+] as const;
+type Category = (typeof CATEGORIES)[number];
+
+function readCategory(raw: unknown): Category | 'invalid' {
+  if (raw === undefined) return 'other';
+  if (typeof raw !== 'string' || !(CATEGORIES as readonly string[]).includes(raw)) return 'invalid';
+  return raw as Category;
+}
+
+/** `null` means "clear the note"; `undefined` means "not mentioned, leave
+ * whatever is there alone" — a PATCH distinguishes the two, a POST (where
+ * nothing is "already there") treats both the same. */
+function readNote(raw: unknown): string | null | 'invalid' {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') return 'invalid';
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed.length > MAX_NOTE) return 'invalid';
+  return trimmed;
+}
 /** Matches `moodboard_images_byte_size_sane` exactly — one number, not two
  * that can drift. Checked here too so an oversized file gets a clean 400
  * naming the reason, rather than surfacing as a raw constraint violation. */
@@ -93,7 +121,7 @@ interface BoardRow {
 
 interface ImageRow {
   id: string; storage_key: string; content_hash: string; byte_size: number;
-  media_type: string; created_at: Date | string;
+  media_type: string; category: string; note: string | null; created_at: Date | string;
 }
 
 function toIso(value: Date | string): string {
@@ -109,7 +137,7 @@ async function loadImages(
   tx: OrgTx, storage: Storage, boardId: string,
 ): Promise<{ images: unknown[]; imagesTotal: number; imagesAvailable: number }> {
   const rows = await tx<ImageRow[]>`
-    select id, storage_key, content_hash, byte_size, media_type, created_at
+    select id, storage_key, content_hash, byte_size, media_type, category, note, created_at
     from moodboard_images where moodboard_id = ${boardId}::uuid order by created_at asc, id asc`;
   let imagesAvailable = 0;
   const images = await Promise.all(rows.map(async (row) => {
@@ -121,6 +149,8 @@ async function loadImages(
       contentHash: row.content_hash,
       byteSize: row.byte_size,
       mediaType: row.media_type,
+      category: row.category,
+      note: row.note,
       createdAt: toIso(row.created_at),
       available,
       url: available ? storage.presignDownload(row.storage_key).url : null,
@@ -309,10 +339,18 @@ export function registerMoodboards(
         error: `mediaType must be one of ${MEDIA_TYPES.join(', ')}`,
       });
     }
+    const category = readCategory(body['category']);
+    if (category === 'invalid') {
+      return reply.code(400).send({ error: `category must be one of ${CATEGORIES.join(', ')}` });
+    }
+    const note = readNote(body['note']);
+    if (note === 'invalid') {
+      return reply.code(400).send({ error: `note must be 1-${MAX_NOTE} characters, or omitted` });
+    }
     // UNKNOWN FIELDS ARE REFUSED. `storageKey` in particular: a caller that
     // still sends one gets told the field is gone rather than being silently
     // ignored, so a stale client does not believe it named the object.
-    const KNOWN = new Set(['sha256', 'mediaType', 'filename']);
+    const KNOWN = new Set(['sha256', 'mediaType', 'filename', 'category', 'note']);
     const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
     if (unknown.length > 0) {
       return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
@@ -336,20 +374,75 @@ export function registerMoodboards(
     }
 
     const [row] = await tx<ImageRow[]>`
-      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      insert into moodboard_images
+        (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, category, note, created_by)
       values (${membership.orgId}::uuid, ${boardId}::uuid, ${storageKey}, ${sha256},
-              ${head.size}, ${mediaType}, ${membership.userId}::uuid)
+              ${head.size}, ${mediaType}, ${category}, ${note}, ${membership.userId}::uuid)
       on conflict (moodboard_id, storage_key) do update set moodboard_id = excluded.moodboard_id
-      returning id, storage_key, content_hash, byte_size, media_type, created_at`;
+      returning id, storage_key, content_hash, byte_size, media_type, category, note, created_at`;
     if (row === undefined) throw new Error('moodboard image insert returned no row');
     return reply.code(201).send({
       id: row.id,
       contentHash: row.content_hash,
       byteSize: row.byte_size,
       mediaType: row.media_type,
+      category: row.category,
+      note: row.note,
       createdAt: toIso(row.created_at),
       available: true,
       url: storage.presignDownload(row.storage_key).url,
+    });
+  }));
+
+  /* ── recategorise / annotate an image ── */
+  app.patch('/v1/moodboards/:id/images/:imageId', orgRoute(async ({ tx, request, reply }) => {
+    const { id: boardId, imageId } = request.params as { id: string; imageId: string };
+    if (!UUID.test(boardId) || !UUID.test(imageId)) {
+      return reply.code(400).send({ error: 'ids must be uuids' });
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const KNOWN = new Set(['category', 'note']);
+    const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
+    if (unknown.length > 0) {
+      return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
+    }
+    if (body['category'] === undefined && body['note'] === undefined) {
+      return reply.code(400).send({ error: 'send category, note, or both' });
+    }
+
+    const category = body['category'] === undefined ? undefined : readCategory(body['category']);
+    if (category === 'invalid') {
+      return reply.code(400).send({ error: `category must be one of ${CATEGORIES.join(', ')}` });
+    }
+    // Here, UNLIKE the upload route, `null` is a real request — "clear the
+    // note" — not merely "not mentioned". readNote cannot tell those apart
+    // (both the absent case and the "clear it" case read as `null`), which is
+    // exactly right for this route: the two are the same instruction here.
+    const note = body['note'] === undefined ? undefined : readNote(body['note']);
+    if (note === 'invalid') {
+      return reply.code(400).send({ error: `note must be 1-${MAX_NOTE} characters, or null to clear it` });
+    }
+
+    const [row] = await tx<ImageRow[]>`
+      update moodboard_images set
+        category = coalesce(${category ?? null}, category),
+        note = case when ${body['note'] !== undefined} then ${note ?? null} else note end
+      where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid
+      returning id, storage_key, content_hash, byte_size, media_type, category, note, created_at`;
+    if (row === undefined) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
+    const head = await storage.head(row.storage_key);
+    const available = head !== null;
+    return reply.code(200).send({
+      id: row.id,
+      contentHash: row.content_hash,
+      byteSize: row.byte_size,
+      mediaType: row.media_type,
+      category: row.category,
+      note: row.note,
+      createdAt: toIso(row.created_at),
+      available,
+      url: available ? storage.presignDownload(row.storage_key).url : null,
     });
   }));
 

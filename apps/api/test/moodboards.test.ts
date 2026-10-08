@@ -298,6 +298,114 @@ describe('images: derived key, missing-object refusal, availability on the inter
   });
 });
 
+describe('images: category and note (0079)', () => {
+  let boardId = '';
+  beforeAll(async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/moodboards`, headers: auth(),
+      payload: { name: 'Category board', subjectKind: 'character', characterId },
+    });
+    boardId = (created.json() as { id: string }).id;
+  });
+
+  it('defaults an omitted category to other and an omitted note to null', async () => {
+    const digest = await uploadImage(png(3, 3, [10, 20, 30]));
+    const added = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png' },
+    });
+    expect(added.statusCode, added.body).toBe(201);
+    const body = added.json() as { category: string; note: string | null };
+    expect(body.category).toBe('other');
+    expect(body.note).toBeNull();
+  });
+
+  it('accepts an explicit category and note on upload', async () => {
+    const digest = await uploadImage(png(3, 3, [11, 21, 31]));
+    const added = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png', category: 'fabric', note: 'Raw silk, undyed' },
+    });
+    expect(added.statusCode, added.body).toBe(201);
+    const body = added.json() as { category: string; note: string | null };
+    expect(body.category).toBe('fabric');
+    expect(body.note).toBe('Raw silk, undyed');
+  });
+
+  it('refuses a category outside the eight-value vocabulary on upload', async () => {
+    const digest = await uploadImage(png(3, 3, [12, 22, 32]));
+    const added = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png', category: 'mood' },
+    });
+    expect(added.statusCode, added.body).toBe(400);
+    expect((added.json() as { error: string }).error).toMatch(/category must be one of/);
+  });
+
+  it('refuses a note over 500 characters on upload', async () => {
+    const digest = await uploadImage(png(3, 3, [13, 23, 33]));
+    const added = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png', note: 'x'.repeat(501) },
+    });
+    expect(added.statusCode, added.body).toBe(400);
+  });
+
+  it('PATCH recategorises without disturbing the note, and vice versa', async () => {
+    const digest = await uploadImage(png(3, 3, [14, 24, 34]));
+    const added = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png', category: 'print', note: 'Original note' },
+    });
+    const imageId = (added.json() as { id: string }).id;
+
+    const recategorised = await app.inject({
+      method: 'PATCH', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth(),
+      payload: { category: 'embroidery' },
+    });
+    expect(recategorised.statusCode, recategorised.body).toBe(200);
+    const after1 = recategorised.json() as { category: string; note: string | null };
+    expect(after1.category).toBe('embroidery');
+    expect(after1.note).toBe('Original note');
+
+    const cleared = await app.inject({
+      method: 'PATCH', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth(),
+      payload: { note: null },
+    });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    const after2 = cleared.json() as { category: string; note: string | null };
+    // UNCHANGED — this request never mentioned category.
+    expect(after2.category).toBe('embroidery');
+    expect(after2.note).toBeNull();
+  });
+
+  it('PATCH refuses an unknown field and a 404 for an image on a different board', async () => {
+    const digest = await uploadImage(png(3, 3, [15, 25, 35]));
+    const added = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png' },
+    });
+    const imageId = (added.json() as { id: string }).id;
+
+    const unknownField = await app.inject({
+      method: 'PATCH', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth(),
+      payload: { storageKey: 'nope' },
+    });
+    expect(unknownField.statusCode, unknownField.body).toBe(400);
+
+    const otherBoard = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/moodboards`, headers: auth(),
+      payload: { name: 'A different board', subjectKind: 'character', characterId },
+    });
+    const otherBoardId = (otherBoard.json() as { id: string }).id;
+    const wrongBoard = await app.inject({
+      method: 'PATCH', url: `/v1/moodboards/${otherBoardId}/images/${imageId}`, headers: auth(),
+      payload: { category: 'print' },
+    });
+    expect(wrongBoard.statusCode, wrongBoard.body).toBe(404);
+  });
+});
+
 describe('orphans: a costume board whose key no longer resolves', () => {
   it('reports orphaned=true rather than dropping or re-keying the board', async () => {
     // A costume_key of the exact derived SHAPE, naming a costume that has

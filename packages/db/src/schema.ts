@@ -1922,6 +1922,14 @@ export const moodboards = pgTable('moodboards', {
  * against a closed raster-image vocabulary: nothing else can be stored
  * through this path.
  */
+/** The closed vocabulary 0079 adds `category` against — the same groups the
+ * reference grid organises by, shared with Movie Merch's own 'merchandise'
+ * category so a reference pulled into that workflow reads as that on both
+ * sides of the link. */
+export const MOODBOARD_IMAGE_CATEGORIES = [
+  'costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other',
+] as const;
+
 export const moodboardImages = pgTable('moodboard_images', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
@@ -1930,11 +1938,18 @@ export const moodboardImages = pgTable('moodboard_images', {
   contentHash: text('content_hash').notNull(),
   byteSize: integer('byte_size').notNull(),
   mediaType: text('media_type').notNull(),
+  /** 0079. NOT NULL with a default — every image has a category from the
+   * moment this landed, never a fourth "unset" state beside 'other'. */
+  category: text('category').notNull().default('other'),
+  /** 0079. Nullable: NULL means nothing was written, never an empty string
+   * pretending to be a note. */
+  note: text('note'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [
   index('moodboard_images_org_idx').on(t.orgId),
   index('moodboard_images_board_idx').on(t.moodboardId),
+  index('moodboard_images_category_idx').on(t.moodboardId, t.category),
   uniqueIndex('moodboard_images_board_key_unique').on(t.moodboardId, t.storageKey),
   check('moodboard_images_content_hash_shape', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
   check('moodboard_images_storage_key_shape',
@@ -1947,6 +1962,92 @@ export const moodboardImages = pgTable('moodboard_images', {
   check('moodboard_images_byte_size_sane', sql`${t.byteSize} > 0 and ${t.byteSize} <= 26214400`),
   check('moodboard_images_media_type_valid',
     sql`${t.mediaType} in ('image/png','image/jpeg','image/webp','image/gif')`),
+  check('moodboard_images_category_valid', sql`${t.category} in (
+    'costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other'
+  )`),
+  /** NULL first: most images carry no note, and that is not the row this
+   * exists to refuse. */
+  check('moodboard_images_note_shape',
+    sql`${t.note} is null or (length(btrim(${t.note})) > 0 and length(${t.note}) <= 500)`),
+]);
+
+/**
+ * Movie Merchandise (0080) — a project's catalogue, grouped into collections.
+ * See the migration's own header for the full scope reasoning; it is not
+ * repeated here. packages/db is Ritik's; this is a proposal, same discipline
+ * 0073 recorded for the tables above.
+ */
+export const merchandiseCollections = pgTable('merchandise_collections', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('merchandise_collections_org_idx').on(t.orgId),
+  index('merchandise_collections_project_idx').on(t.projectId),
+  check('merchandise_collections_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  check('merchandise_collections_description_shape',
+    sql`${t.description} is null or length(${t.description}) <= 2000`),
+]);
+
+/** The five product types the brief named — closed, so a web-layer lookup
+ * (icon, template garment) can never miss a case silently. */
+export const MERCHANDISE_PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const;
+
+export const merchandiseProducts = pgTable('merchandise_products', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  collectionId: uuid('collection_id').notNull().references(() => merchandiseCollections.id, { onDelete: 'cascade' }),
+  productType: text('product_type').notNull(),
+  name: text('name').notNull(),
+  /** 1 is a catalogue entry on its own; >1 is "pack of N". */
+  packSize: integer('pack_size').notNull().default(1),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('merchandise_products_org_idx').on(t.orgId),
+  index('merchandise_products_collection_idx').on(t.collectionId),
+  check('merchandise_products_type_valid',
+    sql`${t.productType} in ('tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag')`),
+  check('merchandise_products_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  check('merchandise_products_pack_size_positive', sql`${t.packSize} > 0 and ${t.packSize} <= 24`),
+]);
+
+/**
+ * One saved customisation of one product. `printSourceMoodboardImageId` is a
+ * real FK to a stable row — NOT the scenes-row-uuid mistake, see the
+ * migration header: a moodboard image is deleted only by a person, never
+ * regenerated out from under this reference, so `ON DELETE SET NULL` is the
+ * honest statement of what can actually happen to it.
+ */
+export const merchandiseDesigns = pgTable('merchandise_designs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull().references(() => merchandiseProducts.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  garmentColorHex: text('garment_color_hex').notNull().default('#f6f2ea'),
+  printSourceMoodboardImageId: uuid('print_source_moodboard_image_id')
+    .references(() => moodboardImages.id, { onDelete: 'set null' }),
+  /** View, print placement, embroidery placement/settings, sleeve selection.
+   * An object, nothing more enforced — the same trade `costumes.config` makes. */
+  config: jsonb('config').notNull().default(sql`'{}'::jsonb`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('merchandise_designs_org_idx').on(t.orgId),
+  index('merchandise_designs_product_idx').on(t.productId),
+  index('merchandise_designs_print_source_idx').on(t.printSourceMoodboardImageId),
+  check('merchandise_designs_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  check('merchandise_designs_color_shape', sql`${t.garmentColorHex} ~ '^#[0-9a-f]{6}$'`),
+  check('merchandise_designs_config_is_object', sql`jsonb_typeof(${t.config}) = 'object'`),
 ]);
 
 export const ALL_TABLES = [

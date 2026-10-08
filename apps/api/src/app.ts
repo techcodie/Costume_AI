@@ -25,6 +25,7 @@ import { recordUsage, type UsageRecord } from './spend/usage.js';
 import { registerCharacters } from './routes/characters.js';
 import { registerCostumes } from './routes/costumes.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
+import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
@@ -431,6 +432,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCostumes(app, orgRoute);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
+  registerMerchandise(app, orgRoute);
 
   return app;
 }
