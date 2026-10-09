@@ -110,7 +110,7 @@ async function seedMerchandiseProduct(
       returning id`;
     const [product] = await sql<{ id: string }[]>`
       insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
-      values (${org.orgId}, ${collection?.id}, 'tshirt', ${productName}, ${org.userId})
+      values (${org.orgId}, ${collection?.id ?? null}::uuid, 'tshirt', ${productName}, ${org.userId})
       returning id`;
     return { productId: product?.id ?? '', productName };
   } finally {

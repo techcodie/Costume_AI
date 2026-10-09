@@ -5818,10 +5818,20 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .merch-customizer__success { color: var(--good-ink); font-size: var(--size-meta); margin: 0; }
 
 .merch-customizer__design-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+.merch-customizer__design-row { display: flex; align-items: center; gap: var(--space-sm); justify-content: space-between; }
 .merch-customizer__design-swatch {
   display: inline-block; width: 12px; height: 12px; border-radius: var(--radius); margin-right: var(--space-sm);
   border: 1px solid var(--rule-soft); vertical-align: middle;
 }
+.merch-customizer__confirm-delete { display: flex; gap: var(--space-xs); }
+.merch-customizer__secondary-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.merch-customizer__dirty {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink); margin: 0;
+}
+.merch-customizer__saved-indicator {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--good-ink); margin: 0;
+}
+.merch-customizer__drag-target { display: flex; gap: var(--space-sm); }
 
 /* ── Design Request page ────────────────────────────────────────────────── */
 

@@ -274,6 +274,218 @@ test.describe('movie merchandise', () => {
     await expect(page).toHaveURL(/printImage=/);
   });
 
+  /**
+   * THE HEADLINE FIX: embroidery artwork is not merely remembered as
+   * "applied" — the actual pixels are restored and re-stitched after a
+   * reload, from the server's own presigned URL, through the real
+   * pipeline. No re-upload.
+   */
+  test('embroidery artwork survives a reload — the real plan is restored, not just a flag', async ({ page, context }) => {
+    const org = await seedOrg('merch-embroidery-reload');
+    await useSession(context, org);
+    await createCollection(page, 'Reload Collection');
+    await createProduct(page, 'Reload Collection', 'tshirt', 'Reload Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'crest.png', mimeType: 'image/png', buffer: png(12, 12, [20, 140, 60]),
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Stitched and saved');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    // A REAL RELOAD — every bit of in-memory state is gone.
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load').click();
+
+    // Restoring fetches the artwork and re-runs the real pipeline — wait for
+    // THAT, not a fixed delay, and assert it finished honestly (no error).
+    await expect(page.getByTestId('merchandise-embroidery-loading')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('merchandise-embroidery-restore-error')).toHaveCount(0);
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    // THE SAVE BUTTON NOW EDITS IN PLACE — a loaded design is open, not a
+    // fresh one about to be duplicated.
+    await expect(page.getByTestId('merchandise-design-save')).toHaveText('Save changes');
+  });
+
+  /**
+   * WHEN BOTH A PRINT AND EMBROIDERY EXIST ON THE SAME VIEW, dragging is
+   * ambiguous, so the explicit "Move: Print / Embroidery" choice appears
+   * and actually governs which placement a drag updates.
+   */
+  test('dragging moves print or embroidery according to the explicit choice, when both are present', async ({ page, context }) => {
+    const org = await seedOrg('merch-drag-target');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Oleg');
+    expect(characterId).not.toBe('');
+    await uploadMoodboardImage(page, 'Oleg', 'Oleg — both');
+
+    await createCollection(page, 'Both Collection');
+    await createProduct(page, 'Both Collection', 'tshirt', 'Both Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-print-select').selectOption({ label: 'Oleg — both — merchandise' });
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'crest.png', mimeType: 'image/png', buffer: png(10, 10, [40, 40, 40]),
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+
+    const dragTargets = page.getByTestId('merchandise-drag-target-print').or(page.getByTestId('merchandise-drag-target-embroidery'));
+    await expect(dragTargets).toHaveCount(2);
+    await expect(page.getByTestId('merchandise-drag-target-print')).toHaveAttribute('aria-checked', 'true');
+
+    // BOTH START ON A NAMED PRESET — "Centre chest" for print (the
+    // default), "Left chest" for embroidery. A drag sets the one it moves
+    // to "Custom" and MUST leave the other's preset exactly as it was.
+    const printPresets = page.getByTestId('merchandise-print-placements');
+    const embroideryPresets = page.getByTestId('merchandise-embroidery-placements');
+    await expect(printPresets.getByRole('button', { name: 'Centre chest' })).toHaveClass(/is-active/);
+    await expect(embroideryPresets.getByRole('button', { name: 'Left chest' })).toHaveClass(/is-active/);
+
+    const frame = page.getByTestId('merchandise-canvas-frame');
+    const box = await frame.boundingBox();
+    if (box === null) throw new Error('no bounding box');
+
+    // Default target is "print" — dragging moves the print, not the embroidery.
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+    await page.mouse.up();
+    await expect(printPresets.getByRole('button', { name: 'Centre chest' })).not.toHaveClass(/is-active/);
+    await expect(embroideryPresets.getByRole('button', { name: 'Left chest' })).toHaveClass(/is-active/);
+
+    // SWITCH THE TARGET, then dragging moves embroidery instead, leaving
+    // print's now-custom placement alone.
+    await page.getByTestId('merchandise-drag-target-embroidery').click();
+    await expect(page.getByTestId('merchandise-drag-target-embroidery')).toHaveAttribute('aria-checked', 'true');
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.8);
+    await page.mouse.up();
+    await expect(embroideryPresets.getByRole('button', { name: 'Left chest' })).not.toHaveClass(/is-active/);
+  });
+
+  /**
+   * INDEPENDENT FRONT/BACK: a different print source on each side, each
+   * restored correctly when the view tab is switched back after a reload.
+   */
+  test('front and back keep independent print sources, correctly after a reload', async ({ page, context }) => {
+    const org = await seedOrg('merch-front-back');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Nadia');
+    expect(characterId).not.toBe('');
+    await uploadMoodboardImage(page, 'Nadia', 'Nadia — front art');
+    await uploadMoodboardImage(page, 'Nadia', 'Nadia — back art');
+
+    await createCollection(page, 'Two Sides Collection');
+    await createProduct(page, 'Two Sides Collection', 'hoodie', 'Two Sides Hoodie');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    // FRONT gets one print.
+    await expect(page.getByTestId('merchandise-view-front')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('merchandise-print-select').selectOption({ label: 'Nadia — front art — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+
+    // BACK gets a DIFFERENT one.
+    await page.getByTestId('merchandise-view-back').click();
+    await expect(page.getByTestId('merchandise-print-select')).toHaveValue('');
+    await page.getByTestId('merchandise-print-select').selectOption({ label: 'Nadia — back art — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+
+    // SWITCHING BACK TO FRONT still shows the front's own print, not the
+    // back's or none.
+    await page.getByTestId('merchandise-view-front').click();
+    const frontSelect = page.getByTestId('merchandise-print-select');
+    await expect(frontSelect).not.toHaveValue('');
+    const frontValue = await frontSelect.inputValue();
+
+    await page.getByTestId('merchandise-design-name').fill('Two sided');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load').click();
+    await expect(page.getByTestId('merchandise-print-select')).toHaveValue(frontValue);
+    await page.getByTestId('merchandise-view-back').click();
+    await expect(page.getByTestId('merchandise-print-select')).not.toHaveValue('');
+    await expect(page.getByTestId('merchandise-print-select')).not.toHaveValue(frontValue);
+
+    // THE NEW CONTROLS (placement presets, rotation) fit at the existing
+    // breakpoints too — checked here rather than against an empty
+    // customiser, since this is the state that actually renders them.
+    await expect(page.getByTestId('merchandise-print-placements')).toBeVisible();
+    for (const width of [1440, 1280, 1024, 900]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflow = await page.evaluate(() => (
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      ));
+      expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  /**
+   * EDITING AND DELETING IN PLACE: open a saved design, change it, save it
+   * back onto the SAME row (never a silent duplicate), then remove it with
+   * an explicit confirmation step.
+   */
+  test('editing a saved design updates it in place, and deleting it asks for confirmation first', async ({ page, context }) => {
+    const org = await seedOrg('merch-edit-delete');
+    await useSession(context, org);
+    await createCollection(page, 'Edit Collection');
+    await createProduct(page, 'Edit Collection', 'sweatshirt', 'Edit Sweatshirt');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Draft one');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    await expect(page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')).toHaveCount(1);
+
+    await page.getByTestId('merchandise-design-load').click();
+    await expect(page.getByTestId('merchandise-design-save')).toHaveText('Save changes');
+    const swatches = page.getByTestId('merchandise-color-swatch');
+    await swatches.nth(2).click();
+    await expect(page.getByTestId('merchandise-dirty-indicator')).toBeVisible();
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toHaveText('Changes saved.');
+    // STILL ONE ROW — editing never silently forked a second design.
+    await expect(page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')).toHaveCount(1);
+
+    await page.getByTestId('merchandise-design-delete').click();
+    await expect(page.getByTestId('merchandise-design-delete-confirm')).toBeVisible();
+    await page.getByTestId('merchandise-design-delete-confirm').click();
+    await expect(page.getByTestId('merchandise-design-list')).toHaveCount(0);
+  });
+
+  /**
+   * THE RENDERER REFUSES TO PLACE "SLEEVE" ARTWORK ON A GARMENT WITH NO
+   * SLEEVE — a bag — rather than silently drawing it on the flat body.
+   */
+  test('a bag offers no sleeve placement — the renderer never draws it on the body instead', async ({ page, context }) => {
+    const org = await seedOrg('merch-bag-sleeve');
+    await useSession(context, org);
+    await createCollection(page, 'Bag Collection');
+    await createProduct(page, 'Bag Collection', 'bag', 'Tote');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'patch.png', mimeType: 'image/png', buffer: png(10, 10, [10, 10, 200]),
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-placements').getByRole('button', { name: 'Sleeve' })).toHaveCount(0);
+  });
+
   test('the customizer does not overflow horizontally at narrower widths', async ({ page, context }) => {
     const org = await seedOrg('merch-responsive');
     await useSession(context, org);

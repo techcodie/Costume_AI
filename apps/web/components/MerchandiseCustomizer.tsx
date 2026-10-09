@@ -5,15 +5,27 @@
  * no AI spend), embroidery is composited onto it with `composeOnGarment` —
  * IMPORTED FROM EmbroideryPlacement.tsx, not reimplemented, same algorithm
  * Embroidery Studio uses on a costume. Print is an existing moodboard
- * reference, positioned over the same frame.
+ * reference or generated concept, positioned over the same frame.
  *
- * ── WHAT IS REAL HERE, AND WHAT IS STRUCTURE ONLY ──
+ * ── WHAT IS REAL HERE, NOW, AND WHY ──
  *
- * Colour, front/back, print placement and embroidery are WIRED: they change
- * the rendered preview and are saved. Sleeve is UI ONLY — the brief says not
- * to fake what the rendering layer does not yet support, so its control is
- * present and visibly says it does not affect the preview yet, rather than
- * pretending a sleeve-length toggle redraws a flat vector tee's sleeves.
+ * Colour, front/back, print and embroidery (source, placement, rotation)
+ * are independently wired PER VIEW: they change the rendered preview and
+ * are saved, and a saved design's embroidery artwork is actually restored
+ * on reload — fetched from the presigned URL the server hands back, then
+ * run through the SAME `sampleArtwork` -> `dominantColours` ->
+ * `buildRegions` -> `buildPlan` pipeline the original upload used, so the
+ * preview after a reload is pixel-for-pixel the preview before it, not an
+ * approximation.
+ *
+ * Garment SILHOUETTE length (the "Sleeve" NOTE control) stays UI-only and
+ * says so: `lib/merch-garments.ts` draws exactly one body shape per
+ * product type per view, and no amount of care here can honestly make a
+ * dropdown redraw a tee as a tank top. What IS real and new is PLACEMENT
+ * at the sleeve — the existing `'sleeve'` preset in `PLACEMENT_PRESETS`,
+ * geometrically sound against every product's silhouette except `bag`
+ * (which has none), disabled there with an explanation rather than
+ * silently drawing on the torso.
  */
 'use client';
 
@@ -23,17 +35,26 @@ import { composeOnGarment } from './EmbroideryPlacement';
 import { sampleArtwork } from './EmbroideryCanvas';
 import {
   buildPlan, buildRegions, dominantColours, DEFAULT_SETTINGS, DEFAULT_PLACEMENT,
-  PLACEMENT_PRESETS, presetPlacement, type Placement, type StitchPlan,
+  PLACEMENT_PRESETS, presetPlacement, nearestThreadKey,
+  type Placement, type StitchPlan, type EmbroiderySettings,
 } from '../lib/embroidery';
 import { COLOR_SWATCHES } from '../lib/costume-options';
 import {
-  merchGarmentDataUrl, PRODUCT_TYPE_LABEL, MERCH_FRAME, type MerchProductType, type MerchView,
+  merchGarmentDataUrl, PRODUCT_TYPE_LABEL, MERCH_FRAME, type MerchProductType, type MerchView as GarmentView,
 } from '../lib/merch-garments';
+import { sha256 } from '../lib/api';
 import type {
-  MerchandiseCollection, MerchandiseDesign, MerchandiseProduct, Moodboard,
+  MerchandiseCollection, MerchandiseDesign, MerchandiseProduct, Moodboard, MerchView,
 } from '../lib/api';
 
-const SLEEVE_OPTIONS = ['Short', 'Long', 'Sleeveless', 'Raglan'] as const;
+const SLEEVE_STYLES = ['Short', 'Long', 'Sleeveless', 'Raglan'] as const;
+const VIEWS: readonly MerchView[] = ['front', 'back'];
+const VIEW_LABEL: Record<MerchView, string> = { front: 'Front', back: 'Back' };
+
+const DEFAULT_PRINT_PLACEMENT: Record<MerchView, Placement> = {
+  front: { preset: 'centre-chest', x: 0.5, y: 0.42, scale: 0.4, rotation: 0 },
+  back: { preset: 'back', x: 0.5, y: 0.36, scale: 0.44, rotation: 0 },
+};
 
 interface FlatImage { id: string; url: string; boardName: string; category: string }
 
@@ -62,15 +83,71 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }
 }
 
-/** Either print source, as the customiser actually uses it — a moodboard
- * reference resolved against the project's already-loaded `moodboards`
- * (unchanged), or a generated concept carrying its OWN resolved url/
- * availability, since there is no project-wide concept list to resolve it
- * against. */
+/** From artwork pixels to a composable stitch plan — the one pipeline,
+ * called from three places (a fresh upload, restoring a saved design, and
+ * EmbroideryStudio's own equivalent elsewhere): sample, find the palette,
+ * assign regions, lay stitches. */
+function planFromImage(img: HTMLImageElement, settings: EmbroiderySettings): StitchPlan | 'unreadable' | 'no-colour' {
+  const sample = sampleArtwork(img);
+  if (sample === null) return 'unreadable';
+  const palette = dominantColours(sample, 6);
+  if (palette.length === 0) return 'no-colour';
+  const regions = buildRegions(sample, palette, settings);
+  return buildPlan(regions, palette, settings);
+}
+
 type PrintSource =
   | { kind: 'moodboard'; id: string }
   | { kind: 'concept'; id: string; url: string | null; available: boolean }
   | null;
+
+interface EmbroiderySlot {
+  /** The digest the SERVER already has on file for this view, if any — a
+   * save that does not touch the artwork resends this so the reference is
+   * kept, never silently dropped. Cleared the moment a different file is
+   * chosen, or `removeEmbroidery` is used. */
+  sourceSha256: string | null;
+  sourceName: string | null;
+  settings: EmbroiderySettings;
+  placement: Placement;
+  /** A freshly chosen file, not yet uploaded — uploaded only at save time,
+   * same moment `EmbroideryStudio.tsx`'s own save does it. */
+  pendingFile: File | null;
+  /** The composed plan for the preview — from `pendingFile`, from a
+   * restored saved artwork, or null. */
+  plan: StitchPlan | null;
+  /** Whether the server could resolve the saved artwork last time this
+   * view was loaded — honest, not assumed, from a real storage check. */
+  available: boolean;
+  loading: boolean;
+  error: string | null;
+}
+
+interface ViewState {
+  printSource: PrintSource;
+  printPlacement: Placement;
+  embroidery: EmbroiderySlot;
+}
+
+function emptyEmbroidery(): EmbroiderySlot {
+  return {
+    sourceSha256: null, sourceName: null, settings: DEFAULT_SETTINGS, placement: DEFAULT_PLACEMENT,
+    pendingFile: null, plan: null, available: false, loading: false, error: null,
+  };
+}
+
+function emptyView(view: MerchView): ViewState {
+  return { printSource: null, printPlacement: DEFAULT_PRINT_PLACEMENT[view], embroidery: emptyEmbroidery() };
+}
+
+/** `'sleeve'` is a real, geometrically grounded placement on every product
+ * EXCEPT a bag, which has none — offering it there would be exactly the
+ * "silently places sleeve artwork on the torso" failure the brief warns
+ * against, since the coordinate would land on the bag's flat body. */
+function placementPresetsFor(productType: MerchProductType): typeof PLACEMENT_PRESETS {
+  if (productType !== 'bag') return PLACEMENT_PRESETS;
+  return PLACEMENT_PRESETS.filter((p) => p.key !== 'sleeve');
+}
 
 export function MerchandiseCustomizer({
   product, collection, project, initialDesigns, moodboards, initialPrintImageId, initialPrintConcept,
@@ -87,32 +164,35 @@ export function MerchandiseCustomizer({
 }): React.ReactElement {
   const productType = product.productType as MerchProductType;
   const referenceImages = useMemo(() => flattenReferenceImages(moodboards), [moodboards]);
+  const presets = useMemo(() => placementPresetsFor(productType), [productType]);
 
   const [view, setView] = useState<MerchView>('front');
   const [colorHex, setColorHex] = useState<string>(COLOR_SWATCHES[11]?.hex ?? '#faf7f0');
-  const [printSource, setPrintSource] = useState<PrintSource>(() => {
+  const [sleeve, setSleeve] = useState<(typeof SLEEVE_STYLES)[number]>('Short');
+  const [legacyEmbroideryApplied, setLegacyEmbroideryApplied] = useState(false);
+
+  const [views, setViews] = useState<Record<MerchView, ViewState>>(() => {
+    const base: Record<MerchView, ViewState> = { front: emptyView('front'), back: emptyView('back') };
     if (initialPrintConcept !== null) {
-      return { kind: 'concept', id: initialPrintConcept.id, url: initialPrintConcept.url, available: initialPrintConcept.available };
+      base.front.printSource = {
+        kind: 'concept', id: initialPrintConcept.id, url: initialPrintConcept.url, available: initialPrintConcept.available,
+      };
+    } else if (initialPrintImageId !== null) {
+      base.front.printSource = { kind: 'moodboard', id: initialPrintImageId };
     }
-    if (initialPrintImageId !== null) return { kind: 'moodboard', id: initialPrintImageId };
-    return null;
+    return base;
   });
   // Every generated concept the customiser has resolved a display for this
-  // session — seeded from `initialPrintConcept`, grown by `loadDesign` when
-  // a saved design names a different one. Not a project-wide listing (no
-  // such endpoint exists, and browsing one is not what this phase asks
-  // for): only concepts actually carried forward or already saved.
+  // session — seeded from `initialPrintConcept`, grown by `loadDesign`.
+  // Not a project-wide listing: only concepts actually carried forward or
+  // already saved on some design.
   const [knownConcepts, setKnownConcepts] = useState<Record<string, { url: string | null; available: boolean }>>(
     () => (initialPrintConcept === null ? {} : {
       [initialPrintConcept.id]: { url: initialPrintConcept.url, available: initialPrintConcept.available },
     }),
   );
-  const [printPlacement, setPrintPlacement] = useState({ x: 0.5, y: 0.42, scale: 0.4 });
-  const [sleeve, setSleeve] = useState<(typeof SLEEVE_OPTIONS)[number]>('Short');
 
-  const [embroideryPlan, setEmbroideryPlan] = useState<StitchPlan | null>(null);
-  const [embroideryPlacement, setEmbroideryPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
-  const [embroideryError, setEmbroideryError] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<'print' | 'embroidery'>('print');
   const [embroideryHydrated, setEmbroideryHydrated] = useState(false);
   useEffect(() => { setEmbroideryHydrated(true); }, []);
   const embroideryFileInput = useRef<HTMLInputElement | null>(null);
@@ -121,29 +201,52 @@ export function MerchandiseCustomizer({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [designs, setDesigns] = useState(initialDesigns);
+  const [loadedDesignId, setLoadedDesignId] = useState<string | null>(null);
   const [designName, setDesignName] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  // THE GARMENT, REBUILT WHENEVER COLOUR OR VIEW CHANGES — a pure function of
-  // both, so "change colour and see it immediately" costs one image decode,
-  // never a network round trip.
+  // DIRTY STATE: a single comparable snapshot of every editable field,
+  // against the snapshot taken the moment a design was last loaded or
+  // saved. Never claims "saved" until the server actually confirmed it
+  // (see `saveDesign`); this only tracks "does the screen currently match
+  // what the server last confirmed".
+  const savedSnapshotRef = useRef<string>('');
+  const snapshot = useMemo(() => JSON.stringify({
+    colorHex, sleeve, designName,
+    views: VIEWS.map((v) => ({
+      printSource: views[v].printSource,
+      printPlacement: views[v].printPlacement,
+      embroidery: {
+        sourceSha256: views[v].embroidery.sourceSha256,
+        pendingFile: views[v].embroidery.pendingFile === null
+          ? null : `${views[v].embroidery.pendingFile.name}:${views[v].embroidery.pendingFile.size}`,
+        settings: views[v].embroidery.settings,
+        placement: views[v].embroidery.placement,
+      },
+    })),
+  }), [colorHex, sleeve, designName, views]);
+  const dirty = snapshot !== savedSnapshotRef.current;
+
   useEffect(() => {
     let live = true;
-    void loadImage(merchGarmentDataUrl(productType, colorHex, view)).then((img) => {
+    void loadImage(merchGarmentDataUrl(productType, colorHex, view as GarmentView)).then((img) => {
       if (live) setGarmentImage(img);
     });
     return () => { live = false; };
   }, [productType, colorHex, view]);
 
+  const currentEmbroidery = views[view].embroidery;
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (canvas === null || garmentImage === null) return;
     const ctx = canvas.getContext('2d');
     if (ctx === null) return;
-    composeOnGarment(ctx, garmentImage, embroideryPlan, embroideryPlacement, canvas.width, canvas.height);
-  }, [garmentImage, embroideryPlan, embroideryPlacement]);
+    composeOnGarment(ctx, garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, canvas.width, canvas.height);
+  }, [garmentImage, currentEmbroidery.plan, currentEmbroidery.placement]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -158,63 +261,147 @@ export function MerchandiseCustomizer({
     draw();
   }, [draw]);
 
-  const onEmbroideryFile = useCallback(async (file: File) => {
-    setEmbroideryError(null);
-    const url = URL.createObjectURL(file);
-    try {
-      const img = await loadImage(url);
-      if (img === null) { setEmbroideryError('Could not read that image.'); return; }
-      const sample = sampleArtwork(img);
-      if (sample === null) { setEmbroideryError('Could not sample that image for stitching.'); return; }
-      const palette = dominantColours(sample, 6);
-      if (palette.length === 0) { setEmbroideryError('No colour could be read from that image.'); return; }
-      const regions = buildRegions(sample, palette, DEFAULT_SETTINGS);
-      const plan = buildPlan(regions, palette, DEFAULT_SETTINGS);
-      setEmbroideryPlan(plan);
-    } finally {
-      URL.revokeObjectURL(url);
-    }
+  const patchView = useCallback((v: MerchView, patch: Partial<ViewState>) => {
+    setViews((prev) => ({ ...prev, [v]: { ...prev[v], ...patch } }));
+  }, []);
+  const patchEmbroidery = useCallback((v: MerchView, patch: Partial<EmbroiderySlot>) => {
+    setViews((prev) => ({ ...prev, [v]: { ...prev[v], embroidery: { ...prev[v].embroidery, ...patch } } }));
   }, []);
 
-  // Moodboard case resolved against the page's own list, unchanged. Concept
-  // case carries its own url/availability — honest when unavailable: no
-  // image, not a broken one.
-  const moodboardPrint = printSource?.kind === 'moodboard'
-    ? referenceImages.find((i) => i.id === printSource.id) ?? null : null;
+  /** Rebuilds the stitch plan for a view from a REAL fetched image —
+   * either a just-chosen local file or a saved design's own presigned
+   * download URL. The one reconstruction path, used both ways, so the
+   * preview after a reload and the preview at the moment of upload are
+   * never two different renderers. */
+  const buildPlanFor = useCallback(async (
+    v: MerchView, source: { url: string } | { file: File }, settings: EmbroiderySettings,
+  ): Promise<void> => {
+    patchEmbroidery(v, { loading: true, error: null });
+    const objectUrl = 'file' in source ? URL.createObjectURL(source.file) : null;
+    const imageSrc = objectUrl ?? ('url' in source ? source.url : '');
+    try {
+      const img = await loadImage(imageSrc);
+      if (img === null) {
+        patchEmbroidery(v, { loading: false, error: 'Could not read that artwork.' });
+        return;
+      }
+      const result = planFromImage(img, settings);
+      if (result === 'unreadable') {
+        patchEmbroidery(v, { loading: false, error: 'Could not sample that image for stitching.' });
+        return;
+      }
+      if (result === 'no-colour') {
+        patchEmbroidery(v, { loading: false, error: 'No colour could be read from that artwork.' });
+        return;
+      }
+      const threadKeys = settings.threadKeys.length > 0 ? settings.threadKeys
+        : Array.from({ length: Math.min(6, result.threads.length) }, (_, i) => nearestThreadKey(result.threads[i]?.rgb ?? [0, 0, 0]));
+      patchEmbroidery(v, { plan: result, loading: false, settings: { ...settings, threadKeys } });
+    } finally {
+      if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
+    }
+  }, [patchEmbroidery]);
+
+  const onEmbroideryFile = useCallback((v: MerchView, file: File) => {
+    patchEmbroidery(v, { pendingFile: file, sourceSha256: null, sourceName: file.name });
+    void buildPlanFor(v, { file }, views[v].embroidery.settings);
+  }, [buildPlanFor, patchEmbroidery, views]);
+
+  const removeEmbroidery = useCallback((v: MerchView) => {
+    patchEmbroidery(v, emptyEmbroidery());
+  }, [patchEmbroidery]);
+
+  const moodboardPrint = views[view].printSource?.kind === 'moodboard'
+    ? referenceImages.find((i) => i.id === (views[view].printSource as { id: string }).id) ?? null : null;
+  const printSource = views[view].printSource;
   const selectedPrintUrl = printSource === null ? null
     : printSource.kind === 'moodboard' ? (moodboardPrint?.url ?? null)
     : printSource.available ? printSource.url : null;
   const conceptUnavailable = printSource?.kind === 'concept' && !printSource.available;
 
+  // WHICH ONE DRAGGING ACTUALLY MOVES. The explicit `dragTarget` choice
+  // only matters when BOTH exist — the selector is only shown then (below).
+  // When just one exists, dragging must move THAT one regardless of the
+  // stale/default selection, or a drag with only embroidery present would
+  // silently edit a print placement nothing is rendering.
+  const effectiveDragTarget: 'print' | 'embroidery' | null = printSource !== null && currentEmbroidery.plan !== null
+    ? dragTarget
+    : printSource !== null ? 'print' : currentEmbroidery.plan !== null ? 'embroidery' : null;
+
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef(false);
+  const moveTo = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (effectiveDragTarget === null) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const x = Math.min(0.96, Math.max(0.04, (e.clientX - rect.left) / rect.width));
+    const y = Math.min(0.96, Math.max(0.04, (e.clientY - rect.top) / rect.height));
+    if (effectiveDragTarget === 'print') {
+      patchView(view, { printPlacement: { ...views[view].printPlacement, preset: 'custom', x, y } });
+    } else {
+      patchEmbroidery(view, { placement: { ...views[view].embroidery.placement, preset: 'custom', x, y } });
+    }
+  }, [effectiveDragTarget, view, views, patchView, patchEmbroidery]);
+
   const saveDesign = useCallback(async () => {
     setSaveError(null);
-    setSaveSuccess(false);
+    setSaveSuccess(null);
     const name = designName.trim();
     if (name === '') { setSaveError('Name this design before saving it.'); return; }
     setSaving(true);
     try {
-      const response = await fetch(`/api/merchandise/products/${product.id}/designs`, {
-        method: 'POST',
+      const embroideryPayload: Record<MerchView, unknown> = { front: null, back: null };
+      for (const v of VIEWS) {
+        const slot = views[v].embroidery;
+        let sha = slot.sourceSha256;
+        if (slot.pendingFile !== null) {
+          const digest = await sha256(slot.pendingFile);
+          const presign = await fetch('/api/uploads', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sha256: digest }),
+          });
+          if (!presign.ok) { setSaveError(`Could not get an upload URL for the ${v} embroidery artwork.`); return; }
+          const { url } = await presign.json() as { url: string };
+          const put = await fetch(url, { method: 'PUT', body: slot.pendingFile });
+          if (!put.ok) { setSaveError(`The ${v} embroidery artwork did not finish uploading.`); return; }
+          sha = digest;
+        }
+        embroideryPayload[v] = (sha === null && slot.sourceName === null) ? null : {
+          sourceSha256: sha, sourceName: slot.sourceName, ...slot.settings, placement: slot.placement,
+        };
+      }
+
+      const payload = {
+        name, garmentColorHex: colorHex,
+        printSourceMoodboardImageId: views.front.printSource?.kind === 'moodboard' ? views.front.printSource.id : null,
+        printSourceDesignRequestConceptId: views.front.printSource?.kind === 'concept' ? views.front.printSource.id : null,
+        backPrintSourceMoodboardImageId: views.back.printSource?.kind === 'moodboard' ? views.back.printSource.id : null,
+        backPrintSourceDesignRequestConceptId: views.back.printSource?.kind === 'concept' ? views.back.printSource.id : null,
+        config: {
+          view, sleeve,
+          print: { front: views.front.printPlacement, back: views.back.printPlacement },
+          embroidery: embroideryPayload,
+        },
+      };
+
+      const url = loadedDesignId === null
+        ? `/api/merchandise/products/${product.id}/designs`
+        : `/api/merchandise/designs/${loadedDesignId}`;
+      const response = await fetch(url, {
+        method: loadedDesignId === null ? 'POST' : 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          garmentColorHex: colorHex,
-          printSourceMoodboardImageId: printSource?.kind === 'moodboard' ? printSource.id : null,
-          printSourceDesignRequestConceptId: printSource?.kind === 'concept' ? printSource.id : null,
-          config: {
-            view, printPlacement, sleeve,
-            embroideryPlacement,
-            embroideryApplied: embroideryPlan !== null,
-          },
-        }),
+        body: JSON.stringify(payload),
       });
       const body = await readJson(response);
       if (!response.ok) {
         setSaveError(typeof body['error'] === 'string' ? body['error'] : 'Could not save this design.');
         return;
       }
-      setDesignName('');
-      setSaveSuccess(true);
+      // THE SERVER CONFIRMED IT — only now is this "saved", and only now
+      // does the dirty-state baseline move.
+      savedSnapshotRef.current = snapshot;
+      setLoadedDesignId(typeof body['id'] === 'string' ? body['id'] : loadedDesignId);
+      setSaveSuccess(loadedDesignId === null ? 'Saved as a new design.' : 'Changes saved.');
       const listed = await fetch(`/api/merchandise/products/${product.id}/designs`);
       if (listed.ok) {
         const listedBody = await listed.json() as { designs: MerchandiseDesign[] };
@@ -223,43 +410,112 @@ export function MerchandiseCustomizer({
     } finally {
       setSaving(false);
     }
-  }, [product.id, designName, colorHex, printSource, view, printPlacement, sleeve, embroideryPlacement, embroideryPlan]);
+  }, [product.id, designName, colorHex, sleeve, view, views, loadedDesignId, snapshot]);
 
-  const loadDesign = useCallback((design: MerchandiseDesign) => {
+  const loadDesign = useCallback(async (design: MerchandiseDesign) => {
+    setSaveError(null); setSaveSuccess(null); setConfirmDeleteId(null);
     setColorHex(design.garmentColorHex);
-    if (design.printSourceDesignRequestConceptId !== null) {
-      const id = design.printSourceDesignRequestConceptId;
-      const available = design.printSource?.available ?? false;
-      const url = design.printSource?.url ?? null;
-      setKnownConcepts((prev) => ({ ...prev, [id]: { url, available } }));
-      setPrintSource({ kind: 'concept', id, url, available });
-    } else if (design.printSourceMoodboardImageId !== null) {
-      setPrintSource({ kind: 'moodboard', id: design.printSourceMoodboardImageId });
-    } else {
-      setPrintSource(null);
+    setSleeve(design.sleeve);
+    setDesignName(design.name);
+    setLegacyEmbroideryApplied(design.legacyEmbroideryApplied);
+    setLoadedDesignId(design.id);
+    setView(design.view);
+
+    const printSourceFor = (v: MerchView): PrintSource => {
+      const conceptId = v === 'front' ? design.printSourceDesignRequestConceptId : design.backPrintSourceDesignRequestConceptId;
+      const imageId = v === 'front' ? design.printSourceMoodboardImageId : design.backPrintSourceMoodboardImageId;
+      const resolved = v === 'front' ? design.printSource : design.backPrintSource;
+      if (conceptId !== null) {
+        const available = resolved?.available ?? false;
+        const conceptUrl = resolved?.url ?? null;
+        setKnownConcepts((prev) => ({ ...prev, [conceptId]: { url: conceptUrl, available } }));
+        return { kind: 'concept', id: conceptId, url: conceptUrl, available };
+      }
+      if (imageId !== null) return { kind: 'moodboard', id: imageId };
+      return null;
+    };
+
+    const next: Record<MerchView, ViewState> = { front: emptyView('front'), back: emptyView('back') };
+    for (const v of VIEWS) {
+      const saved = design.embroidery[v];
+      next[v] = {
+        printSource: printSourceFor(v),
+        printPlacement: design.print[v],
+        embroidery: saved === null ? emptyEmbroidery() : {
+          sourceSha256: saved.design.sourceSha256, sourceName: saved.design.sourceName,
+          settings: {
+            style: saved.design.style, density: saved.design.density, stitchLength: saved.design.stitchLength,
+            thickness: saved.design.thickness, simplify: saved.design.simplify,
+            removeBackground: saved.design.removeBackground, threadKeys: saved.design.threadKeys,
+          },
+          placement: saved.design.placement,
+          pendingFile: null, plan: null, available: saved.available,
+          loading: saved.available && saved.sourceUrl !== null, error: null,
+        },
+      };
     }
-    const config = design.config;
-    if (typeof config['view'] === 'string' && (config['view'] === 'front' || config['view'] === 'back')) {
-      setView(config['view']);
-    }
-    const print = config['printPlacement'];
-    if (print !== null && typeof print === 'object') {
-      const p = print as { x?: unknown; y?: unknown; scale?: unknown };
-      if (typeof p.x === 'number' && typeof p.y === 'number' && typeof p.scale === 'number') {
-        setPrintPlacement({ x: p.x, y: p.y, scale: p.scale });
+    setViews(next);
+
+    // THE BASELINE MOVES NOW — before the async artwork restore below,
+    // which affects only the PREVIEW (`plan`), not any saved field; a
+    // design that opens with nothing edited yet must not read as dirty.
+    savedSnapshotRef.current = JSON.stringify({
+      colorHex: design.garmentColorHex, sleeve: design.sleeve, designName: design.name,
+      views: VIEWS.map((v) => ({
+        printSource: next[v].printSource, printPlacement: next[v].printPlacement,
+        embroidery: {
+          sourceSha256: next[v].embroidery.sourceSha256, pendingFile: null,
+          settings: next[v].embroidery.settings, placement: next[v].embroidery.placement,
+        },
+      })),
+    });
+
+    for (const v of VIEWS) {
+      const saved = design.embroidery[v];
+      if (saved !== null && saved.available && saved.sourceUrl !== null) {
+        void buildPlanFor(v, { url: saved.sourceUrl }, next[v].embroidery.settings);
       }
     }
-    setEmbroideryPlan(null);
-    setSaveSuccess(false);
-    setSaveError(null);
+  }, [buildPlanFor]);
+
+  const startNewDesign = useCallback(() => {
+    setLoadedDesignId(null);
+    setDesignName('');
+    setSaveError(null); setSaveSuccess(null); setConfirmDeleteId(null);
+    setColorHex(COLOR_SWATCHES[11]?.hex ?? '#faf7f0');
+    setSleeve('Short');
+    setLegacyEmbroideryApplied(false);
+    setViews({ front: emptyView('front'), back: emptyView('back') });
+    savedSnapshotRef.current = '';
   }, []);
+
+  const saveAsNewDesign = useCallback(() => {
+    setLoadedDesignId(null);
+    setSaveSuccess(null);
+  }, []);
+
+  const deleteDesign = useCallback(async (id: string) => {
+    setDeleting(true);
+    try {
+      const response = await fetch(`/api/merchandise/designs/${id}`, { method: 'DELETE' });
+      if (!response.ok && response.status !== 204) {
+        setSaveError('Could not delete this design.');
+        return;
+      }
+      setDesigns((prev) => prev.filter((d) => d.id !== id));
+      if (loadedDesignId === id) startNewDesign();
+      setConfirmDeleteId(null);
+    } finally {
+      setDeleting(false);
+    }
+  }, [loadedDesignId, startNewDesign]);
 
   return (
     <div className="merch-customizer" data-testid="merchandise-customizer">
       <div className="merch-customizer__layout">
         <section className="merch-customizer__preview" data-testid="merchandise-preview">
           <div className="merch-customizer__view-toggle" role="tablist" aria-label="Front or back">
-            {(['front', 'back'] as const).map((v) => (
+            {VIEWS.map((v) => (
               <button
                 key={v}
                 type="button"
@@ -269,12 +525,25 @@ export function MerchandiseCustomizer({
                 data-testid={`merchandise-view-${v}`}
                 onClick={() => setView(v)}
               >
-                {v === 'front' ? 'Front' : 'Back'}
+                {VIEW_LABEL[v]}
               </button>
             ))}
           </div>
 
-          <div className="merch-customizer__frame" data-testid="merchandise-canvas-frame">
+          <div
+            className="merch-customizer__frame"
+            data-testid="merchandise-canvas-frame"
+            ref={frameRef}
+            onPointerDown={(e) => {
+              if (effectiveDragTarget === null) return;
+              draggingRef.current = true;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              moveTo(e);
+            }}
+            onPointerMove={(e) => { if (draggingRef.current) moveTo(e); }}
+            onPointerUp={(e) => { draggingRef.current = false; e.currentTarget.releasePointerCapture(e.pointerId); }}
+            onPointerCancel={() => { draggingRef.current = false; }}
+          >
             {garmentImage === null ? (
               <p className="merch-customizer__loading">Loading the garment…</p>
             ) : (
@@ -292,9 +561,10 @@ export function MerchandiseCustomizer({
                     data-testid="merchandise-print-overlay"
                     className="merch-customizer__print-overlay"
                     style={{
-                      left: `${printPlacement.x * 100}%`,
-                      top: `${printPlacement.y * 100}%`,
-                      width: `${printPlacement.scale * 100}%`,
+                      left: `${views[view].printPlacement.x * 100}%`,
+                      top: `${views[view].printPlacement.y * 100}%`,
+                      width: `${views[view].printPlacement.scale * 100}%`,
+                      transform: `translate(-50%, -50%) rotate(${views[view].printPlacement.rotation}deg)`,
                     }}
                   />
                 ) : null}
@@ -303,13 +573,45 @@ export function MerchandiseCustomizer({
                     The generated concept chosen as print is no longer available.
                   </p>
                 ) : null}
+                {currentEmbroidery.loading ? (
+                  <p className="merch-customizer__print-unavailable" data-testid="merchandise-embroidery-loading">
+                    Restoring the saved embroidery artwork…
+                  </p>
+                ) : null}
+                {currentEmbroidery.error !== null ? (
+                  <p className="merch-customizer__print-unavailable" data-testid="merchandise-embroidery-restore-error">
+                    {currentEmbroidery.error}
+                  </p>
+                ) : null}
               </>
             )}
           </div>
+          {printSource !== null && currentEmbroidery.plan !== null ? (
+            <div className="merch-customizer__drag-target" role="radiogroup" aria-label="Dragging the preview moves">
+              {(['print', 'embroidery'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="radio"
+                  aria-checked={dragTarget === t}
+                  className={`button button--ghost${dragTarget === t ? ' is-active' : ''}`}
+                  data-testid={`merchandise-drag-target-${t}`}
+                  onClick={() => setDragTarget(t)}
+                >
+                  Move: {t === 'print' ? 'Print' : 'Embroidery'}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <p className="merch-customizer__caption">
             {PRODUCT_TYPE_LABEL[productType]} · {collection.name}
             {project !== null ? ` · ${project.title}` : null}
           </p>
+          {dirty ? (
+            <p className="merch-customizer__dirty" data-testid="merchandise-dirty-indicator">Unsaved changes</p>
+          ) : loadedDesignId !== null ? (
+            <p className="merch-customizer__saved-indicator" data-testid="merchandise-saved-indicator">Saved</p>
+          ) : null}
         </section>
 
         <aside className="merch-customizer__controls">
@@ -340,10 +642,10 @@ export function MerchandiseCustomizer({
           </div>
 
           <div className="merch-customizer__group">
-            <h4 className="merch-customizer__group-title">Print</h4>
+            <h4 className="merch-customizer__group-title">Print — {VIEW_LABEL[view]}</h4>
             <p className="merch-customizer__hint">
               Pulled from an existing Moodboard reference, or a generated Design Request concept —
-              nothing uploaded here a second time.
+              nothing uploaded here a second time. Independent per side.
             </p>
             <select
               className="field__input"
@@ -351,23 +653,21 @@ export function MerchandiseCustomizer({
               value={printSource === null ? '' : printSource.kind === 'moodboard' ? printSource.id : `concept:${printSource.id}`}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v === '') { setPrintSource(null); return; }
+                if (v === '') { patchView(view, { printSource: null }); return; }
                 if (v.startsWith('concept:')) {
                   const id = v.slice('concept:'.length);
                   const known = knownConcepts[id];
-                  setPrintSource({ kind: 'concept', id, url: known?.url ?? null, available: known?.available ?? false });
+                  patchView(view, { printSource: { kind: 'concept', id, url: known?.url ?? null, available: known?.available ?? false } });
                   return;
                 }
-                setPrintSource({ kind: 'moodboard', id: v });
+                patchView(view, { printSource: { kind: 'moodboard', id: v } });
               }}
             >
               <option value="">No print</option>
               {referenceImages.length > 0 ? (
                 <optgroup label="Moodboard references">
                   {referenceImages.map((img) => (
-                    <option key={img.id} value={img.id}>
-                      {img.boardName} — {img.category}
-                    </option>
+                    <option key={img.id} value={img.id}>{img.boardName} — {img.category}</option>
                   ))}
                 </optgroup>
               ) : null}
@@ -380,31 +680,64 @@ export function MerchandiseCustomizer({
               ) : null}
             </select>
             {referenceImages.length === 0 && Object.keys(knownConcepts).length === 0 ? (
-              <p className="merch-customizer__hint">
-                No reference images yet. Add one on the Moodboards page, then come back.
-              </p>
+              <p className="merch-customizer__hint">No reference images yet. Add one on the Moodboards page, then come back.</p>
             ) : null}
             {printSource !== null ? (
-              <label className="field">
-                <span className="field__label">Print size</span>
-                <input
-                  type="range"
-                  min={0.1}
-                  max={0.9}
-                  step={0.01}
-                  data-testid="merchandise-print-scale"
-                  value={printPlacement.scale}
-                  onChange={(e) => setPrintPlacement((p) => ({ ...p, scale: Number(e.target.value) }))}
-                />
-              </label>
+              <>
+                {productType === 'bag' ? (
+                  <p className="merch-customizer__hint" data-testid="merchandise-no-sleeve-note">
+                    This product has no sleeves, so a sleeve placement is not offered here.
+                  </p>
+                ) : null}
+                <div className="merch-customizer__placement-presets" data-testid="merchandise-print-placements">
+                  {presets.map((preset) => (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      className={`button button--ghost${views[view].printPlacement.preset === preset.key ? ' is-active' : ''}`}
+                      onClick={() => patchView(view, { printPlacement: presetPlacement(preset.key) })}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <label className="field">
+                  <span className="field__label">Print size</span>
+                  <input
+                    type="range" min={0.1} max={0.9} step={0.01}
+                    data-testid="merchandise-print-scale"
+                    value={views[view].printPlacement.scale}
+                    onChange={(e) => patchView(view, {
+                      printPlacement: { ...views[view].printPlacement, scale: Number(e.target.value) },
+                    })}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">Print rotation</span>
+                  <input
+                    type="range" min={-180} max={180} step={1}
+                    data-testid="merchandise-print-rotation"
+                    value={views[view].printPlacement.rotation}
+                    onChange={(e) => patchView(view, {
+                      printPlacement: { ...views[view].printPlacement, rotation: Number(e.target.value) },
+                    })}
+                  />
+                </label>
+                <button
+                  type="button" className="button button--ghost" data-testid="merchandise-print-remove"
+                  onClick={() => patchView(view, { printSource: null })}
+                >
+                  Remove print from {VIEW_LABEL[view].toLowerCase()}
+                </button>
+              </>
             ) : null}
           </div>
 
           <div className="merch-customizer__group">
-            <h4 className="merch-customizer__group-title">Embroidery</h4>
+            <h4 className="merch-customizer__group-title">Embroidery — {VIEW_LABEL[view]}</h4>
             <p className="merch-customizer__hint">
               Reuses Embroidery Studio&apos;s own stitch-plan pipeline — the same compositor, a
-              different garment.
+              different garment. Independent per side; saved artwork is restored on reload.
             </p>
             <input
               ref={embroideryFileInput}
@@ -416,54 +749,107 @@ export function MerchandiseCustomizer({
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 e.target.value = '';
-                if (file !== undefined) void onEmbroideryFile(file);
+                if (file !== undefined) onEmbroideryFile(view, file);
               }}
             />
             <button
-              type="button"
-              className="button button--ghost"
-              data-testid="merchandise-embroidery-upload"
-              disabled={!embroideryHydrated}
-              onClick={() => embroideryFileInput.current?.click()}
+              type="button" className="button button--ghost" data-testid="merchandise-embroidery-upload"
+              disabled={!embroideryHydrated} onClick={() => embroideryFileInput.current?.click()}
             >
               Upload artwork to embroider
             </button>
-            {embroideryError !== null ? (
-              <p className="field__problem" data-testid="merchandise-embroidery-error">{embroideryError}</p>
+            {currentEmbroidery.error !== null ? (
+              <p className="field__problem" data-testid="merchandise-embroidery-error">{currentEmbroidery.error}</p>
             ) : null}
-            {embroideryPlan !== null ? (
-              <div className="merch-customizer__placement-presets" data-testid="merchandise-embroidery-placements">
-                {PLACEMENT_PRESETS.map((preset) => (
-                  <button
-                    key={preset.key}
-                    type="button"
-                    className={`button button--ghost${embroideryPlacement.preset === preset.key ? ' is-active' : ''}`}
-                    onClick={() => setEmbroideryPlacement(presetPlacement(preset.key))}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
+            {legacyEmbroideryApplied && view === 'front' && currentEmbroidery.plan === null ? (
+              <p className="merch-customizer__hint" data-testid="merchandise-legacy-embroidery-note">
+                Embroidery was applied in an earlier version of this tool, before artwork was saved. Upload it again to restore it.
+              </p>
+            ) : null}
+            {currentEmbroidery.plan !== null ? (
+              <>
+                <select
+                  className="field__input"
+                  data-testid="merchandise-embroidery-style"
+                  value={currentEmbroidery.settings.style}
+                  onChange={(e) => {
+                    const settings = { ...currentEmbroidery.settings, style: e.target.value as EmbroiderySettings['style'] };
+                    patchEmbroidery(view, { settings });
+                  }}
+                >
+                  <option value="satin">Satin</option>
+                  <option value="flat">Flat</option>
+                  <option value="puff">Puff</option>
+                </select>
+                {productType === 'bag' ? (
+                  <p className="merch-customizer__hint" data-testid="merchandise-embroidery-no-sleeve-note">
+                    This product has no sleeves, so a sleeve placement is not offered here.
+                  </p>
+                ) : null}
+                <div className="merch-customizer__placement-presets" data-testid="merchandise-embroidery-placements">
+                  {presets.map((preset) => (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      className={`button button--ghost${currentEmbroidery.placement.preset === preset.key ? ' is-active' : ''}`}
+                      onClick={() => patchEmbroidery(view, { placement: presetPlacement(preset.key) })}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <label className="field">
+                  <span className="field__label">Embroidery size</span>
+                  <input
+                    type="range" min={0.05} max={0.9} step={0.01}
+                    data-testid="merchandise-embroidery-scale"
+                    value={currentEmbroidery.placement.scale}
+                    onChange={(e) => patchEmbroidery(view, {
+                      placement: { ...currentEmbroidery.placement, preset: 'custom', scale: Number(e.target.value) },
+                    })}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">Embroidery rotation</span>
+                  <input
+                    type="range" min={-180} max={180} step={1}
+                    data-testid="merchandise-embroidery-rotation"
+                    value={currentEmbroidery.placement.rotation}
+                    onChange={(e) => patchEmbroidery(view, {
+                      placement: { ...currentEmbroidery.placement, rotation: Number(e.target.value) },
+                    })}
+                  />
+                </label>
+                <button
+                  type="button" className="button button--ghost" data-testid="merchandise-embroidery-remove"
+                  onClick={() => removeEmbroidery(view)}
+                >
+                  Remove embroidery from {VIEW_LABEL[view].toLowerCase()}
+                </button>
+              </>
             ) : null}
           </div>
 
           <div className="merch-customizer__group">
-            <h4 className="merch-customizer__group-title">Sleeve</h4>
+            <h4 className="merch-customizer__group-title">Sleeve length</h4>
             <p className="merch-customizer__hint">
-              Structure only — not yet reflected in the preview above.
+              A note for production, not a render — no template here draws a second silhouette per
+              length yet, so this does not change the preview above.
             </p>
             <select
               className="field__input"
               data-testid="merchandise-sleeve-select"
               value={sleeve}
-              onChange={(e) => setSleeve(e.target.value as (typeof SLEEVE_OPTIONS)[number])}
+              onChange={(e) => setSleeve(e.target.value as (typeof SLEEVE_STYLES)[number])}
             >
-              {SLEEVE_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+              {SLEEVE_STYLES.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
 
           <div className="merch-customizer__group">
-            <h4 className="merch-customizer__group-title">Save this design</h4>
+            <h4 className="merch-customizer__group-title">
+              {loadedDesignId === null ? 'Save this design' : 'Editing a saved design'}
+            </h4>
             <label className="field">
               <span className="field__label">Name</span>
               <input
@@ -476,19 +862,26 @@ export function MerchandiseCustomizer({
               />
             </label>
             <button
-              type="button"
-              className="button"
-              data-testid="merchandise-design-save"
-              disabled={saving}
-              onClick={() => void saveDesign()}
+              type="button" className="button" data-testid="merchandise-design-save"
+              disabled={saving} onClick={() => void saveDesign()}
             >
-              {saving ? 'Saving…' : 'Save design'}
+              {saving ? 'Saving…' : loadedDesignId === null ? 'Save design' : 'Save changes'}
             </button>
+            {loadedDesignId !== null ? (
+              <div className="merch-customizer__secondary-actions">
+                <button type="button" className="button button--ghost" data-testid="merchandise-design-save-as-new" onClick={saveAsNewDesign}>
+                  Save as a new design
+                </button>
+                <button type="button" className="button button--ghost" data-testid="merchandise-design-new" onClick={startNewDesign}>
+                  Discard and start fresh
+                </button>
+              </div>
+            ) : null}
             {saveError !== null ? (
               <p className="field__problem" data-testid="merchandise-design-save-error">{saveError}</p>
             ) : null}
-            {saveSuccess ? (
-              <p className="merch-customizer__success" data-testid="merchandise-design-save-success">Saved.</p>
+            {saveSuccess !== null ? (
+              <p className="merch-customizer__success" data-testid="merchandise-design-save-success">{saveSuccess}</p>
             ) : null}
           </div>
 
@@ -497,20 +890,35 @@ export function MerchandiseCustomizer({
               <h4 className="merch-customizer__group-title">Saved designs</h4>
               <ul className="merch-customizer__design-list" data-testid="merchandise-design-list">
                 {designs.map((design) => (
-                  <li key={design.id}>
+                  <li key={design.id} className="merch-customizer__design-row">
                     <button
                       type="button"
                       className="button button--ghost"
                       data-testid="merchandise-design-load"
-                      onClick={() => loadDesign(design)}
+                      onClick={() => void loadDesign(design)}
                     >
-                      <span
-                        className="merch-customizer__design-swatch"
-                        style={{ background: design.garmentColorHex }}
-                        aria-hidden="true"
-                      />
+                      <span className="merch-customizer__design-swatch" style={{ background: design.garmentColorHex }} aria-hidden="true" />
                       {design.name}
+                      {loadedDesignId === design.id ? ' (open)' : ''}
                     </button>
+                    {confirmDeleteId === design.id ? (
+                      <span className="merch-customizer__confirm-delete">
+                        <button
+                          type="button" className="button button--ghost" data-testid="merchandise-design-delete-confirm"
+                          disabled={deleting} onClick={() => void deleteDesign(design.id)}
+                        >
+                          {deleting ? 'Deleting…' : 'Confirm delete'}
+                        </button>
+                        <button type="button" className="button button--ghost" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button" className="button button--ghost" data-testid="merchandise-design-delete"
+                        onClick={() => setConfirmDeleteId(design.id)}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

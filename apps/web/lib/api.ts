@@ -1440,30 +1440,92 @@ export interface MerchandiseProductDetail {
   project: { id: string; title: string } | null;
 }
 
+export type MerchView = 'front' | 'back';
+
+/** The same closed placement vocabulary Embroidery Studio and this
+ * product's print/embroidery placement controls both use. */
+export const MERCH_PLACEMENT_PRESETS = [
+  'left-chest', 'right-chest', 'centre-chest', 'sleeve', 'back', 'custom',
+] as const;
+export type MerchPlacementPreset = (typeof MERCH_PLACEMENT_PRESETS)[number];
+
+export interface MerchPrintPlacement {
+  preset: MerchPlacementPreset;
+  x: number; y: number; scale: number; rotation: number;
+}
+
+export const EMBROIDERY_STYLES = ['flat', 'satin', 'puff'] as const;
+export const EMBROIDERY_DENSITIES = ['low', 'medium', 'high'] as const;
+export const EMBROIDERY_STITCH_LENGTHS = ['short', 'medium', 'long'] as const;
+export const EMBROIDERY_THICKNESSES = ['fine', 'standard', 'heavy'] as const;
+
+export interface MerchEmbroideryPlacement {
+  preset: MerchPlacementPreset;
+  x: number; y: number; scale: number; rotation: number;
+}
+
+/** What the server actually stored for one view's embroidery — never a raw
+ * storage key, only the digest (`sourceSha256`) a later edit can resend to
+ * keep the SAME artwork without re-uploading it. */
+export interface MerchEmbroideryDesign {
+  sourceSha256: string | null;
+  sourceName: string | null;
+  style: (typeof EMBROIDERY_STYLES)[number];
+  density: (typeof EMBROIDERY_DENSITIES)[number];
+  stitchLength: (typeof EMBROIDERY_STITCH_LENGTHS)[number];
+  thickness: (typeof EMBROIDERY_THICKNESSES)[number];
+  simplify: number;
+  removeBackground: boolean;
+  threadKeys: string[];
+  placement: MerchEmbroideryPlacement;
+}
+
+/** One view's embroidery, resolved — `available`/`sourceUrl` reflect a
+ * real storage check at read time, not an assumption. `null` when this
+ * view never had embroidery settings saved at all (distinct from settings
+ * saved with no artwork yet, which is `design.sourceSha256 === null`). */
+export interface MerchResolvedEmbroidery {
+  design: MerchEmbroideryDesign;
+  available: boolean;
+  sourceUrl: string | null;
+}
+
+/** A moodboard-image or generated-concept print source, resolved — only
+ * ever non-null for the concept case (the moodboard case is resolved
+ * client-side against the project's already-loaded moodboards, unchanged
+ * since 0082). `orphaned` is true if the concept row itself was deleted. */
+export interface MerchResolvedConceptPrintSource {
+  kind: 'design_request_concept'; available: boolean; url: string | null; orphaned: boolean;
+}
+
 export interface MerchandiseDesign {
   id: string;
   productId: string;
   name: string;
   garmentColorHex: string;
-  /** Set when this design's print was pulled from an existing moodboard
-   * reference rather than left blank — the actual Moodboard <-> Merchandise
-   * link, by id. Resolved against the project's already-loaded moodboards,
-   * same as it always has been. */
+  /** The FRONT view's print source — named without a `front` prefix
+   * because it predates the back view having one of its own; see the
+   * migration's own header. */
   printSourceMoodboardImageId: string | null;
-  /** Set when this design's print is a generated Design Request concept
-   * instead — by id. Unlike the moodboard case, there is no whole-project
-   * list already on the page to resolve this against, so `printSource`
-   * below carries its own resolved display state. */
   printSourceDesignRequestConceptId: string | null;
-  /** The concept print source, resolved server-side — `available`/`url`
-   * reflect a real storage check, not an assumption; `orphaned` is true if
-   * the concept row itself was deleted. `null` when this design's print
-   * source is a moodboard image, or none at all. */
-  printSource: { kind: 'design_request_concept'; available: boolean; url: string | null; orphaned: boolean } | null;
-  /** View, print placement, embroidery placement/settings, sleeve selection.
-   * Opaque here — the web layer owns the shape, same trade `costumes.config`
-   * makes for its own callers. */
-  config: Record<string, unknown>;
+  printSource: MerchResolvedConceptPrintSource | null;
+  backPrintSourceMoodboardImageId: string | null;
+  backPrintSourceDesignRequestConceptId: string | null;
+  backPrintSource: MerchResolvedConceptPrintSource | null;
+  /** The view last being edited when this design was saved — a UI
+   * convenience, not a constraint on which view can be customised. */
+  view: MerchView;
+  /** Garment silhouette length — RECORDED, never rendered as a different
+   * garment shape; no template draws a sleeveless/long-sleeve variant yet.
+   * See `MerchandiseCustomizer.tsx`'s own honest note on this control. */
+  sleeve: 'Short' | 'Long' | 'Sleeveless' | 'Raglan';
+  /** True only for a design saved before independent front/back embroidery
+   * existed, whose `embroideryApplied` flag was true — the artwork itself
+   * was never persisted back then and cannot be recovered; this says a
+   * fact about history without inventing the artwork. */
+  legacyEmbroideryApplied: boolean;
+  print: Record<MerchView, MerchPrintPlacement>;
+  embroidery: Record<MerchView, MerchResolvedEmbroidery | null>;
   createdAt: string;
   updatedAt: string;
 }
