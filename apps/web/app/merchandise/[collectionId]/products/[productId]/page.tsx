@@ -55,12 +55,14 @@ export default async function MerchandiseProductPage({
       // A concept carried forward from its Design Request, same mechanism
       // `?printImage=` already uses for a moodboard reference — resolved
       // server-side so a client never has to be trusted for its own
-      // availability. A 404 here (deleted concept, wrong org) is not
-      // treated as apiUnreachable: the page still renders, just without a
-      // pre-selected print.
+      // availability. A 404 here (deleted concept, wrong org, OR a concept
+      // from a different project — Phase 10, the route now requires and
+      // checks `projectId`) is not treated as apiUnreachable: the page
+      // still renders, just without a pre-selected print.
       if (printParams.printConcept !== undefined) {
         const conceptResult = await apiFetch<ConceptPreview>(
-          session, `/v1/design-requests/concepts/${printParams.printConcept}`,
+          session,
+          `/v1/design-requests/concepts/${printParams.printConcept}?projectId=${session.projectId}`,
         );
         if (conceptResult.ok) printConcept = conceptResult.body;
       }

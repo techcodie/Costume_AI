@@ -402,17 +402,40 @@ export function registerDesignRequests(app: FastifyInstance, orgRoute: OrgRouteW
    * concept carried forward via `?printConcept=` (same mechanism
    * `?printImage=` already uses for a moodboard reference) into something
    * displayable, without the product page needing to know which design
-   * request produced it. Org-scoped by RLS only, same trust boundary the
-   * moodboard-image print source already uses — this product does not
-   * enforce project-level isolation on a print source, only org-level.
+   * request produced it.
+   *
+   * PROJECT-SCOPED (Phase 10), NOT ONLY ORG-SCOPED — the gap Phase 9's own
+   * audit of this exact route found and this phase closes, the same shape
+   * Phase 8 already fixed on the two WRITE paths in `merchandise.ts`
+   * (`resolvePrintSourceInput`). The difference here: this route's own URL
+   * carries no project id to validate against (there is no `Membership.
+   * projectId` either — this API never treats "current project" as part of
+   * a session, only as an explicit resource id), so the caller must name
+   * the project it believes this concept belongs to, as a REQUIRED query
+   * parameter — optional would not be a boundary at all, the same lesson
+   * `sleevePlacementError` already drew: a check a caller can simply omit
+   * is not enforcement. The web caller already knows its own project
+   * (`session.projectId`, already used to fetch the product this concept
+   * would print on) and now sends it.
+   *
+   * A MISMATCH READS IDENTICALLY TO "DOES NOT EXIST" — both are the same
+   * 404 with the same message, never a 403 or a different message that
+   * would confirm the id is real in some OTHER project. Same discipline
+   * every other cross-tenant boundary in this codebase already follows.
    */
   app.get('/v1/design-requests/concepts/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'concept id must be a uuid' });
+    const query = request.query as { projectId?: string };
+    if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
     const rows = await tx<(ConceptRow & { design_request_id: string })[]>`
-      select id, design_request_id, storage_key, width, height, provider, model, prompt,
-             input_tokens, output_tokens, cost_usd, created_at
-      from design_request_concepts where id = ${id}::uuid`;
+      select c.id, c.design_request_id, c.storage_key, c.width, c.height, c.provider, c.model, c.prompt,
+             c.input_tokens, c.output_tokens, c.cost_usd, c.created_at
+      from design_request_concepts c
+      join design_requests dr on dr.id = c.design_request_id
+      where c.id = ${id}::uuid and dr.project_id = ${query.projectId}::uuid`;
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'concept not found' });
     const head = await storage.head(row.storage_key);

@@ -470,19 +470,23 @@ describe('GET /v1/design-requests/concepts/:id (0082)', () => {
     else process.env['IMAGE_PROVIDER'] = previousProvider;
   });
 
-  it('resolves a real concept to its own display shape', async () => {
+  async function createAndGenerate(targetProjectId: string): Promise<{ requestId: string; conceptId: string }> {
     const created = await app.inject({
-      method: 'POST', url: `/v1/projects/${projectId}/design-requests`, headers: auth(),
+      method: 'POST', url: `/v1/projects/${targetProjectId}/design-requests`, headers: auth(),
       payload: { requestedChanges: 'A concept to resolve on its own.' },
     });
     const requestId = (created.json() as { id: string }).id;
     const generated = await app.inject({
       method: 'POST', url: `/v1/design-requests/${requestId}/generate`, headers: auth(),
     });
-    const conceptId = (generated.json() as { id: string }).id;
+    return { requestId, conceptId: (generated.json() as { id: string }).id };
+  }
+
+  it('resolves a real concept to its own display shape, given the right projectId', async () => {
+    const { requestId, conceptId } = await createAndGenerate(projectId);
 
     const fetched = await app.inject({
-      method: 'GET', url: `/v1/design-requests/concepts/${conceptId}`, headers: auth(),
+      method: 'GET', url: `/v1/design-requests/concepts/${conceptId}?projectId=${projectId}`, headers: auth(),
     });
     expect(fetched.statusCode, fetched.body).toBe(200);
     const body = fetched.json() as {
@@ -495,18 +499,106 @@ describe('GET /v1/design-requests/concepts/:id (0082)', () => {
     expect(body.width).toBe(1024);
   });
 
-  it('404s an unknown concept id', async () => {
+  it('404s an unknown concept id, with a valid projectId', async () => {
     const fetched = await app.inject({
-      method: 'GET', url: '/v1/design-requests/concepts/00000000-0000-0000-0000-000000000000', headers: auth(),
+      method: 'GET',
+      url: `/v1/design-requests/concepts/00000000-0000-0000-0000-000000000000?projectId=${projectId}`,
+      headers: auth(),
     });
     expect(fetched.statusCode).toBe(404);
   });
 
   it('400s a malformed concept id', async () => {
     const fetched = await app.inject({
-      method: 'GET', url: '/v1/design-requests/concepts/not-a-uuid', headers: auth(),
+      method: 'GET', url: `/v1/design-requests/concepts/not-a-uuid?projectId=${projectId}`, headers: auth(),
     });
     expect(fetched.statusCode).toBe(400);
+  });
+
+  /**
+   * PHASE 10 — THE REQUIRED `projectId`. Before this phase, this route had
+   * no project check at all, only RLS's org boundary — confirmed missing
+   * by this phase's own audit, and by this file never having a test for
+   * it. An OPTIONAL check a caller can simply omit is not a boundary (the
+   * same lesson `sleevePlacementError` already drew), so absence is 400,
+   * not "fall back to org-only".
+   */
+  it('400s when projectId is missing — an optional check would not be a boundary', async () => {
+    const { conceptId } = await createAndGenerate(projectId);
+    const fetched = await app.inject({
+      method: 'GET', url: `/v1/design-requests/concepts/${conceptId}`, headers: auth(),
+    });
+    expect(fetched.statusCode).toBe(400);
+  });
+
+  /**
+   * PHASE 10 — THE ACTUAL GAP THIS PHASE CLOSES: a real concept, in a REAL
+   * second project of the SAME org, refused when the caller names the
+   * WRONG project — and refused with the exact same 404 a nonexistent
+   * concept gets, never a different status or message that would confirm
+   * the id is real somewhere else.
+   */
+  it('refuses a concept from a different project in the same org, identically to a nonexistent one', async () => {
+    const [otherProject] = await owner<{ id: string }[]>`
+      insert into projects (org_id, title) values (${ORG}, 'A different movie') returning id`;
+    const otherProjectId = otherProject?.id ?? '';
+    const { conceptId } = await createAndGenerate(otherProjectId);
+
+    const wrongProject = await app.inject({
+      method: 'GET', url: `/v1/design-requests/concepts/${conceptId}?projectId=${projectId}`, headers: auth(),
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknownConcept = await app.inject({
+      method: 'GET',
+      url: `/v1/design-requests/concepts/00000000-0000-0000-0000-000000000000?projectId=${projectId}`,
+      headers: auth(),
+    });
+    expect(wrongProject.json()).toEqual(unknownConcept.json());
+
+    // AND IT STILL RESOLVES CORRECTLY against its OWN project — the fix
+    // narrows the boundary, it does not break the concept where it
+    // actually lives.
+    const rightProject = await app.inject({
+      method: 'GET', url: `/v1/design-requests/concepts/${conceptId}?projectId=${otherProjectId}`, headers: auth(),
+    });
+    expect(rightProject.statusCode, rightProject.body).toBe(200);
+  });
+
+  /**
+   * THE CROSS-ORG CASE — RLS's own boundary, which this route always had,
+   * but had never actually been exercised by a test here. A real concept
+   * in a REAL other organisation, not a nonexistent uuid.
+   */
+  it('refuses a concept belonging to another organisation entirely', async () => {
+    const ORG_B = '8f008f00-8f00-4f00-8f00-8f00b0008f00';
+    const [userB] = await owner<{ id: string }[]>`
+      insert into users (email) values ('design-requests-b@test') returning id`;
+    const userBId = userB?.id ?? '';
+    await owner`insert into orgs (id, org_id, name) values (${ORG_B}, ${ORG_B}, 'Org B')`;
+    await owner`insert into memberships (org_id, user_id, role) values (${ORG_B}, ${userBId}::uuid, 'designer')`;
+    const [projectB] = await owner<{ id: string }[]>`
+      insert into projects (org_id, title) values (${ORG_B}, 'Org B movie') returning id`;
+    const projectBId = projectB?.id ?? '';
+    const [requestB] = await owner<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, requested_changes, created_by)
+      values (${ORG_B}, ${projectBId}::uuid, 'Org B request', ${userBId}::uuid) returning id`;
+    const requestBId = requestB?.id ?? '';
+    const hash = 'c3'.repeat(32);
+    const [conceptB] = await owner<{ id: string }[]>`
+      insert into design_request_concepts
+        (org_id, design_request_id, storage_key, width, height, provider, model, prompt, created_by)
+      values (${ORG_B}, ${requestBId}::uuid,
+              ${`orgs/${ORG_B}/projects/${projectBId}/design-requests/${requestBId}/${hash}.png`},
+              512, 512, 'fake', 'fake-model', 'Org B prompt', ${userBId}::uuid)
+      returning id`;
+    const conceptBId = conceptB?.id ?? '';
+
+    const fetched = await app.inject({
+      method: 'GET',
+      url: `/v1/design-requests/concepts/${conceptBId}?projectId=${projectId}`,
+      headers: auth(),
+    });
+    expect(fetched.statusCode).toBe(404);
   });
 });
 
