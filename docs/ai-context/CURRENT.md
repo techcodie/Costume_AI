@@ -9,9 +9,10 @@ file and the code disagree, the code is right — update this file.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 10)" in [2026-10-10.md](2026-10-10.md)
-  once committed — check `git log -1` rather than trusting a stale SHA
-  here.
+- **HEAD**: `b4b51359737f4b369b3f648643b0faffdb40d64c` as of Phase 10 —
+  two commits after `69ae361` (Phase 9's own backfill). Phase 11 (themed
+  bundles) is in progress in the same session; check `git log -1` rather
+  than trusting this once it lands.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
   "Phase 10" section: the `GET /v1/design-requests/concepts/:id`
   project-isolation fix (Phase 9's own flagged finding, now closed), plus
