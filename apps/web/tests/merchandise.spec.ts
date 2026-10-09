@@ -486,6 +486,105 @@ test.describe('movie merchandise', () => {
     await expect(page.getByTestId('merchandise-embroidery-placements').getByRole('button', { name: 'Sleeve' })).toHaveCount(0);
   });
 
+  /**
+   * A DELETED MOODBOARD REFERENCE IS REPORTED, NOT SILENTLY "NO PRINT" —
+   * Phase 6's audit finding: before this phase, only a deleted generated
+   * concept said so; a deleted moodboard image read identically to never
+   * having had a print source at all.
+   */
+  test('a deleted moodboard print source is reported, not silently read as "no print"', async ({ page, context }) => {
+    const org = await seedOrg('merch-moodboard-orphan');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Yulia');
+    expect(characterId).not.toBe('');
+    await uploadMoodboardImage(page, 'Yulia', 'Yulia — soon deleted');
+
+    await createCollection(page, 'Orphan Collection');
+    await createProduct(page, 'Orphan Collection', 'tshirt', 'Orphan Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-print-select').selectOption({ label: 'Yulia — soon deleted — merchandise' });
+    await page.getByTestId('merchandise-design-name').fill('Soon orphaned');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    // Delete the reference from Moodboards — the real delete path, not a
+    // direct database poke.
+    await page.goto('/moodboards');
+    await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
+    const board = page.locator('[data-testid="moodboards-board"][data-board-name="Yulia — soon deleted"]');
+    await board.getByTestId('moodboards-image-remove').click();
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(0);
+
+    await page.goto(`/merchandise`);
+    await page.getByTestId('merchandise-collection-card').filter({ hasText: 'Orphan Collection' }).click();
+    await page.getByTestId('merchandise-product-card').filter({ hasText: 'Orphan Tee' })
+      .getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load').click();
+    await expect(page.getByTestId('merchandise-print-source-orphaned')).toBeVisible();
+  });
+
+  /**
+   * "SAVE AS A NEW DESIGN" MUST NOT CLAIM SAVED BEFORE IT IS — Phase 6's
+   * audit finding: clicking it only changes what the NEXT save will do; it
+   * does not itself create anything yet, so the dirty indicator must say
+   * so rather than keep reading "Saved" from the design it forked from.
+   */
+  test('"save as a new design" shows unsaved until the new design is actually saved', async ({ page, context }) => {
+    const org = await seedOrg('merch-save-as-new');
+    await useSession(context, org);
+    await createCollection(page, 'Fork Collection');
+    await createProduct(page, 'Fork Collection', 'tshirt', 'Fork Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Original');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    await page.getByTestId('merchandise-design-load').click();
+    await expect(page.getByTestId('merchandise-saved-indicator')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-save-as-new').click();
+    // NOT YET SAVED AS ITS OWN DESIGN — this must read as unsaved, not as
+    // still-saved-from-the-design-it-forked.
+    await expect(page.getByTestId('merchandise-dirty-indicator')).toBeVisible();
+    await expect(page.getByTestId('merchandise-saved-indicator')).toHaveCount(0);
+
+    await page.getByTestId('merchandise-design-name').fill('A real fork');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toHaveText('Saved as a new design.');
+    await expect(page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')).toHaveCount(2);
+  });
+
+  /**
+   * A FAILED SAVE MUST NEVER BE PRESENTED AS SUCCESSFUL — the exact
+   * requirement this phase's audit asks to be exercised directly, not
+   * assumed from reading the code.
+   */
+  test('a failed save shows an error and never claims the change was saved', async ({ page, context }) => {
+    const org = await seedOrg('merch-failed-save');
+    await useSession(context, org);
+    await createCollection(page, 'Failure Collection');
+    await createProduct(page, 'Failure Collection', 'tshirt', 'Failure Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.route('**/api/merchandise/products/*/designs', async (route) => {
+      if (route.request().method() !== 'POST') { await route.continue(); return; }
+      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'simulated failure' }) });
+    });
+
+    await page.getByTestId('merchandise-design-name').fill('Will not save');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-error')).toBeVisible();
+    await expect(page.getByTestId('merchandise-design-save-success')).toHaveCount(0);
+    // STILL UNSAVED — a failed request must not move the dirty baseline.
+    await expect(page.getByTestId('merchandise-dirty-indicator')).toBeVisible();
+    await expect(page.getByTestId('merchandise-design-list')).toHaveCount(0);
+  });
+
   test('the customizer does not overflow horizontally at narrower widths', async ({ page, context }) => {
     const org = await seedOrg('merch-responsive');
     await useSession(context, org);

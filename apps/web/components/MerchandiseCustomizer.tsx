@@ -125,6 +125,12 @@ interface EmbroiderySlot {
 
 interface ViewState {
   printSource: PrintSource;
+  /** A print source WAS chosen (either kind) and the server reports its
+   * target no longer resolves — set only by `loadDesign`, from the
+   * server's own `printSourceOrphaned`/`backPrintSourceOrphaned`. Not part
+   * of the dirty-state snapshot: it is a fact about history, not
+   * something a user edits. */
+  printSourceOrphaned: boolean;
   printPlacement: Placement;
   embroidery: EmbroiderySlot;
 }
@@ -137,7 +143,10 @@ function emptyEmbroidery(): EmbroiderySlot {
 }
 
 function emptyView(view: MerchView): ViewState {
-  return { printSource: null, printPlacement: DEFAULT_PRINT_PLACEMENT[view], embroidery: emptyEmbroidery() };
+  return {
+    printSource: null, printSourceOrphaned: false,
+    printPlacement: DEFAULT_PRINT_PLACEMENT[view], embroidery: emptyEmbroidery(),
+  };
 }
 
 /** `'sleeve'` is a real, geometrically grounded placement on every product
@@ -440,6 +449,7 @@ export function MerchandiseCustomizer({
       const saved = design.embroidery[v];
       next[v] = {
         printSource: printSourceFor(v),
+        printSourceOrphaned: v === 'front' ? design.printSourceOrphaned : design.backPrintSourceOrphaned,
         printPlacement: design.print[v],
         embroidery: saved === null ? emptyEmbroidery() : {
           sourceSha256: saved.design.sourceSha256, sourceName: saved.design.sourceName,
@@ -492,6 +502,15 @@ export function MerchandiseCustomizer({
   const saveAsNewDesign = useCallback(() => {
     setLoadedDesignId(null);
     setSaveSuccess(null);
+    // THE BASELINE MOVES TOO — the on-screen state is no longer "the
+    // loaded design, unedited"; it is "a fork of it that has not been
+    // saved as its own design yet". Without this, `dirty` stayed false
+    // (nothing in `views`/`colorHex` actually changed by clicking this),
+    // so the indicator kept reading "Saved" even though no new row had
+    // been created — a real finding from this phase's own audit, fixed
+    // before it reached anyone relying on that indicator to know whether
+    // navigating away was safe.
+    savedSnapshotRef.current = '';
   }, []);
 
   const deleteDesign = useCallback(async (id: string) => {
@@ -571,6 +590,11 @@ export function MerchandiseCustomizer({
                 {conceptUnavailable ? (
                   <p className="merch-customizer__print-unavailable" data-testid="merchandise-print-unavailable">
                     The generated concept chosen as print is no longer available.
+                  </p>
+                ) : null}
+                {views[view].printSourceOrphaned ? (
+                  <p className="merch-customizer__print-unavailable" data-testid="merchandise-print-source-orphaned">
+                    The reference once chosen as print here has been deleted.
                   </p>
                 ) : null}
                 {currentEmbroidery.loading ? (

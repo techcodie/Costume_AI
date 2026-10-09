@@ -1509,9 +1509,16 @@ export interface MerchandiseDesign {
   printSourceMoodboardImageId: string | null;
   printSourceDesignRequestConceptId: string | null;
   printSource: MerchResolvedConceptPrintSource | null;
+  /** True whenever a print source WAS chosen for this view (either kind)
+   * and its target row no longer resolves — a deleted moodboard image
+   * reports this too, not only a deleted concept (whose own `printSource.
+   * orphaned` already covered it). "Collect, do not apply": never
+   * silently reset to "no print chosen". */
+  printSourceOrphaned: boolean;
   backPrintSourceMoodboardImageId: string | null;
   backPrintSourceDesignRequestConceptId: string | null;
   backPrintSource: MerchResolvedConceptPrintSource | null;
+  backPrintSourceOrphaned: boolean;
   /** The view last being edited when this design was saved — a UI
    * convenience, not a constraint on which view can be customised. */
   view: MerchView;
