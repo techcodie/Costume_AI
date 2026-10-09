@@ -2851,19 +2851,28 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
     const row: {
       name: string; garment_color_hex: string; print_source_kind: string | null;
       print_source_moodboard_image_id: string | null; print_source_design_request_concept_id: string | null;
+      back_print_source_kind: string | null;
+      back_print_source_moodboard_image_id: string | null;
+      back_print_source_design_request_concept_id: string | null;
       config: unknown;
     } = {
       name: 'First pass', garment_color_hex: '#1c1814',
       print_source_kind: null, print_source_moodboard_image_id: null, print_source_design_request_concept_id: null,
+      back_print_source_kind: null, back_print_source_moodboard_image_id: null,
+      back_print_source_design_request_concept_id: null,
       config: {},
       ...over,
     };
     return sql`
       insert into merchandise_designs
         (org_id, product_id, name, garment_color_hex, print_source_kind,
-         print_source_moodboard_image_id, print_source_design_request_concept_id, config, created_by)
+         print_source_moodboard_image_id, print_source_design_request_concept_id,
+         back_print_source_kind, back_print_source_moodboard_image_id,
+         back_print_source_design_request_concept_id, config, created_by)
       values (${ORG}, ${productId}::uuid, ${row.name}, ${row.garment_color_hex}, ${row.print_source_kind},
               ${row.print_source_moodboard_image_id}, ${row.print_source_design_request_concept_id},
+              ${row.back_print_source_kind}, ${row.back_print_source_moodboard_image_id},
+              ${row.back_print_source_design_request_concept_id},
               ${sql.json(row.config as never)}, ${userId}::uuid)`;
   };
 
@@ -3003,6 +3012,93 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
       from merchandise_designs where id = ${design?.id}::uuid`;
     expect(after?.print_source_kind).toBe('design_request_concept');
     expect(after?.print_source_design_request_concept_id).toBeNull();
+  });
+
+  /**
+   * THE BACK VIEW'S PRINT SOURCE (0083) — the identical discriminated pair,
+   * independent of the front's. A design can print a different image on
+   * each side; neither column set constrains the other.
+   */
+  it('accepts independent front and back print sources on the same design', async () => {
+    await expect(insert({
+      print_source_kind: 'moodboard_image', print_source_moodboard_image_id: imageId,
+      back_print_source_kind: 'design_request_concept', back_print_source_design_request_concept_id: conceptId,
+    })()).resolves.toBeDefined();
+  });
+
+  it('accepts a back print source with no front one set', async () => {
+    await expect(insert({
+      back_print_source_kind: 'moodboard_image', back_print_source_moodboard_image_id: imageId,
+    })()).resolves.toBeDefined();
+  });
+
+  it('rejects an unrecognised back print source kind', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_kind_valid',
+      insert({ back_print_source_kind: 'uploaded_file' }));
+  });
+
+  it('rejects a back moodboard-kind row that also carries a back concept id', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_matches_kind', insert({
+      back_print_source_kind: 'moodboard_image',
+      back_print_source_moodboard_image_id: imageId,
+      back_print_source_design_request_concept_id: conceptId,
+    }));
+  });
+
+  it('rejects a back concept-kind row that also carries a back moodboard image id', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_matches_kind', insert({
+      back_print_source_kind: 'design_request_concept',
+      back_print_source_moodboard_image_id: imageId,
+      back_print_source_design_request_concept_id: conceptId,
+    }));
+  });
+
+  it('rejects a kind-less back row that still carries a back moodboard image id', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_matches_kind',
+      insert({ back_print_source_moodboard_image_id: imageId }));
+  });
+
+  it('rejects a kind-less back row that still carries a back concept id', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_matches_kind',
+      insert({ back_print_source_design_request_concept_id: conceptId }));
+  });
+
+  it('keeps the design when its BACK print-source image is deleted, with the reference cleared and the front untouched', async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'character', ${characterId}::uuid, 'Back-source rig', ${userId}::uuid)
+      returning id`;
+    const frontHash = 'f6'.repeat(32);
+    const backHash = 'c7'.repeat(32);
+    const [frontImage] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${frontHash}`}, ${frontHash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    const [backImage] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${backHash}`}, ${backHash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    const [design] = await sql<{ id: string }[]>`
+      insert into merchandise_designs
+        (org_id, product_id, name, print_source_kind, print_source_moodboard_image_id,
+         back_print_source_kind, back_print_source_moodboard_image_id, created_by)
+      values (${ORG}, ${productId}::uuid, 'Front survives, back orphans', 'moodboard_image', ${frontImage?.id}::uuid,
+              'moodboard_image', ${backImage?.id}::uuid, ${userId}::uuid)
+      returning id`;
+
+    await sql`delete from moodboard_images where id = ${backImage?.id}::uuid`;
+
+    const [after] = await sql<{
+      print_source_moodboard_image_id: string | null;
+      back_print_source_kind: string | null; back_print_source_moodboard_image_id: string | null;
+    }[]>`
+      select print_source_moodboard_image_id, back_print_source_kind, back_print_source_moodboard_image_id
+      from merchandise_designs where id = ${design?.id}::uuid`;
+    expect(after?.print_source_moodboard_image_id).toBe(frontImage?.id);
+    expect(after?.back_print_source_kind).toBe('moodboard_image');
+    expect(after?.back_print_source_moodboard_image_id).toBeNull();
   });
 });
 
@@ -4005,6 +4101,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'merchandise_designs_print_source_kind_valid',
       'merchandise_designs_print_source_matches_kind',
+      /*
+       * 0083, both audited — the identical shape as 0082's pair above, for
+       * the back view's print source. Independent of the front: tested
+       * both for cross-contamination between the two kind/id triples and
+       * for the orphan-on-delete shape, with the front untouched by a
+       * back-only deletion.
+       */
+      'merchandise_designs_back_print_source_kind_valid',
+      'merchandise_designs_back_print_source_matches_kind',
       /*
        * 0081, all twelve audited.
        *

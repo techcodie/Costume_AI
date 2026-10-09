@@ -96,6 +96,22 @@ async function createMoodboardImage(): Promise<string> {
   return (added.json() as { id: string }).id;
 }
 
+/** A real file, actually in storage, through the real presign-then-PUT
+ * path — the same one `EmbroideryStudio.tsx`'s own save flow uses. Returns
+ * the sha256 a `config.embroidery.<view>.sourceSha256` would carry. */
+async function uploadArtwork(bytes: Buffer): Promise<string> {
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  const presigned = await app.inject({
+    method: 'POST', url: `/v1/projects/${projectId}/uploads`, headers: auth(),
+    payload: { sha256: digest },
+  });
+  expect(presigned.statusCode, presigned.body).toBe(200);
+  const { url } = presigned.json() as { url: string };
+  const put = await fetch(url, { method: 'PUT', body: bytes });
+  expect(put.ok, `storage PUT failed ${put.status}`).toBe(true);
+  return digest;
+}
+
 /** A real generated concept, through the real route — `IMAGE_PROVIDER=fake`
  * for the duration, so nothing is spent and nothing is a placeholder passed
  * off as a real result. */
@@ -293,18 +309,27 @@ describe('designs: the moodboard print-source link', () => {
     productId = (product.json() as { id: string }).id;
   });
 
-  it('saves a design with no print source, default colour and empty config', async () => {
+  it('saves a design with no print source, default colour and defaulted per-view config', async () => {
     const saved = await app.inject({
       method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
       payload: { name: 'First pass' },
     });
     expect(saved.statusCode, saved.body).toBe(201);
     const body = saved.json() as {
-      garmentColorHex: string; printSourceMoodboardImageId: string | null; config: unknown;
+      garmentColorHex: string; printSourceMoodboardImageId: string | null;
+      view: string; sleeve: string; legacyEmbroideryApplied: boolean;
+      print: { front: { x: number }; back: { x: number } };
+      embroidery: { front: unknown; back: unknown };
     };
     expect(body.garmentColorHex).toBe('#f6f2ea');
     expect(body.printSourceMoodboardImageId).toBeNull();
-    expect(body.config).toEqual({});
+    expect(body.view).toBe('front');
+    expect(body.sleeve).toBe('Short');
+    expect(body.legacyEmbroideryApplied).toBe(false);
+    expect(body.print.front.x).toBeCloseTo(0.5);
+    expect(body.print.back.x).toBeCloseTo(0.5);
+    expect(body.embroidery.front).toBeNull();
+    expect(body.embroidery.back).toBeNull();
   });
 
   it('saves a design naming a real moodboard image as its print source', async () => {
@@ -314,13 +339,14 @@ describe('designs: the moodboard print-source link', () => {
       payload: {
         name: 'Printed from a reference', garmentColorHex: '#1c1814',
         printSourceMoodboardImageId: imageId,
-        config: { view: 'front', print: { x: 0.5, y: 0.4, scale: 0.35 } },
+        config: { view: 'front', print: { front: { x: 0.5, y: 0.4, scale: 0.35 } } },
       },
     });
     expect(saved.statusCode, saved.body).toBe(201);
-    const body = saved.json() as { printSourceMoodboardImageId: string; config: { view: string } };
+    const body = saved.json() as { printSourceMoodboardImageId: string; view: string; print: { front: { x: number } } };
     expect(body.printSourceMoodboardImageId).toBe(imageId);
-    expect(body.config.view).toBe('front');
+    expect(body.view).toBe('front');
+    expect(body.print.front.x).toBeCloseTo(0.5);
   });
 
   it('refuses a printSourceMoodboardImageId that does not name a real reference image', async () => {
@@ -474,5 +500,561 @@ describe('designs: a generated concept as the print source (0082)', () => {
       payload: { name: 'Still no print' },
     });
     expect((saved.json() as { printSource: unknown }).printSource).toBeNull();
+  });
+});
+
+/**
+ * Independent front/back print sources (0083). Everything here saves
+ * through the real route; nothing is seeded by hand.
+ */
+describe('designs: independent front and back print sources', () => {
+  let productId = '';
+  beforeAll(async () => {
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Front/back rig' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const product = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'hoodie', name: 'Front/back rig hoodie' },
+    });
+    productId = (product.json() as { id: string }).id;
+  });
+
+  it('saves a different moodboard image on the front and the back', async () => {
+    const frontImage = await createMoodboardImage();
+    const backImage = await createMoodboardImage();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: {
+        name: 'Two sides', printSourceMoodboardImageId: frontImage, backPrintSourceMoodboardImageId: backImage,
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const body = saved.json() as {
+      printSourceMoodboardImageId: string; backPrintSourceMoodboardImageId: string;
+    };
+    expect(body.printSourceMoodboardImageId).toBe(frontImage);
+    expect(body.backPrintSourceMoodboardImageId).toBe(backImage);
+  });
+
+  it('saves a concept on the back while the front has a moodboard image', async () => {
+    const frontImage = await createMoodboardImage();
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: {
+        name: 'Mixed sources', printSourceMoodboardImageId: frontImage,
+        backPrintSourceDesignRequestConceptId: conceptId,
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const body = saved.json() as {
+      printSourceMoodboardImageId: string; backPrintSource: { kind: string } | null;
+    };
+    expect(body.printSourceMoodboardImageId).toBe(frontImage);
+    expect(body.backPrintSource?.kind).toBe('design_request_concept');
+  });
+
+  it('refuses both a back moodboard image and a back concept at once', async () => {
+    const image = await createMoodboardImage();
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: {
+        name: 'Two back sources', backPrintSourceMoodboardImageId: image,
+        backPrintSourceDesignRequestConceptId: conceptId,
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error).toMatch(/mutually exclusive/);
+  });
+
+  it('independently reports an orphaned back source while the front stays valid', async () => {
+    const frontImage = await createMoodboardImage();
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: {
+        name: 'Back goes stale', printSourceMoodboardImageId: frontImage,
+        backPrintSourceDesignRequestConceptId: conceptId,
+      },
+    });
+    const designId = (saved.json() as { id: string }).id;
+    await owner`delete from design_request_concepts where id = ${conceptId}::uuid`;
+
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: auth() });
+    const body = fetched.json() as {
+      printSourceMoodboardImageId: string;
+      backPrintSource: { orphaned: boolean; available: boolean } | null;
+    };
+    expect(body.printSourceMoodboardImageId).toBe(frontImage);
+    expect(body.backPrintSource?.orphaned).toBe(true);
+    expect(body.backPrintSource?.available).toBe(false);
+  });
+});
+
+/**
+ * Embroidery persistence — the headline fix. A real file, through the real
+ * upload path, saved onto a design, and read back with the same
+ * availability/url resolution the print-source concept already proved out.
+ */
+describe('designs: embroidery artwork is persisted and restored, independently per view', () => {
+  let productId = '';
+  beforeAll(async () => {
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Embroidery rig' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const product = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'tshirt', name: 'Embroidery rig tee' },
+    });
+    productId = (product.json() as { id: string }).id;
+  });
+
+  it('saves a real uploaded artwork and reads it back as available, with a working url', async () => {
+    const bytes = png(8, 8, [20, 90, 40]);
+    const sha = await uploadArtwork(bytes);
+
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: {
+        name: 'Stitched front',
+        config: {
+          embroidery: {
+            front: { sourceSha256: sha, sourceName: 'crest.png', style: 'puff', density: 'high', threadKeys: ['gold'] },
+          },
+        },
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const body = saved.json() as {
+      id: string;
+      embroidery: {
+        front: { available: boolean; sourceUrl: string | null; design: { style: string; sourceName: string } } | null;
+        back: unknown;
+      };
+    };
+    expect(body.embroidery.front?.available).toBe(true);
+    expect(body.embroidery.front?.design.style).toBe('puff');
+    expect(body.embroidery.front?.design.sourceName).toBe('crest.png');
+    expect(body.embroidery.back).toBeNull();
+    const url = body.embroidery.front?.sourceUrl;
+    expect(url).not.toBeNull();
+
+    // THE SAME BYTES COME BACK — not merely "a url exists".
+    const fetched = await fetch(url as string);
+    expect(fetched.ok).toBe(true);
+    const fetchedBytes = Buffer.from(await fetched.arrayBuffer());
+    expect(fetchedBytes.equals(bytes)).toBe(true);
+
+    // AND IT SURVIVES A SEPARATE READ — reload, in effect: a fresh GET,
+    // not the same response object the POST returned.
+    const reread = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${body.id}`, headers: auth() });
+    const rereadBody = reread.json() as { embroidery: { front: { available: boolean } | null } };
+    expect(rereadBody.embroidery.front?.available).toBe(true);
+  });
+
+  it('never exposes the raw storage key to the client', async () => {
+    const sha = await uploadArtwork(png(4, 4, [10, 10, 10]));
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'No raw key', config: { embroidery: { front: { sourceSha256: sha } } } },
+    });
+    expect(JSON.stringify(saved.json())).not.toContain('sourceKey');
+  });
+
+  it('refuses a client-named storage key, by its old field name, never accepting it silently', async () => {
+    const named = { sourceKey: 'orgs/someone-else/projects/theirs/deadbeef', style: 'satin' };
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Named key', config: { embroidery: { front: named } } },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error).toMatch(/sourceKey no longer accepted/);
+  });
+
+  it('reports settings-saved-but-no-artwork honestly when no sha256 is given', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Settings only', config: { embroidery: { front: { style: 'flat' } } } },
+    });
+    const body = saved.json() as { embroidery: { front: { available: boolean; design: { style: string } } | null } };
+    // A design object exists (settings were saved) but there is no artwork
+    // to be available — a real, distinct state from "no embroidery at all".
+    expect(body.embroidery.front?.design.style).toBe('flat');
+    expect(body.embroidery.front?.available).toBe(false);
+  });
+
+  it('independent front and back embroidery, each with its own artwork', async () => {
+    const frontSha = await uploadArtwork(png(5, 5, [200, 0, 0]));
+    const backSha = await uploadArtwork(png(5, 5, [0, 0, 200]));
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: {
+        name: 'Both sides stitched',
+        config: {
+          embroidery: {
+            front: { sourceSha256: frontSha, style: 'satin' },
+            back: { sourceSha256: backSha, style: 'puff' },
+          },
+        },
+      },
+    });
+    const body = saved.json() as {
+      embroidery: {
+        front: { available: boolean; design: { style: string } } | null;
+        back: { available: boolean; design: { style: string } } | null;
+      };
+    };
+    expect(body.embroidery.front?.design.style).toBe('satin');
+    expect(body.embroidery.back?.design.style).toBe('puff');
+    expect(body.embroidery.front?.available).toBe(true);
+    expect(body.embroidery.back?.available).toBe(true);
+  });
+
+  /**
+   * THE REGRESSION THIS PHASE'S OWN TEST ALREADY CAUGHT ONCE, GUARDED
+   * AGAINST THE SIBLING WAY IT COULD COME BACK: a client editing a design
+   * does not keep the original file around — only the `sourceSha256` this
+   * route itself handed back. Resending THAT must keep the SAME artwork,
+   * not require a re-upload, and OMITTING it on a field-only edit must not
+   * silently drop the artwork either.
+   */
+  it('PATCH resending the same sourceSha256 keeps the artwork; a field-only edit without it drops nothing it should not', async () => {
+    const sha = await uploadArtwork(png(6, 6, [40, 40, 120]));
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Edited later', config: { embroidery: { front: { sourceSha256: sha, style: 'flat' } } } },
+    });
+    const body = created.json() as { id: string; embroidery: { front: { design: { sourceSha256: string | null } } | null } };
+    const returnedSha = body.embroidery.front?.design.sourceSha256;
+    expect(returnedSha).toBe(sha);
+
+    // A real edit: change the colour, resend the SAME digest the create
+    // response just handed back, change nothing about the embroidery
+    // settings either.
+    const patched = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${body.id}`, headers: auth(),
+      payload: {
+        name: 'Edited later', garmentColorHex: '#334455',
+        config: { embroidery: { front: { sourceSha256: returnedSha, style: 'flat' } } },
+      },
+    });
+    const patchedBody = patched.json() as {
+      garmentColorHex: string; embroidery: { front: { available: boolean; design: { sourceSha256: string | null } } | null };
+    };
+    expect(patchedBody.garmentColorHex).toBe('#334455');
+    expect(patchedBody.embroidery.front?.available).toBe(true);
+    expect(patchedBody.embroidery.front?.design.sourceSha256).toBe(sha);
+  });
+
+  /**
+   * A reference that names a real digest but was never actually uploaded
+   * (or has since disappeared from storage — this codebase has no delete
+   * path for these objects, so "never arrived" and "later removed" are the
+   * same observable state) must read as unavailable, never as a broken
+   * `<img>`/fetch.
+   */
+  it('an artwork reference with no matching object in storage is reported unavailable, not as a broken url', async () => {
+    const neverUploadedSha = 'ab'.repeat(32);
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Nothing ever arrived', config: { embroidery: { front: { sourceSha256: neverUploadedSha } } } },
+    });
+    const id = (saved.json() as { id: string }).id;
+
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const body = fetched.json() as { embroidery: { front: { available: boolean; sourceUrl: string | null } | null } };
+    expect(body.embroidery.front?.available).toBe(false);
+    expect(body.embroidery.front?.sourceUrl).toBeNull();
+  });
+});
+
+describe('designs: editing and removing a saved design in place', () => {
+  let productId = '';
+  beforeAll(async () => {
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Edit rig' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const product = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'sweatshirt', name: 'Edit rig sweatshirt' },
+    });
+    productId = (product.json() as { id: string }).id;
+  });
+
+  it('PATCH updates the SAME row — the id does not change, and the new values are read back', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'First pass', garmentColorHex: '#111111' },
+    });
+    const id = (created.json() as { id: string }).id;
+
+    const image = await createMoodboardImage();
+    const patched = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      payload: {
+        name: 'Second pass', garmentColorHex: '#222222', printSourceMoodboardImageId: image,
+        config: { view: 'back', sleeve: 'Long' },
+      },
+    });
+    expect(patched.statusCode, patched.body).toBe(200);
+    const body = patched.json() as {
+      id: string; name: string; garmentColorHex: string; printSourceMoodboardImageId: string;
+      view: string; sleeve: string;
+    };
+    expect(body.id).toBe(id);
+    expect(body.name).toBe('Second pass');
+    expect(body.garmentColorHex).toBe('#222222');
+    expect(body.printSourceMoodboardImageId).toBe(image);
+    expect(body.view).toBe('back');
+    expect(body.sleeve).toBe('Long');
+
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+    });
+    const designs = (listed.json() as { designs: { id: string }[] }).designs;
+    // STILL ONE ROW — editing never silently forked a second design.
+    expect(designs.filter((d) => d.id === id).length).toBe(1);
+  });
+
+  it('PATCH clearing a print source actually clears it, not just leaves it unset', async () => {
+    const image = await createMoodboardImage();
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Has a print', printSourceMoodboardImageId: image },
+    });
+    const id = (created.json() as { id: string }).id;
+
+    const patched = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      payload: { name: 'Print removed' },
+    });
+    expect((patched.json() as { printSourceMoodboardImageId: string | null }).printSourceMoodboardImageId).toBeNull();
+  });
+
+  it('404s a PATCH against an unknown design', async () => {
+    const patched = await app.inject({
+      method: 'PATCH', url: '/v1/merchandise/designs/00000000-0000-0000-0000-000000000000', headers: auth(),
+      payload: { name: 'Nope' },
+    });
+    expect(patched.statusCode).toBe(404);
+  });
+
+  it('DELETE removes a saved design, and it is gone from the list', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'To be removed' },
+    });
+    const id = (created.json() as { id: string }).id;
+
+    const deleted = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    expect(deleted.statusCode).toBe(204);
+
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+    });
+    const designs = (listed.json() as { designs: { id: string }[] }).designs;
+    expect(designs.some((d) => d.id === id)).toBe(false);
+  });
+
+  it('404s a DELETE against an unknown design, and a second DELETE of the same design', async () => {
+    const missing = await app.inject({
+      method: 'DELETE', url: '/v1/merchandise/designs/00000000-0000-0000-0000-000000000000', headers: auth(),
+    });
+    expect(missing.statusCode).toBe(404);
+
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Delete me twice' },
+    });
+    const id = (created.json() as { id: string }).id;
+    const first = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    expect(first.statusCode).toBe(204);
+    const second = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    expect(second.statusCode).toBe(404);
+  });
+
+  it('GET /v1/merchandise/designs/:id returns one design on its own', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Fetched alone' },
+    });
+    const id = (created.json() as { id: string }).id;
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    expect(fetched.statusCode, fetched.body).toBe(200);
+    expect((fetched.json() as { id: string; name: string }).name).toBe('Fetched alone');
+  });
+});
+
+/**
+ * A DESIGN SAVED BEFORE THIS PHASE STILL READS — the old flat config shape
+ * (no per-view split, a boolean instead of a real artwork reference) is
+ * read as the front view's, and the once-applied fact is not silently
+ * dropped. Seeded directly at the database, since the API itself has never
+ * produced this shape (it predates this test file's own route).
+ */
+describe('designs: a pre-0083 config still reads honestly', () => {
+  let productId = '';
+  beforeAll(async () => {
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Legacy rig' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const product = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'tshirt', name: 'Legacy rig tee' },
+    });
+    productId = (product.json() as { id: string }).id;
+  });
+
+  it('reads an old flat printPlacement as the front view\'s, and reports a legacy embroidery flag honestly', async () => {
+    const [row] = await owner<{ id: string }[]>`
+      insert into merchandise_designs (org_id, product_id, name, config, created_by)
+      values (${ORG}, ${productId}::uuid, 'Pre-0083 design',
+              ${owner.json({
+                view: 'front',
+                printPlacement: { x: 0.33, y: 0.5, scale: 0.2 },
+                embroideryPlacement: { preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0 },
+                embroideryApplied: true,
+              })},
+              ${userId}::uuid)
+      returning id`;
+
+    const fetched = await app.inject({
+      method: 'GET', url: `/v1/merchandise/designs/${row?.id}`, headers: auth(),
+    });
+    expect(fetched.statusCode, fetched.body).toBe(200);
+    const body = fetched.json() as {
+      print: { front: { x: number; y: number; scale: number } };
+      legacyEmbroideryApplied: boolean;
+      embroidery: { front: unknown; back: unknown };
+    };
+    expect(body.print.front.x).toBeCloseTo(0.33);
+    expect(body.print.front.y).toBeCloseTo(0.5);
+    expect(body.print.front.scale).toBeCloseTo(0.2);
+    // THE FACT SURVIVES, EVEN THOUGH THE ARTWORK CANNOT — that capability
+    // did not exist when this row was written.
+    expect(body.legacyEmbroideryApplied).toBe(true);
+    expect(body.embroidery.front).toBeNull();
+  });
+});
+
+/**
+ * ORGANISATION ISOLATION on the new single-design routes — GET/PATCH/DELETE
+ * all resolve through RLS (`resolveDesign`'s own `tx` query), so a design
+ * belonging to a DIFFERENT organisation must not be found, patchable or
+ * deletable, and must read as 404 (not found), never 403 (which would
+ * confirm the row exists) or 200 (which would be the actual breach).
+ */
+describe('organisation isolation on GET/PATCH/DELETE /v1/merchandise/designs/:id', () => {
+  const ORG_B = '7e007e00-7e00-4e00-8e00-7e007e00bbbb';
+  let userBId = '';
+  let productId = '';
+  let designId = '';
+
+  let foreignImageId = '';
+
+  beforeAll(async () => {
+    await owner`insert into orgs (id, org_id, name) values (${ORG_B}, ${ORG_B}, 'Merch Co B')`;
+    const [userB] = await owner<{ id: string }[]>`
+      insert into users (email) values ('merchandise-b@test') returning id`;
+    userBId = userB?.id ?? '';
+    await owner`insert into memberships (org_id, user_id, role)
+                values (${ORG_B}, ${userBId}::uuid, 'designer')`;
+    const [projectB] = await owner<{ id: string }[]>`
+      insert into projects (org_id, title) values (${ORG_B}, 'Org B Project') returning id`;
+    const projectBId = projectB?.id ?? '';
+    const [characterB] = await owner<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${ORG_B}, ${projectBId}::uuid, 'ORGBCHARACTER', 'Org B Character') returning id`;
+    const characterBId = characterB?.id ?? '';
+    const [boardB] = await owner<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG_B}, ${projectBId}::uuid, 'character', ${characterBId}::uuid, 'Org B board', ${userBId}::uuid)
+      returning id`;
+    const boardBId = boardB?.id ?? '';
+    const hash = 'f0'.repeat(32);
+    const [imageB] = await owner<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG_B}, ${boardBId}::uuid, ${`orgs/${ORG_B}/projects/${projectBId}/${hash}`}, ${hash}, 40000,
+              'image/png', ${userBId}::uuid)
+      returning id`;
+    foreignImageId = imageB?.id ?? '';
+
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Isolation rig' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const product = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'tshirt', name: 'Isolation rig tee' },
+    });
+    productId = (product.json() as { id: string }).id;
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Org A\'s design' },
+    });
+    designId = (created.json() as { id: string }).id;
+  });
+
+  const authB = () => ({
+    authorization: `Bearer ${app.jwt.sign({ sub: userBId })}`,
+    'x-org-id': ORG_B,
+  });
+
+  it('404s a GET of another org\'s design — never 200, never a 403 confirming it exists', async () => {
+    const asA = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: auth() });
+    expect(asA.statusCode, asA.body).toBe(200);
+    const asB = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: authB() });
+    expect(asB.statusCode, asB.body).toBe(404);
+  });
+
+  it('404s a PATCH of another org\'s design, and the design is unchanged', async () => {
+    const asB = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${designId}`, headers: authB(),
+      payload: { name: 'Stolen' },
+    });
+    expect(asB.statusCode).toBe(404);
+    const stillA = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: auth() });
+    expect((stillA.json() as { name: string }).name).toBe('Org A\'s design');
+  });
+
+  it('404s a DELETE of another org\'s design, and the design still exists afterward', async () => {
+    const asB = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${designId}`, headers: authB() });
+    expect(asB.statusCode).toBe(404);
+    const stillA = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: auth() });
+    expect(stillA.statusCode).toBe(200);
+  });
+
+  /**
+   * A REAL image, in a REAL other organisation — not merely a nonexistent
+   * uuid. RLS on `moodboard_images` is what makes this invisible to Org
+   * A's own `tx`; this is the test that actually exercises that boundary
+   * rather than the shape-only "dangling id" case already covered for the
+   * front column.
+   */
+  it('refuses a real moodboard image belonging to another org as either view\'s print source', async () => {
+    const front = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Front from org B', printSourceMoodboardImageId: foreignImageId },
+    });
+    expect(front.statusCode, front.body).toBe(400);
+    expect((front.json() as { error: string }).error).toMatch(/does not name a reference image/);
+
+    const back = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Back from org B', backPrintSourceMoodboardImageId: foreignImageId },
+    });
+    expect(back.statusCode, back.body).toBe(400);
+    expect((back.json() as { error: string }).error).toMatch(/does not name a reference image/);
   });
 });

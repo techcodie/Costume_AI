@@ -2033,6 +2033,16 @@ export const MERCHANDISE_PRINT_SOURCE_KINDS = ['moodboard_image', 'design_reques
  * from under this reference, so `ON DELETE SET NULL` is the honest statement
  * of what can actually happen to either.
  */
+/**
+ * One saved customisation of one product. `printSourceKind`/`printSource
+ * MoodboardImageId`/`printSourceDesignRequestConceptId` are the FRONT
+ * view's print source — named without a `front` prefix because they
+ * predate the back view having one of its own (0083) and renaming them
+ * would break every existing row and caller for zero behavioural gain.
+ * `backPrintSource*` (0083) is the identical shape for the back view.
+ * Embroidery (both views) stays inside `config` — see 0083's own header on
+ * why that split is deliberate, not an oversight.
+ */
 export const merchandiseDesigns = pgTable('merchandise_designs', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
@@ -2044,8 +2054,16 @@ export const merchandiseDesigns = pgTable('merchandise_designs', {
     .references(() => moodboardImages.id, { onDelete: 'set null' }),
   printSourceDesignRequestConceptId: uuid('print_source_design_request_concept_id')
     .references(() => designRequestConcepts.id, { onDelete: 'set null' }),
-  /** View, print placement, embroidery placement/settings, sleeve selection.
-   * An object, nothing more enforced — the same trade `costumes.config` makes. */
+  backPrintSourceKind: text('back_print_source_kind'),
+  backPrintSourceMoodboardImageId: uuid('back_print_source_moodboard_image_id')
+    .references(() => moodboardImages.id, { onDelete: 'set null' }),
+  backPrintSourceDesignRequestConceptId: uuid('back_print_source_design_request_concept_id')
+    .references(() => designRequestConcepts.id, { onDelete: 'set null' }),
+  /** View, sleeve note, per-view print placement, per-view embroidery
+   * (settings + a server-derived artwork storage key, never client-named —
+   * see `normalizeEmbroidery` in `apps/api/routes/costumes.ts`, reused
+   * rather than reimplemented). An object, nothing more enforced at the
+   * database layer — the same trade `costumes.config` makes. */
   config: jsonb('config').notNull().default(sql`'{}'::jsonb`),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
@@ -2055,6 +2073,8 @@ export const merchandiseDesigns = pgTable('merchandise_designs', {
   index('merchandise_designs_product_idx').on(t.productId),
   index('merchandise_designs_print_source_idx').on(t.printSourceMoodboardImageId),
   index('merchandise_designs_print_source_concept_idx').on(t.printSourceDesignRequestConceptId),
+  index('merchandise_designs_back_print_source_image_idx').on(t.backPrintSourceMoodboardImageId),
+  index('merchandise_designs_back_print_source_concept_idx').on(t.backPrintSourceDesignRequestConceptId),
   check('merchandise_designs_name_present',
     sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
   check('merchandise_designs_color_shape', sql`${t.garmentColorHex} ~ '^#[0-9a-f]{6}$'`),
@@ -2079,6 +2099,20 @@ export const merchandiseDesigns = pgTable('merchandise_designs', {
   ) or (
     ${t.printSourceKind} is not null and ${t.printSourceKind} = 'design_request_concept'
     and ${t.printSourceMoodboardImageId} is null
+  )`),
+  // 0083: the identical shape, for the back view.
+  check('merchandise_designs_back_print_source_kind_valid',
+    sql`${t.backPrintSourceKind} is null or ${t.backPrintSourceKind} in ('moodboard_image', 'design_request_concept')`),
+  check('merchandise_designs_back_print_source_matches_kind', sql`(
+    ${t.backPrintSourceKind} is null
+    and ${t.backPrintSourceMoodboardImageId} is null
+    and ${t.backPrintSourceDesignRequestConceptId} is null
+  ) or (
+    ${t.backPrintSourceKind} is not null and ${t.backPrintSourceKind} = 'moodboard_image'
+    and ${t.backPrintSourceDesignRequestConceptId} is null
+  ) or (
+    ${t.backPrintSourceKind} is not null and ${t.backPrintSourceKind} = 'design_request_concept'
+    and ${t.backPrintSourceMoodboardImageId} is null
   )`),
 ]);
 
