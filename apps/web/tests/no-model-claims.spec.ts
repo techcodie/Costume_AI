@@ -94,6 +94,8 @@ const ROUTES = [
   '/scene', '/summary', '/costume', '/history', '/cast',
   '/characters', '/measurements', '/projects',
   '/breakdown/print', '/breakdown/print/character', '/moodboards',
+  // Phase 9 — the two new project-wide index pages.
+  '/design-requests', '/merchandise/designs',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {

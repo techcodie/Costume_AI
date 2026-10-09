@@ -471,7 +471,13 @@ test.describe('navigation', () => {
     // moodboard checks below had drifted to expect it disabled on a branch
     // where it had already been built, which this count failing to move is
     // exactly the kind of thing meant to force a look.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(19);
+    //
+    // TWENTY since Design Requests (/design-requests), Phase 9 — the
+    // project-wide index this count's own job is to force a look at. The
+    // review here: a real route (`app/design-requests/page.tsx`), landed in
+    // the same commit as the Sidebar entry, same discipline every item
+    // above already followed.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(20);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');

@@ -662,6 +662,41 @@ test.describe('reference annotation — view, annotate, request design', () => {
     await page.getByTestId('merchandise-print-provenance-link').click();
     await expect(page).toHaveURL(designRequestUrl);
     await expect(page.getByTestId('design-request-workspace')).toBeVisible();
+
+    /*
+     * PHASE 9 — THE TWO NEW PROJECT-WIDE INDEX PAGES find this exact
+     * request and this exact design, with the real workflow facts
+     * (target product name, "generated" status) attached — not merely a
+     * page that loads.
+     */
+    await page.goto('/design-requests');
+    const requestCard = page.getByTestId('design-request-card');
+    await expect(requestCard).toHaveCount(1);
+    await expect(requestCard).toContainText('Oksana — concept print');
+    await expect(requestCard).toContainText('Oksana launch tee');
+    await expect(requestCard.getByTestId('design-request-card-concept-status')).toHaveText('1 concept generated');
+    await requestCard.click();
+    await expect(page).toHaveURL(designRequestUrl);
+
+    await page.goto('/merchandise/designs');
+    const designCard = page.getByTestId('merchandise-design-card');
+    await expect(designCard).toHaveCount(1);
+    await expect(designCard).toContainText('Launch print, from a concept');
+    await expect(designCard.getByTestId('merchandise-design-card-path')).toContainText('Oksana launch tee collection');
+    await expect(designCard.getByTestId('merchandise-design-card-path')).toContainText('Oksana launch tee');
+    await designCard.click();
+
+    // THE DEEP LINK LOADS THE RIGHT DESIGN ON LANDING, AND AGAIN AFTER A
+    // COLD RELOAD — a real URL, not a selection held only in memory.
+    await expect(page).toHaveURL(/\?design=/);
+    await expect(page.getByTestId('merchandise-customizer')).toBeVisible();
+    await expect(page.getByTestId('merchandise-design-name')).toHaveValue('Launch print, from a concept');
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+    const designDeepLinkUrl = page.url();
+    await page.reload();
+    await expect(page.getByTestId('merchandise-customizer')).toBeVisible();
+    await expect(page.getByTestId('merchandise-design-name')).toHaveValue('Launch print, from a concept');
+    expect(page.url()).toBe(designDeepLinkUrl);
   });
 
   test('the annotation layer does not overflow horizontally at narrower widths', async ({ page, context }) => {
