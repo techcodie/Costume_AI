@@ -127,6 +127,12 @@ export function MerchandiseWorkspace({ initial, printImageId, printLabel }: {
         ) : null}
       </form>
 
+      <p className="merchandise__designs-link">
+        <Link href="/merchandise/designs" data-testid="merchandise-designs-link">
+          Browse every saved design in this project →
+        </Link>
+      </p>
+
       {collections.length === 0 ? (
         <section className="panel panel--empty" data-testid="merchandise-empty">
           <div className="panel__eyebrow">NO COLLECTIONS YET</div>

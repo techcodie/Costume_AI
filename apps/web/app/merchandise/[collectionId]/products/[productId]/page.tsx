@@ -26,7 +26,7 @@ export default async function MerchandiseProductPage({
   params, searchParams,
 }: {
   params: Promise<{ collectionId: string; productId: string }>;
-  searchParams: Promise<{ printImage?: string; printLabel?: string; printConcept?: string }>;
+  searchParams: Promise<{ printImage?: string; printLabel?: string; printConcept?: string; design?: string }>;
 }): Promise<React.ReactElement> {
   const session = await readSession();
   const { collectionId, productId } = await params;
@@ -111,6 +111,7 @@ export default async function MerchandiseProductPage({
             moodboards={moodboards}
             initialPrintImageId={printParams.printImage ?? null}
             initialPrintConcept={printConcept}
+            initialLoadDesignId={printParams.design ?? null}
           />
         )}
       </main>

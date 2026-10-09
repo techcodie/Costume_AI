@@ -5711,9 +5711,43 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: flex; align-items: center; gap: var(--space-sm); font-size: var(--size-meta); color: var(--ink-body);
 }
 
+/* ── Design Requests index (Phase 9) ─────────────────────────────────────── */
+
+.design-requests { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+.design-requests__filters {
+  display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap;
+}
+.design-requests__generated-toggle {
+  display: flex; align-items: center; gap: var(--space-sm); font-size: var(--size-meta); color: var(--ink-body);
+  margin-left: var(--space-md);
+}
+
+.design-requests__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
+}
+.design-requests__card {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+  text-decoration: none; color: inherit;
+}
+.design-requests__card:hover { border-color: var(--accent); }
+.design-requests__card-changes {
+  font-size: var(--size-body); color: var(--ink); margin: 0; line-height: 1.5;
+}
+.design-requests__card-meta { font-size: var(--size-meta); color: var(--ink-body); }
+.design-requests__card-unset { color: var(--ink-tertiary); font-style: italic; }
+.design-requests__card-footer { margin-top: auto; padding-top: var(--space-sm); }
+.design-requests__card-status {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px;
+}
+.design-requests__card-status.is-generated { color: var(--accent); }
+
 /* ── Movie Merchandise ──────────────────────────────────────────────────── */
 
 .merchandise, .merchandise-catalogue { display: flex; flex-direction: column; gap: var(--space-xl); }
+.merchandise__designs-link { font-size: var(--size-meta); margin: calc(var(--space-lg) * -1) 0 0; }
 
 .merchandise__create {
   background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
@@ -5736,6 +5770,32 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .merchandise__card-count {
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
   text-transform: uppercase; letter-spacing: .4px;
+}
+
+/* ── Saved Merchandise Designs index (Phase 9) ───────────────────────────── */
+
+.merch-designs { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+.merch-designs__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
+}
+.merch-designs__card {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+  text-decoration: none; color: inherit;
+}
+.merch-designs__card:hover { border-color: var(--accent); }
+.merch-designs__card-head { display: flex; align-items: center; gap: var(--space-sm); }
+.merch-designs__card-swatch {
+  width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--rule-soft); flex-shrink: 0;
+}
+.merch-designs__card-title { font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink); margin: 0; }
+.merch-designs__card-path { font-size: var(--size-meta); color: var(--ink-body); margin: 0; }
+.merch-designs__card-tags { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.merch-designs__tag {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px; background: var(--inset);
+  border-radius: var(--radius-sm, 3px); padding: 2px var(--space-sm);
 }
 
 .merchandise-catalogue__description { font-size: var(--size-body-lg); color: var(--ink-body); max-width: 62ch; }

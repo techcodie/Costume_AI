@@ -1,9 +1,11 @@
 /**
- * Navigation. Nineteen items visible, twelve of them real (`grep -c` on the
+ * Navigation. Twenty items visible, thirteen of them real (`grep -c` on the
  * item list, not a count carried forward — this line said "sixteen, nine"
  * before Embroidery and Moodboards each flipped their own item to enabled in
  * their own commit, which is what this comment failing to keep up looks like;
- * it then said "eighteen, eleven" until Movie Merch did the same).
+ * it then said "eighteen, eleven" until Movie Merch did the same, and
+ * "nineteen, twelve" until Design Requests — a real page, not a disabled
+ * placeholder — was added in the same commit as its own route, Phase 9).
  *
  * Keeping the unbuilt seven visible is deliberate: a costume director seeing
  * the full shape understands what the product is, and hiding them makes it look
@@ -151,6 +153,15 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       // Enabled in the SAME commit that makes the route real — never before.
       { key: 'moodboard', icon: '⌘', name: 'Moodboards', href: '/moodboards' },
+      /*
+       * Phase 9 (P3 from the workflow audit): the project-wide INDEX, not
+       * the per-request detail page — that one is still reached only from a
+       * reference's own detail panel, the same as a costume detail page is
+       * reached from the costume list rather than the nav (see that page's
+       * own header). Placed right after Moodboards: a request always
+       * originates from a reference on this same list.
+       */
+      { key: 'design-requests', icon: '✎', name: 'Design Requests', href: '/design-requests' },
       { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
       // Enabled in the SAME commit that makes the route real — never before.
       { key: 'breakdown', icon: '🖨', name: 'Breakdown Export', href: '/breakdown/print' },

@@ -161,6 +161,7 @@ function placementPresetsFor(productType: MerchProductType): typeof PLACEMENT_PR
 
 export function MerchandiseCustomizer({
   product, collection, project, initialDesigns, moodboards, initialPrintImageId, initialPrintConcept,
+  initialLoadDesignId,
 }: {
   product: MerchandiseProduct;
   collection: MerchandiseCollection;
@@ -174,6 +175,14 @@ export function MerchandiseCustomizer({
    * the "View design request" link below is live from the very first
    * render, not only after a reload. */
   initialPrintConcept: { id: string; url: string | null; available: boolean; designRequestId: string } | null;
+  /** `?design=` from the Saved Merchandise Designs index (Phase 9) — a
+   * REAL, reloadable link to one exact saved design, not a client-only
+   * selection. Resolved against `initialDesigns` (already fetched
+   * server-side for this product) on mount, via the same `loadDesign`
+   * a manual click on the list below calls — no second load path. `null`
+   * or an id that does not match any of this product's own designs is a
+   * silent no-op: the customiser opens blank, same as today. */
+  initialLoadDesignId: string | null;
 }): React.ReactElement {
   const productType = product.productType as MerchProductType;
   const referenceImages = useMemo(() => flattenReferenceImages(moodboards), [moodboards]);
@@ -498,6 +507,18 @@ export function MerchandiseCustomizer({
       }
     }
   }, [buildPlanFor]);
+
+  // DEEP-LINK FROM THE SAVED DESIGNS INDEX. Runs once, on mount, before any
+  // click has happened — not an alternative to the manual list below, the
+  // SAME function it calls. A mismatch (deleted design, stale link) is a
+  // quiet no-op rather than an error: the customiser simply opens blank,
+  // same as visiting this page with no `?design=` at all.
+  useEffect(() => {
+    if (initialLoadDesignId === null) return;
+    const match = initialDesigns.find((d) => d.id === initialLoadDesignId);
+    if (match !== undefined) void loadDesign(match);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const startNewDesign = useCallback(() => {
     setLoadedDesignId(null);
