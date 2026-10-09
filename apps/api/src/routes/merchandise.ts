@@ -439,15 +439,36 @@ interface PublicDesignShape {
   printSourceMoodboardImageId: string | null;
   printSourceDesignRequestConceptId: string | null;
   printSource: ResolvedConceptPrintSource | null;
+  /** True whenever a print source WAS chosen for this view and its target
+   * row no longer resolves — for EITHER kind. Before this, only the
+   * concept kind reported this (inside `printSource.orphaned`); a deleted
+   * moodboard image read identically to "never had a print source",
+   * which is the same "collect, do not apply" gap this field closes. */
+  printSourceOrphaned: boolean;
   backPrintSourceMoodboardImageId: string | null;
   backPrintSourceDesignRequestConceptId: string | null;
   backPrintSource: ResolvedConceptPrintSource | null;
+  backPrintSourceOrphaned: boolean;
   view: MerchView;
   sleeve: (typeof SLEEVE_STYLES)[number];
   legacyEmbroideryApplied: boolean;
   print: Record<MerchView, PrintPlacement>;
   embroidery: Record<MerchView, ResolvedEmbroidery | null>;
   createdAt: string; updatedAt: string;
+}
+
+/** Orphan status for one view's print source, for EITHER kind — a kind
+ * was chosen and its matching id column has since gone NULL (the FK's own
+ * `ON DELETE SET NULL`). The concept kind's own resolution already
+ * computes this (`resolveConceptPrintSource`'s `orphaned`); the moodboard
+ * kind gets the identical check here, directly from the row, since there
+ * is no equivalent per-row resolution call for it (the web layer
+ * resolves an AVAILABLE moodboard image client-side, but "it used to be
+ * set and now is not" is a fact this route can and should state plainly). */
+function printSourceOrphaned(kind: string | null, moodboardImageId: string | null, conceptId: string | null): boolean {
+  if (kind === 'moodboard_image') return moodboardImageId === null;
+  if (kind === 'design_request_concept') return conceptId === null;
+  return false;
 }
 
 async function toDesignShape(tx: OrgTx, storage: Storage, row: DesignRow): Promise<PublicDesignShape> {
@@ -464,9 +485,15 @@ async function toDesignShape(tx: OrgTx, storage: Storage, row: DesignRow): Promi
     printSourceMoodboardImageId: row.print_source_moodboard_image_id,
     printSourceDesignRequestConceptId: row.print_source_design_request_concept_id,
     printSource: frontPrintSource,
+    printSourceOrphaned: printSourceOrphaned(
+      row.print_source_kind, row.print_source_moodboard_image_id, row.print_source_design_request_concept_id,
+    ),
     backPrintSourceMoodboardImageId: row.back_print_source_moodboard_image_id,
     backPrintSourceDesignRequestConceptId: row.back_print_source_design_request_concept_id,
     backPrintSource,
+    backPrintSourceOrphaned: printSourceOrphaned(
+      row.back_print_source_kind, row.back_print_source_moodboard_image_id, row.back_print_source_design_request_concept_id,
+    ),
     view: config.view,
     sleeve: config.sleeve,
     legacyEmbroideryApplied: config.legacyEmbroideryApplied,
@@ -499,20 +526,42 @@ const DESIGN_SELECT = `id, product_id, name, garment_color_hex, print_source_kin
   back_print_source_kind, back_print_source_moodboard_image_id,
   back_print_source_design_request_concept_id, config, created_at, updated_at`;
 
-async function resolveDesign(tx: OrgTx, id: string): Promise<{ row: DesignRow; projectId: string } | null> {
+async function resolveDesign(
+  tx: OrgTx, id: string,
+): Promise<{ row: DesignRow; projectId: string; productType: string } | null> {
   if (!UUID.test(id)) return null;
-  const rows = await tx<(DesignRow & { project_id: string })[]>`
+  const rows = await tx<(DesignRow & { project_id: string; product_type: string })[]>`
     select d.id, d.product_id, d.name, d.garment_color_hex, d.print_source_kind,
            d.print_source_moodboard_image_id, d.print_source_design_request_concept_id,
            d.back_print_source_kind, d.back_print_source_moodboard_image_id,
            d.back_print_source_design_request_concept_id, d.config, d.created_at, d.updated_at,
-           mc.project_id
+           mc.project_id, mp.product_type
     from merchandise_designs d
     join merchandise_products mp on mp.id = d.product_id
     join merchandise_collections mc on mc.id = mp.collection_id
     where d.id = ${id}::uuid`;
   const row = rows[0];
-  return row === undefined ? null : { row, projectId: row.project_id };
+  return row === undefined ? null : { row, projectId: row.project_id, productType: row.product_type };
+}
+
+/**
+ * THE SERVER'S OWN CHECK, NOT ONLY THE UI'S — a `'sleeve'` placement is
+ * geometrically meaningless on a `bag` (no sleeve exists to draw it at;
+ * see `placementPresetsFor` in `MerchandiseCustomizer.tsx`, which already
+ * hides the option there). Hiding a button is not a boundary: a client
+ * that sends `preset: 'sleeve'` for a bag directly must be refused here
+ * too, or the UI's own honesty about what a bag supports becomes
+ * decorative rather than real.
+ */
+function sleevePlacementError(config: MerchandiseConfig, productType: string): string | null {
+  if (productType !== 'bag') return null;
+  const offenders: string[] = [];
+  for (const v of MERCH_VIEWS) {
+    if (config.print[v].preset === 'sleeve') offenders.push(`print.${v}`);
+    if (config.embroidery[v]?.placement.preset === 'sleeve') offenders.push(`embroidery.${v}`);
+  }
+  if (offenders.length === 0) return null;
+  return `a 'sleeve' placement is not valid on a bag (no sleeve exists): ${offenders.join(', ')}`;
 }
 
 /** Either print-source pair for ONE view, validated and resolved to a kind
@@ -721,6 +770,8 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
       }
       throw error;
     }
+    const sleeveError = sleevePlacementError(normalizedConfig, product.product_type);
+    if (sleeveError !== null) return reply.code(400).send({ error: sleeveError });
 
     const [row] = await tx<DesignRow[]>`
       insert into merchandise_designs
@@ -767,10 +818,19 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
   /**
    * EDIT A SAVED DESIGN IN PLACE — the thing `POST .../designs` cannot do:
    * open a design, change it, save it back onto the SAME row rather than
-   * minting a new one. Full-replace semantics for every field, same
-   * convention `PATCH /v1/costumes/:id` already uses for its own `config`
-   * — the client always sends its complete current state, never a partial
-   * patch the server would have to merge into jsonb.
+   * minting a new one.
+   *
+   * TRUE PARTIAL-UPDATE SEMANTICS: a field ABSENT from the body is left
+   * UNCHANGED; a field PRESENT replaces it (wholesale, for `config` —
+   * there is no field-level merge inside it). This is the actual
+   * convention `PATCH /v1/costumes/:id` uses (every column there is a
+   * `body[x] === undefined ? tx\`x\` : ...` ternary) — an earlier version
+   * of THIS route claimed that same convention in its own comment while
+   * actually defaulting every omitted field instead, which would have let
+   * any caller sending a partial body (a plain rename, say) silently
+   * reset the colour to its default and WIPE the print source and all
+   * embroidery back to empty. Caught in review before being exploited by
+   * anything other than this route's own (always-complete) web caller.
    */
   app.patch('/v1/merchandise/designs/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
@@ -779,50 +839,81 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
     const scope = { orgId: membership.orgId, projectId: found.projectId };
 
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const name = readString(body['name'], MAX_NAME);
-    if (name === null) return reply.code(400).send({ error: 'name is required' });
 
-    const colorRaw = body['garmentColorHex'];
-    const garmentColorHex = colorRaw === undefined ? '#f6f2ea' : colorRaw;
-    if (typeof garmentColorHex !== 'string' || !HEX.test(garmentColorHex)) {
+    // NAME: present-but-empty is 400 ("you asked to change it to nothing");
+    // absent means unchanged.
+    const nameProvided = body['name'] !== undefined;
+    if (nameProvided && readString(body['name'], MAX_NAME) === null) {
+      return reply.code(400).send({ error: 'name cannot be empty' });
+    }
+    const name = nameProvided ? (readString(body['name'], MAX_NAME) as string) : null;
+
+    // COLOUR: present-but-invalid is 400; absent means unchanged.
+    const colorProvided = body['garmentColorHex'] !== undefined;
+    if (colorProvided && (typeof body['garmentColorHex'] !== 'string' || !HEX.test(body['garmentColorHex']))) {
       return reply.code(400).send({ error: 'garmentColorHex must be a #rrggbb hex colour' });
     }
+    const garmentColorHex = colorProvided ? (body['garmentColorHex'] as string) : null;
 
-    const front = await resolvePrintSourceInput(
+    // PRINT SOURCE, per view: "provided" means EITHER half of the pair was
+    // named — the pair is replaced together, same mutual-exclusivity rule
+    // as create. Neither named at all means unchanged, not cleared.
+    const frontProvided = body['printSourceMoodboardImageId'] !== undefined
+      || body['printSourceDesignRequestConceptId'] !== undefined;
+    const front = frontProvided ? await resolvePrintSourceInput(
       tx, body['printSourceMoodboardImageId'], body['printSourceDesignRequestConceptId'], 'printSource',
-    );
-    if (!front.ok) return reply.code(400).send({ error: front.error });
-    const back = await resolvePrintSourceInput(
+    ) : null;
+    if (front !== null && !front.ok) return reply.code(400).send({ error: front.error });
+    const backProvided = body['backPrintSourceMoodboardImageId'] !== undefined
+      || body['backPrintSourceDesignRequestConceptId'] !== undefined;
+    const back = backProvided ? await resolvePrintSourceInput(
       tx, body['backPrintSourceMoodboardImageId'], body['backPrintSourceDesignRequestConceptId'], 'backPrintSource',
-    );
-    if (!back.ok) return reply.code(400).send({ error: back.error });
+    ) : null;
+    if (back !== null && !back.ok) return reply.code(400).send({ error: back.error });
 
+    // CONFIG: present replaces it WHOLESALE (no key-level merge — the
+    // client always sends its complete config when it sends one at all,
+    // same as `costumes.ts`'s own `PATCH`); absent leaves the stored
+    // config untouched.
+    const configProvided = body['config'] !== undefined;
     const config = body['config'];
-    if (config !== undefined && (typeof config !== 'object' || config === null || Array.isArray(config))) {
+    if (configProvided && (typeof config !== 'object' || config === null || Array.isArray(config))) {
       return reply.code(400).send({ error: 'config must be an object' });
     }
-    let normalizedConfig;
-    try {
-      assertNoRetiredEmbroideryField(config);
-      normalizedConfig = normalizeMerchandiseConfig(config, scope);
-    } catch (error) {
-      if (error instanceof RetiredEmbroideryFieldError) {
-        return reply.code(400).send({ error: 'config.embroidery.sourceKey no longer accepted', detail: error.message });
+    let normalizedConfig: MerchandiseConfig | null = null;
+    if (configProvided) {
+      try {
+        assertNoRetiredEmbroideryField(config);
+        normalizedConfig = normalizeMerchandiseConfig(config, scope);
+      } catch (error) {
+        if (error instanceof RetiredEmbroideryFieldError) {
+          return reply.code(400).send({ error: 'config.embroidery.sourceKey no longer accepted', detail: error.message });
+        }
+        throw error;
       }
-      throw error;
+      const sleeveError = sleevePlacementError(normalizedConfig, found.productType);
+      if (sleeveError !== null) return reply.code(400).send({ error: sleeveError });
     }
 
     const [row] = await tx<DesignRow[]>`
       update merchandise_designs set
-        name = ${name},
-        garment_color_hex = ${garmentColorHex},
-        print_source_kind = ${front.kind},
-        print_source_moodboard_image_id = ${front.moodboardImageId},
-        print_source_design_request_concept_id = ${front.conceptId},
-        back_print_source_kind = ${back.kind},
-        back_print_source_moodboard_image_id = ${back.moodboardImageId},
-        back_print_source_design_request_concept_id = ${back.conceptId},
-        config = ${tx.json(normalizedConfig as never)},
+        name = ${nameProvided ? name : tx`name`},
+        garment_color_hex = ${colorProvided ? garmentColorHex : tx`garment_color_hex`},
+        print_source_kind = ${frontProvided && front?.ok === true ? front.kind : tx`print_source_kind`},
+        print_source_moodboard_image_id = ${
+          frontProvided && front?.ok === true ? front.moodboardImageId : tx`print_source_moodboard_image_id`
+        },
+        print_source_design_request_concept_id = ${
+          frontProvided && front?.ok === true ? front.conceptId : tx`print_source_design_request_concept_id`
+        },
+        back_print_source_kind = ${backProvided && back?.ok === true ? back.kind : tx`back_print_source_kind`},
+        back_print_source_moodboard_image_id = ${
+          backProvided && back?.ok === true ? back.moodboardImageId : tx`back_print_source_moodboard_image_id`
+        },
+        back_print_source_design_request_concept_id = ${
+          backProvided && back?.ok === true ? back.conceptId : tx`back_print_source_design_request_concept_id`
+        },
+        config = ${configProvided ? tx.json(normalizedConfig as never) : tx`config`},
         updated_at = now()
       where id = ${id}::uuid
       returning ${tx.unsafe(DESIGN_SELECT)}`;
