@@ -433,7 +433,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCostumes(app, orgRoute);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
-  registerMerchandise(app, orgRoute);
+  registerMerchandise(app, orgRoute, storage);
   registerDesignRequests(app, orgRoute, storage);
 
   return app;

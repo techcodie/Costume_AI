@@ -96,6 +96,30 @@ async function createMoodboardImage(): Promise<string> {
   return (added.json() as { id: string }).id;
 }
 
+/** A real generated concept, through the real route — `IMAGE_PROVIDER=fake`
+ * for the duration, so nothing is spent and nothing is a placeholder passed
+ * off as a real result. */
+async function createDesignRequestConcept(): Promise<{ requestId: string; conceptId: string }> {
+  const imageId = await createMoodboardImage();
+  const created = await app.inject({
+    method: 'POST', url: `/v1/projects/${projectId}/design-requests`, headers: auth(),
+    payload: { moodboardImageId: imageId, requestedChanges: 'A print-ready concept for merchandise.' },
+  });
+  const requestId = (created.json() as { id: string }).id;
+  const previousProvider = process.env['IMAGE_PROVIDER'];
+  process.env['IMAGE_PROVIDER'] = 'fake';
+  try {
+    const generated = await app.inject({
+      method: 'POST', url: `/v1/design-requests/${requestId}/generate`, headers: auth(),
+    });
+    expect(generated.statusCode, generated.body).toBe(201);
+    return { requestId, conceptId: (generated.json() as { id: string }).id };
+  } finally {
+    if (previousProvider === undefined) delete process.env['IMAGE_PROVIDER'];
+    else process.env['IMAGE_PROVIDER'] = previousProvider;
+  }
+}
+
 beforeAll(async () => {
   await resetSchema(OWNER_URL);
   await migrate(OWNER_URL);
@@ -115,8 +139,14 @@ beforeAll(async () => {
     values (${ORG}, ${projectId}::uuid, 'VIKTORIA', 'Viktoria') returning id`;
   characterId = character?.id ?? '';
 
+  // 4, not 1: the concept-print-source tests call
+  // `/v1/design-requests/:id/generate`, which calls `recordUsage` — a SECOND
+  // connection on the SAME pool while the request's own transaction still
+  // holds one. A pool of 1 deadlocks every such call. Same fix
+  // `design-requests.test.ts`/`garment-images.test.ts` already use for the
+  // identical reason.
   app = await buildServer({
-    databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: STORAGE,
+    databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 4, storage: STORAGE,
   });
   await app.ready();
 }, 60_000);
@@ -324,5 +354,125 @@ describe('designs: the moodboard print-source link', () => {
     const designs = (listed.json() as { designs: { name: string }[] }).designs;
     expect(designs.length).toBe(2);
     expect(designs[0]?.name).toBe('Printed from a reference');
+  });
+});
+
+/**
+ * A generated Design Request concept as a design's print source — the
+ * actual fix for "a concept is viewable only on its own request page", not
+ * a real reusable asset. Everything here runs through the real `/generate`
+ * route and the real `design_request_concepts` table; nothing is seeded by
+ * hand to look like a concept.
+ */
+describe('designs: a generated concept as the print source (0082)', () => {
+  let productId = '';
+  beforeAll(async () => {
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Concept print rig' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const product = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'tshirt', name: 'Concept print rig tee' },
+    });
+    productId = (product.json() as { id: string }).id;
+  });
+
+  it('saves a design naming a real generated concept as its print source', async () => {
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Printed from a concept', printSourceDesignRequestConceptId: conceptId },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const body = saved.json() as {
+      printSourceDesignRequestConceptId: string;
+      printSource: { kind: string; available: boolean; url: string | null; orphaned: boolean } | null;
+    };
+    expect(body.printSourceDesignRequestConceptId).toBe(conceptId);
+    expect(body.printSource?.kind).toBe('design_request_concept');
+    expect(body.printSource?.available).toBe(true);
+    expect(body.printSource?.url).not.toBeNull();
+    expect(body.printSource?.orphaned).toBe(false);
+  });
+
+  it('refuses a printSourceDesignRequestConceptId that does not name a real concept', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Dangling concept', printSourceDesignRequestConceptId: '00000000-0000-0000-0000-000000000000' },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error).toMatch(/does not name a generated concept/);
+  });
+
+  it('refuses both a moodboard image and a concept named as print source at once', async () => {
+    const imageId = await createMoodboardImage();
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: {
+        name: 'Two sources', printSourceMoodboardImageId: imageId, printSourceDesignRequestConceptId: conceptId,
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error).toMatch(/mutually exclusive/);
+  });
+
+  /**
+   * THE SOURCE CONCEPT ITSELF IS NEVER TOUCHED. Saving a design from it must
+   * be a pure read — `design_request_concepts` stays exactly as `/generate`
+   * left it, provable by its row being byte-for-byte unchanged afterward.
+   */
+  it('does not mutate the source concept row when a design is saved from it', async () => {
+    const { requestId, conceptId } = await createDesignRequestConcept();
+    const before = await owner<{ storage_key: string; prompt: string; created_at: Date }[]>`
+      select storage_key, prompt, created_at from design_request_concepts where id = ${conceptId}::uuid`;
+    await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Read-only use', printSourceDesignRequestConceptId: conceptId },
+    });
+    const after = await owner<{ storage_key: string; prompt: string; created_at: Date }[]>`
+      select storage_key, prompt, created_at from design_request_concepts where id = ${conceptId}::uuid`;
+    expect(after[0]).toEqual(before[0]);
+
+    // And the request's own concept history still shows exactly one concept
+    // — saving a design never creates a second, silently duplicated one.
+    const detail = await app.inject({
+      method: 'GET', url: `/v1/design-requests/${requestId}`, headers: auth(),
+    });
+    expect((detail.json() as { concepts: unknown[] }).concepts.length).toBe(1);
+  });
+
+  it('reports the print source honestly after the concept is deleted — orphaned, never silently "no print"', async () => {
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Soon-orphaned concept print', printSourceDesignRequestConceptId: conceptId },
+    });
+    const designId = (saved.json() as { id: string }).id;
+
+    await owner`delete from design_request_concepts where id = ${conceptId}::uuid`;
+
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+    });
+    const design = (listed.json() as {
+      designs: {
+        id: string; printSourceDesignRequestConceptId: string | null;
+        printSource: { available: boolean; orphaned: boolean } | null;
+      }[];
+    }).designs.find((d) => d.id === designId);
+    expect(design?.printSourceDesignRequestConceptId).toBeNull();
+    expect(design?.printSource?.orphaned).toBe(true);
+    expect(design?.printSource?.available).toBe(false);
+  });
+
+  it('a design with no print source still round-trips with a null printSource, same as before', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Still no print' },
+    });
+    expect((saved.json() as { printSource: unknown }).printSource).toBeNull();
   });
 });

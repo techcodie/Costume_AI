@@ -38,6 +38,9 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
+import { deriveCostumes } from '../budget/costumes.js';
+import { userBoundaries } from '../budget/service.js';
+import { loadBreakdown } from '../scene-dto.js';
 import { generateGarmentImage, ImageProviderUnavailable } from '../images/provider.js';
 import type { Storage } from '../storage.js';
 
@@ -85,38 +88,62 @@ function toIso(value: Date | string): string {
 }
 
 /**
- * A request's target, resolved. `targetOrphaned` is true only for a
- * 'merchandise' request whose product id has gone NULL via `ON DELETE SET
- * NULL` — see the migration's own comment on why the CHECK permits that
- * shape. Reported, never silently treated as unset.
+ * A request's target, resolved. `targetOrphaned` is true for a 'merchandise'
+ * request whose product id has gone NULL via `ON DELETE SET NULL` (see the
+ * migration's own comment on why the CHECK permits that shape), AND, as of
+ * this phase, for a 'costume' request whose `targetCostumeKey` no longer
+ * resolves against the script's CURRENT breakdown — the exact same
+ * re-derivation `moodboards.ts`'s own costume-subject boards already run at
+ * read time (never stored, so it can never go stale itself). Before this,
+ * a costume target was never re-checked at all, unlike its merchandise
+ * sibling — a real gap this phase's audit found. Reported, never silently
+ * treated as unset.
  */
 async function resolveTarget(
   tx: OrgTx, row: RequestRow,
 ): Promise<{
-  targetKind: string; targetMerchandiseProductId: string | null; targetMerchandiseProductName: string | null;
+  targetKind: string;
+  targetMerchandiseProductId: string | null; targetMerchandiseProductName: string | null;
+  targetMerchandiseCollectionId: string | null;
   targetScriptId: string | null; targetCostumeKey: string | null; targetOrphaned: boolean;
 }> {
-  if (row.target_kind !== 'merchandise') {
+  if (row.target_kind === 'merchandise') {
+    if (row.target_merchandise_product_id === null) {
+      return {
+        targetKind: 'merchandise',
+        targetMerchandiseProductId: null, targetMerchandiseProductName: null, targetMerchandiseCollectionId: null,
+        targetScriptId: null, targetCostumeKey: null, targetOrphaned: true,
+      };
+    }
+    const product = await tx<{ name: string; collection_id: string }[]>`
+      select name, collection_id from merchandise_products where id = ${row.target_merchandise_product_id}::uuid`;
     return {
-      targetKind: row.target_kind,
-      targetMerchandiseProductId: null, targetMerchandiseProductName: null,
+      targetKind: 'merchandise',
+      targetMerchandiseProductId: row.target_merchandise_product_id,
+      targetMerchandiseProductName: product[0]?.name ?? null,
+      targetMerchandiseCollectionId: product[0]?.collection_id ?? null,
+      targetScriptId: null, targetCostumeKey: null, targetOrphaned: false,
+    };
+  }
+
+  if (row.target_kind === 'costume' && row.target_script_id !== null && row.target_costume_key !== null) {
+    const breakdown = await loadBreakdown(tx, row.target_script_id);
+    const boundaries = await userBoundaries(tx, row.target_script_id, breakdown.scenes);
+    const costumes = deriveCostumes(breakdown.scenes, boundaries);
+    const resolved = costumes.some((c) => c.changeKey === row.target_costume_key);
+    return {
+      targetKind: 'costume',
+      targetMerchandiseProductId: null, targetMerchandiseProductName: null, targetMerchandiseCollectionId: null,
       targetScriptId: row.target_script_id, targetCostumeKey: row.target_costume_key,
-      targetOrphaned: false,
+      targetOrphaned: !resolved,
     };
   }
-  if (row.target_merchandise_product_id === null) {
-    return {
-      targetKind: 'merchandise', targetMerchandiseProductId: null, targetMerchandiseProductName: null,
-      targetScriptId: null, targetCostumeKey: null, targetOrphaned: true,
-    };
-  }
-  const product = await tx<{ name: string }[]>`
-    select name from merchandise_products where id = ${row.target_merchandise_product_id}::uuid`;
+
   return {
-    targetKind: 'merchandise',
-    targetMerchandiseProductId: row.target_merchandise_product_id,
-    targetMerchandiseProductName: product[0]?.name ?? null,
-    targetScriptId: null, targetCostumeKey: null, targetOrphaned: false,
+    targetKind: row.target_kind,
+    targetMerchandiseProductId: null, targetMerchandiseProductName: null, targetMerchandiseCollectionId: null,
+    targetScriptId: row.target_script_id, targetCostumeKey: row.target_costume_key,
+    targetOrphaned: false,
   };
 }
 
@@ -368,6 +395,36 @@ export function registerDesignRequests(app: FastifyInstance, orgRoute: OrgRouteW
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'design request not found' });
     return toDetailShape(tx, storage, row);
+  }));
+
+  /**
+   * ONE CONCEPT, ON ITS OWN — for the Merchandise product page to resolve a
+   * concept carried forward via `?printConcept=` (same mechanism
+   * `?printImage=` already uses for a moodboard reference) into something
+   * displayable, without the product page needing to know which design
+   * request produced it. Org-scoped by RLS only, same trust boundary the
+   * moodboard-image print source already uses — this product does not
+   * enforce project-level isolation on a print source, only org-level.
+   */
+  app.get('/v1/design-requests/concepts/:id', orgRoute(async ({ tx, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'concept id must be a uuid' });
+    const rows = await tx<(ConceptRow & { design_request_id: string })[]>`
+      select id, design_request_id, storage_key, width, height, provider, model, prompt,
+             input_tokens, output_tokens, cost_usd, created_at
+      from design_request_concepts where id = ${id}::uuid`;
+    const row = rows[0];
+    if (row === undefined) return reply.code(404).send({ error: 'concept not found' });
+    const head = await storage.head(row.storage_key);
+    const available = head !== null;
+    return {
+      id: row.id,
+      designRequestId: row.design_request_id,
+      width: row.width,
+      height: row.height,
+      available,
+      url: available ? storage.presignDownload(row.storage_key).url : null,
+    };
   }));
 
   /* ── edit: requestedChanges and/or target, before anything is generated ── */

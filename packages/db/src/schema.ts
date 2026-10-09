@@ -2019,12 +2019,19 @@ export const merchandiseProducts = pgTable('merchandise_products', {
   check('merchandise_products_pack_size_positive', sql`${t.packSize} > 0 and ${t.packSize} <= 24`),
 ]);
 
+/** Discriminates a design's print source — a moodboard reference, or (0082)
+ * a generated Design Request concept. The same shape `moodboards.subjectKind`
+ * and `designRequests.targetKind` already use; see 0082's own header for why
+ * neither id column below is required NOT NULL given its kind. */
+export const MERCHANDISE_PRINT_SOURCE_KINDS = ['moodboard_image', 'design_request_concept'] as const;
+
 /**
- * One saved customisation of one product. `printSourceMoodboardImageId` is a
- * real FK to a stable row — NOT the scenes-row-uuid mistake, see the
- * migration header: a moodboard image is deleted only by a person, never
- * regenerated out from under this reference, so `ON DELETE SET NULL` is the
- * honest statement of what can actually happen to it.
+ * One saved customisation of one product. `printSourceMoodboardImageId` and
+ * (0082) `printSourceDesignRequestConceptId` are real FKs to stable-or-append-
+ * only rows — NOT the scenes-row-uuid mistake, see the migration headers:
+ * neither a moodboard image nor a design request concept is regenerated out
+ * from under this reference, so `ON DELETE SET NULL` is the honest statement
+ * of what can actually happen to either.
  */
 export const merchandiseDesigns = pgTable('merchandise_designs', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -2032,8 +2039,11 @@ export const merchandiseDesigns = pgTable('merchandise_designs', {
   productId: uuid('product_id').notNull().references(() => merchandiseProducts.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   garmentColorHex: text('garment_color_hex').notNull().default('#f6f2ea'),
+  printSourceKind: text('print_source_kind'),
   printSourceMoodboardImageId: uuid('print_source_moodboard_image_id')
     .references(() => moodboardImages.id, { onDelete: 'set null' }),
+  printSourceDesignRequestConceptId: uuid('print_source_design_request_concept_id')
+    .references(() => designRequestConcepts.id, { onDelete: 'set null' }),
   /** View, print placement, embroidery placement/settings, sleeve selection.
    * An object, nothing more enforced — the same trade `costumes.config` makes. */
   config: jsonb('config').notNull().default(sql`'{}'::jsonb`),
@@ -2044,10 +2054,32 @@ export const merchandiseDesigns = pgTable('merchandise_designs', {
   index('merchandise_designs_org_idx').on(t.orgId),
   index('merchandise_designs_product_idx').on(t.productId),
   index('merchandise_designs_print_source_idx').on(t.printSourceMoodboardImageId),
+  index('merchandise_designs_print_source_concept_idx').on(t.printSourceDesignRequestConceptId),
   check('merchandise_designs_name_present',
     sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
   check('merchandise_designs_color_shape', sql`${t.garmentColorHex} ~ '^#[0-9a-f]{6}$'`),
   check('merchandise_designs_config_is_object', sql`jsonb_typeof(${t.config}) = 'object'`),
+  check('merchandise_designs_print_source_kind_valid',
+    sql`${t.printSourceKind} is null or ${t.printSourceKind} in ('moodboard_image', 'design_request_concept')`),
+  // See 0082's header: neither id column is required NOT NULL given its own
+  // kind — an ON DELETE SET NULL FK must not fail the DELETE it exists to
+  // survive. Each arm forbids only the OTHER source's column being set.
+  // `print_source_kind IS NOT NULL` is repeated in each kind-comparison arm
+  // ON PURPOSE — unlike `target_kind` in 0081, this column IS nullable, so
+  // a bare `= 'moodboard_image'` against a NULL kind would be UNKNOWN, not
+  // FALSE, and let a NULL-kind row with a dangling id straight through. A
+  // first version without the explicit `is not null` did exactly that.
+  check('merchandise_designs_print_source_matches_kind', sql`(
+    ${t.printSourceKind} is null
+    and ${t.printSourceMoodboardImageId} is null
+    and ${t.printSourceDesignRequestConceptId} is null
+  ) or (
+    ${t.printSourceKind} is not null and ${t.printSourceKind} = 'moodboard_image'
+    and ${t.printSourceDesignRequestConceptId} is null
+  ) or (
+    ${t.printSourceKind} is not null and ${t.printSourceKind} = 'design_request_concept'
+    and ${t.printSourceMoodboardImageId} is null
+  )`),
 ]);
 
 /**

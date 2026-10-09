@@ -70,6 +70,7 @@ let owner: postgres.Sql;
 let userId = '';
 let projectId = '';
 let characterId = '';
+let scriptId = '';
 
 const auth = () => ({
   authorization: `Bearer ${app.jwt.sign({ sub: userId })}`,
@@ -132,6 +133,14 @@ beforeAll(async () => {
     insert into characters (org_id, project_id, normalized, canonical_name)
     values (${ORG}, ${projectId}::uuid, 'YELENA', 'Yelena') returning id`;
   characterId = character?.id ?? '';
+  // Zero scenes, same as `moodboards.test.ts`'s own costume-board fixture —
+  // enough to prove a costumeKey DOES NOT resolve against it (there is
+  // nothing to resolve against), which is exactly the shape the orphan test
+  // below needs.
+  const [script] = await owner<{ id: string }[]>`
+    insert into scripts (org_id, project_id, sha256, source_format, parser_version, page_count)
+    values (${ORG}, ${projectId}::uuid, 'sha-design-requests', 'text', '1.0.0', 3) returning id`;
+  scriptId = script?.id ?? '';
 
   app = await buildServer({
     // 4, not 1: `/generate` calls `recordUsage`, which opens its OWN
@@ -216,16 +225,73 @@ describe('create', () => {
       payload: { targetKind: 'merchandise', targetMerchandiseProductId: productId },
     });
     expect(created.statusCode, created.body).toBe(201);
-    const body = created.json() as { targetKind: string; targetMerchandiseProductId: string; targetMerchandiseProductName: string };
+    const body = created.json() as {
+      targetKind: string; targetMerchandiseProductId: string; targetMerchandiseProductName: string;
+      targetMerchandiseCollectionId: string;
+    };
     expect(body.targetKind).toBe('merchandise');
     expect(body.targetMerchandiseProductId).toBe(productId);
     expect(body.targetMerchandiseProductName).toBe('Design request tee');
+    // Needed to link straight to the product's own customiser when handing
+    // a concept forward as a print source — see 0082.
+    expect(body.targetMerchandiseCollectionId).toBe(collectionId);
 
     const refused = await app.inject({
       method: 'POST', url: `/v1/projects/${projectId}/design-requests`, headers: auth(),
       payload: { targetKind: 'merchandise', targetMerchandiseProductId: '00000000-0000-0000-0000-000000000000' },
     });
     expect(refused.statusCode).toBe(400);
+  });
+
+  it('creates a costume-target request and refuses a malformed costumeKey', async () => {
+    const costumeKey = `c:YELENA:p:${'a'.repeat(32)}`;
+    const created = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/design-requests`, headers: auth(),
+      payload: { targetKind: 'costume', targetScriptId: scriptId, targetCostumeKey: costumeKey },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const body = created.json() as { targetKind: string; targetScriptId: string; targetCostumeKey: string };
+    expect(body.targetKind).toBe('costume');
+    expect(body.targetScriptId).toBe(scriptId);
+    expect(body.targetCostumeKey).toBe(costumeKey);
+
+    const refused = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/design-requests`, headers: auth(),
+      payload: { targetKind: 'costume', targetScriptId: scriptId, targetCostumeKey: crypto.randomUUID() },
+    });
+    expect(refused.statusCode).toBe(400);
+  });
+});
+
+/**
+ * A COSTUME TARGET IS NOW RE-DERIVED AT READ TIME, THE SAME WAY A MOODBOARD
+ * COSTUME BOARD ALREADY IS. Before this phase, `resolveTarget` hardcoded
+ * `targetOrphaned: false` for every non-merchandise target — a costume
+ * target never went stale honestly, unlike its merchandise sibling. This is
+ * the regression test for that gap.
+ */
+describe('costume target orphan reporting (this phase\'s fix)', () => {
+  it('reports a costume target as orphaned when its key does not resolve against the script\'s current breakdown', async () => {
+    // The fixture script has zero scenes — see its own comment in beforeAll
+    // — so ANY shape-valid costumeKey is guaranteed not to resolve, the
+    // same way `moodboards.test.ts`'s own "orphaned by design" fixture
+    // works.
+    const costumeKey = `c:YELENA:p:${'f'.repeat(32)}`;
+    const created = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/design-requests`, headers: auth(),
+      payload: { targetKind: 'costume', targetScriptId: scriptId, targetCostumeKey: costumeKey },
+    });
+    const id = (created.json() as { id: string }).id;
+
+    const fetched = await app.inject({
+      method: 'GET', url: `/v1/design-requests/${id}`, headers: auth(),
+    });
+    const body = fetched.json() as { targetKind: string; targetCostumeKey: string; targetOrphaned: boolean };
+    // NEVER DROPPED OR RE-KEYED — the kind and key survive, only the
+    // orphaned flag is new information.
+    expect(body.targetKind).toBe('costume');
+    expect(body.targetCostumeKey).toBe(costumeKey);
+    expect(body.targetOrphaned).toBe(true);
   });
 });
 
@@ -388,6 +454,59 @@ describe('generate (IMAGE_PROVIDER=fake)', () => {
     const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}`, headers: auth() });
     const detail = fetched.json() as { concepts: { id: string }[] };
     expect(detail.concepts.length).toBe(2);
+  });
+});
+
+/**
+ * ONE CONCEPT, ON ITS OWN — what the Merchandise product page resolves a
+ * `?printConcept=` link into (0082), without needing to know which design
+ * request produced it.
+ */
+describe('GET /v1/design-requests/concepts/:id (0082)', () => {
+  const previousProvider = process.env['IMAGE_PROVIDER'];
+  beforeAll(() => { process.env['IMAGE_PROVIDER'] = 'fake'; });
+  afterAll(() => {
+    if (previousProvider === undefined) delete process.env['IMAGE_PROVIDER'];
+    else process.env['IMAGE_PROVIDER'] = previousProvider;
+  });
+
+  it('resolves a real concept to its own display shape', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/design-requests`, headers: auth(),
+      payload: { requestedChanges: 'A concept to resolve on its own.' },
+    });
+    const requestId = (created.json() as { id: string }).id;
+    const generated = await app.inject({
+      method: 'POST', url: `/v1/design-requests/${requestId}/generate`, headers: auth(),
+    });
+    const conceptId = (generated.json() as { id: string }).id;
+
+    const fetched = await app.inject({
+      method: 'GET', url: `/v1/design-requests/concepts/${conceptId}`, headers: auth(),
+    });
+    expect(fetched.statusCode, fetched.body).toBe(200);
+    const body = fetched.json() as {
+      id: string; designRequestId: string; available: boolean; url: string | null; width: number; height: number;
+    };
+    expect(body.id).toBe(conceptId);
+    expect(body.designRequestId).toBe(requestId);
+    expect(body.available).toBe(true);
+    expect(body.url).not.toBeNull();
+    expect(body.width).toBe(1024);
+  });
+
+  it('404s an unknown concept id', async () => {
+    const fetched = await app.inject({
+      method: 'GET', url: '/v1/design-requests/concepts/00000000-0000-0000-0000-000000000000', headers: auth(),
+    });
+    expect(fetched.statusCode).toBe(404);
+  });
+
+  it('400s a malformed concept id', async () => {
+    const fetched = await app.inject({
+      method: 'GET', url: '/v1/design-requests/concepts/not-a-uuid', headers: auth(),
+    });
+    expect(fetched.statusCode).toBe(400);
   });
 });
 

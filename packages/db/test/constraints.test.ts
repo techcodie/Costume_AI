@@ -2809,6 +2809,7 @@ describe('merchandise_products: a closed five-type catalogue, a sane pack size',
 describe('merchandise_designs: a derived print-source FK, a bounded colour, an object config', () => {
   let productId = '';
   let imageId = '';
+  let conceptId = '';
   beforeAll(async () => {
     const [collection] = await sql<{ id: string }[]>`
       insert into merchandise_collections (org_id, project_id, name, created_by)
@@ -2831,20 +2832,39 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
               'image/jpeg', ${userId}::uuid)
       returning id`;
     imageId = image?.id ?? '';
+
+    const [request] = await sql<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
+      values (${ORG}, ${projectId}::uuid, ${image?.id}::uuid, ${userId}::uuid)
+      returning id`;
+    const conceptHash = 'd4'.repeat(32);
+    const [concept] = await sql<{ id: string }[]>`
+      insert into design_request_concepts
+        (org_id, design_request_id, storage_key, width, height, provider, model, prompt, created_by)
+      values (${ORG}, ${request?.id}::uuid, ${`orgs/${ORG}/design-requests/${request?.id}/${conceptHash}.png`},
+              1024, 1024, 'openai', 'gpt-image-2', 'A design rig concept.', ${userId}::uuid)
+      returning id`;
+    conceptId = concept?.id ?? '';
   });
 
   const insert = (over: Record<string, unknown> = {}) => () => {
-    const row: { name: string; garment_color_hex: string; print_source_moodboard_image_id: string | null; config: unknown } = {
+    const row: {
+      name: string; garment_color_hex: string; print_source_kind: string | null;
+      print_source_moodboard_image_id: string | null; print_source_design_request_concept_id: string | null;
+      config: unknown;
+    } = {
       name: 'First pass', garment_color_hex: '#1c1814',
-      print_source_moodboard_image_id: null, config: {},
+      print_source_kind: null, print_source_moodboard_image_id: null, print_source_design_request_concept_id: null,
+      config: {},
       ...over,
     };
     return sql`
       insert into merchandise_designs
-        (org_id, product_id, name, garment_color_hex, print_source_moodboard_image_id, config, created_by)
-      values (${ORG}, ${productId}::uuid, ${row.name}, ${row.garment_color_hex},
-              ${row.print_source_moodboard_image_id}, ${sql.json(row.config as never)},
-              ${userId}::uuid)`;
+        (org_id, product_id, name, garment_color_hex, print_source_kind,
+         print_source_moodboard_image_id, print_source_design_request_concept_id, config, created_by)
+      values (${ORG}, ${productId}::uuid, ${row.name}, ${row.garment_color_hex}, ${row.print_source_kind},
+              ${row.print_source_moodboard_image_id}, ${row.print_source_design_request_concept_id},
+              ${sql.json(row.config as never)}, ${userId}::uuid)`;
   };
 
   it('accepts a well-formed design with no print source', async () => {
@@ -2852,7 +2872,46 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
   });
 
   it('accepts a design naming a real moodboard image as its print source', async () => {
-    await expect(insert({ print_source_moodboard_image_id: imageId })()).resolves.toBeDefined();
+    await expect(insert({
+      print_source_kind: 'moodboard_image', print_source_moodboard_image_id: imageId,
+    })()).resolves.toBeDefined();
+  });
+
+  it('accepts a design naming a real generated concept as its print source (0082)', async () => {
+    await expect(insert({
+      print_source_kind: 'design_request_concept', print_source_design_request_concept_id: conceptId,
+    })()).resolves.toBeDefined();
+  });
+
+  it('rejects an unrecognised print source kind', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_kind_valid',
+      insert({ print_source_kind: 'uploaded_file' }));
+  });
+
+  it('rejects a moodboard-kind row that also carries a concept id', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_matches_kind', insert({
+      print_source_kind: 'moodboard_image',
+      print_source_moodboard_image_id: imageId,
+      print_source_design_request_concept_id: conceptId,
+    }));
+  });
+
+  it('rejects a concept-kind row that also carries a moodboard image id', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_matches_kind', insert({
+      print_source_kind: 'design_request_concept',
+      print_source_moodboard_image_id: imageId,
+      print_source_design_request_concept_id: conceptId,
+    }));
+  });
+
+  it('rejects a kind-less row that still carries a moodboard image id', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_matches_kind',
+      insert({ print_source_moodboard_image_id: imageId }));
+  });
+
+  it('rejects a kind-less row that still carries a concept id', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_matches_kind',
+      insert({ print_source_design_request_concept_id: conceptId }));
   });
 
   it('rejects a blank name', async () => {
@@ -2897,15 +2956,53 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
               'image/jpeg', ${userId}::uuid)
       returning id`;
     const [design] = await sql<{ id: string }[]>`
-      insert into merchandise_designs (org_id, product_id, name, print_source_moodboard_image_id, created_by)
-      values (${ORG}, ${productId}::uuid, 'Soon-orphaned print', ${image?.id}::uuid, ${userId}::uuid)
+      insert into merchandise_designs (org_id, product_id, name, print_source_kind, print_source_moodboard_image_id, created_by)
+      values (${ORG}, ${productId}::uuid, 'Soon-orphaned print', 'moodboard_image', ${image?.id}::uuid, ${userId}::uuid)
       returning id`;
 
     await sql`delete from moodboard_images where id = ${image?.id}::uuid`;
 
-    const [after] = await sql<{ print_source_moodboard_image_id: string | null }[]>`
-      select print_source_moodboard_image_id from merchandise_designs where id = ${design?.id}::uuid`;
+    const [after] = await sql<{ print_source_kind: string | null; print_source_moodboard_image_id: string | null }[]>`
+      select print_source_kind, print_source_moodboard_image_id from merchandise_designs where id = ${design?.id}::uuid`;
+    // THE KIND SURVIVES, NEVER SILENTLY RESET — "collect, do not apply",
+    // same rule `design_requests.targetOrphaned` already follows for its own
+    // merchandise arm (0081).
+    expect(after?.print_source_kind).toBe('moodboard_image');
     expect(after?.print_source_moodboard_image_id).toBeNull();
+  });
+
+  /** Same shape, for the generated-concept side of the pair (0082) — a
+   * concept can be deleted (it is append-only, not immutable-forever; see
+   * 0081's own GRANT comment), and a design that once printed from it must
+   * survive that exactly the way it survives a deleted moodboard image. */
+  it('keeps the design when its print-source concept is deleted, with the reference cleared', async () => {
+    const [request] = await sql<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
+      values (${ORG}, ${projectId}::uuid, ${imageId}::uuid, ${userId}::uuid)
+      returning id`;
+    const conceptHash = 'e5'.repeat(32);
+    const [concept] = await sql<{ id: string }[]>`
+      insert into design_request_concepts
+        (org_id, design_request_id, storage_key, width, height, provider, model, prompt, created_by)
+      values (${ORG}, ${request?.id}::uuid, ${`orgs/${ORG}/design-requests/${request?.id}/${conceptHash}.png`},
+              1024, 1024, 'openai', 'gpt-image-2', 'A soon-deleted concept.', ${userId}::uuid)
+      returning id`;
+    const [design] = await sql<{ id: string }[]>`
+      insert into merchandise_designs
+        (org_id, product_id, name, print_source_kind, print_source_design_request_concept_id, created_by)
+      values (${ORG}, ${productId}::uuid, 'Soon-orphaned concept print', 'design_request_concept',
+              ${concept?.id}::uuid, ${userId}::uuid)
+      returning id`;
+
+    await sql`delete from design_request_concepts where id = ${concept?.id}::uuid`;
+
+    const [after] = await sql<{
+      print_source_kind: string | null; print_source_design_request_concept_id: string | null;
+    }[]>`
+      select print_source_kind, print_source_design_request_concept_id
+      from merchandise_designs where id = ${design?.id}::uuid`;
+    expect(after?.print_source_kind).toBe('design_request_concept');
+    expect(after?.print_source_design_request_concept_id).toBeNull();
   });
 });
 
@@ -3336,6 +3433,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['design_requests', 'requested_changes', 'design_requests_requested_changes_shape'],
     ['design_request_concepts', 'width', 'design_request_concepts_dimensions_positive'],
     ['design_request_concepts', 'prompt', 'design_request_concepts_prompt_present'],
+    // 0082: both new checks are deliberately absent. `print_source_kind_valid`
+    // puts `is null or ...` first because `print_source_kind` IS nullable
+    // (unlike `design_requests.target_kind` above, which has a NOT NULL
+    // default) — "no print chosen" is a real, common state. `print_source_
+    // matches_kind` is total by construction, the same shape
+    // `target_matches_kind` already is: every leaf is `kind = ...` or
+    // `is null`.
   ];
 
   it.each(LOAD_BEARING)(
@@ -3882,6 +3986,25 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'merchandise_designs_name_present',
       'merchandise_designs_color_shape',
       'merchandise_designs_config_is_object',
+      /*
+       * 0082, both audited.
+       *
+       * `merchandise_designs_print_source_kind_valid` — `print_source_kind`
+       *   IS nullable (no print chosen is a real state), so the CHECK puts
+       *   `is null or ...` first rather than depending on a NOT NULL that
+       *   is not there.
+       *
+       * `merchandise_designs_print_source_matches_kind` — total by
+       *   construction, the same shape `design_requests_target_matches_kind`
+       *   already is: every leaf is `kind = 'x'` or `is null`, never a bare
+       *   comparison against a column that could go UNKNOWN. Tested above
+       *   both for rejection (wrong id set for the kind, or a kind-less row
+       *   still carrying an id) and for the orphan shape it must still
+       *   admit — a kind surviving its own id's `ON DELETE SET NULL`,
+       *   exactly the regression 0081 already found on the sibling table.
+       */
+      'merchandise_designs_print_source_kind_valid',
+      'merchandise_designs_print_source_matches_kind',
       /*
        * 0081, all twelve audited.
        *
