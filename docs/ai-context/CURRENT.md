@@ -9,9 +9,9 @@ file and the code disagree, the code is right — update this file.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 11)" in [2026-10-10.md](2026-10-10.md)
-  once committed — check `git log -1` rather than trusting a stale SHA
-  here.
+- **HEAD**: `e3e1efb0e9bde61677590f06db0671cf6def8f76` — four commits
+  after `b4b5135` (Phase 10's own backfill). See "Commit SHA (Phase 11)"
+  in [2026-10-10.md](2026-10-10.md) for what each commit contains.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
   "Phase 11" section: themed merchandise bundles, built end to end
   (migration, API, UI, tests) on top of Phase 10's own decision note.
