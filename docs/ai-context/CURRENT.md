@@ -9,9 +9,9 @@ file and the code disagree, the code is right — update this file.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 9)" in [2026-10-10.md](2026-10-10.md)
-  once committed — check `git log -1` rather than trusting a stale SHA
-  here.
+- **HEAD**: `f9e061b96e50bef20ea4c4bbe5b8a4f3f4586ebb` — three commits
+  after `17b92dc` (Phase 8's own backfill). See "Commit SHA (Phase 9)"
+  in [2026-10-10.md](2026-10-10.md) for what each commit contains.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
   "Phase 9" section (P3 from Phase 6's own workflow audit: project-wide
   index pages for Design Requests and saved Merchandise Designs, now
