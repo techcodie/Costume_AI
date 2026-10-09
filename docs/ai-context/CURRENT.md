@@ -9,9 +9,9 @@ file and the code disagree, the code is right — update this file.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 8)" in [2026-10-10.md](2026-10-10.md)
-  once committed — check `git log -1` rather than trusting a stale SHA
-  here.
+- **HEAD**: `17b92dc1a6e65aea2c1aad4a97a2c1c6de6a538a` — two commits after
+  `eff15e2` (Phase 7's own backfill). See "Commit SHA (Phase 8)" in
+  [2026-10-10.md](2026-10-10.md) for what each commit contains.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — Phase 8, the P2
   project-scoped print-source validation gap from Phase 6's own workflow
   audit, now closed. Phases 3–7 are in [2026-10-09.md](2026-10-09.md),
