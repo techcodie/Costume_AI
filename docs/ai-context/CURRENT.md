@@ -5,140 +5,136 @@ directory are the persistent record of what is actually built, verified
 against the real repository state rather than recalled from memory. If this
 file and the code disagree, the code is right — update this file.
 
-## Where things stand (as of 2026-10-10, Phase 10)
+## Where things stand (as of 2026-10-10, Phase 11)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `b4b51359737f4b369b3f648643b0faffdb40d64c` as of Phase 10 —
-  two commits after `69ae361` (Phase 9's own backfill). Phase 11 (themed
-  bundles) is in progress in the same session; check `git log -1` rather
-  than trusting this once it lands.
+- **HEAD**: see "Commit SHA (Phase 11)" in [2026-10-10.md](2026-10-10.md)
+  once committed — check `git log -1` rather than trusting a stale SHA
+  here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
-  "Phase 10" section: the `GET /v1/design-requests/concepts/:id`
-  project-isolation fix (Phase 9's own flagged finding, now closed), plus
-  three MORE instances of the same gap found and reported in neighbouring
-  routes (not fixed — flagged for Ritik), plus a full themed-bundle
-  product decision note (P4 — decision only, nothing built). Phase 8/9
-  precede it in the same file, same day; Phases 3–7 are in
+  "Phase 11" section: themed merchandise bundles, built end to end
+  (migration, API, UI, tests) on top of Phase 10's own decision note.
+  Phase 8/9/10 precede it in the same file, same day; Phases 3–7 are in
   [2026-10-09.md](2026-10-09.md), the day before.
 
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
 
-Unchanged in shape from Phase 5 through 9 — see those phases' own
-sections. Phase 10 is a security fix plus a decision document, no new
-user-visible feature:
+Unchanged in shape from Phase 5 through 10 — see those phases' own
+sections. Phase 11 adds one real feature, built on an explicit decision
+note rather than guessed:
 
-**`GET /v1/design-requests/concepts/:id` is now project-scoped, not only
-org-scoped.** Before this phase, the route (used to resolve a
-`?printConcept=` carried forward onto a Merchandise product page) only
-checked RLS's org boundary — its own comment said so. A concept from a
-DIFFERENT project in the SAME org could be read, including a presigned
-URL to the actual generated image. Fixed with a required `projectId`
-query parameter and a join-and-filter, the same shape Phase 8 already
-used for the two WRITE paths in `merchandise.ts`. A mismatch reads
-identically to "does not exist" — never a different status that would
-confirm the id is real elsewhere.
+**Themed Merchandise Bundles.** A named grouping of several DIFFERENT
+products (a tee, a hoodie, a tote) within one collection — distinct from
+`pack_size` (N identical units of ONE product), which is untouched.
+Two new tables (`merchandise_bundles`, `merchandise_bundle_items` —
+migration `0084`), seven new API routes
+(`registerMerchandiseBundles` in `merchandise.ts`), and a full UI:
+a "Themed Bundles" section on the collection catalogue page, and a
+bundle detail page supporting create/rename/describe, add/remove
+members (products, not designs — this phase's own brief resolved the
+one question Phase 10's note left open), reorder (persisted), and
+delete-without-touching-members. Every member link reuses the Phase 9
+`?design=` deep link to reach "its real product and its saved
+customisation" — no second navigation mechanism.
 
-**Three neighbouring routes in the same file share the identical gap —
-confirmed, NOT fixed this phase, flagged for Ritik:** `GET
-/v1/design-requests/:id` (a larger exposure — full detail, not only
-preview), `PATCH /v1/design-requests/:id` (an unauthorised write), and
-`POST /v1/design-requests/:id/generate` (the most severe — real spend
-across a project boundary). Out of this phase's explicit mandate
-("the concept preview endpoint" specifically) and `apps/api` is Ritik's
-area, so these are reported with severity ranking rather than fixed
-without being asked.
-
-**Themed bundles (P4): decision only, nothing built.** Confirmed from
-the actual code: `pack_size` (N identical units of one design) is
-shipped and working; a themed bundle (several DIFFERENT designs grouped
-and named as one package — the teacher's "T-shirt, bag, hoodie" example)
-does not exist in any form, and `merchandise_collections`/
-`merchandise_products` have no PATCH or DELETE at all today. Full
-proposal in the checkpoint: a new `merchandise_bundles` +
-`merchandise_bundle_items` pair, scoped to one collection, referencing
-existing `merchandise_designs.id` rows (never duplicating identity), no
-quantities/ordering/optional-items in v1 (out of the brief's own
-"no inventory" scope), with real edit support (a deliberate departure
-from the append-only convention collections/products use today, reasoned
-explicitly rather than copied blindly). Biggest open question needing
-the teacher's/product owner's answer before any schema work: can a
-bundle span multiple collections, or is single-collection scope always
-right?
+**Membership is a product, not a design** — the read side resolves
+"where available" to the product's most recently updated saved design,
+honestly reporting `null` when none exists. No quantity (consistent
+with this subsystem's repeated "no inventory" boundary). `position` is
+display order only. Scoped to exactly one collection (the single
+biggest assumption Phase 10's note flagged, kept conservative rather
+than guessed open). Real edit support — a deliberate, reasoned
+departure from collections/products' own append-only convention.
 
 ## Verified this session (commands run, output pasted in the checkpoint)
 
-Phase 10 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 10
+Phase 11 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 11
 section for full detail and exact pasted output:
-- `apps/api` design-requests test (targeted): 20/20 passed.
-- `apps/api` test: 745/745 passed, full suite (up from 742).
-- `packages/db` test: 433/433 passed (unchanged — no schema touched).
-- `apps/web` typecheck: clean. `next build`: clean.
-- `apps/web` e2e, targeted (`moodboards`+`merchandise`+
-  `workflow-index-pages`): 39/39 passed — includes the real lifecycle
-  test that exercises this exact route through the UI, confirming the
-  now-required `projectId` round-trips correctly end to end.
-- `apps/web` e2e, full suite: **631/631 passed (32.3m)**, zero failures,
-  on a clean solo run. A concurrent first attempt (run alongside two
-  `packages/db` test runs on the same container) produced 6 unrelated-
-  looking failures; evidence captured, then disproven by the clean
-  re-run — resource contention, not a regression.
+- `packages/db` test: 446/446 passed (up from 433 — +11 new bundle-table
+  tests, +2 `LOAD_BEARING` entries). Also fixed, pre-existing: 37
+  instances of a `?? null` omission bug in `constraints.test.ts` that
+  was blocking `tsconfig.test.json`'s own typecheck — confirmed to be
+  this session's own earlier work, not a different contributor's, so
+  fixed directly.
+- `apps/api/test/merchandise.test.ts` (targeted): 81/81 passed (up from
+  62 — +19, all passed first run).
+- `apps/api` test: 764/764 passed, full suite (up from 745).
+- `apps/web` typecheck: clean. `next build`: clean — new route
+  `/merchandise/[collectionId]/bundles/[bundleId]` present.
+- `apps/web` e2e: `merchandise-bundles.spec.ts` 6/6 after one test-
+  timing fix; a broader 7-file batch then surfaced a SECOND, real
+  component bug (an optimistic reorder that never reverted or reported
+  a failed save) — fixed in the component itself, not only the test;
+  re-verified `--repeat-each=3` (18/18) then the same broader batch
+  clean (89/89).
+- `apps/web` e2e, full suite: **not obtained** — a Docker/virtualization
+  host issue (a pre-existing process pinned at 177% CPU since
+  2026-09-30, unrelated to this session) made Postgres/MinIO briefly
+  unreachable right when this phase's own full run was attempted. Not
+  worked around by touching host infrastructure; reported honestly
+  instead. See the checkpoint's own "Full e2e (Phase 11)" section for
+  the exact error and how to finish this check once the host recovers.
 
-Carried forward from Phase 9, unchanged this session: db 433/433, the
-Phase 9 full-e2e result (631/631, after that phase's own tripwire fix).
+Carried forward from Phase 10, unchanged this session: the Phase 10
+full-e2e result (631/631, clean solo run).
 
 Nothing here is a projection — every number was produced by a command in
-this session, or is explicitly marked as carried forward.
+this session, or is explicitly marked as carried forward or
+honestly-missing.
 
 ## Do not re-verify from scratch
 
 A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
-already states with evidence.
+already states with evidence. The one exception right now: the full
+`apps/web` e2e suite genuinely was not completed this phase (see above)
+and is worth actually running once the host's Docker issue clears.
 
-## Known limitations (see the 2026-10-10 checkpoint's Phase 10 section for full detail)
+## Known limitations (see the 2026-10-10 checkpoint's Phase 11 section for full detail)
 
-Carried forward from Phase 9, unchanged, minus the one this phase closes,
-plus new findings:
+Carried forward from Phase 10, unchanged, plus new findings:
 
 - No per-request spend ceiling; no arbitrary-costume picker;
   `editGarmentImage` unconnected; sleeve as a GARMENT SHAPE stays
   UI-only; only one embroidery element per view; undo/redo not
   implemented; print stays a DOM overlay; keyboard-only dragging has no
   equivalent (inherited from Embroidery Studio).
-- The moodboard-reference provenance caption (Phase 7) links to the
-  BOARD, not the specific image — unchanged, accepted.
 - `/merchandise/designs` is N+1 in request count — unchanged, documented
-  tradeoff.
-- **CLOSED this phase**: `GET /v1/design-requests/concepts/:id`'s
-  project isolation (was flagged at the end of Phase 9).
-- **NEW this phase, flagged for Ritik, not fixed**: `GET
-  /v1/design-requests/:id`, `PATCH /v1/design-requests/:id`, and `POST
-  /v1/design-requests/:id/generate` all share the identical org-only
-  (not project-scoped) gap the concept route had — see the checkpoint's
-  severity ranking. `POST .../generate` is the most urgent: it spends
-  real provider cost across a project boundary.
-- **NEW this phase**: `merchandise_collections`/`merchandise_products`
-  have no PATCH or DELETE at all — confirmed while auditing pack/bundle
-  behaviour, not a regression, a pre-existing append-only design that
-  the themed-bundle proposal recommends NOT copying for the new bundle
-  tables.
+  tradeoff. Bundle routes introduce no NEW N+1 (checked specifically).
+- The three Phase-10-flagged `design-requests.ts` findings (`GET`/
+  `PATCH /v1/design-requests/:id`, `POST .../generate`) — unchanged,
+  still flagged for Ritik, not touched this phase either.
+- **NEW this phase**: no reverse link from a product to the bundles
+  containing it (navigation runs collection→bundle→product only). Low
+  risk, worth a small follow-up.
+- **NEW this phase**: `POST .../bundles/:id/items`'s position
+  assignment is not serialized against a true concurrent add to the
+  same bundle — cosmetic tie only (no uniqueness constraint on
+  `position`), never a data-integrity failure.
+- **CLOSED this phase**: P4 (themed bundles) — decided in Phase 10,
+  built in Phase 11. The original Phase 6 Section 6 list (P1–P4) is now
+  fully addressed.
 
 ## Remaining workflow-audit gaps (Phase 6 Section 6)
 
-P1 (Phase 7), P2 (Phase 8), P3 (Phase 9) are done. P4 now has a full
-decision note (this phase) but is **not implemented** — needs the
-teacher's/product owner's answer to the open questions in the checkpoint
-before any migration is written.
+**All four (P1–P4) are now addressed** — P1 (Phase 7), P2 (Phase 8), P3
+(Phase 9), P4 (Phase 10 decision + Phase 11 build). Smaller gaps found
+along the way are listed under "Known limitations" above, not under
+this heading, since they were never part of the original Section 6
+list.
 
 ## Next recommended task
 
-See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 10
+See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 11
 section:
-1. Ritik's review of the concept-endpoint fix, and his prioritisation of
-   the three neighbouring findings (`POST .../generate`'s cross-project
-   spend first).
-2. The teacher's/product owner's answer on bundle scope
-   (single-collection vs. cross-collection) before any bundle migration.
+1. Ritik's review of migration `0084` and the seven new bundle routes.
+2. Once the host's Docker/virtualization issue clears, the one
+   remaining full e2e run.
+3. The host machine's own `com.apple.Virtualization.VirtualMachine`
+   process (177% CPU since 2026-09-30) is worth a look independent of
+   this branch.
+4. The three Phase-10-flagged `design-requests.ts` findings, prioritised
+   by Ritik — `POST .../generate`'s cross-project spend first.
