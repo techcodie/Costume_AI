@@ -1513,3 +1513,346 @@ describe('designs: print-source validation is project-scoped, not only org-scope
     expect(body.garmentColorHex).toBe('#112233');
   });
 });
+
+/**
+ * THEMED MERCHANDISE BUNDLES (Phase 11). A named grouping of several
+ * DIFFERENT products within one collection — see migration 0084's own
+ * header for the full reasoning. Membership is a PRODUCT, not a design.
+ */
+describe('bundles: a named grouping of different products, within one collection', () => {
+  let collectionId = '';
+  let teeId = '';
+  let hoodieId = '';
+  let bagId = '';
+  let otherCollectionProductId = '';
+
+  beforeAll(async () => {
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Bundle rig collection' },
+    });
+    collectionId = (collection.json() as { id: string }).id;
+
+    const tee = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'tshirt', name: 'Bundle rig tee' },
+    });
+    teeId = (tee.json() as { id: string }).id;
+    const hoodie = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'hoodie', name: 'Bundle rig hoodie' },
+    });
+    hoodieId = (hoodie.json() as { id: string }).id;
+    const bag = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'bag', name: 'Bundle rig tote' },
+    });
+    bagId = (bag.json() as { id: string }).id;
+
+    const otherCollection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'A different collection entirely' },
+    });
+    const otherCollectionId = (otherCollection.json() as { id: string }).id;
+    const otherProduct = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${otherCollectionId}/products`, headers: auth(),
+      payload: { productType: 'pyjama', name: 'Belongs to the other collection' },
+    });
+    otherCollectionProductId = (otherProduct.json() as { id: string }).id;
+  });
+
+  it('creates a bundle naming its own collection, empty until items are added', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/bundles`, headers: auth(),
+      payload: { name: 'Launch Weekend Pack', description: 'Tee, hoodie and tote for the premiere.' },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const body = created.json() as {
+      id: string; collectionId: string; name: string; description: string | null; items: unknown[];
+    };
+    expect(body.collectionId).toBe(collectionId);
+    expect(body.name).toBe('Launch Weekend Pack');
+    expect(body.description).toBe('Tee, hoodie and tote for the premiere.');
+    expect(body.items).toEqual([]);
+  });
+
+  it('requires a name', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/bundles`, headers: auth(),
+      payload: {},
+    });
+    expect(created.statusCode).toBe(400);
+  });
+
+  it('404s a bundle created against an unknown collection', async () => {
+    const created = await app.inject({
+      method: 'POST', url: '/v1/merchandise/collections/00000000-0000-0000-0000-000000000000/bundles',
+      headers: auth(), payload: { name: 'Nowhere' },
+    });
+    expect(created.statusCode).toBe(404);
+  });
+
+  it('lists bundles for a collection, each with its real item count', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/bundles`, headers: auth(),
+      payload: { name: 'Count check bundle' },
+    });
+    const bundleId = (created.json() as { id: string }).id;
+    await app.inject({
+      method: 'POST', url: `/v1/merchandise/bundles/${bundleId}/items`, headers: auth(),
+      payload: { productId: teeId },
+    });
+
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/merchandise/collections/${collectionId}/bundles`, headers: auth(),
+    });
+    expect(listed.statusCode, listed.body).toBe(200);
+    const body = listed.json() as { bundles: { id: string; itemCount: number }[] };
+    const found = body.bundles.find((b) => b.id === bundleId);
+    expect(found?.itemCount).toBe(1);
+  });
+
+  describe('membership', () => {
+    let bundleId = '';
+    beforeAll(async () => {
+      const created = await app.inject({
+        method: 'POST', url: `/v1/merchandise/collections/${collectionId}/bundles`, headers: auth(),
+        payload: { name: 'Membership rig bundle' },
+      });
+      bundleId = (created.json() as { id: string }).id;
+    });
+
+    it('adds a product and resolves its name/type/pack size, with no saved design yet', async () => {
+      const added = await app.inject({
+        method: 'POST', url: `/v1/merchandise/bundles/${bundleId}/items`, headers: auth(),
+        payload: { productId: teeId },
+      });
+      expect(added.statusCode, added.body).toBe(201);
+      const body = added.json() as {
+        items: { productId: string; productName: string; productType: string; design: unknown }[];
+      };
+      const item = body.items.find((i) => i.productId === teeId);
+      expect(item?.productName).toBe('Bundle rig tee');
+      expect(item?.productType).toBe('tshirt');
+      expect(item?.design).toBeNull();
+    });
+
+    it('refuses a product that belongs to a DIFFERENT collection', async () => {
+      const added = await app.inject({
+        method: 'POST', url: `/v1/merchandise/bundles/${bundleId}/items`, headers: auth(),
+        payload: { productId: otherCollectionProductId },
+      });
+      expect(added.statusCode, added.body).toBe(400);
+      expect((added.json() as { error: string }).error).toMatch(/this bundle's own collection/);
+    });
+
+    it('refuses adding the same product twice', async () => {
+      await app.inject({
+        method: 'POST', url: `/v1/merchandise/bundles/${bundleId}/items`, headers: auth(),
+        payload: { productId: hoodieId },
+      });
+      const again = await app.inject({
+        method: 'POST', url: `/v1/merchandise/bundles/${bundleId}/items`, headers: auth(),
+        payload: { productId: hoodieId },
+      });
+      expect(again.statusCode, again.body).toBe(400);
+      expect((again.json() as { error: string }).error).toMatch(/already in the bundle/);
+    });
+
+    it('resolves the product\'s most recently saved design, honestly, where one exists', async () => {
+      const design = await app.inject({
+        method: 'POST', url: `/v1/merchandise/products/${bagId}/designs`, headers: auth(),
+        payload: { name: 'The tote design', garmentColorHex: '#223344' },
+      });
+      expect(design.statusCode, design.body).toBe(201);
+
+      const added = await app.inject({
+        method: 'POST', url: `/v1/merchandise/bundles/${bundleId}/items`, headers: auth(),
+        payload: { productId: bagId },
+      });
+      const body = added.json() as {
+        items: { productId: string; design: { name: string; garmentColorHex: string } | null }[];
+      };
+      const item = body.items.find((i) => i.productId === bagId);
+      expect(item?.design?.name).toBe('The tote design');
+      expect(item?.design?.garmentColorHex).toBe('#223344');
+    });
+
+    it('removes a member without deleting the product itself', async () => {
+      const removed = await app.inject({
+        method: 'DELETE', url: `/v1/merchandise/bundles/${bundleId}/items/${teeId}`, headers: auth(),
+      });
+      expect(removed.statusCode, removed.body).toBe(200);
+      const body = removed.json() as { items: { productId: string }[] };
+      expect(body.items.some((i) => i.productId === teeId)).toBe(false);
+
+      const stillAProduct = await app.inject({ method: 'GET', url: `/v1/merchandise/products/${teeId}`, headers: auth() });
+      expect(stillAProduct.statusCode, stillAProduct.body).toBe(200);
+    });
+
+    it('404s removing a product that is not a member', async () => {
+      const removed = await app.inject({
+        method: 'DELETE', url: `/v1/merchandise/bundles/${bundleId}/items/${teeId}`, headers: auth(),
+      });
+      expect(removed.statusCode).toBe(404);
+    });
+  });
+
+  describe('reordering', () => {
+    let bundleId = '';
+    let a = ''; let b = ''; let c = '';
+    beforeAll(async () => {
+      const created = await app.inject({
+        method: 'POST', url: `/v1/merchandise/collections/${collectionId}/bundles`, headers: auth(),
+        payload: { name: 'Reorder rig bundle' },
+      });
+      bundleId = (created.json() as { id: string }).id;
+      const names = ['Reorder A', 'Reorder B', 'Reorder C'];
+      const ids: string[] = [];
+      for (const name of names) {
+        const product = await app.inject({
+          method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+          payload: { productType: 'tshirt', name },
+        });
+        ids.push((product.json() as { id: string }).id);
+      }
+      a = ids[0] ?? ''; b = ids[1] ?? ''; c = ids[2] ?? '';
+      for (const productId of ids) {
+        await app.inject({
+          method: 'POST', url: `/v1/merchandise/bundles/${bundleId}/items`, headers: auth(),
+          payload: { productId },
+        });
+      }
+    });
+
+    it('persists a reorder — read back in the exact order written', async () => {
+      const reordered = await app.inject({
+        method: 'PATCH', url: `/v1/merchandise/bundles/${bundleId}/items/order`, headers: auth(),
+        payload: { productIds: [c, a, b] },
+      });
+      expect(reordered.statusCode, reordered.body).toBe(200);
+      const body = reordered.json() as { items: { productId: string }[] };
+      expect(body.items.map((i) => i.productId)).toEqual([c, a, b]);
+
+      // AND IT SURVIVES A FRESH READ, not merely the response of the write
+      // that set it.
+      const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/bundles/${bundleId}`, headers: auth() });
+      const fetchedBody = fetched.json() as { items: { productId: string }[] };
+      expect(fetchedBody.items.map((i) => i.productId)).toEqual([c, a, b]);
+    });
+
+    it('refuses a reorder that drops a member', async () => {
+      const reordered = await app.inject({
+        method: 'PATCH', url: `/v1/merchandise/bundles/${bundleId}/items/order`, headers: auth(),
+        payload: { productIds: [a, b] },
+      });
+      expect(reordered.statusCode, reordered.body).toBe(400);
+    });
+
+    it('refuses a reorder that adds a stranger', async () => {
+      const reordered = await app.inject({
+        method: 'PATCH', url: `/v1/merchandise/bundles/${bundleId}/items/order`, headers: auth(),
+        payload: { productIds: [a, b, c, otherCollectionProductId] },
+      });
+      expect(reordered.statusCode, reordered.body).toBe(400);
+    });
+  });
+
+  describe('editing and deleting', () => {
+    let bundleId = '';
+    beforeAll(async () => {
+      const created = await app.inject({
+        method: 'POST', url: `/v1/merchandise/collections/${collectionId}/bundles`, headers: auth(),
+        payload: { name: 'Edit rig bundle', description: 'Original description.' },
+      });
+      bundleId = (created.json() as { id: string }).id;
+    });
+
+    it('PATCH omitting description PRESERVES it — true partial-update, same convention as designs', async () => {
+      const patched = await app.inject({
+        method: 'PATCH', url: `/v1/merchandise/bundles/${bundleId}`, headers: auth(),
+        payload: { name: 'Edit rig bundle, renamed' },
+      });
+      expect(patched.statusCode, patched.body).toBe(200);
+      const body = patched.json() as { name: string; description: string | null };
+      expect(body.name).toBe('Edit rig bundle, renamed');
+      expect(body.description).toBe('Original description.');
+    });
+
+    it('PATCH with an explicit null description clears it', async () => {
+      const patched = await app.inject({
+        method: 'PATCH', url: `/v1/merchandise/bundles/${bundleId}`, headers: auth(),
+        payload: { description: null },
+      });
+      expect(patched.statusCode, patched.body).toBe(200);
+      expect((patched.json() as { description: string | null }).description).toBeNull();
+    });
+
+    it('deletes the bundle and its items, without touching the member products', async () => {
+      const added = await app.inject({
+        method: 'POST', url: `/v1/merchandise/bundles/${bundleId}/items`, headers: auth(),
+        payload: { productId: hoodieId },
+      });
+      expect(added.statusCode, added.body).toBe(201);
+
+      const deleted = await app.inject({ method: 'DELETE', url: `/v1/merchandise/bundles/${bundleId}`, headers: auth() });
+      expect(deleted.statusCode).toBe(204);
+
+      const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/bundles/${bundleId}`, headers: auth() });
+      expect(fetched.statusCode).toBe(404);
+      const stillAProduct = await app.inject({ method: 'GET', url: `/v1/merchandise/products/${hoodieId}`, headers: auth() });
+      expect(stillAProduct.statusCode, stillAProduct.body).toBe(200);
+    });
+  });
+});
+
+describe('bundles: organisation isolation', () => {
+  const ORG_C = '7e007e00-7e00-4e00-8e00-7e007e00cccc';
+  let userCId = '';
+  let bundleId = '';
+
+  beforeAll(async () => {
+    await owner`insert into orgs (id, org_id, name) values (${ORG_C}, ${ORG_C}, 'Bundle isolation org')`;
+    const [userC] = await owner<{ id: string }[]>`
+      insert into users (email) values ('bundle-isolation@test') returning id`;
+    userCId = userC?.id ?? '';
+    await owner`insert into memberships (org_id, user_id, role) values (${ORG_C}, ${userCId}::uuid, 'designer')`;
+
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Isolation bundle collection' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/bundles`, headers: auth(),
+      payload: { name: 'Org A\'s bundle' },
+    });
+    bundleId = (created.json() as { id: string }).id;
+  });
+
+  const authC = () => ({
+    authorization: `Bearer ${app.jwt.sign({ sub: userCId })}`,
+    'x-org-id': ORG_C,
+  });
+
+  it('404s a GET of another org\'s bundle', async () => {
+    const asC = await app.inject({ method: 'GET', url: `/v1/merchandise/bundles/${bundleId}`, headers: authC() });
+    expect(asC.statusCode).toBe(404);
+  });
+
+  it('404s a PATCH of another org\'s bundle, and it is unchanged', async () => {
+    const asC = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/bundles/${bundleId}`, headers: authC(), payload: { name: 'Stolen' },
+    });
+    expect(asC.statusCode).toBe(404);
+    const stillA = await app.inject({ method: 'GET', url: `/v1/merchandise/bundles/${bundleId}`, headers: auth() });
+    expect((stillA.json() as { name: string }).name).toBe('Org A\'s bundle');
+  });
+
+  it('404s a DELETE of another org\'s bundle, and it still exists afterward', async () => {
+    const asC = await app.inject({ method: 'DELETE', url: `/v1/merchandise/bundles/${bundleId}`, headers: authC() });
+    expect(asC.statusCode).toBe(404);
+    const stillA = await app.inject({ method: 'GET', url: `/v1/merchandise/bundles/${bundleId}`, headers: auth() });
+    expect(stillA.statusCode).toBe(200);
+  });
+});

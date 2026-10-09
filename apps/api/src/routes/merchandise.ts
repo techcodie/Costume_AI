@@ -979,4 +979,283 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
     await tx`delete from merchandise_designs where id = ${id}::uuid`;
     return reply.code(204).send(undefined);
   }));
+
+  /* ── themed bundles (Phase 11) — a named grouping of several DIFFERENT
+   * products within one collection. See migration 0084's own header for
+   * the full reasoning: NOT `packSize` (N identical units of ONE product)
+   * and not a replacement for it; membership is a PRODUCT, not a design,
+   * so a product can be bundled before it has ever been customised. */
+
+  registerMerchandiseBundles(app, orgRoute);
+}
+
+interface BundleRow {
+  id: string; collection_id: string; name: string; description: string | null;
+  created_at: Date | string; updated_at: Date | string;
+}
+interface BundleItemRow {
+  id: string; bundle_id: string; product_id: string; position: number; created_at: Date | string;
+}
+interface BundleMemberDesignRow { product_id: string; id: string; name: string; garment_color_hex: string }
+
+function toBundleShape(row: BundleRow): {
+  id: string; collectionId: string; name: string; description: string | null;
+  createdAt: string; updatedAt: string;
+} {
+  return {
+    id: row.id, collectionId: row.collection_id, name: row.name, description: row.description,
+    createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at),
+  };
+}
+
+async function resolveBundle(tx: OrgTx, id: string): Promise<BundleRow | null> {
+  if (!UUID.test(id)) return null;
+  const rows = await tx<BundleRow[]>`
+    select id, collection_id, name, description, created_at, updated_at
+    from merchandise_bundles where id = ${id}::uuid`;
+  return rows[0] ?? null;
+}
+
+/**
+ * Every member of one bundle, in display order, each carrying its
+ * product's own name/type/pack size and — "where available" — the
+ * product's most recently updated saved design. NEVER claims a product
+ * has a saved design when none exists; `design` is `null` in that case,
+ * not an invented placeholder. A product can legitimately be bundled
+ * before it has ever been customised (see this file's own Phase 11
+ * header note) — this is the honest read-side statement of that.
+ */
+async function resolveBundleItems(tx: OrgTx, bundleId: string): Promise<{
+  itemId: string; productId: string; productName: string; productType: string; packSize: number;
+  position: number; design: { id: string; name: string; garmentColorHex: string } | null;
+}[]> {
+  const items = await tx<(BundleItemRow & ProductRow)[]>`
+    select bi.id, bi.bundle_id, bi.product_id, bi.position, bi.created_at,
+           mp.product_type, mp.name, mp.pack_size
+    from merchandise_bundle_items bi
+    join merchandise_products mp on mp.id = bi.product_id
+    where bi.bundle_id = ${bundleId}::uuid
+    order by bi.position asc, bi.created_at asc, bi.id asc`;
+  const productIds = items.map((i) => i.product_id);
+  const designs = productIds.length === 0 ? [] : await tx<BundleMemberDesignRow[]>`
+    select distinct on (product_id) product_id, id, name, garment_color_hex
+    from merchandise_designs
+    where product_id = any(${productIds}::uuid[])
+    order by product_id, updated_at desc`;
+  const designByProduct = new Map(designs.map((d) => [d.product_id, d]));
+  return items.map((item) => {
+    const design = designByProduct.get(item.product_id) ?? null;
+    return {
+      itemId: item.id, productId: item.product_id, productName: item.name,
+      productType: item.product_type, packSize: item.pack_size, position: item.position,
+      design: design === null ? null : { id: design.id, name: design.name, garmentColorHex: design.garment_color_hex },
+    };
+  });
+}
+
+function registerMerchandiseBundles(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+  app.post('/v1/merchandise/collections/:id/bundles', orgRoute(async ({ tx, membership, request, reply }) => {
+    const collectionId = (request.params as { id: string }).id;
+    const collection = await resolveCollection(tx, collectionId);
+    if (collection === null) return reply.code(404).send({ error: 'collection not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const name = readString(body['name'], MAX_NAME);
+    if (name === null) return reply.code(400).send({ error: 'name is required' });
+    const description = body['description'] === undefined || body['description'] === null
+      ? null : readString(body['description'], MAX_DESCRIPTION);
+    if (body['description'] !== undefined && body['description'] !== null && description === null) {
+      return reply.code(400).send({ error: `description must be 1-${MAX_DESCRIPTION} characters` });
+    }
+
+    const [row] = await tx<BundleRow[]>`
+      insert into merchandise_bundles (org_id, collection_id, name, description, created_by)
+      values (${membership.orgId}::uuid, ${collectionId}::uuid, ${name}, ${description}, ${membership.userId}::uuid)
+      returning id, collection_id, name, description, created_at, updated_at`;
+    if (row === undefined) throw new Error('merchandise bundle insert returned no row');
+    return reply.code(201).send({ ...toBundleShape(row), items: [] });
+  }));
+
+  app.get('/v1/merchandise/collections/:id/bundles', orgRoute(async ({ tx, request, reply }) => {
+    const collectionId = (request.params as { id: string }).id;
+    const collection = await resolveCollection(tx, collectionId);
+    if (collection === null) return reply.code(404).send({ error: 'collection not found' });
+
+    const bundles = await tx<BundleRow[]>`
+      select id, collection_id, name, description, created_at, updated_at
+      from merchandise_bundles where collection_id = ${collectionId}::uuid
+      order by updated_at desc, id desc`;
+    const ids = bundles.map((b) => b.id);
+    const counts = ids.length === 0 ? [] : await tx<{ bundle_id: string; n: number }[]>`
+      select bundle_id, count(*)::int as n from merchandise_bundle_items
+      where bundle_id = any(${ids}::uuid[]) group by bundle_id`;
+    const countById = new Map(counts.map((c) => [c.bundle_id, c.n]));
+
+    return {
+      collection: toCollectionShape(collection),
+      bundles: bundles.map((row) => ({ ...toBundleShape(row), itemCount: countById.get(row.id) ?? 0 })),
+    };
+  }));
+
+  app.get('/v1/merchandise/bundles/:id', orgRoute(async ({ tx, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    const bundle = await resolveBundle(tx, id);
+    if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
+    const items = await resolveBundleItems(tx, id);
+    return { ...toBundleShape(bundle), items };
+  }));
+
+  /** Rename / re-describe — true partial-update semantics, the same
+   * convention `PATCH /v1/merchandise/designs/:id` already uses: a field
+   * absent from the body is unchanged, present replaces it. Membership
+   * changes go through the dedicated item routes below, never through
+   * this one — two different concerns, two different endpoints, the
+   * same split `costumes.ts` already draws between a record's own
+   * fields and its related rows. */
+  app.patch('/v1/merchandise/bundles/:id', orgRoute(async ({ tx, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    const bundle = await resolveBundle(tx, id);
+    if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const nameProvided = body['name'] !== undefined;
+    if (nameProvided && readString(body['name'], MAX_NAME) === null) {
+      return reply.code(400).send({ error: 'name cannot be empty' });
+    }
+    const name = nameProvided ? (readString(body['name'], MAX_NAME) as string) : null;
+
+    const descriptionProvided = body['description'] !== undefined;
+    let description: string | null = null;
+    if (descriptionProvided) {
+      if (body['description'] === null) {
+        description = null;
+      } else {
+        description = readString(body['description'], MAX_DESCRIPTION);
+        if (description === null) {
+          return reply.code(400).send({ error: `description must be 1-${MAX_DESCRIPTION} characters` });
+        }
+      }
+    }
+
+    const [row] = await tx<BundleRow[]>`
+      update merchandise_bundles set
+        name = ${nameProvided ? name : tx`name`},
+        description = ${descriptionProvided ? description : tx`description`},
+        updated_at = now()
+      where id = ${id}::uuid
+      returning id, collection_id, name, description, created_at, updated_at`;
+    if (row === undefined) throw new Error('merchandise bundle update returned no row');
+    const items = await resolveBundleItems(tx, id);
+    return { ...toBundleShape(row), items };
+  }));
+
+  /** Explicit delete — removes the bundle and its OWN membership rows
+   * (`ON DELETE CASCADE`, 0084). Never touches the member products or
+   * their saved designs, proved by `constraints.test.ts`'s own cascade
+   * test, not merely asserted here. */
+  app.delete('/v1/merchandise/bundles/:id', orgRoute(async ({ tx, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    const bundle = await resolveBundle(tx, id);
+    if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
+    await tx`delete from merchandise_bundles where id = ${id}::uuid`;
+    return reply.code(204).send(undefined);
+  }));
+
+  /**
+   * ADD A MEMBER. The cross-table invariant a CHECK cannot state (0084's
+   * own header): the product's own collection must match the bundle's.
+   * Checked here, by joining to the product's own row — the exact same
+   * "resolved against an explicit scope, not merely against this org"
+   * discipline Phase 8 already applied to print sources, one level
+   * further in (collection, not project — project agreement is implied,
+   * since a collection already belongs to exactly one project).
+   */
+  app.post('/v1/merchandise/bundles/:id/items', orgRoute(async ({ tx, membership, request, reply }) => {
+    const bundleId = (request.params as { id: string }).id;
+    const bundle = await resolveBundle(tx, bundleId);
+    if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const productId = body['productId'];
+    if (typeof productId !== 'string' || !UUID.test(productId)) {
+      return reply.code(400).send({ error: 'productId must be a uuid' });
+    }
+    const product = await tx<{ id: string }[]>`
+      select id from merchandise_products where id = ${productId}::uuid and collection_id = ${bundle.collection_id}::uuid`;
+    if (product[0] === undefined) {
+      return reply.code(400).send({ error: 'productId does not name a product in this bundle\'s own collection' });
+    }
+    const already = await tx<{ id: string }[]>`
+      select id from merchandise_bundle_items
+      where bundle_id = ${bundleId}::uuid and product_id = ${productId}::uuid`;
+    if (already[0] !== undefined) {
+      return reply.code(400).send({ error: 'this product is already in the bundle' });
+    }
+
+    const [positionRow] = await tx<{ next_position: number }[]>`
+      select coalesce(max(position) + 1, 0) as next_position from merchandise_bundle_items
+      where bundle_id = ${bundleId}::uuid`;
+    const nextPosition = positionRow?.next_position ?? 0;
+    await tx`
+      insert into merchandise_bundle_items (org_id, bundle_id, product_id, position)
+      values (${membership.orgId}::uuid, ${bundleId}::uuid, ${productId}::uuid, ${nextPosition})`;
+    const items = await resolveBundleItems(tx, bundleId);
+    return reply.code(201).send({ items });
+  }));
+
+  /** Remove a member — never deletes the product or any of its designs,
+   * only this one membership row. */
+  app.delete('/v1/merchandise/bundles/:id/items/:productId', orgRoute(async ({ tx, request, reply }) => {
+    const { id: bundleId, productId } = request.params as { id: string; productId: string };
+    const bundle = await resolveBundle(tx, bundleId);
+    if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
+    if (!UUID.test(productId)) return reply.code(400).send({ error: 'productId must be a uuid' });
+
+    const deleted = await tx<{ id: string }[]>`
+      delete from merchandise_bundle_items
+      where bundle_id = ${bundleId}::uuid and product_id = ${productId}::uuid
+      returning id`;
+    if (deleted[0] === undefined) return reply.code(404).send({ error: 'this product is not a member of this bundle' });
+    const items = await resolveBundleItems(tx, bundleId);
+    return { items };
+  }));
+
+  /**
+   * REORDER. Takes the COMPLETE list of this bundle's own product ids, in
+   * the desired display order — never a single index move, which is how
+   * a partial reorder silently drops whichever member the client forgot
+   * to include. Rejects a list that does not name EXACTLY this bundle's
+   * current members (no add, no remove, no duplicate) — reordering is
+   * one concern, membership is another, the same split `PATCH .../
+   * bundles/:id` already draws for name/description versus items.
+   */
+  app.patch('/v1/merchandise/bundles/:id/items/order', orgRoute(async ({ tx, request, reply }) => {
+    const bundleId = (request.params as { id: string }).id;
+    const bundle = await resolveBundle(tx, bundleId);
+    if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const order = body['productIds'];
+    if (!Array.isArray(order) || !order.every((v) => typeof v === 'string' && UUID.test(v))) {
+      return reply.code(400).send({ error: 'productIds must be an array of uuids' });
+    }
+    const current = await tx<{ product_id: string }[]>`
+      select product_id from merchandise_bundle_items where bundle_id = ${bundleId}::uuid`;
+    const currentSet = new Set(current.map((r) => r.product_id));
+    const orderSet = new Set(order as string[]);
+    const sameMembers = currentSet.size === orderSet.size && [...currentSet].every((id) => orderSet.has(id));
+    if (!sameMembers) {
+      return reply.code(400).send({
+        error: 'productIds must name exactly this bundle\'s current members, no more and no fewer',
+      });
+    }
+
+    for (let i = 0; i < order.length; i += 1) {
+      await tx`
+        update merchandise_bundle_items set position = ${i}
+        where bundle_id = ${bundleId}::uuid and product_id = ${order[i] as string}::uuid`;
+    }
+    const items = await resolveBundleItems(tx, bundleId);
+    return { items };
+  }));
 }
