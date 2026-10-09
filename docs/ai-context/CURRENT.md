@@ -9,9 +9,8 @@ file and the code disagree, the code is right — update this file.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA" below (Phase 4 not yet committed as this line
-  was written — check `git log -1` rather than trusting a stale SHA here if
-  it looks unchanged)
+- **HEAD**: `815f4220fcc9d6ea1cef9625680fad71a62c6d28` (three commits on top
+  of Phase 3's `49d76bd`: `9de7f40` db/api, `ef22395` web, `815f422` docs)
 - **Latest checkpoint**: [2026-10-09.md](2026-10-09.md) — read its "Phase 4
   addendum" section, not just the top (that's Phase 3; the addendum below
   it is the latest work, same file, same day)
