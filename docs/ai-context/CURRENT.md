@@ -5,74 +5,70 @@ directory are the persistent record of what is actually built, verified
 against the real repository state rather than recalled from memory. If this
 file and the code disagree, the code is right — update this file.
 
-## Where things stand (as of 2026-10-09, Phase 5)
+## Where things stand (as of 2026-10-09, Phase 6)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `6a3727be8eba964d9258dc31acd810684b9239a2` (three commits on
-  top of Phase 4's `28f46c3`: `270173d` db/api, `e21ce5a` web, `6a3727b`
-  docs).
-- **Latest checkpoint**: [2026-10-09.md](2026-10-09.md) — read its "Phase 5
-  addendum" section (a production-grade Movie Merchandise customisation
-  engine), not just the top (Phase 3/4 precede it in the same file, same
-  day).
+- **HEAD**: two commits on top of Phase 5's `e09977d`: `768096c` (api
+  fixes), `4b57438` (web fixes). This checkpoint's own doc commit lands
+  after this line was written — check `git log -1` for the exact current
+  HEAD.
+- **Latest checkpoint**: [2026-10-09.md](2026-10-09.md) — read its "Phase 6
+  addendum" (a verification pass over Phase 5's customisation engine, plus
+  a read-only collection/pack workflow audit — NOT a new feature phase).
+  Phase 3/4/5 precede it in the same file, same day.
 
 Not pushed. Not merged to `main`. The DB/API portions are proposals per
 CLAUDE.md (`packages/db` and `apps/api` are Ritik's call to merge).
 
 ## What is real right now, on this branch
 
-- **`/moodboards`** — named boards of reference images, human-uploaded only.
-  Categories, per-image notes, a detail panel, a link forward into Movie
-  Merchandise, and annotation (mark a point, type/label/comment, edit/
-  delete). Backed by migrations 0073 + 0079 + 0081.
-- **`/merchandise`**, **`/merchandise/[collectionId]`**,
-  **`/merchandise/[collectionId]/products/[productId]`** — collections →
-  products → a production-grade customiser:
-  - garment colour, independent front/back view;
-  - print — a moodboard reference OR a generated Design Request concept,
-    INDEPENDENTLY per view, with placement presets (including a real
-    sleeve position, excluded for a bag), drag-to-position, and rotation;
-  - embroidery — upload real artwork, INDEPENDENTLY per view, with the
-    SAME placement controls, and the artwork now actually PERSISTS and
-    RESTORES after a reload (not just a flag that one was applied);
-  - sleeve LENGTH stays an honest recorded note (no second garment
-    silhouette exists per length to render);
-  - save a NEW design or edit an EXISTING one in place (`PATCH`), delete
-    with an explicit confirm step, and a dirty-state indicator that never
-    claims "saved" before the server confirms it.
-  Backed by migrations 0080 + 0082 + 0083.
-- **`/design-requests/[id]`** — the structured, editable request a designer
-  builds from a reference and its annotations: editable requested changes,
-  an editable target (a Movie Merchandise product, or the costume a
-  costume-subject board already names — honestly reported as `orphaned`
-  if that costume no longer resolves), "Generate Concept" wired to
-  `generateGarmentImage`, the concept history, and a "Use as merchandise
-  print" link per available concept that lands on the real customiser with
-  that concept pre-selected. Backed by migration 0081.
-- Sidebar: Moodboards and Movie Merch both enabled. Design Requests has no
-  sidebar entry — reached from a reference's own detail panel.
+Unchanged in shape from Phase 5 — see that phase's own section below for
+the full feature list (collections → products → a production-grade
+customiser with independent front/back print+embroidery, persistence,
+placement, edit/delete). Phase 6 is three REAL correctness fixes to that
+same surface, found by actually re-reading the code against its own
+claims rather than trusting the prior report:
+
+1. **`PATCH /v1/merchandise/designs/:id` now has true partial-update
+   semantics.** An earlier version claimed to follow
+   `costumes.ts`'s own convention but did not — it silently reset every
+   OMITTED field to a default (`garmentColorHex`) or wiped `config`
+   (embroidery, print placement) to empty, rather than leaving it
+   unchanged. Fixed to match `costumes.ts`'s REAL convention: absent
+   means unchanged, present replaces.
+2. **A bag's "no sleeve placement" rule is now enforced server-side**,
+   not only hidden as a UI button. A direct API call could previously
+   save a `'sleeve'` preset on a bag; now rejected with 400 on both
+   `POST` and `PATCH`.
+3. **A deleted moodboard-image print source is now reported honestly**
+   (`printSourceOrphaned`/`backPrintSourceOrphaned`) — before, only a
+   deleted GENERATED CONCEPT said so; a deleted moodboard reference read
+   identically to "never had a print source".
+
+Plus one web-only fix: **"Save as a new design" no longer shows "Saved"
+before anything has actually been saved as new** — the dirty-state
+baseline now resets the moment that action is taken.
 
 ## Verified this session (commands run, output pasted in the checkpoint)
 
-Phase 5 (this session) — see [2026-10-09.md](2026-10-09.md)'s Phase 5
+Phase 6 (this session) — see [2026-10-09.md](2026-10-09.md)'s Phase 6
 addendum for full detail and exact pasted output:
-- `packages/db` test: 433/433 passed (up from 425).
-- `apps/api` test: 722/722 passed, full suite (up from 700).
-- `apps/web` typecheck: clean (also fixed a pre-existing, previously
-  unchecked type error from Phase 4 in `moodboards.spec.ts`). `next build`:
-  clean.
-- `apps/web` e2e, targeted (`moodboards`+`merchandise`+`no-model-claims`+
-  `reachability`, before this phase's new tests): 29/29 passed.
-- `apps/web` e2e, `merchandise.spec.ts` alone, with every new test this
-  phase added: 12/12 passed.
+- `packages/db` test: 433/433 passed (unchanged — no schema/migration
+  changes this phase).
+- `apps/api` test: 732/732 passed, full suite (up from 722).
+- `apps/web` typecheck: clean. `next build`: clean.
+- `apps/web` e2e, `merchandise.spec.ts` alone: 15/15 passed (4 new tests;
+  one needed a locator fix mid-session — caught by the test itself
+  failing, not silently passing).
+- `apps/web` e2e, targeted (`moodboards`+`no-model-claims`+
+  `reachability`): 22/22 passed, zero regressions.
 - `apps/web` e2e, full suite: see the checkpoint's own trailing line for
-  the exact number — do not assume it without reading that line, it may
-  have still been running when this file was last edited.
+  the exact number — do not assume it without reading that line.
 
-Carried forward from Phase 4 (2026-10-09), unchanged this session: the
-418→425/689→700/613→614 progression that phase produced, superseded by
-the numbers above wherever both cover the same suite.
+Carried forward from Phase 5, unchanged this session: the
+425/700→722/614→619 progression that phase produced, superseded by the
+numbers above wherever both cover the same suite.
 
 Nothing here is a projection — every number was produced by a command in
 this session, or is explicitly marked as carried forward.
@@ -83,52 +79,52 @@ A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
 already states with evidence.
 
-## Known limitations (see the 2026-10-09 checkpoint's Phase 5 addendum for full detail)
+## Known limitations (see the 2026-10-09 checkpoint's Phase 6 addendum for full detail)
 
-- No per-request spend ceiling on concept generation — unchanged from
-  Phase 4; the existing `costume_images` ceiling has the identical
-  concurrency gap, so a new one shaped the same way would be cosmetic.
-- No UI picker for an arbitrary costume target from a character-subject
-  board — unchanged from Phase 4.
-- `editGarmentImage` (the reference-photo-aware generation path) is
-  deliberately not used; generation is text-only — unchanged from Phase 4.
-- Sleeve customisation as a GARMENT SHAPE remains UI-only — no template
-  draws a second silhouette per sleeve length. PLACEMENT at the sleeve is
-  now real (Phase 5), a different thing that shares the word.
-- Only ONE embroidery element per view (not several stacked ones) —
-  `composeOnGarment` takes exactly one plan/placement and is shared with
-  Embroidery Studio; extending it is a shared-surface change out of this
-  phase's scope.
-- Undo/redo not implemented — a real history-stack design, not a quick
-  addition to this component's current flat state shape.
-- The print `<img>` overlay is still a DOM layer, not composited into the
-  canvas raster the way embroidery is (pre-existing, unchanged rendering
-  architecture; now independently positioned per view).
-- A design's print source (either view, either kind) is validated
-  org-scoped only, not project-scoped — matches the pre-existing
-  precedent exactly; not tightened or loosened this phase.
+Carried forward from Phase 5, unchanged except where noted:
+
+- No per-request spend ceiling on concept generation; no UI picker for an
+  arbitrary costume target; `editGarmentImage` unconnected; sleeve as a
+  GARMENT SHAPE stays UI-only; only one embroidery element per view;
+  undo/redo not implemented; print stays a DOM overlay, not canvas-
+  composited.
+- **NEW this phase, documented not fixed**: keyboard-only dragging has no
+  equivalent — presets/scale/rotation/remove ARE keyboard-reachable, but
+  free repositioning is pointer-only. Inherited from Embroidery Studio's
+  own shared `EmbroideryPlacementView`, not introduced this phase.
+- **NEW this phase, documented not fixed**: print-source validation
+  stays org-scoped, not project-scoped — a multi-production org could
+  technically mix reference material across unrelated movies with no
+  validation error. See the Section 6 workflow audit's own P2 item.
 - `apps/web/README.md` / `design/README.md` route tables still do not
-  mention `/merchandise` or `/design-requests/[id]` — a real gap, not done.
+  mention `/merchandise` or `/design-requests/[id]` — unchanged, still a
+  real gap.
 
-## What's new in Phase 5 (headline)
+## Collection/pack workflow audit (Phase 6, Section 6 — no feature built)
 
-Embroidery artwork now actually survives a reload — the real stitch plan
-is restored by re-fetching the saved artwork and re-running the SAME
-sampling/palette/region/stitch pipeline a fresh upload uses, not merely a
-boolean flag saying one was once applied. Print and embroidery are now
-independent per garment side (front/back), each with real drag/rotation/
-preset placement including a geometrically real sleeve position (excluded
-for a bag, which has none). A saved design can be opened and edited in
-place (`PATCH`, same row) or deleted with an explicit confirmation, with a
-dirty-state indicator that never claims "saved" before the server
-confirms it. Two real bugs were found and fixed by this phase's own tests
-before shipping: a config re-normalisation step that silently nulled out
-every saved artwork reference on read, and a drag handler that defaulted
-to moving an invisible print placement when only embroidery existed.
+The full chain (moodboard reference → design request → concept →
+merchandise design → product → collection → project) IS traceable
+end-to-end via existing foreign keys, with no duplicate identity anywhere
+in it — verified by re-reading every table in the path. Four real gaps
+found, none of them missing LINKS in the data model itself:
+1. No backward provenance surfaced from a saved design to the design
+   request/reference that produced its concept (P1, additive only).
+2. Print-source validation is org- not project-scoped (P2, needs Ritik).
+3. No project-wide index pages for Design Requests or saved Merchandise
+   designs, despite the list APIs already existing (P3).
+4. `pack_size` means "N identical units", not "a themed bundle of N
+   different designs" — the literal phrase "pack of multiple products"
+   has no structural support today; a real NEW feature if genuinely
+   needed, not an oversight (P4, needs a product decision first).
+
+Full gap table and priority order in the checkpoint's own Section 6.
 
 ## Next recommended task
 
-See "Next recommended task" in [2026-10-09.md](2026-10-09.md)'s Phase 5
-addendum — Ritik's review of migration 0083 and the `costumes.ts`-
-importing changes in `merchandise.ts`, then a human browser pass on
-drag-to-position, rotation, and the sleeve-placement note for a bag.
+See "Next recommended task" in [2026-10-09.md](2026-10-09.md)'s Phase 6
+addendum — Ritik's review of the three `merchandise.ts` fixes (the PATCH
+one changes observable API behaviour), then the P1 provenance link, then
+a human browser pass against the manual QA checklist for the items this
+session's automated coverage only reached PARTIALLY (combined drag+
+rotate, per-product-type sleeve placement, a genuine artwork-restoration
+failure).
