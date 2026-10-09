@@ -9,8 +9,9 @@ import { DevBanner } from '../../../components/DevBanner';
 import { Sidebar } from '../../../components/Sidebar';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { MerchandiseCatalogue } from '../../../components/MerchandiseCatalogue';
+import { MerchandiseBundles } from '../../../components/MerchandiseBundles';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
-import type { MerchandiseProductListResponse } from '../../../lib/api';
+import type { MerchandiseProductListResponse, MerchandiseBundleListResponse } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,18 +28,31 @@ export default async function MerchandiseCollectionPage({
   const printLabel = printParams.printLabel ?? null;
 
   let data: MerchandiseProductListResponse | null = null;
+  let bundles: MerchandiseBundleListResponse['bundles'] = [];
   let notFound = false;
   let apiUnreachable = false;
+  // Tracked separately from `apiUnreachable`: the products fetch is this
+  // page's primary content and failing it blocks the whole page (below).
+  // A failed BUNDLES fetch must not silently read as "no bundles yet" —
+  // that is the exact "empty list looks like a dead service" confusion
+  // `ApiUnreachable` exists to prevent — so it gets its own honest state,
+  // scoped to just that section, without blocking the products the fetch
+  // next to it already loaded correctly.
+  let bundlesUnreachable = false;
   if (session !== null) {
     try {
-      const result = await apiFetch<MerchandiseProductListResponse>(
-        session, `/v1/merchandise/collections/${collectionId}/products`,
-      );
-      if (result.ok) data = result.body;
-      else if (result.status === 404) notFound = true;
-      apiUnreachable = unreadable(result);
+      const [productsResult, bundlesResult] = await Promise.all([
+        apiFetch<MerchandiseProductListResponse>(session, `/v1/merchandise/collections/${collectionId}/products`),
+        apiFetch<MerchandiseBundleListResponse>(session, `/v1/merchandise/collections/${collectionId}/bundles`),
+      ]);
+      if (productsResult.ok) data = productsResult.body;
+      else if (productsResult.status === 404) notFound = true;
+      if (bundlesResult.ok) bundles = bundlesResult.body.bundles;
+      apiUnreachable = unreadable(productsResult);
+      bundlesUnreachable = unreadable(bundlesResult);
     } catch {
       apiUnreachable = true;
+      bundlesUnreachable = true;
     }
   }
 
@@ -70,12 +84,19 @@ export default async function MerchandiseCollectionPage({
             </p>
           </section>
         ) : (
-          <MerchandiseCatalogue
-            collection={data.collection}
-            initialProducts={data.products}
-            printImageId={printImageId}
-            printLabel={printLabel}
-          />
+          <>
+            <MerchandiseCatalogue
+              collection={data.collection}
+              initialProducts={data.products}
+              printImageId={printImageId}
+              printLabel={printLabel}
+            />
+            <MerchandiseBundles
+              collectionId={collectionId}
+              initialBundles={bundles}
+              unreachable={bundlesUnreachable}
+            />
+          </>
         )}
       </main>
     </div>

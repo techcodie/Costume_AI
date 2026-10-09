@@ -1550,6 +1550,52 @@ export interface MerchandiseDesignListResponse {
 }
 
 /**
+ * A themed bundle (Phase 11) — a named grouping of several DIFFERENT
+ * products within one collection. See migration 0084's own header: NOT
+ * `packSize` (N identical units of ONE product) and not a replacement
+ * for it. Membership is a PRODUCT, not a design — see
+ * `MerchandiseBundleItem.design`'s own comment for why.
+ */
+export interface MerchandiseBundle {
+  id: string;
+  collectionId: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MerchandiseBundleSummary extends MerchandiseBundle {
+  itemCount: number;
+}
+
+export interface MerchandiseBundleItem {
+  /** The membership row's own id — used nowhere except internally; removal
+   * and reordering both address a member by `productId`, never by this. */
+  itemId: string;
+  productId: string;
+  productName: string;
+  productType: string;
+  packSize: number;
+  /** Display order only, Phase 9's own convention extended here — never a
+   * quantity. See migration 0084's own header. */
+  position: number;
+  /** The product's most recently updated saved design, "where available" —
+   * `null` is a real, legitimate, honestly-reported state: a product can
+   * be bundled before it has ever been customised. Never fabricated. */
+  design: { id: string; name: string; garmentColorHex: string } | null;
+}
+
+export interface MerchandiseBundleDetail extends MerchandiseBundle {
+  items: MerchandiseBundleItem[];
+}
+
+export interface MerchandiseBundleListResponse {
+  collection: MerchandiseCollection;
+  bundles: MerchandiseBundleSummary[];
+}
+
+/**
  * Reference -> Annotation -> Design Request -> (optional) Generated Concept.
  * See packages/db migration 0081 and apps/api/src/routes/design-requests.ts.
  */
