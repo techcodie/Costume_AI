@@ -423,6 +423,52 @@ describe('designs: a generated concept as the print source (0082)', () => {
     expect(body.printSource?.orphaned).toBe(false);
   });
 
+  /**
+   * PHASE 7 — THE BACKWARD PROVENANCE LINK, the P1 gap Phase 6's own
+   * workflow audit found: `design_request_concepts.design_request_id`
+   * already existed and was already readable one hop further out
+   * (`GET /v1/design-requests/concepts/:id`); it just was never selected
+   * HERE. No schema change — this proves the existing identifier is now
+   * actually read, for both print sources and both views.
+   */
+  it('surfaces the originating design request id on a concept print source, for both views', async () => {
+    const front = await createDesignRequestConcept();
+    const back = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: {
+        name: 'Traceable to its request',
+        printSourceDesignRequestConceptId: front.conceptId,
+        backPrintSourceDesignRequestConceptId: back.conceptId,
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const body = saved.json() as {
+      printSource: { designRequestId: string | null } | null;
+      backPrintSource: { designRequestId: string | null } | null;
+    };
+    expect(body.printSource?.designRequestId).toBe(front.requestId);
+    expect(body.backPrintSource?.designRequestId).toBe(back.requestId);
+    // THE TWO VIEWS TRACE TO DIFFERENT REQUESTS — never collapsed to one.
+    expect(body.printSource?.designRequestId).not.toBe(body.backPrintSource?.designRequestId);
+  });
+
+  it('reports designRequestId as null once the concept itself is deleted — nothing left to trace it from', async () => {
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Will lose its concept', printSourceDesignRequestConceptId: conceptId },
+    });
+    const id = (saved.json() as { id: string }).id;
+
+    await owner`delete from design_request_concepts where id = ${conceptId}::uuid`;
+
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const body = fetched.json() as { printSource: { orphaned: boolean; designRequestId: string | null } | null };
+    expect(body.printSource?.orphaned).toBe(true);
+    expect(body.printSource?.designRequestId).toBeNull();
+  });
+
   it('refuses a printSourceDesignRequestConceptId that does not name a real concept', async () => {
     const saved = await app.inject({
       method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),

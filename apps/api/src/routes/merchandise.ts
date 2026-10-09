@@ -353,6 +353,27 @@ function toProductShape(row: ProductRow): {
 
 interface ResolvedConceptPrintSource {
   kind: 'design_request_concept'; available: boolean; url: string | null; orphaned: boolean;
+  /**
+   * BACKWARD PROVENANCE — Phase 7, the P1 gap Phase 6's own workflow audit
+   * found: a saved design had no way to point back to the Design Request
+   * that produced its print concept, even though the column needed to do
+   * it (`design_request_concepts.design_request_id`) already existed and
+   * was already being read one hop further out (`GET /v1/design-requests/
+   * concepts/:id` has always returned it) — it just was never selected
+   * HERE, the one place a saved design's own print source gets resolved.
+   * No new column, no new table: the identity already existed, it was
+   * only not being read.
+   *
+   * `null` ONLY when the concept itself has been deleted (`orphaned:
+   * true`) — once that row is gone, its `design_request_id` is gone with
+   * it, and nothing else on `merchandise_designs` names which request
+   * produced it. That is an honest limit of the data that exists, not a
+   * bug: the design request itself is NOT deleted, only the generated
+   * image is, and this table never stored the request id directly
+   * (correctly — storing it twice would be the exact duplicate-identity
+   * mistake this codebase's own CLAUDE.md warns against).
+   */
+  designRequestId: string | null;
 }
 
 /**
@@ -372,15 +393,15 @@ async function resolveConceptPrintSource(
 ): Promise<ResolvedConceptPrintSource | null> {
   if (kind !== 'design_request_concept') return null;
   if (conceptId === null) {
-    return { kind: 'design_request_concept', available: false, url: null, orphaned: true };
+    return { kind: 'design_request_concept', available: false, url: null, orphaned: true, designRequestId: null };
   }
-  const concept = await tx<{ storage_key: string }[]>`
-    select storage_key from design_request_concepts where id = ${conceptId}::uuid`;
+  const concept = await tx<{ storage_key: string; design_request_id: string }[]>`
+    select storage_key, design_request_id from design_request_concepts where id = ${conceptId}::uuid`;
   const found = concept[0];
   if (found === undefined) {
     // Should not happen — the FK would have gone NULL first — but a
     // dangling reference is reported, never assumed away.
-    return { kind: 'design_request_concept', available: false, url: null, orphaned: true };
+    return { kind: 'design_request_concept', available: false, url: null, orphaned: true, designRequestId: null };
   }
   const head = await storage.head(found.storage_key);
   const available = head !== null;
@@ -389,6 +410,7 @@ async function resolveConceptPrintSource(
     available,
     url: available ? storage.presignDownload(found.storage_key).url : null,
     orphaned: false,
+    designRequestId: found.design_request_id,
   };
 }
 
