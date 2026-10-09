@@ -2806,6 +2806,143 @@ describe('merchandise_products: a closed five-type catalogue, a sane pack size',
   });
 });
 
+describe('merchandise_bundles: named, collection-scoped (0084)', () => {
+  let collectionId = '';
+  beforeAll(async () => {
+    const rows = await sql<{ id: string }[]>`
+      insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Bundle rig', ${userId}::uuid)
+      returning id`;
+    collectionId = rows[0]?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { name: 'Launch Pack', description: null as string | null, ...over };
+    return sql`
+      insert into merchandise_bundles (org_id, collection_id, name, description, created_by)
+      values (${ORG}, ${collectionId}::uuid, ${row.name as string}, ${row.description}, ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed bundle, with a null description', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a bundle with a real description', async () => {
+    await expect(insert({ description: 'The three launch-weekend items.' })()).resolves.toBeDefined();
+  });
+
+  it('rejects a blank name', async () => {
+    await expectCheckViolation('merchandise_bundles_name_present', insert({ name: '' }));
+  });
+
+  it('rejects a name over 120 characters', async () => {
+    await expectCheckViolation('merchandise_bundles_name_present', insert({ name: 'x'.repeat(121) }));
+  });
+
+  it('rejects a description over 2000 characters', async () => {
+    await expectCheckViolation('merchandise_bundles_description_shape', insert({ description: 'x'.repeat(2001) }));
+  });
+
+  it('cascades to its own items, never to the member products, when the bundle is deleted', async () => {
+    const [bundle] = await sql<{ id: string }[]>`
+      insert into merchandise_bundles (org_id, collection_id, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'Disposable bundle', ${userId}::uuid) returning id`;
+    const [product] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'tshirt', 'Bundle member tee', ${userId}::uuid) returning id`;
+    await sql`
+      insert into merchandise_bundle_items (org_id, bundle_id, product_id, position)
+      values (${ORG}, ${bundle?.id ?? null}::uuid, ${product?.id ?? null}::uuid, 0)`;
+
+    await sql`delete from merchandise_bundles where id = ${bundle?.id ?? null}::uuid`;
+
+    const [items] = await sql<{ n: number }[]>`
+      select count(*)::int as n from merchandise_bundle_items where bundle_id = ${bundle?.id ?? null}::uuid`;
+    expect(items?.n).toBe(0);
+    const [stillProduct] = await sql<{ n: number }[]>`
+      select count(*)::int as n from merchandise_products where id = ${product?.id ?? null}::uuid`;
+    expect(stillProduct?.n).toBe(1);
+  });
+});
+
+describe('merchandise_bundle_items: a product in a bundle, never duplicated, never a quantity', () => {
+  let collectionId = '';
+  let bundleId = '';
+  let productId = '';
+  beforeAll(async () => {
+    const [collection] = await sql<{ id: string }[]>`
+      insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Bundle item rig', ${userId}::uuid) returning id`;
+    collectionId = collection?.id ?? '';
+    const [bundle] = await sql<{ id: string }[]>`
+      insert into merchandise_bundles (org_id, collection_id, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'Item rig bundle', ${userId}::uuid) returning id`;
+    bundleId = bundle?.id ?? '';
+    const [product] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'hoodie', 'Item rig hoodie', ${userId}::uuid) returning id`;
+    productId = product?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { bundle_id: bundleId, product_id: productId, position: 0, ...over };
+    return sql`
+      insert into merchandise_bundle_items (org_id, bundle_id, product_id, position)
+      values (${ORG}, ${row.bundle_id as string}::uuid, ${row.product_id as string}::uuid, ${row.position as number})`;
+  };
+
+  it('accepts a well-formed membership row', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('rejects a negative position — display order only, never a quantity', async () => {
+    await expectCheckViolation('merchandise_bundle_items_position_non_negative', insert({ position: -1 }));
+  });
+
+  it('refuses the SAME product twice in the SAME bundle', async () => {
+    const [freshProduct] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'tshirt', 'Fresh for the duplicate test', ${userId}::uuid)
+      returning id`;
+    const freshProductId = freshProduct?.id ?? '';
+    await insert({ product_id: freshProductId })();
+    await expect(insert({ product_id: freshProductId })()).rejects.toMatchObject({ code: '23505' });
+  });
+
+  it('allows the SAME product in a DIFFERENT bundle — the uniqueness is per-bundle, not global', async () => {
+    const [freshProduct] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'tshirt', 'Fresh for the cross-bundle test', ${userId}::uuid)
+      returning id`;
+    const freshProductId = freshProduct?.id ?? '';
+    await insert({ product_id: freshProductId })();
+    const [otherBundle] = await sql<{ id: string }[]>`
+      insert into merchandise_bundles (org_id, collection_id, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'A second bundle, same product', ${userId}::uuid) returning id`;
+    await expect(insert({ bundle_id: otherBundle?.id ?? '', product_id: freshProductId })()).resolves.toBeDefined();
+  });
+
+  it('removes only ITS OWN membership row, never the product itself, when the product is deleted', async () => {
+    const [product] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'bag', 'Disposable bundle member', ${userId}::uuid) returning id`;
+    await insert({ product_id: product?.id ?? '' })();
+
+    // No DELETE route exists for a product today (see merchandise.ts's own
+    // route list) — this proves the CONSTRAINT's own honest answer, the
+    // same discipline every other "what happens if this is ever deleted"
+    // test in this file already follows for a row nothing can delete yet.
+    await sql`delete from merchandise_products where id = ${product?.id ?? null}::uuid`;
+
+    const [items] = await sql<{ n: number }[]>`
+      select count(*)::int as n from merchandise_bundle_items where product_id = ${product?.id ?? null}::uuid`;
+    expect(items?.n).toBe(0);
+    const [stillBundle] = await sql<{ n: number }[]>`
+      select count(*)::int as n from merchandise_bundles where id = ${bundleId}::uuid`;
+    expect(stillBundle?.n).toBe(1);
+  });
+});
+
 describe('merchandise_designs: a derived print-source FK, a bounded colour, an object config', () => {
   let productId = '';
   let imageId = '';
@@ -2817,7 +2954,7 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
       returning id`;
     const [product] = await sql<{ id: string }[]>`
       insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
-      values (${ORG}, ${collection?.id}::uuid, 'tshirt', 'Design rig tee', ${userId}::uuid)
+      values (${ORG}, ${collection?.id ?? null}::uuid, 'tshirt', 'Design rig tee', ${userId}::uuid)
       returning id`;
     productId = product?.id ?? '';
 
@@ -2828,20 +2965,20 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
     const hash = 'a'.repeat(64);
     const [image] = await sql<{ id: string }[]>`
       insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
               'image/jpeg', ${userId}::uuid)
       returning id`;
     imageId = image?.id ?? '';
 
     const [request] = await sql<{ id: string }[]>`
       insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
-      values (${ORG}, ${projectId}::uuid, ${image?.id}::uuid, ${userId}::uuid)
+      values (${ORG}, ${projectId}::uuid, ${image?.id ?? null}::uuid, ${userId}::uuid)
       returning id`;
     const conceptHash = 'd4'.repeat(32);
     const [concept] = await sql<{ id: string }[]>`
       insert into design_request_concepts
         (org_id, design_request_id, storage_key, width, height, provider, model, prompt, created_by)
-      values (${ORG}, ${request?.id}::uuid, ${`orgs/${ORG}/design-requests/${request?.id}/${conceptHash}.png`},
+      values (${ORG}, ${request?.id ?? null}::uuid, ${`orgs/${ORG}/design-requests/${request?.id}/${conceptHash}.png`},
               1024, 1024, 'openai', 'gpt-image-2', 'A design rig concept.', ${userId}::uuid)
       returning id`;
     conceptId = concept?.id ?? '';
@@ -2961,18 +3098,18 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
     const hash = 'b'.repeat(64);
     const [image] = await sql<{ id: string }[]>`
       insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
               'image/jpeg', ${userId}::uuid)
       returning id`;
     const [design] = await sql<{ id: string }[]>`
       insert into merchandise_designs (org_id, product_id, name, print_source_kind, print_source_moodboard_image_id, created_by)
-      values (${ORG}, ${productId}::uuid, 'Soon-orphaned print', 'moodboard_image', ${image?.id}::uuid, ${userId}::uuid)
+      values (${ORG}, ${productId}::uuid, 'Soon-orphaned print', 'moodboard_image', ${image?.id ?? null}::uuid, ${userId}::uuid)
       returning id`;
 
-    await sql`delete from moodboard_images where id = ${image?.id}::uuid`;
+    await sql`delete from moodboard_images where id = ${image?.id ?? null}::uuid`;
 
     const [after] = await sql<{ print_source_kind: string | null; print_source_moodboard_image_id: string | null }[]>`
-      select print_source_kind, print_source_moodboard_image_id from merchandise_designs where id = ${design?.id}::uuid`;
+      select print_source_kind, print_source_moodboard_image_id from merchandise_designs where id = ${design?.id ?? null}::uuid`;
     // THE KIND SURVIVES, NEVER SILENTLY RESET — "collect, do not apply",
     // same rule `design_requests.targetOrphaned` already follows for its own
     // merchandise arm (0081).
@@ -2993,23 +3130,23 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
     const [concept] = await sql<{ id: string }[]>`
       insert into design_request_concepts
         (org_id, design_request_id, storage_key, width, height, provider, model, prompt, created_by)
-      values (${ORG}, ${request?.id}::uuid, ${`orgs/${ORG}/design-requests/${request?.id}/${conceptHash}.png`},
+      values (${ORG}, ${request?.id ?? null}::uuid, ${`orgs/${ORG}/design-requests/${request?.id}/${conceptHash}.png`},
               1024, 1024, 'openai', 'gpt-image-2', 'A soon-deleted concept.', ${userId}::uuid)
       returning id`;
     const [design] = await sql<{ id: string }[]>`
       insert into merchandise_designs
         (org_id, product_id, name, print_source_kind, print_source_design_request_concept_id, created_by)
       values (${ORG}, ${productId}::uuid, 'Soon-orphaned concept print', 'design_request_concept',
-              ${concept?.id}::uuid, ${userId}::uuid)
+              ${concept?.id ?? null}::uuid, ${userId}::uuid)
       returning id`;
 
-    await sql`delete from design_request_concepts where id = ${concept?.id}::uuid`;
+    await sql`delete from design_request_concepts where id = ${concept?.id ?? null}::uuid`;
 
     const [after] = await sql<{
       print_source_kind: string | null; print_source_design_request_concept_id: string | null;
     }[]>`
       select print_source_kind, print_source_design_request_concept_id
-      from merchandise_designs where id = ${design?.id}::uuid`;
+      from merchandise_designs where id = ${design?.id ?? null}::uuid`;
     expect(after?.print_source_kind).toBe('design_request_concept');
     expect(after?.print_source_design_request_concept_id).toBeNull();
   });
@@ -3072,30 +3209,30 @@ describe('merchandise_designs: a derived print-source FK, a bounded colour, an o
     const backHash = 'c7'.repeat(32);
     const [frontImage] = await sql<{ id: string }[]>`
       insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${frontHash}`}, ${frontHash}, 40000,
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${frontHash}`}, ${frontHash}, 40000,
               'image/jpeg', ${userId}::uuid)
       returning id`;
     const [backImage] = await sql<{ id: string }[]>`
       insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${backHash}`}, ${backHash}, 40000,
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${backHash}`}, ${backHash}, 40000,
               'image/jpeg', ${userId}::uuid)
       returning id`;
     const [design] = await sql<{ id: string }[]>`
       insert into merchandise_designs
         (org_id, product_id, name, print_source_kind, print_source_moodboard_image_id,
          back_print_source_kind, back_print_source_moodboard_image_id, created_by)
-      values (${ORG}, ${productId}::uuid, 'Front survives, back orphans', 'moodboard_image', ${frontImage?.id}::uuid,
-              'moodboard_image', ${backImage?.id}::uuid, ${userId}::uuid)
+      values (${ORG}, ${productId}::uuid, 'Front survives, back orphans', 'moodboard_image', ${frontImage?.id ?? null}::uuid,
+              'moodboard_image', ${backImage?.id ?? null}::uuid, ${userId}::uuid)
       returning id`;
 
-    await sql`delete from moodboard_images where id = ${backImage?.id}::uuid`;
+    await sql`delete from moodboard_images where id = ${backImage?.id ?? null}::uuid`;
 
     const [after] = await sql<{
       print_source_moodboard_image_id: string | null;
       back_print_source_kind: string | null; back_print_source_moodboard_image_id: string | null;
     }[]>`
       select print_source_moodboard_image_id, back_print_source_kind, back_print_source_moodboard_image_id
-      from merchandise_designs where id = ${design?.id}::uuid`;
+      from merchandise_designs where id = ${design?.id ?? null}::uuid`;
     expect(after?.print_source_moodboard_image_id).toBe(frontImage?.id);
     expect(after?.back_print_source_kind).toBe('moodboard_image');
     expect(after?.back_print_source_moodboard_image_id).toBeNull();
@@ -3112,7 +3249,7 @@ describe('moodboard_image_annotations: a point, a closed vocabulary, a required 
     const hash = '7'.repeat(64);
     const [image] = await sql<{ id: string }[]>`
       insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
               'image/jpeg', ${userId}::uuid)
       returning id`;
     imageId = image?.id ?? '';
@@ -3174,7 +3311,7 @@ describe('design_requests: a discriminated target, the same shape moodboards alr
     const hash = '8'.repeat(64);
     const [image] = await sql<{ id: string }[]>`
       insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
               'image/jpeg', ${userId}::uuid)
       returning id`;
     imageId = image?.id ?? '';
@@ -3286,18 +3423,18 @@ describe('design_requests: a discriminated target, the same shape moodboards alr
     const hash = '9'.repeat(64);
     const [image] = await sql<{ id: string }[]>`
       insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
               'image/jpeg', ${userId}::uuid)
       returning id`;
     const [request] = await sql<{ id: string }[]>`
       insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
-      values (${ORG}, ${projectId}::uuid, ${image?.id}::uuid, ${userId}::uuid)
+      values (${ORG}, ${projectId}::uuid, ${image?.id ?? null}::uuid, ${userId}::uuid)
       returning id`;
 
-    await sql`delete from moodboard_images where id = ${image?.id}::uuid`;
+    await sql`delete from moodboard_images where id = ${image?.id ?? null}::uuid`;
 
     const [after] = await sql<{ moodboard_image_id: string | null }[]>`
-      select moodboard_image_id from design_requests where id = ${request?.id}::uuid`;
+      select moodboard_image_id from design_requests where id = ${request?.id ?? null}::uuid`;
     expect(after?.moodboard_image_id).toBeNull();
   });
 
@@ -3308,22 +3445,22 @@ describe('design_requests: a discriminated target, the same shape moodboards alr
       returning id`;
     const [disposableProduct] = await sql<{ id: string }[]>`
       insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
-      values (${ORG}, ${disposableCollection?.id}::uuid, 'bag', 'Disposable bag', ${userId}::uuid)
+      values (${ORG}, ${disposableCollection?.id ?? null}::uuid, 'bag', 'Disposable bag', ${userId}::uuid)
       returning id`;
     const [request] = await sql<{ id: string }[]>`
       insert into design_requests (org_id, project_id, moodboard_image_id, target_kind, target_merchandise_product_id, created_by)
-      values (${ORG}, ${projectId}::uuid, ${imageId}::uuid, 'merchandise', ${disposableProduct?.id}::uuid, ${userId}::uuid)
+      values (${ORG}, ${projectId}::uuid, ${imageId}::uuid, 'merchandise', ${disposableProduct?.id ?? null}::uuid, ${userId}::uuid)
       returning id`;
 
     // THE DELETE ITSELF MUST SUCCEED — proof the SET NULL it triggers does
     // not then fail the row's own CHECK (the exact mistake the migration's
     // comment on this constraint describes and this test exists to pin).
     await expect(
-      sql`delete from merchandise_products where id = ${disposableProduct?.id}::uuid`,
+      sql`delete from merchandise_products where id = ${disposableProduct?.id ?? null}::uuid`,
     ).resolves.toBeDefined();
 
     const [after] = await sql<{ target_kind: string; target_merchandise_product_id: string | null }[]>`
-      select target_kind, target_merchandise_product_id from design_requests where id = ${request?.id}::uuid`;
+      select target_kind, target_merchandise_product_id from design_requests where id = ${request?.id ?? null}::uuid`;
     // NEVER DROPPED, NEVER RE-KEYED: `target_kind` still says 'merchandise' —
     // this is an ORPHANED target, a fact for the API to report, not a reason
     // to silently fall back to 'unset'.
@@ -3341,29 +3478,29 @@ describe('design_request_annotations: a join, scoped and cascading', () => {
     const hash = 'a1'.repeat(32);
     const [image] = await sql<{ id: string }[]>`
       insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
               'image/jpeg', ${userId}::uuid)
       returning id`;
     const [annotation] = await sql<{ id: string }[]>`
       insert into moodboard_image_annotations (org_id, moodboard_image_id, type, label, comment, x, y, created_by)
-      values (${ORG}, ${image?.id}::uuid, 'sleeve', 'Sleeve', 'Use this sleeve shape.', 0.3, 0.4, ${userId}::uuid)
+      values (${ORG}, ${image?.id ?? null}::uuid, 'sleeve', 'Sleeve', 'Use this sleeve shape.', 0.3, 0.4, ${userId}::uuid)
       returning id`;
     const [request] = await sql<{ id: string }[]>`
       insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
-      values (${ORG}, ${projectId}::uuid, ${image?.id}::uuid, ${userId}::uuid)
+      values (${ORG}, ${projectId}::uuid, ${image?.id ?? null}::uuid, ${userId}::uuid)
       returning id`;
 
     await sql`
       insert into design_request_annotations (org_id, design_request_id, annotation_id)
-      values (${ORG}, ${request?.id}::uuid, ${annotation?.id}::uuid)`;
+      values (${ORG}, ${request?.id ?? null}::uuid, ${annotation?.id ?? null}::uuid)`;
 
     const [linked] = await sql<{ n: number }[]>`
-      select count(*)::int as n from design_request_annotations where design_request_id = ${request?.id}::uuid`;
+      select count(*)::int as n from design_request_annotations where design_request_id = ${request?.id ?? null}::uuid`;
     expect(linked?.n).toBe(1);
 
-    await sql`delete from moodboard_image_annotations where id = ${annotation?.id}::uuid`;
+    await sql`delete from moodboard_image_annotations where id = ${annotation?.id ?? null}::uuid`;
     const [afterAnnotationDelete] = await sql<{ n: number }[]>`
-      select count(*)::int as n from design_request_annotations where design_request_id = ${request?.id}::uuid`;
+      select count(*)::int as n from design_request_annotations where design_request_id = ${request?.id ?? null}::uuid`;
     expect(afterAnnotationDelete?.n).toBe(0);
   });
 });
@@ -3378,12 +3515,12 @@ describe('design_request_concepts: append-only, a bounded cost, positive dimensi
     const hash = 'b2'.repeat(32);
     const [image] = await sql<{ id: string }[]>`
       insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${board?.id}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
               'image/jpeg', ${userId}::uuid)
       returning id`;
     const [request] = await sql<{ id: string }[]>`
       insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
-      values (${ORG}, ${projectId}::uuid, ${image?.id}::uuid, ${userId}::uuid)
+      values (${ORG}, ${projectId}::uuid, ${image?.id ?? null}::uuid, ${userId}::uuid)
       returning id`;
     requestId = request?.id ?? '';
   });
@@ -3536,6 +3673,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // matches_kind` is total by construction, the same shape
     // `target_matches_kind` already is: every leaf is `kind = ...` or
     // `is null`.
+    // 0084: both bare comparisons, sound only because `name`/`position` are
+    // NOT NULL. `merchandise_bundles_description_shape` is deliberately
+    // absent — nullable by design, tolerated explicitly by its own
+    // `is null or` arm, the same shape `merchandise_collections_
+    // description_shape` already uses one table over.
+    ['merchandise_bundles', 'name', 'merchandise_bundles_name_present'],
+    ['merchandise_bundle_items', 'position', 'merchandise_bundle_items_position_non_negative'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -4153,6 +4297,27 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'design_request_concepts_dimensions_positive',
       'design_request_concepts_prompt_present',
       'design_request_concepts_cost_non_negative',
+
+      /*
+       * 0084 — merchandise_bundles, merchandise_bundle_items.
+       *
+       * `merchandise_bundles_name_present` — `name` is NOT NULL, so
+       *   `length(btrim(...))` cannot return NULL, same shape every other
+       *   `..._name_present` constraint in this file already uses.
+       * `merchandise_bundles_description_shape` — `description` IS
+       *   nullable (most bundles carry none) and the `is null` arm is
+       *   first and total, same shape `merchandise_collections_
+       *   description_shape` already uses one table over.
+       * `merchandise_bundle_items_position_non_negative` — `position` is
+       *   NOT NULL with a default, so the bare `>= 0` comparison is
+       *   total.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'merchandise_bundles_name_present',
+      'merchandise_bundles_description_shape',
+      'merchandise_bundle_items_position_non_negative',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

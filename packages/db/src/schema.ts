@@ -2019,6 +2019,60 @@ export const merchandiseProducts = pgTable('merchandise_products', {
   check('merchandise_products_pack_size_positive', sql`${t.packSize} > 0 and ${t.packSize} <= 24`),
 ]);
 
+/**
+ * A NAMED GROUPING OF SEVERAL DIFFERENT PRODUCTS (0084) — "Movie X Fan
+ * Pack" = {the T-shirt, the hoodie, the tote}. NOT `packSize` (N identical
+ * units of ONE product) and not a replacement for it; see the migration's
+ * own header for the full distinction and why membership is a PRODUCT, not
+ * a design. Scoped to exactly one collection — `collectionId` is NOT
+ * NULL — matching the brief's own example and the collection-per-movie
+ * convention every other merchandise table already follows.
+ */
+export const merchandiseBundles = pgTable('merchandise_bundles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  collectionId: uuid('collection_id').notNull().references(() => merchandiseCollections.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('merchandise_bundles_org_idx').on(t.orgId),
+  index('merchandise_bundles_collection_idx').on(t.collectionId),
+  check('merchandise_bundles_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  check('merchandise_bundles_description_shape',
+    sql`${t.description} is null or length(${t.description}) <= 2000`),
+]);
+
+/**
+ * One product's membership in one bundle (0084). `position` is UI display
+ * order ONLY, assigned and reordered by the API (append = current max + 1)
+ * — never a quantity, never a client-supplied index into anything already
+ * stored. The cross-table rule "this product's own collection must match
+ * the bundle's" cannot be a CHECK (a constraint cannot read another
+ * table) and is enforced at the API write path instead, the same
+ * discipline `designRequestAnnotations` already follows for its own
+ * cross-table invariant.
+ */
+export const merchandiseBundleItems = pgTable('merchandise_bundle_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  bundleId: uuid('bundle_id').notNull().references(() => merchandiseBundles.id, { onDelete: 'cascade' }),
+  /** CASCADE: see the migration's own header on why this is the honest
+   * answer even though no route can delete a product today. */
+  productId: uuid('product_id').notNull().references(() => merchandiseProducts.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull().default(0),
+  createdAt,
+}, (t) => [
+  uniqueIndex('merchandise_bundle_items_bundle_product_unique').on(t.bundleId, t.productId),
+  index('merchandise_bundle_items_org_idx').on(t.orgId),
+  index('merchandise_bundle_items_bundle_idx').on(t.bundleId),
+  index('merchandise_bundle_items_product_idx').on(t.productId),
+  check('merchandise_bundle_items_position_non_negative', sql`${t.position} >= 0`),
+]);
+
 /** Discriminates a design's print source — a moodboard reference, or (0082)
  * a generated Design Request concept. The same shape `moodboards.subjectKind`
  * and `designRequests.targetKind` already use; see 0082's own header for why
