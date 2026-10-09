@@ -1213,6 +1213,7 @@ describe('organisation isolation on GET/PATCH/DELETE /v1/merchandise/designs/:id
   let designId = '';
 
   let foreignImageId = '';
+  let foreignConceptId = '';
 
   beforeAll(async () => {
     await owner`insert into orgs (id, org_id, name) values (${ORG_B}, ${ORG_B}, 'Merch Co B')`;
@@ -1240,6 +1241,24 @@ describe('organisation isolation on GET/PATCH/DELETE /v1/merchandise/designs/:id
               'image/png', ${userBId}::uuid)
       returning id`;
     foreignImageId = imageB?.id ?? '';
+
+    // A REAL generated concept, in the SAME other organisation — same
+    // reasoning as the image above: RLS, not a nonexistent uuid, is what
+    // this test exercises.
+    const [requestB] = await owner<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, requested_changes, created_by)
+      values (${ORG_B}, ${projectBId}::uuid, ${foreignImageId}::uuid, 'Org B request', ${userBId}::uuid)
+      returning id`;
+    const requestBId = requestB?.id ?? '';
+    const conceptHash = 'e1'.repeat(32);
+    const [conceptB] = await owner<{ id: string }[]>`
+      insert into design_request_concepts
+        (org_id, design_request_id, storage_key, width, height, provider, model, prompt, created_by)
+      values (${ORG_B}, ${requestBId}::uuid,
+              ${`orgs/${ORG_B}/projects/${projectBId}/design-requests/${requestBId}/${conceptHash}.png`},
+              512, 512, 'fake', 'fake-model', 'Org B prompt', ${userBId}::uuid)
+      returning id`;
+    foreignConceptId = conceptB?.id ?? '';
 
     const collection = await app.inject({
       method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
@@ -1308,5 +1327,189 @@ describe('organisation isolation on GET/PATCH/DELETE /v1/merchandise/designs/:id
     });
     expect(back.statusCode, back.body).toBe(400);
     expect((back.json() as { error: string }).error).toMatch(/does not name a reference image/);
+  });
+
+  /** The identical boundary, for the OTHER source kind — concepts had no
+   * cross-org test before this phase, only the moodboard-image one above. */
+  it('refuses a real design-request concept belonging to another org as either view\'s print source', async () => {
+    const front = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Front concept from org B', printSourceDesignRequestConceptId: foreignConceptId },
+    });
+    expect(front.statusCode, front.body).toBe(400);
+    expect((front.json() as { error: string }).error).toMatch(/does not name a generated concept/);
+
+    const back = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Back concept from org B', backPrintSourceDesignRequestConceptId: foreignConceptId },
+    });
+    expect(back.statusCode, back.body).toBe(400);
+    expect((back.json() as { error: string }).error).toMatch(/does not name a generated concept/);
+  });
+});
+
+/**
+ * PROJECT-SCOPED VALIDATION (Phase 8) — Phase 6's own workflow audit's P2:
+ * a print source must belong to the SAME project as the target design, not
+ * merely the same organisation. Before this phase, `resolvePrintSourceInput`
+ * stopped at the org boundary (RLS's own scope) and said so in its own
+ * comment; these prove the join-and-filter extension actually narrows it
+ * to the right project, for both source kinds, both views, and both
+ * POST and PATCH — and that a rejected write changes nothing.
+ */
+describe('designs: print-source validation is project-scoped, not only org-scoped', () => {
+  let otherProjectImageId = '';
+  let otherProjectConceptId = '';
+  let productId = '';
+  let sameProjectImageId = '';
+
+  beforeAll(async () => {
+    // A SECOND real project, SAME org — the actual gap: RLS cannot tell
+    // these two apart, since both belong to ORG.
+    const [otherProject] = await owner<{ id: string }[]>`
+      insert into projects (org_id, title) values (${ORG}, 'A Different Movie') returning id`;
+    const otherProjectId = otherProject?.id ?? '';
+    const [otherCharacter] = await owner<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${ORG}, ${otherProjectId}::uuid, 'OTHERCHARACTER', 'Other Character') returning id`;
+    const otherCharacterId = otherCharacter?.id ?? '';
+
+    const board = await app.inject({
+      method: 'POST', url: `/v1/projects/${otherProjectId}/moodboards`, headers: auth(),
+      payload: { name: 'Other project board', subjectKind: 'character', characterId: otherCharacterId },
+    });
+    const boardId = (board.json() as { id: string }).id;
+    const bytes = png(3, 3, [10, 20, 30]);
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const presigned = await app.inject({
+      method: 'POST', url: `/v1/projects/${otherProjectId}/uploads`, headers: auth(),
+      payload: { sha256: digest },
+    });
+    const { url } = presigned.json() as { url: string };
+    const put = await fetch(url, { method: 'PUT', body: bytes });
+    expect(put.ok, `storage PUT failed ${put.status}`).toBe(true);
+    const added = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png', category: 'merchandise' },
+    });
+    expect(added.statusCode, added.body).toBe(201);
+    otherProjectImageId = (added.json() as { id: string }).id;
+
+    const createdRequest = await app.inject({
+      method: 'POST', url: `/v1/projects/${otherProjectId}/design-requests`, headers: auth(),
+      payload: { moodboardImageId: otherProjectImageId, requestedChanges: 'A concept in the other project.' },
+    });
+    const otherRequestId = (createdRequest.json() as { id: string }).id;
+    const previousProvider = process.env['IMAGE_PROVIDER'];
+    process.env['IMAGE_PROVIDER'] = 'fake';
+    try {
+      const generated = await app.inject({
+        method: 'POST', url: `/v1/design-requests/${otherRequestId}/generate`, headers: auth(),
+      });
+      expect(generated.statusCode, generated.body).toBe(201);
+      otherProjectConceptId = (generated.json() as { id: string }).id;
+    } finally {
+      if (previousProvider === undefined) delete process.env['IMAGE_PROVIDER'];
+      else process.env['IMAGE_PROVIDER'] = previousProvider;
+    }
+
+    // The TARGET design lives in the ORIGINAL project — this is what the
+    // other project's sources must be refused against.
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Project-scope rig' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const product = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'tshirt', name: 'Project-scope rig tee' },
+    });
+    productId = (product.json() as { id: string }).id;
+
+    sameProjectImageId = await createMoodboardImage();
+  });
+
+  it('accepts a moodboard image belonging to the SAME project (regression guard)', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Same project image', printSourceMoodboardImageId: sameProjectImageId },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+  });
+
+  it('rejects a moodboard image from a DIFFERENT project in the same org — front', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Cross-project image front', printSourceMoodboardImageId: otherProjectImageId },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error).toMatch(/does not name a reference image in this project/);
+  });
+
+  it('rejects the same cross-project moodboard image on the BACK view too', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Cross-project image back', backPrintSourceMoodboardImageId: otherProjectImageId },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error).toMatch(/does not name a reference image in this project/);
+  });
+
+  it('rejects a generated concept from a DIFFERENT project in the same org — front', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Cross-project concept front', printSourceDesignRequestConceptId: otherProjectConceptId },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error).toMatch(/does not name a generated concept in this project/);
+  });
+
+  it('rejects the same cross-project concept on the BACK view too', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Cross-project concept back', backPrintSourceDesignRequestConceptId: otherProjectConceptId },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error).toMatch(/does not name a generated concept in this project/);
+  });
+
+  it('rejects a cross-project source via PATCH too, not only create, and leaves the design unchanged', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Will not accept a foreign patch' },
+    });
+    const id = (created.json() as { id: string }).id;
+    const patched = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      payload: { printSourceMoodboardImageId: otherProjectImageId },
+    });
+    expect(patched.statusCode, patched.body).toBe(400);
+    expect((patched.json() as { error: string }).error).toMatch(/does not name a reference image in this project/);
+
+    // The rejected PATCH did not half-apply before failing — the design
+    // still names no print source at all.
+    const stillNone = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    expect((stillNone.json() as { printSourceMoodboardImageId: string | null }).printSourceMoodboardImageId)
+      .toBeNull();
+  });
+
+  /** Validation runs to completion BEFORE the single UPDATE statement, so a
+   * rejection on one field never half-applies another — provable by a name
+   * change sent ALONGSIDE the rejected source coming back unapplied too. */
+  it('a PATCH rejected for a cross-project source changes no field at all, not even an unrelated one', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Original name survives a rejected patch', garmentColorHex: '#112233' },
+    });
+    const id = (created.json() as { id: string }).id;
+    const patched = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      payload: { name: 'Attempted rename', printSourceDesignRequestConceptId: otherProjectConceptId },
+    });
+    expect(patched.statusCode).toBe(400);
+    const after = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const body = after.json() as { name: string; garmentColorHex: string };
+    expect(body.name).toBe('Original name survives a rejected patch');
+    expect(body.garmentColorHex).toBe('#112233');
   });
 });

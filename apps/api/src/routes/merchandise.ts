@@ -586,11 +586,34 @@ function sleevePlacementError(config: MerchandiseConfig, productType: string): s
   return `a 'sleeve' placement is not valid on a bag (no sleeve exists): ${offenders.join(', ')}`;
 }
 
-/** Either print-source pair for ONE view, validated and resolved to a kind
+/**
+ * Either print-source pair for ONE view, validated and resolved to a kind
  * + the one id that matched — shared by front and back, and by create and
- * edit, so the trust boundary cannot drift between the four call sites. */
+ * edit, so the trust boundary cannot drift between the four call sites.
+ *
+ * PROJECT-SCOPED, NOT ONLY ORG-SCOPED (Phase 8 — Phase 6's own workflow
+ * audit flagged this as P2). An earlier version resolved each source
+ * against `tx` alone and trusted RLS's org boundary as the only check — its
+ * own comment said so explicitly: "this codebase does not enforce
+ * project-level isolation on a print source, only org-level". That was
+ * true and was a real gap: two projects in the SAME org are two different
+ * movies/shows, and a member of one has no business pointing a design in
+ * project B at a reference image or generated concept that lives in
+ * project A, even though both are visible to their shared org's RLS
+ * policies. The fix is the SAME join-and-filter pattern
+ * `design-requests.ts` already established for this exact shape
+ * (`moodboardImageId`/`targetMerchandiseProductId`/`targetScriptId`, each
+ * joined to its own project-bearing table and filtered by the project in
+ * scope) — extended here rather than reinvented, so the trust boundary is
+ * one pattern across both routes, not two.
+ *
+ * `moodboard_images` carries no `project_id` of its own (only via its
+ * board); `design_request_concepts` carries no `project_id` of its own
+ * either (only via its request) — both joins mirror the schema's actual
+ * shape, not a shortcut around it.
+ */
 async function resolvePrintSourceInput(
-  tx: OrgTx, moodboardRaw: unknown, conceptRaw: unknown, fieldPrefix: string,
+  tx: OrgTx, projectId: string, moodboardRaw: unknown, conceptRaw: unknown, fieldPrefix: string,
 ): Promise<
   | { ok: true; kind: PrintSourceKind | null; moodboardImageId: string | null; conceptId: string | null }
   | { ok: false; error: string }
@@ -605,13 +628,16 @@ async function resolvePrintSourceInput(
     if (typeof moodboardRaw !== 'string' || !UUID.test(moodboardRaw)) {
       return { ok: false, error: `${fieldPrefix}MoodboardImageId must be a uuid` };
     }
-    // RESOLVED AGAINST THIS ORG, same trust boundary resolveCharacterId uses
-    // in moodboards.ts — RLS already scopes this to the org; this existence
-    // check turns "nothing came back" into a named 400 rather than a design
-    // silently saved with a dangling id.
-    const found = await tx<{ id: string }[]>`select id from moodboard_images where id = ${moodboardRaw}::uuid`;
+    // RLS still scopes this to the org first; the join+filter narrows it
+    // further to THIS design's own project. A match from another project —
+    // same org or not — comes back exactly like a nonexistent id: the
+    // 400 below never distinguishes "wrong project" from "does not exist
+    // at all", so a caller learns nothing about what lives elsewhere.
+    const found = await tx<{ id: string }[]>`
+      select mi.id from moodboard_images mi join moodboards m on m.id = mi.moodboard_id
+      where mi.id = ${moodboardRaw}::uuid and m.project_id = ${projectId}::uuid`;
     if (found[0] === undefined) {
-      return { ok: false, error: `${fieldPrefix}MoodboardImageId does not name a reference image this organisation can see` };
+      return { ok: false, error: `${fieldPrefix}MoodboardImageId does not name a reference image in this project` };
     }
     return { ok: true, kind: 'moodboard_image', moodboardImageId: moodboardRaw, conceptId: null };
   }
@@ -619,16 +645,15 @@ async function resolvePrintSourceInput(
     if (typeof conceptRaw !== 'string' || !UUID.test(conceptRaw)) {
       return { ok: false, error: `${fieldPrefix}DesignRequestConceptId must be a uuid` };
     }
-    // SAME TRUST BOUNDARY AS THE MOODBOARD CASE: org-scoped via RLS, not
-    // cross-checked against the product's own project — this codebase does
-    // not enforce project-level isolation on a print source, only
-    // org-level, and this follows that exact precedent for both sources.
+    // SAME TRUST BOUNDARY AS THE MOODBOARD CASE, one join further: a
+    // concept has no project_id of its own, only its design request's.
     const found = await tx<{ id: string }[]>`
-      select id from design_request_concepts where id = ${conceptRaw}::uuid`;
+      select c.id from design_request_concepts c join design_requests dr on dr.id = c.design_request_id
+      where c.id = ${conceptRaw}::uuid and dr.project_id = ${projectId}::uuid`;
     if (found[0] === undefined) {
       return {
         ok: false,
-        error: `${fieldPrefix}DesignRequestConceptId does not name a generated concept this organisation can see`,
+        error: `${fieldPrefix}DesignRequestConceptId does not name a generated concept in this project`,
       };
     }
     return { ok: true, kind: 'design_request_concept', moodboardImageId: null, conceptId: conceptRaw };
@@ -770,11 +795,12 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
     }
 
     const front = await resolvePrintSourceInput(
-      tx, body['printSourceMoodboardImageId'], body['printSourceDesignRequestConceptId'], 'printSource',
+      tx, collection.project_id, body['printSourceMoodboardImageId'], body['printSourceDesignRequestConceptId'], 'printSource',
     );
     if (!front.ok) return reply.code(400).send({ error: front.error });
     const back = await resolvePrintSourceInput(
-      tx, body['backPrintSourceMoodboardImageId'], body['backPrintSourceDesignRequestConceptId'], 'backPrintSource',
+      tx, collection.project_id, body['backPrintSourceMoodboardImageId'], body['backPrintSourceDesignRequestConceptId'],
+      'backPrintSource',
     );
     if (!back.ok) return reply.code(400).send({ error: back.error });
 
@@ -883,13 +909,14 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
     const frontProvided = body['printSourceMoodboardImageId'] !== undefined
       || body['printSourceDesignRequestConceptId'] !== undefined;
     const front = frontProvided ? await resolvePrintSourceInput(
-      tx, body['printSourceMoodboardImageId'], body['printSourceDesignRequestConceptId'], 'printSource',
+      tx, found.projectId, body['printSourceMoodboardImageId'], body['printSourceDesignRequestConceptId'], 'printSource',
     ) : null;
     if (front !== null && !front.ok) return reply.code(400).send({ error: front.error });
     const backProvided = body['backPrintSourceMoodboardImageId'] !== undefined
       || body['backPrintSourceDesignRequestConceptId'] !== undefined;
     const back = backProvided ? await resolvePrintSourceInput(
-      tx, body['backPrintSourceMoodboardImageId'], body['backPrintSourceDesignRequestConceptId'], 'backPrintSource',
+      tx, found.projectId, body['backPrintSourceMoodboardImageId'], body['backPrintSourceDesignRequestConceptId'],
+      'backPrintSource',
     ) : null;
     if (back !== null && !back.ok) return reply.code(400).send({ error: back.error });
 
