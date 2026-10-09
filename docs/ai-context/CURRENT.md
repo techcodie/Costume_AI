@@ -9,9 +9,9 @@ file and the code disagree, the code is right — update this file.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA" in [2026-10-09.md](2026-10-09.md)'s Phase 7
-  addendum once committed — check `git log -1` rather than trusting a
-  stale SHA here.
+- **HEAD**: `3e6dc86cfd46721b7a184625f5070a49fb242326` — three commits
+  after `194c9c8` (Phase 6's own backfill). See "Commit SHA (Phase 7)"
+  in [2026-10-09.md](2026-10-09.md) for what each commit contains.
 - **Latest checkpoint**: [2026-10-09.md](2026-10-09.md) — read its "Phase 7
   addendum" (the P1 backward-provenance link from Phase 6's own workflow
   audit, now implemented). Phase 3–6 precede it in the same file, same day.
