@@ -5,13 +5,16 @@ directory are the persistent record of what is actually built, verified
 against the real repository state rather than recalled from memory. If this
 file and the code disagree, the code is right — update this file.
 
-## Where things stand (as of 2026-10-09)
+## Where things stand (as of 2026-10-09, Phase 4)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `a8a0a5a3d3e16afd821317dbc261b65be0a3c3ff`
-- **Latest checkpoint**: [2026-10-09.md](2026-10-09.md) (previous:
-  [2026-10-08.md](2026-10-08.md))
+- **HEAD**: see "Commit SHA" below (Phase 4 not yet committed as this line
+  was written — check `git log -1` rather than trusting a stale SHA here if
+  it looks unchanged)
+- **Latest checkpoint**: [2026-10-09.md](2026-10-09.md) — read its "Phase 4
+  addendum" section, not just the top (that's Phase 3; the addendum below
+  it is the latest work, same file, same day)
 
 Not pushed. Not merged to `main`. The DB/API portions are proposals per
 CLAUDE.md (`packages/db` and `apps/api` are Ritik's call to merge).
@@ -20,65 +23,84 @@ CLAUDE.md (`packages/db` and `apps/api` are Ritik's call to merge).
 
 - **`/moodboards`** — named boards of reference images, human-uploaded only.
   Categories, per-image notes, a detail panel, a link forward into Movie
-  Merchandise, AND (new this phase) **annotation**: mark a point on a
-  reference with a type/label/comment, edit/delete it, see it as a numbered
-  marker over the image and in a list below it. Backed by migrations 0073 +
-  0079 + 0081.
+  Merchandise, and annotation (mark a point, type/label/comment, edit/
+  delete). Backed by migrations 0073 + 0079 + 0081.
 - **`/merchandise`**, **`/merchandise/[collectionId]`**,
   **`/merchandise/[collectionId]/products/[productId]`** — collections →
   products → customiser (colour, front/back, print from a moodboard
-  reference, embroidery) → saved designs. Backed by migration 0080.
-  Unchanged this phase; re-verified, not rebuilt.
-- **`/design-requests/[id]`** (new this phase) — the structured, editable
-  request a designer builds from a reference and its annotations: editable
-  requested changes, an editable target (a Movie Merchandise product, or the
-  costume a costume-subject board already names), a real "Generate Concept"
-  action wired to the existing image-generation subsystem
-  (`generateGarmentImage`, the same text-to-image path Scene Studio's own
-  garment images use), and the concept history. Backed by migration 0081.
+  reference OR (new, Phase 4) a generated Design Request concept,
+  embroidery) → saved designs. Backed by migrations 0080 + 0082.
+- **`/design-requests/[id]`** — the structured, editable request a designer
+  builds from a reference and its annotations: editable requested changes,
+  an editable target (a Movie Merchandise product, or the costume a
+  costume-subject board already names — now honestly reported as
+  `orphaned` if that costume no longer resolves, Phase 4), "Generate
+  Concept" wired to `generateGarmentImage`, the concept history, and (new,
+  Phase 4) a "Use as merchandise print" link per available concept that
+  lands on the real customiser with that concept pre-selected. Backed by
+  migration 0081.
 - Sidebar: Moodboards and Movie Merch both enabled. Design Requests has no
-  sidebar entry — reached from a reference's own detail panel, same as a
-  costume detail page is reached from its list.
+  sidebar entry — reached from a reference's own detail panel.
 
 ## Verified this session (commands run, output pasted in the checkpoint)
 
-- `packages/db` test: 418/418 passed, fresh Postgres, migrate() run twice
-  (69 applied, then 0).
-- `apps/api` test: 689/689 passed (full suite).
+Phase 4 (this session) — see [2026-10-09.md](2026-10-09.md)'s addendum for
+full detail and exact pasted output:
+- `packages/db` test: 425/425 passed (up from 418).
+- `apps/api` test: 700/700 passed, full suite (up from 689).
 - `apps/web` typecheck: clean. `next build`: clean.
-- `apps/web` e2e, **full suite**: 613/613 passed (21.7 minutes) — up from
-  608 on 2026-10-08; the five new tests cover annotation creation/edit/
-  delete, design-request creation and navigation, and a real (fake-provider)
-  generation round trip with regeneration.
+- `apps/web` e2e, targeted (`moodboards`+`merchandise`+`no-model-claims`+
+  `reachability`): 28/28 passed, plus the new feature test: 1/1 passed.
+- `apps/web` e2e, full suite: see the checkpoint's own trailing line for
+  the exact number — do not assume it without reading that line, it may
+  have still been running when this file was last edited.
+
+Carried forward from Phase 3 (2026-10-09), unchanged this session: the
+original 418/689/613 figures that phase produced, superseded by the
+numbers above wherever both cover the same suite.
 
 Nothing here is a projection — every number was produced by a command in
-this session.
+this session, or is explicitly marked as carried forward.
 
 ## Do not re-verify from scratch
 
-The above is a real, current, green result as of commit `a8a0a5a`. A future
-session should re-run the relevant suite only if it has changed code since
-that commit — not to re-confirm what this file already states with evidence.
+A future session should re-run the relevant suite only if it has changed
+code since the commit this file names — not to re-confirm what this file
+already states with evidence.
 
-## Known limitations (see the 2026-10-09 checkpoint for full detail)
+## Known limitations (see the 2026-10-09 checkpoint's Phase 4 addendum for full detail)
 
 - No per-request spend ceiling on concept generation (the org-wide
-  `recordUsage` ledger is the only guard).
-- No UI to target an arbitrary costume from a character-subject board —
-  only "the costume this board already names," when the board is a
-  costume-subject board.
-- A generated concept is not (yet) selectable as a Merchandise design's
-  print source — viewable/downloadable from its own request page only.
+  `recordUsage` ledger is the only guard) — the existing `costume_images`
+  ceiling has the identical concurrency gap, so a new one shaped the same
+  way would be cosmetic; not implemented, documented in the gap table.
+- No UI picker for an arbitrary costume target from a character-subject
+  board — only "the costume this board already names." `GET /v1/scripts/
+  :id/looks` is the real primitive a picker would use; not wired up.
 - `editGarmentImage` (the reference-photo-aware generation path) is
-  deliberately not used; generation is text-only for now.
+  deliberately not used; generation is text-only. Its own doc comment
+  calls it an unmeasured probe.
 - Embroidery is not restored on reloading a saved Merchandise design (only
-  the fact that one was applied) — carried over from 2026-10-08, unchanged.
-- Sleeve customisation is UI-only — carried over from 2026-10-08, unchanged.
+  the fact that one was applied) — pre-existing, unchanged.
+- Sleeve customisation is UI-only — pre-existing, unchanged.
+- A design's print source (moodboard image OR concept) is validated
+  org-scoped only, not project-scoped — matches the pre-existing moodboard-
+  image precedent exactly; not tightened or loosened this phase.
 - `apps/web/README.md` / `design/README.md` route tables still do not
   mention `/merchandise` or `/design-requests/[id]` — a real gap, not done.
 
+## What's new in Phase 4 (headline)
+
+A generated Design Request concept is now a real, reusable Merchandise
+print source — selectable from the request page, used in the real
+customiser (no second renderer), provably unmutated by that use, and
+confirmed to survive a page reload by a real end-to-end Playwright test.
+Previously it was viewable only on its own request page. See the
+checkpoint's Phase B section for the schema/API/UI changes.
+
 ## Next recommended task
 
-See the "Next phase" section of [2026-10-09.md](2026-10-09.md) — a human
-browser pass first, then deciding whether a generated concept should become
-a Merchandise print-source option.
+See "Next recommended task" in [2026-10-09.md](2026-10-09.md)'s Phase 4
+addendum — Ritik's review of migration 0082 and the two touched API route
+files, then a human browser pass on the new "Use as merchandise print"
+link.
