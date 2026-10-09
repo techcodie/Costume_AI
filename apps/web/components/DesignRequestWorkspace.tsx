@@ -299,6 +299,20 @@ export function DesignRequestWorkspace({ initial }: { initial: DesignRequest }):
                     <figcaption>
                       {new Date(c.createdAt).toLocaleString()} · <CostUsd value={c.costUsd} />
                     </figcaption>
+                    {c.available && request.targetKind === 'merchandise'
+                      && request.targetMerchandiseProductId !== null
+                      && request.targetMerchandiseCollectionId !== null ? (
+                      <Link
+                        className="button button--ghost design-request__use-as-print"
+                        data-testid="design-request-use-as-print"
+                        href={
+                          `/merchandise/${request.targetMerchandiseCollectionId}`
+                          + `/products/${request.targetMerchandiseProductId}?printConcept=${c.id}`
+                        }
+                      >
+                        Use as merchandise print
+                      </Link>
+                    ) : null}
                   </figure>
                 ))}
               </div>

@@ -96,6 +96,28 @@ async function seedCharacter(org: Seeded, canonicalName: string): Promise<string
   }
 }
 
+/** A real collection and product, seeded directly — same discipline
+ * `seedCharacter` already uses, for the same reason: this suite is testing
+ * the Design Request -> Merchandise link, not the Merchandise create flow. */
+async function seedMerchandiseProduct(
+  org: Seeded, productName: string,
+): Promise<{ productId: string; productName: string }> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const [collection] = await sql<{ id: string }[]>`
+      insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${org.orgId}, ${org.projectId}, ${`${productName} collection`}, ${org.userId})
+      returning id`;
+    const [product] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${org.orgId}, ${collection?.id}, 'tshirt', ${productName}, ${org.userId})
+      returning id`;
+    return { productId: product?.id ?? '', productName };
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 async function openMoodboards(page: Page): Promise<void> {
   await page.goto('/moodboards');
   // FIRST TOUCH of async-rendered content: wait for the workspace to have
@@ -552,6 +574,77 @@ test.describe('reference annotation — view, annotate, request design', () => {
 
     await page.getByTestId('design-request-generate').click();
     await expect(page.getByTestId('design-request-concepts').locator('img')).toHaveCount(2, { timeout: 15_000 });
+  });
+
+  /**
+   * THE CENTRAL CLAIM OF 0082: a generated concept becomes a REAL, REUSABLE
+   * Merchandise print source — selected from the Design Request page, used
+   * in the real customiser, and still there after a reload. Not an image
+   * viewable only on its own request page.
+   */
+  test('a generated concept becomes a real Merchandise print source, and survives a reload', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('concept-as-print');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Oksana');
+    expect(characterId).not.toBe('');
+    const { productName } = await seedMerchandiseProduct(org, 'Oksana launch tee');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Oksana — concept print');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Oksana' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Oksana — concept print');
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'ref.png', mimeType: 'image/png', buffer: png(6, 6, [60, 110, 150]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+    await board.getByTestId('moodboards-image').click();
+
+    const detail = page.getByTestId('moodboards-detail');
+    await detail.getByTestId('moodboards-create-design-request').click();
+    const requestForm = detail.getByTestId('moodboards-design-request-form');
+    await requestForm.getByTestId('moodboards-design-request-changes').fill('A print-ready concept for the launch tee.');
+    await requestForm.getByTestId('moodboards-design-request-submit').click();
+    await expect(page).toHaveURL(/\/design-requests\//);
+
+    // SET THE TARGET to the seeded product, through the real editable-target
+    // UI — the thing a designer actually does before generating.
+    await page.getByTestId('design-request-target-kind').selectOption({ value: 'merchandise' });
+    const productSelect = page.getByTestId('design-request-target-product');
+    // FIRST TOUCH of the async-loaded product list — wait for the real
+    // option to attach, not just for the <select> itself to exist.
+    await expect(productSelect.locator('option')).toHaveCount(2);
+    await productSelect.selectOption({ label: `${productName} collection — ${productName}` });
+    await page.getByTestId('design-request-save-target').click();
+
+    await page.getByTestId('design-request-generate').click();
+    await expect(page.getByTestId('design-request-concepts')).toBeVisible({ timeout: 15_000 });
+
+    const useAsPrint = page.getByTestId('design-request-use-as-print');
+    await expect(useAsPrint).toBeVisible();
+    await useAsPrint.click();
+
+    // LANDED ON THE REAL CUSTOMISER, with the concept already selected as
+    // the print — not a second renderer, the same canvas/overlay every
+    // other print source already uses.
+    await expect(page).toHaveURL(/\/merchandise\/.+\/products\/.+printConcept=/);
+    await expect(page.getByTestId('merchandise-customizer')).toBeVisible();
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+    await expect(page.getByTestId('merchandise-print-select')).toHaveValue(/^concept:/);
+
+    await page.getByTestId('merchandise-design-name').fill('Launch print, from a concept');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    // RELOAD — A GENERATED CONCEPT USED AS A PRINT SOURCE IS NOT LOST ON
+    // RELOAD, same bar every other saved field here is held to.
+    await page.reload();
+    await expect(page.getByTestId('merchandise-customizer')).toBeVisible();
+    await page.getByTestId('merchandise-design-load').filter({ hasText: 'Launch print, from a concept' }).click();
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+    await expect(page.getByTestId('merchandise-print-select')).toHaveValue(/^concept:/);
   });
 
   test('the annotation layer does not overflow horizontally at narrower widths', async ({ page, context }) => {

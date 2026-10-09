@@ -1447,8 +1447,19 @@ export interface MerchandiseDesign {
   garmentColorHex: string;
   /** Set when this design's print was pulled from an existing moodboard
    * reference rather than left blank — the actual Moodboard <-> Merchandise
-   * link, by id. */
+   * link, by id. Resolved against the project's already-loaded moodboards,
+   * same as it always has been. */
   printSourceMoodboardImageId: string | null;
+  /** Set when this design's print is a generated Design Request concept
+   * instead — by id. Unlike the moodboard case, there is no whole-project
+   * list already on the page to resolve this against, so `printSource`
+   * below carries its own resolved display state. */
+  printSourceDesignRequestConceptId: string | null;
+  /** The concept print source, resolved server-side — `available`/`url`
+   * reflect a real storage check, not an assumption; `orphaned` is true if
+   * the concept row itself was deleted. `null` when this design's print
+   * source is a moodboard image, or none at all. */
+  printSource: { kind: 'design_request_concept'; available: boolean; url: string | null; orphaned: boolean } | null;
   /** View, print placement, embroidery placement/settings, sleeve selection.
    * Opaque here — the web layer owns the shape, same trade `costumes.config`
    * makes for its own callers. */
@@ -1516,11 +1527,18 @@ export interface DesignRequest {
   targetKind: DesignRequestTargetKind;
   targetMerchandiseProductId: string | null;
   targetMerchandiseProductName: string | null;
+  /** The product's own collection — needed to link straight to its
+   * customiser (`/merchandise/[collectionId]/products/[productId]`) when
+   * handing a concept forward as a print source. Null whenever the product
+   * id itself is. */
+  targetMerchandiseCollectionId: string | null;
   targetScriptId: string | null;
   targetCostumeKey: string | null;
-  /** True only for a 'merchandise' target whose product was deleted —
-   * reported, never silently dropped or re-keyed, the same way a moodboard
-   * costume board reports an unresolved costume_key. */
+  /** True for a 'merchandise' target whose product was deleted, or a
+   * 'costume' target whose costumeKey no longer resolves against the
+   * script's current breakdown — reported, never silently dropped or
+   * re-keyed, the same way a moodboard costume board reports an unresolved
+   * costume_key. */
   targetOrphaned: boolean;
   concepts: DesignRequestConcept[];
   createdAt: string;

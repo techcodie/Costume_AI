@@ -17,11 +17,13 @@ import type {
 
 export const dynamic = 'force-dynamic';
 
+interface ConceptPreview { id: string; url: string | null; available: boolean }
+
 export default async function MerchandiseProductPage({
   params, searchParams,
 }: {
   params: Promise<{ collectionId: string; productId: string }>;
-  searchParams: Promise<{ printImage?: string; printLabel?: string }>;
+  searchParams: Promise<{ printImage?: string; printLabel?: string; printConcept?: string }>;
 }): Promise<React.ReactElement> {
   const session = await readSession();
   const { collectionId, productId } = await params;
@@ -30,6 +32,7 @@ export default async function MerchandiseProductPage({
   let detail: MerchandiseProductDetail | null = null;
   let designs: MerchandiseDesignListResponse['designs'] = [];
   let moodboards: MoodboardListResponse['moodboards'] = [];
+  let printConcept: ConceptPreview | null = null;
   let notFound = false;
   let apiUnreachable = false;
 
@@ -45,6 +48,19 @@ export default async function MerchandiseProductPage({
       if (designsResult.ok) designs = designsResult.body.designs;
       if (moodboardsResult.ok) moodboards = moodboardsResult.body.moodboards;
       apiUnreachable = unreadable(productResult) || unreadable(designsResult);
+
+      // A concept carried forward from its Design Request, same mechanism
+      // `?printImage=` already uses for a moodboard reference — resolved
+      // server-side so a client never has to be trusted for its own
+      // availability. A 404 here (deleted concept, wrong org) is not
+      // treated as apiUnreachable: the page still renders, just without a
+      // pre-selected print.
+      if (printParams.printConcept !== undefined) {
+        const conceptResult = await apiFetch<ConceptPreview>(
+          session, `/v1/design-requests/concepts/${printParams.printConcept}`,
+        );
+        if (conceptResult.ok) printConcept = conceptResult.body;
+      }
     } catch {
       apiUnreachable = true;
     }
@@ -91,6 +107,7 @@ export default async function MerchandiseProductPage({
             initialDesigns={designs}
             moodboards={moodboards}
             initialPrintImageId={printParams.printImage ?? null}
+            initialPrintConcept={printConcept}
           />
         )}
       </main>

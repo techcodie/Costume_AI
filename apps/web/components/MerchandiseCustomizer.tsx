@@ -62,8 +62,18 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }
 }
 
+/** Either print source, as the customiser actually uses it — a moodboard
+ * reference resolved against the project's already-loaded `moodboards`
+ * (unchanged), or a generated concept carrying its OWN resolved url/
+ * availability, since there is no project-wide concept list to resolve it
+ * against. */
+type PrintSource =
+  | { kind: 'moodboard'; id: string }
+  | { kind: 'concept'; id: string; url: string | null; available: boolean }
+  | null;
+
 export function MerchandiseCustomizer({
-  product, collection, project, initialDesigns, moodboards, initialPrintImageId,
+  product, collection, project, initialDesigns, moodboards, initialPrintImageId, initialPrintConcept,
 }: {
   product: MerchandiseProduct;
   collection: MerchandiseCollection;
@@ -71,13 +81,32 @@ export function MerchandiseCustomizer({
   initialDesigns: MerchandiseDesign[];
   moodboards: Moodboard[];
   initialPrintImageId: string | null;
+  /** A concept carried forward from its Design Request via `?printConcept=`
+   * — resolved server-side, so `available`/`url` are already honest. */
+  initialPrintConcept: { id: string; url: string | null; available: boolean } | null;
 }): React.ReactElement {
   const productType = product.productType as MerchProductType;
   const referenceImages = useMemo(() => flattenReferenceImages(moodboards), [moodboards]);
 
   const [view, setView] = useState<MerchView>('front');
   const [colorHex, setColorHex] = useState<string>(COLOR_SWATCHES[11]?.hex ?? '#faf7f0');
-  const [printImageId, setPrintImageId] = useState<string | null>(initialPrintImageId);
+  const [printSource, setPrintSource] = useState<PrintSource>(() => {
+    if (initialPrintConcept !== null) {
+      return { kind: 'concept', id: initialPrintConcept.id, url: initialPrintConcept.url, available: initialPrintConcept.available };
+    }
+    if (initialPrintImageId !== null) return { kind: 'moodboard', id: initialPrintImageId };
+    return null;
+  });
+  // Every generated concept the customiser has resolved a display for this
+  // session — seeded from `initialPrintConcept`, grown by `loadDesign` when
+  // a saved design names a different one. Not a project-wide listing (no
+  // such endpoint exists, and browsing one is not what this phase asks
+  // for): only concepts actually carried forward or already saved.
+  const [knownConcepts, setKnownConcepts] = useState<Record<string, { url: string | null; available: boolean }>>(
+    () => (initialPrintConcept === null ? {} : {
+      [initialPrintConcept.id]: { url: initialPrintConcept.url, available: initialPrintConcept.available },
+    }),
+  );
   const [printPlacement, setPrintPlacement] = useState({ x: 0.5, y: 0.42, scale: 0.4 });
   const [sleeve, setSleeve] = useState<(typeof SLEEVE_OPTIONS)[number]>('Short');
 
@@ -147,7 +176,15 @@ export function MerchandiseCustomizer({
     }
   }, []);
 
-  const selectedPrint = printImageId === null ? null : referenceImages.find((i) => i.id === printImageId) ?? null;
+  // Moodboard case resolved against the page's own list, unchanged. Concept
+  // case carries its own url/availability — honest when unavailable: no
+  // image, not a broken one.
+  const moodboardPrint = printSource?.kind === 'moodboard'
+    ? referenceImages.find((i) => i.id === printSource.id) ?? null : null;
+  const selectedPrintUrl = printSource === null ? null
+    : printSource.kind === 'moodboard' ? (moodboardPrint?.url ?? null)
+    : printSource.available ? printSource.url : null;
+  const conceptUnavailable = printSource?.kind === 'concept' && !printSource.available;
 
   const saveDesign = useCallback(async () => {
     setSaveError(null);
@@ -162,7 +199,8 @@ export function MerchandiseCustomizer({
         body: JSON.stringify({
           name,
           garmentColorHex: colorHex,
-          printSourceMoodboardImageId: printImageId,
+          printSourceMoodboardImageId: printSource?.kind === 'moodboard' ? printSource.id : null,
+          printSourceDesignRequestConceptId: printSource?.kind === 'concept' ? printSource.id : null,
           config: {
             view, printPlacement, sleeve,
             embroideryPlacement,
@@ -185,11 +223,21 @@ export function MerchandiseCustomizer({
     } finally {
       setSaving(false);
     }
-  }, [product.id, designName, colorHex, printImageId, view, printPlacement, sleeve, embroideryPlacement, embroideryPlan]);
+  }, [product.id, designName, colorHex, printSource, view, printPlacement, sleeve, embroideryPlacement, embroideryPlan]);
 
   const loadDesign = useCallback((design: MerchandiseDesign) => {
     setColorHex(design.garmentColorHex);
-    setPrintImageId(design.printSourceMoodboardImageId);
+    if (design.printSourceDesignRequestConceptId !== null) {
+      const id = design.printSourceDesignRequestConceptId;
+      const available = design.printSource?.available ?? false;
+      const url = design.printSource?.url ?? null;
+      setKnownConcepts((prev) => ({ ...prev, [id]: { url, available } }));
+      setPrintSource({ kind: 'concept', id, url, available });
+    } else if (design.printSourceMoodboardImageId !== null) {
+      setPrintSource({ kind: 'moodboard', id: design.printSourceMoodboardImageId });
+    } else {
+      setPrintSource(null);
+    }
     const config = design.config;
     if (typeof config['view'] === 'string' && (config['view'] === 'front' || config['view'] === 'back')) {
       setView(config['view']);
@@ -237,10 +285,10 @@ export function MerchandiseCustomizer({
                   data-testid="merchandise-canvas"
                   style={{ width: '100%', height: '100%' }}
                 />
-                {selectedPrint !== null ? (
+                {selectedPrintUrl !== null ? (
                   <img
-                    src={selectedPrint.url}
-                    alt={`Print from ${selectedPrint.boardName}`}
+                    src={selectedPrintUrl}
+                    alt={moodboardPrint !== null ? `Print from ${moodboardPrint.boardName}` : 'Print from a generated concept'}
                     data-testid="merchandise-print-overlay"
                     className="merch-customizer__print-overlay"
                     style={{
@@ -249,6 +297,11 @@ export function MerchandiseCustomizer({
                       width: `${printPlacement.scale * 100}%`,
                     }}
                   />
+                ) : null}
+                {conceptUnavailable ? (
+                  <p className="merch-customizer__print-unavailable" data-testid="merchandise-print-unavailable">
+                    The generated concept chosen as print is no longer available.
+                  </p>
                 ) : null}
               </>
             )}
@@ -289,27 +342,49 @@ export function MerchandiseCustomizer({
           <div className="merch-customizer__group">
             <h4 className="merch-customizer__group-title">Print</h4>
             <p className="merch-customizer__hint">
-              Pulled from an existing Moodboard reference — nothing uploaded here a second time.
+              Pulled from an existing Moodboard reference, or a generated Design Request concept —
+              nothing uploaded here a second time.
             </p>
             <select
               className="field__input"
               data-testid="merchandise-print-select"
-              value={printImageId ?? ''}
-              onChange={(e) => setPrintImageId(e.target.value === '' ? null : e.target.value)}
+              value={printSource === null ? '' : printSource.kind === 'moodboard' ? printSource.id : `concept:${printSource.id}`}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === '') { setPrintSource(null); return; }
+                if (v.startsWith('concept:')) {
+                  const id = v.slice('concept:'.length);
+                  const known = knownConcepts[id];
+                  setPrintSource({ kind: 'concept', id, url: known?.url ?? null, available: known?.available ?? false });
+                  return;
+                }
+                setPrintSource({ kind: 'moodboard', id: v });
+              }}
             >
               <option value="">No print</option>
-              {referenceImages.map((img) => (
-                <option key={img.id} value={img.id}>
-                  {img.boardName} — {img.category}
-                </option>
-              ))}
+              {referenceImages.length > 0 ? (
+                <optgroup label="Moodboard references">
+                  {referenceImages.map((img) => (
+                    <option key={img.id} value={img.id}>
+                      {img.boardName} — {img.category}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {Object.keys(knownConcepts).length > 0 ? (
+                <optgroup label="Generated concepts">
+                  {Object.entries(knownConcepts).map(([id]) => (
+                    <option key={id} value={`concept:${id}`}>Generated concept</option>
+                  ))}
+                </optgroup>
+              ) : null}
             </select>
-            {referenceImages.length === 0 ? (
+            {referenceImages.length === 0 && Object.keys(knownConcepts).length === 0 ? (
               <p className="merch-customizer__hint">
                 No reference images yet. Add one on the Moodboards page, then come back.
               </p>
             ) : null}
-            {printImageId !== null ? (
+            {printSource !== null ? (
               <label className="field">
                 <span className="field__label">Print size</span>
                 <input
