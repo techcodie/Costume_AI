@@ -5806,6 +5806,13 @@ th.spec-table__base-col { background: var(--rule-strong); }
   color: var(--ink-tertiary); margin: 0;
 }
 .merch-customizer__hint { font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0; }
+.merch-customizer__provenance-link {
+  font-size: var(--size-meta); color: var(--accent); text-decoration: underline; align-self: flex-start;
+}
+.merch-customizer__provenance-note {
+  font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0;
+}
+.merch-customizer__provenance-note a { color: var(--accent); text-decoration: underline; }
 
 .merch-customizer__swatch-row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
 .merch-customizer__swatch {

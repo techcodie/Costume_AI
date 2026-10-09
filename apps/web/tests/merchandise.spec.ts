@@ -185,6 +185,9 @@ test.describe('movie merchandise', () => {
     await expect(printSelect.locator('option')).toHaveCount(2); // "No print" + the one reference
     await printSelect.selectOption({ label: 'Yelena — posters — merchandise' });
     await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+    // PROVENANCE (Phase 7): which reference this print came from is named
+    // visibly, not only in the overlay image's own alt text.
+    await expect(page.getByTestId('merchandise-print-reference-note')).toContainText('Yelena — posters');
 
     await page.getByTestId('merchandise-design-name').fill('First pass');
     await page.getByTestId('merchandise-design-save').click();

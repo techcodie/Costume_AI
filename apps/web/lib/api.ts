@@ -1496,6 +1496,13 @@ export interface MerchResolvedEmbroidery {
  * since 0082). `orphaned` is true if the concept row itself was deleted. */
 export interface MerchResolvedConceptPrintSource {
   kind: 'design_request_concept'; available: boolean; url: string | null; orphaned: boolean;
+  /** The Design Request that produced this concept — lets the UI link
+   * back to `/design-requests/[id]`, which already shows the full
+   * provenance (reference, annotations, requested changes, concept
+   * history) rather than duplicating any of it here. `null` only once the
+   * concept itself has been deleted (`orphaned: true`) — nothing on this
+   * design names which request produced it once that row is gone. */
+  designRequestId: string | null;
 }
 
 export interface MerchandiseDesign {

@@ -17,7 +17,10 @@ import type {
 
 export const dynamic = 'force-dynamic';
 
-interface ConceptPreview { id: string; url: string | null; available: boolean }
+/** `designRequestId` has always been in this route's own response
+ * (`GET /v1/design-requests/concepts/:id`) — it was simply not read into
+ * this type, which is the whole of Phase 6's P1 gap on this one hop. */
+interface ConceptPreview { id: string; url: string | null; available: boolean; designRequestId: string }
 
 export default async function MerchandiseProductPage({
   params, searchParams,

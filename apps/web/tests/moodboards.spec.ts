@@ -608,6 +608,7 @@ test.describe('reference annotation — view, annotate, request design', () => {
     await requestForm.getByTestId('moodboards-design-request-changes').fill('A print-ready concept for the launch tee.');
     await requestForm.getByTestId('moodboards-design-request-submit').click();
     await expect(page).toHaveURL(/\/design-requests\//);
+    const designRequestUrl = page.url();
 
     // SET THE TARGET to the seeded product, through the real editable-target
     // UI — the thing a designer actually does before generating.
@@ -634,17 +635,33 @@ test.describe('reference annotation — view, annotate, request design', () => {
     await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
     await expect(page.getByTestId('merchandise-print-select')).toHaveValue(/^concept:/);
 
+    // THE BACKWARD PROVENANCE LINK (Phase 7) — live from the very first
+    // render, carried forward with the concept, not only after a reload.
+    const provenanceLink = page.getByTestId('merchandise-print-provenance-link');
+    await expect(provenanceLink).toBeVisible();
+    await expect(provenanceLink).toHaveAttribute('href', new URL(designRequestUrl).pathname);
+
     await page.getByTestId('merchandise-design-name').fill('Launch print, from a concept');
     await page.getByTestId('merchandise-design-save').click();
     await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
 
     // RELOAD — A GENERATED CONCEPT USED AS A PRINT SOURCE IS NOT LOST ON
-    // RELOAD, same bar every other saved field here is held to.
+    // RELOAD, same bar every other saved field here is held to. Neither is
+    // its provenance link: it comes back from the SERVER's own resolution,
+    // not merely carried in memory from the page that linked here.
     await page.reload();
     await expect(page.getByTestId('merchandise-customizer')).toBeVisible();
     await page.getByTestId('merchandise-design-load').filter({ hasText: 'Launch print, from a concept' }).click();
     await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
     await expect(page.getByTestId('merchandise-print-select')).toHaveValue(/^concept:/);
+    await expect(page.getByTestId('merchandise-print-provenance-link')).toHaveAttribute(
+      'href', new URL(designRequestUrl).pathname,
+    );
+
+    // AND THE LINK ACTUALLY GOES SOMEWHERE REAL — not a dead end.
+    await page.getByTestId('merchandise-print-provenance-link').click();
+    await expect(page).toHaveURL(designRequestUrl);
+    await expect(page.getByTestId('design-request-workspace')).toBeVisible();
   });
 
   test('the annotation layer does not overflow horizontally at narrower widths', async ({ page, context }) => {

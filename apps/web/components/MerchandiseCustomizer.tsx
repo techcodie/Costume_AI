@@ -30,6 +30,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 
 import { composeOnGarment } from './EmbroideryPlacement';
 import { sampleArtwork } from './EmbroideryCanvas';
@@ -98,7 +99,7 @@ function planFromImage(img: HTMLImageElement, settings: EmbroiderySettings): Sti
 
 type PrintSource =
   | { kind: 'moodboard'; id: string }
-  | { kind: 'concept'; id: string; url: string | null; available: boolean }
+  | { kind: 'concept'; id: string; url: string | null; available: boolean; designRequestId: string | null }
   | null;
 
 interface EmbroiderySlot {
@@ -168,8 +169,11 @@ export function MerchandiseCustomizer({
   moodboards: Moodboard[];
   initialPrintImageId: string | null;
   /** A concept carried forward from its Design Request via `?printConcept=`
-   * — resolved server-side, so `available`/`url` are already honest. */
-  initialPrintConcept: { id: string; url: string | null; available: boolean } | null;
+   * — resolved server-side, so `available`/`url` are already honest.
+   * `designRequestId` is that same request's own id — carried through so
+   * the "View design request" link below is live from the very first
+   * render, not only after a reload. */
+  initialPrintConcept: { id: string; url: string | null; available: boolean; designRequestId: string } | null;
 }): React.ReactElement {
   const productType = product.productType as MerchProductType;
   const referenceImages = useMemo(() => flattenReferenceImages(moodboards), [moodboards]);
@@ -184,7 +188,8 @@ export function MerchandiseCustomizer({
     const base: Record<MerchView, ViewState> = { front: emptyView('front'), back: emptyView('back') };
     if (initialPrintConcept !== null) {
       base.front.printSource = {
-        kind: 'concept', id: initialPrintConcept.id, url: initialPrintConcept.url, available: initialPrintConcept.available,
+        kind: 'concept', id: initialPrintConcept.id, url: initialPrintConcept.url,
+        available: initialPrintConcept.available, designRequestId: initialPrintConcept.designRequestId,
       };
     } else if (initialPrintImageId !== null) {
       base.front.printSource = { kind: 'moodboard', id: initialPrintImageId };
@@ -195,9 +200,14 @@ export function MerchandiseCustomizer({
   // session — seeded from `initialPrintConcept`, grown by `loadDesign`.
   // Not a project-wide listing: only concepts actually carried forward or
   // already saved on some design.
-  const [knownConcepts, setKnownConcepts] = useState<Record<string, { url: string | null; available: boolean }>>(
+  const [knownConcepts, setKnownConcepts] = useState<
+    Record<string, { url: string | null; available: boolean; designRequestId: string | null }>
+  >(
     () => (initialPrintConcept === null ? {} : {
-      [initialPrintConcept.id]: { url: initialPrintConcept.url, available: initialPrintConcept.available },
+      [initialPrintConcept.id]: {
+        url: initialPrintConcept.url, available: initialPrintConcept.available,
+        designRequestId: initialPrintConcept.designRequestId,
+      },
     }),
   );
 
@@ -437,8 +447,9 @@ export function MerchandiseCustomizer({
       if (conceptId !== null) {
         const available = resolved?.available ?? false;
         const conceptUrl = resolved?.url ?? null;
-        setKnownConcepts((prev) => ({ ...prev, [conceptId]: { url: conceptUrl, available } }));
-        return { kind: 'concept', id: conceptId, url: conceptUrl, available };
+        const designRequestId = resolved?.designRequestId ?? null;
+        setKnownConcepts((prev) => ({ ...prev, [conceptId]: { url: conceptUrl, available, designRequestId } }));
+        return { kind: 'concept', id: conceptId, url: conceptUrl, available, designRequestId };
       }
       if (imageId !== null) return { kind: 'moodboard', id: imageId };
       return null;
@@ -681,7 +692,12 @@ export function MerchandiseCustomizer({
                 if (v.startsWith('concept:')) {
                   const id = v.slice('concept:'.length);
                   const known = knownConcepts[id];
-                  patchView(view, { printSource: { kind: 'concept', id, url: known?.url ?? null, available: known?.available ?? false } });
+                  patchView(view, {
+                    printSource: {
+                      kind: 'concept', id, url: known?.url ?? null, available: known?.available ?? false,
+                      designRequestId: known?.designRequestId ?? null,
+                    },
+                  });
                   return;
                 }
                 patchView(view, { printSource: { kind: 'moodboard', id: v } });
@@ -753,6 +769,29 @@ export function MerchandiseCustomizer({
                 >
                   Remove print from {VIEW_LABEL[view].toLowerCase()}
                 </button>
+                {printSource?.kind === 'concept' && printSource.designRequestId !== null ? (
+                  <Link
+                    className="merch-customizer__provenance-link"
+                    data-testid="merchandise-print-provenance-link"
+                    href={`/design-requests/${printSource.designRequestId}`}
+                  >
+                    View the Design Request this concept came from
+                  </Link>
+                ) : null}
+                {printSource?.kind === 'moodboard' && moodboardPrint !== null ? (
+                  // The SAME reference identity already named in the print
+                  // overlay's own alt text — shown here as VISIBLE text too,
+                  // not only to assistive tech, with a path back to where it
+                  // lives. Moodboards has no per-image deep link yet (an
+                  // image is reached by opening its board's detail panel),
+                  // so this names the board rather than linking straight to
+                  // the one image — honest about what IS reachable today.
+                  <p className="merch-customizer__provenance-note" data-testid="merchandise-print-reference-note">
+                    From Moodboard reference: {moodboardPrint.boardName} — {moodboardPrint.category}
+                    {' · '}
+                    <Link href="/moodboards">Open Moodboards</Link>
+                  </p>
+                ) : null}
               </>
             ) : null}
           </div>
