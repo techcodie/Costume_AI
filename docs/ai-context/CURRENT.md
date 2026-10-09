@@ -9,10 +9,9 @@ file and the code disagree, the code is right — update this file.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: two commits on top of Phase 5's `e09977d`: `768096c` (api
-  fixes), `4b57438` (web fixes). This checkpoint's own doc commit lands
-  after this line was written — check `git log -1` for the exact current
-  HEAD.
+- **HEAD**: `3f2537ce84baa0f1517b811fe94258e8bb0a0c36` (three commits on
+  top of Phase 5's `e09977d`: `768096c` api fixes, `4b57438` web fixes,
+  `3f2537c` docs).
 - **Latest checkpoint**: [2026-10-09.md](2026-10-09.md) — read its "Phase 6
   addendum" (a verification pass over Phase 5's customisation engine, plus
   a read-only collection/pack workflow audit — NOT a new feature phase).
