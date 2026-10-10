@@ -13,43 +13,75 @@ correctness first; UI polish and feature expansion second.** Verbatim
 feedback and the full audit are in [2026-10-10.md](2026-10-10.md)'s
 "Phase 12" section. **Phase 13 built the first real piece of this** —
 true per-region garment recolouring — **Phase 14 built a real way to
-MEASURE output quality** (a pixel-level evaluation suite) and used it
-to find and fix one real defect in Movie Merchandise's embroidery
-panel, and **Phase 15 confirmed and fixed the SAME class of defect in
-Embroidery Studio proper** — the surface Phase 14 flagged but did not
-check. Placeit.net-level PHOTOREALISTIC print/embroidery placement and
-activating real AI editing still do not exist; the blocker on
-answering THAT with evidence (not architecture guesses) is still that
-no `IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere in this
+MEASURE output quality** and used it to find and fix one real defect
+in Movie Merchandise's embroidery panel, **Phase 15 confirmed and
+fixed the SAME class of defect in Embroidery Studio proper**, and
+**Phase 16 found and fixed a real print-compositing defect**: an
+oversized or edge-placed print painted past the garment's own
+silhouette into transparent background in the exported PNG, now
+clipped to the garment's own shape. Placeit.net-level PHOTOREALISTIC
+print/embroidery placement and activating real AI editing still do
+not exist; the blocker on answering THAT with evidence (not
+architecture guesses) is still that no
+`IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere in this
 worktree, so the two validation spikes that already exist
 (`scripts/swatch-probe.mts`, `scripts/print-placement-probe.mts`) have
 never been run.
 
-## Where things stand (as of 2026-10-10, Phase 15)
+## Where things stand (as of 2026-10-10, Phase 16)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `e9f7618` — see "Commit SHA (Phase 15)" in
-  [2026-10-10.md](2026-10-10.md) for the full list; check `git log -1`
-  rather than trusting a stale SHA here.
+- **HEAD**: see "Commit SHA (Phase 16)" in [2026-10-10.md](2026-10-10.md)
+  once committed — check `git log -1` rather than trusting a stale SHA
+  here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
-  "Phase 15" section: Embroidery Studio's own embroidery panel had the
-  exact same empty-plan honesty gap Phase 14 found and fixed in Movie
-  Merchandise — reproduced first (not assumed from the pattern), fixed
-  UI-only (Export/Save now gated on `plan.stitches.length > 0`, not
-  only `plan !== null`; an honest message names the cause and the real
-  remedy), and proven with a regression test that recovers an actually
-  blocked Export and Save, not only a re-enabled button. Phase 14 (the
-  evaluation suite, the Merchandise-side fix) precedes it in the same
-  file, same day; Phase 13 (real per-region recolouring) before that;
-  Phase 12 (teacher feedback, capability audit, PNG export) before
-  that; Phase 11 (themed bundles) before that; Phases 8–10 before
-  that; Phases 3–7 are in [2026-10-09.md](2026-10-09.md), the day
-  before.
+  "Phase 16" section: a print scaled/placed so its own box extends past
+  the garment's actual (non-rectangular) outline used to paint there
+  anyway, into the transparent background behind the garment —
+  reproduced with a real export (a strip scan found the print's own
+  colour starting at the canvas's left EDGE, 120 pixels before the
+  garment's own silhouette began) and fixed by clipping the print's
+  composed layer to the garment image's own alpha channel
+  (`destination-in`), the same masking technique already proven for
+  embroidery's own artwork shape. Export-only; the live preview and the
+  shared embroidery compositor are both untouched. Phase 15 (the same
+  empty-plan fix, in Embroidery Studio) precedes it in the same file,
+  same day; Phase 14 (the evaluation suite, the Merchandise-side
+  empty-plan fix) before that; Phase 13 (real per-region recolouring)
+  before that; Phase 12 (teacher feedback, capability audit, PNG
+  export) before that; Phase 11 (themed bundles) before that; Phases
+  8–10 before that; Phases 3–7 are in [2026-10-09.md](2026-10-09.md),
+  the day before.
 
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 16 fixes a real print-compositing defect**: the print
+placement sliders (and especially the "Sleeve" preset, the one way to
+move a print off-centre without a numeric x/y input) allow a
+scale/position whose box extends past the garment's actual
+(non-rectangular) silhouette, and `composePrintOnGarment` painted
+there anyway — onto the transparent background behind the garment,
+which reads as the print floating off the edge rather than sitting on
+the shirt. Reproduced with a real export BEFORE any fix: a full-width
+strip scan at the print's own vertical centre found the print's own
+colour starting at the canvas's left EDGE (x=0 of a 1600px-wide
+export), while the tee's own silhouette does not begin until roughly
+x=120 of that same export — 120 pixels of print floating in empty
+space. **Fixed** by composing the print on a separate offscreen layer
+first, then clipping that whole layer to the garment image's own alpha
+channel via `destination-in` — the identical masking technique
+`renderStitchedLayer` (`EmbroideryCanvas.tsx`) already uses to clip
+embroidery's own stitched layer to its artwork's shape, reused rather
+than invented fresh. The garment SVG is already transparent outside
+its own outline, so the mask is exact. Export-only — the live
+CSS-overlay preview (Phase 12's own established scope boundary) and
+the shared `composeOnGarment` embroidery depends on are both
+untouched. Proven with the same real-export strip-scan technique,
+post-fix, plus a second check confirming the clip does not eat a print
+that genuinely sits inside the garment.
 
 **Phase 15 confirms and fixes the same empty-plan honesty gap in
 Embroidery Studio proper**, the surface Phase 14 flagged but left
@@ -178,8 +210,23 @@ departure from collections/products' own append-only convention.
 
 ## Verified this session (commands run, output pasted in the checkpoint)
 
-Phase 15 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 15
+Phase 16 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 16
 section for full detail:
+- `merchandise-quality.spec.ts` (targeted, the new regression test):
+  1/1 passed.
+- Broader batch (`merchandise-quality`+`merchandise`+
+  `merchandise-bundles`+`embroidery-studio`): 52/52 passed (1.9m).
+- `apps/api` full suite: 770/770 passed (unchanged count — no
+  apps/api change this phase).
+- `apps/web` typecheck: clean. `next build`: clean.
+- `apps/web` e2e, full suite: see "Full e2e (Phase 16)" in the
+  checkpoint for the number — run in the background this session;
+  check there before citing a count.
+- No `packages/db` change this phase, so that suite was not re-run —
+  Phase 12's 446/446 still holds.
+
+Phase 15 (carried forward, unchanged this session) — see
+[2026-10-10.md](2026-10-10.md)'s Phase 15 section for full detail:
 - `embroidery-studio.spec.ts` (targeted, the new regression test): 1/1
   passed.
 - `embroidery-studio.spec.ts` (full file): 21/21 passed (35.6s).
@@ -296,12 +343,20 @@ A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
 already states with evidence.
 
-## Known limitations (see the 2026-10-10 checkpoint's Phase 15 section for full detail)
+## Known limitations (see the 2026-10-10 checkpoint's Phase 16 section for full detail)
 
-Carried forward from Phase 10/11/12/13/14, unchanged except where
+Carried forward from Phase 10/11/12/13/14/15, unchanged except where
 noted, plus new findings:
 
-- **CLOSED this phase**: Embroidery Studio proper
+- **CLOSED this phase**: a print scaled/placed so its own box extended
+  past the garment's actual (non-rectangular) silhouette painted there
+  anyway, onto the transparent background behind the garment — visible
+  as a print floating off the edge in the exported PNG. Now clipped to
+  the garment's own alpha channel (`destination-in`), the same
+  technique embroidery's own artwork-shape clipping already used.
+  Export-only. **STILL OPEN**: the LIVE preview's print overlay (a flat
+  CSS `<img>`) has no equivalent clip — see Next recommended task.
+- **CLOSED Phase 15**: Embroidery Studio proper
   (`EmbroideryStudio.tsx`) had the exact same empty-plan honesty gap
   Phase 14 found in Movie Merchandise — `ready` (not stitch count) was
   the only gate on Export and Save, and the plan's own `unworked`
@@ -323,10 +378,13 @@ noted, plus new findings:
   a GARMENT SHAPE stays UI-only; only one embroidery element per view;
   undo/redo not implemented; keyboard-only dragging has no equivalent
   (inherited from Embroidery Studio).
-- **CLOSED Phase 12**: "print stays a DOM overlay" — still true for
-  the LIVE preview (deliberately, zero risk to the tested drag
-  behaviour), but the EXPORT path now composites it into canvas pixels
-  with the same light treatment embroidery already has.
+- **CLOSED Phase 12**: "print stays a DOM overlay, with no light
+  treatment at all" — the live preview is still a DOM overlay
+  (deliberately; Phase 16 did not change this either), but it already
+  carries CSS `mix-blend-mode`/shadow (Phase 12), and the EXPORT path
+  composites it into canvas pixels with the same light treatment
+  embroidery already has (Phase 12) and now also clips it to the
+  garment's own silhouette (Phase 16).
 - `/merchandise/designs` is N+1 in request count — unchanged, documented
   tradeoff. Bundle routes introduce no NEW N+1 (checked specifically).
 - The three Phase-10-flagged `design-requests.ts` findings (`GET`/
@@ -355,27 +413,32 @@ list.
 
 ## Next recommended task
 
-See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 15
+See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 16
 section. In priority order:
 1. **Awaiting the detailed implementation scope and acceptance
    criteria** for activating `editGarmentImage` (real AI editing) in
    the product — regional recolouring (Phase 13), the capability audit
-   (Phase 12), a real evaluation suite + visual-comparison workflow
-   (Phase 14), and now two confirmed-and-fixed honesty gaps across both
-   embroidery surfaces (Phase 14/15) are all in place as foundations
-   for it.
+   (Phase 12), a real evaluation suite (Phase 14), and now three
+   confirmed-and-fixed output-quality defects (two embroidery
+   honesty gaps, Phase 14/15; one print-clipping defect, Phase 16) are
+   all in place as foundations for it.
 2. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
    pasted into chat) — the actual blocker on running the two existing
    validation spikes and getting real evidence instead of architecture
    reasoning.
-3. A real SLEEVE region would need new template geometry (splitting
+3. The LIVE print preview (a flat CSS `<img>`, unlike the export as of
+   this phase) still has no silhouette clip — a smaller, lower-risk
+   follow-up now that the clipping technique is proven in the export
+   path; worth reconsidering once there is time to verify it does not
+   disturb the already-tested drag behaviour.
+4. A real SLEEVE region would need new template geometry (splitting
    the fused torso+sleeve path in `lib/merch-garments.ts`), not only
    plumbing.
-4. Ritik's review of: `config.regionColors` (Phase 13); migration
+5. Ritik's review of: `config.regionColors` (Phase 13); migration
    `0084` and the seven bundle routes (Phase 11); the three
    Phase-10-flagged `design-requests.ts` findings — `POST
    .../generate`'s cross-project spend first.
-5. The host machine's `com.apple.Virtualization.VirtualMachine`
+6. The host machine's `com.apple.Virtualization.VirtualMachine`
    process caused a real Docker daemon failure in Phase 14 (not merely
    slowness) — the human in that session restarted Docker directly;
    the root cause is still unexamined and worth a look independent of
