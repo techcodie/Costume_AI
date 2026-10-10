@@ -26,49 +26,88 @@ end to end, confirmed it is already complete and tested, and closed a
 real security gap on the endpoint that spends money generating an AI
 image** — three `design-requests.ts` routes with no project filter,
 only org-level RLS, flagged by an earlier audit and left unfixed until
-now. Placeit.net-level PHOTOREALISTIC print/embroidery placement and
-activating real AI editing against a photographic reference still do
-not exist; the blocker on answering THAT with evidence (not
-architecture guesses) is still that no `IMAGE_API_KEY`/`OPENAI_API_KEY`
-is configured anywhere in this worktree, so the two validation spikes
-that already exist (`scripts/swatch-probe.mts`,
-`scripts/print-placement-probe.mts`) have never been run.
+now. **Phase 19 widened that audit across `apps/api`, confirmed the
+identical gap on `GET`/`PATCH`/`DELETE /v1/merchandise/designs/:id` —
+the single most severe instance found (`DELETE` was real, irreversible
+data loss across a project boundary on a saved, AI-customised design)
+— closed it, and recorded seven further confirmed-but-unfixed route
+clusters in a prioritised release-gap register** rather than attempt
+to close all of them in one phase. Placeit.net-level PHOTOREALISTIC
+print/embroidery placement and activating real AI editing against a
+photographic reference still do not exist; the blocker on answering
+THAT with evidence (not architecture guesses) is still that no
+`IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere in this
+worktree, so the two validation spikes that already exist
+(`scripts/swatch-probe.mts`, `scripts/print-placement-probe.mts`) have
+never been run.
 
-## Where things stand (as of 2026-10-10, Phase 18)
+## Where things stand (as of 2026-10-11, Phase 19)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 18)" in
-  [2026-10-10.md](2026-10-10.md) for the full list; check `git log -1`
+- **HEAD**: see "Commit SHA (Phase 19)" in
+  [2026-10-11.md](2026-10-11.md) for the full list; check `git log -1`
   rather than trusting a stale SHA here.
-- **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
-  "Phase 18" section: audited the real AI image pipeline and found it
-  more connected than compressed memory suggested — a real, tested,
-  end-to-end AI-customization workflow already exists (Moodboard
-  reference → annotate → Design Request → generate a concept via
-  `generateGarmentImage` → "Use as merchandise print" → saved,
-  reopenable, exported). Activating `editGarmentImage` against a real
-  photographic reference stays correctly un-opened (still blocked on a
-  missing credential, and on the codebase's own stated caution — this
-  is quoted and reasoned about, not assumed). The highest-value
-  safely-scoped gap found instead: three `design-requests.ts` routes
-  (`GET`/`PATCH /:id`, `POST .../generate`) had no project filter, only
-  org-level RLS — flagged by Phase 10's own audit, left unfixed,
-  ranked by severity (`generate` highest: real spend across a project
-  boundary). Closed with the identical required-`projectId` shape
-  Phase 10 already used on the sibling concepts route. Phase 17 (live
-  print-clip) precedes it in the same file, same day; Phase 16 (the
+- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md) — a cross-product
+  audit (Moodboards/references, the AI design workflow, Movie
+  Merchandise customisation, the cross-product journey, and security/
+  project isolation) found the real product mostly matches the Phase
+  13–18 record: rendering, embroidery honesty, print clipping, and the
+  concept-generation workflow are all **verified complete**, re-run
+  clean this phase, not reopened. The one real, confirmed, highest-
+  severity gap: `GET`/`PATCH`/`DELETE /v1/merchandise/designs/:id` —
+  the saved design is the terminal artifact of the whole AI-
+  customisation journey, and had no project filter at all, only
+  org-level RLS — `DELETE` was real cross-project data loss, `PATCH` a
+  silent cross-project overwrite. Closed with the identical
+  required-`projectId` shape Phase 10/18 already used. A further
+  seven route clusters with the same pattern (products, bundles,
+  moodboard board/image/annotation routes, costumes, characters) were
+  found and are NOT fixed — recorded, ranked, in this checkpoint's own
+  release-gap register (P0/P1/P2/Deferred) for prioritised follow-up.
+  Phase 18 (the design-requests.ts fix this phase's audit builds on)
+  is in [2026-10-10.md](2026-10-10.md), same session, the day before;
+  Phase 17 (live print-clip) before that, same file; Phase 16 (the
   same fix, export-only) before that; Phase 15 (the same empty-plan
   fix, in Embroidery Studio) before that; Phase 14 (the evaluation
   suite, the Merchandise-side empty-plan fix) before that; Phase 13
   (real per-region recolouring) before that; Phase 12 (teacher
   feedback, capability audit, PNG export) before that; Phase 11
   (themed bundles) before that; Phases 8–10 before that; Phases 3–7 are
-  in [2026-10-09.md](2026-10-09.md), the day before.
+  in [2026-10-09.md](2026-10-09.md), two days before.
 
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 19 audits the product end to end against real code and real
+tests, confirms the Phase 13–18 record mostly holds, and closes the
+single most severe gap the audit found: cross-project data loss on a
+saved Movie Merchandise design.** `GET`/`PATCH`/`DELETE
+/v1/merchandise/designs/:id` resolved a design by id alone, trusting
+RLS's ORG boundary only — a saved design embeds its print source,
+embroidery config and garment colour (the terminal, persisted artifact
+of the whole AI-customisation journey), so `DELETE` was real,
+irreversible data loss across a project boundary and `PATCH` a silent
+cross-project overwrite. Closed with the identical required-
+`projectId` shape Phase 10/18 already proved, via a shared
+`requireProjectId()` helper and a `resolveDesign()` that now filters
+the project directly into its own join. Five new API tests; the one
+Next.js proxy route (`designs/[id]/route.ts`) that already holds
+`session.projectId` now forwards it on all three methods. The
+cross-product journey itself (Moodboard → annotation → Design Request
+→ concept → merchandise → saved design → reopen → export) and Phases
+13–17's rendering/embroidery/clipping guarantees were all **re-verified,
+not reopened** — the real regression suites that already prove each
+stage were re-run clean this phase rather than re-derived from the
+source a second time. A broader audit found the identical
+org-only-RLS pattern on SEVEN further route clusters (`merchandise.ts`'s
+products/bundles routes, `moodboards.ts`'s board-rename/image/
+annotation routes, `costumes.ts`'s and `characters.ts`'s own `:id`
+routes) — confirmed by reading the actual handlers, not inferred —
+and NOT fixed this phase; each is recorded, ranked by severity, in
+the checkpoint's own release-gap register. See [2026-10-11.md](2026-10-11.md)'s
+"Phase 19" section for the full audit, the fix, and the register.
 
 **Phase 18 closes the Phase-10-flagged project-scoping gap on the real
 AI-generation endpoint, after confirming the workflow it protects is
@@ -438,12 +477,26 @@ A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
 already states with evidence.
 
-## Known limitations (see the 2026-10-10 checkpoint's Phase 18 section for full detail)
+## Known limitations (see the 2026-10-11 checkpoint's Phase 19 section, and its release-gap register, for full detail)
 
-Carried forward from Phase 10/11/12/13/14/15/16/17, unchanged except
+Carried forward from Phase 10/11/12/13/14/15/16/17/18, unchanged except
 where noted, plus new findings:
 
-- **CLOSED this phase**: the three Phase-10-flagged `design-requests.ts`
+- **CLOSED Phase 19**: `GET`/`PATCH`/`DELETE /v1/merchandise/designs/:id`
+  had no project filter, only org-level RLS — any org member could
+  read, silently overwrite, or permanently DELETE another project's
+  saved merchandise design. Now requires a `projectId` query
+  parameter on all three, filtered into `resolveDesign`'s own join,
+  mismatch reads identically to "does not exist." **NEWLY FOUND, NOT
+  FIXED — see the release-gap register in
+  [2026-10-11.md](2026-10-11.md)**: the identical pattern on seven
+  further route clusters — `merchandise.ts`'s products/collections/
+  bundles routes, `moodboards.ts`'s board-rename/image/annotation
+  routes, `costumes.ts`'s and `characters.ts`'s own `:id` routes.
+  `scripts.ts` and `measurement-specs.ts` were spot-checked (one route
+  each) and show the same pattern but were not exhaustively audited —
+  recorded as an audit gap, not a blanket defect claim.
+- **CLOSED Phase 18**: the three Phase-10-flagged `design-requests.ts`
   routes (`GET`/`PATCH /:id`, `POST .../generate`) had no project
   filter, only org-level RLS — any org member could read, edit, or
   trigger paid AI generation against another project's design
@@ -512,8 +565,9 @@ where noted, plus new findings:
 - `config.regionColors` (Phase 13) remains flagged for Ritik's review
   (additive, backward-compatible, no migration).
 - **This phase's `design-requests.ts` project-scoping fix** (Phase 18)
-  is flagged for Ritik's review, same discipline as the above — not
-  "not touched" any more, but not yet reviewed either.
+  and **this phase's `merchandise.ts` designs-fix** (Phase 19) are both
+  flagged for Ritik's review, same discipline as the above — not "not
+  touched" any more, but not yet reviewed either.
 
 ## Remaining workflow-audit gaps (Phase 6 Section 6)
 
@@ -525,29 +579,44 @@ list.
 
 ## Next recommended task
 
-See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 18
-section. In priority order:
-1. **Awaiting the detailed implementation scope and acceptance
+See the full prioritised release-gap register in
+[2026-10-11.md](2026-10-11.md)'s Phase 19 section (P0/P1/P2/Deferred,
+with evidence, affected workflow, owner, and verification method per
+item). In priority order:
+1. **Ritik's review of the P0/P1 register items**, starting with the
+   cheapest next pickup: the three remaining `merchandise.ts` route
+   clusters (products, collections, bundles) sharing this phase's exact
+   file and fix pattern. `costumes.ts`'s own `GET`/`PATCH`/`DELETE
+   /v1/costumes/:id` (P0 #3) has the largest blast radius — it is Scene
+   Studio's core resource, the one page already shipped — and deserves
+   its own phase rather than a rushed addition to one already carrying
+   other work.
+2. A full, exhaustive route-by-route audit of `scripts.ts` (~35 more
+   `:id` routes not individually checked this phase) and
+   `measurement-specs.ts` — both show the same pattern on the one
+   route each that WAS checked, but that is evidence of a pattern, not
+   a confirmed defect on every route in either file.
+3. **Awaiting the detailed implementation scope and acceptance
    criteria** for activating `editGarmentImage` against a real
    photographic reference — regional recolouring (Phase 13), the
    capability audit (Phase 12), a real evaluation suite (Phase 14),
    FOUR confirmed-and-fixed output-quality defects (two embroidery
    honesty gaps, Phase 14/15; print-clipping in both the export AND the
    live preview, Phase 16/17), AND a now project-scoped, confirmed-complete
-   generation-and-concept workflow (Phase 18) are all in place as
+   generation-and-concept workflow (Phase 18/19) are all in place as
    foundations for it.
-2. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
+4. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
    pasted into chat) — the actual blocker on running the two existing
    validation spikes and getting real evidence instead of architecture
    reasoning.
-3. A real SLEEVE region would need new template geometry (splitting
+5. A real SLEEVE region would need new template geometry (splitting
    the fused torso+sleeve path in `lib/merch-garments.ts`), not only
    plumbing.
-4. Ritik's review of: `config.regionColors` (Phase 13); migration
-   `0084` and the seven bundle routes (Phase 11); **Phase 18's
-   `design-requests.ts` project-scoping fix** on the three routes
-   Phase 10 had flagged and left unfixed.
-5. The host machine's `com.apple.Virtualization.VirtualMachine`
+6. Ritik's review of: `config.regionColors` (Phase 13); migration
+   `0084` and the seven bundle routes (Phase 11); Phase 18's
+   `design-requests.ts` project-scoping fix; this phase's
+   `merchandise.ts` designs-fix.
+7. The host machine's `com.apple.Virtualization.VirtualMachine`
    process caused a real Docker daemon failure in Phase 14 (not merely
    slowness) — the human in that session restarted Docker directly;
    the root cause is still unexamined and worth a look independent of
