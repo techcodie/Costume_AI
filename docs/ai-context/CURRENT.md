@@ -29,9 +29,9 @@ never been run.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 15)" in [2026-10-10.md](2026-10-10.md)
-  once committed — check `git log -1` rather than trusting a stale SHA
-  here.
+- **HEAD**: `e9f7618` — see "Commit SHA (Phase 15)" in
+  [2026-10-10.md](2026-10-10.md) for the full list; check `git log -1`
+  rather than trusting a stale SHA here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
   "Phase 15" section: Embroidery Studio's own embroidery panel had the
   exact same empty-plan honesty gap Phase 14 found and fixed in Movie
