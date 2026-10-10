@@ -5898,6 +5898,21 @@ th.spec-table__base-col { background: var(--rule-strong); }
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: var(--size-body); color: var(--ink-tertiary);
 }
+/* THE LIVE-PREVIEW SILHOUETTE CLIP (Phase 17). `inset: 0` makes this
+   wrapper exactly the frame's own box — the same coordinate space the
+   canvas fills via its own 100%/100% sizing — and it is never rotated or
+   translated, unlike the print `<img>` inside it. `mask-size: 100% 100%`
+   stretches the garment SVG's own 640x760 viewBox to that box exactly the
+   way `ctx.drawImage(garment, 0, 0, w, h)` already stretches the SAME
+   image to the canvas, so the two surfaces cannot disagree about where the
+   garment's edge is. `pointer-events: none` matches the print overlay's
+   own existing rule: the frame element underneath still owns dragging. */
+.merch-customizer__print-mask {
+  position: absolute; inset: 0; pointer-events: none;
+  mask-size: 100% 100%; -webkit-mask-size: 100% 100%;
+  mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat;
+  mask-position: 0 0; -webkit-mask-position: 0 0;
+}
 .merch-customizer__print-overlay {
   position: absolute; transform: translate(-50%, -50%); max-width: 90%; max-height: 90%;
   object-fit: contain; pointer-events: none; mix-blend-mode: multiply;

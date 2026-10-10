@@ -593,6 +593,112 @@ test.describe('garment output quality lab', () => {
     expect(centre[0], 'print centre red channel, centred and unclipped').toBeGreaterThan(180);
   });
 
+  /**
+   * PHASE 17 — the SAME defect, in the LIVE preview rather than the
+   * export. Verified with a real screenshot of the frame element, decoded
+   * and strip-scanned the identical way the export is checked above — not
+   * a read of the CSS that is supposed to cause it. The fix is a wrapper
+   * `<div>` (`merchandise-print-mask`) that is never rotated or
+   * translated, carrying a `mask-image` built from the SAME garment data
+   * URL the canvas itself loads (so the two can never disagree), with the
+   * freely-transformed print `<img>` nested inside it — masking the print
+   * element directly would have rotated the mask along with the print,
+   * which is wrong for a mask meant to represent the garment's FIXED
+   * silhouette.
+   */
+  test('the live preview clips the print to the garment\'s own silhouette too, matching the export', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-live-clip');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'LiveClip');
+    expect(characterId).not.toBe('');
+
+    await uploadMoodboardImage(page, 'LiveClip', 'Live Clip Rig', {
+      name: 'solid.png', mimeType: 'image/png', buffer: png(100, 100, [255, 0, 200]),
+    });
+
+    await createCollection(page, 'Live Clip Collection');
+    await createProduct(page, 'Live Clip Collection', 'tshirt', 'Live Clip Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#222222');
+
+    const printSelect = page.getByTestId('merchandise-print-select');
+    await expect(printSelect.locator('option')).toHaveCount(2);
+    await printSelect.selectOption({ label: 'Live Clip Rig — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+    // THE MASK WRAPPER IS ACTUALLY PRESENT, not merely a style nobody
+    // applies — the one new element this fix introduces.
+    await expect(page.getByTestId('merchandise-print-mask')).toBeVisible();
+    await page.getByTestId('merchandise-print-placements').getByRole('button', { name: 'Sleeve' }).click();
+    await page.getByTestId('merchandise-print-scale').fill('0.5');
+
+    const frame = page.getByTestId('merchandise-canvas-frame');
+    const stripScan = async (): Promise<{ firstMagentaX: number; edgeHasMagenta: boolean }> => {
+      const shot = await frame.screenshot();
+      return page.evaluate(async (base64) => {
+        const img = new Image();
+        await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = `data:image/png;base64,${base64}`; });
+        const c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d');
+        if (g === null) throw new Error('no 2d context');
+        g.drawImage(img, 0, 0);
+        const y = Math.round(0.325 * c.height);
+        const row = g.getImageData(0, y, c.width, 1).data;
+        let firstMagentaX = -1;
+        let edgeHasMagenta = false;
+        for (let x = 0; x < c.width; x += 1) {
+          const i = x * 4;
+          const r = row[i] ?? 0; const gr = row[i + 1] ?? 0; const b = row[i + 2] ?? 0;
+          const isMagenta = r > 180 && gr < 100 && b > 120;
+          if (isMagenta && firstMagentaX < 0) firstMagentaX = x;
+          if (isMagenta && x < 20) edgeHasMagenta = true;
+        }
+        return { firstMagentaX, edgeHasMagenta };
+      }, shot.toString('base64'));
+    };
+
+    const sleeveScan = await stripScan();
+    await test.info().attach('live-clip-sleeve-preset', { body: await frame.screenshot(), contentType: 'image/png' });
+    expect(sleeveScan.firstMagentaX, 'the print colour must actually appear in the live preview').toBeGreaterThanOrEqual(0);
+    // THE CORE CLAIM: the very edge of the frame — definitively outside
+    // the tee's own silhouette at this placement — shows no print colour
+    // at all, live, not only in the exported file.
+    expect(sleeveScan.edgeHasMagenta, 'the print must not be visible at the frame edge, outside the garment').toBe(false);
+
+    // DRAG STILL WORKS, and the clip follows the print wherever it goes —
+    // the one interaction this fix's new wrapper element could plausibly
+    // have broken by intercepting pointer events meant for the frame.
+    const box = await frame.boundingBox();
+    if (box === null) throw new Error('frame has no box');
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.5);
+    await page.mouse.up();
+    const draggedScan = await stripScan();
+    expect(draggedScan.firstMagentaX, 'dragging the print must actually move it').not.toBe(sleeveScan.firstMagentaX);
+
+    // AND A LEGITIMATELY CENTRED PRINT IS STILL FULLY VISIBLE, live — the
+    // clip must not be eating a print that genuinely belongs on screen.
+    await page.getByTestId('merchandise-print-placements').getByRole('button', { name: 'Centre chest' }).click();
+    const centredShot = await frame.screenshot();
+    await test.info().attach('live-clip-centred', { body: centredShot, contentType: 'image/png' });
+    const centredPixel = await page.evaluate(async (base64) => {
+      const img = new Image();
+      await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = `data:image/png;base64,${base64}`; });
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d');
+      if (g === null) throw new Error('no 2d context');
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(Math.round(c.width * 0.5), Math.round(c.height * 0.42), 1, 1).data;
+      return { r: d[0] ?? 0, g: d[1] ?? 0, b: d[2] ?? 0 };
+    }, centredShot.toString('base64'));
+    expect(centredPixel.r, 'a centred print must still show, live, not only in the export').toBeGreaterThan(180);
+  });
+
   test('transparent artwork is excluded from embroidery, and a print\'s transparent surround never paints over the garment', async (
     { page, context },
   ) => {

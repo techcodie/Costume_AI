@@ -369,9 +369,24 @@ export function MerchandiseCustomizer({
   }), [colorHex, sleeve, designName, views]);
   const dirty = snapshot !== savedSnapshotRef.current;
 
+  /** THE SAME DATA URL THE CANVAS LOADS, reused as a CSS mask source for the
+   * live print overlay (Phase 17) — identical inputs, so the mask and the
+   * drawn garment can never drift out of sync with each other. Set inside
+   * the SAME client-only effect as `garmentImage`, not computed inline
+   * during render: `merchGarmentDataUrl` itself returns `''` when
+   * `window` is undefined (its own SSR guard), so computing it directly in
+   * the render body would return one value on the server and a different
+   * one after client hydration — a real hydration mismatch on the `style`
+   * attribute it feeds, not a hypothetical one. Starting as `''` and only
+   * ever being set from inside an effect is exactly how `garmentImage`
+   * itself already avoids the same trap. */
+  const [printMaskUrl, setPrintMaskUrl] = useState('');
+
   useEffect(() => {
     let live = true;
-    void loadImage(merchGarmentDataUrl(productType, colorHex, view as GarmentView, regionColors)).then((img) => {
+    const url = merchGarmentDataUrl(productType, colorHex, view as GarmentView, regionColors);
+    setPrintMaskUrl(url);
+    void loadImage(url).then((img) => {
       if (live) setGarmentImage(img);
     });
     return () => { live = false; };
@@ -757,18 +772,43 @@ export function MerchandiseCustomizer({
                   style={{ width: '100%', height: '100%' }}
                 />
                 {selectedPrintUrl !== null ? (
-                  <img
-                    src={selectedPrintUrl}
-                    alt={moodboardPrint !== null ? `Print from ${moodboardPrint.boardName}` : 'Print from a generated concept'}
-                    data-testid="merchandise-print-overlay"
-                    className="merch-customizer__print-overlay"
+                  /* THE MASK WRAPPER — never transformed, never rotated,
+                   * always exactly the frame's own box (`inset: 0`, the
+                   * same coordinate space the canvas fills via its own
+                   * 100%/100% sizing). A real defect this phase found by
+                   * reasoning through the CSS cascade before writing
+                   * anything: masking the PRINT <img> ITSELF would have
+                   * put the mask inside that element's own local box,
+                   * which the SAME `transform: rotate(...)` that moves the
+                   * print would then rotate right along with it — a mask
+                   * meant to represent the garment's FIXED silhouette has
+                   * no business rotating when the user spins the print.
+                   * Putting the mask on an untransformed wrapper and the
+                   * (still freely transformed) print `<img>` INSIDE it
+                   * keeps the two concerns separate: the wrapper clips to
+                   * where the garment actually is, the child still moves,
+                   * scales and rotates exactly as it always did. */
+                  <div
+                    className="merch-customizer__print-mask"
+                    data-testid="merchandise-print-mask"
                     style={{
-                      left: `${views[view].printPlacement.x * 100}%`,
-                      top: `${views[view].printPlacement.y * 100}%`,
-                      width: `${views[view].printPlacement.scale * 100}%`,
-                      transform: `translate(-50%, -50%) rotate(${views[view].printPlacement.rotation}deg)`,
+                      maskImage: `url(${printMaskUrl})`,
+                      WebkitMaskImage: `url(${printMaskUrl})`,
                     }}
-                  />
+                  >
+                    <img
+                      src={selectedPrintUrl}
+                      alt={moodboardPrint !== null ? `Print from ${moodboardPrint.boardName}` : 'Print from a generated concept'}
+                      data-testid="merchandise-print-overlay"
+                      className="merch-customizer__print-overlay"
+                      style={{
+                        left: `${views[view].printPlacement.x * 100}%`,
+                        top: `${views[view].printPlacement.y * 100}%`,
+                        width: `${views[view].printPlacement.scale * 100}%`,
+                        transform: `translate(-50%, -50%) rotate(${views[view].printPlacement.rotation}deg)`,
+                      }}
+                    />
+                  </div>
                 ) : null}
                 {conceptUnavailable ? (
                   <p className="merch-customizer__print-unavailable" data-testid="merchandise-print-unavailable">
