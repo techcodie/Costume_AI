@@ -1007,6 +1007,112 @@ describe('designs: editing and removing a saved design in place', () => {
 });
 
 /**
+ * PHASE 13 — region-colour overrides (`config.regionColors`). The server
+ * does not know which keys are meaningful for a given product type (that
+ * vocabulary lives in `apps/web/lib/merch-garments.ts`); it only enforces
+ * the SHAPE — a slug key, a real `#rrggbb` value, a bounded count — the
+ * same trust boundary this file's own header draws for `print`/`embroidery`
+ * placement numbers.
+ */
+describe('designs: per-region garment-colour overrides (config.regionColors)', () => {
+  let productId = '';
+  beforeAll(async () => {
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Region colour rig' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const product = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'hoodie', name: 'Region colour hoodie' },
+    });
+    productId = (product.json() as { id: string }).id;
+  });
+
+  it('round-trips a region colour through POST, GET, and PATCH', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Two-tone hoodie', config: { regionColors: { hood: '#1b1b1b', cuffs: '#1b1b1b' } } },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const id = (created.json() as { id: string }).id;
+    expect((created.json() as { regionColors: Record<string, string> }).regionColors)
+      .toEqual({ hood: '#1b1b1b', cuffs: '#1b1b1b' });
+
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    expect((fetched.json() as { regionColors: Record<string, string> }).regionColors)
+      .toEqual({ hood: '#1b1b1b', cuffs: '#1b1b1b' });
+
+    const patched = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      payload: { config: { regionColors: { hood: '#ffffff' } } },
+    });
+    expect(patched.statusCode, patched.body).toBe(200);
+    expect((patched.json() as { regionColors: Record<string, string> }).regionColors).toEqual({ hood: '#ffffff' });
+  });
+
+  it('a design saved before this field existed reads back an empty map, not an error', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'No region colours' },
+    });
+    expect((created.json() as { regionColors: Record<string, string> }).regionColors).toEqual({});
+  });
+
+  it('PATCH omitting regionColors PRESERVES the existing overrides, rather than wiping them', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Keeps its colours', config: { regionColors: { hood: '#223344' } } },
+    });
+    const id = (created.json() as { id: string }).id;
+
+    const patched = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      payload: { name: 'Renamed only' },
+    });
+    expect(patched.statusCode, patched.body).toBe(200);
+    expect((patched.json() as { regionColors: Record<string, string> }).regionColors).toEqual({ hood: '#223344' });
+  });
+
+  it('a malformed entry (bad key, bad value, wrong type) is dropped rather than rejecting the whole save', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: {
+        name: 'Mixed bag',
+        config: {
+          regionColors: {
+            hood: '#112233', 'Not-A-Slug': '#445566', pocket: 'oxblood', cuffs: 42,
+          },
+        },
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    expect((created.json() as { regionColors: Record<string, string> }).regionColors).toEqual({ hood: '#112233' });
+  });
+
+  it('refuses to store more than the bounded number of region-colour entries, dropping the rest', async () => {
+    const many: Record<string, string> = {};
+    for (let i = 0; i < 20; i += 1) many[`region${i}`] = '#010101';
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Too many regions', config: { regionColors: many } },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    expect(Object.keys((created.json() as { regionColors: Record<string, string> }).regionColors).length)
+      .toBeLessThanOrEqual(8);
+  });
+
+  it('a non-object regionColors is treated as none, not a 400', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'Array instead of object', config: { regionColors: ['#112233'] } },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    expect((created.json() as { regionColors: Record<string, string> }).regionColors).toEqual({});
+  });
+});
+
+/**
  * THE SERVER'S OWN BAG/SLEEVE CHECK — Phase 6's audit finding: the UI
  * already hid the 'sleeve' preset for a bag, but nothing stopped a direct
  * API call from saving one anyway. A hidden button is not a boundary.

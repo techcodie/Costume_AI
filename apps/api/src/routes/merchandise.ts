@@ -132,6 +132,39 @@ function clamped(raw: unknown, min: number, max: number, fallback: number): numb
   return Math.min(max, Math.max(min, raw));
 }
 
+/**
+ * Region key vocabulary is OWNED by `apps/web/lib/merch-garments.ts` (it is
+ * the thing that knows which SVG path exists per product type), not
+ * duplicated here as a closed `oneOf` the way `sleeve`/`view` are — a new
+ * garment region would otherwise need a matching apps/api edit just to stop
+ * being silently dropped. So this validates the SHAPE (a short slug key, a
+ * real `#rrggbb` value, a bounded count) and leaves "is `hood` meaningful
+ * for a tee" to the renderer, same trust boundary `print`/`embroidery`
+ * placement already cross — this file's own header calls that kind of
+ * field "a free-form trade the database does not validate". A malformed
+ * entry is dropped, not a 400, consistent with every other field in this
+ * config.
+ *
+ * FLAGGED FOR RITIK'S REVIEW — a new field on an existing route's `config`
+ * shape, same discipline as this file's own opening comment ("a proposal
+ * nobody merges today, not a change made on his behalf without saying
+ * so"). Additive and backward-compatible: an old client that never sends
+ * `regionColors` gets `{}` back, same as if this code did not exist.
+ */
+const MAX_REGION_COLORS = 8;
+const REGION_KEY = /^[a-z][a-z0-9_-]{0,19}$/;
+
+function normalizeRegionColors(raw: unknown): Record<string, string> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!REGION_KEY.test(key) || typeof value !== 'string' || !HEX.test(value)) continue;
+    out[key] = value;
+    if (Object.keys(out).length >= MAX_REGION_COLORS) break;
+  }
+  return out;
+}
+
 interface PrintPlacement {
   preset: (typeof PLACEMENT_PRESETS)[number];
   x: number; y: number; scale: number; rotation: number;
@@ -159,6 +192,12 @@ interface MerchandiseConfig {
   legacyEmbroideryApplied: boolean;
   print: Record<MerchView, PrintPlacement>;
   embroidery: Record<MerchView, EmbroideryDesign | null>;
+  /** Per-region garment-colour overrides (`{ collar: '#...', hood: '#...' }`)
+   * — same hex vocabulary as `garmentColorHex`, keyed by a region this
+   * product's SVG template actually draws as a separate path. Applies to
+   * BOTH views identically (a collar is the same collar front and back),
+   * same as `garmentColorHex` itself. Not view-scoped, unlike `print`. */
+  regionColors: Record<string, string>;
 }
 
 /** Thrown only for the one case that must fail loudly rather than
@@ -198,6 +237,7 @@ function assertNoRetiredEmbroideryField(raw: unknown): void {
 function parseConfigCommon(input: Record<string, unknown>): {
   view: MerchView; sleeve: (typeof SLEEVE_STYLES)[number];
   print: Record<MerchView, PrintPlacement>; hadNewEmbroideryShape: boolean; legacyEmbroideryApplied: boolean;
+  regionColors: Record<string, string>;
 } {
   const view = oneOf(input['view'], MERCH_VIEWS, 'front');
   const sleeve = oneOf(input['sleeve'], SLEEVE_STYLES, 'Short');
@@ -218,6 +258,7 @@ function parseConfigCommon(input: Record<string, unknown>): {
     // about history, not re-derived from the (now always null, for such a
     // row) embroidery design itself.
     legacyEmbroideryApplied: !hadNewEmbroideryShape && input['embroideryApplied'] === true,
+    regionColors: normalizeRegionColors(input['regionColors']),
   };
 }
 
@@ -244,6 +285,7 @@ export function normalizeMerchandiseConfig(raw: unknown, scope: KeyScope): Merch
   return {
     view: common.view, sleeve: common.sleeve, print: common.print,
     legacyEmbroideryApplied: common.legacyEmbroideryApplied,
+    regionColors: common.regionColors,
     embroidery: {
       // The legacy flat `embroideryPlacement` carried no artwork reference
       // at all, so there is nothing to feed `normalizeEmbroidery` for an
@@ -300,6 +342,7 @@ function readMerchandiseConfig(raw: unknown): MerchandiseConfig {
   return {
     view: common.view, sleeve: common.sleeve, print: common.print,
     legacyEmbroideryApplied: common.legacyEmbroideryApplied,
+    regionColors: common.regionColors,
     embroidery: {
       front: readEmbroideryDesign(embroideryIn['front']),
       back: readEmbroideryDesign(embroideryIn['back']),
@@ -476,6 +519,7 @@ interface PublicDesignShape {
   legacyEmbroideryApplied: boolean;
   print: Record<MerchView, PrintPlacement>;
   embroidery: Record<MerchView, ResolvedEmbroidery | null>;
+  regionColors: Record<string, string>;
   createdAt: string; updatedAt: string;
 }
 
@@ -521,6 +565,7 @@ async function toDesignShape(tx: OrgTx, storage: Storage, row: DesignRow): Promi
     legacyEmbroideryApplied: config.legacyEmbroideryApplied,
     print: config.print,
     embroidery: { front: frontEmbroidery, back: backEmbroidery },
+    regionColors: config.regionColors,
     createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at),
   };
 }
