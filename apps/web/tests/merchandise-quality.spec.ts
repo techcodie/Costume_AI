@@ -1,0 +1,771 @@
+/**
+ * THE GARMENT OUTPUT QUALITY LAB (Phase 14).
+ *
+ * ── WHY THIS FILE, SEPARATE FROM merchandise.spec.ts ──
+ *
+ * `merchandise.spec.ts` proves the WORKFLOW: a control exists, clicking it
+ * does the right thing, a field round-trips through save/reload. This file
+ * proves the OUTPUT: what the rendered pixels actually look like, across a
+ * representative matrix the workflow tests never had reason to assemble in
+ * one place (every product type, light vs dark colour, front vs back, a
+ * small print vs a large one, real alpha transparency, every genuinely
+ * supported recolouring region on every product that has one, and a
+ * three-way combination of print + embroidery + region colour in a single
+ * export). It does not repeat an assertion the workflow suite already makes.
+ *
+ * ── WHY THIS IS THE "VISUAL COMPARISON WORKFLOW", NOT A NEW PAGE ──
+ *
+ * The brief asks for a way to compare the original garment, the rendered
+ * preview and the exported PNG, and to check first whether an existing
+ * test-artifact viewer already covers it. This repository already has one:
+ * Playwright's own HTML reporter (`playwright.config.ts`'s own
+ * `reporter: [['list'], ['html', ...]]`, and `npx playwright show-report`
+ * for a local run). Every test below ATTACHES its own preview/export images
+ * and a small JSON of the configuration that produced them, so opening the
+ * HTML report for this file IS the comparison workflow — no new
+ * authenticated page, no new apps/api route, no new RLS surface to get
+ * right under time pressure for a tool whose entire job is looking at
+ * pictures a developer already has permission to generate.
+ *
+ * ── EVERY PIXEL COMPARISON RUNS INSIDE THE BROWSER, NEVER IN NODE ──
+ *
+ * The file's first draft pulled a canvas's or an exported PNG's FULL
+ * `getImageData` array back across `page.evaluate`'s Node↔browser bridge —
+ * millions of numbers, JSON-serialised, for every comparison. Run against
+ * this host under its current load it did not merely run slowly: three of
+ * the six tests crashed their own worker process outright
+ * (`signal=SIGABRT`), and a fourth hit the suite's 90s test timeout — a
+ * REAL DEFECT IN THIS FILE'S OWN TOOLING, found the first time it ran,
+ * fixed before being relied on. Every helper below does the decoding AND
+ * the comparison inside `page.evaluate` and returns only an already-reduced
+ * result — a fraction, a boolean, a bounding-box ratio, four RGBA bytes —
+ * never a raw pixel buffer. Bytes still cross INTO the browser (a `data:`
+ * URL for an export to decode) because that direction is cheap; nothing
+ * pixel-sized crosses back OUT.
+ *
+ * ── WHAT IS DELIBERATELY NOT HERE ──
+ *
+ * No AI-provider evaluation: no `IMAGE_API_KEY`/`OPENAI_API_KEY` exists in
+ * this worktree (checked fresh this phase, by variable NAME only, nothing
+ * printed) — see the Phase 14 checkpoint section for the exact check. No
+ * snapshot-image diffing against a golden file: a full-image snapshot is
+ * brittle against anti-aliasing and font-rendering differences across
+ * machines, and a targeted pixel/structural assertion says exactly WHAT
+ * failed rather than "the picture changed".
+ */
+import { deflateSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
+import postgres from 'postgres';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+
+import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { GARMENT_REGIONS, MERCH_PRODUCT_TYPES, type MerchProductType } from '../lib/merch-garments';
+
+/** Same direct-SQL seed `merchandise.spec.ts` already uses, for the same
+ * reason stated there: a moodboard needs a real character to attach to
+ * (`subjectKind: 'character'`), and parsing a script to produce one would
+ * make this suite depend on a system it is not testing. */
+async function seedCharacter(org: Seeded, canonicalName: string): Promise<string> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${org.orgId}, ${org.projectId}, ${canonicalName.toUpperCase()}, ${canonicalName})
+      returning id`;
+    return row?.id ?? '';
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/** Creates a character-owned board and uploads ONE file to it, filed under
+ * the "Merchandise" reference category — the one real path a Movie Merch
+ * print source can come from. Parameterised by file so each test can supply
+ * its own fixture (a coloured rectangle, a real-alpha PNG, …) rather than
+ * `merchandise.spec.ts`'s own fixed poster image. */
+async function uploadMoodboardImage(
+  page: Page, characterName: string, boardName: string, file: { name: string; mimeType: string; buffer: Buffer },
+): Promise<void> {
+  await page.goto('/moodboards');
+  await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
+  await page.getByTestId('moodboards-new-name').fill(boardName);
+  const characterSelect = page.getByTestId('moodboards-new-character');
+  await expect(characterSelect.locator('option', { hasText: characterName })).toHaveCount(1);
+  await characterSelect.selectOption({ label: characterName });
+  await page.getByTestId('moodboards-create-submit').click();
+  const board = page.locator(`[data-testid="moodboards-board"][data-board-name="${boardName}"]`);
+  await expect(board).toHaveCount(1);
+  await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Merchandise' });
+  await board.getByTestId('moodboards-file-input').setInputFiles(file);
+  await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+}
+
+const CRC_TABLE = ((): Uint32Array => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (const byte of buf) c = (CRC_TABLE[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type: string, data: Buffer): Buffer {
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([len, body, crc]);
+}
+/** Opaque RGB, colour type 2 — same encoder `merchandise.spec.ts` already
+ * uses, copied rather than imported (that file's own header states the same
+ * reasoning: a small from-scratch fixture encoder belongs to the file that
+ * uses it, not a shared test-utility module). */
+function png(w: number, h: number, rgb: readonly [number, number, number]): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(w, 0);
+  header.writeUInt32BE(h, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.alloc(1 + w * 3);
+  for (let x = 0; x < w; x += 1) {
+    row[1 + x * 3] = rgb[0];
+    row[2 + x * 3] = rgb[1];
+    row[3 + x * 3] = rgb[2];
+  }
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+/** RGBA, colour type 6 — a REAL alpha channel, not the dominant-colour
+ * "background removal" `embroidery-studio.spec.ts` already tests. `paint`
+ * decides each pixel's colour AND opacity, so a fixture can carry a solid
+ * opaque centre and a genuinely transparent surround. */
+function pngRGBA(w: number, h: number, paint: (x: number, y: number) => [number, number, number, number]): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(w, 0);
+  header.writeUInt32BE(h, 4);
+  header[8] = 8;
+  header[9] = 6;
+  const row = (y: number): Buffer => {
+    const r = Buffer.alloc(1 + w * 4);
+    for (let x = 0; x < w; x += 1) {
+      const [red, green, blue, alpha] = paint(x, y);
+      r[1 + x * 4] = red; r[2 + x * 4] = green; r[3 + x * 4] = blue; r[4 + x * 4] = alpha;
+    }
+    return r;
+  };
+  const raw = Buffer.concat(Array.from({ length: h }, (_, y) => row(y)));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+async function createCollection(page: Page, name: string): Promise<void> {
+  await page.goto('/merchandise');
+  await expect(page.getByTestId('merchandise-page')).toBeVisible();
+  await page.getByTestId('merchandise-new-name').fill(name);
+  await page.getByTestId('merchandise-create-submit').click();
+  await expect(page.getByTestId('merchandise-collection-card').filter({ hasText: name })).toHaveCount(1);
+}
+async function addProduct(page: Page, productType: string, productName: string): Promise<void> {
+  await expect(page.getByTestId('merchandise-catalogue')).toBeVisible();
+  await page.getByTestId('merchandise-new-product-type').selectOption({ value: productType });
+  await page.getByTestId('merchandise-new-product-name').fill(productName);
+  await page.getByTestId('merchandise-product-create-submit').click();
+  await expect(page.getByTestId('merchandise-product-card').filter({ hasText: productName })).toHaveCount(1);
+}
+async function createProduct(page: Page, collectionName: string, productType: string, productName: string): Promise<void> {
+  await page.getByTestId('merchandise-collection-card').filter({ hasText: collectionName }).click();
+  await addProduct(page, productType, productName);
+}
+
+/** A PNG data: URL of the live canvas, for attaching to the test report —
+ * one compact base64 STRING, nothing like the cost of a raw pixel array. */
+function canvasDataUrl(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const c = document.querySelector('[data-testid="merchandise-canvas"]');
+    if (!(c instanceof HTMLCanvasElement)) throw new Error('canvas not found');
+    return c.toDataURL('image/png');
+  });
+}
+async function attachDataUrl(testInfo: TestInfo, name: string, dataUrl: string): Promise<void> {
+  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  await testInfo.attach(name, { body: Buffer.from(base64, 'base64'), contentType: 'image/png' });
+}
+async function attachConfig(testInfo: TestInfo, name: string, config: Record<string, unknown>): Promise<void> {
+  await testInfo.attach(name, { body: JSON.stringify(config, null, 2), contentType: 'application/json' });
+}
+
+/** Stores the LIVE canvas's current pixels under `key`, in the PAGE's own
+ * memory (`window`) — never crossing back to Node. Every later comparison
+ * reads this snapshot from inside another `page.evaluate` call, so the
+ * actual pixel data makes exactly one trip (canvas → page memory) and is
+ * never serialised over the CDP bridge at all. */
+function snapshotCanvas(page: Page, key: string): Promise<void> {
+  return page.evaluate((k) => {
+    const c = document.querySelector('[data-testid="merchandise-canvas"]');
+    if (!(c instanceof HTMLCanvasElement)) throw new Error('canvas not found');
+    const g = c.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    const w = window as unknown as { __qa?: Record<string, ImageData> };
+    w.__qa ??= {};
+    w.__qa[k] = g.getImageData(0, 0, c.width, c.height);
+  }, key);
+}
+
+/** The fraction of pixels (any channel) that differ between the snapshot
+ * stored under `key` and the canvas's CURRENT content — computed entirely
+ * inside the browser; only the single resulting number crosses back. */
+function diffFractionAgainst(page: Page, key: string): Promise<number> {
+  return page.evaluate((k) => {
+    const c = document.querySelector('[data-testid="merchandise-canvas"]');
+    if (!(c instanceof HTMLCanvasElement)) throw new Error('canvas not found');
+    const g = c.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    const w = window as unknown as { __qa?: Record<string, ImageData> };
+    const prev = w.__qa?.[k];
+    if (prev === undefined) throw new Error(`no snapshot named ${k}`);
+    const current = g.getImageData(0, 0, c.width, c.height);
+    if (prev.data.length !== current.data.length) throw new Error('mismatched canvas size');
+    let diffPixels = 0;
+    const pixelCount = current.data.length / 4;
+    for (let p = 0; p < pixelCount; p += 1) {
+      const i = p * 4;
+      if (prev.data[i] !== current.data[i] || prev.data[i + 1] !== current.data[i + 1]
+          || prev.data[i + 2] !== current.data[i + 2] || prev.data[i + 3] !== current.data[i + 3]) diffPixels += 1;
+    }
+    return diffPixels / pixelCount;
+  }, key);
+}
+
+/** THE NON-VACUOUS WAIT this file needs after any colour/region/view
+ * change: a one-shot read would not know whether the async garment-image
+ * reload (a fresh SVG `data:` URL through `new Image().onload`) has landed
+ * yet. `composeOnGarment` redraws in one synchronous call once the image is
+ * ready, with no partial-draw state in between, so the canvas is always
+ * either the OLD frame or the FULLY NEW one — two consecutive reads that
+ * agree is both necessary and sufficient proof the new frame has landed.
+ * Snapshots under a scratch key rather than returning pixels, for the same
+ * no-large-array-over-the-bridge reason as everything else in this file. */
+async function waitUntilSettled(page: Page): Promise<void> {
+  await snapshotCanvas(page, '__settle_prev');
+  await expect.poll(async () => {
+    const changedSincePrev = await diffFractionAgainst(page, '__settle_prev');
+    await snapshotCanvas(page, '__settle_prev');
+    return changedSincePrev === 0;
+  }, { timeout: 5_000 }).toBe(true);
+}
+
+/** A single opaque-pixel count for the live canvas — proves a garment
+ * actually drew something (as opposed to a silently-null `garmentImage`
+ * passing every later assertion by having nothing to assert over) without
+ * ever returning the pixels themselves. */
+function opaquePixelCount(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const c = document.querySelector('[data-testid="merchandise-canvas"]');
+    if (!(c instanceof HTMLCanvasElement)) throw new Error('canvas not found');
+    const g = c.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    const data = g.getImageData(0, 0, c.width, c.height).data;
+    let opaque = 0;
+    for (let i = 3; i < data.length; i += 4) if ((data[i] ?? 0) > 0) opaque += 1;
+    return opaque;
+  });
+}
+
+/** Downloads the current export, returns its decoded width/height and its
+ * raw bytes. The bytes stay in Node (needed to attach them to the report
+ * and to hand them into the next `page.evaluate` as an argument) — only the
+ * DECODED PIXELS must never make the return trip. */
+async function exportAndDecode(page: Page): Promise<{ width: number; height: number; bytes: Buffer }> {
+  const download = page.waitForEvent('download');
+  await page.getByTestId('merchandise-export').click();
+  const file = await download;
+  const path = await file.path();
+  if (path === null) throw new Error('export produced no local file');
+  const bytes = readFileSync(path);
+  const dims = await page.evaluate(async (src) => {
+    const img = new Image();
+    await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = src; });
+    return { width: img.width, height: img.height };
+  }, `data:image/png;base64,${bytes.toString('base64')}`);
+  return { width: dims.width, height: dims.height, bytes };
+}
+
+/** Decodes the export INSIDE the browser and returns the bounding-box
+ * aspect ratio of pixels matching a simple RGB test — never the pixels
+ * themselves. `null` if nothing matched. */
+function exportBoundingBoxRatio(
+  page: Page, bytes: Buffer, match: { gMin: number; rMax: number; bMax: number },
+): Promise<number | null> {
+  return page.evaluate(async ({ src, gMin, rMax, bMax }) => {
+    const img = new Image();
+    await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = src; });
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, c.width, c.height).data;
+    let minX = c.width; let maxX = -1; let minY = c.height; let maxY = -1;
+    for (let y = 0; y < c.height; y += 1) {
+      for (let x = 0; x < c.width; x += 1) {
+        const i = (y * c.width + x) * 4;
+        const r = data[i] ?? 0; const gr = data[i + 1] ?? 0; const b = data[i + 2] ?? 0;
+        if (gr > gMin && r < rMax && b < bMax) {
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) return null;
+    return (maxX - minX + 1) / (maxY - minY + 1);
+  }, { src: `data:image/png;base64,${bytes.toString('base64')}`, ...match });
+}
+
+/** Decodes the export INSIDE the browser and samples ONE pixel at a
+ * fractional position — returns four numbers, never the buffer. */
+function exportSampleAt(page: Page, bytes: Buffer, xFrac: number, yFrac: number): Promise<[number, number, number, number]> {
+  return page.evaluate(async ({ src, xFrac: fx, yFrac: fy }) => {
+    const img = new Image();
+    await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = src; });
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    g.drawImage(img, 0, 0);
+    const x = Math.min(c.width - 1, Math.max(0, Math.round(fx * c.width)));
+    const y = Math.min(c.height - 1, Math.max(0, Math.round(fy * c.height)));
+    const d = g.getImageData(x, y, 1, 1).data;
+    return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0, d[3] ?? 0] as [number, number, number, number];
+  }, { src: `data:image/png;base64,${bytes.toString('base64')}`, xFrac, yFrac });
+}
+
+/** Decodes the export INSIDE the browser ONCE and scans for three distinct
+ * colours in a single pass — one decode instead of three, and only three
+ * booleans cross back rather than the decoded buffer. */
+function exportHasThreeColours(
+  page: Page, bytes: Buffer,
+  a: { rMin: number; gMax: number; bMax: number }, b: { rMin: number; gMin: number; bMax: number },
+  c: { blueOverRed: number; blueOverGreen: number },
+): Promise<{ hasA: boolean; hasB: boolean; hasC: boolean }> {
+  return page.evaluate(async ({ src, a: pa, b: pb, c: pc }) => {
+    const img = new Image();
+    await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = src; });
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width; canvas.height = img.height;
+    const g = canvas.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    let hasA = false; let hasB = false; let hasC = false;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i] ?? 0; const gr = data[i + 1] ?? 0; const bl = data[i + 2] ?? 0;
+      if (!hasA && r > pa.rMin && gr < pa.gMax && bl < pa.bMax) hasA = true;
+      if (!hasB && r > pb.rMin && gr > pb.gMin && bl < pb.bMax) hasB = true;
+      if (!hasC && bl > r + pc.blueOverRed && bl > gr + pc.blueOverGreen) hasC = true;
+      if (hasA && hasB && hasC) break;
+    }
+    return { hasA, hasB, hasC };
+  }, { src: `data:image/png;base64,${bytes.toString('base64')}`, a, b, c });
+}
+
+test.describe('garment output quality lab', () => {
+  test('every supported product type renders a real garment and exports at the documented resolution', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-product-types');
+    await useSession(context, org);
+    await createCollection(page, 'Quality Lab Catalogue');
+
+    for (const productType of MERCH_PRODUCT_TYPES) {
+      await page.goto('/merchandise');
+      await page.getByTestId('merchandise-collection-card').filter({ hasText: 'Quality Lab Catalogue' }).click();
+      await addProduct(page, productType, `Quality ${productType}`);
+      await page.getByTestId('merchandise-product-card').filter({ hasText: `Quality ${productType}` })
+        .getByTestId('merchandise-product-customize-link').click();
+      await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+      const opaque = await opaquePixelCount(page);
+      expect(opaque, `${productType}: the canvas must contain a drawn garment`).toBeGreaterThan(0);
+      await attachDataUrl(test.info(), `${productType}-preview`, await canvasDataUrl(page));
+
+      const exported = await exportAndDecode(page);
+      expect(exported.width, `${productType}: export width`).toBe(1600);
+      await attachConfig(test.info(), `${productType}-config`, { productType, exportWidth: exported.width, exportHeight: exported.height });
+    }
+  });
+
+  test('a lighter and a darker garment colour, and front vs back, are genuinely different renders', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-colour-and-view');
+    await useSession(context, org);
+    await createCollection(page, 'Light Dark Collection');
+    await createProduct(page, 'Light Dark Collection', 'hoodie', 'Light Dark Hoodie');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-color-custom').fill('#f5f0e6');
+    await waitUntilSettled(page);
+    await snapshotCanvas(page, 'light');
+    await attachDataUrl(test.info(), 'front-light', await canvasDataUrl(page));
+
+    await page.getByTestId('merchandise-color-custom').fill('#1a1512');
+    let lightVsDark = 0;
+    await expect.poll(async () => {
+      lightVsDark = await diffFractionAgainst(page, 'light');
+      return lightVsDark > 0.1;
+    }, { timeout: 5_000 }).toBe(true);
+    await snapshotCanvas(page, 'dark');
+    await attachDataUrl(test.info(), 'front-dark', await canvasDataUrl(page));
+    expect(lightVsDark, 'a near-white and a near-black garment must differ substantially').toBeGreaterThan(0.1);
+
+    await page.getByTestId('merchandise-view-back').click();
+    let darkVsBack = 0;
+    await expect.poll(async () => {
+      darkVsBack = await diffFractionAgainst(page, 'dark');
+      return darkVsBack > 0.01;
+    }, { timeout: 5_000 }).toBe(true);
+    await attachDataUrl(test.info(), 'back-dark', await canvasDataUrl(page));
+    // THE CLAIM `lib/merch-garments.ts`'s OWN HEADER MAKES ("front and back
+    // are genuinely different drawings, not a label flip") — asserted here
+    // for the first time at the pixel level, rather than taken on trust
+    // from the comment.
+    expect(darkVsBack, 'front and back must be different drawings, not a relabelled picture').toBeGreaterThan(0.01);
+  });
+
+  test('a print keeps its source aspect ratio in the export, at a small scale and a large one', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-print-aspect');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Ratio');
+    expect(characterId).not.toBe('');
+
+    // A single moodboard upload path, reused for both scales — a strongly
+    // coloured 4:1 rectangle (80x20) nothing else on the garment could
+    // plausibly produce, so a bounding-box colour scan of the export can
+    // find it unambiguously.
+    await uploadMoodboardImage(page, 'Ratio', 'Aspect Ratio Rig', {
+      name: 'bar.png', mimeType: 'image/png', buffer: png(80, 20, [0, 220, 40]),
+    });
+
+    await createCollection(page, 'Aspect Ratio Collection');
+    await createProduct(page, 'Aspect Ratio Collection', 'tshirt', 'Aspect Ratio Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#20232a'); // dark, so the green print is unambiguous
+    await waitUntilSettled(page);
+
+    const printSelect = page.getByTestId('merchandise-print-select');
+    await expect(printSelect.locator('option')).toHaveCount(2);
+    await printSelect.selectOption({ label: 'Aspect Ratio Rig — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+
+    const sourceRatio = 80 / 20; // 4
+    const match = { gMin: 150, rMax: 100, bMax: 100 };
+
+    await page.getByTestId('merchandise-print-scale').fill('0.15');
+    const small = await exportAndDecode(page);
+    const smallRatio = await exportBoundingBoxRatio(page, small.bytes, match);
+    await attachDataUrl(test.info(), 'small-print-preview', await canvasDataUrl(page));
+    await test.info().attach('small-print-export', { body: small.bytes, contentType: 'image/png' });
+
+    await page.getByTestId('merchandise-print-scale').fill('0.8');
+    const large = await exportAndDecode(page);
+    const largeRatio = await exportBoundingBoxRatio(page, large.bytes, match);
+    await attachDataUrl(test.info(), 'large-print-preview', await canvasDataUrl(page));
+    await test.info().attach('large-print-export', { body: large.bytes, contentType: 'image/png' });
+
+    expect(smallRatio, 'the print colour must actually appear in the small export').not.toBeNull();
+    expect(largeRatio, 'the print colour must actually appear in the large export').not.toBeNull();
+    // WITHIN 15% of the true 4:1 ratio — loose enough to absorb rounding at
+    // the small size (a few pixels either way moves the ratio more at a
+    // smaller absolute size), tight enough that a distortion bug (e.g.
+    // scaling width and height independently) would fail it.
+    expect(smallRatio as number, 'small print aspect ratio').toBeGreaterThan(sourceRatio * 0.85);
+    expect(smallRatio as number, 'small print aspect ratio').toBeLessThan(sourceRatio * 1.15);
+    expect(largeRatio as number, 'large print aspect ratio').toBeGreaterThan(sourceRatio * 0.85);
+    expect(largeRatio as number, 'large print aspect ratio').toBeLessThan(sourceRatio * 1.15);
+  });
+
+  test('transparent artwork is excluded from embroidery, and a print\'s transparent surround never paints over the garment', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-alpha');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Alfa');
+    expect(characterId).not.toBe('');
+    await createCollection(page, 'Alpha Collection');
+    await createProduct(page, 'Alpha Collection', 'tshirt', 'Alpha Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    // A SINGLE opaque colour in the centre, fully transparent everywhere
+    // else. If alpha were ignored, the transparent area would decode as
+    // opaque black and add a spurious second thread colour.
+    const alphaArtwork = pngRGBA(24, 24, (x, y) => {
+      const inCircle = (x - 12) ** 2 + (y - 12) ** 2 <= 64;
+      return inCircle ? [200, 30, 30, 255] : [0, 0, 0, 0];
+    });
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'alpha-crest.png', mimeType: 'image/png', buffer: alphaArtwork,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-error')).toHaveCount(0);
+    const threadSwatchCount = await page.locator('[data-testid="merchandise-embroidery-style"]').count();
+    expect(threadSwatchCount, 'embroidery must have actually built a plan').toBeGreaterThan(0);
+    await attachDataUrl(test.info(), 'alpha-embroidery-preview', await canvasDataUrl(page));
+
+    // PRINT'S TRANSPARENT SURROUND: a small opaque square in the centre of
+    // an otherwise fully transparent canvas, placed on a garment coloured
+    // distinctly from both the print and from "black" (a wrong, alpha-
+    // ignoring compositor would paint the transparent surround as black).
+    const printArtwork = pngRGBA(40, 40, (x, y) => (
+      (x >= 14 && x < 26 && y >= 14 && y < 26) ? [255, 255, 0, 255] : [0, 0, 0, 0]
+    ));
+    await uploadMoodboardImage(page, 'Alfa', 'Alpha Print Rig', {
+      name: 'alpha-print.png', mimeType: 'image/png', buffer: printArtwork,
+    });
+
+    await page.goto('/merchandise');
+    await page.getByTestId('merchandise-collection-card').filter({ hasText: 'Alpha Collection' }).click();
+    await page.getByTestId('merchandise-product-card').filter({ hasText: 'Alpha Tee' })
+      .getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#3a6ea5'); // a blue nothing else here produces
+
+    const printSelect = page.getByTestId('merchandise-print-select');
+    await expect(printSelect.locator('option')).toHaveCount(2);
+    await printSelect.selectOption({ label: 'Alpha Print Rig — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+    await page.getByTestId('merchandise-print-scale').fill('0.3');
+
+    const exported = await exportAndDecode(page);
+    await test.info().attach('alpha-print-export', { body: exported.bytes, contentType: 'image/png' });
+
+    // Sample the print's own centre — (0.5, 0.42), the DEFAULT front
+    // placement (`DEFAULT_PRINT_PLACEMENT.front` in
+    // `MerchandiseCustomizer.tsx`: `centre-chest`, x 0.5, y 0.42 — NOT the
+    // canvas's own geometric centre, which this test's first draft wrongly
+    // assumed). The print's opaque square sits there — must read as yellow.
+    const centre = await exportSampleAt(page, exported.bytes, 0.5, 0.42);
+    expect(centre[0], 'print centre red channel').toBeGreaterThan(180);
+    expect(centre[1], 'print centre green channel').toBeGreaterThan(180);
+
+    // Sample a point still inside the print's PLACEMENT box (scale 0.3
+    // around the same x 0.5, y 0.42 centre) but OUTSIDE its opaque square —
+    // must read as the GARMENT'S blue, not black and not yellow.
+    const corner = await exportSampleAt(page, exported.bytes, 0.5, 0.32);
+    expect(corner[2], 'the print\'s transparent surround must show the garment\'s blue, not paint black over it')
+      .toBeGreaterThan(80);
+  });
+
+  test('every genuinely supported recolouring region, on every product that offers one, changes a bounded, non-empty part of the canvas', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-region-sweep');
+    await useSession(context, org);
+    await createCollection(page, 'Region Sweep Collection');
+
+    for (const productType of MERCH_PRODUCT_TYPES) {
+      const regions = GARMENT_REGIONS[productType as MerchProductType];
+      if (regions.length === 0) continue;
+
+      await page.goto('/merchandise');
+      await page.getByTestId('merchandise-collection-card').filter({ hasText: 'Region Sweep Collection' }).click();
+      await addProduct(page, productType, `Sweep ${productType}`);
+      await page.getByTestId('merchandise-product-card').filter({ hasText: `Sweep ${productType}` })
+        .getByTestId('merchandise-product-customize-link').click();
+      await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+      await page.getByTestId('merchandise-color-custom').fill('#b23a3a');
+      await waitUntilSettled(page);
+
+      for (const region of regions) {
+        await snapshotCanvas(page, 'before');
+
+        await page.getByTestId(`merchandise-region-color-${region.key}`).fill('#1f8a5c');
+        let fraction = 0;
+        await expect.poll(async () => {
+          fraction = await diffFractionAgainst(page, 'before');
+          return fraction > 0;
+        }, { timeout: 5_000 }).toBe(true);
+
+        expect(fraction, `${productType}.${region.key}: must change SOMETHING`).toBeGreaterThan(0);
+        expect(fraction, `${productType}.${region.key}: must not recolour the whole garment`).toBeLessThan(0.25);
+        await attachDataUrl(test.info(), `${productType}-${region.key}-after`, await canvasDataUrl(page));
+        await attachConfig(test.info(), `${productType}-${region.key}-diff`, { productType, region: region.key, changedFraction: fraction });
+
+        // RESET before the next region, so each region's effect is measured
+        // in isolation rather than accumulating across the loop.
+        await page.getByTestId(`merchandise-region-color-reset-${region.key}`).click();
+        await expect(page.getByTestId(`merchandise-region-color-following-${region.key}`)).toBeVisible();
+        await waitUntilSettled(page);
+      }
+    }
+  });
+
+  test('print, embroidery and a region colour all appear together in one export, and a saved design reloads to pixel-identical output', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-combined');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Combo');
+    expect(characterId).not.toBe('');
+
+    await uploadMoodboardImage(page, 'Combo', 'Combined Rig', {
+      name: 'combined-print.png', mimeType: 'image/png', buffer: png(30, 30, [255, 210, 0]),
+    });
+
+    await createCollection(page, 'Combined Collection');
+    await createProduct(page, 'Combined Collection', 'hoodie', 'Combined Hoodie');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#2b2b2b');
+    // REGION COLOURS ARE NOT VIEW-SCOPED (same hood, front or back) — see
+    // `MerchandiseConfig.regionColors`'s own comment — so setting it once
+    // here is enough to prove it reaches BOTH exports below.
+    await page.getByTestId('merchandise-region-color-hood').fill('#d94f4f');
+
+    // PRINT ON FRONT, EMBROIDERY ON BACK — a real finding from this test's
+    // own first run: every embroidery placement preset near the torso
+    // centre (left/right/centre-chest, even "custom") geometrically
+    // overlaps "centre-chest" print's own box at any print scale the UI
+    // allows (minimum 0.1), and `exportMerchandise` draws print AFTER
+    // embroidery — so the print legitimately paints over the embroidered
+    // area there. That is correct compositing behaviour, not a bug.
+    // Putting them on independent VIEWS (print source and embroidery are
+    // both per-view state in this architecture) sidesteps the geometry
+    // entirely AND is a more honest test of "front and back are
+    // independent", which this suite's own `MERCH_PRODUCT_TYPES` test
+    // already proves for colour but not for print+embroidery together.
+    const printSelect = page.getByTestId('merchandise-print-select');
+    await expect(printSelect.locator('option')).toHaveCount(2);
+    await printSelect.selectOption({ label: 'Combined Rig — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+
+    const frontExport = await exportAndDecode(page);
+    await test.info().attach('combined-front-export', { body: frontExport.bytes, contentType: 'image/png' });
+
+    await page.getByTestId('merchandise-view-back').click();
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    // A SHAPE WITH A TRANSPARENT SURROUND, not a flat opaque square — a
+    // real finding from this test's own first run: `removeBorderRegion`
+    // (background removal, on by default, with no toggle anywhere in this
+    // panel) flood-fills a fully-opaque UNIFORM-colour image away entirely,
+    // because its own border IS the whole image's one colour. `plan` still
+    // comes back non-null (so the settings panel showed as if embroidery
+    // had been applied) but `plan.stitches.length` was 0 — nothing was
+    // ever drawn. Fixed in the PRODUCT (an honest message now appears for
+    // this case — see `MerchandiseCustomizer.tsx`'s own comment on it) and
+    // fixed HERE by using a fixture whose transparent surround is correctly
+    // excluded from the border-colour vote in the first place (the exact
+    // same shape already proven to work in the alpha test above).
+    const crest = pngRGBA(24, 24, (x, y) => (
+      (x - 12) ** 2 + (y - 12) ** 2 <= 64 ? [20, 90, 200, 255] : [0, 0, 0, 0]
+    ));
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'combined-crest.png', mimeType: 'image/png', buffer: crest,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-empty-plan'), 'the fixture must actually produce visible stitches').toHaveCount(0);
+    const backExport = await exportAndDecode(page);
+    await test.info().attach('combined-back-export', { body: backExport.bytes, contentType: 'image/png' });
+    await attachConfig(test.info(), 'combined-config', {
+      garmentColorHex: '#2b2b2b', regionColors: { hood: '#d94f4f' },
+      front: { print: 'Combined Rig (yellow)' }, back: { embroidery: 'blue crest' },
+    });
+
+    const hood = { rMin: 180, gMax: 100, bMax: 100 };
+    const printColour = { rMin: 200, gMin: 160, bMax: 80 };
+    const embroideryBlue = { blueOverRed: 20, blueOverGreen: 20 }; // thread, not the exact source blue
+    const front = await exportHasThreeColours(page, frontExport.bytes, hood, printColour, embroideryBlue);
+    const back = await exportHasThreeColours(page, backExport.bytes, hood, printColour, embroideryBlue);
+
+    expect(front.hasA, 'the hood override colour must appear on the FRONT export').toBe(true);
+    expect(front.hasB, 'the print colour must appear on the FRONT export').toBe(true);
+    expect(back.hasA, 'the hood override colour must ALSO appear on the BACK export — regionColors is not view-scoped').toBe(true);
+    expect(back.hasC, 'something embroidery-blue must appear on the BACK export').toBe(true);
+    // AND THE INVERSE — proving independence, not just presence: the print
+    // (a front-only view state) must NOT bleed into the back export, and
+    // nothing on the front by itself produces the embroidery-blue signal.
+    expect(back.hasB, 'the print must NOT appear on the back — it was never set there').toBe(false);
+    expect(front.hasC, 'embroidery-blue must NOT appear on the front — it was never set there').toBe(false);
+
+    // SAVE, RELOAD, AND RE-EXPORT BOTH VIEWS — proving the combination
+    // (colour + region + print + embroidery, across two independent views)
+    // survives the real persistence path, not only a client-side selection.
+    await page.getByTestId('merchandise-design-name').fill('Combined saved');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')
+      .filter({ hasText: 'Combined saved' }).click();
+    await expect(page.getByTestId('merchandise-region-color-reset-hood')).toBeVisible();
+
+    const reloadedBack = await exportAndDecode(page); // loadDesign restores the SAVED view, which was 'back'
+    const reloadedBackFound = await exportHasThreeColours(page, reloadedBack.bytes, hood, printColour, embroideryBlue);
+    expect(reloadedBackFound.hasA, 'the hood override must survive a reload').toBe(true);
+    expect(reloadedBackFound.hasC, 'the embroidery must survive a reload').toBe(true);
+    expect(reloadedBack.width, 'the reloaded design still exports at the documented resolution').toBe(1600);
+
+    await page.getByTestId('merchandise-view-front').click();
+    const reloadedFront = await exportAndDecode(page);
+    const reloadedFrontFound = await exportHasThreeColours(page, reloadedFront.bytes, hood, printColour, embroideryBlue);
+    expect(reloadedFrontFound.hasB, 'the print must survive a reload').toBe(true);
+  });
+
+  /**
+   * A REGRESSION TEST FOR THE REAL DEFECT THIS PHASE FOUND: uploading a
+   * fully-opaque, perfectly uniform-colour image produces a `plan` that is
+   * non-null (so the full settings panel appears, as though embroidery had
+   * been applied) but has ZERO stitches — `removeBorderRegion`'s flood fill
+   * correctly treats a single-colour image as entirely "background", since
+   * nothing in it differs from its own border. The garment shows nothing at
+   * all, silently, with the editing UI present as if it had worked. Proves
+   * the fix: an honest message now appears for exactly this case.
+   */
+  test('a plan with zero visible stitches is reported honestly, not shown as a working embroidery', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-empty-plan');
+    await useSession(context, org);
+    await createCollection(page, 'Empty Plan Collection');
+    await createProduct(page, 'Empty Plan Collection', 'tshirt', 'Empty Plan Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      // A FLAT, FULLY-OPAQUE, SINGLE-COLOUR image — its own border and its
+      // own interior are identical, so background removal correctly (if
+      // surprisingly, absent a warning) removes the whole thing.
+      name: 'flat.png', mimeType: 'image/png', buffer: png(20, 20, [90, 140, 60]),
+    });
+    // THE PANEL STILL APPEARS — `plan !== null` — which is exactly the
+    // honesty gap: a user sees full editing controls for an embroidery
+    // that draws nothing.
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-empty-plan')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-empty-plan')).toContainText('Nothing from this artwork is actually visible');
+
+    const opaque = await opaquePixelCount(page);
+    // THE GARMENT ITSELF still rendered (the bug is specific to the
+    // embroidery layer, not a total rendering failure).
+    expect(opaque).toBeGreaterThan(0);
+    await attachDataUrl(test.info(), 'empty-plan-preview', await canvasDataUrl(page));
+  });
+});

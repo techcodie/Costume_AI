@@ -1026,6 +1026,27 @@ export function MerchandiseCustomizer({
                 Embroidery was applied in an earlier version of this tool, before artwork was saved. Upload it again to restore it.
               </p>
             ) : null}
+            {/* A PLAN EXISTS BUT NOTHING WAS LEFT TO STITCH — a real,
+             * previously-silent gap this phase's own pixel-level evaluation
+             * suite found: `removeBorderRegion` (background removal, on by
+             * default, with no toggle anywhere in THIS panel — unlike
+             * Embroidery Studio's own `emb-background-keep`/`-remove`
+             * controls) can legitimately flood-fill an entire flat-coloured
+             * image away as "border", leaving `plan.stitches.length === 0`.
+             * The settings panel below only ever checked `plan !== null`,
+             * which is true for this degenerate plan too — so the full
+             * editing UI appeared as though embroidery had been applied,
+             * while the garment showed nothing at all, with no error and no
+             * explanation. Fixed with the smallest honest addition: say so,
+             * without touching the shared pipeline or restructuring the
+             * panel that already renders. */}
+            {currentEmbroidery.plan !== null && currentEmbroidery.plan.stitches.length === 0 ? (
+              <p className="merch-customizer__hint" data-testid="merchandise-embroidery-empty-plan">
+                Nothing from this artwork is actually visible on the garment — background removal
+                left no stitches. Try artwork with real transparency, or a design that contrasts
+                against its own edges rather than filling the frame in one flat colour.
+              </p>
+            ) : null}
             {currentEmbroidery.plan !== null ? (
               <>
                 <select
