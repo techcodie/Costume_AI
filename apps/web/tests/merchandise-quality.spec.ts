@@ -499,6 +499,100 @@ test.describe('garment output quality lab', () => {
     expect(largeRatio as number, 'large print aspect ratio').toBeLessThan(sourceRatio * 1.15);
   });
 
+  /**
+   * A REAL DEFECT THIS PHASE FOUND AND FIXED: a print scaled/positioned so
+   * its own box extends past the garment's actual (non-rectangular)
+   * silhouette used to paint there anyway — onto the transparent
+   * background behind the garment, which reads as the print floating off
+   * the edge rather than sitting on the shirt. Reproduced first (a strip
+   * scan of the export found the print's own colour starting at the
+   * canvas's left EDGE, x=0, while the tee's own silhouette does not begin
+   * until roughly x=120 of the same 1600px-wide export), then fixed by
+   * clipping the print's composed layer to the garment image's own alpha
+   * channel (`destination-in`, the same masking technique
+   * `renderStitchedLayer` already uses for embroidery's own artwork shape)
+   * in `composePrintOnGarment`.
+   */
+  test('a print never paints past the garment\'s own silhouette, however it is scaled or placed', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-print-clip');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Clip');
+    expect(characterId).not.toBe('');
+
+    await uploadMoodboardImage(page, 'Clip', 'Clip Rig', {
+      name: 'solid.png', mimeType: 'image/png', buffer: png(100, 100, [255, 0, 200]),
+    });
+
+    await createCollection(page, 'Clip Collection');
+    await createProduct(page, 'Clip Collection', 'tshirt', 'Clip Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#222222');
+
+    const printSelect = page.getByTestId('merchandise-print-select');
+    await expect(printSelect.locator('option')).toHaveCount(2);
+    await printSelect.selectOption({ label: 'Clip Rig — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+    // The Sleeve preset (x ≈ 0.208 of the frame) plus a large scale pushes
+    // the print's own box well past the tee's left edge (TEE_BODY spans
+    // roughly x:48-592 of the 640-wide frame) — there is no numeric x/y
+    // input, only drag or a preset, so a preset is the reproducible way to
+    // move it there.
+    await page.getByTestId('merchandise-print-placements').getByRole('button', { name: 'Sleeve' }).click();
+    await page.getByTestId('merchandise-print-scale').fill('0.5');
+
+    const exported = await exportAndDecode(page);
+    await test.info().attach('print-clip-export', { body: exported.bytes, contentType: 'image/png' });
+
+    // A FULL-WIDTH STRIP at the print's own vertical centre, scanned
+    // entirely inside the browser — the first opaque pixel and the first
+    // print-coloured pixel must be the SAME pixel: wherever the print's
+    // colour starts is wherever the garment itself starts, never before.
+    const strip = await page.evaluate(async (src) => {
+      const img = new Image();
+      await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = src; });
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d');
+      if (g === null) throw new Error('no 2d context');
+      g.drawImage(img, 0, 0);
+      const y = Math.round(0.325 * c.height);
+      const row = g.getImageData(0, y, c.width, 1).data;
+      let firstOpaque = -1; let firstMagenta = -1;
+      for (let x = 0; x < c.width; x += 1) {
+        const i = x * 4;
+        const r = row[i] ?? 0; const gr = row[i + 1] ?? 0; const b = row[i + 2] ?? 0; const a = row[i + 3] ?? 0;
+        if (a > 0 && firstOpaque < 0) firstOpaque = x;
+        if (firstMagenta < 0 && r > 180 && gr < 100 && b > 120) firstMagenta = x;
+      }
+      return { firstOpaque, firstMagenta };
+    }, `data:image/png;base64,${exported.bytes.toString('base64')}`);
+
+    expect(strip.firstMagenta, 'the print colour must actually appear somewhere in the export').toBeGreaterThanOrEqual(0);
+    // WITHIN A FEW PIXELS of the garment's own edge, not exactly on it — the
+    // SVG silhouette is antialiased over a pixel or two, which both counts
+    // as "opaque" (any alpha > 0) and softens the print's own colour toward
+    // transparent right at the boundary, so the two scans do not land on
+    // the IDENTICAL pixel. The bug this guards against put the print's
+    // colour more than 120 PIXELS before the garment began (x=0 vs x=120,
+    // in the unfixed reproduction) — a tolerance of a few pixels cannot
+    // hide that, and does not need to be exact to catch it.
+    expect(strip.firstMagenta, 'the print must not paint meaningfully before the garment itself begins')
+      .toBeLessThanOrEqual(strip.firstOpaque + 5);
+    expect(strip.firstMagenta, 'the print must not start AFTER the garment (would mean it never shows at the edge)')
+      .toBeGreaterThanOrEqual(strip.firstOpaque - 5);
+
+    // AND THE PRINT STILL SHOWS WHERE IT GENUINELY OVERLAPS THE GARMENT —
+    // clipping to the silhouette must not have eaten the print entirely.
+    // Centre-chest, well inside the tee, is never clipped at any scale.
+    await page.getByTestId('merchandise-print-placements').getByRole('button', { name: 'Centre chest' }).click();
+    const centred = await exportAndDecode(page);
+    const centre = await exportSampleAt(page, centred.bytes, 0.5, 0.42);
+    expect(centre[0], 'print centre red channel, centred and unclipped').toBeGreaterThan(180);
+  });
+
   test('transparent artwork is excluded from embroidery, and a print\'s transparent surround never paints over the garment', async (
     { page, context },
   ) => {

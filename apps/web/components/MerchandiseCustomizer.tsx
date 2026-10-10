@@ -97,6 +97,28 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
  * Local to this file rather than added to the shared `composeOnGarment`
  * export, which Embroidery Studio also calls — a shared function's own
  * behaviour is not the thing to change for one caller's new need.
+ *
+ * ── CLIPPED TO THE GARMENT'S OWN SILHOUETTE — a real defect this phase's
+ *    own reproduction found, not assumed from the pattern of other fixes ──
+ *
+ * The placement sliders allow a scale/position combination whose box
+ * extends past the garment's actual (non-rectangular) outline — a
+ * plain `drawImage` paints there anyway, onto the transparent background
+ * BEHIND the garment, which reads as the print floating off the edge of
+ * the shirt rather than sitting on it. Confirmed by export: a print
+ * scaled to 0.5 at the "Sleeve" preset painted its own colour starting at
+ * the canvas's left EDGE (x=0), while the tee's own silhouette does not
+ * begin until roughly x=120 of the same 1600px-wide export — 120 pixels
+ * of print floating in empty space, not clipped to anything.
+ *
+ * Fixed the same way `renderStitchedLayer` (EmbroideryCanvas.tsx) already
+ * clips the stitched layer to the ARTWORK's own shape: composed on a
+ * separate offscreen layer first, then masked with `destination-in`
+ * against the garment image's own alpha channel. The garment SVG is
+ * already transparent outside its own outline (`merch-garments.ts` draws
+ * nothing past its own path), so this mask is exact, not an
+ * approximation — no new geometry, no second source of truth about where
+ * the garment's edge is.
  */
 function composePrintOnGarment(
   ctx: CanvasRenderingContext2D, garment: HTMLImageElement, print: HTMLImageElement,
@@ -109,28 +131,43 @@ function composePrintOnGarment(
   const cx = w * placement.x;
   const cy = h * placement.y;
 
+  const layer = document.createElement('canvas');
+  layer.width = w;
+  layer.height = h;
+  const lctx = layer.getContext('2d');
+  if (lctx === null) return;
+
   const paint = (): void => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((placement.rotation * Math.PI) / 180);
-    ctx.drawImage(print, -printW / 2, -printH / 2, printW, printH);
-    ctx.restore();
+    lctx.save();
+    lctx.translate(cx, cy);
+    lctx.rotate((placement.rotation * Math.PI) / 180);
+    lctx.drawImage(print, -printW / 2, -printH / 2, printW, printH);
+    lctx.restore();
   };
 
-  ctx.save();
-  ctx.globalAlpha = 0.28;
-  ctx.filter = 'blur(3px)';
-  ctx.translate(2, 2.5);
+  lctx.save();
+  lctx.globalAlpha = 0.28;
+  lctx.filter = 'blur(3px)';
+  lctx.translate(2, 2.5);
   paint();
-  ctx.restore();
+  lctx.restore();
 
   paint();
 
-  ctx.save();
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.globalAlpha = 0.3;
-  ctx.drawImage(garment, 0, 0, w, h);
-  ctx.restore();
+  lctx.save();
+  lctx.globalCompositeOperation = 'multiply';
+  lctx.globalAlpha = 0.3;
+  lctx.drawImage(garment, 0, 0, w, h);
+  lctx.restore();
+
+  /* THE CLIP — keeps only the layer pixels where the garment itself is
+     opaque, discarding anything that spilled past its silhouette. */
+  lctx.save();
+  lctx.globalCompositeOperation = 'destination-in';
+  lctx.drawImage(garment, 0, 0, w, h);
+  lctx.restore();
+
+  ctx.drawImage(layer, 0, 0);
 }
 
 /** Same pattern `EmbroideryStudio.tsx`'s own `download()` already uses —
