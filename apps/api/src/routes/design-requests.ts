@@ -385,13 +385,29 @@ export function registerDesignRequests(app: FastifyInstance, orgRoute: OrgRouteW
   }));
 
   /* ── detail ── */
+  /**
+   * PROJECT-SCOPED (Phase 18), NOT ONLY ORG-SCOPED — Phase 10's own audit
+   * found this exact gap on this exact route and ranked it #2 ("a larger
+   * data exposure than the concept route") but left it unfixed, flagged
+   * for Ritik's review. Closed now with the identical shape Phase 10
+   * already used on `GET /v1/design-requests/concepts/:id`: a REQUIRED
+   * `projectId` query parameter (this route's URL carries no project id,
+   * and there is no `Membership.projectId` either), filtered into the
+   * row fetch itself, with a mismatch reading identically to "does not
+   * exist" — never a different status that would confirm the id is real
+   * in some other project.
+   */
   app.get('/v1/design-requests/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'design request id must be a uuid' });
+    const query = request.query as { projectId?: string };
+    if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
     const rows = await tx<RequestRow[]>`
       select id, project_id, moodboard_image_id, requested_changes, target_kind,
              target_merchandise_product_id, target_script_id, target_costume_key, created_at, updated_at
-      from design_requests where id = ${id}::uuid`;
+      from design_requests where id = ${id}::uuid and project_id = ${query.projectId}::uuid`;
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'design request not found' });
     return toDetailShape(tx, storage, row);
@@ -451,11 +467,22 @@ export function registerDesignRequests(app: FastifyInstance, orgRoute: OrgRouteW
   }));
 
   /* ── edit: requestedChanges and/or target, before anything is generated ── */
+  /**
+   * PROJECT-SCOPED (Phase 18) — Phase 10's own audit found this exact gap
+   * ("an unauthorised write... reachable at all from outside the row's
+   * own project") and ranked it #3, flagged for Ritik's review, not fixed
+   * that phase. Same required-`projectId`-query-parameter shape as the
+   * two routes above.
+   */
   app.patch('/v1/design-requests/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'design request id must be a uuid' });
+    const query = request.query as { projectId?: string };
+    if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
     const existing = await tx<{ id: string; project_id: string }[]>`
-      select id, project_id from design_requests where id = ${id}::uuid`;
+      select id, project_id from design_requests where id = ${id}::uuid and project_id = ${query.projectId}::uuid`;
     const found = existing[0];
     if (found === undefined) return reply.code(404).send({ error: 'design request not found' });
 
@@ -528,14 +555,24 @@ export function registerDesignRequests(app: FastifyInstance, orgRoute: OrgRouteW
     return toDetailShape(tx, storage, row);
   }));
 
-  /* ── generate a concept ── */
+  /**
+   * ── generate a concept ──
+   * PROJECT-SCOPED (Phase 18) — Phase 10's own audit ranked this gap #1,
+   * "highest: real spend across a project boundary, not only a read",
+   * flagged for Ritik's review, not fixed that phase. Same required-
+   * `projectId`-query-parameter shape as the two routes above.
+   */
   app.post('/v1/design-requests/:id/generate', orgRoute(async ({ tx, membership, request, reply, recordUsage }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'design request id must be a uuid' });
+    const query = request.query as { projectId?: string };
+    if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
     const rows = await tx<RequestRow[]>`
       select id, project_id, moodboard_image_id, requested_changes, target_kind,
              target_merchandise_product_id, target_script_id, target_costume_key, created_at, updated_at
-      from design_requests where id = ${id}::uuid`;
+      from design_requests where id = ${id}::uuid and project_id = ${query.projectId}::uuid`;
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'design request not found' });
 

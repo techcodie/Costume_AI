@@ -126,7 +126,7 @@ async function createDesignRequestConcept(): Promise<{ requestId: string; concep
   process.env['IMAGE_PROVIDER'] = 'fake';
   try {
     const generated = await app.inject({
-      method: 'POST', url: `/v1/design-requests/${requestId}/generate`, headers: auth(),
+      method: 'POST', url: `/v1/design-requests/${requestId}/generate?projectId=${projectId}`, headers: auth(),
     });
     expect(generated.statusCode, generated.body).toBe(201);
     return { requestId, conceptId: (generated.json() as { id: string }).id };
@@ -511,7 +511,7 @@ describe('designs: a generated concept as the print source (0082)', () => {
     // And the request's own concept history still shows exactly one concept
     // — saving a design never creates a second, silently duplicated one.
     const detail = await app.inject({
-      method: 'GET', url: `/v1/design-requests/${requestId}`, headers: auth(),
+      method: 'GET', url: `/v1/design-requests/${requestId}?projectId=${projectId}`, headers: auth(),
     });
     expect((detail.json() as { concepts: unknown[] }).concepts.length).toBe(1);
   });
@@ -1510,7 +1510,7 @@ describe('designs: print-source validation is project-scoped, not only org-scope
     process.env['IMAGE_PROVIDER'] = 'fake';
     try {
       const generated = await app.inject({
-        method: 'POST', url: `/v1/design-requests/${otherRequestId}/generate`, headers: auth(),
+        method: 'POST', url: `/v1/design-requests/${otherRequestId}/generate?projectId=${otherProjectId}`, headers: auth(),
       });
       expect(generated.statusCode, generated.body).toBe(201);
       otherProjectConceptId = (generated.json() as { id: string }).id;

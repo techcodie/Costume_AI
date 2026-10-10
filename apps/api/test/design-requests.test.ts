@@ -284,7 +284,7 @@ describe('costume target orphan reporting (this phase\'s fix)', () => {
     const id = (created.json() as { id: string }).id;
 
     const fetched = await app.inject({
-      method: 'GET', url: `/v1/design-requests/${id}`, headers: auth(),
+      method: 'GET', url: `/v1/design-requests/${id}?projectId=${projectId}`, headers: auth(),
     });
     const body = fetched.json() as { targetKind: string; targetCostumeKey: string; targetOrphaned: boolean };
     // NEVER DROPPED OR RE-KEYED — the kind and key survive, only the
@@ -304,7 +304,7 @@ describe('edit', () => {
     const id = (created.json() as { id: string }).id;
 
     const edited = await app.inject({
-      method: 'PATCH', url: `/v1/design-requests/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/design-requests/${id}?projectId=${projectId}`, headers: auth(),
       payload: { requestedChanges: 'A fuller description of what the designer actually wants changed.' },
     });
     expect(edited.statusCode, edited.body).toBe(200);
@@ -328,7 +328,7 @@ describe('reference and target deletion — reported, never dropped', () => {
     });
     expect(removed.statusCode).toBe(204);
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}?projectId=${projectId}`, headers: auth() });
     expect(fetched.statusCode, fetched.body).toBe(200);
     const body = fetched.json() as { reference: unknown; annotations: unknown[]; requestedChanges: string };
     expect(body.reference).toBeNull();
@@ -361,12 +361,143 @@ describe('reference and target deletion — reported, never dropped', () => {
     // same FK path a future delete route would trigger.
     await owner`delete from merchandise_products where id = ${productId}::uuid`;
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}?projectId=${projectId}`, headers: auth() });
     expect(fetched.statusCode, fetched.body).toBe(200);
     const body = fetched.json() as { targetKind: string; targetOrphaned: boolean; targetMerchandiseProductId: string | null };
     expect(body.targetKind).toBe('merchandise');
     expect(body.targetOrphaned).toBe(true);
     expect(body.targetMerchandiseProductId).toBeNull();
+  });
+});
+
+/**
+ * PROJECT-SCOPED (Phase 18) — `GET /v1/design-requests/:id`, `PATCH
+ * /v1/design-requests/:id` and `POST /v1/design-requests/:id/generate` had
+ * no project check at all before this phase, only RLS's org boundary.
+ * Phase 10's own audit found this exact gap on these exact three routes and
+ * ranked `/generate` highest ("real spend across a project boundary, not
+ * only a read"), flagged for Ritik's review, left unfixed that phase. Same
+ * shape as the fix already applied to the sibling
+ * `GET /v1/design-requests/concepts/:id` route below: a REQUIRED `projectId`
+ * query parameter, and a mismatch reads identically to "does not exist".
+ */
+describe('project scoping on the :id routes (Phase 18)', () => {
+  const previousProvider = process.env['IMAGE_PROVIDER'];
+  beforeAll(() => { process.env['IMAGE_PROVIDER'] = 'fake'; });
+  afterAll(() => {
+    if (previousProvider === undefined) delete process.env['IMAGE_PROVIDER'];
+    else process.env['IMAGE_PROVIDER'] = previousProvider;
+  });
+
+  async function createIn(targetProjectId: string): Promise<string> {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/projects/${targetProjectId}/design-requests`, headers: auth(),
+      payload: { requestedChanges: 'A request scoped to one project.' },
+    });
+    return (created.json() as { id: string }).id;
+  }
+
+  async function otherProject(): Promise<string> {
+    const [row] = await owner<{ id: string }[]>`
+      insert into projects (org_id, title) values (${ORG}, 'Another movie (Phase 18)') returning id`;
+    return row?.id ?? '';
+  }
+
+  it('GET 400s when projectId is missing', async () => {
+    const id = await createIn(projectId);
+    const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}`, headers: auth() });
+    expect(fetched.statusCode).toBe(400);
+  });
+
+  it('GET refuses a request from a different project in the same org, identically to a nonexistent one', async () => {
+    const otherId = await otherProject();
+    const id = await createIn(otherId);
+
+    const wrongProject = await app.inject({
+      method: 'GET', url: `/v1/design-requests/${id}?projectId=${projectId}`, headers: auth(),
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'GET',
+      url: `/v1/design-requests/00000000-0000-0000-0000-000000000000?projectId=${projectId}`,
+      headers: auth(),
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    // Still resolves correctly against its own project.
+    const rightProject = await app.inject({
+      method: 'GET', url: `/v1/design-requests/${id}?projectId=${otherId}`, headers: auth(),
+    });
+    expect(rightProject.statusCode, rightProject.body).toBe(200);
+  });
+
+  it('PATCH 400s when projectId is missing', async () => {
+    const id = await createIn(projectId);
+    const edited = await app.inject({
+      method: 'PATCH', url: `/v1/design-requests/${id}`, headers: auth(),
+      payload: { requestedChanges: 'Attempted edit with no projectId.' },
+    });
+    expect(edited.statusCode).toBe(400);
+  });
+
+  it('PATCH refuses to write to a request from a different project, identically to a nonexistent one, and the row is left untouched', async () => {
+    const otherId = await otherProject();
+    const id = await createIn(otherId);
+
+    const wrongProject = await app.inject({
+      method: 'PATCH', url: `/v1/design-requests/${id}?projectId=${projectId}`, headers: auth(),
+      payload: { requestedChanges: 'Should never land.' },
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'PATCH', url: `/v1/design-requests/00000000-0000-0000-0000-000000000000?projectId=${projectId}`,
+      headers: auth(), payload: { requestedChanges: 'Should never land.' },
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    // The row itself was never touched by the refused write.
+    const fetched = await app.inject({
+      method: 'GET', url: `/v1/design-requests/${id}?projectId=${otherId}`, headers: auth(),
+    });
+    expect((fetched.json() as { requestedChanges: string | null }).requestedChanges)
+      .toBe('A request scoped to one project.');
+  });
+
+  it('POST /generate 400s when projectId is missing', async () => {
+    const id = await createIn(projectId);
+    const generated = await app.inject({
+      method: 'POST', url: `/v1/design-requests/${id}/generate`, headers: auth(),
+    });
+    expect(generated.statusCode).toBe(400);
+  });
+
+  it('POST /generate refuses to spend against a request from a different project, identically to a nonexistent one, and generates no concept', async () => {
+    const otherId = await otherProject();
+    const id = await createIn(otherId);
+
+    const wrongProject = await app.inject({
+      method: 'POST', url: `/v1/design-requests/${id}/generate?projectId=${projectId}`, headers: auth(),
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'POST',
+      url: `/v1/design-requests/00000000-0000-0000-0000-000000000000/generate?projectId=${projectId}`,
+      headers: auth(),
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    // NO CONCEPT WAS GENERATED, AND NO USAGE WAS RECORDED — the refused
+    // request across the project boundary never reached the provider call.
+    const fetched = await app.inject({
+      method: 'GET', url: `/v1/design-requests/${id}?projectId=${otherId}`, headers: auth(),
+    });
+    expect((fetched.json() as { concepts: unknown[] }).concepts).toEqual([]);
+
+    // Still generates correctly against its own project.
+    const rightProject = await app.inject({
+      method: 'POST', url: `/v1/design-requests/${id}/generate?projectId=${otherId}`, headers: auth(),
+    });
+    expect(rightProject.statusCode, rightProject.body).toBe(201);
   });
 });
 
@@ -388,7 +519,7 @@ describe('generate (IMAGE_PROVIDER=fake)', () => {
     const id = (created.json() as { id: string }).id;
 
     const generated = await app.inject({
-      method: 'POST', url: `/v1/design-requests/${id}/generate`, headers: auth(),
+      method: 'POST', url: `/v1/design-requests/${id}/generate?projectId=${projectId}`, headers: auth(),
     });
     expect(generated.statusCode, generated.body).toBe(201);
     const body = generated.json() as {
@@ -403,7 +534,7 @@ describe('generate (IMAGE_PROVIDER=fake)', () => {
     expect(body.prompt).toContain('round neckline');
     expect(body.prompt).toContain('darker maroon');
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}?projectId=${projectId}`, headers: auth() });
     const detail = fetched.json() as { concepts: { id: string }[] };
     expect(detail.concepts.length).toBe(1);
   });
@@ -418,7 +549,7 @@ describe('generate (IMAGE_PROVIDER=fake)', () => {
     await app.inject({ method: 'DELETE', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth() });
 
     const generated = await app.inject({
-      method: 'POST', url: `/v1/design-requests/${id}/generate`, headers: auth(),
+      method: 'POST', url: `/v1/design-requests/${id}/generate?projectId=${projectId}`, headers: auth(),
     });
     expect(generated.statusCode, generated.body).toBe(201);
     expect((generated.json() as { prompt: string }).prompt).toContain('This must survive the reference being deleted.');
@@ -432,7 +563,7 @@ describe('generate (IMAGE_PROVIDER=fake)', () => {
     const id = (created.json() as { id: string }).id;
 
     const generated = await app.inject({
-      method: 'POST', url: `/v1/design-requests/${id}/generate`, headers: auth(),
+      method: 'POST', url: `/v1/design-requests/${id}/generate?projectId=${projectId}`, headers: auth(),
     });
     expect(generated.statusCode, generated.body).toBe(400);
     expect((generated.json() as { error: string }).error).toBe('nothing_to_generate_from');
@@ -445,13 +576,13 @@ describe('generate (IMAGE_PROVIDER=fake)', () => {
     });
     const id = (created.json() as { id: string }).id;
 
-    const first = await app.inject({ method: 'POST', url: `/v1/design-requests/${id}/generate`, headers: auth() });
-    const second = await app.inject({ method: 'POST', url: `/v1/design-requests/${id}/generate`, headers: auth() });
+    const first = await app.inject({ method: 'POST', url: `/v1/design-requests/${id}/generate?projectId=${projectId}`, headers: auth() });
+    const second = await app.inject({ method: 'POST', url: `/v1/design-requests/${id}/generate?projectId=${projectId}`, headers: auth() });
     expect(first.statusCode).toBe(201);
     expect(second.statusCode).toBe(201);
     expect((first.json() as { id: string }).id).not.toBe((second.json() as { id: string }).id);
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}?projectId=${projectId}`, headers: auth() });
     const detail = fetched.json() as { concepts: { id: string }[] };
     expect(detail.concepts.length).toBe(2);
   });
@@ -477,7 +608,7 @@ describe('GET /v1/design-requests/concepts/:id (0082)', () => {
     });
     const requestId = (created.json() as { id: string }).id;
     const generated = await app.inject({
-      method: 'POST', url: `/v1/design-requests/${requestId}/generate`, headers: auth(),
+      method: 'POST', url: `/v1/design-requests/${requestId}/generate?projectId=${targetProjectId}`, headers: auth(),
     });
     return { requestId, conceptId: (generated.json() as { id: string }).id };
   }
@@ -618,12 +749,12 @@ describe('generate without a provider configured', () => {
       const id = (created.json() as { id: string }).id;
 
       const generated = await app.inject({
-        method: 'POST', url: `/v1/design-requests/${id}/generate`, headers: auth(),
+        method: 'POST', url: `/v1/design-requests/${id}/generate?projectId=${projectId}`, headers: auth(),
       });
       expect(generated.statusCode, generated.body).toBe(503);
       expect((generated.json() as { error: string }).error).toBe('image_provider_unavailable');
 
-      const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}`, headers: auth() });
+      const fetched = await app.inject({ method: 'GET', url: `/v1/design-requests/${id}?projectId=${projectId}`, headers: auth() });
       const detail = fetched.json() as { concepts: unknown[] };
       expect(detail.concepts, 'no concept must exist after an unavailable provider — never a fake result').toEqual([]);
     } finally {
