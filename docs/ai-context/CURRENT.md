@@ -25,9 +25,9 @@ never been run.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 12)" in [2026-10-10.md](2026-10-10.md)
-  once committed — check `git log -1` rather than trusting a stale SHA
-  here.
+- **HEAD**: `8bd8ad78985eb86ca0d4abe1e82c7cf63a6d6918` — see "Commit SHA
+  (Phase 12)" in [2026-10-10.md](2026-10-10.md) for the full list;
+  check `git log -1` rather than trusting a stale SHA here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
   "Phase 12" section: the teacher's output-quality feedback, a verified
   audit of every print/embroidery/garment-rendering/AI-image capability
