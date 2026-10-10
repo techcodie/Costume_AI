@@ -84,6 +84,69 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }
 }
 
+/**
+ * THE PRINT, GIVEN THE SAME LIGHT-INTERACTION TREATMENT `composeOnGarment`
+ * (EmbroideryPlacement.tsx) ALREADY GIVES EMBROIDERY — garment, a soft
+ * offset shadow (thickness), the print itself, the garment again in
+ * `multiply` on top so the cloth's own fold-shadow crosses back over it.
+ * EXPORT-ONLY: the LIVE on-screen print stays the existing flat `<img>` with
+ * CSS `mix-blend-mode`, completely untouched — this is additive, not a
+ * replacement, specifically so the already-tested drag/placement/visual
+ * behaviour of the live customiser carries zero risk from adding an export.
+ * Local to this file rather than added to the shared `composeOnGarment`
+ * export, which Embroidery Studio also calls — a shared function's own
+ * behaviour is not the thing to change for one caller's new need.
+ */
+function composePrintOnGarment(
+  ctx: CanvasRenderingContext2D, garment: HTMLImageElement, print: HTMLImageElement,
+  placement: Placement, w: number, h: number,
+): void {
+  const targetW = w * placement.scale;
+  const scale = targetW / print.width;
+  const printW = print.width * scale;
+  const printH = print.height * scale;
+  const cx = w * placement.x;
+  const cy = h * placement.y;
+
+  const paint = (): void => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((placement.rotation * Math.PI) / 180);
+    ctx.drawImage(print, -printW / 2, -printH / 2, printW, printH);
+    ctx.restore();
+  };
+
+  ctx.save();
+  ctx.globalAlpha = 0.28;
+  ctx.filter = 'blur(3px)';
+  ctx.translate(2, 2.5);
+  paint();
+  ctx.restore();
+
+  paint();
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.globalAlpha = 0.3;
+  ctx.drawImage(garment, 0, 0, w, h);
+  ctx.restore();
+}
+
+/** Same pattern `EmbroideryStudio.tsx`'s own `download()` already uses —
+ * not reimplemented differently, copied because that one is a module-
+ * private helper of a file this feature does not otherwise touch. */
+function downloadCanvas(canvas: HTMLCanvasElement, name: string): void {
+  canvas.toBlob((blob) => {
+    if (blob === null) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${name}-preview.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, 'image/png');
+}
+
 /** From artwork pixels to a composable stitch plan — the one pipeline,
  * called from three places (a fresh upload, restoring a saved design, and
  * EmbroideryStudio's own equivalent elsewhere): sample, find the palette,
@@ -236,6 +299,8 @@ export function MerchandiseCustomizer({
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // DIRTY STATE: a single comparable snapshot of every editable field,
   // against the snapshot taken the moment a design was last loaded or
@@ -545,6 +610,45 @@ export function MerchandiseCustomizer({
     savedSnapshotRef.current = '';
   }, []);
 
+  /**
+   * EXPORT — same shape `EmbroideryStudio.tsx`'s own `exportPng` already
+   * uses: an offscreen canvas, larger than the live preview, drawn through
+   * the SAME compose functions rather than a second implementation,
+   * downloaded as a real file. "What downloads is what was on screen" is
+   * Embroidery Studio's own stated principle for its half of this; print
+   * is the one deliberate exception — it gets the SAME multiply-shadow
+   * treatment embroidery's own compositing already has (see
+   * `composePrintOnGarment`'s own comment), which is a strict
+   * improvement over the live CSS-blended `<img>`, not a different look
+   * invented for export alone.
+   */
+  const exportMerchandise = useCallback(async () => {
+    if (garmentImage === null) return;
+    setExportError(null);
+    setExporting(true);
+    try {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (ctx === null) { setExportError('Could not prepare the export canvas.'); return; }
+      const scale = 1600 / MERCH_FRAME.w;
+      canvas.width = 1600;
+      canvas.height = Math.round(MERCH_FRAME.h * scale);
+      composeOnGarment(ctx, garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, canvas.width, canvas.height);
+
+      if (selectedPrintUrl !== null) {
+        const printImg = await loadImage(selectedPrintUrl);
+        if (printImg === null) {
+          setExportError('The print image could not be loaded for export, so it was left out.');
+        } else {
+          composePrintOnGarment(ctx, garmentImage, printImg, views[view].printPlacement, canvas.width, canvas.height);
+        }
+      }
+      downloadCanvas(canvas, `${product.name}-${view}`);
+    } finally {
+      setExporting(false);
+    }
+  }, [garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, selectedPrintUrl, views, view, product.name]);
+
   const deleteDesign = useCallback(async (id: string) => {
     setDeleting(true);
     try {
@@ -642,6 +746,22 @@ export function MerchandiseCustomizer({
               </>
             )}
           </div>
+          <div className="merch-customizer__export-row">
+            <button
+              type="button" className="button button--ghost" data-testid="merchandise-export"
+              disabled={garmentImage === null || exporting} onClick={() => void exportMerchandise()}
+            >
+              {exporting ? 'Exporting…' : `Export ${VIEW_LABEL[view]} Preview PNG`}
+            </button>
+            {exportError !== null ? (
+              <p className="field__problem" data-testid="merchandise-export-error">{exportError}</p>
+            ) : null}
+          </div>
+          <p className="merch-customizer__caption merch-customizer__caption--muted" data-testid="merchandise-export-caption">
+            <b>Preview PNG, at four times the on-screen size</b> — not a manufacturer print-ready file or a DST/PES
+            machine embroidery file. Print and embroidery are both drawn with the same light/shadow treatment so
+            the exported image is not merely a larger screenshot.
+          </p>
           {printSource !== null && currentEmbroidery.plan !== null ? (
             <div className="merch-customizer__drag-target" role="radiogroup" aria-label="Dragging the preview moves">
               {(['print', 'embroidery'] as const).map((t) => (

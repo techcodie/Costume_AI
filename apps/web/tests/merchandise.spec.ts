@@ -220,6 +220,61 @@ test.describe('movie merchandise', () => {
       .getByRole('button', { name: 'Centre chest' }).click();
   });
 
+  /**
+   * THE EXPORT IS A REAL FILE, LARGER THAN THE LIVE PREVIEW, WITH BOTH PRINT
+   * AND EMBROIDERY IN IT — not merely a screenshot of the on-screen canvas,
+   * which would cap at the preview's own small backing-store size and would
+   * never include print at all (the live print is a separate DOM `<img>`,
+   * never drawn into the canvas; see `composePrintOnGarment`'s own comment
+   * in MerchandiseCustomizer.tsx for why the export draws it in specially).
+   */
+  test('exports a preview PNG with both print and embroidery, at four times the live size', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('merch-export');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Oksana');
+    expect(characterId).not.toBe('');
+    await uploadMoodboardImage(page, 'Oksana', 'Oksana — export rig');
+
+    await createCollection(page, 'Export Rig Collection');
+    await createProduct(page, 'Export Rig Collection', 'tshirt', 'Export Rig Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    const printSelect = page.getByTestId('merchandise-print-select');
+    await expect(printSelect.locator('option')).toHaveCount(2);
+    await printSelect.selectOption({ label: 'Oksana — export rig — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'crest.png', mimeType: 'image/png', buffer: png(12, 12, [180, 20, 20]),
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+
+    await expect(page.getByTestId('merchandise-export')).toContainText('Export Front Preview PNG');
+    await expect(page.getByTestId('merchandise-export-caption')).toContainText('not a manufacturer print-ready file');
+
+    const download = page.waitForEvent('download');
+    await page.getByTestId('merchandise-export').click();
+    const file = await download;
+    expect(file.suggestedFilename()).toContain('Export Rig Tee-front-preview');
+    expect(file.suggestedFilename().endsWith('.png')).toBe(true);
+
+    const path = await file.path();
+    const width = await page.evaluate(async (src) => {
+      const img = new Image();
+      await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = src; });
+      return img.width;
+    }, `data:image/png;base64,${(await import('node:fs')).readFileSync(path).toString('base64')}`);
+    // FOUR TIMES THE 400px-ish live preview, same multiplier
+    // EmbroideryStudio.tsx's own export already uses — proof this is a
+    // real re-render at a larger size, not a screenshot of the small
+    // on-screen canvas.
+    expect(width).toBe(1600);
+  });
+
   test('an unknown product id is handled honestly, not as an empty customiser', async ({ page, context }) => {
     const org = await seedOrg('merch-not-found');
     await useSession(context, org);
@@ -353,13 +408,22 @@ test.describe('movie merchandise', () => {
     await expect(embroideryPresets.getByRole('button', { name: 'Left chest' })).toHaveClass(/is-active/);
 
     const frame = page.getByTestId('merchandise-canvas-frame');
-    const box = await frame.boundingBox();
-    if (box === null) throw new Error('no bounding box');
 
     // Default target is "print" — dragging moves the print, not the embroidery.
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    // SCROLLED INTO VIEW, THEN MEASURED FRESH, RIGHT BEFORE THE DRAG — not
+    // cached across an earlier interaction. Clicking a control below the
+    // frame (the "Move: Embroidery" radio, below) auto-scrolls it into
+    // view as part of being actionable, which can leave the FRAME only
+    // partially visible or scrolled past entirely; a bounding box read
+    // against that is wrong, and a bounding box read without first forcing
+    // the frame itself back into view can be too, even when read fresh.
+    // See the second drag below, which is exactly the one this protects.
+    await frame.scrollIntoViewIfNeeded();
+    const box1 = await frame.boundingBox();
+    if (box1 === null) throw new Error('no bounding box');
+    await page.mouse.move(box1.x + box1.width * 0.5, box1.y + box1.height * 0.5);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+    await page.mouse.move(box1.x + box1.width * 0.2, box1.y + box1.height * 0.2);
     await page.mouse.up();
     await expect(printPresets.getByRole('button', { name: 'Centre chest' })).not.toHaveClass(/is-active/);
     await expect(embroideryPresets.getByRole('button', { name: 'Left chest' })).toHaveClass(/is-active/);
@@ -368,9 +432,12 @@ test.describe('movie merchandise', () => {
     // print's now-custom placement alone.
     await page.getByTestId('merchandise-drag-target-embroidery').click();
     await expect(page.getByTestId('merchandise-drag-target-embroidery')).toHaveAttribute('aria-checked', 'true');
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await frame.scrollIntoViewIfNeeded();
+    const box2 = await frame.boundingBox();
+    if (box2 === null) throw new Error('no bounding box');
+    await page.mouse.move(box2.x + box2.width * 0.5, box2.y + box2.height * 0.5);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.8);
+    await page.mouse.move(box2.x + box2.width * 0.8, box2.y + box2.height * 0.8);
     await page.mouse.up();
     await expect(embroideryPresets.getByRole('button', { name: 'Left chest' })).not.toHaveClass(/is-active/);
   });

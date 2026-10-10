@@ -5910,6 +5910,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
   padding: var(--space-xs) var(--space-sm); margin: 0;
 }
 .merch-customizer__caption { font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0; }
+.merch-customizer__caption--muted { opacity: .75; line-height: 1.5; }
+.merch-customizer__export-row { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
 
 .merch-customizer__controls { display: flex; flex-direction: column; gap: var(--space-xl); }
 .merch-customizer__group {
