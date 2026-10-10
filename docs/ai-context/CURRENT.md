@@ -5,22 +5,59 @@ directory are the persistent record of what is actually built, verified
 against the real repository state rather than recalled from memory. If this
 file and the code disagree, the code is right — update this file.
 
-## Where things stand (as of 2026-10-10, Phase 11)
+## ⚠ PRODUCT DIRECTION, as of Phase 12 (2026-10-10) — read before planning any new work
+
+The teacher gave direct feedback that changes priority ordering for
+everything after this point: **output quality and functional
+correctness first; UI polish and feature expansion second.** Verbatim
+feedback, the full audit against the actual code, and what Phase 12
+implemented are in [2026-10-10.md](2026-10-10.md)'s "Phase 12" section
+— read it before starting the next prompt's detailed scope. One-line
+summary: Placeit.net-level print/embroidery realism and true per-
+region garment recolouring do not exist yet; the real blocker on
+answering that with evidence (not architecture guesses) is that no
+`IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere in this
+worktree, so the two validation spikes that already exist
+(`scripts/swatch-probe.mts`, `scripts/print-placement-probe.mts`) have
+never been run.
+
+## Where things stand (as of 2026-10-10, Phase 12)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `e3e1efb0e9bde61677590f06db0671cf6def8f76` — four commits
-  after `b4b5135` (Phase 10's own backfill). See "Commit SHA (Phase 11)"
-  in [2026-10-10.md](2026-10-10.md) for what each commit contains.
+- **HEAD**: see "Commit SHA (Phase 12)" in [2026-10-10.md](2026-10-10.md)
+  once committed — check `git log -1` rather than trusting a stale SHA
+  here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
-  "Phase 11" section: themed merchandise bundles, built end to end
-  (migration, API, UI, tests) on top of Phase 10's own decision note.
-  Phase 8/9/10 precede it in the same file, same day; Phases 3–7 are in
-  [2026-10-09.md](2026-10-09.md), the day before.
+  "Phase 12" section: the teacher's output-quality feedback, a verified
+  audit of every print/embroidery/garment-rendering/AI-image capability
+  that actually exists today, and the one scoped improvement built on
+  it (a real PNG export for Movie Merchandise, reusing Embroidery
+  Studio's own pattern). Phase 11 (themed bundles, built) precedes it
+  in the same file, same day; Phases 8–10 before that; Phases 3–7 are
+  in [2026-10-09.md](2026-10-09.md), the day before.
 
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 12 adds a real PNG export to Movie Merchandise** — an "Export
+{view} Preview PNG" button that renders the current view at 1600px
+wide through the SAME `composeOnGarment` the live preview already uses
+for embroidery, reusing `EmbroideryStudio.tsx`'s own export pattern
+exactly (offscreen canvas, `canvas.toBlob`, a real downloaded file).
+Print — which the live preview renders as a flat CSS-blended `<img>`,
+never canvas pixels — gets a NEW export-only function
+(`composePrintOnGarment`) giving it the same shadow+multiply treatment
+embroidery's own compositing already has; the live on-screen rendering
+is completely untouched, so this is additive with zero risk to the
+already-tested drag/placement behaviour. Driven by direct teacher
+feedback prioritising OUTPUT QUALITY over UI/feature breadth — see the
+checkpoint's own "Phase 12" section for the full audit this came from
+(what print/embroidery/recolouring/AI-generation capabilities actually
+exist today, verified from the code, not assumed) and what is
+deliberately NOT started yet (pending a promised follow-up prompt with
+detailed scope).
 
 Unchanged in shape from Phase 5 through 10 — see those phases' own
 sections. Phase 11 adds one real feature, built on an explicit decision
@@ -51,8 +88,24 @@ departure from collections/products' own append-only convention.
 
 ## Verified this session (commands run, output pasted in the checkpoint)
 
-Phase 11 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 11
-section for full detail and exact pasted output:
+Phase 12 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 12
+section for full detail:
+- `apps/web` targeted e2e (`merchandise`+`merchandise-bundles`+
+  `moodboards`+`embroidery-studio`): 57/57 passed (16+6+15+20, exact
+  file test-count match), after fixing one real regression the export
+  addition exposed in an EXISTING drag test (a cached bounding box
+  invalidated by an auto-scroll the new, taller layout now triggers —
+  not a flake, confirmed 3/3 failing before the fix, 5/5 clean after).
+- `apps/web` typecheck: clean. `next build`: clean.
+- `apps/web` e2e, full suite: **638/638 passed (24.4m)**, zero
+  failures — the 637 Phase 11 already proved clean plus the 1 new
+  export test.
+- No `apps/api`/`packages/db` change this phase, so those suites were
+  not re-run — Phase 11's own numbers below still hold.
+
+Phase 11 (carried forward, unchanged this session) — see
+[2026-10-10.md](2026-10-10.md)'s Phase 11 section for full detail and
+exact pasted output:
 - `packages/db` test: 446/446 passed (up from 433 — +11 new bundle-table
   tests, +2 `LOAD_BEARING` entries). Also fixed, pre-existing: 37
   instances of a `?? null` omission bug in `constraints.test.ts` that
@@ -91,19 +144,26 @@ honestly-missing.
 
 A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
-already states with evidence. The one exception right now: the full
-`apps/web` e2e suite genuinely was not completed this phase (see above)
-and is worth actually running once the host's Docker issue clears.
+already states with evidence.
 
-## Known limitations (see the 2026-10-10 checkpoint's Phase 11 section for full detail)
+## Known limitations (see the 2026-10-10 checkpoint's Phase 12 section for full detail)
 
-Carried forward from Phase 10, unchanged, plus new findings:
+Carried forward from Phase 10/11, unchanged except where noted, plus
+new findings:
 
-- No per-request spend ceiling; no arbitrary-costume picker;
-  `editGarmentImage` unconnected; sleeve as a GARMENT SHAPE stays
-  UI-only; only one embroidery element per view; undo/redo not
-  implemented; print stays a DOM overlay; keyboard-only dragging has no
-  equivalent (inherited from Embroidery Studio).
+- The real, verified limitation Phase 12 exists to document: **no
+  localised garment recolouring, no photorealistic print/embroidery
+  placement.** Full capability-by-capability table in the checkpoint's
+  own "Phase 12" section. `editGarmentImage` is a real, unvalidated
+  primitive — not activated this phase.
+- No per-request spend ceiling; no arbitrary-costume picker; sleeve as
+  a GARMENT SHAPE stays UI-only; only one embroidery element per view;
+  undo/redo not implemented; keyboard-only dragging has no equivalent
+  (inherited from Embroidery Studio).
+- **CLOSED this phase**: "print stays a DOM overlay" — still true for
+  the LIVE preview (deliberately, zero risk to the tested drag
+  behaviour), but the EXPORT path now composites it into canvas pixels
+  with the same light treatment embroidery already has.
 - `/merchandise/designs` is N+1 in request count — unchanged, documented
   tradeoff. Bundle routes introduce no NEW N+1 (checked specifically).
 - The three Phase-10-flagged `design-requests.ts` findings (`GET`/
@@ -130,13 +190,20 @@ list.
 
 ## Next recommended task
 
-See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 11
-section:
-1. Ritik's review of migration `0084` and the seven new bundle routes.
-2. **Closed**: the full e2e run — 637/637, clean.
-3. The host machine's own `com.apple.Virtualization.VirtualMachine`
-   process (177% CPU since 2026-09-30, and it OOM-killed a container
-   this session) is still worth a look independent of
-   this branch.
-4. The three Phase-10-flagged `design-requests.ts` findings, prioritised
-   by Ritik — `POST .../generate`'s cross-project spend first.
+See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 12
+section. In priority order:
+1. **Awaiting the detailed implementation scope and acceptance
+   criteria** promised for the output-quality mission (localised
+   recolouring, real photorealistic print/embroidery). Begin that the
+   moment it arrives — this checkpoint has the audit already done.
+2. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
+   pasted into chat) — the actual blocker on running the two existing
+   validation spikes and getting real evidence instead of architecture
+   reasoning.
+3. Ritik's review of migration `0084` and the seven new bundle routes
+   (Phase 11), and the three Phase-10-flagged `design-requests.ts`
+   findings — `POST .../generate`'s cross-project spend first.
+4. The host machine's own `com.apple.Virtualization.VirtualMachine`
+   process (177% CPU since 2026-09-30, OOM-killed a container once
+   already this session) is still worth a look independent of this
+   branch.
