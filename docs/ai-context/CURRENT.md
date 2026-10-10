@@ -28,9 +28,9 @@ never been run.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 14)" in [2026-10-10.md](2026-10-10.md)
-  once committed — check `git log -1` rather than trusting a stale SHA
-  here.
+- **HEAD**: `61f51c4` — see "Commit SHA (Phase 14)" in
+  [2026-10-10.md](2026-10-10.md) for the full list; check `git log -1`
+  rather than trusting a stale SHA here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
   "Phase 14" section: a real garment-output evaluation suite
   (`apps/web/tests/merchandise-quality.spec.ts`, 7 tests), the visual-
