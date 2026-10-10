@@ -33,9 +33,9 @@ never been run.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 17)" in [2026-10-10.md](2026-10-10.md)
-  once committed — check `git log -1` rather than trusting a stale SHA
-  here.
+- **HEAD**: `8372884` — see "Commit SHA (Phase 17)" in
+  [2026-10-10.md](2026-10-10.md) for the full list; check `git log -1`
+  rather than trusting a stale SHA here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
   "Phase 17" section: the live print preview had the exact same
   silhouette-clipping gap Phase 16 fixed in the export — reproduced
