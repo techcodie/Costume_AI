@@ -70,13 +70,15 @@ section for full detail and exact pasted output:
   a failed save) — fixed in the component itself, not only the test;
   re-verified `--repeat-each=3` (18/18) then the same broader batch
   clean (89/89).
-- `apps/web` e2e, full suite: **not obtained** — a Docker/virtualization
-  host issue (a pre-existing process pinned at 177% CPU since
-  2026-09-30, unrelated to this session) made Postgres/MinIO briefly
-  unreachable right when this phase's own full run was attempted. Not
-  worked around by touching host infrastructure; reported honestly
-  instead. See the checkpoint's own "Full e2e (Phase 11)" section for
-  the exact error and how to finish this check once the host recovers.
+- `apps/web` e2e, full suite: **637/637 passed (24.7m)**. A
+  Docker/virtualization host issue (pre-existing, pinned at 177% CPU
+  since 2026-09-30, unrelated to this session) OOM-killed this
+  worktree's MinIO container mid-session; recovered by restarting that
+  ONE container once the host itself settled (load average back to
+  single digits) — a scoped action on this worktree's own test
+  infrastructure, not the host-level fix correctly avoided while the
+  condition was active. See the checkpoint's own "Full e2e (Phase 11)"
+  section for the full timeline.
 
 Carried forward from Phase 10, unchanged this session: the Phase 10
 full-e2e result (631/631, clean solo run).
@@ -131,10 +133,10 @@ list.
 See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 11
 section:
 1. Ritik's review of migration `0084` and the seven new bundle routes.
-2. Once the host's Docker/virtualization issue clears, the one
-   remaining full e2e run.
+2. **Closed**: the full e2e run — 637/637, clean.
 3. The host machine's own `com.apple.Virtualization.VirtualMachine`
-   process (177% CPU since 2026-09-30) is worth a look independent of
+   process (177% CPU since 2026-09-30, and it OOM-killed a container
+   this session) is still worth a look independent of
    this branch.
 4. The three Phase-10-flagged `design-requests.ts` findings, prioritised
    by Ritik — `POST .../generate`'s cross-project spend first.
