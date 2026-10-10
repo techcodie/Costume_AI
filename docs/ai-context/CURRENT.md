@@ -10,36 +10,62 @@ file and the code disagree, the code is right — update this file.
 The teacher gave direct feedback that changes priority ordering for
 everything after this point: **output quality and functional
 correctness first; UI polish and feature expansion second.** Verbatim
-feedback, the full audit against the actual code, and what Phase 12
-implemented are in [2026-10-10.md](2026-10-10.md)'s "Phase 12" section
-— read it before starting the next prompt's detailed scope. One-line
-summary: Placeit.net-level print/embroidery realism and true per-
-region garment recolouring do not exist yet; the real blocker on
-answering that with evidence (not architecture guesses) is that no
-`IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere in this
+feedback and the full audit are in [2026-10-10.md](2026-10-10.md)'s
+"Phase 12" section. **Phase 13 has now built the first real piece of
+this** — true per-region garment recolouring (see below) — but
+Placeit.net-level PHOTOREALISTIC print/embroidery placement and
+activating real AI editing still do not exist; the blocker on
+answering THAT with evidence (not architecture guesses) is still that
+no `IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere in this
 worktree, so the two validation spikes that already exist
 (`scripts/swatch-probe.mts`, `scripts/print-placement-probe.mts`) have
 never been run.
 
-## Where things stand (as of 2026-10-10, Phase 12)
+## Where things stand (as of 2026-10-10, Phase 13)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `8bd8ad78985eb86ca0d4abe1e82c7cf63a6d6918` — see "Commit SHA
-  (Phase 12)" in [2026-10-10.md](2026-10-10.md) for the full list;
-  check `git log -1` rather than trusting a stale SHA here.
+- **HEAD**: see "Commit SHA (Phase 13)" in [2026-10-10.md](2026-10-10.md)
+  once committed — check `git log -1` rather than trusting a stale SHA
+  here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
-  "Phase 12" section: the teacher's output-quality feedback, a verified
-  audit of every print/embroidery/garment-rendering/AI-image capability
-  that actually exists today, and the one scoped improvement built on
-  it (a real PNG export for Movie Merchandise, reusing Embroidery
-  Studio's own pattern). Phase 11 (themed bundles, built) precedes it
-  in the same file, same day; Phases 8–10 before that; Phases 3–7 are
-  in [2026-10-09.md](2026-10-09.md), the day before.
+  "Phase 13" section: real per-region garment recolouring (collar,
+  hood, cuffs, hem band, pocket, handle — whichever a product type
+  genuinely draws as a separate shape), pixel-level e2e proof, and a
+  fresh re-check of the two AI validation spikes (still blocked on a
+  key). Phase 12 (teacher feedback, capability audit, PNG export)
+  precedes it in the same file, same day; Phase 11 (themed bundles)
+  before that; Phases 8–10 before that; Phases 3–7 are in
+  [2026-10-09.md](2026-10-09.md), the day before.
 
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 13 adds real per-region garment recolouring to Movie
+Merchandise** — a "Recolour a part" control next to the main garment-
+colour swatch, offering only regions a product's SVG template
+genuinely draws as a separate shape (`GARMENT_REGIONS` in
+`lib/merch-garments.ts` is the single source of this list): collar
+(tee/sweatshirt/pyjama), hood/pocket/cuffs/hem (hoodie), cuffs/hem
+(sweatshirt), handle (bag). **Sleeve is never offered, on any
+product** — every template fuses the torso and both sleeves into one
+continuous body path, so there is nothing to isolate without redrawing
+the asset. Deterministic, not AI, not a raster mask: each region was
+already its own SVG element before this phase (just all deriving their
+fill from the same single hex); the change is which hex a given
+element's existing shading math runs on, not a new rendering technique.
+Proven at the pixel level — a new e2e test reads the canvas's actual
+`getImageData` to show one region changes while every other sampled
+region stays byte-identical, a reset returns to the exact original
+bytes, repeated re-application does not drift, and the override
+survives a real save/reload. Needed one additive, backward-compatible
+field (`config.regionColors`) on the existing `merchandise_designs`
+route — flagged for Ritik, no `packages/db` migration (the column is
+already `jsonb`). See the checkpoint's own "Phase 13" section for the
+full capability map, the validated spike re-check (still blocked on a
+key), and why print/embroidery realism and AI-editing activation are
+still not started.
 
 **Phase 12 adds a real PNG export to Movie Merchandise** — an "Export
 {view} Preview PNG" button that renders the current view at 1600px
@@ -88,8 +114,27 @@ departure from collections/products' own append-only convention.
 
 ## Verified this session (commands run, output pasted in the checkpoint)
 
-Phase 12 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 12
+Phase 13 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 13
 section for full detail:
+- `apps/api/test/merchandise.test.ts` (targeted): 87/87 passed (up from
+  81 — +6 new `regionColors` tests, round-trip/preserve/malformed-
+  input/bounded-count/non-object coverage).
+- `apps/api` test: 770/770 passed, full suite (up from 764).
+- `apps/web` typecheck: clean. `next build`: clean.
+- `apps/web` targeted e2e (`merchandise`+`merchandise-bundles`):
+  23/23 passed (2.6m), including the new pixel-level region-isolation
+  test.
+- `apps/web` e2e, full suite: see "Full e2e (Phase 13)" in the
+  checkpoint for the number — run in the background this session;
+  check there before citing a count.
+- No `packages/db` change this phase, so that suite was not re-run —
+  Phase 12's 446/446 still holds.
+- Both validation spikes re-checked for credential availability
+  (still none) and re-read for what they actually measure — neither
+  script modified; see Part 2 of the Phase 13 checkpoint section.
+
+Phase 12 (carried forward, unchanged this session) — see
+[2026-10-10.md](2026-10-10.md)'s Phase 12 section for full detail:
 - `apps/web` targeted e2e (`merchandise`+`merchandise-bundles`+
   `moodboards`+`embroidery-studio`): 57/57 passed (16+6+15+20, exact
   file test-count match), after fixing one real regression the export
@@ -146,16 +191,19 @@ A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
 already states with evidence.
 
-## Known limitations (see the 2026-10-10 checkpoint's Phase 12 section for full detail)
+## Known limitations (see the 2026-10-10 checkpoint's Phase 13 section for full detail)
 
-Carried forward from Phase 10/11, unchanged except where noted, plus
+Carried forward from Phase 10/11/12, unchanged except where noted, plus
 new findings:
 
-- The real, verified limitation Phase 12 exists to document: **no
-  localised garment recolouring, no photorealistic print/embroidery
-  placement.** Full capability-by-capability table in the checkpoint's
-  own "Phase 12" section. `editGarmentImage` is a real, unvalidated
-  primitive — not activated this phase.
+- **CLOSED this phase**: "no localised garment recolouring" — real,
+  deterministic, pixel-proven per-region recolouring now exists for
+  collar/hood/pocket/cuffs/hem/handle, whichever a product genuinely
+  draws as a separate shape. **STILL OPEN**: no photorealistic
+  print/embroidery placement, and no SLEEVE-level recolouring (needs
+  new template geometry, not only plumbing — see Part 4.1/Next task).
+  `editGarmentImage` is still a real, unvalidated primitive — not
+  activated this phase either.
 - No per-request spend ceiling; no arbitrary-costume picker; sleeve as
   a GARMENT SHAPE stays UI-only; only one embroidery element per view;
   undo/redo not implemented; keyboard-only dragging has no equivalent
@@ -179,6 +227,9 @@ new findings:
 - **CLOSED this phase**: P4 (themed bundles) — decided in Phase 10,
   built in Phase 11. The original Phase 6 Section 6 list (P1–P4) is now
   fully addressed.
+- **NEW this phase**: `config.regionColors` is flagged for Ritik's
+  review (additive, backward-compatible, no migration — see the
+  checkpoint's own Part 11).
 
 ## Remaining workflow-audit gaps (Phase 6 Section 6)
 
@@ -190,20 +241,24 @@ list.
 
 ## Next recommended task
 
-See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 12
+See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 13
 section. In priority order:
 1. **Awaiting the detailed implementation scope and acceptance
-   criteria** promised for the output-quality mission (localised
-   recolouring, real photorealistic print/embroidery). Begin that the
-   moment it arrives — this checkpoint has the audit already done.
+   criteria** for activating `editGarmentImage` (real AI editing) in
+   the product — regional recolouring (this phase) and the capability
+   audit (Phase 12) are now both in place as foundations for it.
 2. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
    pasted into chat) — the actual blocker on running the two existing
    validation spikes and getting real evidence instead of architecture
    reasoning.
-3. Ritik's review of migration `0084` and the seven new bundle routes
-   (Phase 11), and the three Phase-10-flagged `design-requests.ts`
-   findings — `POST .../generate`'s cross-project spend first.
-4. The host machine's own `com.apple.Virtualization.VirtualMachine`
+3. A real SLEEVE region would need new template geometry (splitting
+   the fused torso+sleeve path in `lib/merch-garments.ts`), not only
+   plumbing — larger and separate from this phase's scope.
+4. Ritik's review of: this phase's `config.regionColors` addition to
+   `merchandise.ts`; migration `0084` and the seven bundle routes
+   (Phase 11); the three Phase-10-flagged `design-requests.ts` findings
+   — `POST .../generate`'s cross-project spend first.
+5. The host machine's own `com.apple.Virtualization.VirtualMachine`
    process (177% CPU since 2026-09-30, OOM-killed a container once
    already this session) is still worth a look independent of this
    branch.
