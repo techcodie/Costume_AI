@@ -29,7 +29,10 @@ export default async function DesignRequestPage({
   let apiUnreachable = false;
   if (session !== null) {
     try {
-      const result = await apiFetch<DesignRequest>(session, `/v1/design-requests/${id}`);
+      const result = await apiFetch<DesignRequest>(
+        session,
+        `/v1/design-requests/${id}?projectId=${session.projectId}`,
+      );
       if (result.ok) detail = result.body;
       else if (result.status === 404) notFound = true;
       apiUnreachable = unreadable(result);
