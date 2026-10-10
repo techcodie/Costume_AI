@@ -21,40 +21,81 @@ painting past the garment's own silhouette), and **Phase 17 completed
 that fix for the LIVE PREVIEW too** — the same silhouette clip, via a
 CSS mask built from the same garment asset the canvas already draws,
 so what a designer sees on screen and what downloads now agree at the
-garment's own edge. Placeit.net-level PHOTOREALISTIC print/embroidery
-placement and activating real AI editing still do not exist; the
-blocker on answering THAT with evidence (not architecture guesses) is
-still that no `IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere
-in this worktree, so the two validation spikes that already exist
-(`scripts/swatch-probe.mts`, `scripts/print-placement-probe.mts`) have
-never been run.
+garment's own edge. **Phase 18 audited the real AI-generation workflow
+end to end, confirmed it is already complete and tested, and closed a
+real security gap on the endpoint that spends money generating an AI
+image** — three `design-requests.ts` routes with no project filter,
+only org-level RLS, flagged by an earlier audit and left unfixed until
+now. Placeit.net-level PHOTOREALISTIC print/embroidery placement and
+activating real AI editing against a photographic reference still do
+not exist; the blocker on answering THAT with evidence (not
+architecture guesses) is still that no `IMAGE_API_KEY`/`OPENAI_API_KEY`
+is configured anywhere in this worktree, so the two validation spikes
+that already exist (`scripts/swatch-probe.mts`,
+`scripts/print-placement-probe.mts`) have never been run.
 
-## Where things stand (as of 2026-10-10, Phase 17)
+## Where things stand (as of 2026-10-10, Phase 18)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `8372884` — see "Commit SHA (Phase 17)" in
+- **HEAD**: see "Commit SHA (Phase 18)" in
   [2026-10-10.md](2026-10-10.md) for the full list; check `git log -1`
   rather than trusting a stale SHA here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
-  "Phase 17" section: the live print preview had the exact same
-  silhouette-clipping gap Phase 16 fixed in the export — reproduced
-  with a real screenshot (not a CSS read) before any edit, fixed with a
-  never-rotated wrapper `<div>` carrying a CSS mask built from the same
-  garment data URL the canvas loads, and proven both ways (the
-  diagnostic was shown to actually fail with the mask removed, before
-  being trusted as the permanent regression test). Phase 16 (the same
-  fix, export-only) precedes it in the same file, same day; Phase 15
-  (the same empty-plan fix, in Embroidery Studio) before that; Phase 14
-  (the evaluation suite, the Merchandise-side empty-plan fix) before
-  that; Phase 13 (real per-region recolouring) before that; Phase 12
-  (teacher feedback, capability audit, PNG export) before that; Phase
-  11 (themed bundles) before that; Phases 8–10 before that; Phases 3–7
-  are in [2026-10-09.md](2026-10-09.md), the day before.
+  "Phase 18" section: audited the real AI image pipeline and found it
+  more connected than compressed memory suggested — a real, tested,
+  end-to-end AI-customization workflow already exists (Moodboard
+  reference → annotate → Design Request → generate a concept via
+  `generateGarmentImage` → "Use as merchandise print" → saved,
+  reopenable, exported). Activating `editGarmentImage` against a real
+  photographic reference stays correctly un-opened (still blocked on a
+  missing credential, and on the codebase's own stated caution — this
+  is quoted and reasoned about, not assumed). The highest-value
+  safely-scoped gap found instead: three `design-requests.ts` routes
+  (`GET`/`PATCH /:id`, `POST .../generate`) had no project filter, only
+  org-level RLS — flagged by Phase 10's own audit, left unfixed,
+  ranked by severity (`generate` highest: real spend across a project
+  boundary). Closed with the identical required-`projectId` shape
+  Phase 10 already used on the sibling concepts route. Phase 17 (live
+  print-clip) precedes it in the same file, same day; Phase 16 (the
+  same fix, export-only) before that; Phase 15 (the same empty-plan
+  fix, in Embroidery Studio) before that; Phase 14 (the evaluation
+  suite, the Merchandise-side empty-plan fix) before that; Phase 13
+  (real per-region recolouring) before that; Phase 12 (teacher
+  feedback, capability audit, PNG export) before that; Phase 11
+  (themed bundles) before that; Phases 8–10 before that; Phases 3–7 are
+  in [2026-10-09.md](2026-10-09.md), the day before.
 
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 18 closes the Phase-10-flagged project-scoping gap on the real
+AI-generation endpoint, after confirming the workflow it protects is
+already complete.** `GET /v1/design-requests/:id`, `PATCH
+/v1/design-requests/:id`, and `POST /v1/design-requests/:id/generate`
+fetched or mutated a row by id with ORG-LEVEL RLS ONLY — any member of
+the org could read, edit, or trigger PAID AI-image generation against
+a design request belonging to a different project in the same org.
+Closed with the required-`projectId`-query-parameter shape already
+proven on the sibling `GET /v1/design-requests/concepts/:id` route: a
+400 if missing, filtered directly into the row fetch, a project
+mismatch reading IDENTICALLY to "does not exist." Six new API tests;
+the three Next.js proxy routes that already hold `session.projectId`
+now forward it, so no client component needed a new value threaded
+through it. Before selecting this fix, this phase re-audited the real
+AI image pipeline from scratch (not from memory) and found a
+real, tested, end-to-end AI-customization workflow already live —
+Moodboard reference → annotation → Design Request → generated concept
+→ "Use as merchandise print" → saved/reopened/exported — which is why
+this phase did not build a new generation path, and why activating
+`editGarmentImage` against a real photographic reference (still
+correctly unvalidated, still blocked on a missing credential) was
+identified but deliberately not opened. See the checkpoint's own
+"Phase 18" section for the full audit, the exact severity ranking
+inherited from Phase 10, and why the write-side target validation
+inside the PATCH/generate handlers was already correct before this
+phase touched anything.
 
 **Phase 17 completes Phase 16's fix for the LIVE preview.** The print
 overlay is a flat CSS `<img>` (`merch-customizer__print-overlay`), and
@@ -397,12 +438,23 @@ A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
 already states with evidence.
 
-## Known limitations (see the 2026-10-10 checkpoint's Phase 17 section for full detail)
+## Known limitations (see the 2026-10-10 checkpoint's Phase 18 section for full detail)
 
-Carried forward from Phase 10/11/12/13/14/15/16, unchanged except
+Carried forward from Phase 10/11/12/13/14/15/16/17, unchanged except
 where noted, plus new findings:
 
-- **CLOSED this phase**: the LIVE preview's print overlay had the exact
+- **CLOSED this phase**: the three Phase-10-flagged `design-requests.ts`
+  routes (`GET`/`PATCH /:id`, `POST .../generate`) had no project
+  filter, only org-level RLS — any org member could read, edit, or
+  trigger paid AI generation against another project's design
+  request. Now requires a `projectId` query parameter on all three,
+  filtered into the row fetch, mismatch reads identically to "does not
+  exist." **STILL OPEN, correctly**: `editGarmentImage` against a real
+  photographic reference remains unvalidated and unopened — blocked on
+  a missing `IMAGE_API_KEY`/`OPENAI_API_KEY`, and on the codebase's own
+  stated caution about this exact path (quoted in the Phase 18
+  checkpoint).
+- **CLOSED Phase 17**: the LIVE preview's print overlay had the exact
   same silhouette-clipping gap Phase 16 fixed in the export — a flat
   CSS `<img>` with no clip at all. Now wrapped in a `mask-image`'d
   `<div>` built from the same garment asset the canvas loads, never
@@ -447,9 +499,6 @@ where noted, plus new findings:
   garment's own silhouette (Phase 16).
 - `/merchandise/designs` is N+1 in request count — unchanged, documented
   tradeoff. Bundle routes introduce no NEW N+1 (checked specifically).
-- The three Phase-10-flagged `design-requests.ts` findings (`GET`/
-  `PATCH /v1/design-requests/:id`, `POST .../generate`) — unchanged,
-  still flagged for Ritik, not touched.
 - No reverse link from a product to the bundles containing it
   (navigation runs collection→bundle→product only). Low risk, worth a
   small follow-up.
@@ -462,6 +511,9 @@ where noted, plus new findings:
   fully addressed.
 - `config.regionColors` (Phase 13) remains flagged for Ritik's review
   (additive, backward-compatible, no migration).
+- **This phase's `design-requests.ts` project-scoping fix** (Phase 18)
+  is flagged for Ritik's review, same discipline as the above — not
+  "not touched" any more, but not yet reviewed either.
 
 ## Remaining workflow-audit gaps (Phase 6 Section 6)
 
@@ -473,15 +525,17 @@ list.
 
 ## Next recommended task
 
-See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 17
+See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 18
 section. In priority order:
 1. **Awaiting the detailed implementation scope and acceptance
-   criteria** for activating `editGarmentImage` (real AI editing) in
-   the product — regional recolouring (Phase 13), the capability audit
-   (Phase 12), a real evaluation suite (Phase 14), and now FOUR
-   confirmed-and-fixed output-quality defects (two embroidery honesty
-   gaps, Phase 14/15; print-clipping in both the export AND the live
-   preview, Phase 16/17) are all in place as foundations for it.
+   criteria** for activating `editGarmentImage` against a real
+   photographic reference — regional recolouring (Phase 13), the
+   capability audit (Phase 12), a real evaluation suite (Phase 14),
+   FOUR confirmed-and-fixed output-quality defects (two embroidery
+   honesty gaps, Phase 14/15; print-clipping in both the export AND the
+   live preview, Phase 16/17), AND a now project-scoped, confirmed-complete
+   generation-and-concept workflow (Phase 18) are all in place as
+   foundations for it.
 2. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
    pasted into chat) — the actual blocker on running the two existing
    validation spikes and getting real evidence instead of architecture
@@ -490,9 +544,9 @@ section. In priority order:
    the fused torso+sleeve path in `lib/merch-garments.ts`), not only
    plumbing.
 4. Ritik's review of: `config.regionColors` (Phase 13); migration
-   `0084` and the seven bundle routes (Phase 11); the three
-   Phase-10-flagged `design-requests.ts` findings — `POST
-   .../generate`'s cross-project spend first.
+   `0084` and the seven bundle routes (Phase 11); **Phase 18's
+   `design-requests.ts` project-scoping fix** on the three routes
+   Phase 10 had flagged and left unfixed.
 5. The host machine's `com.apple.Virtualization.VirtualMachine`
    process caused a real Docker daemon failure in Phase 14 (not merely
    slowness) — the human in that session restarted Docker directly;
