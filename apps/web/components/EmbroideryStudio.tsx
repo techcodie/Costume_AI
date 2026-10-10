@@ -271,7 +271,9 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
    * a second implementation, at four times the preview's size.
    */
   const exportPng = useCallback(() => {
-    if (plan === null) return;
+    // Guards the action itself, not only the button that triggers it — the
+    // button's own `disabled` can be out of step with a programmatic click.
+    if (plan === null || plan.stitches.length === 0) return;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (ctx === null) return;
@@ -301,7 +303,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
    * somebody set in the costume editor.
    */
   const saveDesign = useCallback(async () => {
-    if (costumeId === '' || plan === null) return;
+    if (costumeId === '' || plan === null || plan.stitches.length === 0) return;
     setSave('saving');
     setSaveNote(null);
     try {
@@ -362,6 +364,24 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   }, [costumeId, plan, file, settings, placement]);
 
   const ready = image !== null && plan !== null;
+  /**
+   * A PLAN CAN EXIST AND STILL BE NOTHING — `ready` alone does not say so.
+   *
+   * Background removal (`settings.removeBackground`, default on) flood-fills
+   * any region matching the artwork's own border colour away; for artwork
+   * that is one flat colour throughout, that is the ENTIRE image, and
+   * `buildPlan` still returns a real, non-null `StitchPlan` — just one with
+   * zero stitches. The plan's own `unworked` counter (see its definition in
+   * `lib/embroidery.ts`) does not catch this either: `unworked` counts
+   * pieces that got no stitches OUT OF the pieces `shapeField` found, and an
+   * entirely-removed region has ZERO pieces, so `unworked` reads `0 of 0` —
+   * satisfied, not because nothing was dropped, but because nothing was
+   * there to check. `ready` was the one condition every action in this file
+   * gated on, so Export produced a blank, successfully-downloading PNG and
+   * Save persisted a design that shows nothing when reopened — both
+   * reporting success for an embroidery nobody will ever see.
+   */
+  const hasStitches = plan !== null && plan.stitches.length > 0;
 
   /**
    * WHICH PALETTE COLOURS ACTUALLY ENDED UP AS STITCHES.
@@ -644,6 +664,21 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 <li><b>{summary.stitches.toLocaleString()}</b> stitches</li>
               </ul>
             )}
+            {/* A PLAN EXISTS BUT NOTHING WAS LAID — the fact above already
+             * says "0 stitches" honestly, but a bare number sitting among
+             * three ordinary facts does not read as a problem, and gives no
+             * way out. This names the likely cause (background removal ran
+             * over everything) and the real control that can fix it
+             * (the "Flat background" choice, always reachable, never gated
+             * on `ready`). */}
+            {summary !== null && summary.stitches === 0 ? (
+              <p className="emb__warn" data-testid="emb-empty-plan">
+                Nothing will actually be stitched from this artwork — likely
+                the whole image was lifted away as background. Try &quot;Keep&quot;
+                under Flat background, or different artwork. Export and Save
+                are off until something is worked.
+              </p>
+            ) : null}
             <span className="emb__bottom-tools">
               <button
                 type="button" className="emb__ghost" data-testid="emb-reset"
@@ -651,7 +686,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               >Reset</button>
               <button
                 type="button" className="emb__primary" data-testid="emb-export"
-                onClick={exportPng} disabled={!ready}
+                onClick={exportPng} disabled={!ready || !hasStitches}
               >Export Preview PNG</button>
             </span>
           </div>
@@ -840,7 +875,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               type="button"
               className="emb__primary emb__primary--block"
               data-testid="emb-save"
-              disabled={!ready || costumeId === '' || save === 'saving'}
+              disabled={!ready || !hasStitches || costumeId === '' || save === 'saving'}
               onClick={() => { void saveDesign(); }}
             >
               {save === 'saving' ? 'Saving…' : 'Save design'}
