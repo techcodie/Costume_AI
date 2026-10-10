@@ -463,7 +463,7 @@ describe('designs: a generated concept as the print source (0082)', () => {
 
     await owner`delete from design_request_concepts where id = ${conceptId}::uuid`;
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     const body = fetched.json() as { printSource: { orphaned: boolean; designRequestId: string | null } | null };
     expect(body.printSource?.orphaned).toBe(true);
     expect(body.printSource?.designRequestId).toBeNull();
@@ -630,7 +630,7 @@ describe('designs: independent front and back print sources', () => {
     const designId = (saved.json() as { id: string }).id;
     await owner`delete from design_request_concepts where id = ${conceptId}::uuid`;
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: auth() });
     const body = fetched.json() as {
       printSourceMoodboardImageId: string;
       backPrintSource: { orphaned: boolean; available: boolean } | null;
@@ -699,7 +699,7 @@ describe('designs: embroidery artwork is persisted and restored, independently p
 
     // AND IT SURVIVES A SEPARATE READ — reload, in effect: a fresh GET,
     // not the same response object the POST returned.
-    const reread = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${body.id}`, headers: auth() });
+    const reread = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${body.id}?projectId=${projectId}`, headers: auth() });
     const rereadBody = reread.json() as { embroidery: { front: { available: boolean } | null } };
     expect(rereadBody.embroidery.front?.available).toBe(true);
   });
@@ -784,7 +784,7 @@ describe('designs: embroidery artwork is persisted and restored, independently p
     // response just handed back, change nothing about the embroidery
     // settings either.
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${body.id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${body.id}?projectId=${projectId}`, headers: auth(),
       payload: {
         name: 'Edited later', garmentColorHex: '#334455',
         config: { embroidery: { front: { sourceSha256: returnedSha, style: 'flat' } } },
@@ -813,7 +813,7 @@ describe('designs: embroidery artwork is persisted and restored, independently p
     });
     const id = (saved.json() as { id: string }).id;
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     const body = fetched.json() as { embroidery: { front: { available: boolean; sourceUrl: string | null } | null } };
     expect(body.embroidery.front?.available).toBe(false);
     expect(body.embroidery.front?.sourceUrl).toBeNull();
@@ -844,7 +844,7 @@ describe('designs: editing and removing a saved design in place', () => {
 
     const image = await createMoodboardImage();
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: {
         name: 'Second pass', garmentColorHex: '#222222', printSourceMoodboardImageId: image,
         config: { view: 'back', sleeve: 'Long' },
@@ -890,7 +890,7 @@ describe('designs: editing and removing a saved design in place', () => {
     const id = (created.json() as { id: string }).id;
 
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: { name: 'Just a rename' },
     });
     expect(patched.statusCode, patched.body).toBe(200);
@@ -906,7 +906,7 @@ describe('designs: editing and removing a saved design in place', () => {
     const id = (created.json() as { id: string }).id;
 
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: { name: 'Print removed', printSourceMoodboardImageId: null },
     });
     expect(patched.statusCode, patched.body).toBe(200);
@@ -925,7 +925,7 @@ describe('designs: editing and removing a saved design in place', () => {
     const id = (created.json() as { id: string }).id;
 
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: { name: 'Renamed only' },
     });
     expect(patched.statusCode, patched.body).toBe(200);
@@ -946,7 +946,7 @@ describe('designs: editing and removing a saved design in place', () => {
     const id = (created.json() as { id: string }).id;
 
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: { name: 'Renamed only' },
     });
     expect((patched.json() as { garmentColorHex: string }).garmentColorHex).toBe('#335577');
@@ -954,7 +954,7 @@ describe('designs: editing and removing a saved design in place', () => {
 
   it('404s a PATCH against an unknown design', async () => {
     const patched = await app.inject({
-      method: 'PATCH', url: '/v1/merchandise/designs/00000000-0000-0000-0000-000000000000', headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/00000000-0000-0000-0000-000000000000?projectId=${projectId}`, headers: auth(),
       payload: { name: 'Nope' },
     });
     expect(patched.statusCode).toBe(404);
@@ -967,7 +967,7 @@ describe('designs: editing and removing a saved design in place', () => {
     });
     const id = (created.json() as { id: string }).id;
 
-    const deleted = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const deleted = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     expect(deleted.statusCode).toBe(204);
 
     const listed = await app.inject({
@@ -979,7 +979,7 @@ describe('designs: editing and removing a saved design in place', () => {
 
   it('404s a DELETE against an unknown design, and a second DELETE of the same design', async () => {
     const missing = await app.inject({
-      method: 'DELETE', url: '/v1/merchandise/designs/00000000-0000-0000-0000-000000000000', headers: auth(),
+      method: 'DELETE', url: `/v1/merchandise/designs/00000000-0000-0000-0000-000000000000?projectId=${projectId}`, headers: auth(),
     });
     expect(missing.statusCode).toBe(404);
 
@@ -988,9 +988,9 @@ describe('designs: editing and removing a saved design in place', () => {
       payload: { name: 'Delete me twice' },
     });
     const id = (created.json() as { id: string }).id;
-    const first = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const first = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     expect(first.statusCode).toBe(204);
-    const second = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const second = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     expect(second.statusCode).toBe(404);
   });
 
@@ -1000,7 +1000,7 @@ describe('designs: editing and removing a saved design in place', () => {
       payload: { name: 'Fetched alone' },
     });
     const id = (created.json() as { id: string }).id;
-    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     expect(fetched.statusCode, fetched.body).toBe(200);
     expect((fetched.json() as { id: string; name: string }).name).toBe('Fetched alone');
   });
@@ -1039,12 +1039,12 @@ describe('designs: per-region garment-colour overrides (config.regionColors)', (
     expect((created.json() as { regionColors: Record<string, string> }).regionColors)
       .toEqual({ hood: '#1b1b1b', cuffs: '#1b1b1b' });
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     expect((fetched.json() as { regionColors: Record<string, string> }).regionColors)
       .toEqual({ hood: '#1b1b1b', cuffs: '#1b1b1b' });
 
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: { config: { regionColors: { hood: '#ffffff' } } },
     });
     expect(patched.statusCode, patched.body).toBe(200);
@@ -1067,7 +1067,7 @@ describe('designs: per-region garment-colour overrides (config.regionColors)', (
     const id = (created.json() as { id: string }).id;
 
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: { name: 'Renamed only' },
     });
     expect(patched.statusCode, patched.body).toBe(200);
@@ -1166,7 +1166,7 @@ describe('designs: a bag refuses a sleeve placement server-side, not only in the
     });
     const id = (created.json() as { id: string }).id;
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: { config: { print: { front: { preset: 'sleeve', x: 0.2, y: 0.3, scale: 0.1, rotation: 0 } } } },
     });
     expect(patched.statusCode, patched.body).toBe(400);
@@ -1214,7 +1214,7 @@ describe('designs: a deleted moodboard-image print source is reported orphaned, 
 
     await owner`delete from moodboard_images where id = ${image}::uuid`;
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     const body = fetched.json() as { printSourceMoodboardImageId: string | null; printSourceOrphaned: boolean };
     expect(body.printSourceMoodboardImageId).toBeNull();
     expect(body.printSourceOrphaned).toBe(true);
@@ -1234,7 +1234,7 @@ describe('designs: a deleted moodboard-image print source is reported orphaned, 
 
     await owner`delete from moodboard_images where id = ${backImage}::uuid`;
 
-    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     const body = fetched.json() as { printSourceOrphaned: boolean; backPrintSourceOrphaned: boolean };
     expect(body.printSourceOrphaned).toBe(false);
     expect(body.backPrintSourceOrphaned).toBe(true);
@@ -1287,7 +1287,7 @@ describe('designs: a pre-0083 config still reads honestly', () => {
       returning id`;
 
     const fetched = await app.inject({
-      method: 'GET', url: `/v1/merchandise/designs/${row?.id}`, headers: auth(),
+      method: 'GET', url: `/v1/merchandise/designs/${row?.id}?projectId=${projectId}`, headers: auth(),
     });
     expect(fetched.statusCode, fetched.body).toBe(200);
     const body = fetched.json() as {
@@ -1389,26 +1389,26 @@ describe('organisation isolation on GET/PATCH/DELETE /v1/merchandise/designs/:id
   });
 
   it('404s a GET of another org\'s design — never 200, never a 403 confirming it exists', async () => {
-    const asA = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: auth() });
+    const asA = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: auth() });
     expect(asA.statusCode, asA.body).toBe(200);
-    const asB = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: authB() });
+    const asB = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: authB() });
     expect(asB.statusCode, asB.body).toBe(404);
   });
 
   it('404s a PATCH of another org\'s design, and the design is unchanged', async () => {
     const asB = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${designId}`, headers: authB(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: authB(),
       payload: { name: 'Stolen' },
     });
     expect(asB.statusCode).toBe(404);
-    const stillA = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: auth() });
+    const stillA = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: auth() });
     expect((stillA.json() as { name: string }).name).toBe('Org A\'s design');
   });
 
   it('404s a DELETE of another org\'s design, and the design still exists afterward', async () => {
-    const asB = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${designId}`, headers: authB() });
+    const asB = await app.inject({ method: 'DELETE', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: authB() });
     expect(asB.statusCode).toBe(404);
-    const stillA = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: auth() });
+    const stillA = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: auth() });
     expect(stillA.statusCode).toBe(200);
   });
 
@@ -1451,6 +1451,101 @@ describe('organisation isolation on GET/PATCH/DELETE /v1/merchandise/designs/:id
     });
     expect(back.statusCode, back.body).toBe(400);
     expect((back.json() as { error: string }).error).toMatch(/does not name a generated concept/);
+  });
+});
+
+/**
+ * PROJECT-SCOPED (Phase 19), NOT ONLY ORG-SCOPED. Before this phase,
+ * `GET`/`PATCH`/`DELETE /v1/merchandise/designs/:id` resolved the row by id
+ * alone, trusting RLS's org boundary only — the identical gap Phase 10/18
+ * found and closed on `design-requests.ts`'s own sibling routes, unaudited
+ * on this file until now. The "organisation isolation" describe block
+ * above already proved the ORG boundary; this proves the narrower PROJECT
+ * boundary within the SAME org, which RLS alone cannot enforce.
+ */
+describe('designs: project isolation on GET/PATCH/DELETE /v1/merchandise/designs/:id', () => {
+  let otherProjectId = '';
+  let designId = '';
+
+  beforeAll(async () => {
+    const [otherProject] = await owner<{ id: string }[]>`
+      insert into projects (org_id, title) values (${ORG}, 'A different movie (Phase 19)') returning id`;
+    otherProjectId = otherProject?.id ?? '';
+
+    const collection = await app.inject({
+      method: 'POST', url: `/v1/projects/${otherProjectId}/merchandise/collections`, headers: auth(),
+      payload: { name: 'Project-isolation rig' },
+    });
+    const collectionId = (collection.json() as { id: string }).id;
+    const product = await app.inject({
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      payload: { productType: 'tshirt', name: 'Other project\'s tee' },
+    });
+    const productId = (product.json() as { id: string }).id;
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs`, headers: auth(),
+      payload: { name: 'The other project\'s own design' },
+    });
+    designId = (created.json() as { id: string }).id;
+  });
+
+  it('GET 400s when projectId is missing — an optional check would not be a boundary', async () => {
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${designId}`, headers: auth() });
+    expect(fetched.statusCode).toBe(400);
+  });
+
+  it('refuses a GET from a different project in the same org, identically to a nonexistent design', async () => {
+    const wrongProject = await app.inject({
+      method: 'GET', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: auth(),
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'GET',
+      url: `/v1/merchandise/designs/00000000-0000-0000-0000-000000000000?projectId=${projectId}`,
+      headers: auth(),
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    // Still resolves correctly against its own project.
+    const rightProject = await app.inject({
+      method: 'GET', url: `/v1/merchandise/designs/${designId}?projectId=${otherProjectId}`, headers: auth(),
+    });
+    expect(rightProject.statusCode, rightProject.body).toBe(200);
+  });
+
+  it('refuses a PATCH from a different project, identically to a nonexistent design, and the row is left untouched', async () => {
+    const wrongProject = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: auth(),
+      payload: { name: 'Should never land' },
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/00000000-0000-0000-0000-000000000000?projectId=${projectId}`,
+      headers: auth(), payload: { name: 'Should never land' },
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    const stillRight = await app.inject({
+      method: 'GET', url: `/v1/merchandise/designs/${designId}?projectId=${otherProjectId}`, headers: auth(),
+    });
+    expect((stillRight.json() as { name: string }).name).toBe('The other project\'s own design');
+  });
+
+  it('refuses a DELETE from a different project, identically to a nonexistent design, and the design still exists afterward', async () => {
+    const wrongProject = await app.inject({
+      method: 'DELETE', url: `/v1/merchandise/designs/${designId}?projectId=${projectId}`, headers: auth(),
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'DELETE', url: `/v1/merchandise/designs/00000000-0000-0000-0000-000000000000?projectId=${projectId}`,
+      headers: auth(),
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    const stillThere = await app.inject({
+      method: 'GET', url: `/v1/merchandise/designs/${designId}?projectId=${otherProjectId}`, headers: auth(),
+    });
+    expect(stillThere.statusCode, stillThere.body).toBe(200);
   });
 });
 
@@ -1586,7 +1681,7 @@ describe('designs: print-source validation is project-scoped, not only org-scope
     });
     const id = (created.json() as { id: string }).id;
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: { printSourceMoodboardImageId: otherProjectImageId },
     });
     expect(patched.statusCode, patched.body).toBe(400);
@@ -1594,7 +1689,7 @@ describe('designs: print-source validation is project-scoped, not only org-scope
 
     // The rejected PATCH did not half-apply before failing — the design
     // still names no print source at all.
-    const stillNone = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const stillNone = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     expect((stillNone.json() as { printSourceMoodboardImageId: string | null }).printSourceMoodboardImageId)
       .toBeNull();
   });
@@ -1609,11 +1704,11 @@ describe('designs: print-source validation is project-scoped, not only org-scope
     });
     const id = (created.json() as { id: string }).id;
     const patched = await app.inject({
-      method: 'PATCH', url: `/v1/merchandise/designs/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
       payload: { name: 'Attempted rename', printSourceDesignRequestConceptId: otherProjectConceptId },
     });
     expect(patched.statusCode).toBe(400);
-    const after = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}`, headers: auth() });
+    const after = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
     const body = after.json() as { name: string; garmentColorHex: string };
     expect(body.name).toBe('Original name survives a rejected patch');
     expect(body.garmentColorHex).toBe('#112233');

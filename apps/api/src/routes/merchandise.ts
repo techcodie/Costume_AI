@@ -61,7 +61,7 @@
  * once applied here") rather than a silently dropped one, since the actual
  * artwork cannot be recovered from nothing.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
@@ -593,8 +593,25 @@ const DESIGN_SELECT = `id, product_id, name, garment_color_hex, print_source_kin
   back_print_source_kind, back_print_source_moodboard_image_id,
   back_print_source_design_request_concept_id, config, created_at, updated_at`;
 
+/**
+ * PROJECT-SCOPED (Phase 19), NOT ONLY ORG-SCOPED. Before this phase, the
+ * three routes resolving a design BY ID ALONE (`GET`/`PATCH`/`DELETE
+ * /v1/merchandise/designs/:id`) trusted RLS's org boundary only — the
+ * identical gap Phase 10/18 found and closed on `design-requests.ts`'s own
+ * sibling routes, unaudited here until now. The saved design is the
+ * TERMINAL, persisted artifact of the whole AI-customisation journey (a
+ * design embeds its print source, embroidery config, and garment colour);
+ * `DELETE` here is real, irreversible data loss across a project boundary,
+ * and `PATCH` is a silent cross-project overwrite — more severe than the
+ * read-only exposure `GET` carries alone. `projectId` is a REQUIRED query
+ * parameter, the identical shape used on `GET
+ * /v1/design-requests/concepts/:id` and the three `design-requests.ts`
+ * routes: this route's URL carries no project id, and there is no
+ * `Membership.projectId` either. Filtered directly into the row fetch, so
+ * a project mismatch reads IDENTICALLY to "does not exist."
+ */
 async function resolveDesign(
-  tx: OrgTx, id: string,
+  tx: OrgTx, id: string, projectId: string,
 ): Promise<{ row: DesignRow; projectId: string; productType: string } | null> {
   if (!UUID.test(id)) return null;
   const rows = await tx<(DesignRow & { project_id: string; product_type: string })[]>`
@@ -606,9 +623,20 @@ async function resolveDesign(
     from merchandise_designs d
     join merchandise_products mp on mp.id = d.product_id
     join merchandise_collections mc on mc.id = mp.collection_id
-    where d.id = ${id}::uuid`;
+    where d.id = ${id}::uuid and mc.project_id = ${projectId}::uuid`;
   const row = rows[0];
   return row === undefined ? null : { row, projectId: row.project_id, productType: row.product_type };
+}
+
+/** Reads and validates the required `projectId` query parameter shared by
+ * all three `/v1/merchandise/designs/:id` routes below. An OPTIONAL check
+ * would not be a boundary — the same lesson `sleevePlacementError` and
+ * `design-requests.ts`'s own `projectId` checks already drew — so absence
+ * is 400, never a silent fall-back to org-only. */
+function requireProjectId(request: FastifyRequest): string | null {
+  const query = request.query as { projectId?: string };
+  if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) return null;
+  return query.projectId;
 }
 
 /**
@@ -903,7 +931,11 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
    * product's list. */
   app.get('/v1/merchandise/designs/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
-    const found = await resolveDesign(tx, id);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const found = await resolveDesign(tx, id, projectId);
     if (found === null) return reply.code(404).send({ error: 'design not found' });
     return toDesignShape(tx, storage, found.row);
   }));
@@ -927,7 +959,11 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
    */
   app.patch('/v1/merchandise/designs/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
-    const found = await resolveDesign(tx, id);
+    const queryProjectId = requireProjectId(request);
+    if (queryProjectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const found = await resolveDesign(tx, id, queryProjectId);
     if (found === null) return reply.code(404).send({ error: 'design not found' });
     const scope = { orgId: membership.orgId, projectId: found.projectId };
 
@@ -1019,7 +1055,11 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
    * want, not something anything else cascades into. */
   app.delete('/v1/merchandise/designs/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
-    const found = await resolveDesign(tx, id);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const found = await resolveDesign(tx, id, projectId);
     if (found === null) return reply.code(404).send({ error: 'design not found' });
     await tx`delete from merchandise_designs where id = ${id}::uuid`;
     return reply.code(204).send(undefined);
