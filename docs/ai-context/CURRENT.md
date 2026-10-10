@@ -12,40 +12,65 @@ everything after this point: **output quality and functional
 correctness first; UI polish and feature expansion second.** Verbatim
 feedback and the full audit are in [2026-10-10.md](2026-10-10.md)'s
 "Phase 12" section. **Phase 13 built the first real piece of this** —
-true per-region garment recolouring — and **Phase 14 built a real way
-to MEASURE output quality** (a pixel-level evaluation suite, reusing
-Playwright's own HTML reporter as the visual-comparison workflow) and
-used it to find and fix one real, previously-invisible defect (see
-below). Placeit.net-level PHOTOREALISTIC print/embroidery placement
-and activating real AI editing still do not exist; the blocker on
+true per-region garment recolouring — **Phase 14 built a real way to
+MEASURE output quality** (a pixel-level evaluation suite) and used it
+to find and fix one real defect in Movie Merchandise's embroidery
+panel, and **Phase 15 confirmed and fixed the SAME class of defect in
+Embroidery Studio proper** — the surface Phase 14 flagged but did not
+check. Placeit.net-level PHOTOREALISTIC print/embroidery placement and
+activating real AI editing still do not exist; the blocker on
 answering THAT with evidence (not architecture guesses) is still that
 no `IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere in this
 worktree, so the two validation spikes that already exist
 (`scripts/swatch-probe.mts`, `scripts/print-placement-probe.mts`) have
 never been run.
 
-## Where things stand (as of 2026-10-10, Phase 14)
+## Where things stand (as of 2026-10-10, Phase 15)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `61f51c4` — see "Commit SHA (Phase 14)" in
-  [2026-10-10.md](2026-10-10.md) for the full list; check `git log -1`
-  rather than trusting a stale SHA here.
+- **HEAD**: see "Commit SHA (Phase 15)" in [2026-10-10.md](2026-10-10.md)
+  once committed — check `git log -1` rather than trusting a stale SHA
+  here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
-  "Phase 14" section: a real garment-output evaluation suite
-  (`apps/web/tests/merchandise-quality.spec.ts`, 7 tests), the visual-
-  comparison workflow (Playwright's own HTML report, nothing new
-  built), and one real product defect it found and fixed (an
-  embroidery plan with zero visible stitches was shown as a working
-  embroidery, silently). Phase 13 (real per-region recolouring)
-  precedes it in the same file, same day; Phase 12 (teacher feedback,
-  capability audit, PNG export) before that; Phase 11 (themed bundles)
-  before that; Phases 8–10 before that; Phases 3–7 are in
-  [2026-10-09.md](2026-10-09.md), the day before.
+  "Phase 15" section: Embroidery Studio's own embroidery panel had the
+  exact same empty-plan honesty gap Phase 14 found and fixed in Movie
+  Merchandise — reproduced first (not assumed from the pattern), fixed
+  UI-only (Export/Save now gated on `plan.stitches.length > 0`, not
+  only `plan !== null`; an honest message names the cause and the real
+  remedy), and proven with a regression test that recovers an actually
+  blocked Export and Save, not only a re-enabled button. Phase 14 (the
+  evaluation suite, the Merchandise-side fix) precedes it in the same
+  file, same day; Phase 13 (real per-region recolouring) before that;
+  Phase 12 (teacher feedback, capability audit, PNG export) before
+  that; Phase 11 (themed bundles) before that; Phases 8–10 before
+  that; Phases 3–7 are in [2026-10-09.md](2026-10-09.md), the day
+  before.
 
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 15 confirms and fixes the same empty-plan honesty gap in
+Embroidery Studio proper**, the surface Phase 14 flagged but left
+unchecked. Reproduced by reading the code and then writing a failing
+test first: `ready = image !== null && plan !== null` was the only
+gate on Export and Save in `EmbroideryStudio.tsx`, and a plan can be
+non-null with zero stitches (the same `removeBorderRegion` background-
+removal flood-fill, for the same reason — a perfectly uniform-colour
+upload IS its own border colour, edge to edge). The plan's own
+`unworked` counter — documented as a guaranteed invariant, "must be
+zero" — does not catch this either: an entirely-removed region has
+zero PIECES, so `unworked` reads `0 of 0`, satisfied by having nothing
+to check. **Fixed UI-only**: a `hasStitches` check gates both Export
+and Save (in their button state AND their own callback guards), and an
+honest message names the cause and the one real, always-reachable
+remedy (the "Flat background: Keep" control, never gated on `ready`).
+`lib/embroidery.ts` and `composeOnGarment` are untouched — confirmed
+already correct for this case (the garment-view compositor already
+early-returns on zero stitches). Proven by a regression test that does
+not stop at re-enabled buttons: it actually exports a real file and
+saves a real design that reads back from the API after recovery.
 
 **Phase 14 adds a real garment-output evaluation suite and fixes one
 defect it found.** `apps/web/tests/merchandise-quality.spec.ts` (7
@@ -153,8 +178,24 @@ departure from collections/products' own append-only convention.
 
 ## Verified this session (commands run, output pasted in the checkpoint)
 
-Phase 14 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 14
+Phase 15 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 15
 section for full detail:
+- `embroidery-studio.spec.ts` (targeted, the new regression test): 1/1
+  passed.
+- `embroidery-studio.spec.ts` (full file): 21/21 passed (35.6s).
+- Broader batch (`embroidery-studio`+`merchandise`+
+  `merchandise-bundles`+`merchandise-quality`): 51/51 passed (1.7m).
+- `apps/api` full suite: 770/770 passed (unchanged count — no
+  apps/api change this phase).
+- `apps/web` typecheck: clean. `next build`: clean.
+- `apps/web` e2e, full suite: see "Full e2e (Phase 15)" in the
+  checkpoint for the number — run in the background this session;
+  check there before citing a count.
+- No `packages/db` change this phase, so that suite was not re-run —
+  Phase 12's 446/446 still holds.
+
+Phase 14 (carried forward, unchanged this session) — see
+[2026-10-10.md](2026-10-10.md)'s Phase 14 section for full detail:
 - `merchandise-quality.spec.ts` (new, targeted): 7/7 passed (1.1m),
   after fixing the evaluation tooling's own OOM-crash bug (see above)
   and two bugs in the test's own placement-geometry assumptions.
@@ -255,17 +296,21 @@ A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
 already states with evidence.
 
-## Known limitations (see the 2026-10-10 checkpoint's Phase 14 section for full detail)
+## Known limitations (see the 2026-10-10 checkpoint's Phase 15 section for full detail)
 
-Carried forward from Phase 10/11/12/13, unchanged except where noted,
-plus new findings:
+Carried forward from Phase 10/11/12/13/14, unchanged except where
+noted, plus new findings:
 
-- **CLOSED this phase**: an embroidery plan with zero visible stitches
-  (a perfectly uniform-colour upload, entirely flood-filled away by
-  background removal) used to show the full editing panel with no
-  indication nothing was actually stitched. Now shows an honest
-  message. **STILL OPEN, flagged not checked**: whether Embroidery
-  Studio proper (`EmbroideryCanvas.tsx`) has the same gap.
+- **CLOSED this phase**: Embroidery Studio proper
+  (`EmbroideryStudio.tsx`) had the exact same empty-plan honesty gap
+  Phase 14 found in Movie Merchandise — `ready` (not stitch count) was
+  the only gate on Export and Save, and the plan's own `unworked`
+  invariant does not catch an entirely-removed (zero-piece) region
+  either. Now: Export/Save gated on `hasStitches`, an honest message
+  names the cause and the real remedy, proven by a regression test
+  that recovers an actually-blocked Export and Save.
+- **CLOSED Phase 14**: the same gap in Movie Merchandise's own
+  embroidery panel.
 - **CLOSED Phase 13**: "no localised garment recolouring" — real,
   deterministic, pixel-proven per-region recolouring now exists for
   collar/hood/pocket/cuffs/hem/handle, whichever a product genuinely
@@ -310,29 +355,28 @@ list.
 
 ## Next recommended task
 
-See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 14
+See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 15
 section. In priority order:
 1. **Awaiting the detailed implementation scope and acceptance
    criteria** for activating `editGarmentImage` (real AI editing) in
    the product — regional recolouring (Phase 13), the capability audit
-   (Phase 12), and now a real evaluation suite + visual-comparison
-   workflow (Phase 14) are all in place as foundations for it.
+   (Phase 12), a real evaluation suite + visual-comparison workflow
+   (Phase 14), and now two confirmed-and-fixed honesty gaps across both
+   embroidery surfaces (Phase 14/15) are all in place as foundations
+   for it.
 2. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
    pasted into chat) — the actual blocker on running the two existing
    validation spikes and getting real evidence instead of architecture
    reasoning.
-3. Audit `EmbroideryCanvas.tsx`/`EmbroideryStudio.tsx` for the same
-   empty-plan honesty gap Phase 14 found and fixed in Movie
-   Merchandise's own panel — flagged, not checked.
-4. A real SLEEVE region would need new template geometry (splitting
+3. A real SLEEVE region would need new template geometry (splitting
    the fused torso+sleeve path in `lib/merch-garments.ts`), not only
    plumbing.
-5. Ritik's review of: `config.regionColors` (Phase 13); migration
+4. Ritik's review of: `config.regionColors` (Phase 13); migration
    `0084` and the seven bundle routes (Phase 11); the three
    Phase-10-flagged `design-requests.ts` findings — `POST
    .../generate`'s cross-project spend first.
-6. The host machine's `com.apple.Virtualization.VirtualMachine`
-   process caused a real Docker daemon failure this phase (not merely
-   slowness) — the human in this session restarted Docker directly;
+5. The host machine's `com.apple.Virtualization.VirtualMachine`
+   process caused a real Docker daemon failure in Phase 14 (not merely
+   slowness) — the human in that session restarted Docker directly;
    the root cause is still unexamined and worth a look independent of
    this branch.
