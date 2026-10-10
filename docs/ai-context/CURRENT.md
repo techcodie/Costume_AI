@@ -32,9 +32,9 @@ never been run.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 16)" in [2026-10-10.md](2026-10-10.md)
-  once committed — check `git log -1` rather than trusting a stale SHA
-  here.
+- **HEAD**: `d87ff94` — see "Commit SHA (Phase 16)" in
+  [2026-10-10.md](2026-10-10.md) for the full list; check `git log -1`
+  rather than trusting a stale SHA here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
   "Phase 16" section: a print scaled/placed so its own box extends past
   the garment's actual (non-rectangular) outline used to paint there
