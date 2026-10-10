@@ -11,36 +11,75 @@ The teacher gave direct feedback that changes priority ordering for
 everything after this point: **output quality and functional
 correctness first; UI polish and feature expansion second.** Verbatim
 feedback and the full audit are in [2026-10-10.md](2026-10-10.md)'s
-"Phase 12" section. **Phase 13 has now built the first real piece of
-this** — true per-region garment recolouring (see below) — but
-Placeit.net-level PHOTOREALISTIC print/embroidery placement and
-activating real AI editing still do not exist; the blocker on
+"Phase 12" section. **Phase 13 built the first real piece of this** —
+true per-region garment recolouring — and **Phase 14 built a real way
+to MEASURE output quality** (a pixel-level evaluation suite, reusing
+Playwright's own HTML reporter as the visual-comparison workflow) and
+used it to find and fix one real, previously-invisible defect (see
+below). Placeit.net-level PHOTOREALISTIC print/embroidery placement
+and activating real AI editing still do not exist; the blocker on
 answering THAT with evidence (not architecture guesses) is still that
 no `IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere in this
 worktree, so the two validation spikes that already exist
 (`scripts/swatch-probe.mts`, `scripts/print-placement-probe.mts`) have
 never been run.
 
-## Where things stand (as of 2026-10-10, Phase 13)
+## Where things stand (as of 2026-10-10, Phase 14)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 13)" in [2026-10-10.md](2026-10-10.md)
+- **HEAD**: see "Commit SHA (Phase 14)" in [2026-10-10.md](2026-10-10.md)
   once committed — check `git log -1` rather than trusting a stale SHA
   here.
 - **Latest checkpoint**: [2026-10-10.md](2026-10-10.md) — read its
-  "Phase 13" section: real per-region garment recolouring (collar,
-  hood, cuffs, hem band, pocket, handle — whichever a product type
-  genuinely draws as a separate shape), pixel-level e2e proof, and a
-  fresh re-check of the two AI validation spikes (still blocked on a
-  key). Phase 12 (teacher feedback, capability audit, PNG export)
-  precedes it in the same file, same day; Phase 11 (themed bundles)
+  "Phase 14" section: a real garment-output evaluation suite
+  (`apps/web/tests/merchandise-quality.spec.ts`, 7 tests), the visual-
+  comparison workflow (Playwright's own HTML report, nothing new
+  built), and one real product defect it found and fixed (an
+  embroidery plan with zero visible stitches was shown as a working
+  embroidery, silently). Phase 13 (real per-region recolouring)
+  precedes it in the same file, same day; Phase 12 (teacher feedback,
+  capability audit, PNG export) before that; Phase 11 (themed bundles)
   before that; Phases 8–10 before that; Phases 3–7 are in
   [2026-10-09.md](2026-10-09.md), the day before.
 
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 14 adds a real garment-output evaluation suite and fixes one
+defect it found.** `apps/web/tests/merchandise-quality.spec.ts` (7
+tests) covers every supported product type, light/dark colour,
+front/back, print aspect ratio at two scales, real alpha transparency
+(embroidery AND print), every genuinely supported recolouring region
+on every product (not only the hoodie Phase 13 itself tested), and
+print+embroidery+region-colour together across independent views with
+a save/reload round trip — each test attaching its own preview/export
+images and configuration to Playwright's own HTML report, which IS
+this phase's visual-comparison workflow (checked first whether one
+already existed; it did, so nothing new was built). The suite's own
+FIRST draft crashed 3 of 6 tests outright (`JavaScript heap out of
+memory`) by returning full pixel buffers from `page.evaluate` — fixed
+by moving every comparison inside the browser, a real defect in the
+evaluation tooling itself, found and fixed before being relied on.
+
+**The real product defect it found**: uploading a fully-opaque,
+perfectly uniform-colour image as embroidery artwork produces a `plan`
+that is non-null (so Merchandise's embroidery settings panel appears
+in full, as though embroidery had been applied) but has ZERO stitches
+— `removeBorderRegion`'s background-removal flood-fill correctly (if
+silently) treats a single-colour image as entirely "background", since
+nothing in it differs from its own border. The garment showed nothing
+at all, with no error, and neither existing embroidery test (in
+`merchandise.spec.ts` or `embroidery-studio.spec.ts`) caught it — both
+only ever checked that the settings panel appears, never that anything
+is actually visible on the garment. **Fixed with the smallest
+appropriate addition**: `MerchandiseCustomizer.tsx` now shows an
+honest message for exactly this case; the shared embroidery pipeline
+(`lib/embroidery.ts`, `composeOnGarment`) is untouched. A regression
+test proves the fix. `EmbroideryCanvas.tsx`/`EmbroideryStudio.tsx` was
+NOT audited for the same gap this phase — flagged as a follow-up, not
+checked.
 
 **Phase 13 adds real per-region garment recolouring to Movie
 Merchandise** — a "Recolour a part" control next to the main garment-
@@ -114,8 +153,33 @@ departure from collections/products' own append-only convention.
 
 ## Verified this session (commands run, output pasted in the checkpoint)
 
-Phase 13 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 13
+Phase 14 (this session) — see [2026-10-10.md](2026-10-10.md)'s Phase 14
 section for full detail:
+- `merchandise-quality.spec.ts` (new, targeted): 7/7 passed (1.1m),
+  after fixing the evaluation tooling's own OOM-crash bug (see above)
+  and two bugs in the test's own placement-geometry assumptions.
+- Broader batch (`merchandise`+`merchandise-bundles`+
+  `merchandise-quality`+`embroidery-studio`): 50/50 passed (1.8m).
+- `apps/api/test/merchandise.test.ts` (targeted): 87/87 passed
+  (unchanged count — no apps/api change this phase).
+- `apps/api` test: 770/770 passed, full suite (unchanged count).
+- `apps/web` typecheck: clean. `next build`: clean.
+- `apps/web` e2e, full suite: see "Full e2e (Phase 14)" in the
+  checkpoint for the number — run in the background this session;
+  check there before citing a count.
+- No `packages/db` change this phase, so that suite was not re-run —
+  Phase 12's 446/446 still holds.
+- Mid-session: the host's Docker daemon itself failed (not merely
+  slow) under the same pre-existing high-load condition documented
+  since Phase 11; the human in this session quit and restarted Docker
+  Desktop directly and explicitly authorized restarting this
+  worktree's own two containers, which was done (scoped, same
+  precedent as Phase 11's MinIO restart). Every run after that was
+  clean and fast, corroborating that Phase 13's 4 "failures" were
+  genuinely load-related, not logic.
+
+Phase 13 (carried forward, unchanged this session) — see
+[2026-10-10.md](2026-10-10.md)'s Phase 13 section for full detail:
 - `apps/api/test/merchandise.test.ts` (targeted): 87/87 passed (up from
   81 — +6 new `regionColors` tests, round-trip/preserve/malformed-
   input/bounded-count/non-object coverage).
@@ -191,24 +255,30 @@ A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
 already states with evidence.
 
-## Known limitations (see the 2026-10-10 checkpoint's Phase 13 section for full detail)
+## Known limitations (see the 2026-10-10 checkpoint's Phase 14 section for full detail)
 
-Carried forward from Phase 10/11/12, unchanged except where noted, plus
-new findings:
+Carried forward from Phase 10/11/12/13, unchanged except where noted,
+plus new findings:
 
-- **CLOSED this phase**: "no localised garment recolouring" — real,
+- **CLOSED this phase**: an embroidery plan with zero visible stitches
+  (a perfectly uniform-colour upload, entirely flood-filled away by
+  background removal) used to show the full editing panel with no
+  indication nothing was actually stitched. Now shows an honest
+  message. **STILL OPEN, flagged not checked**: whether Embroidery
+  Studio proper (`EmbroideryCanvas.tsx`) has the same gap.
+- **CLOSED Phase 13**: "no localised garment recolouring" — real,
   deterministic, pixel-proven per-region recolouring now exists for
   collar/hood/pocket/cuffs/hem/handle, whichever a product genuinely
   draws as a separate shape. **STILL OPEN**: no photorealistic
   print/embroidery placement, and no SLEEVE-level recolouring (needs
-  new template geometry, not only plumbing — see Part 4.1/Next task).
+  new template geometry, not only plumbing).
   `editGarmentImage` is still a real, unvalidated primitive — not
-  activated this phase either.
+  activated yet.
 - No per-request spend ceiling; no arbitrary-costume picker; sleeve as
   a GARMENT SHAPE stays UI-only; only one embroidery element per view;
   undo/redo not implemented; keyboard-only dragging has no equivalent
   (inherited from Embroidery Studio).
-- **CLOSED this phase**: "print stays a DOM overlay" — still true for
+- **CLOSED Phase 12**: "print stays a DOM overlay" — still true for
   the LIVE preview (deliberately, zero risk to the tested drag
   behaviour), but the EXPORT path now composites it into canvas pixels
   with the same light treatment embroidery already has.
@@ -216,20 +286,19 @@ new findings:
   tradeoff. Bundle routes introduce no NEW N+1 (checked specifically).
 - The three Phase-10-flagged `design-requests.ts` findings (`GET`/
   `PATCH /v1/design-requests/:id`, `POST .../generate`) — unchanged,
-  still flagged for Ritik, not touched this phase either.
-- **NEW this phase**: no reverse link from a product to the bundles
-  containing it (navigation runs collection→bundle→product only). Low
-  risk, worth a small follow-up.
-- **NEW this phase**: `POST .../bundles/:id/items`'s position
-  assignment is not serialized against a true concurrent add to the
-  same bundle — cosmetic tie only (no uniqueness constraint on
-  `position`), never a data-integrity failure.
-- **CLOSED this phase**: P4 (themed bundles) — decided in Phase 10,
+  still flagged for Ritik, not touched.
+- No reverse link from a product to the bundles containing it
+  (navigation runs collection→bundle→product only). Low risk, worth a
+  small follow-up.
+- `POST .../bundles/:id/items`'s position assignment is not serialized
+  against a true concurrent add to the same bundle — cosmetic tie only
+  (no uniqueness constraint on `position`), never a data-integrity
+  failure.
+- **CLOSED Phase 10/11**: P4 (themed bundles) — decided in Phase 10,
   built in Phase 11. The original Phase 6 Section 6 list (P1–P4) is now
   fully addressed.
-- **NEW this phase**: `config.regionColors` is flagged for Ritik's
-  review (additive, backward-compatible, no migration — see the
-  checkpoint's own Part 11).
+- `config.regionColors` (Phase 13) remains flagged for Ritik's review
+  (additive, backward-compatible, no migration).
 
 ## Remaining workflow-audit gaps (Phase 6 Section 6)
 
@@ -241,24 +310,29 @@ list.
 
 ## Next recommended task
 
-See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 13
+See "Next recommended task" in [2026-10-10.md](2026-10-10.md)'s Phase 14
 section. In priority order:
 1. **Awaiting the detailed implementation scope and acceptance
    criteria** for activating `editGarmentImage` (real AI editing) in
-   the product — regional recolouring (this phase) and the capability
-   audit (Phase 12) are now both in place as foundations for it.
+   the product — regional recolouring (Phase 13), the capability audit
+   (Phase 12), and now a real evaluation suite + visual-comparison
+   workflow (Phase 14) are all in place as foundations for it.
 2. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
    pasted into chat) — the actual blocker on running the two existing
    validation spikes and getting real evidence instead of architecture
    reasoning.
-3. A real SLEEVE region would need new template geometry (splitting
+3. Audit `EmbroideryCanvas.tsx`/`EmbroideryStudio.tsx` for the same
+   empty-plan honesty gap Phase 14 found and fixed in Movie
+   Merchandise's own panel — flagged, not checked.
+4. A real SLEEVE region would need new template geometry (splitting
    the fused torso+sleeve path in `lib/merch-garments.ts`), not only
-   plumbing — larger and separate from this phase's scope.
-4. Ritik's review of: this phase's `config.regionColors` addition to
-   `merchandise.ts`; migration `0084` and the seven bundle routes
-   (Phase 11); the three Phase-10-flagged `design-requests.ts` findings
-   — `POST .../generate`'s cross-project spend first.
-5. The host machine's own `com.apple.Virtualization.VirtualMachine`
-   process (177% CPU since 2026-09-30, OOM-killed a container once
-   already this session) is still worth a look independent of this
-   branch.
+   plumbing.
+5. Ritik's review of: `config.regionColors` (Phase 13); migration
+   `0084` and the seven bundle routes (Phase 11); the three
+   Phase-10-flagged `design-requests.ts` findings — `POST
+   .../generate`'s cross-project spend first.
+6. The host machine's `com.apple.Virtualization.VirtualMachine`
+   process caused a real Docker daemon failure this phase (not merely
+   slowness) — the human in this session restarted Docker directly;
+   the root cause is still unexamined and worth a look independent of
+   this branch.
