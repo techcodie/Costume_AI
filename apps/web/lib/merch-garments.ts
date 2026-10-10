@@ -43,6 +43,55 @@ export const PRODUCT_TYPE_ICON: Record<MerchProductType, string> = {
 
 export type MerchView = 'front' | 'back';
 
+/**
+ * REGIONAL RECOLOURING — PHASE 13.
+ *
+ * Every region here is a SEPARATE path/element already present in the SVG
+ * below, not a rectangle guessed at from the outside. The deciding question
+ * for each product type was "does this template draw this part as its own
+ * shape, independently of the body?" — the tee's sleeve answers no (`TEE_BODY`
+ * is one continuous path fusing torso and both sleeves, see its own comment),
+ * so 'sleeve' is never offered anywhere, on any product. That is a real
+ * limitation of the current flat-vector asset, not a missing control — a
+ * genuine sleeve region would need the body split into torso+sleeve paths,
+ * which is an asset change, not a colour-picker change.
+ *
+ * Because each region is already its own element, "recolouring the collar"
+ * is not a raster mask-and-blend operation — it is swapping which hex
+ * `shade()` is computed from for that one element, before the SVG string is
+ * built. Every element keeps its existing gradient/shading math (fabric
+ * shading, fold lines, seam strokes), so texture, lighting and outline are
+ * preserved exactly as they are for the body's own colour today — this is
+ * the same mechanism the "Garment colour" swatch already uses, generalised
+ * from one region (the whole garment) to several.
+ */
+export const GARMENT_REGION_KEYS = ['collar', 'hood', 'pocket', 'cuffs', 'hem', 'handle'] as const;
+export type GarmentRegionKey = (typeof GARMENT_REGION_KEYS)[number];
+export type RegionColors = Partial<Record<GarmentRegionKey, string>>;
+
+/** Which regions genuinely exist as separate shapes for a given product —
+ * the honest capability map the brief asks for. 'body' is deliberately not
+ * one of these: it is what the existing garment-colour control already
+ * sets, and every region here falls back to that same colour when not
+ * overridden, so listing 'body' again here would just be the same control
+ * twice. */
+export const GARMENT_REGIONS: Record<MerchProductType, { key: GarmentRegionKey; label: string }[]> = {
+  tshirt: [{ key: 'collar', label: 'Collar' }],
+  hoodie: [
+    { key: 'hood', label: 'Hood' },
+    { key: 'pocket', label: 'Pocket (front view only)' },
+    { key: 'cuffs', label: 'Cuffs' },
+    { key: 'hem', label: 'Hem band' },
+  ],
+  sweatshirt: [
+    { key: 'collar', label: 'Collar' },
+    { key: 'cuffs', label: 'Cuffs' },
+    { key: 'hem', label: 'Hem band' },
+  ],
+  pyjama: [{ key: 'collar', label: 'Collar' }],
+  bag: [{ key: 'handle', label: 'Handle' }],
+};
+
 /** Width×height every template is drawn against — the frame `composeOnGarment`
  * composites onto and the frame a saved `Placement`'s fractions are relative
  * to, same convention `lib/embroidery.ts` already documents for `Placement`. */
@@ -90,9 +139,16 @@ interface TemplateParts {
   trim?: string;
 }
 
-function wrapSvg(hex: string, parts: TemplateParts): string {
+/** `bodyHex` drives the body gradient and the fold-line colour — both are
+ * the BODY's own shading, so they track whatever colour the body actually
+ * is, never the overall garment swatch when a region override changes the
+ * body's apparent colour... which never happens, since 'body' is not an
+ * overridable region (see `GARMENT_REGIONS`'s own comment). Kept as its own
+ * parameter rather than folded back into a single `hex`, so every call site
+ * below states explicitly which colour feeds the body versus a trim piece. */
+function wrapSvg(bodyHex: string, parts: TemplateParts): string {
   const { w, h } = MERCH_FRAME;
-  const stops = bodyGradientStops(hex)
+  const stops = bodyGradientStops(bodyHex)
     .map((s) => `<stop offset="${s.offset}" stop-color="${s.color}"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
     <defs>
@@ -105,9 +161,18 @@ function wrapSvg(hex: string, parts: TemplateParts): string {
     </defs>
     <rect width="${w}" height="${h}" fill="none"/>
     ${parts.body}
-    <g stroke="${shade(hex, -0.3)}" fill="none" opacity="0.3">${parts.lines}</g>
+    <g stroke="${shade(bodyHex, -0.3)}" fill="none" opacity="0.3">${parts.lines}</g>
     ${parts.trim ?? ''}
   </svg>`;
+}
+
+/** `hex` is the overall garment colour (what the "Garment colour" swatch
+ * sets, and what every region falls back to when not overridden). Returns a
+ * closure reading one region's override out of `regions`, so each template
+ * function below can write `regionHex('collar')` instead of repeating the
+ * `regions?.[key] ?? hex` fallback at every call site. */
+function regionHexReader(hex: string, regions: RegionColors | undefined): (key: GarmentRegionKey) => string {
+  return (key) => regions?.[key] ?? hex;
 }
 
 const TEE_BODY = 'M240 70 L182 96 L92 156 L48 238 L118 280 L156 214 L156 660 '
@@ -119,11 +184,13 @@ const TEE_COLLAR_FRONT = 'M240 70 C253 112 294 134 320 134 C346 134 387 112 400 
 const TEE_COLLAR_BACK = 'M246 70 C258 100 292 116 320 116 C348 116 382 100 394 70 '
   + 'C382 86 356 100 320 100 C284 100 258 86 246 70 Z';
 
-function tshirt(hex: string, view: MerchView): string {
+function tshirt(hex: string, view: MerchView, regions?: RegionColors): string {
+  const regionHex = regionHexReader(hex, regions);
+  const collarHex = regionHex('collar');
   const collar = view === 'front' ? TEE_COLLAR_FRONT : TEE_COLLAR_BACK;
   return wrapSvg(hex, {
     body: `<path d="${TEE_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
-      <path d="${collar}" fill="${shade(hex, -0.08)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`,
+      <path d="${collar}" fill="${shade(collarHex, -0.08)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`,
     lines: view === 'front'
       ? `<path d="M206 240 C214 350 210 450 200 630" stroke-width="3"/>
          <path d="M434 240 C426 350 430 450 440 630" stroke-width="3"/>`
@@ -139,24 +206,29 @@ const HOODIE_BODY = 'M230 86 L160 118 L64 192 L28 262 L108 300 L140 230 L140 670
   + 'L500 230 L532 300 L612 262 L576 192 L480 118 L410 86 '
   + 'C402 150 356 182 320 182 C284 182 238 150 230 86 Z';
 
-function hoodie(hex: string, view: MerchView): string {
+function hoodie(hex: string, view: MerchView, regions?: RegionColors): string {
+  const regionHex = regionHexReader(hex, regions);
+  const hoodHex = regionHex('hood');
+  const pocketHex = regionHex('pocket');
+  const cuffsHex = regionHex('cuffs');
+  const hemHex = regionHex('hem');
   const hood = view === 'front'
     ? `<path d="M232 86 Q320 20 408 86 Q380 60 320 60 Q260 60 232 86Z"
-         fill="${shade(hex, -0.1)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
-       <path d="M300 70 L300 110 M340 70 L340 110" stroke="${shade(hex, -0.3)}" stroke-width="3"/>`
+         fill="${shade(hoodHex, -0.1)}" stroke="${shade(hoodHex, -0.26)}" stroke-width="2"/>
+       <path d="M300 70 L300 110 M340 70 L340 110" stroke="${shade(hoodHex, -0.3)}" stroke-width="3"/>`
     : `<path d="M220 86 Q320 10 420 86 Q380 110 320 112 Q260 110 220 86Z"
-         fill="${shade(hex, -0.14)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`;
+         fill="${shade(hoodHex, -0.14)}" stroke="${shade(hoodHex, -0.26)}" stroke-width="2"/>`;
   return wrapSvg(hex, {
     body: `<path d="${HOODIE_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${hood}`,
     lines: `<path d="M190 280 C198 380 194 500 184 640" stroke-width="3"/>
             <path d="M450 280 C442 380 446 500 456 640" stroke-width="3"/>`,
     trim: view === 'front'
       ? `<path d="M220 420 Q320 460 420 420 L420 520 Q320 560 220 520 Z"
-           fill="${shade(hex, -0.1)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
-         <rect x="140" y="664" width="360" height="28" fill="${shade(hex, -0.12)}"/>
-         <rect x="124" y="190" width="32" height="90" rx="12" fill="${shade(hex, -0.12)}"/>
-         <rect x="484" y="190" width="32" height="90" rx="12" fill="${shade(hex, -0.12)}"/>`
-      : `<rect x="140" y="664" width="360" height="28" fill="${shade(hex, -0.12)}"/>`,
+           fill="${shade(pocketHex, -0.1)}" stroke="${shade(pocketHex, -0.26)}" stroke-width="2"/>
+         <rect x="140" y="664" width="360" height="28" fill="${shade(hemHex, -0.12)}"/>
+         <rect x="124" y="190" width="32" height="90" rx="12" fill="${shade(cuffsHex, -0.12)}"/>
+         <rect x="484" y="190" width="32" height="90" rx="12" fill="${shade(cuffsHex, -0.12)}"/>`
+      : `<rect x="140" y="664" width="360" height="28" fill="${shade(hemHex, -0.12)}"/>`,
   });
 }
 
@@ -165,21 +237,25 @@ const SWEATSHIRT_BODY = 'M236 80 L172 110 L80 176 L40 250 L116 288 L150 222 L150
   + 'L490 222 L524 288 L600 250 L560 176 L468 110 L404 80 '
   + 'C394 136 350 162 320 162 C290 162 246 136 236 80 Z';
 
-function sweatshirt(hex: string, view: MerchView): string {
+function sweatshirt(hex: string, view: MerchView, regions?: RegionColors): string {
+  const regionHex = regionHexReader(hex, regions);
+  const collarHex = regionHex('collar');
+  const cuffsHex = regionHex('cuffs');
+  const hemHex = regionHex('hem');
   const collar = view === 'front'
     ? `<path d="M240 80 C252 118 288 136 320 136 C352 136 388 118 400 80
         C388 92 358 104 320 104 C282 104 252 92 240 80 Z"
-        fill="${shade(hex, -0.08)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`
+        fill="${shade(collarHex, -0.08)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`
     : `<path d="M250 80 C260 104 290 116 320 116 C350 116 380 104 390 80
         C380 94 352 102 320 102 C288 102 260 94 250 80 Z"
-        fill="${shade(hex, -0.12)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`;
+        fill="${shade(collarHex, -0.12)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`;
   return wrapSvg(hex, {
     body: `<path d="${SWEATSHIRT_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${collar}`,
     lines: `<path d="M198 260 C206 370 202 480 192 650" stroke-width="3"/>
             <path d="M442 260 C434 370 438 480 448 650" stroke-width="3"/>`,
-    trim: `<rect x="150" y="648" width="340" height="30" fill="${shade(hex, -0.14)}"/>
-           <rect x="116" y="258" width="34" height="32" rx="6" fill="${shade(hex, -0.14)}"/>
-           <rect x="490" y="258" width="34" height="32" rx="6" fill="${shade(hex, -0.14)}"/>`,
+    trim: `<rect x="150" y="648" width="340" height="30" fill="${shade(hemHex, -0.14)}"/>
+           <rect x="116" y="258" width="34" height="32" rx="6" fill="${shade(cuffsHex, -0.14)}"/>
+           <rect x="490" y="258" width="34" height="32" rx="6" fill="${shade(cuffsHex, -0.14)}"/>`,
   });
 }
 
@@ -188,10 +264,12 @@ const PYJAMA_BODY = 'M250 92 L190 118 L108 170 L76 232 L140 264 L166 210 L166 64
   + 'L474 210 L500 264 L564 232 L532 170 L450 118 L390 92 '
   + 'C382 136 348 158 320 158 C292 158 258 136 250 92 Z';
 
-function pyjama(hex: string, view: MerchView): string {
+function pyjama(hex: string, view: MerchView, regions?: RegionColors): string {
+  const regionHex = regionHexReader(hex, regions);
+  const collarHex = regionHex('collar');
   const collar = `<path d="M252 92 C262 124 290 140 320 140 C350 140 378 124 388 92
       C378 102 354 112 320 112 C286 112 262 102 252 92 Z"
-      fill="${shade(hex, -0.08)}" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`;
+      fill="${shade(collarHex, -0.08)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`;
   return wrapSvg(hex, {
     body: `<path d="${PYJAMA_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${collar}`,
     lines: view === 'front'
@@ -214,11 +292,13 @@ const BAG_BODY = 'M120 180 L520 180 L540 660 C540 674 530 684 516 684 L124 684 '
   + 'C110 684 100 674 100 660 Z';
 const BAG_HANDLE = 'M220 180 C220 110 260 70 320 70 C380 70 420 110 420 180';
 
-function bag(hex: string, view: MerchView): string {
+function bag(hex: string, view: MerchView, regions?: RegionColors): string {
+  const regionHex = regionHexReader(hex, regions);
+  const handleHex = regionHex('handle');
   return wrapSvg(hex, {
     body: `<path d="${BAG_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
-      <path d="${BAG_HANDLE}" fill="none" stroke="${shade(hex, -0.3)}" stroke-width="14"/>
-      <path d="${BAG_HANDLE}" fill="none" stroke="${shade(hex, 0.1)}" stroke-width="7"/>`,
+      <path d="${BAG_HANDLE}" fill="none" stroke="${shade(handleHex, -0.3)}" stroke-width="14"/>
+      <path d="${BAG_HANDLE}" fill="none" stroke="${shade(handleHex, 0.1)}" stroke-width="7"/>`,
     lines: `<path d="M100 300 L540 300" stroke-width="1.5" opacity="0.5"/>
             <path d="M120 180 L100 660" stroke-width="2"/>
             <path d="M520 180 L540 660" stroke-width="2"/>`,
@@ -229,15 +309,18 @@ function bag(hex: string, view: MerchView): string {
   });
 }
 
-const TEMPLATES: Record<MerchProductType, (hex: string, view: MerchView) => string> = {
+const TEMPLATES: Record<MerchProductType, (hex: string, view: MerchView, regions?: RegionColors) => string> = {
   tshirt, hoodie, sweatshirt, pyjama, bag,
 };
 
 /** The SVG markup for one product/colour/view — pure, deterministic, no
  * network call, which is what makes "change colour and see it immediately"
- * possible with no AI spend. */
-export function merchGarmentSvg(type: MerchProductType, hex: string, view: MerchView): string {
-  return TEMPLATES[type](hex, view);
+ * possible with no AI spend. `regions` is optional and additive: omitting it
+ * (or passing `{}`) renders exactly what this function always rendered —
+ * every region derived from `hex`, the same as before region overrides
+ * existed. */
+export function merchGarmentSvg(type: MerchProductType, hex: string, view: MerchView, regions?: RegionColors): string {
+  return TEMPLATES[type](hex, view, regions);
 }
 
 /** A data: URL an `HTMLImageElement` can load — what `composeOnGarment`
@@ -245,8 +328,10 @@ export function merchGarmentSvg(type: MerchProductType, hex: string, view: Merch
  * argument. Reusing that function verbatim, with this as its base image, is
  * the whole of how embroidery composes onto a Movie Merch product: no second
  * compositor. */
-export function merchGarmentDataUrl(type: MerchProductType, hex: string, view: MerchView): string {
-  const svg = merchGarmentSvg(type, hex, view);
+export function merchGarmentDataUrl(
+  type: MerchProductType, hex: string, view: MerchView, regions?: RegionColors,
+): string {
+  const svg = merchGarmentSvg(type, hex, view, regions);
   if (typeof window === 'undefined') return '';
   return `data:image/svg+xml;base64,${window.btoa(unescape(encodeURIComponent(svg)))}`;
 }

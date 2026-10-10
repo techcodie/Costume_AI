@@ -1540,6 +1540,12 @@ export interface MerchandiseDesign {
   legacyEmbroideryApplied: boolean;
   print: Record<MerchView, MerchPrintPlacement>;
   embroidery: Record<MerchView, MerchResolvedEmbroidery | null>;
+  /** Per-region garment-colour overrides, keyed by a region
+   * `apps/web/lib/merch-garments.ts`'s `GARMENT_REGIONS` names for this
+   * product type (e.g. `{ collar: '#1b1b1b' }`) — applies to both views,
+   * same as `garmentColorHex`. Empty for a design saved before this field
+   * existed, which reads identically to "no region overridden". */
+  regionColors: Record<string, string>;
   createdAt: string;
   updatedAt: string;
 }

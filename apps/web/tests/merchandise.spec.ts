@@ -196,6 +196,156 @@ test.describe('movie merchandise', () => {
       .toContainText('First pass');
   });
 
+  /**
+   * REGION ISOLATION, AT THE PIXEL LEVEL (Phase 13). Every garment region
+   * offered here is a genuinely separate SVG shape (see
+   * `lib/merch-garments.ts`'s own header) — this proves that at the only
+   * level that actually matters: the rendered canvas. Coordinates are
+   * fractions of the 640x760 viewBox `lib/merch-garments.ts` draws
+   * against, so they are correct regardless of the canvas's own
+   * device-pixel-ratio-scaled backing-store size.
+   */
+  test('recolouring a garment region changes only that region, survives a reload, and resets cleanly', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('merch-region-colours');
+    await useSession(context, org);
+    await createCollection(page, 'Region Colour Collection');
+    await createProduct(page, 'Region Colour Collection', 'hoodie', 'Two-Tone Hoodie');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    // Whole BOUNDING BOXES, not single points — the hood in particular
+    // renders as a thin crescent only a few source-pixels tall, and a lone
+    // sampled point can land just outside it. A box is read as a flat
+    // array of bytes; "unchanged" means every byte in it, "changed" means
+    // at least one. Fractions of the 640x760 viewBox `lib/merch-garments.ts`
+    // draws against; boxes below are chosen generously but DO NOT overlap
+    // each other, confirmed against the exact path/rect coordinates in that
+    // file (hood crescent, left cuff rect, hem rect, pocket path, and a
+    // torso point clear of all of them).
+    const regionBox = (
+      x0: number, y0: number, x1: number, y1: number,
+    ): Promise<number[]> => page.evaluate(
+      ([fx0, fy0, fx1, fy1]) => {
+        const c = document.querySelector('[data-testid="merchandise-canvas"]');
+        if (!(c instanceof HTMLCanvasElement)) throw new Error('canvas not found');
+        const g = c.getContext('2d');
+        if (g === null) throw new Error('no 2d context');
+        const x = Math.round(fx0 * c.width);
+        const y = Math.round(fy0 * c.height);
+        const w = Math.max(1, Math.round((fx1 - fx0) * c.width));
+        const h = Math.max(1, Math.round((fy1 - fy0) * c.height));
+        return Array.from(g.getImageData(x, y, w, h).data);
+      },
+      [x0, y0, x1, y1] as const,
+    );
+    const HOOD = [230 / 640, 15 / 760, 410 / 640, 90 / 760] as const;
+    const CUFF = [122 / 640, 188 / 760, 158 / 640, 282 / 760] as const;
+    const HEM = [136 / 640, 660 / 760, 504 / 640, 696 / 760] as const;
+    const POCKET = [216 / 640, 416 / 760, 424 / 640, 564 / 760] as const;
+    const BODY = [200 / 640, 300 / 760, 440 / 640, 400 / 760] as const;
+    const identical = (a: number[], b: number[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+    interface Boxes { hood: number[]; cuff: number[]; hem: number[]; pocket: number[]; body: number[] }
+    const readBoxes = async (): Promise<Boxes> => ({
+      hood: await regionBox(...HOOD), cuff: await regionBox(...CUFF),
+      hem: await regionBox(...HEM), pocket: await regionBox(...POCKET), body: await regionBox(...BODY),
+    });
+    const sameBoxes = (a: Boxes, b: Boxes): boolean => identical(a.hood, b.hood) && identical(a.cuff, b.cuff)
+      && identical(a.hem, b.hem) && identical(a.pocket, b.pocket) && identical(a.body, b.body);
+    /**
+     * WAITS FOR THE CANVAS TO STOP CHANGING, rather than reading it once
+     * right after a click — the garment image is rebuilt from a fresh SVG
+     * data: URL and reloaded via `new Image().onload` every time colour or
+     * region overrides change (`MerchandiseCustomizer.tsx`'s own effect),
+     * which is exactly the async-rendered-content case this repo's own
+     * standing rule warns a one-shot DOM read is wrong for. Two consecutive
+     * identical full reads is the convergence signal — it does not need to
+     * know the EXPECTED colour, only that the canvas has stopped moving.
+     */
+    const settled = async (): Promise<Boxes> => {
+      let prev = await readBoxes();
+      await expect.poll(async () => {
+        const next = await readBoxes();
+        const same = sameBoxes(prev, next);
+        prev = next;
+        return same;
+      }, { timeout: 5_000 }).toBe(true);
+      return prev;
+    };
+
+    // A known base garment colour, so what is sampled below is not an
+    // accident of whatever swatch happened to be selected by default.
+    await page.getByTestId('merchandise-color-custom').fill('#cc2222');
+    await expect(page.getByTestId('merchandise-region-colors')).toBeVisible();
+    await expect(page.getByTestId('merchandise-region-color-following-hood')).toBeVisible();
+    const baseline = await settled();
+
+    // OVERRIDE THE HOOD ONLY, to a colour nothing derived from the base red
+    // could plausibly produce.
+    await page.getByTestId('merchandise-region-color-hood').fill('#1144ff');
+    await expect(page.getByTestId('merchandise-region-color-reset-hood')).toBeVisible();
+    const afterHood = await settled();
+
+    // INSIDE the selected region: at least one pixel changed.
+    expect(identical(afterHood.hood, baseline.hood)).toBe(false);
+    // OUTSIDE it: byte-identical, EVERY pixel in the box. Not "similar" —
+    // identical, because this is a deterministic re-render from the same
+    // source hex, not a lossy filter that could plausibly bleed a little.
+    expect(identical(afterHood.cuff, baseline.cuff)).toBe(true);
+    expect(identical(afterHood.hem, baseline.hem)).toBe(true);
+    expect(identical(afterHood.pocket, baseline.pocket)).toBe(true);
+    expect(identical(afterHood.body, baseline.body)).toBe(true);
+
+    // A SECOND, DIFFERENT region (cuffs) changes independently of the
+    // first, and does not disturb it.
+    await page.getByTestId('merchandise-region-color-cuffs').fill('#11aa33');
+    const afterCuff = await settled();
+    expect(identical(afterCuff.cuff, afterHood.cuff)).toBe(false);
+    expect(identical(afterCuff.hood, afterHood.hood)).toBe(true);
+    expect(identical(afterCuff.hem, afterHood.hem)).toBe(true);
+    expect(identical(afterCuff.pocket, afterHood.pocket)).toBe(true);
+    expect(identical(afterCuff.body, afterHood.body)).toBe(true);
+
+    // RESET returns to the EXACT baseline — no cumulative degradation from
+    // having been overridden and reverted.
+    await page.getByTestId('merchandise-region-color-reset-hood').click();
+    await expect(page.getByTestId('merchandise-region-color-following-hood')).toBeVisible();
+    const afterReset = await settled();
+    expect(identical(afterReset.hood, baseline.hood)).toBe(true);
+
+    // RE-APPLYING THE SAME OVERRIDE a second time must not drift either —
+    // the precise failure mode a naive "blend onto the previous canvas"
+    // implementation would have, which this one avoids by always rendering
+    // fresh from the source hex rather than painting over prior output.
+    await page.getByTestId('merchandise-region-color-hood').fill('#1144ff');
+    const reapplied1 = await settled();
+    expect(identical(reapplied1.hood, afterHood.hood)).toBe(true);
+    await page.getByTestId('merchandise-region-color-hood').fill('#1144ff');
+    const reapplied2 = await settled();
+    expect(identical(reapplied2.hood, afterHood.hood)).toBe(true);
+
+    // SAVES, AND SURVIVES A RELOAD through the real persistence path — not
+    // a client-only selection.
+    await page.getByTestId('merchandise-design-name').fill('Two-tone saved');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')
+      .filter({ hasText: 'Two-tone saved' }).click();
+    await expect(page.getByTestId('merchandise-region-color-reset-hood')).toBeVisible();
+    await expect(page.getByTestId('merchandise-region-color-reset-cuffs')).toBeVisible();
+    const afterReload = await settled();
+    expect(identical(afterReload.hood, afterHood.hood)).toBe(true);
+    expect(identical(afterReload.cuff, afterCuff.cuff)).toBe(true);
+    // THE UNTOUCHED REGION (hem) is still following the garment colour
+    // after a reload too — the override map did not silently grow to cover
+    // regions nobody ever set.
+    await expect(page.getByTestId('merchandise-region-color-following-hem')).toBeVisible();
+  });
+
   test('embroidery: an uploaded artwork becomes a real stitch plan on the garment', async ({ page, context }) => {
     const org = await seedOrg('merch-embroidery');
     await useSession(context, org);

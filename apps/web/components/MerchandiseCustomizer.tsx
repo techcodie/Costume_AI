@@ -41,7 +41,8 @@ import {
 } from '../lib/embroidery';
 import { COLOR_SWATCHES } from '../lib/costume-options';
 import {
-  merchGarmentDataUrl, PRODUCT_TYPE_LABEL, MERCH_FRAME, type MerchProductType, type MerchView as GarmentView,
+  merchGarmentDataUrl, PRODUCT_TYPE_LABEL, MERCH_FRAME, GARMENT_REGIONS,
+  type MerchProductType, type MerchView as GarmentView, type RegionColors,
 } from '../lib/merch-garments';
 import { sha256 } from '../lib/api';
 import type {
@@ -253,6 +254,13 @@ export function MerchandiseCustomizer({
 
   const [view, setView] = useState<MerchView>('front');
   const [colorHex, setColorHex] = useState<string>(COLOR_SWATCHES[11]?.hex ?? '#faf7f0');
+  // PER-REGION OVERRIDES. Empty means "every region follows colorHex",
+  // which is exactly today's rendering, unchanged — see
+  // `lib/merch-garments.ts`'s own header on why this is additive, not a
+  // second colour system. Keyed by region, not by view: a collar is the
+  // same collar front and back, same as colorHex itself.
+  const [regionColors, setRegionColors] = useState<RegionColors>({});
+  const regions = useMemo(() => GARMENT_REGIONS[productType], [productType]);
   const [sleeve, setSleeve] = useState<(typeof SLEEVE_STYLES)[number]>('Short');
   const [legacyEmbroideryApplied, setLegacyEmbroideryApplied] = useState(false);
 
@@ -309,7 +317,7 @@ export function MerchandiseCustomizer({
   // what the server last confirmed".
   const savedSnapshotRef = useRef<string>('');
   const snapshot = useMemo(() => JSON.stringify({
-    colorHex, sleeve, designName,
+    colorHex, regionColors, sleeve, designName,
     views: VIEWS.map((v) => ({
       printSource: views[v].printSource,
       printPlacement: views[v].printPlacement,
@@ -326,11 +334,11 @@ export function MerchandiseCustomizer({
 
   useEffect(() => {
     let live = true;
-    void loadImage(merchGarmentDataUrl(productType, colorHex, view as GarmentView)).then((img) => {
+    void loadImage(merchGarmentDataUrl(productType, colorHex, view as GarmentView, regionColors)).then((img) => {
       if (live) setGarmentImage(img);
     });
     return () => { live = false; };
-  }, [productType, colorHex, view]);
+  }, [productType, colorHex, view, regionColors]);
 
   const currentEmbroidery = views[view].embroidery;
   const draw = useCallback(() => {
@@ -471,7 +479,7 @@ export function MerchandiseCustomizer({
         backPrintSourceMoodboardImageId: views.back.printSource?.kind === 'moodboard' ? views.back.printSource.id : null,
         backPrintSourceDesignRequestConceptId: views.back.printSource?.kind === 'concept' ? views.back.printSource.id : null,
         config: {
-          view, sleeve,
+          view, sleeve, regionColors,
           print: { front: views.front.printPlacement, back: views.back.printPlacement },
           embroidery: embroideryPayload,
         },
@@ -503,11 +511,12 @@ export function MerchandiseCustomizer({
     } finally {
       setSaving(false);
     }
-  }, [product.id, designName, colorHex, sleeve, view, views, loadedDesignId, snapshot]);
+  }, [product.id, designName, colorHex, regionColors, sleeve, view, views, loadedDesignId, snapshot]);
 
   const loadDesign = useCallback(async (design: MerchandiseDesign) => {
     setSaveError(null); setSaveSuccess(null); setConfirmDeleteId(null);
     setColorHex(design.garmentColorHex);
+    setRegionColors(design.regionColors);
     setSleeve(design.sleeve);
     setDesignName(design.name);
     setLegacyEmbroideryApplied(design.legacyEmbroideryApplied);
@@ -555,7 +564,7 @@ export function MerchandiseCustomizer({
     // which affects only the PREVIEW (`plan`), not any saved field; a
     // design that opens with nothing edited yet must not read as dirty.
     savedSnapshotRef.current = JSON.stringify({
-      colorHex: design.garmentColorHex, sleeve: design.sleeve, designName: design.name,
+      colorHex: design.garmentColorHex, regionColors: design.regionColors, sleeve: design.sleeve, designName: design.name,
       views: VIEWS.map((v) => ({
         printSource: next[v].printSource, printPlacement: next[v].printPlacement,
         embroidery: {
@@ -590,6 +599,7 @@ export function MerchandiseCustomizer({
     setDesignName('');
     setSaveError(null); setSaveSuccess(null); setConfirmDeleteId(null);
     setColorHex(COLOR_SWATCHES[11]?.hex ?? '#faf7f0');
+    setRegionColors({});
     setSleeve('Short');
     setLegacyEmbroideryApplied(false);
     setViews({ front: emptyView('front'), back: emptyView('back') });
@@ -816,6 +826,52 @@ export function MerchandiseCustomizer({
               />
             </div>
           </div>
+
+          {regions.length > 0 ? (
+            <div className="merch-customizer__group" data-testid="merchandise-region-colors">
+              <h4 className="merch-customizer__group-title">Recolour a part</h4>
+              <p className="merch-customizer__hint">
+                Each part below is drawn as its own shape on this {PRODUCT_TYPE_LABEL[productType].toLowerCase()},
+                so changing one leaves the rest — and any print or embroidery — untouched. A part left
+                unset here just follows the garment colour above.
+              </p>
+              {regions.map((region) => {
+                const overridden = regionColors[region.key] !== undefined;
+                return (
+                  <div key={region.key} className="merch-customizer__region-row">
+                    <label className="field field--inline">
+                      <span className="field__label">{region.label}</span>
+                      <input
+                        type="color"
+                        aria-label={`${region.label} colour`}
+                        value={regionColors[region.key] ?? colorHex}
+                        data-testid={`merchandise-region-color-${region.key}`}
+                        onChange={(e) => setRegionColors((prev) => ({ ...prev, [region.key]: e.target.value }))}
+                      />
+                    </label>
+                    {overridden ? (
+                      <button
+                        type="button"
+                        className="button button--ghost"
+                        data-testid={`merchandise-region-color-reset-${region.key}`}
+                        onClick={() => setRegionColors((prev) => {
+                          const next = { ...prev };
+                          delete next[region.key];
+                          return next;
+                        })}
+                      >
+                        Match garment colour
+                      </button>
+                    ) : (
+                      <span className="merch-customizer__hint" data-testid={`merchandise-region-color-following-${region.key}`}>
+                        Following garment colour
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
 
           <div className="merch-customizer__group">
             <h4 className="merch-customizer__group-title">Print — {VIEW_LABEL[view]}</h4>
