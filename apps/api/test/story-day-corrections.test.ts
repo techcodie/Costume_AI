@@ -84,7 +84,7 @@ interface StoryDayBody {
 
 async function storyDay(): Promise<StoryDayBody> {
   const response = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/story-day`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/story-day?projectId=${projectId}`, headers: auth(),
   });
   expect(response.statusCode, response.body).toBe(200);
   return response.json() as StoryDayBody;
@@ -92,7 +92,7 @@ async function storyDay(): Promise<StoryDayBody> {
 
 async function scenes(): Promise<{ id: string }[]> {
   const response = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500&projectId=${projectId}`, headers: auth(),
   });
   expect(response.statusCode, response.body).toBe(200);
   return (response.json() as { scenes: { id: string }[] }).scenes;
@@ -183,7 +183,7 @@ describe('the story-day correction flow', () => {
       .toBeGreaterThanOrEqual(0);
 
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
       payload: { kind: 'story_day_examined', sceneId: all[clear]?.id },
     });
     expect(response.statusCode, response.body).toBe(409);
@@ -205,7 +205,7 @@ describe('the story-day correction flow', () => {
     const open = state.candidates.openTransitionScenes[0] as number;
 
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
       payload: { kind: 'story_day_continue', sceneId: all[open]?.id },
     });
     expect(response.statusCode, response.body).toBe(409);
@@ -216,7 +216,7 @@ describe('the story-day correction flow', () => {
   it('REFUSES a boundary at the first scene — there is no transition into it', async () => {
     const all = await scenes();
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
       payload: { kind: 'story_day_start', sceneId: all[0]?.id },
     });
     expect(response.statusCode, response.body).toBe(409);
@@ -231,7 +231,7 @@ describe('the story-day correction flow', () => {
     expect(target, 'the open transition names a scene this parse does not have').toBeDefined();
 
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
       payload: { kind: 'story_day_examined', sceneId: target?.id },
     });
     expect(response.statusCode, response.body).toBe(201);
@@ -269,7 +269,7 @@ describe('the story-day correction flow', () => {
     expect(before.corrections.length, 'nothing recorded, so nothing can survive').toBe(1);
 
     const reparse = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(), payload: {},
     });
     expect(reparse.statusCode, reparse.body).toBe(200);
 
@@ -296,7 +296,7 @@ describe('the story-day correction flow', () => {
       update scripts set storage_key = ${storageKey} where id = ${scriptId}::uuid`;
 
     const preview = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/reparse/preview`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/reparse/preview?projectId=${projectId}`, headers: auth(),
     });
     expect(preview.statusCode, preview.body).toBe(200);
     const body = preview.json() as {
@@ -329,7 +329,7 @@ describe('the story-day correction flow', () => {
     expect(key, 'the correction must still be applied going in').toBeDefined();
 
     const reparse = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(), payload: {},
     });
     expect(reparse.statusCode, reparse.body).toBe(200);
 
@@ -356,7 +356,7 @@ describe('the story-day correction flow', () => {
     expect(all.length, 'the revised script must have scenes to correct').toBeGreaterThan(2);
 
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
       payload: { kind: 'story_day_start', sceneId: all[1]?.id },
     });
     expect(response.statusCode, response.body).toBe(201);

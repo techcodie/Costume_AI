@@ -191,7 +191,7 @@ describe('end to end: a PDF fixture becomes a breakdown', () => {
     expect(body.pageCount).toBe(expected.pageCount);
 
     const script = await app.inject({
-      method: 'GET', url: `/v1/scripts/${body.scriptId}`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${body.scriptId}?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     expect(script.statusCode).toBe(200);
     expect(script.json().sceneCount).toBe(expected.scenes.length);
@@ -200,7 +200,7 @@ describe('end to end: a PDF fixture becomes a breakdown', () => {
 
     const scenes = await app.inject({
       method: 'GET',
-      url: `/v1/scripts/${body.scriptId}/scenes?limit=200`,
+      url: `/v1/scripts/${body.scriptId}/scenes?limit=200&projectId=${ids.projectA}`,
       headers: auth(ids.alice, ORG_A),
     });
     expect(scenes.statusCode).toBe(200);
@@ -506,7 +506,7 @@ describe('warnings survive to the client', () => {
 
     const script = await app.inject({
       method: 'GET',
-      url: `/v1/scripts/${created.json().scriptId}`,
+      url: `/v1/scripts/${created.json().scriptId}?projectId=${ids.projectA}`,
       headers: auth(ids.alice, ORG_A),
     });
     expect(script.statusCode).toBe(200);
@@ -549,14 +549,14 @@ describe('org isolation holds on every new endpoint', () => {
     const scriptId = created.json().scriptId;
 
     const mine = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     expect(mine.statusCode).toBe(200);
 
     // 404, not 403: saying "forbidden" would confirm the id is real, which is
     // itself information about another production house's material.
     const theirs = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.bob, ORG_B),
+      method: 'GET', url: `/v1/scripts/${scriptId}?projectId=${ids.projectB}`, headers: auth(ids.bob, ORG_B),
     });
     expect(theirs.statusCode).toBe(404);
   }, 60_000);
@@ -597,7 +597,7 @@ describe('org isolation holds on every new endpoint', () => {
     let cursor: string | null = null;
     for (let page = 0; page < 40; page += 1) {
       const suffix: string = cursor === null ? '' : `&cursor=${cursor}`;
-      const url = `/v1/scripts/${pagedScriptId}/scenes?limit=3${suffix}`;
+      const url = `/v1/scripts/${pagedScriptId}/scenes?limit=3&projectId=${ids.projectA}${suffix}`;
       const response = await app.inject({ method: 'GET', url, headers: auth(ids.alice, ORG_A) });
       expect(response.statusCode).toBe(200);
       const body = response.json();
@@ -638,7 +638,7 @@ describe('re-parse: one script, many parses', () => {
 
       const reparsed = await app.inject({
         method: 'PATCH',
-        url: `/v1/scripts/${scriptId}/reparse`,
+        url: `/v1/scripts/${scriptId}/reparse?projectId=${ids.projectA}`,
         headers: auth(ids.alice, ORG_A),
         payload: {},
       });
@@ -670,7 +670,7 @@ describe('re-parse: one script, many parses', () => {
     const scriptId = created.json().scriptId as string;
 
     const fresh = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     expect(fresh.json().stale, 'a just-parsed script is not stale').toBe(false);
     expect(fresh.json().parserVersion).toBe(fresh.json().currentParserVersion);
@@ -684,7 +684,7 @@ describe('re-parse: one script, many parses', () => {
     }
 
     const aged = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     expect(aged.json().stale, 'an older parser version was not flagged').toBe(true);
     expect(aged.json().parserVersion).toBe('0.0.1-old');
@@ -699,14 +699,14 @@ describe('re-parse: one script, many parses', () => {
 
     // And a re-parse clears it.
     const reparsed = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`,
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${ids.projectA}`,
       headers: auth(ids.alice, ORG_A), payload: {},
     });
     expect(reparsed.statusCode).toBe(200);
     expect(reparsed.json().previousParserVersion).toBe('0.0.1-old');
 
     const cleared = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     expect(cleared.json().stale).toBe(false);
   }, 60_000);
@@ -730,7 +730,7 @@ describe('re-parse: one script, many parses', () => {
         update scenes set status = 'approved' where id = ${scene?.id ?? ''}::uuid`;
 
       const reparsed = await app.inject({
-        method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`,
+        method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${ids.projectA}`,
         headers: auth(ids.alice, ORG_A), payload: {},
       });
       expect(reparsed.statusCode).toBe(200);
@@ -768,7 +768,7 @@ describe('re-parse: one script, many parses', () => {
       await owner`update scripts set storage_key = ${bad.storageKey} where id = ${scriptId}::uuid`;
 
       const failed = await app.inject({
-        method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`,
+        method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${ids.projectA}`,
         headers: auth(ids.alice, ORG_A), payload: {},
       });
       expect(failed.statusCode).toBe(422);
@@ -790,7 +790,7 @@ describe('re-parse: one script, many parses', () => {
     const scriptId = created.json().scriptId as string;
 
     const theirs = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`,
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${ids.projectB}`,
       headers: auth(ids.bob, ORG_B), payload: {},
     });
     expect(theirs.statusCode).toBe(404);
@@ -841,7 +841,7 @@ describe('costume boundaries are correctable through the API', () => {
 
   it('starts with derived costumes and no user boundaries', async () => {
     const budget = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}/budget?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     expect(budget.statusCode, budget.body).toBe(200);
     const costumes = budget.json().costumes as {
@@ -862,19 +862,19 @@ describe('costume boundaries are correctable through the API', () => {
 
   it('splitting adds a costume, attributed to the person who did it', async () => {
     const before = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}/budget?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     const countBefore = (before.json().costumes as unknown[]).length;
 
     const split = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`,
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${ids.projectA}`,
       headers: auth(ids.alice, ORG_A),
       payload: { kind: 'costume_split', character, sceneId: splitAtSceneId },
     });
     expect(split.statusCode, split.body).toBe(201);
 
     const after = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}/budget?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     const costumes = after.json().costumes as { startedBy: string; sceneRowIds: string[] }[];
     expect(costumes).toHaveLength(countBefore + 1);
@@ -887,7 +887,7 @@ describe('costume boundaries are correctable through the API', () => {
 
   it('the split is an operation in the same log as merge and add', async () => {
     const log = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/operations`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}/operations?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     const kinds = (log.json().operations as { body: { kind: string } }[]).map((o) => o.body.kind);
     expect(kinds).toContain('costume_split');
@@ -895,14 +895,14 @@ describe('costume boundaries are correctable through the API', () => {
 
   it('joining removes the boundary again — the last thing said is what counts', async () => {
     const join = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`,
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${ids.projectA}`,
       headers: auth(ids.alice, ORG_A),
       payload: { kind: 'costume_join', character, sceneId: splitAtSceneId },
     });
     expect(join.statusCode, join.body).toBe(201);
 
     const after = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}/budget?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     const costumes = after.json().costumes as { startedBy: string }[];
     expect(costumes.every((c) => c.startedBy !== 'costume.split.user.v1')).toBe(true);
@@ -915,10 +915,10 @@ describe('costume boundaries are correctable through the API', () => {
    */
   it('never modifies the parse', async () => {
     const scenes = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500&projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     const script = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     expect((scenes.json().scenes as unknown[]).length).toBe(script.json().sceneCount);
   });
@@ -972,7 +972,7 @@ describe('a script that has spent its allowance is refused before it spends more
 
       const response = await app.inject({
         method: 'POST',
-        url: `/v1/scripts/${scriptId}/analyse?scope=all`,
+        url: `/v1/scripts/${scriptId}/analyse?scope=all&projectId=${ids.projectA}`,
         headers: auth(ids.alice, ORG_A),
         payload: {},
       });
@@ -1013,13 +1013,13 @@ describe('GET /v1/scripts/:id/analyse is org-scoped, not merely present (Phase 2
     const scriptId = created.json().scriptId as string;
 
     const started = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/analyse?scope=all`,
+      method: 'POST', url: `/v1/scripts/${scriptId}/analyse?scope=all&projectId=${ids.projectA}`,
       headers: auth(ids.alice, ORG_A), payload: {},
     });
     expect(started.statusCode, started.body).toBe(202);
 
     const mine = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/analyse`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}/analyse?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
     });
     expect(mine.statusCode, mine.body).toBe(200);
     expect(mine.json().job.scriptId).toBe(scriptId);
@@ -1029,14 +1029,15 @@ describe('GET /v1/scripts/:id/analyse is org-scoped, not merely present (Phase 2
     // reasoning as every other cross-org check in this file: forbidden
     // would confirm the id is real.
     const theirs = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/analyse`, headers: auth(ids.bob, ORG_B),
+      method: 'GET', url: `/v1/scripts/${scriptId}/analyse?projectId=${ids.projectB}`, headers: auth(ids.bob, ORG_B),
     });
     expect(theirs.statusCode).toBe(404);
 
     // Still polls correctly for its own org afterward — the fix narrows
     // the boundary, it does not break the legitimate poll.
     const mineAgain = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/analyse`, headers: auth(ids.alice, ORG_A),
+      method: 'GET', url: `/v1/scripts/${scriptId}/analyse?projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A),
     });
     expect(mineAgain.statusCode, mineAgain.body).toBe(200);
   }, 60_000);
@@ -1044,9 +1045,177 @@ describe('GET /v1/scripts/:id/analyse is org-scoped, not merely present (Phase 2
   it('404s a well-formed but nonexistent script id, identically for a missing script and a missing job', async () => {
     const response = await app.inject({
       method: 'GET',
-      url: '/v1/scripts/00000000-0000-0000-0000-000000000000/analyse',
+      url: `/v1/scripts/00000000-0000-0000-0000-000000000000/analyse?projectId=${ids.projectA}`,
       headers: auth(ids.alice, ORG_A),
     });
     expect(response.statusCode).toBe(404);
+  });
+});
+
+/**
+ * PROJECT ISOLATION ACROSS scripts.ts (Phase 22) — every route resolving a
+ * script by id alone, or (for `GET`/`POST /v1/images/:id`/`.../images`) a
+ * standalone `costume_images` row, trusted RLS's ORG boundary only before
+ * this phase — the full audit (see this phase's checkpoint) found 32
+ * confirmed defects, 9 of them writes. The "org isolation holds on every
+ * new endpoint" describe block above already proves the ORG boundary; a
+ * SECOND project in the SAME org as Alice's is the only way to exercise
+ * the narrower PROJECT boundary those tests cannot reach. Representative
+ * routes are tested per severity class and per shared root-cause helper
+ * (`resolveScriptInProject`, `resolveImageInProject`) rather than all 32
+ * individually — the helper is what closes the gap, and every route
+ * sharing it is closed the same way, the same way Phase 20's merchandise
+ * fix was verified without testing all 13 of its routes by hand.
+ */
+describe('project isolation across scripts.ts (Phase 22)', () => {
+  let otherProjectId = '';
+  let otherScriptId = '';
+
+  beforeAll(async () => {
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [otherProject] = await owner<{ id: string }[]>`
+        insert into projects (org_id, title) values (${ORG_A}, 'A different movie (Phase 22)') returning id`;
+      otherProjectId = otherProject?.id ?? '';
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+    // A fixture no other test in this file uploads for Alice at all — the
+    // sha256 dedupe would otherwise return an existing script (200, not
+    // 202) and every assertion below would be against the wrong setup.
+    const bytes = await fixture('pdf-edge-slot-collision.pdf');
+    const { digest } = await upload(ids.alice, ORG_A, otherProjectId, bytes);
+    const created = await createScript(
+      ids.alice, ORG_A, otherProjectId, { sha256: digest }, 'phase22-project-iso');
+    expect(created.statusCode, created.body).toBe(202);
+    otherScriptId = created.json().scriptId as string;
+  });
+
+  it('GET /v1/scripts/:id 400s when projectId is missing', async () => {
+    const response = await app.inject({
+      method: 'GET', url: `/v1/scripts/${otherScriptId}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("refuses GET /v1/scripts/:id against another project in the SAME org, identically to a nonexistent script", async () => {
+    const wrongProject = await app.inject({
+      method: 'GET', url: `/v1/scripts/${otherScriptId}?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'GET',
+      url: `/v1/scripts/00000000-0000-0000-0000-000000000000?projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A),
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    // Still resolves correctly against the script's own project.
+    const rightProject = await app.inject({
+      method: 'GET', url: `/v1/scripts/${otherScriptId}?projectId=${otherProjectId}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(rightProject.statusCode, rightProject.body).toBe(200);
+  });
+
+  it("refuses POST /v1/scripts/:id/operations (the most severe write — permanent breakdown-log corruption) against another project, identically to a nonexistent script, and the log is left untouched", async () => {
+    const before = await app.inject({
+      method: 'GET', url: `/v1/scripts/${otherScriptId}/operations?projectId=${otherProjectId}`,
+      headers: auth(ids.alice, ORG_A),
+    });
+    expect(before.statusCode, before.body).toBe(200);
+    const beforeCount = (before.json().operations as unknown[]).length;
+
+    const wrongProject = await app.inject({
+      method: 'POST', url: `/v1/scripts/${otherScriptId}/operations?projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A), payload: { kind: 'approve', sceneIds: ['does-not-matter'] },
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'POST',
+      url: `/v1/scripts/00000000-0000-0000-0000-000000000000/operations?projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A), payload: { kind: 'approve', sceneIds: ['does-not-matter'] },
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    // The log was never touched by the refused write.
+    const after = await app.inject({
+      method: 'GET', url: `/v1/scripts/${otherScriptId}/operations?projectId=${otherProjectId}`,
+      headers: auth(ids.alice, ORG_A),
+    });
+    expect((after.json().operations as unknown[]).length).toBe(beforeCount);
+  });
+
+  it("refuses PUT /v1/scripts/:id/palette (a structural overwrite) against another project, identically to a nonexistent script", async () => {
+    const wrongProject = await app.inject({
+      method: 'PUT', url: `/v1/scripts/${otherScriptId}/palette?projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A), payload: { name: 'Stolen', colours: ['red'] },
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'PUT',
+      url: `/v1/scripts/00000000-0000-0000-0000-000000000000/palette?projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A), payload: { name: 'Stolen', colours: ['red'] },
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+  });
+
+  it("refuses DELETE /v1/scripts/:id/states against another project, identically to a nonexistent script", async () => {
+    const wrongProject = await app.inject({
+      method: 'DELETE',
+      url: `/v1/scripts/${otherScriptId}/states?projectId=${ids.projectA}`
+        + '&costumeKey=c:X:p:deadbeef&item=coat&stateName=worn',
+      headers: auth(ids.alice, ORG_A),
+    });
+    expect(wrongProject.statusCode).toBe(404);
+  });
+
+  it("GET /v1/images/:id 400s when projectId is missing, and refuses a real image in another project identically to a nonexistent one", async () => {
+    const missing = await app.inject({
+      method: 'GET', url: '/v1/images/00000000-0000-0000-0000-000000000000', headers: auth(ids.alice, ORG_A),
+    });
+    expect(missing.statusCode).toBe(400);
+
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    let imageId = '';
+    try {
+      const [image] = await owner<{ id: string }[]>`
+        insert into costume_images (
+          org_id, project_id, script_id, costume_key, scope, garment_count, garments, render_path, swatch_hex,
+          prompt, prompt_source, storage_key, width, height, provider, model, created_by
+        ) values (
+          ${ORG_A}::uuid, ${otherProjectId}::uuid, ${otherScriptId}::uuid, 'c:X:p:deadbeef', 'costume', 1,
+          ${owner.json(['a garment'])},
+          'word', null, '1. a garment', 'generated', ${`orgs/${ORG_A}/projects/${otherProjectId}/phase22.png`},
+          1024, 1024, 'fake', 'fake-model', ${ids.alice}::uuid
+        ) returning id`;
+      imageId = image?.id ?? '';
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+
+    const wrongProject = await app.inject({
+      method: 'GET', url: `/v1/images/${imageId}?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'GET',
+      url: `/v1/images/00000000-0000-0000-0000-000000000000?projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A),
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+  });
+
+  it("refuses POST /v1/scripts/:id/images (spends money) against another project, identically to a nonexistent script, before anything is spent", async () => {
+    const wrongProject = await app.inject({
+      method: 'POST', url: `/v1/scripts/${otherScriptId}/images?projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A), payload: { costumeKey: 'c:X:p:deadbeef', item: 'coat' },
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'POST',
+      url: `/v1/scripts/00000000-0000-0000-0000-000000000000/images?projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A), payload: { costumeKey: 'c:X:p:deadbeef', item: 'coat' },
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
   });
 });

@@ -83,7 +83,7 @@ interface Summary {
 
 async function summary(): Promise<Summary> {
   const response = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/scenes`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/scenes?projectId=${projectId}`, headers: auth(),
   });
   expect(response.statusCode, response.body).toBe(200);
   return (response.json() as { metadataSummary: Summary }).metadataSummary;
@@ -190,7 +190,7 @@ describe('the analysis summary', () => {
      * does rather than what it did when the test was written.
      */
     const reparsed = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(),
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(),
       payload: {},
     });
     expect(reparsed.statusCode, reparsed.body).toBe(200);

@@ -85,7 +85,7 @@ interface ExportBody {
 
 async function load(): Promise<ExportBody> {
   const response = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/breakdown-export`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/breakdown-export?projectId=${projectId}`, headers: auth(),
   });
   expect(response.statusCode, response.body).toBe(200);
   return response.json() as ExportBody;
@@ -293,7 +293,7 @@ describe('GET /v1/scripts/:id/breakdown-export', () => {
   it('404s for a script that does not exist, rather than an empty sheet', async () => {
     const response = await app.inject({
       method: 'GET',
-      url: '/v1/scripts/deadbeef-0000-4000-8000-000000000000/breakdown-export',
+      url: `/v1/scripts/deadbeef-0000-4000-8000-000000000000/breakdown-export?projectId=${projectId}`,
       headers: auth(),
     });
     // An empty document and a missing one look identical on paper.
