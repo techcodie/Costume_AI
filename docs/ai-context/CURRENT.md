@@ -40,7 +40,23 @@ collections/bundles — each with the identical required-`projectId`
 pattern, flagged for Ritik's review, regression-tested, with a full
 e2e run confirming no regression (one unrelated failure in
 techcodie's own active body-simulation territory, reported not fixed).
-Placeit.net-level PHOTOREALISTIC
+**Phase 21 closed the three remaining P1 findings** (board rename,
+character read/write exposure — worse than described, a genuine
+cross-project WRITE — and a from-scratch full audit of `scripts.ts`/
+`measurement-specs.ts`), **found that audit's true scale is 49
+confirmed defects, far beyond the register's estimate, and fixed only
+the single most severe one**: `GET /v1/scripts/:id/analyse` bypassed
+even ORG-level RLS entirely via a process-wide in-memory job map — a
+cross-**organisation** leak, categorically worse than any prior
+finding. The other 48 are escalated to a new P0 handoff for a
+dedicated future phase rather than mechanically rewritten in one
+sitting. **A real regression was caught by the full e2e suite before
+anything was committed**: two server components calling the backend
+directly, bypassing the Next.js proxy this session otherwise relies
+on — found, fixed, and the affected specs re-run clean. The
+previously-unrelated e2e failure in techcodie's territory also passed
+cleanly this phase, confirming it was transient. Placeit.net-level
+PHOTOREALISTIC
 print/embroidery placement and activating real AI editing against a
 photographic reference still do not exist; the blocker on answering
 THAT with evidence (not architecture guesses) is still that no
@@ -49,36 +65,45 @@ worktree, so the two validation spikes that already exist
 (`scripts/swatch-probe.mts`, `scripts/print-placement-probe.mts`) have
 never been run.
 
-## Where things stand (as of 2026-10-11, Phase 20)
+## Where things stand (as of 2026-10-11, Phase 21)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 20)" in
+- **HEAD**: see "Commit SHA (Phase 21)" in
   [2026-10-11.md](2026-10-11.md) for the full list; check `git log -1`
   rather than trusting a stale SHA here.
-- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 20"
-  section — closed the three remaining P0 clusters the Phase 19
-  release-gap register identified: `costumes.ts` (`GET`/`PATCH`/
-  `DELETE /v1/costumes/:id`, `GET`/`POST /v1/characters/:id/costumes`
-  — the highest blast radius in the register, Scene Studio's own core
-  resource), moodboard image/annotation routes (`POST .../images`,
-  `PATCH`/`DELETE .../images/:imageId`, `POST`/`PATCH`/`DELETE
-  .../annotations`), and merchandise products/collections/bundles
-  (`resolveCollection`/`resolveProduct`/`resolveBundle`, the shared
-  helpers behind 13 routes). Every route in every cluster resolved by
-  id alone, trusting org-level RLS only; `DELETE` on a costume or a
-  moodboard image was real, irreversible cross-project data loss.
-  Closed with the identical required-`projectId` pattern Phase
-  10/18/19 already proved, flagged for Ritik's review each time,
-  regression-tested per cluster before moving to the next. A full e2e
-  run (648 passed, 1 failed) found one failure entirely unrelated to
-  this phase's changes, in `garment-identity.spec.ts` — techcodie's own
-  active body-simulation territory — reported, not fixed or re-run,
-  per CLAUDE.md's standing boundary. **All four P0 items from the
-  Phase 19 register are now closed**; the P1/P2 items (board rename,
-  character read exposure, a `scripts.ts`/`measurement-specs.ts` audit)
-  remain open, unchanged, in the register.
-  Phase 18 (the design-requests.ts fix Phase 19/20's audits build on)
+- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 21"
+  section — closed the three remaining P1 findings from the Phase 20
+  register: board rename (`PATCH /v1/moodboards/:id`), character
+  read/write exposure (`GET /v1/characters/:id`, `GET`/`PUT
+  .../measurements` — the register called this read-only; auditing
+  each route individually found `PUT .../measurements` is a genuine
+  cross-project WRITE too), and a from-scratch full audit of
+  `scripts.ts`/`measurement-specs.ts` (requested by this phase's own
+  mission). That audit found 49 confirmed project-scoping defects —
+  far beyond the register's "~35 more routes" estimate, including
+  several that permanently corrupt another project's data or spend
+  real money against it. One was fixed, selected for being
+  categorically different from every other finding this session:
+  `GET /v1/scripts/:id/analyse` bypassed even ORG-level RLS entirely
+  (a process-wide in-memory job map with no org binding at all) — a
+  cross-**organisation** leak, worse than any cross-project gap found
+  in Phases 18–20. The other 48 are escalated to a new P0 handoff,
+  explicitly NOT mechanically fixed given the risk of a blanket
+  rewrite across Scene Studio's core file and the protected
+  `specification_*` measurement tables. **A real regression was
+  caught by the full e2e suite, not by review**: fixing the three
+  character routes broke the character detail page and the
+  measurements table for every character, because two server
+  components call the backend directly rather than through the
+  Next.js proxy this session otherwise relies on — found (9 e2e
+  failures), fixed, and the affected specs re-run clean (30/30)
+  before committing. The one e2e failure Phase 20 reported in
+  techcodie's own territory passed cleanly this phase, confirming it
+  was transient. Full e2e this phase: 649/649, clean.
+  Phase 20 (the three P0 clusters this phase's P1 work follows) is in
+  the same file, same day, directly above; Phase 18 (the
+  design-requests.ts fix Phase 19/20/21's audits build on)
   is in [2026-10-10.md](2026-10-10.md), same session, the day before;
   Phase 17 (live print-clip) before that, same file; Phase 16 (the
   same fix, export-only) before that; Phase 15 (the same empty-plan
@@ -92,6 +117,60 @@ never been run.
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 21 closes the three remaining P1 findings from the Phase 20
+register and discovers the true scale of the `scripts.ts`/
+`measurement-specs.ts` gap is far larger than that register
+estimated.** Three small `apps/api` fixes, each flagged for Ritik's
+review and approved explicitly before editing:
+- **`PATCH /v1/moodboards/:id`** (board rename) — the one route on
+  this file Phase 20 left open. Reuses Phase 20's own
+  `resolveBoardInProject` helper.
+- **`characters.ts`** (`GET /v1/characters/:id`, `GET`/`PUT
+  /v1/characters/:id/measurements`) — the register called this
+  read-only exposure; checking each route individually (per this
+  phase's own mission instruction, rather than assuming siblings share
+  one defect) found `PUT .../measurements` is a genuine cross-project
+  WRITE, able to overwrite another project's character's measurement
+  profile outright.
+- **`GET /v1/scripts/:id/analyse`** — selected from a from-scratch,
+  line-by-line audit of `scripts.ts` (3972 lines, 39 routes) and
+  `measurement-specs.ts` (2435 lines, 26 routes) that found **49
+  confirmed project-scoping defects**, not the register's estimated
+  "~35 more routes." This ONE route is categorically worse than
+  everything else found: it never touched the database transaction at
+  all, answering from a process-wide in-memory job map keyed only on
+  script id — bypassing even ORG-level RLS, so any organization on the
+  server could poll another's running analysis job. Fixed with the
+  identical existence check its sibling `POST .../analyse` already
+  uses. **The other 48 confirmed defects (31 in `scripts.ts`, 17 in
+  `measurement-specs.ts`) were deliberately NOT fixed** — escalated to
+  a new P0 handoff for a dedicated future phase, since scripts.ts is
+  Scene Studio's own core, most heavily tested file and
+  measurement-specs.ts touches the protected `specification_*` tables
+  this phase's own brief named explicitly — mechanically rewriting 49
+  routes in one sitting was rejected as the opposite of "smallest safe
+  correction."
+
+**A real regression was caught by the full e2e suite, not by code
+review.** Fixing the three character routes broke
+`apps/web/app/characters/[id]/page.tsx` and
+`apps/web/app/measurements/page.tsx` for EVERY character, not only a
+cross-project one — both call the backend directly rather than through
+the Next.js proxy routes this session otherwise relies on to inject
+`session.projectId`, a blind spot the grep sweep used in Phases 18–20
+never hit (every caller there happened to go through a proxy). Found
+as 9 failures in `characters.spec.ts`, evidence captured before
+anything else (`cp -R test-results ...`, per CLAUDE.md's "capture
+before you re-run"), fixed, and the exact three affected specs
+re-run clean (30/30) before anything was committed. A repo-wide
+re-sweep for the same blind spot on every Phase 18–20 fix found
+nothing else. Full e2e this phase: 649/649, zero failures — including
+`garment-identity.spec.ts:305`, the one failure Phase 20 reported in
+techcodie's own territory, now passing cleanly with no change to that
+file, confirming it was transient. See
+[2026-10-11.md](2026-10-11.md)'s "Phase 21" section for the complete
+audit, fix, and updated register.
 
 **Phase 20 closes all four P0 security clusters the Phase 19
 release-gap register identified, none of them touched before this
@@ -539,11 +618,34 @@ A future session should re-run the relevant suite only if it has changed
 code since the commit this file names — not to re-confirm what this file
 already states with evidence.
 
-## Known limitations (see the 2026-10-11 checkpoint's Phase 20 section, and its release-gap register, for full detail)
+## Known limitations (see the 2026-10-11 checkpoint's Phase 21 section, and its release-gap register, for full detail)
 
-Carried forward from Phase 10/11/12/13/14/15/16/17/18/19, unchanged
+Carried forward from Phase 10/11/12/13/14/15/16/17/18/19/20, unchanged
 except where noted, plus new findings:
 
+- **CLOSED Phase 21**: the three P1 findings Phase 20 left open —
+  `PATCH /v1/moodboards/:id` (board rename); `GET /v1/characters/:id`,
+  `GET`/`PUT /v1/characters/:id/measurements` (worse than described —
+  `PUT` is a confirmed cross-project WRITE, not only a read). A real
+  regression this phase's own fix caused (two server components
+  bypassing the Next.js proxy, breaking the character page and
+  measurements table for everyone) was caught by the full e2e suite
+  and fixed before committing — see the Phase 21 checkpoint's Part 3.
+- **NEW, P0 — found but NOT fixed this phase**: a from-scratch audit
+  of `scripts.ts`/`measurement-specs.ts` (requested by Phase 21's own
+  mission) found **49 confirmed project-scoping defects** — far
+  beyond the ~35 the Phase 20 register estimated. One was fixed —
+  `GET /v1/scripts/:id/analyse`, which bypassed even ORG-level RLS
+  entirely via a process-wide in-memory job map, a cross-
+  **organisation** leak categorically worse than any cross-project gap
+  found in Phases 18–20. The other 48 (31 in `scripts.ts`, including
+  writes that permanently corrupt another project's breakdown log or
+  spend money against it; 17 in `measurement-specs.ts`, including an
+  unconditional `DELETE` of another project's entire measurement
+  spec) are escalated to a precise, severity-ranked handoff for a
+  dedicated future phase — deliberately not mechanically fixed given
+  the risk of rewriting Scene Studio's core file and touching
+  protected `specification_*` tables in one sitting.
 - **CLOSED Phase 20**: all four P0 clusters the Phase 19 register
   left open. `GET`/`PATCH`/`DELETE /v1/costumes/:id` and
   `GET`/`POST /v1/characters/:id/costumes` (Scene Studio's own core
@@ -552,15 +654,13 @@ except where noted, plus new findings:
   loss); thirteen merchandise products/collections/bundles routes
   (via their three shared resolve-helpers). Every one now requires a
   `projectId` query parameter, filtered directly into the resource's
-  own lookup, mismatch reading identically to "does not exist." A
-  full e2e run found one unrelated failure
-  (`garment-identity.spec.ts`, techcodie's own active body-simulation
-  territory) — reported, not fixed, per CLAUDE.md's standing
-  boundary. **STILL OPEN, not addressed this phase**: `PATCH
-  /v1/moodboards/:id` (board rename, cosmetic); `GET
-  /v1/characters/:id` (read-only exposure); the `scripts.ts`/
-  `measurement-specs.ts` full audit; the denormalised-`project_id`
-  question on `moodboard_images`/`design_request_concepts`.
+  own lookup, mismatch reading identically to "does not exist."
+  **CLOSED by re-verification this phase**: the one e2e failure Phase
+  20 reported (`garment-identity.spec.ts`, techcodie's own territory)
+  passed cleanly in Phase 21's full e2e run with no change to the
+  file — confirmed transient, not a regression.
+  The denormalised-`project_id` question on `moodboard_images`/
+  `design_request_concepts` remains open, unchanged.
 - **CLOSED Phase 19**: `GET`/`PATCH`/`DELETE /v1/merchandise/designs/:id`
   had no project filter, only org-level RLS — any org member could
   read, silently overwrite, or permanently DELETE another project's
@@ -636,13 +736,14 @@ except where noted, plus new findings:
 - `config.regionColors` (Phase 13) remains flagged for Ritik's review
   (additive, backward-compatible, no migration).
 - **`design-requests.ts`'s project-scoping fix** (Phase 18),
-  **`merchandise.ts`'s designs-fix** (Phase 19), and **Phase 20's
-  three fixes** (`costumes.ts`, `moodboards.ts`'s image/annotation
-  routes, `merchandise.ts`'s products/collections/bundles) are all
-  flagged for Ritik's review, same discipline throughout — not "not
-  touched" any more, but none of the six has evidence of actual
-  review or merge yet (checked via `git log --author=SE7EN2028`
-  before writing this).
+  **`merchandise.ts`'s designs-fix** (Phase 19), **Phase 20's three
+  fixes** (`costumes.ts`, `moodboards.ts`'s image/annotation routes,
+  `merchandise.ts`'s products/collections/bundles), and **Phase 21's
+  three fixes** (`moodboards.ts`'s board rename, `characters.ts`,
+  `scripts.ts`'s analyse-polling route) are all flagged for Ritik's
+  review, same discipline throughout — not "not touched" any more,
+  but none of the nine has evidence of actual review or merge yet
+  (checked via `git log --author=SE7EN2028` before writing this).
 
 ## Remaining workflow-audit gaps (Phase 6 Section 6)
 
@@ -655,24 +756,25 @@ list.
 ## Next recommended task
 
 See the full prioritised release-gap register in
-[2026-10-11.md](2026-10-11.md)'s Phase 20 section (P0/P1/P2/Deferred,
+[2026-10-11.md](2026-10-11.md)'s Phase 21 section (P0/P1/P2/Deferred,
 with evidence, affected workflow, owner, and verification method per
-item). **All four P0 items are now closed.** In priority order:
-1. **Ritik's review** of all six project-scoping fixes now flagged
-   across three sessions' worth of `apps/api` work (Phase 18/19/20) —
-   no evidence of review yet, checked fresh this phase.
-2. A full, exhaustive route-by-route audit of `scripts.ts` (~35 more
-   `:id` routes not individually checked) and `measurement-specs.ts`
-   — both show the same pattern on the one route each that WAS
-   checked (Phase 19), but that is evidence of a pattern, not a
-   confirmed defect on every route in either file. The two remaining
-   P1 clusters (board rename, character read exposure) are smaller,
-   same-file follow-ons to Phase 20's own work.
-3. techcodie's own look at the `garment-identity.spec.ts` failure
-   found during Phase 20's full e2e run — evidence preserved outside
-   the repo, not investigated further per the body-simulation
-   ownership boundary.
-5. **Awaiting the detailed implementation scope and acceptance
+item). **All P1 findings from the Phase 20 register are now closed;
+two NEW P0 items were added this phase**, reflecting the true scale a
+full audit found. In priority order:
+1. **A dedicated, explicitly-scoped phase for `scripts.ts`'s 31
+   remaining confirmed defects** — the single largest, most severe
+   item in the register now. Batch by the natural clusters (reads,
+   then writes, then the standalone `GET /v1/images/:id`), with full
+   `scene-studio.spec.ts`/`workspaces.spec.ts` regression between
+   batches, not one sweep.
+2. **A dedicated, explicitly-approved phase for
+   `measurement-specs.ts`'s 17 remaining confirmed defects** — needs
+   sign-off before any line changes, given the protected
+   `specification_*` tables.
+3. **Ritik's review** of all nine project-scoping fixes now flagged
+   across four sessions' worth of `apps/api` work (Phase 18/19/20/21)
+   — no evidence of review yet, checked fresh this phase.
+4. **Awaiting the detailed implementation scope and acceptance
    criteria** for activating `editGarmentImage` against a real
    photographic reference — regional recolouring (Phase 13), the
    capability audit (Phase 12), a real evaluation suite (Phase 14),
@@ -681,17 +783,17 @@ item). **All four P0 items are now closed.** In priority order:
    live preview, Phase 16/17), AND a now project-scoped, confirmed-complete
    generation-and-concept workflow (Phase 18/19) are all in place as
    foundations for it.
-6. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
+5. A real `IMAGE_API_KEY`/`OPENAI_API_KEY`, set as an env var (never
    pasted into chat) — the actual blocker on running the two existing
    validation spikes and getting real evidence instead of architecture
    reasoning.
-7. A real SLEEVE region would need new template geometry (splitting
+6. A real SLEEVE region would need new template geometry (splitting
    the fused torso+sleeve path in `lib/merch-garments.ts`), not only
    plumbing.
-8. `config.regionColors` (Phase 13) and migration `0084`/the seven
+7. `config.regionColors` (Phase 13) and migration `0084`/the seven
    bundle routes (Phase 11) remain part of the same Ritik review
-   bundle as item 1.
-9. The host machine's `com.apple.Virtualization.VirtualMachine`
+   bundle as item 3.
+8. The host machine's `com.apple.Virtualization.VirtualMachine`
    process caused a real Docker daemon failure in Phase 14 (not merely
    slowness) — the human in that session restarted Docker directly;
    the root cause is still unexamined and worth a look independent of
