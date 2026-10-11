@@ -117,7 +117,9 @@ const loadPrintData = cache(async (id: string): Promise<{
   const session = await readSession();
   if (session === null) return { session: null, detailResult: null, orgResult: null, projectHouse: null };
   const [detailResult, orgResult] = await Promise.all([
-    apiFetch<MeasurementSpecificationDetail>(session, `/v1/measurement-specifications/${id}`),
+    apiFetch<MeasurementSpecificationDetail>(
+      session, `/v1/measurement-specifications/${id}?projectId=${session.projectId}`,
+    ),
     apiFetch<{ name: string }>(session, '/v1/orgs/current'),
   ]);
   const projectHouse = detailResult.ok ? await productionHouseOf(session, detailResult.body.projectId) : null;

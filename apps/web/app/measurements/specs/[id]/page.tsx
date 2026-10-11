@@ -30,7 +30,7 @@ export default async function MeasurementSpecPage(
   let unreachable = false;
   try {
     const result = await apiFetch<MeasurementSpecificationDetail>(
-      session, `/v1/measurement-specifications/${id}`,
+      session, `/v1/measurement-specifications/${id}?projectId=${session.projectId}`,
     );
     if (result.status === 404) notFound();
     detail = result.ok ? result.body : null;

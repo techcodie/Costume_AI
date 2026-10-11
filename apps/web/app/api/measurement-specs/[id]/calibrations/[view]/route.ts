@@ -17,7 +17,7 @@ export async function PUT(
   const body = await request.json();
   const result = await apiFetch<unknown>(
     session,
-    `/v1/measurement-specifications/${id}/calibrations/${encodeURIComponent(view)}`,
+    `/v1/measurement-specifications/${id}/calibrations/${encodeURIComponent(view)}?projectId=${session.projectId}`,
     { method: 'PUT', body: JSON.stringify(body) },
   );
   return NextResponse.json(result.body, { status: result.status });
@@ -32,7 +32,7 @@ export async function DELETE(
   const { id, view } = await context.params;
   const result = await apiFetch<unknown>(
     session,
-    `/v1/measurement-specifications/${id}/calibrations/${encodeURIComponent(view)}`,
+    `/v1/measurement-specifications/${id}/calibrations/${encodeURIComponent(view)}?projectId=${session.projectId}`,
     { method: 'DELETE' },
   );
   // 204 carries no body; NextResponse.json(null, {status:204}) would be a lie

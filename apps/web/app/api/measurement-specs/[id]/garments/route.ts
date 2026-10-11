@@ -22,7 +22,7 @@ export async function POST(
   const body = await request.json();
   const result = await apiFetch<unknown>(
     session,
-    `/v1/measurement-specifications/${id}/garments`,
+    `/v1/measurement-specifications/${id}/garments?projectId=${session.projectId}`,
     { method: 'POST', body: JSON.stringify(body) },
   );
   return NextResponse.json(result.body, { status: result.status });
