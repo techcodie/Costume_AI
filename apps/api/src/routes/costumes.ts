@@ -22,9 +22,10 @@
  * the user can see and delete. Requiring a key here would be ceremony bought
  * with nothing.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import type { OrgTx } from '../org-context.js';
 import { storageKeyFor } from '../storage.js';
 import { toCostumeSummary, type CostumeListRow } from './characters.js';
 
@@ -249,6 +250,53 @@ export function normalizeEmbroidery(
 
 const SELECT_COLUMNS = 'id, name, variation_label, status, scene_id, config';
 
+/**
+ * PROJECT-SCOPED (Phase 20), NOT ONLY ORG-SCOPED. Before this phase, every
+ * route below resolved a character or costume by id alone, trusting RLS's
+ * ORG boundary only — the identical gap Phase 10/18/19 already found and
+ * closed on `design-requests.ts` and `merchandise.ts`'s own sibling
+ * routes, unaudited on Scene Studio's own core resource until now. A
+ * costume embeds a designer's working config (colours, fabric, embroidery
+ * placement); `DELETE /v1/costumes/:id` was real, irreversible data loss
+ * across a project boundary, and `POST /v1/characters/:id/costumes` let a
+ * caller attach a costume to ANY character in the org, not only one in
+ * their own project. `projectId` is a REQUIRED query parameter, the
+ * identical shape used on `GET /v1/design-requests/concepts/:id` and the
+ * routes Phase 18/19 already closed: this file's URLs carry no project
+ * id, and there is no `Membership.projectId` either. Filtered directly
+ * into each row fetch, so a project mismatch reads IDENTICALLY to "does
+ * not exist."
+ */
+function requireProjectId(request: FastifyRequest): string | null {
+  const query = request.query as { projectId?: string };
+  if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) return null;
+  return query.projectId;
+}
+
+/** A character, scoped to the project the caller named — never just any
+ * character the org's RLS happens to let the transaction see. */
+async function resolveCharacterInProject(
+  tx: OrgTx, characterId: string, projectId: string,
+): Promise<{ id: string; project_id: string } | null> {
+  const rows = await tx<{ id: string; project_id: string }[]>`
+    select id, project_id from characters where id = ${characterId}::uuid and project_id = ${projectId}::uuid`;
+  return rows[0] ?? null;
+}
+
+/** A costume, scoped to the project the caller named — resolved through
+ * its owning character, the same join `PATCH /v1/costumes/:id` already
+ * used to find a project id, now also used to CHECK one. */
+async function resolveCostumeInProject(
+  tx: OrgTx, costumeId: string, projectId: string,
+): Promise<{ id: string; character_id: string; project_id: string } | null> {
+  const rows = await tx<{ id: string; character_id: string; project_id: string }[]>`
+    select c.id, c.character_id, ch.project_id
+      from costumes c
+      join characters ch on ch.id = c.character_id
+     where c.id = ${costumeId}::uuid and ch.project_id = ${projectId}::uuid`;
+  return rows[0] ?? null;
+}
+
 export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   /** GET /v1/characters/:id/costumes — every look for one character. */
   app.get('/v1/characters/:id/costumes', orgRoute(async ({ tx, request, reply }) => {
@@ -256,10 +304,13 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
     if (!UUID.test(characterId)) {
       return reply.code(400).send({ error: 'character id must be a uuid' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
-    const character = await tx<{ id: string }[]>`
-      select id from characters where id = ${characterId}::uuid`;
-    if (character[0] === undefined) return reply.code(404).send({ error: 'character not found' });
+    const character = await resolveCharacterInProject(tx, characterId, projectId);
+    if (character === null) return reply.code(404).send({ error: 'character not found' });
 
     const rows = await tx<CostumeListRow[]>`
       select id, name, variation_label, status, scene_id, config
@@ -280,11 +331,13 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
     if (!UUID.test(characterId)) {
       return reply.code(400).send({ error: 'character id must be a uuid' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
-    const character = await tx<{ id: string; project_id: string }[]>`
-      select id, project_id from characters where id = ${characterId}::uuid`;
-    const found = character[0];
-    if (found === undefined) return reply.code(404).send({ error: 'character not found' });
+    const found = await resolveCharacterInProject(tx, characterId, projectId);
+    if (found === null) return reply.code(404).send({ error: 'character not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
     const name = readString(body['name']);
@@ -340,10 +393,16 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
   app.get('/v1/costumes/:id', orgRoute(async ({ tx, request, reply }) => {
     const costumeId = (request.params as { id: string }).id;
     if (!UUID.test(costumeId)) return reply.code(400).send({ error: 'costume id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
     const rows = await tx<(CostumeListRow & { character_id: string })[]>`
-      select id, name, variation_label, status, scene_id, config, character_id
-      from costumes where id = ${costumeId}::uuid`;
+      select c.id, c.name, c.variation_label, c.status, c.scene_id, c.config, c.character_id
+      from costumes c
+      join characters ch on ch.id = c.character_id
+      where c.id = ${costumeId}::uuid and ch.project_id = ${projectId}::uuid`;
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'costume not found' });
     return { ...toCostumeSummary(row), characterId: row.character_id };
@@ -363,20 +422,20 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
   app.patch('/v1/costumes/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const costumeId = (request.params as { id: string }).id;
     if (!UUID.test(costumeId)) return reply.code(400).send({ error: 'costume id must be a uuid' });
+    const queryProjectId = requireProjectId(request);
+    if (queryProjectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
     /*
-     * THE PROJECT COMES FROM THE COSTUME, through RLS. It is needed to rebuild
-     * an artwork key, and taking it from the row rather than the request is
-     * the whole point — a caller cannot nominate the project any more than it
-     * can nominate the org.
+     * THE PROJECT COMES FROM THE COSTUME, through RLS, same as before — but
+     * now also CHECKED against the caller's own `projectId`, not merely
+     * read to rebuild an artwork key. A caller cannot nominate the project
+     * any more than it can nominate the org, and now cannot act on a
+     * costume outside the one it named either.
      */
-    const existing = await tx<{ id: string; character_id: string; project_id: string }[]>`
-      select c.id, c.character_id, ch.project_id
-        from costumes c
-        join characters ch on ch.id = c.character_id
-       where c.id = ${costumeId}::uuid`;
-    const found = existing[0];
-    if (found === undefined) return reply.code(404).send({ error: 'costume not found' });
+    const found = await resolveCostumeInProject(tx, costumeId, queryProjectId);
+    if (found === null) return reply.code(404).send({ error: 'costume not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
 
@@ -437,7 +496,13 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
   app.delete('/v1/costumes/:id', orgRoute(async ({ tx, request, reply }) => {
     const costumeId = (request.params as { id: string }).id;
     if (!UUID.test(costumeId)) return reply.code(400).send({ error: 'costume id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
+    const found = await resolveCostumeInProject(tx, costumeId, projectId);
+    if (found === null) return reply.code(404).send({ error: 'costume not found' });
     const rows = await tx<{ id: string }[]>`
       delete from costumes where id = ${costumeId}::uuid returning id`;
     // A delete that matched nothing is a 404 rather than a cheerful 204: the

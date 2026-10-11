@@ -272,7 +272,7 @@ describe('measurements', () => {
 
 describe('costumes', () => {
   it('creates a look, lists it, and reads it back', async () => {
-    const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+    const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
       name: 'Naval Greatcoat',
       variationLabel: 'Formal',
       sceneId: ids.sceneA,
@@ -294,16 +294,16 @@ describe('costumes', () => {
     expect(costume.config.components.footwear).toBeNull();
     expect(costume.config.accessories).toEqual(['Cap', 'Gloves']);
 
-    const list = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/costumes`);
+    const list = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`);
     expect(list.json().costumes).toHaveLength(1);
 
-    const one = await asAlice('GET', `/v1/costumes/${costume.id}`);
+    const one = await asAlice('GET', `/v1/costumes/${costume.id}?projectId=${ids.projectA}`);
     expect(one.statusCode).toBe(200);
     expect(one.json().characterId).toBe(ids.viktoriaA);
   });
 
   it('requires a name', async () => {
-    const response = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+    const response = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
       name: '   ',
     });
     expect(response.statusCode).toBe(400);
@@ -312,7 +312,7 @@ describe('costumes', () => {
   it('refuses a scene the character does not appear in', async () => {
     // Storing null silently would produce a costume attached to nothing, with
     // no explanation of why the link the user chose did not stick.
-    const response = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+    const response = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
       name: 'Wrong scene', sceneId: ids.sceneB,
     });
     expect(response.statusCode).toBe(400);
@@ -320,7 +320,7 @@ describe('costumes', () => {
   });
 
   it('allows a costume with no scene at all', async () => {
-    const response = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+    const response = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, {
       name: 'General look', sceneId: null,
     });
     expect(response.statusCode).toBe(201);
@@ -328,21 +328,21 @@ describe('costumes', () => {
   });
 
   it('patches config wholesale and other fields partially', async () => {
-    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, {
       name: 'Field Dress',
       config: { colors: { primary: '#553311' }, accessories: ['Belt'] },
     });
     const id = created.json().id;
 
     // Status alone must not blank the name.
-    const statusOnly = await asAlice('PATCH', `/v1/costumes/${id}`, { status: 'approved' });
+    const statusOnly = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, { status: 'approved' });
     expect(statusOnly.statusCode).toBe(200);
     expect(statusOnly.json().status).toBe('approved');
     expect(statusOnly.json().name).toBe('Field Dress');
     expect(statusOnly.json().config.colors.primary).toBe('#553311');
 
     // config replaces: clearing a colour has to be expressible.
-    const configPatch = await asAlice('PATCH', `/v1/costumes/${id}`, {
+    const configPatch = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, {
       config: { colors: { secondary: '#aabbcc' }, accessories: [] },
     });
     expect(configPatch.json().config.colors.primary).toBeNull();
@@ -351,20 +351,20 @@ describe('costumes', () => {
   });
 
   it('refuses an empty name and an unknown status on PATCH', async () => {
-    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, { name: 'Temp' });
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, { name: 'Temp' });
     const id = created.json().id;
-    expect((await asAlice('PATCH', `/v1/costumes/${id}`, { name: '  ' })).statusCode).toBe(400);
-    expect((await asAlice('PATCH', `/v1/costumes/${id}`, { status: 'sewn' })).statusCode).toBe(400);
+    expect((await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, { name: '  ' })).statusCode).toBe(400);
+    expect((await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, { status: 'sewn' })).statusCode).toBe(400);
   });
 
   it('deletes, and a second delete is a 404', async () => {
-    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, {
       name: 'Disposable',
     });
     const id = created.json().id;
-    expect((await asAlice('DELETE', `/v1/costumes/${id}`)).statusCode).toBe(204);
+    expect((await asAlice('DELETE', `/v1/costumes/${id}?projectId=${ids.projectA}`)).statusCode).toBe(204);
     // The caller asked to remove something specific and it was not there.
-    expect((await asAlice('DELETE', `/v1/costumes/${id}`)).statusCode).toBe(404);
+    expect((await asAlice('DELETE', `/v1/costumes/${id}?projectId=${ids.projectA}`)).statusCode).toBe(404);
   });
 
   it('counts costumes on the roster', async () => {
@@ -375,23 +375,119 @@ describe('costumes', () => {
 
   describe('isolation', () => {
     it("cannot list, create, read, patch or delete another org's costumes", async () => {
-      const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+      const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
         name: 'Alpha only',
       });
       const id = created.json().id;
 
-      expect((await asBob('GET', `/v1/characters/${ids.viktoriaA}/costumes`)).statusCode).toBe(404);
-      expect((await asBob('POST', `/v1/characters/${ids.viktoriaA}/costumes`, { name: 'x' }))
+      expect((await asBob('GET', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectB}`)).statusCode).toBe(404);
+      expect((await asBob('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectB}`, { name: 'x' }))
         .statusCode).toBe(404);
-      expect((await asBob('GET', `/v1/costumes/${id}`)).statusCode).toBe(404);
-      expect((await asBob('PATCH', `/v1/costumes/${id}`, { name: 'stolen' })).statusCode).toBe(404);
-      expect((await asBob('DELETE', `/v1/costumes/${id}`)).statusCode).toBe(404);
+      expect((await asBob('GET', `/v1/costumes/${id}?projectId=${ids.projectB}`)).statusCode).toBe(404);
+      expect((await asBob('PATCH', `/v1/costumes/${id}?projectId=${ids.projectB}`, { name: 'stolen' })).statusCode).toBe(404);
+      expect((await asBob('DELETE', `/v1/costumes/${id}?projectId=${ids.projectB}`)).statusCode).toBe(404);
 
       // Still there, still named what Alice named it.
-      const check = await asAlice('GET', `/v1/costumes/${id}`);
+      const check = await asAlice('GET', `/v1/costumes/${id}?projectId=${ids.projectA}`);
       expect(check.statusCode).toBe(200);
       expect(check.json().name).toBe('Alpha only');
     });
+  });
+});
+
+/**
+ * PROJECT ISOLATION WITHIN ONE ORG (Phase 20) — every costumes.ts route
+ * above is now project-scoped, not only org-scoped (the identical gap
+ * Phase 10/18/19 already closed on design-requests.ts and
+ * merchandise.ts's own sibling routes). The "isolation" describe above
+ * proves the ORG boundary RLS already enforced; a SECOND project in the
+ * SAME org as Alice's is the only way to exercise the narrower PROJECT
+ * boundary RLS cannot see.
+ */
+describe('costumes: project isolation within one org (Phase 20)', () => {
+  let otherProjectId = '';
+  let otherCharacterId = '';
+
+  beforeAll(async () => {
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [otherProject] = await owner<{ id: string }[]>`
+        insert into projects (org_id, title) values (${ORG_A}, 'A different movie (Phase 20)') returning id`;
+      otherProjectId = otherProject?.id ?? '';
+      const [otherCharacter] = await owner<{ id: string }[]>`
+        insert into characters (org_id, project_id, normalized, canonical_name)
+        values (${ORG_A}, ${otherProjectId}::uuid, 'OTHERCHARACTER', 'Other Character') returning id`;
+      otherCharacterId = otherCharacter?.id ?? '';
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  });
+
+  it('GET/POST .../costumes 400 when projectId is missing', async () => {
+    expect((await call(ids.alice, ORG_A, 'GET', `/v1/characters/${ids.viktoriaA}/costumes`)).statusCode).toBe(400);
+    expect((await call(ids.alice, ORG_A, 'POST', `/v1/characters/${ids.viktoriaA}/costumes`, { name: 'x' }))
+      .statusCode).toBe(400);
+  });
+
+  it('GET/PATCH/DELETE /v1/costumes/:id 400 when projectId is missing', async () => {
+    const created = await asAlice(
+      'POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, { name: 'Needs a project' },
+    );
+    const id = created.json().id;
+    expect((await call(ids.alice, ORG_A, 'GET', `/v1/costumes/${id}`)).statusCode).toBe(400);
+    expect((await call(ids.alice, ORG_A, 'PATCH', `/v1/costumes/${id}`, { name: 'x' })).statusCode).toBe(400);
+    expect((await call(ids.alice, ORG_A, 'DELETE', `/v1/costumes/${id}`)).statusCode).toBe(400);
+  });
+
+  it("refuses to list or create costumes against another project's character, in the SAME org", async () => {
+    const asOtherProject = `?projectId=${otherProjectId}`;
+    const list = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/costumes${asOtherProject}`);
+    expect(list.statusCode).toBe(404);
+    const create = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes${asOtherProject}`, { name: 'x' });
+    expect(create.statusCode).toBe(404);
+
+    // Still resolves correctly against the character's own, right project.
+    const rightProject = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`);
+    expect(rightProject.statusCode).toBe(200);
+  });
+
+  it("refuses to GET/PATCH/DELETE a real costume through another project in the SAME org, identically to a nonexistent one, and the costume is left untouched", async () => {
+    const created = await asAlice(
+      'POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, { name: 'Project A only' },
+    );
+    const id = created.json().id;
+
+    const wrongProject = await asAlice('GET', `/v1/costumes/${id}?projectId=${otherProjectId}`);
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await asAlice(
+      'GET', `/v1/costumes/00000000-0000-0000-0000-000000000000?projectId=${otherProjectId}`,
+    );
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    const wrongPatch = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${otherProjectId}`, { name: 'Stolen' });
+    expect(wrongPatch.statusCode).toBe(404);
+    const wrongDelete = await asAlice('DELETE', `/v1/costumes/${id}?projectId=${otherProjectId}`);
+    expect(wrongDelete.statusCode).toBe(404);
+
+    // Untouched, and still resolves correctly against its own project.
+    const stillThere = await asAlice('GET', `/v1/costumes/${id}?projectId=${ids.projectA}`);
+    expect(stillThere.statusCode).toBe(200);
+    expect(stillThere.json().name).toBe('Project A only');
+  });
+
+  it("a character and costume genuinely belonging to the other project resolve correctly against it", async () => {
+    const created = await asAlice(
+      'POST', `/v1/characters/${otherCharacterId}/costumes?projectId=${otherProjectId}`, { name: 'Other project own look' },
+    );
+    expect(created.statusCode, created.body).toBe(201);
+    const id = created.json().id;
+
+    const fetched = await asAlice('GET', `/v1/costumes/${id}?projectId=${otherProjectId}`);
+    expect(fetched.statusCode).toBe(200);
+
+    // And refused against Alice's OTHER project, same org.
+    const wrongProject = await asAlice('GET', `/v1/costumes/${id}?projectId=${ids.projectA}`);
+    expect(wrongProject.statusCode).toBe(404);
   });
 });
 
@@ -407,7 +503,7 @@ describe('costumes', () => {
 describe('the embroidery artwork key is derived, never accepted', () => {
   it("derives it from the caller's org and the costume's project", async () => {
     const sha = 'e'.repeat(64);
-    const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+    const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
       name: 'Embroidered Tunic',
       config: { embroidery: { sourceSha256: sha, style: 'satin' } },
     });
@@ -421,17 +517,17 @@ describe('the embroidery artwork key is derived, never accepted', () => {
   it('refuses a named storage key by its old field name, on create and on update', async () => {
     const named = { sourceKey: `orgs/${ORG_B}/projects/theirs/deadbeef`, style: 'satin' };
 
-    const onCreate = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+    const onCreate = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
       name: 'Named Key', config: { embroidery: named },
     });
     expect(onCreate.statusCode, onCreate.body).toBe(400);
     expect(onCreate.json().error).toMatch(/sourceKey no longer accepted/);
 
-    const ok = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+    const ok = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
       name: 'For Patching',
     });
     expect(ok.statusCode).toBe(201);
-    const onUpdate = await asAlice('PATCH', `/v1/costumes/${ok.json().id}`, {
+    const onUpdate = await asAlice('PATCH', `/v1/costumes/${ok.json().id}?projectId=${ids.projectA}`, {
       config: { embroidery: named },
     });
     expect(onUpdate.statusCode, onUpdate.body).toBe(400);

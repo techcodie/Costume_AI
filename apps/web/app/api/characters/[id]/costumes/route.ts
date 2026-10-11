@@ -9,7 +9,7 @@ export async function GET(
   const session = await readSession();
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
   const { id } = await context.params;
-  const result = await apiFetch<unknown>(session, `/v1/characters/${id}/costumes`);
+  const result = await apiFetch<unknown>(session, `/v1/characters/${id}/costumes?projectId=${session.projectId}`);
   return NextResponse.json(result.body, { status: result.status });
 }
 
@@ -21,7 +21,7 @@ export async function POST(
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
   const { id } = await context.params;
   const body = await request.json();
-  const result = await apiFetch<unknown>(session, `/v1/characters/${id}/costumes`, {
+  const result = await apiFetch<unknown>(session, `/v1/characters/${id}/costumes?projectId=${session.projectId}`, {
     method: 'POST',
     body: JSON.stringify(body),
   });
