@@ -225,7 +225,7 @@ describe('images: derived key, missing-object refusal, availability on the inter
     // THE ATTEMPT: send a storageKey pointing at another org's object, exactly
     // the shape "A storage key is derived, never accepted" refuses.
     const withForeignKey = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: {
         sha256: digest, mediaType: 'image/png',
         storageKey: 'orgs/00000000-0000-0000-0000-000000000000/projects/x/y',
@@ -235,7 +235,7 @@ describe('images: derived key, missing-object refusal, availability on the inter
     expect((withForeignKey.json() as { error: string }).error).toMatch(/unknown field/);
 
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'image/png' },
     });
     expect(added.statusCode, added.body).toBe(201);
@@ -252,7 +252,7 @@ describe('images: derived key, missing-object refusal, availability on the inter
   it('refuses an image whose bytes were never uploaded', async () => {
     const digest = createHash('sha256').update('never uploaded').digest('hex');
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'image/png' },
     });
     expect(added.statusCode, added.body).toBe(409);
@@ -263,7 +263,7 @@ describe('images: derived key, missing-object refusal, availability on the inter
     const bytes = png(2, 2, [10, 10, 10]);
     const digest = await uploadImage(bytes);
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'video/mp4' },
     });
     expect(added.statusCode, added.body).toBe(400);
@@ -292,7 +292,7 @@ describe('images: derived key, missing-object refusal, availability on the inter
     const imageId = board?.images[0]?.id;
     expect(imageId).toBeDefined();
     const removed = await app.inject({
-      method: 'DELETE', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth(),
+      method: 'DELETE', url: `/v1/moodboards/${boardId}/images/${imageId}?projectId=${projectId}`, headers: auth(),
     });
     expect(removed.statusCode).toBe(204);
   });
@@ -311,7 +311,7 @@ describe('images: category and note (0079)', () => {
   it('defaults an omitted category to other and an omitted note to null', async () => {
     const digest = await uploadImage(png(3, 3, [10, 20, 30]));
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'image/png' },
     });
     expect(added.statusCode, added.body).toBe(201);
@@ -323,7 +323,7 @@ describe('images: category and note (0079)', () => {
   it('accepts an explicit category and note on upload', async () => {
     const digest = await uploadImage(png(3, 3, [11, 21, 31]));
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'image/png', category: 'fabric', note: 'Raw silk, undyed' },
     });
     expect(added.statusCode, added.body).toBe(201);
@@ -335,7 +335,7 @@ describe('images: category and note (0079)', () => {
   it('refuses a category outside the eight-value vocabulary on upload', async () => {
     const digest = await uploadImage(png(3, 3, [12, 22, 32]));
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'image/png', category: 'mood' },
     });
     expect(added.statusCode, added.body).toBe(400);
@@ -345,7 +345,7 @@ describe('images: category and note (0079)', () => {
   it('refuses a note over 500 characters on upload', async () => {
     const digest = await uploadImage(png(3, 3, [13, 23, 33]));
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'image/png', note: 'x'.repeat(501) },
     });
     expect(added.statusCode, added.body).toBe(400);
@@ -354,13 +354,13 @@ describe('images: category and note (0079)', () => {
   it('PATCH recategorises without disturbing the note, and vice versa', async () => {
     const digest = await uploadImage(png(3, 3, [14, 24, 34]));
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'image/png', category: 'print', note: 'Original note' },
     });
     const imageId = (added.json() as { id: string }).id;
 
     const recategorised = await app.inject({
-      method: 'PATCH', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth(),
+      method: 'PATCH', url: `/v1/moodboards/${boardId}/images/${imageId}?projectId=${projectId}`, headers: auth(),
       payload: { category: 'embroidery' },
     });
     expect(recategorised.statusCode, recategorised.body).toBe(200);
@@ -369,7 +369,7 @@ describe('images: category and note (0079)', () => {
     expect(after1.note).toBe('Original note');
 
     const cleared = await app.inject({
-      method: 'PATCH', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth(),
+      method: 'PATCH', url: `/v1/moodboards/${boardId}/images/${imageId}?projectId=${projectId}`, headers: auth(),
       payload: { note: null },
     });
     expect(cleared.statusCode, cleared.body).toBe(200);
@@ -382,13 +382,13 @@ describe('images: category and note (0079)', () => {
   it('PATCH refuses an unknown field and a 404 for an image on a different board', async () => {
     const digest = await uploadImage(png(3, 3, [15, 25, 35]));
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'image/png' },
     });
     const imageId = (added.json() as { id: string }).id;
 
     const unknownField = await app.inject({
-      method: 'PATCH', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth(),
+      method: 'PATCH', url: `/v1/moodboards/${boardId}/images/${imageId}?projectId=${projectId}`, headers: auth(),
       payload: { storageKey: 'nope' },
     });
     expect(unknownField.statusCode, unknownField.body).toBe(400);
@@ -399,7 +399,7 @@ describe('images: category and note (0079)', () => {
     });
     const otherBoardId = (otherBoard.json() as { id: string }).id;
     const wrongBoard = await app.inject({
-      method: 'PATCH', url: `/v1/moodboards/${otherBoardId}/images/${imageId}`, headers: auth(),
+      method: 'PATCH', url: `/v1/moodboards/${otherBoardId}/images/${imageId}?projectId=${projectId}`, headers: auth(),
       payload: { category: 'print' },
     });
     expect(wrongBoard.statusCode, wrongBoard.body).toBe(404);
@@ -417,7 +417,7 @@ describe('annotations: a marked point on one reference image', () => {
     boardId = (created.json() as { id: string }).id;
     const digest = await uploadImage(png(5, 5, [40, 50, 60]));
     const added = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
       payload: { sha256: digest, mediaType: 'image/png' },
     });
     imageId = (added.json() as { id: string }).id;
@@ -425,7 +425,7 @@ describe('annotations: a marked point on one reference image', () => {
 
   it('creates an annotation and returns WHAT, WHERE and WHAT SHOULD HAPPEN', async () => {
     const created = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(),
       payload: { type: 'neckline', label: 'Neckline', comment: 'Convert this into a round neckline.', x: 0.5, y: 0.2 },
     });
     expect(created.statusCode, created.body).toBe(201);
@@ -442,7 +442,7 @@ describe('annotations: a marked point on one reference image', () => {
 
   it('refuses a type outside the ten-value vocabulary', async () => {
     const created = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(),
       payload: { type: 'mood', label: 'x', comment: 'x', x: 0.1, y: 0.1 },
     });
     expect(created.statusCode).toBe(400);
@@ -450,7 +450,7 @@ describe('annotations: a marked point on one reference image', () => {
 
   it('refuses a blank comment — WHERE with no WHAT SHOULD HAPPEN is not a complete annotation', async () => {
     const created = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(),
       payload: { type: 'sleeve', label: 'Sleeve', comment: '   ', x: 0.3, y: 0.4 },
     });
     expect(created.statusCode).toBe(400);
@@ -458,7 +458,7 @@ describe('annotations: a marked point on one reference image', () => {
 
   it('refuses a point outside 0..1', async () => {
     const created = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(),
       payload: { type: 'detail', label: 'x', comment: 'x', x: 1.5, y: 0.1 },
     });
     expect(created.statusCode).toBe(400);
@@ -466,7 +466,7 @@ describe('annotations: a marked point on one reference image', () => {
 
   it('lists multiple annotations on the image, in the moodboard list response', async () => {
     await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(),
       payload: { type: 'embroidery', label: 'Embroidery area', comment: 'Keep this floral motif but reduce density.', x: 0.6, y: 0.5 },
     });
     const listed = await app.inject({
@@ -481,14 +481,14 @@ describe('annotations: a marked point on one reference image', () => {
 
   it('edits an annotation — label, comment, type and position, independently or together', async () => {
     const created = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(),
       payload: { type: 'fabric', label: 'Fabric', comment: 'Heavier weight.', x: 0.2, y: 0.2 },
     });
     const annotationId = (created.json() as { id: string }).id;
 
     const edited = await app.inject({
       method: 'PATCH',
-      url: `/v1/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}`,
+      url: `/v1/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}?projectId=${projectId}`,
       headers: auth(),
       // MORE THAN ONE CHARACTER, into a real text field — this repo's own
       // standing rule about a one-character edit passing by luck.
@@ -504,13 +504,13 @@ describe('annotations: a marked point on one reference image', () => {
 
   it('refuses x without y and y without x — a point must move on both axes together', async () => {
     const created = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(),
       payload: { type: 'garment', label: 'Garment', comment: 'x', x: 0.1, y: 0.1 },
     });
     const annotationId = (created.json() as { id: string }).id;
     const edited = await app.inject({
       method: 'PATCH',
-      url: `/v1/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}`,
+      url: `/v1/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}?projectId=${projectId}`,
       headers: auth(),
       payload: { x: 0.9 },
     });
@@ -519,14 +519,14 @@ describe('annotations: a marked point on one reference image', () => {
 
   it('deletes an annotation, and a deleted one no longer appears on the image', async () => {
     const created = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(),
       payload: { type: 'color', label: 'Color', comment: 'Use a darker maroon.', x: 0.4, y: 0.6 },
     });
     const annotationId = (created.json() as { id: string }).id;
 
     const deleted = await app.inject({
       method: 'DELETE',
-      url: `/v1/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}`,
+      url: `/v1/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}?projectId=${projectId}`,
       headers: auth(),
     });
     expect(deleted.statusCode).toBe(204);
@@ -543,7 +543,7 @@ describe('annotations: a marked point on one reference image', () => {
 
   it('404s an annotation reached through the wrong board', async () => {
     const created = await app.inject({
-      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(),
       payload: { type: 'other', label: 'x', comment: 'x', x: 0.1, y: 0.1 },
     });
     const annotationId = (created.json() as { id: string }).id;
@@ -555,10 +555,159 @@ describe('annotations: a marked point on one reference image', () => {
     const otherBoardId = (otherBoard.json() as { id: string }).id;
     const wrongBoard = await app.inject({
       method: 'DELETE',
-      url: `/v1/moodboards/${otherBoardId}/images/${imageId}/annotations/${annotationId}`,
+      url: `/v1/moodboards/${otherBoardId}/images/${imageId}/annotations/${annotationId}?projectId=${projectId}`,
       headers: auth(),
     });
     expect(wrongBoard.statusCode).toBe(404);
+  });
+});
+
+/**
+ * PROJECT ISOLATION WITHIN ONE ORG (Phase 20) — every image/annotation
+ * route above is now project-scoped, not only org-scoped (the identical
+ * gap Phase 10/18/19 already closed on design-requests.ts,
+ * merchandise.ts's saved designs, and costumes.ts). A SECOND project in
+ * the SAME org is the only way to exercise the PROJECT boundary; the
+ * existing cross-org tests above only ever exercised RLS's ORG boundary.
+ */
+describe('project isolation within one org (Phase 20)', () => {
+  let otherProjectId = '';
+  let otherBoardId = '';
+  let otherImageId = '';
+  let otherAnnotationId = '';
+
+  beforeAll(async () => {
+    const [otherProject] = await owner<{ id: string }[]>`
+      insert into projects (org_id, title) values (${ORG}, 'A different movie (Phase 20)') returning id`;
+    otherProjectId = otherProject?.id ?? '';
+    const [otherCharacter] = await owner<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${ORG}, ${otherProjectId}::uuid, 'OTHERCHARACTER', 'Other Character') returning id`;
+    const otherCharacterId = otherCharacter?.id ?? '';
+
+    const board = await app.inject({
+      method: 'POST', url: `/v1/projects/${otherProjectId}/moodboards`, headers: auth(),
+      payload: { name: 'The other project\'s own board', subjectKind: 'character', characterId: otherCharacterId },
+    });
+    otherBoardId = (board.json() as { id: string }).id;
+    const digest = await uploadImageInProject(otherProjectId, png(5, 5, [1, 2, 3]));
+    const added = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${otherBoardId}/images?projectId=${otherProjectId}`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png' },
+    });
+    otherImageId = (added.json() as { id: string }).id;
+    const annotation = await app.inject({
+      method: 'POST',
+      url: `/v1/moodboards/${otherBoardId}/images/${otherImageId}/annotations?projectId=${otherProjectId}`,
+      headers: auth(),
+      payload: { type: 'fabric', label: 'Fabric', comment: 'The other project\'s own note.', x: 0.2, y: 0.2 },
+    });
+    otherAnnotationId = (annotation.json() as { id: string }).id;
+  });
+
+  /** Same sequence `uploadImage` above uses, parameterised by project — the
+   * module-level helper always presigns against the file's own `projectId`. */
+  async function uploadImageInProject(targetProjectId: string, bytes: Buffer): Promise<string> {
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const presigned = await app.inject({
+      method: 'POST', url: `/v1/projects/${targetProjectId}/uploads`, headers: auth(),
+      payload: { sha256: digest },
+    });
+    expect(presigned.statusCode, presigned.body).toBe(200);
+    const { url } = presigned.json() as { url: string };
+    const put = await fetch(url, { method: 'PUT', body: bytes });
+    expect(put.ok, `storage PUT failed ${put.status}`).toBe(true);
+    return digest;
+  }
+
+  it('POST image 400s when projectId is missing', async () => {
+    const digest = await uploadImageInProject(projectId, png(4, 4, [9, 9, 9]));
+    const response = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${otherBoardId}/images`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png' },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('refuses to upload an image onto another project\'s board, in the SAME org', async () => {
+    // Presigned against the ATTACKER's own project, deliberately — the
+    // refusal must come from the board-ownership check itself, not merely
+    // from a storage key that would not have matched anyway.
+    const digest = await uploadImageInProject(projectId, png(4, 4, [8, 8, 8]));
+    const response = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${otherBoardId}/images?projectId=${projectId}`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png' },
+    });
+    expect(response.statusCode).toBe(404);
+
+    // Still uploads correctly against the board's own, right project —
+    // presigned against THAT project this time, since the storage key is
+    // derived from the board's real project, not the caller's claim.
+    const rightDigest = await uploadImageInProject(otherProjectId, png(4, 4, [8, 8, 8]));
+    const rightProject = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${otherBoardId}/images?projectId=${otherProjectId}`, headers: auth(),
+      payload: { sha256: rightDigest, mediaType: 'image/png' },
+    });
+    expect(rightProject.statusCode, rightProject.body).toBe(201);
+  });
+
+  it("refuses to PATCH or DELETE another project's image, identically to a nonexistent one, and the image is left untouched", async () => {
+    const wrongPatch = await app.inject({
+      method: 'PATCH', url: `/v1/moodboards/${otherBoardId}/images/${otherImageId}?projectId=${projectId}`,
+      headers: auth(), payload: { category: 'print' },
+    });
+    expect(wrongPatch.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'PATCH',
+      url: `/v1/moodboards/00000000-0000-0000-0000-000000000000/images/${otherImageId}?projectId=${projectId}`,
+      headers: auth(), payload: { category: 'print' },
+    });
+    expect(wrongPatch.json()).toEqual(unknown.json());
+
+    const wrongDelete = await app.inject({
+      method: 'DELETE', url: `/v1/moodboards/${otherBoardId}/images/${otherImageId}?projectId=${projectId}`,
+      headers: auth(),
+    });
+    expect(wrongDelete.statusCode).toBe(404);
+
+    // Untouched, and still resolves correctly against its own project.
+    const stillThere = await app.inject({
+      method: 'PATCH', url: `/v1/moodboards/${otherBoardId}/images/${otherImageId}?projectId=${otherProjectId}`,
+      headers: auth(), payload: { note: 'Confirmed still here' },
+    });
+    expect(stillThere.statusCode, stillThere.body).toBe(200);
+    expect(stillThere.json().note).toBe('Confirmed still here');
+  });
+
+  it("refuses to POST, PATCH or DELETE another project's annotation, identically to a nonexistent one, and the annotation is left untouched", async () => {
+    const wrongPost = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${otherBoardId}/images/${otherImageId}/annotations?projectId=${projectId}`,
+      headers: auth(), payload: { type: 'print', label: 'Stolen', comment: 'Should never land.', x: 0.5, y: 0.5 },
+    });
+    expect(wrongPost.statusCode).toBe(404);
+
+    const wrongPatch = await app.inject({
+      method: 'PATCH',
+      url: `/v1/moodboards/${otherBoardId}/images/${otherImageId}/annotations/${otherAnnotationId}?projectId=${projectId}`,
+      headers: auth(), payload: { label: 'Stolen' },
+    });
+    expect(wrongPatch.statusCode).toBe(404);
+
+    const wrongDelete = await app.inject({
+      method: 'DELETE',
+      url: `/v1/moodboards/${otherBoardId}/images/${otherImageId}/annotations/${otherAnnotationId}?projectId=${projectId}`,
+      headers: auth(),
+    });
+    expect(wrongDelete.statusCode).toBe(404);
+
+    // Untouched, and still resolves correctly against its own project.
+    const stillThere = await app.inject({
+      method: 'PATCH',
+      url: `/v1/moodboards/${otherBoardId}/images/${otherImageId}/annotations/${otherAnnotationId}?projectId=${otherProjectId}`,
+      headers: auth(), payload: { label: 'Fabric (confirmed)' },
+    });
+    expect(stillThere.statusCode, stillThere.body).toBe(200);
+    expect(stillThere.json().label).toBe('Fabric (confirmed)');
   });
 });
 

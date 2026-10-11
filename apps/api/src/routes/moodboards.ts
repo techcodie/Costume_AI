@@ -36,7 +36,7 @@
  * orphans.ts's "collect, do not apply", applied to a second kind of stale
  * reference.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
@@ -247,6 +247,39 @@ function toBoardShape(row: BoardRow): {
   };
 }
 
+/**
+ * PROJECT-SCOPED (Phase 20), NOT ONLY ORG-SCOPED. Before this phase, every
+ * image/annotation route below resolved its parent board by id alone,
+ * trusting RLS's ORG boundary only — the identical gap Phase 10/18/19
+ * already found and closed on `design-requests.ts`, `merchandise.ts`'s
+ * saved designs, and `costumes.ts`. `DELETE .../images/:imageId` cascades
+ * its own annotations (0081's `ON DELETE CASCADE`) — real, irreversible
+ * data loss across a project boundary — and `POST .../images`/`POST
+ * .../annotations` let a caller inject a reference image or an annotation
+ * onto ANOTHER project's board. `projectId` is a REQUIRED query
+ * parameter, the identical shape used throughout this session: none of
+ * these URLs carry a project id, and there is no `Membership.projectId`
+ * either. Filtered directly into the board's own lookup, so a project
+ * mismatch reads IDENTICALLY to "does not exist" — the existing
+ * (imageId, boardId) and (annotationId, imageId, boardId) consistency
+ * checks below are UNCHANGED, since those already correctly reject a
+ * mismatched pair; this only narrows WHICH board is reachable at all.
+ */
+function requireProjectId(request: FastifyRequest): string | null {
+  const query = request.query as { projectId?: string };
+  if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) return null;
+  return query.projectId;
+}
+
+/** A moodboard, scoped to the project the caller named. */
+async function resolveBoardInProject(
+  tx: OrgTx, boardId: string, projectId: string,
+): Promise<{ id: string; project_id: string } | null> {
+  const rows = await tx<{ id: string; project_id: string }[]>`
+    select id, project_id from moodboards where id = ${boardId}::uuid and project_id = ${projectId}::uuid`;
+  return rows[0] ?? null;
+}
+
 export function registerMoodboards(
   app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage,
 ): void {
@@ -394,10 +427,12 @@ export function registerMoodboards(
   app.post('/v1/moodboards/:id/images', orgRoute(async ({ tx, membership, request, reply }) => {
     const boardId = (request.params as { id: string }).id;
     if (!UUID.test(boardId)) return reply.code(400).send({ error: 'moodboard id must be a uuid' });
-    const board = await tx<{ id: string; project_id: string }[]>`
-      select id, project_id from moodboards where id = ${boardId}::uuid`;
-    const found = board[0];
-    if (found === undefined) return reply.code(404).send({ error: 'moodboard not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const found = await resolveBoardInProject(tx, boardId, projectId);
+    if (found === null) return reply.code(404).send({ error: 'moodboard not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
     if (typeof body['sha256'] !== 'string' || !SHA256.test(body['sha256'])) {
@@ -471,6 +506,13 @@ export function registerMoodboards(
     if (!UUID.test(boardId) || !UUID.test(imageId)) {
       return reply.code(400).send({ error: 'ids must be uuids' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const board = await resolveBoardInProject(tx, boardId, projectId);
+    if (board === null) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
     const body = (request.body ?? {}) as Record<string, unknown>;
     const KNOWN = new Set(['category', 'note']);
     const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
@@ -523,6 +565,13 @@ export function registerMoodboards(
     if (!UUID.test(boardId) || !UUID.test(imageId)) {
       return reply.code(400).send({ error: 'ids must be uuids' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const board = await resolveBoardInProject(tx, boardId, projectId);
+    if (board === null) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
     const deleted = await tx<{ id: string }[]>`
       delete from moodboard_images where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid
       returning id`;
@@ -547,6 +596,13 @@ export function registerMoodboards(
     if (!UUID.test(boardId) || !UUID.test(imageId)) {
       return reply.code(400).send({ error: 'ids must be uuids' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const board = await resolveBoardInProject(tx, boardId, projectId);
+    if (board === null) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
     const image = await tx<{ id: string }[]>`
       select id from moodboard_images where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid`;
     if (image[0] === undefined) return reply.code(404).send({ error: 'image not found on this moodboard' });
@@ -592,6 +648,13 @@ export function registerMoodboards(
       if (!UUID.test(boardId) || !UUID.test(imageId) || !UUID.test(annotationId)) {
         return reply.code(400).send({ error: 'ids must be uuids' });
       }
+      const projectId = requireProjectId(request);
+      if (projectId === null) {
+        return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+      }
+      const board = await resolveBoardInProject(tx, boardId, projectId);
+      if (board === null) return reply.code(404).send({ error: 'annotation not found on this image' });
+
       const body = (request.body ?? {}) as Record<string, unknown>;
       const KNOWN = new Set(['type', 'label', 'comment', 'x', 'y']);
       const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
@@ -649,6 +712,13 @@ export function registerMoodboards(
       if (!UUID.test(boardId) || !UUID.test(imageId) || !UUID.test(annotationId)) {
         return reply.code(400).send({ error: 'ids must be uuids' });
       }
+      const projectId = requireProjectId(request);
+      if (projectId === null) {
+        return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+      }
+      const board = await resolveBoardInProject(tx, boardId, projectId);
+      if (board === null) return reply.code(404).send({ error: 'annotation not found on this image' });
+
       const deleted = await tx<{ id: string }[]>`
         delete from moodboard_image_annotations
         where id = ${annotationId}::uuid and moodboard_image_id = ${imageId}::uuid
