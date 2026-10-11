@@ -14,7 +14,7 @@ export async function GET(
   if (session === null) return new Response('no session', { status: 401 });
   const { id } = await context.params;
   const base = process.env['API_BASE_URL'] ?? 'http://localhost:3001';
-  const upstream = await fetch(`${base}/v1/images/${id}`, {
+  const upstream = await fetch(`${base}/v1/images/${id}?projectId=${session.projectId}`, {
     headers: { authorization: `Bearer ${session.token}`, 'x-org-id': session.orgId },
   });
   if (!upstream.ok) return new Response('not available', { status: upstream.status });

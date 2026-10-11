@@ -77,7 +77,7 @@ async function load(wanted: string | undefined): Promise<{
       return { data: null, unreachable: false, noSession: false, noScript: true };
     }
     const result = await apiFetch<BreakdownExport>(
-      session, `/v1/scripts/${chosen.id}/breakdown-export`,
+      session, `/v1/scripts/${chosen.id}/breakdown-export?projectId=${session.projectId}`,
     );
     if (!result.ok) {
       return { data: null, unreachable: unreadable(result), noSession: false, noScript: false };

@@ -58,7 +58,7 @@ async function load(wanted: string | undefined): Promise<Loaded> {
     if (current === undefined) return { ...empty, drafts, gap: 'no-scripts' };
 
     const got = await apiFetch<{ summary: ProductionSummary }>(
-      session, `/v1/scripts/${current.id}/summary`,
+      session, `/v1/scripts/${current.id}/summary?projectId=${session.projectId}`,
     );
     if (!got.ok) {
       /*

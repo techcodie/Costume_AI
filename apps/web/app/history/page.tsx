@@ -42,7 +42,9 @@ async function load(wanted: string | undefined): Promise<Loaded> {
     // independently, so a choice made on one silently reverted on the next.
     const current = drafts.find((d) => d.id === wanted) ?? drafts[0];
     if (current === undefined) return { ...empty, drafts };
-    const got = await apiFetch<ScriptHistory>(session, `/v1/scripts/${current.id}/history`);
+    const got = await apiFetch<ScriptHistory>(
+      session, `/v1/scripts/${current.id}/history?projectId=${session.projectId}`,
+    );
     if (!got.ok) {
       return {
         history: null, drafts, filename: current.filename,

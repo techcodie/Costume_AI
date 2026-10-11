@@ -20,7 +20,8 @@ export async function GET(
   const costumes = new URL(request.url).searchParams.get('costumes') ?? '';
   const result = await apiFetch<unknown>(
     session,
-    `/v1/scripts/${id}/looks${costumes === '' ? '' : `?costumes=${encodeURIComponent(costumes)}`}`,
+    `/v1/scripts/${id}/looks?projectId=${session.projectId}`
+    + (costumes === '' ? '' : `&costumes=${encodeURIComponent(costumes)}`),
   );
   return NextResponse.json(result.body, { status: result.status });
 }
@@ -36,7 +37,8 @@ export async function POST(
   const costumes = new URL(request.url).searchParams.get('costumes') ?? '';
   const result = await apiFetch<unknown>(
     session,
-    `/v1/scripts/${id}/looks${costumes === '' ? '' : `?costumes=${encodeURIComponent(costumes)}`}`,
+    `/v1/scripts/${id}/looks?projectId=${session.projectId}`
+    + (costumes === '' ? '' : `&costumes=${encodeURIComponent(costumes)}`),
     { method: 'POST' },
   );
   return NextResponse.json(result.body, { status: result.status });

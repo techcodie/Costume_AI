@@ -17,7 +17,9 @@ export async function GET(
   const { id } = await context.params;
   const after = new URL(request.url).searchParams.get('afterSceneId') ?? '';
   const result = await apiFetch<unknown>(
-    session, `/v1/scripts/${id}/operations/preview?afterSceneId=${encodeURIComponent(after)}`,
+    session,
+    `/v1/scripts/${id}/operations/preview?projectId=${session.projectId}`
+    + `&afterSceneId=${encodeURIComponent(after)}`,
   );
   return NextResponse.json(result.body, { status: result.status });
 }
