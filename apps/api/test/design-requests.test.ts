@@ -98,7 +98,7 @@ async function createReference(): Promise<{ boardId: string; imageId: string }> 
   const boardId = (board.json() as { id: string }).id;
   const digest = await uploadImage(png(6, 6, [80, 40, 120]));
   const added = await app.inject({
-    method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+    method: 'POST', url: `/v1/moodboards/${boardId}/images?projectId=${projectId}`, headers: auth(),
     payload: { sha256: digest, mediaType: 'image/png' },
   });
   const imageId = (added.json() as { id: string }).id;
@@ -110,7 +110,7 @@ async function addAnnotation(imageId: string, boardId: string, over: Record<stri
     type: 'sleeve', label: 'Sleeve', comment: 'Use this sleeve shape for the final costume.', x: 0.3, y: 0.4, ...over,
   };
   const created = await app.inject({
-    method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(), payload,
+    method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations?projectId=${projectId}`, headers: auth(), payload,
   });
   return (created.json() as { id: string }).id;
 }
@@ -215,7 +215,7 @@ describe('create', () => {
     });
     const collectionId = (collection.json() as { id: string }).id;
     const product = await app.inject({
-      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products?projectId=${projectId}`, headers: auth(),
       payload: { productType: 'tshirt', name: 'Design request tee' },
     });
     const productId = (product.json() as { id: string }).id;
@@ -324,7 +324,7 @@ describe('reference and target deletion — reported, never dropped', () => {
     const id = (created.json() as { id: string }).id;
 
     const removed = await app.inject({
-      method: 'DELETE', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth(),
+      method: 'DELETE', url: `/v1/moodboards/${boardId}/images/${imageId}?projectId=${projectId}`, headers: auth(),
     });
     expect(removed.statusCode).toBe(204);
 
@@ -347,7 +347,7 @@ describe('reference and target deletion — reported, never dropped', () => {
     });
     const collectionId = (collection.json() as { id: string }).id;
     const product = await app.inject({
-      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products`, headers: auth(),
+      method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products?projectId=${projectId}`, headers: auth(),
       payload: { productType: 'bag', name: 'Orphan bag' },
     });
     const productId = (product.json() as { id: string }).id;
@@ -546,7 +546,7 @@ describe('generate (IMAGE_PROVIDER=fake)', () => {
       payload: { moodboardImageId: imageId, requestedChanges: 'This must survive the reference being deleted.' },
     });
     const id = (created.json() as { id: string }).id;
-    await app.inject({ method: 'DELETE', url: `/v1/moodboards/${boardId}/images/${imageId}`, headers: auth() });
+    await app.inject({ method: 'DELETE', url: `/v1/moodboards/${boardId}/images/${imageId}?projectId=${projectId}`, headers: auth() });
 
     const generated = await app.inject({
       method: 'POST', url: `/v1/design-requests/${id}/generate?projectId=${projectId}`, headers: auth(),

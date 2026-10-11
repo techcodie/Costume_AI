@@ -42,8 +42,12 @@ export default async function MerchandiseCollectionPage({
   if (session !== null) {
     try {
       const [productsResult, bundlesResult] = await Promise.all([
-        apiFetch<MerchandiseProductListResponse>(session, `/v1/merchandise/collections/${collectionId}/products`),
-        apiFetch<MerchandiseBundleListResponse>(session, `/v1/merchandise/collections/${collectionId}/bundles`),
+        apiFetch<MerchandiseProductListResponse>(
+          session, `/v1/merchandise/collections/${collectionId}/products?projectId=${session.projectId}`,
+        ),
+        apiFetch<MerchandiseBundleListResponse>(
+          session, `/v1/merchandise/collections/${collectionId}/bundles?projectId=${session.projectId}`,
+        ),
       ]);
       if (productsResult.ok) data = productsResult.body;
       else if (productsResult.status === 404) notFound = true;

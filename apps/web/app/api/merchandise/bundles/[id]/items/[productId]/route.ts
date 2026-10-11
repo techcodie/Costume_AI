@@ -11,8 +11,9 @@ export async function DELETE(
   const session = await readSession();
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
   const { id, productId } = await context.params;
-  const result = await apiFetch<unknown>(session, `/v1/merchandise/bundles/${id}/items/${productId}`, {
-    method: 'DELETE',
-  });
+  const result = await apiFetch<unknown>(
+    session, `/v1/merchandise/bundles/${id}/items/${productId}?projectId=${session.projectId}`,
+    { method: 'DELETE' },
+  );
   return NextResponse.json(result.body, { status: result.status });
 }

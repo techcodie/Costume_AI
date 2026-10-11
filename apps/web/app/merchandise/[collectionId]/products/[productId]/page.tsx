@@ -42,8 +42,12 @@ export default async function MerchandiseProductPage({
   if (session !== null) {
     try {
       const [productResult, designsResult, moodboardsResult] = await Promise.all([
-        apiFetch<MerchandiseProductDetail>(session, `/v1/merchandise/products/${productId}`),
-        apiFetch<MerchandiseDesignListResponse>(session, `/v1/merchandise/products/${productId}/designs`),
+        apiFetch<MerchandiseProductDetail>(
+          session, `/v1/merchandise/products/${productId}?projectId=${session.projectId}`,
+        ),
+        apiFetch<MerchandiseDesignListResponse>(
+          session, `/v1/merchandise/products/${productId}/designs?projectId=${session.projectId}`,
+        ),
         apiFetch<MoodboardListResponse>(session, `/v1/projects/${session.projectId}/moodboards`),
       ]);
       if (productResult.ok) detail = productResult.body;

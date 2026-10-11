@@ -59,7 +59,7 @@ async function loadAllDesigns(
     let anyUnreachable = false;
     const perCollection = await Promise.all(collections.map(async (collection) => {
       const productsResult = await apiFetch<MerchandiseProductListResponse>(
-        session, `/v1/merchandise/collections/${collection.id}/products`,
+        session, `/v1/merchandise/collections/${collection.id}/products?projectId=${session.projectId}`,
       );
       if (!productsResult.ok) {
         anyUnreachable = anyUnreachable || unreadable(productsResult);
@@ -67,7 +67,7 @@ async function loadAllDesigns(
       }
       const perProduct = await Promise.all(productsResult.body.products.map(async (product) => {
         const designsResult = await apiFetch<MerchandiseDesignListResponse>(
-          session, `/v1/merchandise/products/${product.id}/designs`,
+          session, `/v1/merchandise/products/${product.id}/designs?projectId=${session.projectId}`,
         );
         if (!designsResult.ok) {
           anyUnreachable = anyUnreachable || unreadable(designsResult);

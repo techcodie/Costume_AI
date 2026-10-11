@@ -570,21 +570,34 @@ async function toDesignShape(tx: OrgTx, storage: Storage, row: DesignRow): Promi
   };
 }
 
+/**
+ * PROJECT-SCOPED (Phase 20), NOT ONLY ORG-SCOPED. Before this phase, every
+ * route resolving a collection, product or bundle by id trusted RLS's ORG
+ * boundary only — the identical gap Phase 10/18/19 already closed on
+ * `design-requests.ts` and this file's own saved-design routes. A
+ * required `projectId` is filtered directly into each lookup (joining
+ * outward to `merchandise_collections` where the resource itself carries
+ * no `project_id`, the same join shape `resolvePrintSourceInput` already
+ * established for the identical reason), so a mismatch reads IDENTICALLY
+ * to "does not exist."
+ */
 async function resolveCollection(
-  tx: OrgTx, id: string,
+  tx: OrgTx, id: string, projectId: string,
 ): Promise<CollectionRow | null> {
   if (!UUID.test(id)) return null;
   const rows = await tx<CollectionRow[]>`
     select id, project_id, name, description, created_at, updated_at
-    from merchandise_collections where id = ${id}::uuid`;
+    from merchandise_collections where id = ${id}::uuid and project_id = ${projectId}::uuid`;
   return rows[0] ?? null;
 }
 
-async function resolveProduct(tx: OrgTx, id: string): Promise<ProductRow | null> {
+async function resolveProduct(tx: OrgTx, id: string, projectId: string): Promise<ProductRow | null> {
   if (!UUID.test(id)) return null;
   const rows = await tx<ProductRow[]>`
-    select id, collection_id, product_type, name, pack_size, created_at
-    from merchandise_products where id = ${id}::uuid`;
+    select mp.id, mp.collection_id, mp.product_type, mp.name, mp.pack_size, mp.created_at
+    from merchandise_products mp
+    join merchandise_collections mc on mc.id = mp.collection_id
+    where mp.id = ${id}::uuid and mc.project_id = ${projectId}::uuid`;
   return rows[0] ?? null;
 }
 
@@ -789,7 +802,11 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
 
   app.post('/v1/merchandise/collections/:id/products', orgRoute(async ({ tx, membership, request, reply }) => {
     const collectionId = (request.params as { id: string }).id;
-    const collection = await resolveCollection(tx, collectionId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const collection = await resolveCollection(tx, collectionId, projectId);
     if (collection === null) return reply.code(404).send({ error: 'collection not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -816,7 +833,11 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
 
   app.get('/v1/merchandise/collections/:id/products', orgRoute(async ({ tx, request, reply }) => {
     const collectionId = (request.params as { id: string }).id;
-    const collection = await resolveCollection(tx, collectionId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const collection = await resolveCollection(tx, collectionId, projectId);
     if (collection === null) return reply.code(404).send({ error: 'collection not found' });
 
     const products = await tx<ProductRow[]>`
@@ -831,9 +852,13 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
    * are (Movie / Collection / Product) comes from this, not three round trips. */
   app.get('/v1/merchandise/products/:id', orgRoute(async ({ tx, request, reply }) => {
     const productId = (request.params as { id: string }).id;
-    const product = await resolveProduct(tx, productId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const product = await resolveProduct(tx, productId, projectId);
     if (product === null) return reply.code(404).send({ error: 'product not found' });
-    const collection = await resolveCollection(tx, product.collection_id);
+    const collection = await resolveCollection(tx, product.collection_id, projectId);
     if (collection === null) {
       // Cascade means this should not happen, but a dangling reference is
       // reported, never assumed away.
@@ -852,9 +877,13 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
 
   app.post('/v1/merchandise/products/:id/designs', orgRoute(async ({ tx, membership, request, reply }) => {
     const productId = (request.params as { id: string }).id;
-    const product = await resolveProduct(tx, productId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const product = await resolveProduct(tx, productId, projectId);
     if (product === null) return reply.code(404).send({ error: 'product not found' });
-    const collection = await resolveCollection(tx, product.collection_id);
+    const collection = await resolveCollection(tx, product.collection_id, projectId);
     if (collection === null) return reply.code(404).send({ error: 'this product\'s collection no longer exists' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -911,9 +940,13 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
 
   app.get('/v1/merchandise/products/:id/designs', orgRoute(async ({ tx, membership, request, reply }) => {
     const productId = (request.params as { id: string }).id;
-    const product = await resolveProduct(tx, productId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const product = await resolveProduct(tx, productId, projectId);
     if (product === null) return reply.code(404).send({ error: 'product not found' });
-    const collection = await resolveCollection(tx, product.collection_id);
+    const collection = await resolveCollection(tx, product.collection_id, projectId);
     if (collection === null) return reply.code(404).send({ error: 'this product\'s collection no longer exists' });
 
     const designs = await tx<DesignRow[]>`
@@ -1093,11 +1126,13 @@ function toBundleShape(row: BundleRow): {
   };
 }
 
-async function resolveBundle(tx: OrgTx, id: string): Promise<BundleRow | null> {
+async function resolveBundle(tx: OrgTx, id: string, projectId: string): Promise<BundleRow | null> {
   if (!UUID.test(id)) return null;
   const rows = await tx<BundleRow[]>`
-    select id, collection_id, name, description, created_at, updated_at
-    from merchandise_bundles where id = ${id}::uuid`;
+    select mb.id, mb.collection_id, mb.name, mb.description, mb.created_at, mb.updated_at
+    from merchandise_bundles mb
+    join merchandise_collections mc on mc.id = mb.collection_id
+    where mb.id = ${id}::uuid and mc.project_id = ${projectId}::uuid`;
   return rows[0] ?? null;
 }
 
@@ -1141,7 +1176,11 @@ async function resolveBundleItems(tx: OrgTx, bundleId: string): Promise<{
 function registerMerchandiseBundles(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   app.post('/v1/merchandise/collections/:id/bundles', orgRoute(async ({ tx, membership, request, reply }) => {
     const collectionId = (request.params as { id: string }).id;
-    const collection = await resolveCollection(tx, collectionId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const collection = await resolveCollection(tx, collectionId, projectId);
     if (collection === null) return reply.code(404).send({ error: 'collection not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -1163,7 +1202,11 @@ function registerMerchandiseBundles(app: FastifyInstance, orgRoute: OrgRouteWrap
 
   app.get('/v1/merchandise/collections/:id/bundles', orgRoute(async ({ tx, request, reply }) => {
     const collectionId = (request.params as { id: string }).id;
-    const collection = await resolveCollection(tx, collectionId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const collection = await resolveCollection(tx, collectionId, projectId);
     if (collection === null) return reply.code(404).send({ error: 'collection not found' });
 
     const bundles = await tx<BundleRow[]>`
@@ -1184,7 +1227,11 @@ function registerMerchandiseBundles(app: FastifyInstance, orgRoute: OrgRouteWrap
 
   app.get('/v1/merchandise/bundles/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
-    const bundle = await resolveBundle(tx, id);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const bundle = await resolveBundle(tx, id, projectId);
     if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
     const items = await resolveBundleItems(tx, id);
     return { ...toBundleShape(bundle), items };
@@ -1199,7 +1246,11 @@ function registerMerchandiseBundles(app: FastifyInstance, orgRoute: OrgRouteWrap
    * fields and its related rows. */
   app.patch('/v1/merchandise/bundles/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
-    const bundle = await resolveBundle(tx, id);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const bundle = await resolveBundle(tx, id, projectId);
     if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -1240,7 +1291,11 @@ function registerMerchandiseBundles(app: FastifyInstance, orgRoute: OrgRouteWrap
    * test, not merely asserted here. */
   app.delete('/v1/merchandise/bundles/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
-    const bundle = await resolveBundle(tx, id);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const bundle = await resolveBundle(tx, id, projectId);
     if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
     await tx`delete from merchandise_bundles where id = ${id}::uuid`;
     return reply.code(204).send(undefined);
@@ -1257,7 +1312,11 @@ function registerMerchandiseBundles(app: FastifyInstance, orgRoute: OrgRouteWrap
    */
   app.post('/v1/merchandise/bundles/:id/items', orgRoute(async ({ tx, membership, request, reply }) => {
     const bundleId = (request.params as { id: string }).id;
-    const bundle = await resolveBundle(tx, bundleId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const bundle = await resolveBundle(tx, bundleId, projectId);
     if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -1292,7 +1351,11 @@ function registerMerchandiseBundles(app: FastifyInstance, orgRoute: OrgRouteWrap
    * only this one membership row. */
   app.delete('/v1/merchandise/bundles/:id/items/:productId', orgRoute(async ({ tx, request, reply }) => {
     const { id: bundleId, productId } = request.params as { id: string; productId: string };
-    const bundle = await resolveBundle(tx, bundleId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const bundle = await resolveBundle(tx, bundleId, projectId);
     if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
     if (!UUID.test(productId)) return reply.code(400).send({ error: 'productId must be a uuid' });
 
@@ -1316,7 +1379,11 @@ function registerMerchandiseBundles(app: FastifyInstance, orgRoute: OrgRouteWrap
    */
   app.patch('/v1/merchandise/bundles/:id/items/order', orgRoute(async ({ tx, request, reply }) => {
     const bundleId = (request.params as { id: string }).id;
-    const bundle = await resolveBundle(tx, bundleId);
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const bundle = await resolveBundle(tx, bundleId, projectId);
     if (bundle === null) return reply.code(404).send({ error: 'bundle not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;

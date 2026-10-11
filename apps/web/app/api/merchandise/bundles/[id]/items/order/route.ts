@@ -14,9 +14,9 @@ export async function PATCH(
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
   const { id } = await context.params;
   const body = await request.json();
-  const result = await apiFetch<unknown>(session, `/v1/merchandise/bundles/${id}/items/order`, {
-    method: 'PATCH',
-    body: JSON.stringify(body),
-  });
+  const result = await apiFetch<unknown>(
+    session, `/v1/merchandise/bundles/${id}/items/order?projectId=${session.projectId}`,
+    { method: 'PATCH', body: JSON.stringify(body) },
+  );
   return NextResponse.json(result.body, { status: result.status });
 }

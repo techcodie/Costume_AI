@@ -31,8 +31,10 @@ export default async function MerchandiseBundlePage({
   if (session !== null) {
     try {
       const [bundleResult, productsResult] = await Promise.all([
-        apiFetch<BundleDetail>(session, `/v1/merchandise/bundles/${bundleId}`),
-        apiFetch<MerchandiseProductListResponse>(session, `/v1/merchandise/collections/${collectionId}/products`),
+        apiFetch<BundleDetail>(session, `/v1/merchandise/bundles/${bundleId}?projectId=${session.projectId}`),
+        apiFetch<MerchandiseProductListResponse>(
+          session, `/v1/merchandise/collections/${collectionId}/products?projectId=${session.projectId}`,
+        ),
       ]);
       if (bundleResult.ok && bundleResult.body.collectionId === collectionId) bundle = bundleResult.body;
       else if (bundleResult.status === 404 || bundleResult.ok) notFound = true;
