@@ -200,7 +200,7 @@ describe('create and rename', () => {
     });
     const id = (created.json() as { id: string }).id;
     const renamed = await app.inject({
-      method: 'PATCH', url: `/v1/moodboards/${id}`, headers: auth(),
+      method: 'PATCH', url: `/v1/moodboards/${id}?projectId=${projectId}`, headers: auth(),
       payload: { name: 'Final title' },
     });
     expect(renamed.statusCode, renamed.body).toBe(200);
@@ -708,6 +708,38 @@ describe('project isolation within one org (Phase 20)', () => {
     });
     expect(stillThere.statusCode, stillThere.body).toBe(200);
     expect(stillThere.json().label).toBe('Fabric (confirmed)');
+  });
+
+  /** PATCH /v1/moodboards/:id (rename) — Phase 21's own fix, reusing the
+   * SAME other-project fixture this describe block already built. */
+  it('PATCH rename 400s when projectId is missing', async () => {
+    const response = await app.inject({
+      method: 'PATCH', url: `/v1/moodboards/${otherBoardId}`, headers: auth(),
+      payload: { name: 'x' },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("refuses to rename another project's board, identically to a nonexistent one, and the board is left untouched", async () => {
+    const wrongProject = await app.inject({
+      method: 'PATCH', url: `/v1/moodboards/${otherBoardId}?projectId=${projectId}`, headers: auth(),
+      payload: { name: 'Stolen' },
+    });
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await app.inject({
+      method: 'PATCH',
+      url: `/v1/moodboards/00000000-0000-0000-0000-000000000000?projectId=${projectId}`,
+      headers: auth(), payload: { name: 'Stolen' },
+    });
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    // Untouched, and still renames correctly against its own project.
+    const rightProject = await app.inject({
+      method: 'PATCH', url: `/v1/moodboards/${otherBoardId}?projectId=${otherProjectId}`, headers: auth(),
+      payload: { name: 'The other project\'s own board, renamed' },
+    });
+    expect(rightProject.statusCode, rightProject.body).toBe(200);
+    expect(rightProject.json().name).toBe('The other project\'s own board, renamed');
   });
 });
 

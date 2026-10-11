@@ -353,10 +353,24 @@ export function registerMoodboards(
     return reply.code(201).send(toBoardShape(row));
   }));
 
-  /* ── rename ── */
+  /**
+   * ── rename ──
+   * PROJECT-SCOPED (Phase 21), NOT ONLY ORG-SCOPED. Before this phase, this
+   * route resolved the board by id alone, trusting RLS's org boundary only
+   * — the identical gap Phase 20 already closed on this file's own
+   * image/annotation routes, left open here (flagged P1, cosmetic write
+   * only, in the Phase 20 register). Reuses the SAME `resolveBoardInProject`
+   * helper Phase 20 introduced, rather than a second one.
+   */
   app.patch('/v1/moodboards/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'moodboard id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const found = await resolveBoardInProject(tx, id, projectId);
+    if (found === null) return reply.code(404).send({ error: 'moodboard not found' });
     const body = (request.body ?? {}) as Record<string, unknown>;
     const name = readString(body['name']);
     if (name === null) return reply.code(400).send({ error: 'name is required' });

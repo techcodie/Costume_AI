@@ -10,7 +10,7 @@ export async function PATCH(
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
   const { id } = await context.params;
   const body = await request.json();
-  const result = await apiFetch<unknown>(session, `/v1/moodboards/${id}`, {
+  const result = await apiFetch<unknown>(session, `/v1/moodboards/${id}?projectId=${session.projectId}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
   });
