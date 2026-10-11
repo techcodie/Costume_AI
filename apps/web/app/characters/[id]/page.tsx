@@ -36,7 +36,7 @@ export default async function CharacterPage(
   let character: CharacterDetail | null = null;
   let unreachable = false;
   try {
-    const result = await apiFetch<CharacterDetail>(session, `/v1/characters/${id}`);
+    const result = await apiFetch<CharacterDetail>(session, `/v1/characters/${id}?projectId=${session.projectId}`);
     // 404 is a real answer — this character does not exist for this caller —
     // and it is Next's notFound, not an error panel that implies a fault.
     if (result.status === 404) notFound();

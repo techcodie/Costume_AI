@@ -56,7 +56,7 @@ async function load(): Promise<{
     const measured = result.body.characters.filter((c) => c.hasMeasurements);
     const rows = await Promise.all(measured.map((c) =>
       apiFetch<{ measurements: CharacterMeasurements | null }>(
-        session, `/v1/characters/${c.id}/measurements`,
+        session, `/v1/characters/${c.id}/measurements?projectId=${session.projectId}`,
       )));
 
     const measurements = new Map<string, CharacterMeasurements>();

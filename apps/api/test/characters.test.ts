@@ -160,7 +160,7 @@ describe('the roster', () => {
   });
 
   it('returns one character with appearances and an empty measurement slot', async () => {
-    const response = await asAlice('GET', `/v1/characters/${ids.viktoriaA}`);
+    const response = await asAlice('GET', `/v1/characters/${ids.viktoriaA}?projectId=${ids.projectA}`);
     expect(response.statusCode).toBe(200);
     const body = response.json();
     expect(body.canonicalName).toBe('VIKTORIA');
@@ -182,20 +182,20 @@ describe('the roster', () => {
   });
 
   it("404s on another org's character", async () => {
-    const response = await asBob('GET', `/v1/characters/${ids.viktoriaA}`);
+    const response = await asBob('GET', `/v1/characters/${ids.viktoriaA}?projectId=${ids.projectB}`);
     expect(response.statusCode).toBe(404);
   });
 });
 
 describe('measurements', () => {
   it('is null before anyone has been measured', async () => {
-    const response = await asAlice('GET', `/v1/characters/${ids.wadeA}/measurements`);
+    const response = await asAlice('GET', `/v1/characters/${ids.wadeA}/measurements?projectId=${ids.projectA}`);
     expect(response.statusCode).toBe(200);
     expect(response.json().measurements).toBeNull();
   });
 
   it('stores a profile and reads it back', async () => {
-    const put = await asAlice('PUT', `/v1/characters/${ids.viktoriaA}/measurements`, {
+    const put = await asAlice('PUT', `/v1/characters/${ids.viktoriaA}/measurements?projectId=${ids.projectA}`, {
       heightCm: 172.5, weightKg: 64, chestCm: 92, waistCm: 74, hipsCm: 98,
       shoulderWidthCm: 41, sleeveLengthCm: 60, inseamCm: 79, neckCm: 34,
       armLengthCm: 57, thighCm: 55,
@@ -205,7 +205,7 @@ describe('measurements', () => {
     expect(put.statusCode).toBe(200);
     expect(put.json().measurements.heightCm).toBe(172.5);
 
-    const get = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/measurements`);
+    const get = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/measurements?projectId=${ids.projectA}`);
     const m = get.json().measurements;
     // Numeric comes off the driver as a string; the route converts once so
     // every consumer gets the same type.
@@ -217,8 +217,8 @@ describe('measurements', () => {
   });
 
   it('UPSERTS rather than creating a second profile', async () => {
-    await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, { chestCm: 100 });
-    const second = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, { chestCm: 104 });
+    await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements?projectId=${ids.projectA}`, { chestCm: 100 });
+    const second = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements?projectId=${ids.projectA}`, { chestCm: 104 });
     expect(second.statusCode).toBe(200);
     expect(second.json().measurements.chestCm).toBe(104);
 
@@ -231,7 +231,7 @@ describe('measurements', () => {
     // A form submits every field it renders; most are blank on a character
     // nobody has measured yet. Rejecting that would make the common case an
     // error state.
-    const response = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, {
+    const response = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements?projectId=${ids.projectA}`, {
       chestCm: 104, waistCm: '', hipsCm: null,
     });
     expect(response.statusCode).toBe(200);
@@ -240,7 +240,7 @@ describe('measurements', () => {
   });
 
   it('refuses negative values, naming every bad field at once', async () => {
-    const response = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, {
+    const response = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements?projectId=${ids.projectA}`, {
       chestCm: -5, waistCm: -1,
     });
     expect(response.statusCode).toBe(400);
@@ -252,21 +252,113 @@ describe('measurements', () => {
   });
 
   it('refuses a non-numeric value', async () => {
-    const response = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, {
+    const response = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements?projectId=${ids.projectA}`, {
       chestCm: 'not a number',
     });
     expect(response.statusCode).toBe(400);
   });
 
   it('does not let one org write measurements onto another org\'s character', async () => {
-    const response = await asBob('PUT', `/v1/characters/${ids.viktoriaA}/measurements`, {
+    const response = await asBob('PUT', `/v1/characters/${ids.viktoriaA}/measurements?projectId=${ids.projectB}`, {
       chestCm: 200,
     });
     expect(response.statusCode).toBe(404);
 
     // And the real profile is untouched.
-    const check = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/measurements`);
+    const check = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/measurements?projectId=${ids.projectA}`);
     expect(check.json().measurements.chestCm).toBe(92);
+  });
+});
+
+/**
+ * PROJECT ISOLATION WITHIN ONE ORG (Phase 21) — GET /v1/characters/:id,
+ * GET /v1/characters/:id/measurements and PUT /v1/characters/:id/measurements
+ * all resolved a character by id alone before this phase, trusting RLS's
+ * org boundary only. The "404s on another org's character"/"...org's
+ * character" tests above already prove the ORG boundary; a SECOND project
+ * in the SAME org as Alice's is the only way to exercise the narrower
+ * PROJECT boundary. PUT is the more severe of the three: it can overwrite
+ * another project's character's measurement profile outright, not merely
+ * read it.
+ */
+describe('characters: project isolation within one org (Phase 21)', () => {
+  let otherProjectId = '';
+  let otherCharacterId = '';
+
+  beforeAll(async () => {
+    const owner2 = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [otherProject] = await owner2<{ id: string }[]>`
+        insert into projects (org_id, title) values (${ORG_A}, 'A different movie (Phase 21)') returning id`;
+      otherProjectId = otherProject?.id ?? '';
+      const [otherCharacter] = await owner2<{ id: string }[]>`
+        insert into characters (org_id, project_id, normalized, canonical_name)
+        values (${ORG_A}, ${otherProjectId}::uuid, 'OTHERCHARACTER', 'Other Character') returning id`;
+      otherCharacterId = otherCharacter?.id ?? '';
+    } finally {
+      await owner2.end({ timeout: 5 });
+    }
+  });
+
+  it('GET /v1/characters/:id 400s when projectId is missing', async () => {
+    expect((await call(ids.alice, ORG_A, 'GET', `/v1/characters/${otherCharacterId}`)).statusCode).toBe(400);
+  });
+
+  it('GET/PUT .../measurements 400 when projectId is missing', async () => {
+    expect((await call(ids.alice, ORG_A, 'GET', `/v1/characters/${otherCharacterId}/measurements`)).statusCode)
+      .toBe(400);
+    expect((await call(ids.alice, ORG_A, 'PUT', `/v1/characters/${otherCharacterId}/measurements`, { chestCm: 1 }))
+      .statusCode).toBe(400);
+  });
+
+  it("refuses GET /v1/characters/:id against another project in the SAME org, identically to a nonexistent one", async () => {
+    const wrongProject = await asAlice('GET', `/v1/characters/${otherCharacterId}?projectId=${ids.projectA}`);
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await asAlice(
+      'GET', `/v1/characters/00000000-0000-0000-0000-000000000000?projectId=${ids.projectA}`,
+    );
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    // Still resolves correctly against the character's own project.
+    const rightProject = await asAlice('GET', `/v1/characters/${otherCharacterId}?projectId=${otherProjectId}`);
+    expect(rightProject.statusCode, rightProject.body).toBe(200);
+    expect(rightProject.json().canonicalName).toBe('Other Character');
+  });
+
+  it("refuses to read another project's measurements, identically to a nonexistent character", async () => {
+    const wrongProject = await asAlice(
+      'GET', `/v1/characters/${otherCharacterId}/measurements?projectId=${ids.projectA}`,
+    );
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await asAlice(
+      'GET', `/v1/characters/00000000-0000-0000-0000-000000000000/measurements?projectId=${ids.projectA}`,
+    );
+    expect(wrongProject.json()).toEqual(unknown.json());
+  });
+
+  it("refuses to WRITE another project's measurements, identically to a nonexistent character, and the profile is left untouched", async () => {
+    // A real profile first, so a successful cross-project write would be
+    // visibly destructive, not merely a no-op against an empty one.
+    const seed = await asAlice(
+      'PUT', `/v1/characters/${otherCharacterId}/measurements?projectId=${otherProjectId}`, { chestCm: 90 },
+    );
+    expect(seed.statusCode, seed.body).toBe(200);
+
+    const wrongProject = await asAlice(
+      'PUT', `/v1/characters/${otherCharacterId}/measurements?projectId=${ids.projectA}`, { chestCm: 999 },
+    );
+    expect(wrongProject.statusCode).toBe(404);
+    const unknown = await asAlice(
+      'PUT', `/v1/characters/00000000-0000-0000-0000-000000000000/measurements?projectId=${ids.projectA}`,
+      { chestCm: 999 },
+    );
+    expect(wrongProject.json()).toEqual(unknown.json());
+
+    // Untouched, and still writes correctly against its own project.
+    const stillThere = await asAlice(
+      'GET', `/v1/characters/${otherCharacterId}/measurements?projectId=${otherProjectId}`,
+    );
+    expect(stillThere.json().measurements.chestCm).toBe(90);
   });
 });
 
