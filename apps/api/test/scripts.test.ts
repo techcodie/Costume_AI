@@ -76,7 +76,16 @@ beforeAll(async () => {
   await seed();
   await ensureBucket(STORAGE);
   app = await buildServer({
-    databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: STORAGE,
+    // 4, not 1: `POST .../analyse` calls `recordUsage`, which opens its OWN
+    // connection on the SAME pool while the request's own `tx` still holds
+    // one — a pool of 1 deadlocks every real analysis run waiting for a
+    // connection that can never free up. Same fix `design-requests.test.ts`
+    // and `garment-images.test.ts` already use for the identical reason.
+    // Every existing test in this file reached `AlreadyAnalysed`/
+    // `ScriptCostCeiling` before `onSpend` ever fired, so this was invisible
+    // until Phase 21's own test ran a real end-to-end analysis for the
+    // first time in this file.
+    databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 4, storage: STORAGE,
   });
   await app.ready();
 }, 120_000);
@@ -978,4 +987,66 @@ describe('a script that has spent its allowance is refused before it spends more
       await owner.end({ timeout: 5 });
     }
   }, 60_000);
+});
+
+/**
+ * GET /v1/scripts/:id/analyse — ORG-SCOPED (Phase 21). Before this phase,
+ * this route never had a test of any kind — confirmed by grep before
+ * writing this one. It answered from a process-wide in-memory job map
+ * keyed on the bare script id, with no org check whatsoever: org B could
+ * poll org A's running analysis job, see its cost/provider/model/progress,
+ * with no query ever touching `tx` and therefore no RLS ever in play. This
+ * is the fix: the route now resolves the script through `tx` first,
+ * identically to its sibling `POST .../analyse`, so a foreign-org script
+ * id 404s before `jobFor` is ever called.
+ */
+describe('GET /v1/scripts/:id/analyse is org-scoped, not merely present (Phase 21)', () => {
+  it('polls a real, running job for its own org, and refuses the same job to a different org', async () => {
+    // A fixture no other test in this file uploads for Alice/project A — see
+    // the ceiling test's own comment above for why that matters: the sha256
+    // dedupe returns 200 "ready" for a file this project already has, not
+    // 202 "processing", which this test needs to start a real job.
+    const bytes = await fixture('pdf-a4-long-scenes.pdf');
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'analyse-poll-1');
+    expect(created.statusCode, created.body).toBe(202);
+    const scriptId = created.json().scriptId as string;
+
+    const started = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/analyse?scope=all`,
+      headers: auth(ids.alice, ORG_A), payload: {},
+    });
+    expect(started.statusCode, started.body).toBe(202);
+
+    const mine = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/analyse`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(mine.statusCode, mine.body).toBe(200);
+    expect(mine.json().job.scriptId).toBe(scriptId);
+
+    // THE ACTUAL GAP, CLOSED: before this phase, this returned org A's job
+    // (cost, provider, model, progress) to org B — 404, not 403, same
+    // reasoning as every other cross-org check in this file: forbidden
+    // would confirm the id is real.
+    const theirs = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/analyse`, headers: auth(ids.bob, ORG_B),
+    });
+    expect(theirs.statusCode).toBe(404);
+
+    // Still polls correctly for its own org afterward — the fix narrows
+    // the boundary, it does not break the legitimate poll.
+    const mineAgain = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/analyse`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(mineAgain.statusCode, mineAgain.body).toBe(200);
+  }, 60_000);
+
+  it('404s a well-formed but nonexistent script id, identically for a missing script and a missing job', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/scripts/00000000-0000-0000-0000-000000000000/analyse',
+      headers: auth(ids.alice, ORG_A),
+    });
+    expect(response.statusCode).toBe(404);
+  });
 });

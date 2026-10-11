@@ -3903,10 +3903,29 @@ export function registerScripts(
     }
   }));
 
-  /** GET /v1/scripts/:id/analyse — poll. In-memory, so null after a restart. */
-  app.get('/v1/scripts/:id/analyse', orgRoute(async ({ request, reply }) => {
+  /**
+   * GET /v1/scripts/:id/analyse — poll. In-memory, so null after a restart.
+   *
+   * ORG-SCOPED (Phase 21). Before this phase, this handler never touched
+   * `tx` at all — `jobFor(scriptId)` is a bare lookup in a process-wide
+   * in-memory `Map`, so it answered for ANY script id in the whole
+   * process with NO authorization whatsoever, bypassing even org-level
+   * RLS (every other route in this file is at minimum org-scoped,
+   * because every other route queries through `tx`). This is the single
+   * most severe finding of this phase's audit, fixed on its own: a real
+   * `tx` query, identical to the one the sibling `POST .../analyse`
+   * handler already uses, brings this route up to the SAME floor every
+   * other route in this file already has. It remains PROJECT-unscoped,
+   * like the other ~30 routes in this file — that is a separate, already
+   * much larger finding, deliberately not fixed here (see the release-gap
+   * register's handoff).
+   */
+  app.get('/v1/scripts/:id/analyse', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const script = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
     const job = jobFor(scriptId);
     if (job === null) return reply.code(404).send({ error: 'no job for this script' });
     return { job };
