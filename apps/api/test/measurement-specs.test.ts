@@ -141,20 +141,20 @@ async function createSpec(sizeLabels = ['XS', 'S', 'M', 'L', 'XL'], baseSizeLabe
  * every pre-existing arithmetic assertion still holds.
  */
 async function addPom(specId: string, baseValueCm: number, gradeIncrementCm?: number) {
-  const response = await asAlice('POST', `/v1/measurement-specifications/${specId}/poms`, {
+  const response = await asAlice('POST', `/v1/measurement-specifications/${specId}/poms?projectId=${ids.projectA}`, {
     startX: 0, startY: 0, endX: baseValueCm / 10, endY: 0,
   });
   expect(response.statusCode).toBe(201);
   const pom = JSON.parse(response.body) as PomBody;
   if (gradeIncrementCm === undefined) return pom;
   const patched = await asAlice(
-    'PATCH', `/v1/measurement-specifications/${specId}/poms/${pom.id}`, { gradeIncrementCm },
+    'PATCH', `/v1/measurement-specifications/${specId}/poms/${pom.id}?projectId=${ids.projectA}`, { gradeIncrementCm },
   );
   return JSON.parse(patched.body) as PomBody;
 }
 
 async function namePom(specId: string, pomId: string, pomName: string) {
-  return asAlice('PATCH', `/v1/measurement-specifications/${specId}/poms/${pomId}`, { pomName });
+  return asAlice('PATCH', `/v1/measurement-specifications/${specId}/poms/${pomId}?projectId=${ids.projectA}`, { pomName });
 }
 
 describe('measurement categories', () => {
@@ -244,7 +244,7 @@ describe('specifications', () => {
     const spec = await createSpec();
     expect(spec.sizeLabels).toEqual(['XS', 'S', 'M', 'L', 'XL']);
     expect(spec.baseSizeLabel).toBe('M');
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     expect((JSON.parse(read.body) as { sketchScaleCmPerUnit: number }).sketchScaleCmPerUnit).toBe(10);
   });
 
@@ -296,7 +296,7 @@ describe('specifications', () => {
 
   it('patches the name and size range', async () => {
     const spec = await createSpec();
-    const patched = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    const patched = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
       name: 'Renamed Jacket',
     });
     expect((JSON.parse(patched.body) as { name: string }).name).toBe('Renamed Jacket');
@@ -388,8 +388,8 @@ describe('optional context: scene, location, character, section, body kind — n
 
   it('PATCH updates section/body kind/status independently without disturbing the others (unchanged sentinel)', async () => {
     const spec = await createSpec();
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { section: 'bottom' });
-    const afterSection = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, { section: 'bottom' });
+    const afterSection = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
       simulationBodyKind: 'kid',
     });
     const body = JSON.parse(afterSection.body) as SpecDetail;
@@ -397,13 +397,13 @@ describe('optional context: scene, location, character, section, body kind — n
     expect(body.simulationBodyKind).toBe('kid');
     expect(body.status).toBe('draft');
 
-    const finalized = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { status: 'final' });
+    const finalized = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, { status: 'final' });
     expect((JSON.parse(finalized.body) as SpecDetail).status).toBe('final');
   });
 
   it('rejects an unrecognised status', async () => {
     const spec = await createSpec();
-    const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { status: 'archived' });
+    const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, { status: 'archived' });
     expect(response.statusCode).toBe(400);
   });
 
@@ -412,7 +412,7 @@ describe('optional context: scene, location, character, section, body kind — n
       name: 'Clearable Location', sizeLabels: ['M'], baseSizeLabel: 'M', locationNote: 'Set Once',
     });
     const spec = JSON.parse(response.body) as { id: string };
-    const cleared = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { locationNote: null });
+    const cleared = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, { locationNote: null });
     expect((JSON.parse(cleared.body) as SpecDetail).locationNote).toBeNull();
   });
 });
@@ -431,7 +431,7 @@ describe('pom body-region tagging for the simulation panel', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 100);
     await namePom(spec.id, pom.id, 'Chest Width');
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     interface DetailPom { pomBodyRegion: string | null }
     const readPom = (JSON.parse(read.body) as { poms: DetailPom[] }).poms[0];
     expect(readPom?.pomBodyRegion).toBe('chest');
@@ -453,7 +453,7 @@ describe('pom body-region tagging for the simulation panel', () => {
 
   it('creates a measurement carrying its own type and region, with no name at all', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 10, endY: 0,
       measurementType: 'circumference', bodyRegion: 'chest',
     });
@@ -470,11 +470,11 @@ describe('pom body-region tagging for the simulation panel', () => {
 
   it('persists type and region across a re-read, not just in the create response', async () => {
     const spec = await createSpec();
-    await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 4.6, endY: 0,
       measurementType: 'point_to_point', bodyRegion: 'shoulder',
     });
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     const readPom = (JSON.parse(read.body) as { poms: PomBody[] }).poms[0];
     expect(readPom?.measurementType).toBe('point_to_point');
     expect(readPom?.bodyRegion).toBe('shoulder');
@@ -493,7 +493,7 @@ describe('pom body-region tagging for the simulation panel', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 100);
     const patched = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`,
       { bodyRegion: 'waist', measurementType: 'circumference' },
     );
     expect(patched.statusCode).toBe(200);
@@ -508,9 +508,9 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('clears a region back to untagged with an explicit null', async () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 100);
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { bodyRegion: 'hip' });
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { bodyRegion: 'hip' });
     const cleared = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { bodyRegion: null },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { bodyRegion: null },
     );
     expect((JSON.parse(cleared.body) as PomBody).bodyRegion).toBeNull();
   });
@@ -521,9 +521,9 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('leaves region alone when a different field is patched', async () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 100);
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { bodyRegion: 'thigh' });
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { bodyRegion: 'thigh' });
     const patched = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { toleranceCm: 1.5 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { toleranceCm: 1.5 },
     );
     const updated = JSON.parse(patched.body) as PomBody;
     expect(updated.bodyRegion).toBe('thigh');
@@ -532,7 +532,7 @@ describe('pom body-region tagging for the simulation panel', () => {
 
   it('rejects a measurementType outside the vocabulary', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 10, endY: 0, measurementType: 'girth',
     });
     expect(response.statusCode).toBe(400);
@@ -540,7 +540,7 @@ describe('pom body-region tagging for the simulation panel', () => {
 
   it('rejects a measurement bodyRegion outside the vocabulary', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion: 'elbow',
     });
     expect(response.statusCode).toBe(400);
@@ -557,7 +557,7 @@ describe('pom body-region tagging for the simulation panel', () => {
    */
   it.each(['knee', 'ankle'])('accepts %s, which 0060 added to the landmark vocabulary', async (bodyRegion) => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion,
     });
     expect(response.statusCode).toBe(201);
@@ -574,7 +574,7 @@ describe('pom body-region tagging for the simulation panel', () => {
    */
 
   const calibrate = (specId: string, view: string, body: Record<string, unknown>) =>
-    asAlice('PUT', `/v1/measurement-specifications/${specId}/calibrations/${view}`, body);
+    asAlice('PUT', `/v1/measurement-specifications/${specId}/calibrations/${view}?projectId=${ids.projectA}`, body);
 
   /** A vertical calibration line down 60% of the image, called 120cm — so one
    * unit of actor space is 200cm and the arithmetic below is checkable by hand. */
@@ -583,7 +583,7 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('stores an anchored measurement and returns its anchors unchanged', async () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
       measurementType: 'point_to_point', bodyRegion: 'shoulder',
     });
@@ -604,7 +604,7 @@ describe('pom body-region tagging for the simulation panel', () => {
     const spec = await createSpec();
     // Half the reference distance for the same span => half the scale.
     await calibrate(spec.id, 'front', { ...CAL, knownCm: 60 });
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     expect((JSON.parse(response.body) as PomBody).baseValueCm).toBe(40);
@@ -613,7 +613,7 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('measures diagonally in actor space with real Pythagorean distance', async () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.1, anchorAy: 0.1, anchorBx: 0.4, anchorBy: 0.5,
     });
     // 3-4-5 at a tenth scale: 0.5 units => 100cm.
@@ -630,10 +630,10 @@ describe('pom body-region tagging for the simulation panel', () => {
     await calibrate(spec.id, 'front', CAL);
     await calibrate(spec.id, 'side', { ...CAL, knownCm: 60 });
 
-    const front = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const front = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
-    const side = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const side = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'side', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     expect((JSON.parse(front.body) as PomBody).baseValueCm).toBe(80);
@@ -642,7 +642,7 @@ describe('pom body-region tagging for the simulation panel', () => {
 
   it('accepts a mark on an uncalibrated view and values it at 0 rather than refusing it', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     expect(response.statusCode).toBe(201);
@@ -656,7 +656,7 @@ describe('pom body-region tagging for the simulation panel', () => {
    * nothing on screen able to tell you which rows are stale. */
   it('re-measures existing anchored measurements when a view is calibrated', async () => {
     const spec = await createSpec();
-    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     const pomId = (JSON.parse(created.body) as PomBody).id;
@@ -667,7 +667,7 @@ describe('pom body-region tagging for the simulation panel', () => {
     expect(body.remeasured).toBe(1);
     expect(body.cmPerUnit).toBeCloseTo(200, 6);
 
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     const pom = (JSON.parse(read.body) as { poms: PomBody[] }).poms.find((p) => p.id === pomId);
     expect(pom?.baseValueCm).toBe(80);
   });
@@ -675,7 +675,7 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('re-measures only the calibrated view, leaving the other alone', async () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
-    await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'side', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     // One anchored row exists, but it is on SIDE.
@@ -686,14 +686,14 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('moving an anchor re-measures that measurement', async () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
-    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     const pom = JSON.parse(created.body) as PomBody;
     expect(pom.baseValueCm).toBe(80);
 
     const moved = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`,
       { anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.5, anchorBy: 0.25 },
     );
     const updated = JSON.parse(moved.body) as PomBody;
@@ -706,12 +706,12 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('changing the value leaves the anchors where they are', async () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
-    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     const pom = JSON.parse(created.body) as PomBody;
     const patched = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { baseValueCm: 123 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { baseValueCm: 123 },
     );
     const updated = JSON.parse(patched.body) as PomBody;
     expect(updated.baseValueCm).toBe(123);
@@ -722,12 +722,12 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('detaches a measurement from the photograph with an explicit null, keeping the row', async () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
-    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     const pom = JSON.parse(created.body) as PomBody;
     const cleared = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`,
       { anchorAx: null, anchorAy: null, anchorBx: null, anchorBy: null },
     );
     const updated = JSON.parse(cleared.body) as PomBody;
@@ -739,19 +739,19 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('deleting a POM removes its anchors with it', async () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
-    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     const pom = JSON.parse(created.body) as PomBody;
-    const removed = await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`);
+    const removed = await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`);
     expect(removed.statusCode).toBe(204);
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     expect((JSON.parse(read.body) as { poms: PomBody[] }).poms).toHaveLength(0);
   });
 
   it('refuses a half-anchored measurement', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25,
     });
     expect(response.statusCode).toBe(400);
@@ -759,7 +759,7 @@ describe('pom body-region tagging for the simulation panel', () => {
 
   it('refuses an anchor outside the image', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 1.4, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     expect(response.statusCode).toBe(400);
@@ -767,7 +767,7 @@ describe('pom body-region tagging for the simulation panel', () => {
 
   it('refuses sketch coordinates and actor anchors in one request', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 10, endY: 0,
       anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
@@ -795,7 +795,7 @@ describe('pom body-region tagging for the simulation panel', () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
     await calibrate(spec.id, 'front', { ...CAL, knownCm: 60 });
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     const cals = (JSON.parse(read.body) as { calibrations: CalibrationBody[] }).calibrations;
     expect(cals).toHaveLength(1);
     expect(cals[0]?.knownCm).toBe(60);
@@ -807,13 +807,13 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('keeps anchors when a calibration is removed', async () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
-    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
     });
     const pomId = (JSON.parse(created.body) as PomBody).id;
-    expect((await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/calibrations/front`)).statusCode)
+    expect((await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/calibrations/front?projectId=${ids.projectA}`)).statusCode)
       .toBe(204);
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     const pom = (JSON.parse(read.body) as { poms: PomBody[] }).poms.find((p) => p.id === pomId);
     expect(pom?.anchorAx).toBe(0.3);
   });
@@ -821,15 +821,15 @@ describe('pom body-region tagging for the simulation panel', () => {
   it('does not leak a calibration across orgs', async () => {
     const spec = await createSpec();
     await calibrate(spec.id, 'front', CAL);
-    const theirs = await asBob('PUT', `/v1/measurement-specifications/${spec.id}/calibrations/front`, CAL);
+    const theirs = await asBob('PUT', `/v1/measurement-specifications/${spec.id}/calibrations/front?projectId=${ids.projectB}`, CAL);
     expect(theirs.statusCode).toBe(404);
   });
 
   it('deletes a specification', async () => {
     const spec = await createSpec();
-    const deleted = await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}`);
+    const deleted = await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     expect(deleted.statusCode).toBe(204);
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     expect(read.statusCode).toBe(404);
   });
 });
@@ -838,7 +838,7 @@ describe('sketch measurements: creating a POM from two points', () => {
   it('computes the distance from the two points and the spec scale', async () => {
     const spec = await createSpec();
     // 9.6 grid units * 10 cm/unit = 96cm.
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 9.6, endY: 0,
     });
     expect(response.statusCode).toBe(201);
@@ -851,7 +851,7 @@ describe('sketch measurements: creating a POM from two points', () => {
   it('measures diagonally using real Pythagorean distance, not just the x-axis', async () => {
     const spec = await createSpec();
     // A 3-4-5 triangle in grid units: distance = 5 units = 50cm at the default scale.
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 3, endY: 4,
     });
     expect((JSON.parse(response.body) as PomBody).baseValueCm).toBe(50);
@@ -862,7 +862,7 @@ describe('sketch measurements: creating a POM from two points', () => {
       name: 'Half Scale', sizeLabels: ['M'], baseSizeLabel: 'M', sketchScaleCmPerUnit: 5,
     });
     const specId = (JSON.parse(spec.body) as { id: string }).id;
-    const response = await asAlice('POST', `/v1/measurement-specifications/${specId}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${specId}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 10, endY: 0,
     });
     expect((JSON.parse(response.body) as PomBody).baseValueCm).toBe(50); // 10 units * 5cm/unit
@@ -878,12 +878,12 @@ describe('sketch measurements: creating a POM from two points', () => {
 
   it('defaults to the front view, and accepts side or back explicitly', async () => {
     const spec = await createSpec();
-    const front = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const front = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 1, endY: 0,
     });
     expect((JSON.parse(front.body) as PomBody).view).toBe('front');
 
-    const side = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const side = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 1, endY: 0, view: 'side',
     });
     expect((JSON.parse(side.body) as PomBody).view).toBe('side');
@@ -891,7 +891,7 @@ describe('sketch measurements: creating a POM from two points', () => {
 
   it('rejects an unknown view', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 1, endY: 0, view: 'top',
     });
     expect(response.statusCode).toBe(400);
@@ -899,7 +899,7 @@ describe('sketch measurements: creating a POM from two points', () => {
 
   it('rejects a partial coordinate set — a measurement is two points or nothing', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0,
     });
     expect(response.statusCode).toBe(400);
@@ -907,7 +907,7 @@ describe('sketch measurements: creating a POM from two points', () => {
 
   it('rejects a measurement longer than the spec can store', async () => {
     const spec = await createSpec();
-    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectA}`, {
       startX: 0, startY: 0, endX: 500, endY: 0,
     });
     expect(response.statusCode).toBe(400);
@@ -916,7 +916,7 @@ describe('sketch measurements: creating a POM from two points', () => {
   it('persists coordinates and labels across a read', async () => {
     const spec = await createSpec();
     const created = await addPom(spec.id, 96);
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     const body = JSON.parse(read.body) as { poms: PomBody[] };
     const pom = body.poms.find((p) => p.id === created.id);
     expect(pom?.startX).toBe(0);
@@ -990,7 +990,7 @@ describe('grading', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 60, 2);
     const patched = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { gradeIncrementCm: 3 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { gradeIncrementCm: 3 },
     );
     const body = JSON.parse(patched.body) as { values: Record<string, { valueCm: number }> };
     expect(body.values['XS']?.valueCm).toBe(54); // 60 - 3*2
@@ -1003,7 +1003,7 @@ describe('dragging an endpoint', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 96, 4);
     const dragged = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`,
       { startX: 0, startY: 0, endX: 10, endY: 0 }, // 10 units * 10cm/unit = 100cm
     );
     const body = JSON.parse(dragged.body) as PomBody;
@@ -1016,9 +1016,9 @@ describe('dragging an endpoint', () => {
   it('does not disturb an override on another size', async () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 96, 4);
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L`, { valueCm: 999 });
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L?projectId=${ids.projectA}`, { valueCm: 999 });
     const dragged = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`,
       { startX: 0, startY: 0, endX: 10, endY: 0 },
     );
     const body = JSON.parse(dragged.body) as PomBody;
@@ -1030,7 +1030,7 @@ describe('dragging an endpoint', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 96);
     const response = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { startX: 1 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { startX: 1 },
     );
     expect(response.statusCode).toBe(400);
   });
@@ -1041,7 +1041,7 @@ describe('tolerance', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 96, 4);
     const patched = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { toleranceCm: 0.5 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { toleranceCm: 0.5 },
     );
     const body = JSON.parse(patched.body) as PomBody;
     expect(body.toleranceCm).toBe(0.5);
@@ -1053,7 +1053,7 @@ describe('tolerance', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 96);
     const response = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { toleranceCm: -1 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { toleranceCm: -1 },
     );
     expect(response.statusCode).toBe(400);
   });
@@ -1064,7 +1064,7 @@ describe('overrides and autosave', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 70, 3);
     const response = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/M`, { valueCm: 71.5 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/M?projectId=${ids.projectA}`, { valueCm: 71.5 },
     );
     const body = JSON.parse(response.body) as { valueCm: number; source: string };
     expect(body.valueCm).toBe(71.5);
@@ -1074,9 +1074,9 @@ describe('overrides and autosave', () => {
   it('an override survives a grade change to the same POM', async () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 80, 2);
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L`, { valueCm: 99 });
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L?projectId=${ids.projectA}`, { valueCm: 99 });
     const patched = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { gradeIncrementCm: 5 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`, { gradeIncrementCm: 5 },
     );
     const body = JSON.parse(patched.body) as { values: Record<string, { valueCm: number; source: string }> };
     // L would recalculate to 90 under the new grade; the override must survive untouched.
@@ -1089,12 +1089,12 @@ describe('overrides and autosave', () => {
   it('an override survives a spec-wide size-range recalculation', async () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 100, 4);
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/S`, { valueCm: 93 });
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/S?projectId=${ids.projectA}`, { valueCm: 93 });
     // Changing the whole size range forces a full recalculation.
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
       sizeLabels: ['XS', 'S', 'M', 'L', 'XL', 'XXL'], baseSizeLabel: 'M',
     });
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     const body = JSON.parse(read.body) as { poms: PomBody[] };
     const hip = body.poms.find((p) => p.id === pom.id);
     expect(hip?.values['S']?.valueCm).toBe(93);
@@ -1107,11 +1107,11 @@ describe('overrides and autosave', () => {
   it('removing a size from the range deletes its cell, override or not', async () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 40, 1);
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/XL`, { valueCm: 50 });
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/XL?projectId=${ids.projectA}`, { valueCm: 50 });
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
       sizeLabels: ['XS', 'S', 'M', 'L'], baseSizeLabel: 'M',
     });
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     const body = JSON.parse(read.body) as { poms: PomBody[] };
     const neck = body.poms.find((p) => p.id === pom.id);
     expect(neck?.values['XL']).toBeUndefined();
@@ -1120,9 +1120,9 @@ describe('overrides and autosave', () => {
   it('resetting an override recomputes it from the current base and grade', async () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 55, 2);
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L`, { valueCm: 999 });
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L?projectId=${ids.projectA}`, { valueCm: 999 });
     const reset = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L`, { reset: true },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L?projectId=${ids.projectA}`, { reset: true },
     );
     const body = JSON.parse(reset.body) as { valueCm: number; source: string };
     expect(body.valueCm).toBe(57); // 55 + 2*1 (L is one step above base M)
@@ -1133,7 +1133,7 @@ describe('overrides and autosave', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 80, 2);
     const response = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/XXXL`, { valueCm: 90 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/XXXL?projectId=${ids.projectA}`, { valueCm: 90 },
     );
     expect(response.statusCode).toBe(400);
   });
@@ -1143,9 +1143,9 @@ describe('deleting a measurement', () => {
   it('removes the POM and its size values', async () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 45, 1);
-    const deleted = await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`);
+    const deleted = await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}?projectId=${ids.projectA}`);
     expect(deleted.statusCode).toBe(204);
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     const body = JSON.parse(read.body) as { poms: PomBody[] };
     expect(body.poms.some((p) => p.id === pom.id)).toBe(false);
   });
@@ -1154,7 +1154,7 @@ describe('deleting a measurement', () => {
     const specA = await createSpec();
     const specB = await createSpec();
     const pom = await addPom(specA.id, 45);
-    const response = await asAlice('DELETE', `/v1/measurement-specifications/${specB.id}/poms/${pom.id}`);
+    const response = await asAlice('DELETE', `/v1/measurement-specifications/${specB.id}/poms/${pom.id}?projectId=${ids.projectA}`);
     expect(response.statusCode).toBe(404);
   });
 
@@ -1166,9 +1166,9 @@ describe('deleting a measurement', () => {
     expect([second.startLabel, second.endLabel]).toEqual(['C', 'D']);
     expect([third.startLabel, third.endLabel]).toEqual(['E', 'F']);
 
-    await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${first.id}`);
+    await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${first.id}?projectId=${ids.projectA}`);
 
-    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`);
     const body = JSON.parse(read.body) as { poms: PomBody[] };
     const survivorSecond = body.poms.find((p) => p.id === second.id);
     const survivorThird = body.poms.find((p) => p.id === third.id);
@@ -1183,7 +1183,7 @@ describe('deleting a measurement', () => {
   it('a spec with no sketch measurements left starts the label sequence over at A-B', async () => {
     const spec = await createSpec();
     const only = await addPom(spec.id, 40);
-    await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${only.id}`);
+    await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${only.id}?projectId=${ids.projectA}`);
     const next = await addPom(spec.id, 70);
     expect([next.startLabel, next.endLabel]).toEqual(['A', 'B']);
   });
@@ -1205,7 +1205,7 @@ describe('reference photos', () => {
 
   it("accepts a digest per view and files it under the caller's own org", async () => {
     const spec = await createSpec();
-    const patched = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    const patched = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
       frontImageSha256: DIGEST,
     });
     expect(patched.statusCode, patched.body).toBe(200);
@@ -1231,10 +1231,10 @@ describe('reference photos', () => {
 
   it('clears an image by setting its digest back to null', async () => {
     const spec = await createSpec();
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
       frontImageSha256: DIGEST,
     });
-    const cleared = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    const cleared = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
       frontImageSha256: null,
     });
     expect((JSON.parse(cleared.body) as { frontImageUrl: string | null }).frontImageUrl).toBeNull();
@@ -1243,7 +1243,7 @@ describe('reference photos', () => {
   it('rejects anything that is not a 64-character hex digest', async () => {
     const spec = await createSpec();
     for (const bad of ['', 'deadbeef', 'z'.repeat(64), 'orgs/x/projects/y/z']) {
-      const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
         frontImageSha256: bad,
       });
       expect(response.statusCode, `accepted ${JSON.stringify(bad)}`).toBe(400);
@@ -1257,7 +1257,7 @@ describe('reference photos', () => {
    */
   it('refuses a storage key by its old field name, and says what to send', async () => {
     const spec = await createSpec();
-    const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
       frontImageKey: `orgs/${ORG_B}/projects/anything/${DIGEST}`,
     });
     expect(response.statusCode, response.body).toBe(400);
@@ -1274,7 +1274,7 @@ describe('reference photos', () => {
    */
   it("a digest sent by B resolves under B's prefix, never A's", async () => {
     const spec = await createSpec();
-    const theirs = await asBob('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    const theirs = await asBob('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectB}`, {
       frontImageSha256: DIGEST,
     });
     expect(theirs.statusCode, theirs.body).toBe(404);
@@ -1307,13 +1307,13 @@ describe('org identity for the printable sheet', () => {
 describe('organization isolation', () => {
   it('does not let one org read another org\'s specification', async () => {
     const spec = await createSpec();
-    const response = await asBob('GET', `/v1/measurement-specifications/${spec.id}`);
+    const response = await asBob('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectB}`);
     expect(response.statusCode).toBe(404);
   });
 
   it('does not let one org place a sketch measurement on another org\'s specification', async () => {
     const spec = await createSpec();
-    const response = await asBob('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+    const response = await asBob('POST', `/v1/measurement-specifications/${spec.id}/poms?projectId=${ids.projectB}`, {
       startX: 0, startY: 0, endX: 1, endY: 0,
     });
     expect(response.statusCode).toBe(404);
@@ -1323,7 +1323,7 @@ describe('organization isolation', () => {
     const spec = await createSpec();
     const pom = await addPom(spec.id, 45, 1);
     const response = await asBob(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/M`, { valueCm: 999 },
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/M?projectId=${ids.projectB}`, { valueCm: 999 },
     );
     expect(response.statusCode).toBe(404);
   });
@@ -1366,7 +1366,7 @@ describe('garment type and fit profile', () => {
   it('a new specification has no garment type and a regular fit', async () => {
     const spec = await createSpec();
     const body = JSON.parse(
-      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`)).body,
     ) as { garmentType: string | null; fitProfile: string; easeOverrides: Record<string, number> };
     // NULL means "nobody has said what this costume is", which is a different
     // fact from any particular garment and is what every pre-0061 row holds.
@@ -1391,20 +1391,20 @@ describe('garment type and fit profile', () => {
   it('PATCHes each independently, and null clears the garment type', async () => {
     const spec = await createSpec();
     let body = JSON.parse((await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}`, { garmentType: 'trousers' },
+      'PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, { garmentType: 'trousers' },
     )).body) as { garmentType: string | null; fitProfile: string };
     expect(body.garmentType).toBe('trousers');
     expect(body.fitProfile).toBe('regular');
 
     body = JSON.parse((await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}`, { fitProfile: 'relaxed' },
+      'PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, { fitProfile: 'relaxed' },
     )).body) as { garmentType: string | null; fitProfile: string };
     // The garment type is untouched by a write that did not name it.
     expect(body.garmentType).toBe('trousers');
     expect(body.fitProfile).toBe('relaxed');
 
     body = JSON.parse((await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}`, { garmentType: null },
+      'PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, { garmentType: null },
     )).body) as { garmentType: string | null; fitProfile: string };
     expect(body.garmentType).toBeNull();
     expect(body.fitProfile).toBe('relaxed');
@@ -1413,7 +1413,7 @@ describe('garment type and fit profile', () => {
   it('refuses a garment type outside the vocabulary, with a named error', async () => {
     const spec = await createSpec();
     const response = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}`, { garmentType: 'cape' },
+      'PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, { garmentType: 'cape' },
     );
     expect(response.statusCode).toBe(400);
     expect(JSON.parse(response.body).error).toContain('garmentType');
@@ -1427,7 +1427,7 @@ describe('garment type and fit profile', () => {
   it('refuses a null fit profile, because the column is NOT NULL', async () => {
     const spec = await createSpec();
     const response = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}`, { fitProfile: null },
+      'PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, { fitProfile: null },
     );
     expect(response.statusCode).toBe(400);
     expect(JSON.parse(response.body).error).toContain('fitProfile');
@@ -1438,7 +1438,7 @@ describe('per-region ease overrides', () => {
   it('stores an override for one region and leaves the others absent', async () => {
     const spec = await createSpec();
     const body = JSON.parse((await asAlice(
-      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 12 },
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 12 },
     )).body) as { easeOverrides: Record<string, number> };
     // ONLY the overridden region. An absent region means "use the profile's
     // answer", which is a different fact from any number — including zero.
@@ -1448,7 +1448,7 @@ describe('per-region ease overrides', () => {
   it('keeps zero, because zero ease is a real answer and not an absent one', async () => {
     const spec = await createSpec();
     const body = JSON.parse((await asAlice(
-      'PUT', `/v1/measurement-specifications/${spec.id}/ease/waist`, { easeCm: 0 },
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/waist?projectId=${ids.projectA}`, { easeCm: 0 },
     )).body) as { easeOverrides: Record<string, number> };
     expect(body.easeOverrides).toEqual({ waist: 0 });
     // The distinction the whole shape exists for: `0` is present, and only an
@@ -1458,10 +1458,10 @@ describe('per-region ease overrides', () => {
 
   it('null clears one region back to the profile, and touches no other', async () => {
     const spec = await createSpec();
-    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 12 });
-    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/hip`, { easeCm: 9 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 12 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/hip?projectId=${ids.projectA}`, { easeCm: 9 });
     const body = JSON.parse((await asAlice(
-      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: null },
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: null },
     )).body) as { easeOverrides: Record<string, number> };
     expect(body.easeOverrides).toEqual({ hip: 9 });
   });
@@ -1473,10 +1473,10 @@ describe('per-region ease overrides', () => {
    */
   it('two regions written separately both survive', async () => {
     const spec = await createSpec();
-    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 10 });
-    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/thigh`, { easeCm: 7.5 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 10 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/thigh?projectId=${ids.projectA}`, { easeCm: 7.5 });
     const body = JSON.parse(
-      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`)).body,
     ) as { easeOverrides: Record<string, number> };
     expect(body.easeOverrides).toEqual({ chest: 10, thigh: 7.5 });
   });
@@ -1484,11 +1484,11 @@ describe('per-region ease overrides', () => {
   it('refuses an unknown region and a negative allowance', async () => {
     const spec = await createSpec();
     const region = await asAlice(
-      'PUT', `/v1/measurement-specifications/${spec.id}/ease/bicep`, { easeCm: 4 },
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/bicep?projectId=${ids.projectA}`, { easeCm: 4 },
     );
     expect(region.statusCode).toBe(400);
     const negative = await asAlice(
-      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: -1 },
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: -1 },
     );
     expect(negative.statusCode).toBe(400);
   });
@@ -1496,7 +1496,7 @@ describe('per-region ease overrides', () => {
   it('404s on another org\'s specification', async () => {
     const spec = await createSpec();
     const response = await asBob(
-      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 4 },
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest?projectId=${ids.projectB}`, { easeCm: 4 },
     );
     expect(response.statusCode).toBe(404);
   });
@@ -1513,18 +1513,18 @@ describe('per-region ease overrides', () => {
   it('one specification\'s fit and ease never reach another', async () => {
     const scene1 = await createSpec(['M'], 'M');
     const scene2 = await createSpec(['M'], 'M');
-    await asAlice('PATCH', `/v1/measurement-specifications/${scene1.id}`, {
+    await asAlice('PATCH', `/v1/measurement-specifications/${scene1.id}?projectId=${ids.projectA}`, {
       garmentType: 'top', fitProfile: 'fitted',
     });
-    await asAlice('PUT', `/v1/measurement-specifications/${scene1.id}/ease/chest`, { easeCm: 2 });
-    await asAlice('PATCH', `/v1/measurement-specifications/${scene2.id}`, {
+    await asAlice('PUT', `/v1/measurement-specifications/${scene1.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 2 });
+    await asAlice('PATCH', `/v1/measurement-specifications/${scene2.id}?projectId=${ids.projectA}`, {
       garmentType: 'jacket', fitProfile: 'oversized',
     });
 
-    const a = JSON.parse((await asAlice('GET', `/v1/measurement-specifications/${scene1.id}`)).body) as {
+    const a = JSON.parse((await asAlice('GET', `/v1/measurement-specifications/${scene1.id}?projectId=${ids.projectA}`)).body) as {
       garmentType: string; fitProfile: string; easeOverrides: Record<string, number>;
     };
-    const b = JSON.parse((await asAlice('GET', `/v1/measurement-specifications/${scene2.id}`)).body) as {
+    const b = JSON.parse((await asAlice('GET', `/v1/measurement-specifications/${scene2.id}?projectId=${ids.projectA}`)).body) as {
       garmentType: string; fitProfile: string; easeOverrides: Record<string, number>;
     };
     expect(a.garmentType).toBe('top');
@@ -1569,7 +1569,7 @@ interface SpecWithGarments {
 const addGarment = async (
   specId: string, payload: Record<string, unknown>,
 ): Promise<SpecWithGarments> => {
-  const response = await asAlice('POST', `/v1/measurement-specifications/${specId}/garments`, payload);
+  const response = await asAlice('POST', `/v1/measurement-specifications/${specId}/garments?projectId=${ids.projectA}`, payload);
   expect(response.statusCode).toBe(200);
   return JSON.parse(response.body) as SpecWithGarments;
 };
@@ -1578,7 +1578,7 @@ describe('costume garments', () => {
   it('a specification starts with no garment rows, and still reports its own costume', async () => {
     const spec = await createSpec();
     const body = JSON.parse((await asAlice(
-      'GET', `/v1/measurement-specifications/${spec.id}`,
+      'GET', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`,
     )).body) as SpecWithGarments;
     /* Empty is the ordinary state, not a missing feature: the specification's
        own two columns describe its one garment, and `resolveGarments` on the
@@ -1614,10 +1614,10 @@ describe('costume garments', () => {
    */
   it('carries an existing costume across when the first explicit garment is added', async () => {
     const spec = await createSpec();
-    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}?projectId=${ids.projectA}`, {
       garmentType: 'jacket', fitProfile: 'oversized',
     });
-    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 17 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 17 });
 
     const body = await addGarment(spec.id, { name: 'White Shirt', garmentType: 'top', fitProfile: 'fitted' });
 
@@ -1653,7 +1653,7 @@ describe('costume garments', () => {
 
   it('promotes an unclassified costume when a hand-set allowance would otherwise be lost', async () => {
     const spec = await createSpec();
-    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/waist`, { easeCm: 3 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/waist?projectId=${ids.projectA}`, { easeCm: 3 });
     const body = await addGarment(spec.id, { name: 'Jacket', garmentType: 'jacket' });
     expect(body.garments).toHaveLength(2);
     expect(body.garments[0]?.name).toBe('Base layer');
@@ -1669,9 +1669,9 @@ describe('costume garments', () => {
     body = await addGarment(spec.id, { name: 'Jacket', garmentType: 'jacket', fitProfile: 'regular' });
     const [shirt, jacket] = body.garments;
 
-    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/garments/${shirt?.id}/ease/chest`, { easeCm: 5 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/garments/${shirt?.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 5 });
     const after = JSON.parse((await asAlice(
-      'PUT', `/v1/measurement-specifications/${spec.id}/garments/${jacket?.id}/ease/chest`, { easeCm: 14 },
+      'PUT', `/v1/measurement-specifications/${spec.id}/garments/${jacket?.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 14 },
     )).body) as SpecWithGarments;
 
     expect(after.garments[0]?.easeOverrides).toEqual({ chest: 5 });
@@ -1681,7 +1681,7 @@ describe('costume garments', () => {
 
     // Clearing one returns THAT garment to its profile and touches no other.
     const cleared = JSON.parse((await asAlice(
-      'PUT', `/v1/measurement-specifications/${spec.id}/garments/${jacket?.id}/ease/chest`, { easeCm: null },
+      'PUT', `/v1/measurement-specifications/${spec.id}/garments/${jacket?.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: null },
     )).body) as SpecWithGarments;
     expect(cleared.garments[0]?.easeOverrides).toEqual({ chest: 5 });
     expect(cleared.garments[1]?.easeOverrides).toEqual({});
@@ -1694,7 +1694,7 @@ describe('costume garments', () => {
     const jacketId = body.garments[1]?.id ?? '';
 
     body = JSON.parse((await asAlice(
-      'PATCH', `/v1/measurement-specifications/${spec.id}/garments/${jacketId}`,
+      'PATCH', `/v1/measurement-specifications/${spec.id}/garments/${jacketId}?projectId=${ids.projectA}`,
       { name: 'Long Coat', garmentType: 'costume_top', fitProfile: 'oversized', visible: false },
     )).body) as SpecWithGarments;
 
@@ -1714,7 +1714,7 @@ describe('costume garments', () => {
     const byName = new Map(body.garments.map((g) => [g.name, g.id]));
     for (const [name, order] of [['Shirt', 0], ['Jacket', 1], ['Trousers', 2]] as const) {
       body = JSON.parse((await asAlice(
-        'PATCH', `/v1/measurement-specifications/${spec.id}/garments/${byName.get(name)}`,
+        'PATCH', `/v1/measurement-specifications/${spec.id}/garments/${byName.get(name)}?projectId=${ids.projectA}`,
         { sortOrder: order },
       )).body) as SpecWithGarments;
     }
@@ -1728,10 +1728,10 @@ describe('costume garments', () => {
     await addGarment(spec.id, { name: 'Shirt', garmentType: 'top' });
     const withBoth = await addGarment(spec.id, { name: 'Jacket', garmentType: 'jacket' });
     const jacketId = withBoth.garments[1]?.id ?? '';
-    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/garments/${jacketId}/ease/chest`, { easeCm: 14 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/garments/${jacketId}/ease/chest?projectId=${ids.projectA}`, { easeCm: 14 });
 
     const body = JSON.parse((await asAlice(
-      'DELETE', `/v1/measurement-specifications/${spec.id}/garments/${jacketId}`,
+      'DELETE', `/v1/measurement-specifications/${spec.id}/garments/${jacketId}?projectId=${ids.projectA}`,
     )).body) as SpecWithGarments & { poms: unknown[] };
 
     expect(body.garments.map((g) => g.name)).toEqual(['Shirt']);
@@ -1740,18 +1740,18 @@ describe('costume garments', () => {
 
   it('refuses a blank name, an unknown type, an unknown fit and an absurd order', async () => {
     const spec = await createSpec();
-    expect((await asAlice('POST', `/v1/measurement-specifications/${spec.id}/garments`,
+    expect((await asAlice('POST', `/v1/measurement-specifications/${spec.id}/garments?projectId=${ids.projectA}`,
       { name: '   ', garmentType: 'top' })).statusCode).toBe(400);
-    expect((await asAlice('POST', `/v1/measurement-specifications/${spec.id}/garments`,
+    expect((await asAlice('POST', `/v1/measurement-specifications/${spec.id}/garments?projectId=${ids.projectA}`,
       { name: 'X', garmentType: 'cape' })).statusCode).toBe(400);
-    expect((await asAlice('POST', `/v1/measurement-specifications/${spec.id}/garments`,
+    expect((await asAlice('POST', `/v1/measurement-specifications/${spec.id}/garments?projectId=${ids.projectA}`,
       { name: 'X', garmentType: 'top', fitProfile: 'snug' })).statusCode).toBe(400);
 
     const body = await addGarment(spec.id, { name: 'Shirt', garmentType: 'top' });
     const id = body.garments[0]?.id ?? '';
-    expect((await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/garments/${id}`,
+    expect((await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/garments/${id}?projectId=${ids.projectA}`,
       { sortOrder: 1000 })).statusCode).toBe(400);
-    expect((await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/garments/${id}`,
+    expect((await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/garments/${id}?projectId=${ids.projectA}`,
       { visible: 'yes' })).statusCode).toBe(400);
   });
 
@@ -1763,13 +1763,13 @@ describe('costume garments', () => {
     const body = await addGarment(mine.id, { name: 'Shirt', garmentType: 'top' });
     const id = body.garments[0]?.id ?? '';
 
-    expect((await asAlice('PATCH', `/v1/measurement-specifications/${other.id}/garments/${id}`,
+    expect((await asAlice('PATCH', `/v1/measurement-specifications/${other.id}/garments/${id}?projectId=${ids.projectA}`,
       { name: 'Nope' })).statusCode).toBe(404);
-    expect((await asAlice('DELETE', `/v1/measurement-specifications/${other.id}/garments/${id}`)).statusCode).toBe(404);
+    expect((await asAlice('DELETE', `/v1/measurement-specifications/${other.id}/garments/${id}?projectId=${ids.projectA}`)).statusCode).toBe(404);
     expect((await asAlice('PUT',
-      `/v1/measurement-specifications/${other.id}/garments/${id}/ease/chest`, { easeCm: 4 })).statusCode).toBe(404);
+      `/v1/measurement-specifications/${other.id}/garments/${id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 4 })).statusCode).toBe(404);
     // And RLS: another org cannot see the specification at all.
-    expect((await asBob('POST', `/v1/measurement-specifications/${mine.id}/garments`,
+    expect((await asBob('POST', `/v1/measurement-specifications/${mine.id}/garments?projectId=${ids.projectB}`,
       { name: 'Theirs', garmentType: 'top' })).statusCode).toBe(404);
   });
 
@@ -1786,11 +1786,11 @@ describe('costume garments', () => {
     await addGarment(sceneA.id, { name: 'Shirt', garmentType: 'top', fitProfile: 'regular' });
     const b = await addGarment(sceneB.id, { name: 'Shirt', garmentType: 'top', fitProfile: 'oversized' });
 
-    await asAlice('PATCH', `/v1/measurement-specifications/${sceneB.id}/garments/${b.garments[0]?.id}`,
+    await asAlice('PATCH', `/v1/measurement-specifications/${sceneB.id}/garments/${b.garments[0]?.id}?projectId=${ids.projectA}`,
       { fitProfile: 'fitted' });
 
     const a = JSON.parse((await asAlice(
-      'GET', `/v1/measurement-specifications/${sceneA.id}`,
+      'GET', `/v1/measurement-specifications/${sceneA.id}?projectId=${ids.projectA}`,
     )).body) as SpecWithGarments;
     expect(a.garments).toHaveLength(1);
     expect(a.garments[0]?.fitProfile, 'scene B reached scene A').toBe('regular');
@@ -1819,7 +1819,7 @@ const readIdentities = async (projectId = ids.projectA): Promise<IdentityBody[]>
   return (JSON.parse(response.body) as { identities: IdentityBody[] }).identities;
 };
 const readSpec = async (specId: string): Promise<SpecWithGarments> => {
-  const response = await asAlice('GET', `/v1/measurement-specifications/${specId}`);
+  const response = await asAlice('GET', `/v1/measurement-specifications/${specId}?projectId=${ids.projectA}`);
   expect(response.statusCode).toBe(200);
   return JSON.parse(response.body) as SpecWithGarments;
 };
@@ -1892,7 +1892,7 @@ describe('reusable garment identities', () => {
     const fourteenSpec = await readSpec(fourteen.id);
     await asAlice(
       'PATCH',
-      `/v1/measurement-specifications/${fourteen.id}/garments/${fittingOf(fourteenSpec, jacket.id).id}`,
+      `/v1/measurement-specifications/${fourteen.id}/garments/${fittingOf(fourteenSpec, jacket.id).id}?projectId=${ids.projectA}`,
       { fitProfile: 'oversized' },
     );
     expect(await effective(fourteen.id)).toBe('oversized');
@@ -1918,7 +1918,7 @@ describe('reusable garment identities', () => {
     const before = await readSpec(following.id);
     expect(fittingOf(before, shirt.id).fitProfile, 'a following costume stored a fit of its own').toBeNull();
 
-    await asAlice('PATCH', `/v1/garment-identities/${shirt.id}`, { defaultFitProfile: 'relaxed' });
+    await asAlice('PATCH', `/v1/garment-identities/${shirt.id}?projectId=${ids.projectA}`, { defaultFitProfile: 'relaxed' });
 
     const after = await readSpec(following.id);
     expect(fittingOf(after, shirt.id).fitProfile).toBeNull();
@@ -1935,7 +1935,7 @@ describe('reusable garment identities', () => {
    */
   it('keeps a costume’s own allowance when the piece’s default changes', async () => {
     const jacket = await createIdentity({ name: 'Peacoat', garmentType: 'jacket' });
-    await asAlice('PUT', `/v1/garment-identities/${jacket.id}/ease/chest`, { easeCm: 11 });
+    await asAlice('PUT', `/v1/garment-identities/${jacket.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 11 });
     const following = await createSpec();
     const altered = await createSpec();
     await addGarment(following.id, { identityId: jacket.id });
@@ -1944,11 +1944,11 @@ describe('reusable garment identities', () => {
     const alteredSpec = await readSpec(altered.id);
     await asAlice(
       'PUT',
-      `/v1/measurement-specifications/${altered.id}/garments/${fittingOf(alteredSpec, jacket.id).id}/ease/chest`,
+      `/v1/measurement-specifications/${altered.id}/garments/${fittingOf(alteredSpec, jacket.id).id}/ease/chest?projectId=${ids.projectA}`,
       { easeCm: 14 },
     );
 
-    await asAlice('PUT', `/v1/garment-identities/${jacket.id}/ease/chest`, { easeCm: 13 });
+    await asAlice('PUT', `/v1/garment-identities/${jacket.id}/ease/chest?projectId=${ids.projectA}`, { easeCm: 13 });
 
     const a = fittingOf(await readSpec(following.id), jacket.id);
     expect(a.easeOverrides.chest, 'a following costume stored an allowance of its own').toBeUndefined();
@@ -1976,7 +1976,7 @@ describe('reusable garment identities', () => {
     const spec = await readSpec(scene.id);
     await asAlice(
       'PUT',
-      `/v1/measurement-specifications/${scene.id}/garments/${fittingOf(spec, jacket.id).id}/ease/waist`,
+      `/v1/measurement-specifications/${scene.id}/garments/${fittingOf(spec, jacket.id).id}/ease/waist?projectId=${ids.projectA}`,
       { easeCm: 20 },
     );
 
@@ -2000,7 +2000,7 @@ describe('reusable garment identities', () => {
     await addGarment(one.id, { identityId: jacket.id });
     await addGarment(two.id, { identityId: jacket.id, fitProfile: 'oversized' });
 
-    await asAlice('PATCH', `/v1/garment-identities/${jacket.id}`, { name: 'Black Leather Jacket' });
+    await asAlice('PATCH', `/v1/garment-identities/${jacket.id}?projectId=${ids.projectA}`, { name: 'Black Leather Jacket' });
 
     for (const specId of [one.id, two.id]) {
       expect(fittingOf(await readSpec(specId), jacket.id).identity?.name).toBe('Black Leather Jacket');
@@ -2023,18 +2023,18 @@ describe('reusable garment identities', () => {
     const fitting = fittingOf(await readSpec(scene.id), jacket.id);
 
     const refused = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${scene.id}/garments/${fitting.id}`,
+      'PATCH', `/v1/measurement-specifications/${scene.id}/garments/${fitting.id}?projectId=${ids.projectA}`,
       { garmentType: 'skirt' },
     );
     expect(refused.statusCode).toBe(409);
     const named = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${scene.id}/garments/${fitting.id}`,
+      'PATCH', `/v1/measurement-specifications/${scene.id}/garments/${fitting.id}?projectId=${ids.projectA}`,
       { name: 'Not the jacket' },
     );
     expect(named.statusCode).toBe(409);
     expect(fittingOf(await readSpec(scene.id), jacket.id).identity?.garmentType).toBe('jacket');
 
-    await asAlice('PATCH', `/v1/garment-identities/${jacket.id}`, { garmentType: 'top' });
+    await asAlice('PATCH', `/v1/garment-identities/${jacket.id}?projectId=${ids.projectA}`, { garmentType: 'top' });
     expect(fittingOf(await readSpec(scene.id), jacket.id).identity?.garmentType).toBe('top');
   });
 
@@ -2053,13 +2053,13 @@ describe('reusable garment identities', () => {
     await addGarment(kept.id, { identityId: jacket.id });
     await addGarment(dropped.id, { identityId: jacket.id });
 
-    const refused = await asAlice('DELETE', `/v1/garment-identities/${jacket.id}`);
+    const refused = await asAlice('DELETE', `/v1/garment-identities/${jacket.id}?projectId=${ids.projectA}`);
     expect(refused.statusCode).toBe(409);
     expect((JSON.parse(refused.body) as { usage: IdentityUsage[] }).usage).toHaveLength(2);
 
     const fitting = fittingOf(await readSpec(dropped.id), jacket.id);
     expect((await asAlice(
-      'DELETE', `/v1/measurement-specifications/${dropped.id}/garments/${fitting.id}`,
+      'DELETE', `/v1/measurement-specifications/${dropped.id}/garments/${fitting.id}?projectId=${ids.projectA}`,
     )).statusCode).toBe(200);
 
     /* The piece survives, and the other costume still wears it. */
@@ -2071,8 +2071,8 @@ describe('reusable garment identities', () => {
     /* And a piece nobody wears can be retired — a restrict that never releases
        would be a garment nobody can get rid of. */
     const lastFitting = fittingOf(await readSpec(kept.id), jacket.id);
-    await asAlice('DELETE', `/v1/measurement-specifications/${kept.id}/garments/${lastFitting.id}`);
-    expect((await asAlice('DELETE', `/v1/garment-identities/${jacket.id}`)).statusCode).toBe(204);
+    await asAlice('DELETE', `/v1/measurement-specifications/${kept.id}/garments/${lastFitting.id}?projectId=${ids.projectA}`);
+    expect((await asAlice('DELETE', `/v1/garment-identities/${jacket.id}?projectId=${ids.projectA}`)).statusCode).toBe(204);
   });
 
   /**
@@ -2090,7 +2090,7 @@ describe('reusable garment identities', () => {
     await addGarment(scene.id, { identityId: jacket.id });
     const fitting = fittingOf(await readSpec(scene.id), jacket.id);
 
-    await asAlice('PATCH', `/v1/measurement-specifications/${scene.id}/garments/${fitting.id}`,
+    await asAlice('PATCH', `/v1/measurement-specifications/${scene.id}/garments/${fitting.id}?projectId=${ids.projectA}`,
       { identityId: null });
 
     const after = (await readSpec(scene.id)).garments.find((g) => g.id === fitting.id);
@@ -2121,7 +2121,7 @@ describe('reusable garment identities', () => {
     const differs = other.garments.find((g) => g.name === 'Different');
 
     for (const g of [same, differs]) {
-      await asAlice('PATCH', `/v1/measurement-specifications/${scene.id}/garments/${g?.id}`,
+      await asAlice('PATCH', `/v1/measurement-specifications/${scene.id}/garments/${g?.id}?projectId=${ids.projectA}`,
         { identityId: piece.id });
     }
     const after = await readSpec(scene.id);
@@ -2139,9 +2139,9 @@ describe('reusable garment identities', () => {
   it('keeps a production’s wardrobe inside that production, and out of another org', async () => {
     const jacket = await createIdentity({ name: 'Private Jacket', garmentType: 'jacket' });
     expect((await asBob('GET', `/v1/projects/${ids.projectA}/garment-identities`)).statusCode).toBe(404);
-    expect((await asBob('PATCH', `/v1/garment-identities/${jacket.id}`, { name: 'Theirs' })).statusCode).toBe(404);
-    expect((await asBob('DELETE', `/v1/garment-identities/${jacket.id}`)).statusCode).toBe(404);
-    expect((await asBob('PUT', `/v1/garment-identities/${jacket.id}/ease/chest`,
+    expect((await asBob('PATCH', `/v1/garment-identities/${jacket.id}?projectId=${ids.projectB}`, { name: 'Theirs' })).statusCode).toBe(404);
+    expect((await asBob('DELETE', `/v1/garment-identities/${jacket.id}?projectId=${ids.projectB}`)).statusCode).toBe(404);
+    expect((await asBob('PUT', `/v1/garment-identities/${jacket.id}/ease/chest?projectId=${ids.projectB}`,
       { easeCm: 5 })).statusCode).toBe(404);
 
     /* Alice's OTHER production cannot reach it either, and that is not RLS —
@@ -2152,7 +2152,7 @@ describe('reusable garment identities', () => {
     expect(elsewhere.statusCode).toBe(404);
 
     const mine = await createSpec();
-    expect((await asAlice('POST', `/v1/measurement-specifications/${mine.id}/garments`,
+    expect((await asAlice('POST', `/v1/measurement-specifications/${mine.id}/garments?projectId=${ids.projectA}`,
       { identityId: '00000000-0000-4000-8000-000000000000' })).statusCode).toBe(404);
   });
 
@@ -2182,7 +2182,7 @@ describe('reusable garment identities', () => {
     const spec = await addGarment(scene.id, { name: 'Alone', garmentType: 'top', fitProfile: 'regular' });
     const alone = spec.garments.find((g) => g.name === 'Alone');
     const response = await asAlice(
-      'PATCH', `/v1/measurement-specifications/${scene.id}/garments/${alone?.id}`,
+      'PATCH', `/v1/measurement-specifications/${scene.id}/garments/${alone?.id}?projectId=${ids.projectA}`,
       { fitProfile: null },
     );
     expect(response.statusCode).toBe(400);
@@ -2209,9 +2209,177 @@ describe('reusable garment identities', () => {
     expect((await asAlice('POST', `/v1/projects/${ids.projectA}/garment-identities`,
       { name: 'Odd', defaultFitProfile: 'snug' })).statusCode).toBe(400);
     const piece = await createIdentity({ name: 'Validated', garmentType: 'top' });
-    expect((await asAlice('PUT', `/v1/garment-identities/${piece.id}/ease/chest`,
+    expect((await asAlice('PUT', `/v1/garment-identities/${piece.id}/ease/chest?projectId=${ids.projectA}`,
       { easeCm: 61 })).statusCode).toBe(400);
-    expect((await asAlice('PUT', `/v1/garment-identities/${piece.id}/ease/elbow`,
+    expect((await asAlice('PUT', `/v1/garment-identities/${piece.id}/ease/elbow?projectId=${ids.projectA}`,
       { easeCm: 5 })).statusCode).toBe(400);
+  });
+});
+
+/**
+ * ══ PROJECT ISOLATION WITHIN ONE ORG (Phase 22) ══
+ *
+ * Every test above that says "org" is an RLS test — Bob's org never reaches
+ * Alice's row at all, the question this file always asked. It is a different
+ * question from whether ALICE, a legitimate member of ORG_A, can reach
+ * ANOTHER PRODUCTION's spec within her own org by supplying that
+ * production's id — which nothing above exercises, because every fixture in
+ * this file uses exactly one project per org.
+ *
+ * So this block mints a second project inside ORG_A and asks that question
+ * directly, for the severity classes that matter most: the five irreversible
+ * DELETEs, the calibration PUT that silently re-derives every anchored POM on
+ * a view, and a garment-identity rename. Every refusal is checked to read
+ * IDENTICALLY to "not found" and to leave the row untouched — matching the
+ * destructive-write discipline in scripts.test.ts's own Phase 22 block.
+ */
+describe('project isolation within one org (Phase 22)', () => {
+  let otherProjectId = '';
+  let otherSpecId = '';
+  let otherPomId = '';
+  let otherGarmentId = '';
+  let otherIdentityId = '';
+
+  beforeAll(async () => {
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [project] = await owner<{ id: string }[]>`
+        insert into projects (org_id, title) values (${ORG_A}, 'A different movie (Phase 22)') returning id`;
+      otherProjectId = project?.id ?? '';
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+
+    const specResp = await asAlice('POST', `/v1/projects/${otherProjectId}/measurement-specifications`, {
+      name: 'Other Production Jacket', sizeLabels: ['S', 'M', 'L'], baseSizeLabel: 'M',
+    });
+    expect(specResp.statusCode, specResp.body).toBe(201);
+    otherSpecId = (JSON.parse(specResp.body) as { id: string }).id;
+
+    const pomResp = await asAlice(
+      'POST', `/v1/measurement-specifications/${otherSpecId}/poms?projectId=${otherProjectId}`,
+      { startX: 0, startY: 0, endX: 4.5, endY: 0 },
+    );
+    expect(pomResp.statusCode, pomResp.body).toBe(201);
+    otherPomId = (JSON.parse(pomResp.body) as { id: string }).id;
+
+    const calResp = await asAlice(
+      'PUT', `/v1/measurement-specifications/${otherSpecId}/calibrations/front?projectId=${otherProjectId}`,
+      { ax: 0, ay: 0, bx: 1, by: 0, knownCm: 50 },
+    );
+    expect(calResp.statusCode, calResp.body).toBe(200);
+
+    const garmentResp = await asAlice(
+      'POST', `/v1/measurement-specifications/${otherSpecId}/garments?projectId=${otherProjectId}`,
+      { name: 'Other Jacket', garmentType: 'jacket' },
+    );
+    expect(garmentResp.statusCode, garmentResp.body).toBe(200);
+    const garmentBody = JSON.parse(garmentResp.body) as { garments: { id: string }[] };
+    otherGarmentId = garmentBody.garments[0]?.id ?? '';
+
+    const identityResp = await asAlice(
+      'POST', `/v1/projects/${otherProjectId}/garment-identities`, { name: 'Other Hero Coat' },
+    );
+    expect(identityResp.statusCode, identityResp.body).toBe(201);
+    otherIdentityId = (JSON.parse(identityResp.body) as { id: string }).id;
+  });
+
+  it('GET /v1/measurement-specifications/:id 400s when projectId is missing, and refuses a real spec in another project identically to a nonexistent one', async () => {
+    const missingProjectId = await asAlice('GET', `/v1/measurement-specifications/${otherSpecId}`);
+    expect(missingProjectId.statusCode).toBe(400);
+
+    const wrongProject = await asAlice('GET', `/v1/measurement-specifications/${otherSpecId}?projectId=${ids.projectA}`);
+    const nonexistent = await asAlice(
+      'GET', `/v1/measurement-specifications/00000000-0000-0000-0000-000000000000?projectId=${ids.projectA}`,
+    );
+    expect(wrongProject.statusCode).toBe(404);
+    expect(wrongProject.statusCode).toBe(nonexistent.statusCode);
+    expect(wrongProject.body).toBe(nonexistent.body);
+  });
+
+  it('refuses DELETE /v1/measurement-specifications/:id (irreversible) against another project, identically to a nonexistent one, and leaves the spec intact', async () => {
+    const response = await asAlice('DELETE', `/v1/measurement-specifications/${otherSpecId}?projectId=${ids.projectA}`);
+    expect(response.statusCode).toBe(404);
+
+    const stillThere = await asAlice('GET', `/v1/measurement-specifications/${otherSpecId}?projectId=${otherProjectId}`);
+    expect(stillThere.statusCode, 'the spec must survive the refused cross-project delete').toBe(200);
+  });
+
+  it('refuses DELETE on a POM against another project, identically to a nonexistent one, and leaves the POM intact', async () => {
+    const response = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${otherSpecId}/poms/${otherPomId}?projectId=${ids.projectA}`,
+    );
+    expect(response.statusCode).toBe(404);
+
+    const stillThere = JSON.parse((await asAlice(
+      'GET', `/v1/measurement-specifications/${otherSpecId}?projectId=${otherProjectId}`,
+    )).body) as { poms: { id: string }[] };
+    expect(stillThere.poms.some((p) => p.id === otherPomId)).toBe(true);
+  });
+
+  it('refuses DELETE on a garment against another project, identically to a nonexistent one, and leaves the garment intact', async () => {
+    const response = await asAlice(
+      'DELETE',
+      `/v1/measurement-specifications/${otherSpecId}/garments/${otherGarmentId}?projectId=${ids.projectA}`,
+    );
+    expect(response.statusCode).toBe(404);
+
+    const stillThere = JSON.parse((await asAlice(
+      'GET', `/v1/measurement-specifications/${otherSpecId}?projectId=${otherProjectId}`,
+    )).body) as { garments: { id: string }[] };
+    expect(stillThere.garments.some((g) => g.id === otherGarmentId)).toBe(true);
+  });
+
+  it('refuses DELETE on a garment identity against another project, identically to a nonexistent one, and leaves it intact', async () => {
+    const response = await asAlice(
+      'DELETE', `/v1/garment-identities/${otherIdentityId}?projectId=${ids.projectA}`,
+    );
+    expect(response.statusCode).toBe(404);
+
+    const wardrobe = JSON.parse((await asAlice(
+      'GET', `/v1/projects/${otherProjectId}/garment-identities`,
+    )).body) as { identities: { id: string }[] };
+    expect(wardrobe.identities.some((i) => i.id === otherIdentityId)).toBe(true);
+  });
+
+  it('refuses DELETE on a calibration against another project, identically to "no calibration for that view", and leaves it intact', async () => {
+    const response = await asAlice(
+      'DELETE',
+      `/v1/measurement-specifications/${otherSpecId}/calibrations/front?projectId=${ids.projectA}`,
+    );
+    expect(response.statusCode).toBe(404);
+
+    const stillThere = JSON.parse((await asAlice(
+      'GET', `/v1/measurement-specifications/${otherSpecId}?projectId=${otherProjectId}`,
+    )).body) as { calibrations: { view: string; knownCm: number }[] };
+    const front = stillThere.calibrations.find((c) => c.view === 'front');
+    expect(front?.knownCm).toBe(50);
+  });
+
+  it('refuses PUT .../calibrations/:view (re-derives every anchored POM on the view) against another project, and leaves the calibration unchanged', async () => {
+    const response = await asAlice(
+      'PUT', `/v1/measurement-specifications/${otherSpecId}/calibrations/front?projectId=${ids.projectA}`,
+      { ax: 0, ay: 0, bx: 1, by: 0, knownCm: 999 },
+    );
+    expect(response.statusCode).toBe(404);
+
+    const stillThere = JSON.parse((await asAlice(
+      'GET', `/v1/measurement-specifications/${otherSpecId}?projectId=${otherProjectId}`,
+    )).body) as { calibrations: { view: string; knownCm: number }[] };
+    const front = stillThere.calibrations.find((c) => c.view === 'front');
+    expect(front?.knownCm, 'the refused cross-project PUT must not have overwritten the real calibration').toBe(50);
+  });
+
+  it('refuses PATCH /v1/garment-identities/:id (rename) against another project, and leaves the name unchanged', async () => {
+    const response = await asAlice(
+      'PATCH', `/v1/garment-identities/${otherIdentityId}?projectId=${ids.projectA}`,
+      { name: 'Stolen Name' },
+    );
+    expect(response.statusCode).toBe(404);
+
+    const wardrobe = JSON.parse((await asAlice(
+      'GET', `/v1/projects/${otherProjectId}/garment-identities`,
+    )).body) as { identities: { id: string; name: string }[] };
+    expect(wardrobe.identities.find((i) => i.id === otherIdentityId)?.name).toBe('Other Hero Coat');
   });
 });
