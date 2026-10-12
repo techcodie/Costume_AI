@@ -63,16 +63,54 @@ THAT with evidence (not architecture guesses) is still that no
 `IMAGE_API_KEY`/`OPENAI_API_KEY` is configured anywhere in this
 worktree, so the two validation spikes that already exist
 (`scripts/swatch-probe.mts`, `scripts/print-placement-probe.mts`) have
-never been run.
+never been run. **Phase 22 closed all 49 confirmed project-scoping
+defects Phase 21's audit found and escalated** — 32 in `scripts.ts`
+(including `GET /v1/images/:id`) and 17 in `measurement-specs.ts` — the
+single largest remaining P0 item in the register. Every route now
+requires a `projectId` query parameter checked directly against the
+resource's own project, the identical pattern Phases 10/18–21 already
+established. Fifteen new `apps/api` regression tests across two new
+"project isolation" describe blocks. The full e2e suite's first run
+reported 4 failures; one was a real, expected test-literal update (a
+source-text assertion needed updating to match the corrected URL this
+phase's fix added); the other three were bare 90-second timeouts during
+a run that took 1.4 hours against a 19.9-minute baseline while a second
+Playwright batch ran concurrently on the machine — verified
+environmental by re-running all three affected spec files in isolation
+clean (101/101), then confirmed by a full clean re-run (649/649,
+21.4m) matching Phase 21's baseline exactly. No confirmed critical
+cross-project write or deletion vulnerability remains open.
 
-## Where things stand (as of 2026-10-11, Phase 21)
+## Where things stand (as of 2026-10-12, Phase 22)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 21)" in
+- **HEAD**: see "Commit SHA (Phase 22)" in
   [2026-10-11.md](2026-10-11.md) for the full list; check `git log -1`
   rather than trusting a stale SHA here.
-- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 21"
+- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 22"
+  section — closed all 49 confirmed project-scoping defects the Phase
+  21 audit found in `scripts.ts`/`measurement-specs.ts` and escalated
+  to a P0 handoff rather than fixing in one sitting. All 32 `scripts.ts`
+  routes (including `GET /v1/images/:id`) and all 17
+  `measurement-specs.ts` routes now require a `projectId` query
+  parameter checked directly against the resource's own project — the
+  identical pattern Phases 10/18–21 established. Fifteen new `apps/api`
+  regression tests. Scene Studio's own data loader and the measurement
+  spec editor/print pages — both calling the backend directly rather
+  than through the Next.js proxy — were found by the same repo-wide
+  grep this session now runs on every such fix, and updated. The full
+  e2e suite's first run reported 4 failures: one was a real test-literal
+  update this phase's own fix required; the other three were bare
+  90-second timeouts during an abnormally slow run (1.4h against a
+  19.9-minute baseline, with a second Playwright batch running
+  concurrently) and were confirmed environmental by an isolated re-run
+  (101/101 clean) and a full clean re-run (649/649, 21.4m, matching
+  Phase 21's baseline exactly). No confirmed critical cross-project
+  write or deletion vulnerability remains open; the previous Phase 21
+  "Where things stand" entry (below) is superseded but kept for
+  history.
+- **Previous checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 21"
   section — closed the three remaining P1 findings from the Phase 20
   register: board rename (`PATCH /v1/moodboards/:id`), character
   read/write exposure (`GET /v1/characters/:id`, `GET`/`PUT
@@ -117,6 +155,53 @@ never been run.
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 22 closes all 49 confirmed project-scoping defects Phase 21's
+audit found and escalated** — the P0 handoff this register has carried
+since Phase 21. All 32 `scripts.ts` routes (including `GET
+/v1/images/:id`) and all 17 `measurement-specs.ts` routes now require a
+`projectId` query parameter, checked directly against the resource's
+own project in SQL via new, file-private helper pairs
+(`resolveScriptInProject`/`resolveImageInProject`;
+`resolveSpecificationInProject`/`resolveGarmentIdentityInProject`) — the
+identical pattern Phases 10/18–21 established, never reused across
+files by this session's own convention. Fifteen new `apps/api`
+regression tests across two new "project isolation" describe blocks,
+each built against a second project minted inside an existing org
+(not a second org — the gap this phase closes is specifically
+cross-PROJECT within one org, distinct from the cross-ORG RLS tests
+these files already had). Every Next.js proxy route under
+`apps/web/app/api/scripts/`, `.../images/`, `.../measurement-specs/`
+and `.../garment-identities/` updated to forward `session.projectId`.
+A repo-wide grep for direct-caller bypasses — the exact blind spot
+Phase 21's own regression came from — found eight more call sites this
+phase: six plain pages (`cast`, `history`, both breakdown-print pages,
+`scene` [the bare script fetch and the scenes fetch], `summary`) and
+two measurement-spec pages (the editor and its print view). Scene
+Studio's own `apps/web/app/scene/page.tsx` is Ritik's named territory
+and was fixed in its own flagged commit — a query-string addition
+only, no change to rendering, state, or save/reload behaviour.
+
+The full e2e suite's first run reported 4 failures. One was real and
+expected: `production-sheet.spec.ts` asserts the print page's exact
+literal `apiFetch` URL by reading its source text, and this phase's fix
+correctly changed that literal — the test's expected string needed
+updating to match, fixed in its own commit. The other three
+(`garment-identity.spec.ts`, two `measurement-specs.spec.ts` body-
+simulation tests) were bare 90-second timeouts with no assertion
+failure, during a run that took 1.4 hours against a 19.9-minute
+baseline with an identical test count — while a second Playwright/
+Chromium batch from an earlier targeted run was still active on the
+machine. Per CLAUDE.md's "capture before you re-run," `test-results/`
+was copied before any further action; all three affected spec files
+were then re-run in isolation, clean (101/101, 6.1m, no code change),
+and the full suite re-run clean afterward (649/649, 21.4m) — identical
+to Phase 21's own clean baseline, confirming the three timeouts were
+machine load, not a regression. `apps/api` full suite: 818/818 (was
+803 at the start of this phase). No confirmed critical cross-project
+write or deletion vulnerability remains open anywhere in either file.
+See [2026-10-11.md](2026-10-11.md)'s "Phase 22" section for the
+complete reconciliation, fix, and updated register.
 
 **Phase 21 closes the three remaining P1 findings from the Phase 20
 register and discovers the true scale of the `scripts.ts`/
