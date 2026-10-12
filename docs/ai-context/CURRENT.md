@@ -79,38 +79,71 @@ Playwright batch ran concurrently on the machine — verified
 environmental by re-running all three affected spec files in isolation
 clean (101/101), then confirmed by a full clean re-run (649/649,
 21.4m) matching Phase 21's baseline exactly. No confirmed critical
-cross-project write or deletion vulnerability remains open.
+cross-project write or deletion vulnerability remains open. **Phase 23
+was the first frontend-only phase since this direction note was
+written** — a hands-on audit (real dev stack, driven in a browser, not
+just read) of merchandise customisation, the AI-concept/design-request
+path, and saved-design discovery found every control in that journey
+already working correctly, with honest failure states throughout
+(including the exact "no provider key configured" message for AI
+generation this product direction section has flagged as blocked since
+Phase 18). The one verified, scoped visual-quality gap — the garment
+body was a flat gradient with no texture, next to print/embroidery
+compositing that already had real shadow/light treatment — was closed
+additively: a woven-cotton texture and a soft sheen, both clipped to
+the garment's own silhouette, with zero changes to the shared
+embroidery compositor. True Placeit-level photorealism is still open,
+for the same reason it has been since Phase 13: it needs either live
+AI image generation (same missing keys) or a materially larger
+rendering pass than one additive phase should attempt.
 
-## Where things stand (as of 2026-10-12, Phase 22)
+## Where things stand (as of 2026-10-12, Phase 23)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 22)" in
+- **HEAD**: see "Commit SHA (Phase 23)" in
   [2026-10-11.md](2026-10-11.md) for the full list; check `git log -1`
   rather than trusting a stale SHA here.
-- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 22"
+- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 23"
+  section — the first frontend-only phase: a hands-on audit (real dev
+  stack, driven in a browser) of merchandise customisation, the
+  Moodboards → Design Request → AI concept path, and saved-design
+  discovery found every control in that journey already working
+  correctly, with honest failure states throughout — including the
+  exact "Image generation is not available in this environment — no
+  provider key is configured" message with no provider key set, and a
+  flat-colour embroidery upload correctly refusing with a specific
+  cause rather than silently producing nothing. A sub-768px horizontal
+  -overflow layout gap was found and reported, not fixed — every
+  realistic desktop/laptop width is already clean and already tested.
+  The one scoped visual-quality fix made: `lib/merch-garments.ts`'s
+  flat gradient body fill gained a woven-cotton texture and a soft
+  sheen, both clipped to the garment's own silhouette via the exact
+  same path string the garment's alpha channel already is — additive,
+  with the shared `composeOnGarment` embroidery compositor
+  (`EmbroideryPlacement.tsx`) deliberately untouched, so Embroidery
+  Studio inherits none of the risk while still reading more textured
+  through its own existing multiply-light pass. New regression test
+  verified the honest way: reverted via `git stash`, watched it fail,
+  restored, watched it pass. `merchandise`/`merchandise-quality`/
+  `merchandise-bundles`/`embroidery-studio` specs: 54/54. Full e2e:
+  650/650, zero failures, techcodie's territory untouched and green.
+  Also found and worked around (without editing any tracked file): the
+  worktree's own `pnpm dev` MinIO image is no longer pullable from
+  quay.io (401, and no longer cached locally either) — unfixed,
+  reported as next-task infrastructure work.
+- **Previous checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 22"
   section — closed all 49 confirmed project-scoping defects the Phase
   21 audit found in `scripts.ts`/`measurement-specs.ts` and escalated
   to a P0 handoff rather than fixing in one sitting. All 32 `scripts.ts`
   routes (including `GET /v1/images/:id`) and all 17
   `measurement-specs.ts` routes now require a `projectId` query
   parameter checked directly against the resource's own project — the
-  identical pattern Phases 10/18–21 established. Fifteen new `apps/api`
-  regression tests. Scene Studio's own data loader and the measurement
-  spec editor/print pages — both calling the backend directly rather
-  than through the Next.js proxy — were found by the same repo-wide
-  grep this session now runs on every such fix, and updated. The full
-  e2e suite's first run reported 4 failures: one was a real test-literal
-  update this phase's own fix required; the other three were bare
-  90-second timeouts during an abnormally slow run (1.4h against a
-  19.9-minute baseline, with a second Playwright batch running
-  concurrently) and were confirmed environmental by an isolated re-run
-  (101/101 clean) and a full clean re-run (649/649, 21.4m, matching
-  Phase 21's baseline exactly). No confirmed critical cross-project
-  write or deletion vulnerability remains open; the previous Phase 21
-  "Where things stand" entry (below) is superseded but kept for
-  history.
-- **Previous checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 21"
+  identical pattern Phases 10/18–21 established. Full e2e, after
+  confirming three apparent failures were machine-load noise: 649/649,
+  21.4m. No confirmed critical cross-project write or deletion
+  vulnerability remains open. Phase 21 (below) predates it, same file.
+- **Earlier**: [2026-10-11.md](2026-10-11.md), "Phase 21"
   section — closed the three remaining P1 findings from the Phase 20
   register: board rename (`PATCH /v1/moodboards/:id`), character
   read/write exposure (`GET /v1/characters/:id`, `GET`/`PUT
@@ -155,6 +188,86 @@ cross-project write or deletion vulnerability remains open.
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 23 is the first frontend-only phase this session, and it is
+mostly a confirmation rather than a fix.** The mission asked for a
+hands-on audit of merchandise customisation, the AI-concept/design
+-request path, and saved-design discovery/navigation — not a read of
+the code, an actual browser driven through the real dev stack (a real
+Fastify API, a real Next server, a real Postgres/MinIO, the real dev
+-login shim). Every control exercised worked correctly:
+
+- collection → product → customise (garment colour, per-region
+  recolour, a print pulled from a real uploaded Moodboard reference,
+  embroidery from a real uploaded artwork) → save → the saved-designs
+  index → reopen with state restored exactly, including the
+  edit-vs-duplicate save semantics (`Save changes` / `Save as a new
+  design` / `Discard and start fresh`);
+- print and embroidery both genuinely clip to the garment's own
+  silhouette (confirmed via the export, not just the live canvas);
+  embroidery produces real stitch-texture rendering once given artwork
+  with actual contrast, and a flat single-colour upload correctly
+  refuses with a specific, honest cause rather than silently producing
+  nothing;
+- Moodboards → annotate → Design Request → `Generate Concept` with no
+  `OPENAI_API_KEY`/`IMAGE_API_KEY` configured anywhere in this
+  worktree returns a 503 and the page shows "Image generation is not
+  available in this environment — no provider key is configured" —
+  exactly the honest message the product direction note above has
+  been waiting on evidence for since Phase 18.
+
+One layout gap was found and reported, not fixed: below ~768px
+viewport width the page overflows horizontally (390px needs 726px);
+every realistic desktop/laptop width (768/1024/1280px) is already
+clean, and a dedicated overflow test already exists and already passes
+at those widths — a low-priority edge case for a desk-bound production
+tool, not the phase's priority.
+
+**The one scoped visual-quality fix**, chosen by the human after the
+audit's two real candidates (this layout gap, or richer rendering)
+were put to them directly, because the mission's own Section D was cut
+off mid-list in the prompt as received: `lib/merch-garments.ts`'s
+garment body went from a flat 5-stop linear gradient to that same
+gradient plus a woven-cotton texture (`feTurbulence`, reduced to a
+faint black alpha) and a soft upper-chest sheen (a radial white
+gradient blended `screen`) — both clipped to the BODY path's own
+silhouette via a `<clipPath>` built from the identical `d` string the
+garment's alpha channel already is, so there is no new geometry for a
+print or embroidery's own clipping mask to disagree with. The shared
+`composeOnGarment` compositor (`EmbroideryPlacement.tsx`, which
+Embroidery Studio also depends on) was deliberately NOT touched — the
+richer garment image flows through its existing multiply-light pass
+unchanged, so embroidery reads more textured too with zero edits to,
+or risk for, Embroidery Studio's own test suite.
+
+Verified as a real change, not an assumed one: sampled a 40px interior
+strip of the exported garment and counted distinct pixel values (2
+before, consistent with a smooth gradient; 17+ after), then wrote a
+permanent regression test on that measurement and checked it the
+honest way — reverted the fix with `git stash`, watched the new test
+fail (`distinctCount: 2` against a threshold of 8), restored the fix,
+watched it pass — before keeping it. `merchandise.spec.ts` +
+`merchandise-quality.spec.ts` (the full pixel-level "garment output
+quality lab", every silhouette-clipping and recolouring assertion) +
+`merchandise-bundles.spec.ts` + `embroidery-studio.spec.ts`: 54 passed
+(54). `apps/web` typecheck and `next build`: clean. Full e2e suite:
+**650 passed (650), zero failures** — including techcodie's own
+body-simulation territory, untouched this phase and green.
+
+Also found, and worked around without editing any tracked file: this
+worktree's own `pnpm dev` cannot start, because
+`quay.io/minio/minio:RELEASE.2024-10-13T13-34-11Z` is no longer
+pullable (401 Unauthorized on the manifest HEAD) and is no longer in
+the local Docker image cache either, despite other worktrees' running
+containers still using it. Not a repository defect — `docker-
+compose.yml` is unedited — and worth a real fix in a future phase
+(see "Next recommended task" in the Phase 23 checkpoint). This
+session's own manual exploration used the worktree's already-healthy
+e2e Postgres/MinIO (5495/9070) under a separate database and bucket,
+never touching the e2e suite's own data.
+
+See [2026-10-11.md](2026-10-11.md)'s "Phase 23" section for the
+complete audit, the fix, and the updated register.
 
 **Phase 22 closes all 49 confirmed project-scoping defects Phase 21's
 audit found and escalated** — the P0 handoff this register has carried
