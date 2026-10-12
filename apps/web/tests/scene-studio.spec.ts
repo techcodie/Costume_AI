@@ -583,6 +583,74 @@ test.describe('navigation', () => {
   });
 });
 
+/**
+ * THE DEV BANNER WRAPS RATHER THAN FORCING THE PAGE WIDE — PHASE 24.
+ *
+ * `.dev-banner` is a `display: flex` row with no `flex-wrap`, rendered on
+ * EVERY page the shim is live on. At 640px and below its three children
+ * (the bold label, the explanation, "serving <sha> on <branch> · started
+ * ...") could not fit on one line and would not wrap either, so the ROW's
+ * own intrinsic width — not any one page's own content — set the floor
+ * `document.documentElement.scrollWidth` could never go below. That is
+ * what made it a UNIVERSAL overflow, identical to the pixel on five
+ * unrelated pages at once (merchandise, moodboards, scene, costume,
+ * characters), each previously reported as overflowing "below ~768px"
+ * when the shared banner was in fact the dominant cause down to 640px.
+ *
+ * Fixed with `flex-wrap: wrap` on `.dev-banner` alone — the row now
+ * breaks onto additional lines instead of refusing to shrink. Narrower
+ * than 640px still overflows on most pages (the Sidebar's own fixed
+ * width plus a page's own minimum content width — a different, smaller,
+ * scattered issue, deliberately not addressed here; see the Phase 24
+ * checkpoint).
+ */
+test.describe('the dev banner at narrow widths', () => {
+  test('wraps instead of forcing the page wider than the viewport', async ({ page, context }) => {
+    const org = await seedOrg('dev-banner-overflow');
+    await useSession(context, org);
+    /*
+     * THE E2E HARNESS SIGNS IN VIA COOKIE INJECTION, NOT THE SHIM.
+     *
+     * `useSession` sets the session cookies directly, same as every other
+     * test in this file — this suite never sets `DEV_LOGIN=1` on the server,
+     * so `GET /api/dev-login` 404s here exactly as it does in production,
+     * and the banner `useDevShim()` reads never renders it. The bug being
+     * pinned is pure CSS layout on `.dev-banner` and has nothing to do with
+     * whether the real shim is configured, so the one request the banner
+     * depends on is faked directly — the same response shape the real route
+     * returns when the shim IS live — rather than standing up a second,
+     * differently-configured server just for this test.
+     */
+    await page.route('**/api/dev-login', (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          enabled: true,
+          server: { sha: 'testsha1', branch: 'web/moodboards', startedAt: new Date().toISOString() },
+        }),
+      });
+    });
+    await page.goto('/scene');
+    await expect(page.getByTestId('dev-banner')).toBeVisible();
+
+    for (const width of [768, 640]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflow = await page.evaluate(() => (
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      ));
+      expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+
+    // The banner's own content is still all present and readable — wrapping
+    // onto more lines is not the same as something being clipped or hidden.
+    await expect(page.getByTestId('dev-banner')).toContainText('DEVELOPMENT LOGIN');
+    await expect(page.getByTestId('dev-banner-server')).toBeVisible();
+    await expect(page.getByTestId('dev-banner-sha')).toBeVisible();
+  });
+});
+
 test.describe('without a session', () => {
   test('says authentication is not built rather than faking a login', async ({ page }) => {
     await page.goto('/scene');

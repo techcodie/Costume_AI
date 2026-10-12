@@ -476,7 +476,7 @@ html, body {
  * Loud on purpose. Every other guard around the shim is invisible in a
  * screenshot, and a stub that looks like the real thing is what becomes it. */
 .dev-banner {
-  display: flex; gap: var(--space-lg); align-items: baseline;
+  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: baseline;
   background: repeating-linear-gradient(
     -45deg, #f6e3c9, #f6e3c9 10px, #f2dcbe 10px, #f2dcbe 20px);
   border: 1px solid #c9a468; border-left: 4px solid #a06a12;
