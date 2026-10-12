@@ -95,44 +95,67 @@ the garment's own silhouette, with zero changes to the shared
 embroidery compositor. True Placeit-level photorealism is still open,
 for the same reason it has been since Phase 13: it needs either live
 AI image generation (same missing keys) or a materially larger
-rendering pass than one additive phase should attempt.
+rendering pass than one additive phase should attempt. **Phase 24 is
+the final integration and release-acceptance phase.** It closed the
+two real infrastructure/layout gaps Phase 23 reported rather than
+fixing: the local-dev MinIO blocker turned out to be upstream
+-permanent (MinIO Inc. archived the open-source server entirely in
+2025 — confirmed via `dl.min.io`'s own HTTP 410 message, and quay.io's
+anonymous-pull token now carries zero actual grant, reproduced
+directly against the registry API) and was resolved with a human
+-approved, digest-pinned, independently-verified community mirror, the
+same fix applied to CI; the sub-768px overflow traced to ONE universal
+cause (the dev banner's un-wrapped flex row, identical on every page)
+rather than many, fixed with one CSS property, with the remaining
+smaller sub-640px issues correctly identified as the Sidebar's own
+deliberate fixed width and deferred rather than chased into a broad
+responsive redesign. Phase 23's rendering changes, the full merchandise
+/AI-concept/saved-design journey, and the entire product were
+re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-12, Phase 23)
+## Where things stand (as of 2026-10-12, Phase 24)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 23)" in
+- **HEAD**: see "Commit SHA (Phase 24)" in
   [2026-10-11.md](2026-10-11.md) for the full list; check `git log -1`
   rather than trusting a stale SHA here.
-- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 23"
+- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 24"
+  section — final integration and release acceptance. The MinIO
+  blocker Phase 23 worked around is now fixed for real: reproduced the
+  quay.io failure directly against the registry API (an anonymous
+  token with a zero-action grant, not a credentials problem), confirmed
+  via `dl.min.io`'s own HTTP 410 message that MinIO Inc. archived the
+  open-source server entirely in 2025 with no official distribution
+  left at all, and — after putting the resulting trust decision to the
+  human rather than choosing alone — pinned a specific, independently
+  -verified GHCR mirror by digest in both `docker-compose.yml` and CI.
+  Validated via the actual `pnpm dev` startup path, not a standalone
+  pull: a real `READY` banner, a real dev-login, a real presigned-URL
+  upload. One non-destructive `chown` fixed a root-vs-non-root
+  ownership mismatch on the worktree's own persistent volume along the
+  way. The sub-768px overflow Phase 23 reported turned out to have ONE
+  universal cause on every page tested — the dev banner's own
+  un-wrapped flex row — found by walking the live DOM at narrowing
+  widths rather than assumed; fixed with one `flex-wrap` property,
+  moving the clean boundary from 768px to 640px. The remaining smaller,
+  scattered sub-640px issues trace to the Sidebar's own deliberate
+  fixed width and were correctly deferred rather than chased into a
+  broad responsive redesign. Phase 23's fabric-texture/sheen rendering
+  change, the full merchandise/AI-concept/saved-design journey, and
+  the entire product were re-verified: full e2e **651/651, zero
+  failures**.
+- **Previous checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 23"
   section — the first frontend-only phase: a hands-on audit (real dev
   stack, driven in a browser) of merchandise customisation, the
   Moodboards → Design Request → AI concept path, and saved-design
   discovery found every control in that journey already working
-  correctly, with honest failure states throughout — including the
-  exact "Image generation is not available in this environment — no
-  provider key is configured" message with no provider key set, and a
-  flat-colour embroidery upload correctly refusing with a specific
-  cause rather than silently producing nothing. A sub-768px horizontal
-  -overflow layout gap was found and reported, not fixed — every
-  realistic desktop/laptop width is already clean and already tested.
-  The one scoped visual-quality fix made: `lib/merch-garments.ts`'s
-  flat gradient body fill gained a woven-cotton texture and a soft
-  sheen, both clipped to the garment's own silhouette via the exact
-  same path string the garment's alpha channel already is — additive,
+  correctly, with honest failure states throughout. The one scoped
+  visual-quality fix made: `lib/merch-garments.ts`'s flat gradient
+  body fill gained a woven-cotton texture and a soft sheen, additive,
   with the shared `composeOnGarment` embroidery compositor
-  (`EmbroideryPlacement.tsx`) deliberately untouched, so Embroidery
-  Studio inherits none of the risk while still reading more textured
-  through its own existing multiply-light pass. New regression test
-  verified the honest way: reverted via `git stash`, watched it fail,
-  restored, watched it pass. `merchandise`/`merchandise-quality`/
-  `merchandise-bundles`/`embroidery-studio` specs: 54/54. Full e2e:
-  650/650, zero failures, techcodie's territory untouched and green.
-  Also found and worked around (without editing any tracked file): the
-  worktree's own `pnpm dev` MinIO image is no longer pullable from
-  quay.io (401, and no longer cached locally either) — unfixed,
-  reported as next-task infrastructure work.
-- **Previous checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 22"
+  deliberately untouched. Full e2e: 650/650.
+- **Earlier**: [2026-10-11.md](2026-10-11.md), "Phase 22"
   section — closed all 49 confirmed project-scoping defects the Phase
   21 audit found in `scripts.ts`/`measurement-specs.ts` and escalated
   to a P0 handoff rather than fixing in one sitting. All 32 `scripts.ts`
@@ -188,6 +211,77 @@ rendering pass than one additive phase should attempt.
 Not pushed. Not merged to `main`.
 
 ## What is real right now, on this branch
+
+**Phase 24 is the final integration and release-acceptance phase**,
+and it closed the two real gaps Phase 23 reported rather than fixed.
+
+**The local-dev MinIO blocker was upstream-permanent, not transient,
+and is now fixed.** Reproduced the exact quay.io failure against the
+registry API directly: the anonymous token endpoint returns a 200 and
+a well-formed JWT for `repository:minio/minio:pull`, but the token's
+own `access` grant is `"actions":[]` — empty — so every pull 401s
+regardless of tag. Checked further per the mission's instruction to
+consult official sources: `dl.min.io`'s binary release endpoints, for
+every platform, now return HTTP 410 with MinIO Inc.'s own words — "The
+open-source MinIO Server, MinIO Client (mc) and MinIO KES projects are
+archived and no longer maintained." There is no official distribution
+left anywhere. Put the resulting trust decision to the human rather
+than picking an image unilaterally, since it bears on supply-chain
+trust for object storage, not a pure engineering call. Approved: pin a
+specific, independently-verified community GHCR mirror, dev-only.
+Tested two candidates before pinning either — one claims a public,
+transparent re-host but actually requires GHCR authentication even for
+an anonymous pull, reproduced directly; the other (`intikhab49/
+minio-from-source`) genuinely works: a real pull succeeds, `--version`
+prints a real commit-id and MinIO's own AGPLv3 license text, and the
+pinned digest was confirmed to be a genuine multi-arch (amd64 + arm64)
+manifest-list INDEX, not an architecture-specific child, so it
+resolves correctly on both GitHub Actions' amd64 runners and this
+arm64 dev machine. One non-destructive defect found and fixed along
+the way: the worktree's own persistent volume was initialised by the
+old (root-running) image, and the new image runs as non-root — a
+`chown` on the volume's existing files (nothing deleted, verified
+present before and after) resolved it, following the fix MinIO's own
+error message named. Validated via the ACTUAL startup path: a cold
+`pnpm dev` through to the real `READY` banner, then a real dev-login
+and a real presigned-URL upload, both 200 — not just a standalone
+image pull. The identical fix applied to CI's MinIO step, simulated
+locally with the exact command CI runs (clean, healthy), but not yet
+confirmed against real GitHub Actions since nothing here is pushed.
+
+**The sub-768px overflow had ONE universal cause, not many — found by
+walking the live DOM at narrowing widths on five unrelated pages
+rather than guessing.** Every page's overflow at 640px traced to the
+exact same component: `DevBanner`'s `.dev-banner`, a `flex` row with
+no `flex-wrap`, rendered globally whenever the dev-login shim is live.
+All five pages showed the identical 726px `scrollWidth` — the banner's
+own row was the floor every page's width could not go below. Fixed
+with one property. Re-diagnosed after: the clean boundary moves from
+768px to 640px on four of five pages tested; the remaining smaller,
+scattered sub-640px issues (a collection card's fixed min-width, a
+moodboard image-remove button, a form input) are genuinely separate
+root causes in separate components, and trace at the floor to the
+Sidebar's own fixed, deliberate, cross-every-page width — no
+collapsible nav exists anywhere in this product. Correctly deferred
+rather than chased into the broad responsive redesign the mission
+cautioned against. New regression test verified the honest way:
+`git stash` on the CSS alone, watched it fail (86px overflow at
+640px), restored, watched it pass.
+
+**Everything from Phase 23 was re-verified, not merely assumed
+intact.** The full "garment output quality lab" (every silhouette
+-clipping, recolouring, and the fabric-texture regression test): 31/31.
+The complete Moodboards → Design Request → generate-concept →
+use-as-merchandise-print-source → save → reload journey, run
+deterministically against the fake provider (no live AI call needed
+or made): verified via `moodboards.spec.ts`'s own dedicated test for
+exactly this. `apps/api` full suite unchanged at 818/818 (no API code
+touched this phase). `next build` and typecheck clean. **Full e2e:
+651 passed (651), zero failures** — including techcodie's own body
+-simulation territory, untouched this phase and green.
+
+See [2026-10-11.md](2026-10-11.md)'s "Phase 24" section for the
+complete investigation, both fixes, and the updated register.
 
 **Phase 23 is the first frontend-only phase this session, and it is
 mostly a confirmation rather than a fix.** The mission asked for a
