@@ -127,11 +127,64 @@ function bodyGradientStops(hex: string): { offset: number; color: string }[] {
   ];
 }
 
+/**
+ * ── FABRIC TEXTURE AND SHEEN, PHASE 23 ──
+ *
+ * Additive to the existing flat gradient, never a replacement for it, and
+ * strictly bounded to the BODY path's own silhouette — never the trims
+ * (collar/hood/pocket/cuffs/hem/handle), which keep rendering exactly as
+ * before. Two layers, both inside a `<clipPath>` built from the body's own
+ * `d` string, so there is no new geometry for a print or embroidery's
+ * `destination-in` mask to disagree with: the clip is the same path the
+ * garment's own alpha channel already is.
+ *
+ * 1. A woven-cotton texture: `feTurbulence` run through a matrix that keeps
+ *    only a faint alpha (roughly 0.02-0.1, never fully opaque) from the
+ *    noise's own RGB, so it reads as a weave rather than a visible pattern
+ *    — painted black, which only ever darkens, and clipped to the body
+ *    path so the turbulence itself can never extend past the silhouette.
+ * 2. A soft upper-chest sheen: a radial gradient from white at low opacity
+ *    to transparent, blended with `screen` so it only ever lightens, never
+ *    introduces a colour the garment doesn't already have.
+ *
+ * Both are generated once per template call (not per product) since they
+ * depend only on the frame size, not on colour or body shape.
+ */
+function fabricOverlayDefs(): string {
+  return `<filter id="fabricWeave" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="noise"/>
+      <feColorMatrix in="noise" type="matrix"
+        values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.08 0.08 0.08 0 -0.05" result="weaveAlpha"/>
+    </filter>
+    <radialGradient id="sheen" cx="0.38" cy="0.22" r="0.55">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.22"/>
+      <stop offset="0.6" stop-color="#fff" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>`;
+}
+
+/** The texture + sheen overlay for ONE body path, clipped to that exact
+ * shape. Fixed id, not unique per call: each template's output is its own
+ * standalone SVG document (loaded as a separate `data:` URL `<img>`), never
+ * inlined alongside another one, so there is no cross-document id to clash
+ * with — the same reason `id="body"` on the gradient below is also fixed. */
+function fabricOverlay(bodyPath: string): string {
+  return `<clipPath id="bodyClip"><path d="${bodyPath}"/></clipPath>
+    <g clip-path="url(#bodyClip)">
+      <rect width="${MERCH_FRAME.w}" height="${MERCH_FRAME.h}" filter="url(#fabricWeave)"/>
+      <rect width="${MERCH_FRAME.w}" height="${MERCH_FRAME.h}" fill="url(#sheen)" style="mix-blend-mode:screen"/>
+    </g>`;
+}
+
 interface TemplateParts {
   /** Extra <defs> content beyond the shared gradients every template gets. */
   extraDefs?: string;
   /** The garment body outline — filled with the body gradient. */
   body: string;
+  /** The SAME body outline's own `d`, used to clip the fabric texture/sheen
+   * overlay to exactly the body's silhouette — never the trims, which stay
+   * exactly as drawn before this phase. */
+  bodyPath: string;
   /** Folds and seams drawn over the body — what the embroidery multiply pass
    * has to work with, same role garment-front.svg's own fold lines play. */
   lines: string;
@@ -157,10 +210,12 @@ function wrapSvg(bodyHex: string, parts: TemplateParts): string {
         <stop offset="0" stop-color="#000" stop-opacity="0"/>
         <stop offset="1" stop-color="#000" stop-opacity="0.12"/>
       </linearGradient>
+      ${fabricOverlayDefs()}
       ${parts.extraDefs ?? ''}
     </defs>
     <rect width="${w}" height="${h}" fill="none"/>
     ${parts.body}
+    ${fabricOverlay(parts.bodyPath)}
     <g stroke="${shade(bodyHex, -0.3)}" fill="none" opacity="0.3">${parts.lines}</g>
     ${parts.trim ?? ''}
   </svg>`;
@@ -189,6 +244,7 @@ function tshirt(hex: string, view: MerchView, regions?: RegionColors): string {
   const collarHex = regionHex('collar');
   const collar = view === 'front' ? TEE_COLLAR_FRONT : TEE_COLLAR_BACK;
   return wrapSvg(hex, {
+    bodyPath: TEE_BODY,
     body: `<path d="${TEE_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
       <path d="${collar}" fill="${shade(collarHex, -0.08)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`,
     lines: view === 'front'
@@ -219,6 +275,7 @@ function hoodie(hex: string, view: MerchView, regions?: RegionColors): string {
     : `<path d="M220 86 Q320 10 420 86 Q380 110 320 112 Q260 110 220 86Z"
          fill="${shade(hoodHex, -0.14)}" stroke="${shade(hoodHex, -0.26)}" stroke-width="2"/>`;
   return wrapSvg(hex, {
+    bodyPath: HOODIE_BODY,
     body: `<path d="${HOODIE_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${hood}`,
     lines: `<path d="M190 280 C198 380 194 500 184 640" stroke-width="3"/>
             <path d="M450 280 C442 380 446 500 456 640" stroke-width="3"/>`,
@@ -250,6 +307,7 @@ function sweatshirt(hex: string, view: MerchView, regions?: RegionColors): strin
         C380 94 352 102 320 102 C288 102 260 94 250 80 Z"
         fill="${shade(collarHex, -0.12)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`;
   return wrapSvg(hex, {
+    bodyPath: SWEATSHIRT_BODY,
     body: `<path d="${SWEATSHIRT_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${collar}`,
     lines: `<path d="M198 260 C206 370 202 480 192 650" stroke-width="3"/>
             <path d="M442 260 C434 370 438 480 448 650" stroke-width="3"/>`,
@@ -271,6 +329,7 @@ function pyjama(hex: string, view: MerchView, regions?: RegionColors): string {
       C378 102 354 112 320 112 C286 112 262 102 252 92 Z"
       fill="${shade(collarHex, -0.08)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`;
   return wrapSvg(hex, {
+    bodyPath: PYJAMA_BODY,
     body: `<path d="${PYJAMA_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${collar}`,
     lines: view === 'front'
       ? `<path d="M320 150 L320 636" stroke-width="2" stroke-dasharray="6 6"/>
@@ -296,6 +355,7 @@ function bag(hex: string, view: MerchView, regions?: RegionColors): string {
   const regionHex = regionHexReader(hex, regions);
   const handleHex = regionHex('handle');
   return wrapSvg(hex, {
+    bodyPath: BAG_BODY,
     body: `<path d="${BAG_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
       <path d="${BAG_HANDLE}" fill="none" stroke="${shade(handleHex, -0.3)}" stroke-width="14"/>
       <path d="${BAG_HANDLE}" fill="none" stroke="${shade(handleHex, 0.1)}" stroke-width="7"/>`,

@@ -405,6 +405,57 @@ test.describe('garment output quality lab', () => {
     }
   });
 
+  /**
+   * THE FABRIC WEAVE AND SHEEN, PHASE 23.
+   *
+   * `lib/merch-garments.ts`'s body fill went from a flat gradient to a
+   * gradient plus a clipped `feTurbulence` weave and a radial sheen. The
+   * honest way to assert "this is textured" is a DISTINCT-VALUE COUNT, not
+   * a fill-rate or an opaque-pixel count: a perfectly smooth gradient also
+   * has 100% fill and plenty of opaque pixels, and would pass either of
+   * those while being exactly the flat render this phase replaced. A
+   * smooth horizontal gradient changes so little over a few dozen
+   * CSS pixels that a short interior row samples only a handful of
+   * distinct values; real per-pixel noise does not.
+   *
+   * Sampled on the EXPORT, not the live canvas, because the export is what
+   * a costume department actually looks at full-size — and because this is
+   * the same pipeline the silhouette-clipping tests above already trust.
+   */
+  test('the garment body carries a real fabric texture, not a flat gradient', async ({ page, context }) => {
+    const org = await seedOrg('quality-fabric-texture');
+    await useSession(context, org);
+    await createCollection(page, 'Texture Lab Catalogue');
+    await createProduct(page, 'Texture Lab Catalogue', 'tshirt', 'Texture Tee');
+    await page.getByTestId('merchandise-product-card').filter({ hasText: 'Texture Tee' })
+      .getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    const exported = await exportAndDecode(page);
+    // A horizontal strip through the chest, well clear of the collar, the
+    // fold lines and the garment's own outline — body fill only.
+    const distinctCount = await page.evaluate(async ({ src }) => {
+      const img = new Image();
+      await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = src; });
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d');
+      if (g === null) throw new Error('no 2d context');
+      g.drawImage(img, 0, 0);
+      const y = Math.round(c.height * 0.42);
+      const xStart = Math.round(c.width * 0.42);
+      const data = g.getImageData(xStart, y, Math.round(c.width * 0.16), 1).data;
+      const seen = new Set<number>();
+      for (let i = 0; i < data.length; i += 4) seen.add(data[i] ?? 0);
+      return seen.size;
+    }, { src: `data:image/png;base64,${exported.bytes.toString('base64')}` });
+    await attachConfig(test.info(), 'texture-config', { distinctRedValuesInStrip: distinctCount });
+    expect(
+      distinctCount,
+      'a flat gradient changes by only a handful of levels across this strip; a real weave does not',
+    ).toBeGreaterThan(8);
+  });
+
   test('a lighter and a darker garment colour, and front vs back, are genuinely different renders', async (
     { page, context },
   ) => {
