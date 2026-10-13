@@ -113,14 +113,50 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-14, Phase 27)
+## Where things stand (as of 2026-10-14, Phase 29)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHAs (Phase 27)" in
-  [2026-10-14.md](2026-10-14.md) for the full list; check `git log -1`
-  rather than trusting a stale SHA here.
-- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 27"
+- **HEAD**: `ae15e7b`; check `git log -1` rather than trusting a stale
+  SHA here.
+- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 29"
+  section — Embroidery Studio and Costume/Scene Studio workspace
+  polish, real-browser audit. Embroidery Studio's existing layout and
+  controls were found already strong; the one real defect was a
+  mobile ergonomics issue — the three-column layout collapses to one
+  column in literal DOM order below 900px, so a user scrolled past
+  four full settings panels before ever seeing their own artwork
+  preview. Fixed with one `order: -1` on the preview column
+  (presentational only, nothing above 900px changes). On Costume
+  Workspace, a systematic bounding-box sweep at 390px found one real,
+  narrow overflow: the shared `StageBar` component's "— suggested"
+  badge had `white-space: nowrap`, making one stage item wider than
+  the screen on its own — fixed with a `max-width: 480px` wrap rule,
+  which (since `StageBar` is not a protected file and renders on both
+  pages) also fixed the identical overflow on Scene Studio without
+  touching any of Ritik's named Scene Studio files. The page's dense
+  story-day/wardrobe content was reviewed and left untouched — each
+  looks like deliberate, reasoned design (documented inline in the
+  component/CSS) rather than a defect. Verified: `tsc` clean, `next
+  build` clean, embroidery-studio.spec.ts 21/21, stages-are-state.spec.ts
+  4/4, five Costume Workspace specs 44/44 — no regressions, no
+  protected or owner-gated file touched.
+- **Previous checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 28"
+  section — connected creative workflow. The Design Requests index was
+  pure text despite every request carrying real image content (a
+  reference image and/or generated concept images, already rendered in
+  full on the detail page). Each card now leads with its most recent
+  generated concept (by `createdAt`, never array position) when one is
+  actually in storage, falling back to the reference image, falling
+  back to no image for a request with genuinely neither yet — never a
+  decorative placeholder. A real bug was found and fixed in the
+  audit's OWN sign-in script first: `DevBanner` and `DevSignIn` each
+  run an independent async probe, so waiting on the banner is not
+  proof the sign-in button has mounted too — the exact "a guard must
+  test its own premise" class of bug this repo's CLAUDE.md names.
+  Verified: `tsc` clean, moodboards.spec.ts + workflow-index-pages.spec.ts
+  24/24.
+- **Previous checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 27"
   section — premium frontend transformation. A hands-on, real-browser
   visual audit (9 named product areas, two viewports, 28 screenshots)
   ranked five findings by user impact and fixed all five, reusing the
