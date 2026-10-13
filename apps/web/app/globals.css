@@ -4259,6 +4259,19 @@ th.spec-table__base-col { background: var(--rule-strong); }
   color: var(--ink-tertiary);
 }
 
+/* Phase 29: `.stage__suggested`'s `white-space: nowrap` is there so the
+   "— suggested" badge doesn't break mid-phrase on a normal-width line next
+   to its stage label — correct there, but at a narrow viewport one stage
+   item (label + badge) can be wider than the screen on its own, which
+   `.stages__list`'s own `flex-wrap` cannot fix since it wraps between
+   items, not within one. Letting the badge wrap below ~480px keeps every
+   stage on screen without touching the "flat row of state, not a stepper"
+   layout above. */
+@media (max-width: 480px) {
+  .stage { flex-wrap: wrap; }
+  .stage__suggested { white-space: normal; }
+}
+
 /* ── THE COMPOSED GRID ──
 
    One cell per garment, ordered by the layer enum. Composed here rather than
@@ -4692,7 +4705,17 @@ th.spec-table__base-col { background: var(--rule-strong); }
 @media (max-width: 1280px) {
   .emb__layout { grid-template-columns: 216px minmax(0, 1fr); }
 }
-@media (max-width: 900px) { .emb__layout { grid-template-columns: minmax(0, 1fr); } }
+/* Phase 29: below 900px the three columns stack in DOM order, which put the
+   preview (the picture this whole screen is FOR, per the comment on
+   .emb__layout above) after a full screen's worth of settings panels — four
+   panels of scrolling before a mobile user ever saw their own artwork. A
+   grid `order` pulls the centre column first; it is presentational only,
+   changes nothing above 900px, and the two rails keep their own relative
+   order below it. */
+@media (max-width: 900px) {
+  .emb__layout { grid-template-columns: minmax(0, 1fr); }
+  .emb__centre { order: -1; }
+}
 
 .emb__rail { display: grid; gap: var(--space-md); align-content: start; }
 .emb__block {
