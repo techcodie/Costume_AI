@@ -1851,6 +1851,34 @@ describe('designs: print-source validation is project-scoped, not only org-scope
     expect((saved.json() as { error: string }).error)
       .toBe('config.regionPrint.front.collar.moodboardImageId and config.regionPrint.front.collar.conceptId are mutually exclusive');
   });
+
+  /**
+   * HONEST, NOT SILENT (Phase 26) — the exact "collect, do not apply"
+   * behaviour the top-level print source already has for a deleted
+   * concept, now proved for a REGION's own concept source too, since both
+   * read through the identical `resolveConceptPrintSource`.
+   */
+  it('reports a region\'s concept source as unavailable once the concept itself is deleted, without dropping the assignment', async () => {
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs?projectId=${projectId}`, headers: auth(),
+      payload: { name: 'Region print, concept later deleted', config: { regionPrint: { front: { collar: { conceptId } } } } },
+    });
+    const id = (saved.json() as { id: string }).id;
+
+    await owner`delete from design_request_concepts where id = ${conceptId}::uuid`;
+
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
+    const entry = (fetched.json() as {
+      regionPrint: { front: Record<string, { conceptId: string | null; concept: { available: boolean; orphaned: boolean } | null }> };
+    }).regionPrint.front['collar'];
+    // THE REFERENCE ITSELF IS KEPT — "this design once pointed at a concept
+    // that is now gone" is a different, more honest fact than "this design
+    // never had a region print", and only the former is true here.
+    expect(entry?.conceptId).toBe(conceptId);
+    expect(entry?.concept?.available).toBe(false);
+    expect(entry?.concept?.orphaned).toBe(true);
+  });
 });
 
 /**
