@@ -1169,153 +1169,173 @@ export function MerchandiseCustomizer({
             </div>
           </div>
 
-          {regions.length > 0 ? (
-            <div className="merch-customizer__group" data-testid="merchandise-region-colors">
-              <h4 className="merch-customizer__group-title">Recolour a part</h4>
-              <p className="merch-customizer__hint">
-                Each part below is drawn as its own shape on this {PRODUCT_TYPE_LABEL[productType].toLowerCase()},
-                so changing one leaves the rest — and any print or embroidery — untouched. A part left
-                unset here just follows the garment colour above.
-              </p>
-              {regions.map((region) => {
-                const overridden = regionColors[region.key] !== undefined;
-                return (
-                  <div key={region.key} className="merch-customizer__region-row">
-                    <label className="field field--inline">
-                      <span className="field__label">{region.label}</span>
-                      <input
-                        type="color"
-                        aria-label={`${region.label} colour`}
-                        value={regionColors[region.key] ?? colorHex}
-                        data-testid={`merchandise-region-color-${region.key}`}
-                        onChange={(e) => setRegionColors((prev) => ({ ...prev, [region.key]: e.target.value }))}
-                      />
-                    </label>
-                    {overridden ? (
-                      <button
-                        type="button"
-                        className="button button--ghost"
-                        data-testid={`merchandise-region-color-reset-${region.key}`}
-                        onClick={() => setRegionColors((prev) => {
-                          const next = { ...prev };
-                          delete next[region.key];
-                          return next;
-                        })}
-                      >
-                        Match garment colour
-                      </button>
-                    ) : (
-                      <span className="merch-customizer__hint" data-testid={`merchandise-region-color-following-${region.key}`}>
-                        Following garment colour
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-
-          {regionPrintEligible.length > 0 ? (
-            <div className="merch-customizer__group" data-testid="merchandise-region-print">
-              <h4 className="merch-customizer__group-title">Independent part print — {VIEW_LABEL[view]}</h4>
-              <p className="merch-customizer__hint">
-                Give ONE part of this {PRODUCT_TYPE_LABEL[productType].toLowerCase()} its own print —
-                independent of the whole-garment print below, and of every other part. Pulled from an
-                existing Moodboard reference, same as the print below; adjusting one part&apos;s
-                position, size or rotation never moves another part&apos;s.
-              </p>
-              <label className="field">
-                <span className="field__label">Part</span>
-                <select
-                  className="field__input"
-                  data-testid="merchandise-region-print-part-select"
-                  value={regionPrintTarget ?? ''}
-                  onChange={(e) => setRegionPrintTarget(e.target.value as GarmentRegionKey)}
-                >
-                  {regionPrintEligible.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-                </select>
-              </label>
-              {regionPrintTarget !== null ? (() => {
-                const slot = views[view].regionPrint[regionPrintTarget];
-                const conceptUnavailableHere = slot?.source.kind === 'concept' && !slot.source.available;
-                return (
-                  <>
-                    <select
-                      className="field__input"
-                      data-testid={`merchandise-region-print-select-${regionPrintTarget}`}
-                      value={slot === undefined ? '' : slot.source.kind === 'moodboard' ? slot.source.id : `concept:${slot.source.id}`}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        if (v === '') { setRegionPrintSource(regionPrintTarget, null); return; }
-                        if (v.startsWith('concept:')) {
-                          const id = v.slice('concept:'.length);
-                          const known = knownConcepts[id];
-                          setRegionPrintSource(regionPrintTarget, {
-                            kind: 'concept', id, url: known?.url ?? null, available: known?.available ?? false,
-                            designRequestId: known?.designRequestId ?? null,
-                          });
-                          return;
-                        }
-                        setRegionPrintSource(regionPrintTarget, { kind: 'moodboard', id: v });
-                      }}
+          {/* COLOUR AND PRINT ARE TWO CONTROLS FOR THE SAME QUESTION — "what
+           * does this one part look like" — and used to sit in two
+           * identically-weighted boxes with nothing visually tying them
+           * together (Phase 27's own visual audit named this explicitly).
+           * This wrapper changes only the CONTAINER: both sections below
+           * keep their own existing data-testid, their own state, and their
+           * own conditional rendering exactly as before — this groups them,
+           * it does not merge their selection logic. */}
+          {regions.length > 0 || regionPrintEligible.length > 0 ? (
+            <div className="merch-customizer__part-cluster" data-testid="merchandise-part-cluster">
+            {regions.length > 0 ? (
+              <div className="merch-customizer__group merch-customizer__group--clustered" data-testid="merchandise-region-colors">
+                <h4 className="merch-customizer__group-title">Recolour a part</h4>
+                <p className="merch-customizer__hint">
+                  Each part below is drawn as its own shape on this {PRODUCT_TYPE_LABEL[productType].toLowerCase()},
+                  so changing one leaves the rest — and any print or embroidery — untouched. A part left
+                  unset here just follows the garment colour above.
+                </p>
+                {regions.map((region) => {
+                  const overridden = regionColors[region.key] !== undefined;
+                  // THE SAME PART SELECTED BELOW, HIGHLIGHTED HERE — the
+                  // explicit visual link the audit asked for, reusing the
+                  // existing `regionPrintTarget` state rather than inventing
+                  // a second "which part" value to keep in sync.
+                  const isPrintTarget = regionPrintTarget === region.key;
+                  return (
+                    <div
+                      key={region.key}
+                      className={`merch-customizer__region-row${isPrintTarget ? ' is-active' : ''}`}
                     >
-                      <option value="">No print on this part</option>
-                      {referenceImages.length > 0 ? (
-                        <optgroup label="Moodboard references">
-                          {referenceImages.map((img) => (
-                            <option key={img.id} value={img.id}>{img.boardName} — {img.category}</option>
-                          ))}
-                        </optgroup>
-                      ) : null}
-                      {Object.keys(knownConcepts).length > 0 ? (
-                        <optgroup label="Generated concepts">
-                          {Object.entries(knownConcepts).map(([id]) => (
-                            <option key={id} value={`concept:${id}`}>Generated concept</option>
-                          ))}
-                        </optgroup>
-                      ) : null}
-                    </select>
-                    {conceptUnavailableHere ? (
-                      <p
-                        className="field__problem"
-                        data-testid={`merchandise-region-print-concept-unavailable-${regionPrintTarget}`}
-                      >
-                        The generated concept assigned to this part is no longer available. Choose a
-                        different source — the rest of this design is untouched.
-                      </p>
-                    ) : null}
-                    {slot !== undefined ? (
-                      <>
-                        <label className="field">
-                          <span className="field__label">Size</span>
-                          <input
-                            type="range" min={0.05} max={0.9} step={0.01}
-                            data-testid={`merchandise-region-print-scale-${regionPrintTarget}`}
-                            value={slot.placement.scale}
-                            onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { scale: Number(e.target.value) })}
-                          />
-                        </label>
-                        <label className="field">
-                          <span className="field__label">Rotation</span>
-                          <input
-                            type="range" min={-180} max={180} step={1}
-                            data-testid={`merchandise-region-print-rotation-${regionPrintTarget}`}
-                            value={slot.placement.rotation}
-                            onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { rotation: Number(e.target.value) })}
-                          />
-                        </label>
+                      <label className="field field--inline">
+                        <span className="field__label">{region.label}</span>
+                        <input
+                          type="color"
+                          aria-label={`${region.label} colour`}
+                          value={regionColors[region.key] ?? colorHex}
+                          data-testid={`merchandise-region-color-${region.key}`}
+                          onChange={(e) => setRegionColors((prev) => ({ ...prev, [region.key]: e.target.value }))}
+                        />
+                      </label>
+                      {overridden ? (
                         <button
-                          type="button" className="button button--ghost"
-                          data-testid={`merchandise-region-print-remove-${regionPrintTarget}`}
-                          onClick={() => setRegionPrintSource(regionPrintTarget, null)}
+                          type="button"
+                          className="button button--ghost"
+                          data-testid={`merchandise-region-color-reset-${region.key}`}
+                          onClick={() => setRegionColors((prev) => {
+                            const next = { ...prev };
+                            delete next[region.key];
+                            return next;
+                          })}
                         >
-                          Remove print from this part
+                          Match garment colour
                         </button>
-                      </>
-                    ) : null}
-                  </>
-                );
-              })() : null}
+                      ) : (
+                        <span className="merch-customizer__hint" data-testid={`merchandise-region-color-following-${region.key}`}>
+                          Following garment colour
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+  
+            {regionPrintEligible.length > 0 ? (
+              <div className="merch-customizer__group merch-customizer__group--clustered" data-testid="merchandise-region-print">
+                <h4 className="merch-customizer__group-title">Independent part print — {VIEW_LABEL[view]}</h4>
+                <p className="merch-customizer__hint">
+                  Give ONE part of this {PRODUCT_TYPE_LABEL[productType].toLowerCase()} its own print —
+                  independent of the whole-garment print below, and of every other part. Pulled from an
+                  existing Moodboard reference, same as the print below; adjusting one part&apos;s
+                  position, size or rotation never moves another part&apos;s.
+                </p>
+                <label className="field">
+                  <span className="field__label">Part</span>
+                  <select
+                    className="field__input"
+                    data-testid="merchandise-region-print-part-select"
+                    value={regionPrintTarget ?? ''}
+                    onChange={(e) => setRegionPrintTarget(e.target.value as GarmentRegionKey)}
+                  >
+                    {regionPrintEligible.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                  </select>
+                </label>
+                {regionPrintTarget !== null ? (() => {
+                  const slot = views[view].regionPrint[regionPrintTarget];
+                  const conceptUnavailableHere = slot?.source.kind === 'concept' && !slot.source.available;
+                  return (
+                    <>
+                      <select
+                        className="field__input"
+                        data-testid={`merchandise-region-print-select-${regionPrintTarget}`}
+                        value={slot === undefined ? '' : slot.source.kind === 'moodboard' ? slot.source.id : `concept:${slot.source.id}`}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === '') { setRegionPrintSource(regionPrintTarget, null); return; }
+                          if (v.startsWith('concept:')) {
+                            const id = v.slice('concept:'.length);
+                            const known = knownConcepts[id];
+                            setRegionPrintSource(regionPrintTarget, {
+                              kind: 'concept', id, url: known?.url ?? null, available: known?.available ?? false,
+                              designRequestId: known?.designRequestId ?? null,
+                            });
+                            return;
+                          }
+                          setRegionPrintSource(regionPrintTarget, { kind: 'moodboard', id: v });
+                        }}
+                      >
+                        <option value="">No print on this part</option>
+                        {referenceImages.length > 0 ? (
+                          <optgroup label="Moodboard references">
+                            {referenceImages.map((img) => (
+                              <option key={img.id} value={img.id}>{img.boardName} — {img.category}</option>
+                            ))}
+                          </optgroup>
+                        ) : null}
+                        {Object.keys(knownConcepts).length > 0 ? (
+                          <optgroup label="Generated concepts">
+                            {Object.entries(knownConcepts).map(([id]) => (
+                              <option key={id} value={`concept:${id}`}>Generated concept</option>
+                            ))}
+                          </optgroup>
+                        ) : null}
+                      </select>
+                      {conceptUnavailableHere ? (
+                        <p
+                          className="field__problem"
+                          data-testid={`merchandise-region-print-concept-unavailable-${regionPrintTarget}`}
+                        >
+                          The generated concept assigned to this part is no longer available. Choose a
+                          different source — the rest of this design is untouched.
+                        </p>
+                      ) : null}
+                      {slot !== undefined ? (
+                        <>
+                          <label className="field">
+                            <span className="field__label">Size</span>
+                            <input
+                              type="range" min={0.05} max={0.9} step={0.01}
+                              data-testid={`merchandise-region-print-scale-${regionPrintTarget}`}
+                              value={slot.placement.scale}
+                              onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { scale: Number(e.target.value) })}
+                            />
+                          </label>
+                          <label className="field">
+                            <span className="field__label">Rotation</span>
+                            <input
+                              type="range" min={-180} max={180} step={1}
+                              data-testid={`merchandise-region-print-rotation-${regionPrintTarget}`}
+                              value={slot.placement.rotation}
+                              onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { rotation: Number(e.target.value) })}
+                            />
+                          </label>
+                          <button
+                            type="button" className="button button--ghost"
+                            data-testid={`merchandise-region-print-remove-${regionPrintTarget}`}
+                            onClick={() => setRegionPrintSource(regionPrintTarget, null)}
+                          >
+                            Remove print from this part
+                          </button>
+                        </>
+                      ) : null}
+                    </>
+                  );
+                })() : null}
+              </div>
+            ) : null}
             </div>
           ) : null}
 

@@ -5882,8 +5882,13 @@ th.spec-table__base-col { background: var(--rule-strong); }
 
 /* ── the customiser ── */
 
+/* THE PREVIEW IS THE PRODUCT (Phase 27). 1.1fr/0.9fr read as roughly equal
+   weight, and a control column that is taller AND visually louder than the
+   garment next to it is the wrong hierarchy for the one thing this whole
+   workspace exists to show. Widened in the preview's favour; the controls
+   column still has a sane minimum so its own inputs never crush together. */
 .merch-customizer__layout {
-  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr); gap: var(--space-xl);
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 0.75fr); gap: var(--space-xl);
   align-items: start;
 }
 @media (max-width: 900px) {
@@ -5903,11 +5908,21 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .merch-customizer__view-tab.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 
 .merch-customizer__frame {
-  position: relative; width: 100%; max-width: 420px; aspect-ratio: 640 / 760;
+  position: relative; width: 100%; max-width: 540px; aspect-ratio: 640 / 760;
   border: 1px solid var(--rule-soft); border-radius: var(--radius); background: var(--inset);
   overflow: hidden;
 }
-.merch-customizer__canvas { display: block; }
+/* A light or white garment sat almost flush against this frame's own
+   background at every colour before this — the one moment a designer most
+   needs the silhouette to read clearly. A fixed background colour can't
+   fix that (the garment's OWN colour is the whole point), so the edge is
+   separated with a soft shadow instead, regardless of what colour sits
+   inside it. Export is untouched: this is a CSS filter on the live
+   `<canvas>` element only, never part of the pixels `exportMerchandise`
+   draws to the downloaded PNG. */
+.merch-customizer__canvas {
+  display: block; filter: drop-shadow(0 3px 14px rgba(28, 24, 20, .16));
+}
 .merch-customizer__loading {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: var(--size-body); color: var(--ink-tertiary);
@@ -5976,7 +5991,35 @@ th.spec-table__base-col { background: var(--rule-strong); }
 
 .merch-customizer__placement-presets { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 
-.merch-customizer__region-row { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+/* COLOUR AND PRINT, ONE VISUAL UNIT (Phase 27) — see the component's own
+   comment above the wrapper. Each clustered group keeps its own padding
+   but loses its own border/radius/background, so the OUTER cluster reads
+   as a single bordered panel with one internal divider, not two cards
+   stacked with a gap between them. */
+.merch-customizer__part-cluster {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.merch-customizer__group--clustered {
+  background: transparent; border: none; border-radius: 0;
+}
+.merch-customizer__group--clustered + .merch-customizer__group--clustered {
+  border-top: 1px solid var(--rule-soft);
+}
+
+/* WHICH PART THE PRINT CONTROLS BELOW ARE ALSO POINTED AT — the same
+   `regionPrintTarget` value, surfaced here too so picking a part in
+   either control highlights it in both. A left accent bar plus a tinted
+   background, not colour alone, so the state reads even without colour
+   vision. */
+.merch-customizer__region-row {
+  display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+  padding: var(--space-xs) var(--space-sm); margin: 0 calc(var(--space-sm) * -1);
+  border-radius: var(--radius); border-left: 2px solid transparent;
+}
+.merch-customizer__region-row.is-active {
+  background: var(--inset); border-left-color: var(--accent);
+}
 .field--inline { display: flex; align-items: center; gap: var(--space-sm); }
 .field--inline .field__label { margin: 0; }
 
