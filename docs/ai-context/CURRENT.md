@@ -113,14 +113,41 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-12, Phase 24)
+## Where things stand (as of 2026-10-13, Phase 25)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 24)" in
+- **HEAD**: see "Commit SHA (Phase 25)" in
   [2026-10-11.md](2026-10-11.md) for the full list; check `git log -1`
   rather than trusting a stale SHA here.
-- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 24"
+- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 25"
+  section — independent garment-part design & colour customisation.
+  The teacher's own question answered directly: "different parts can
+  be rendered with different designs and colours?" Region COLOUR was
+  already independent since Phase 13 (re-verified, not re-built);
+  region ARTWORK/print independence did not exist and was the real
+  gap, because a region's print source is a reference into
+  `moodboard_images` and needed the SAME project-scoped server-side
+  validation the existing whole-garment print source already has, or
+  it would reopen the cross-project leak class Phase 22 closed. Added
+  `config.regionPrint` (`apps/api/src/routes/merchandise.ts`, Ritik's
+  area, edited with explicit approval and flagged in the commit) — no
+  `packages/db` migration needed, `config` is already free-form
+  `jsonb`. Frontend: a "Part" selector offering only regions the
+  renderer can reliably clip for the current view, a moodboard-only
+  print picker per part (no new upload path, no new AI workflow),
+  size/rotation controls, live preview via a per-region CSS mask, and
+  export via the SAME `composePrintOnGarment` compositor given an
+  extra `Path2D` clip — one compositor, not a parallel one. Verified
+  at the pixel level (two regions, two different reference images, at
+  once, in both the live preview and a real exported PNG) and
+  confirmed visually in a real browser against the manual dev stack,
+  not only via automated assertions. New e2e test: 55/55 merchandise
+  -family, 821/821 `apps/api`, full suite **652/652**. Scoped out,
+  stated plainly: generated-concept sources for a region print, and
+  draggable per-region position (scale/rotation only, for now) — both
+  genuinely achievable follow-ons, not silently worked around.
+- **Previous checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 24"
   section — final integration and release acceptance. The MinIO
   blocker Phase 23 worked around is now fixed for real: reproduced the
   quay.io failure directly against the registry API (an anonymous
@@ -709,6 +736,16 @@ already `jsonb`). See the checkpoint's own "Phase 13" section for the
 full capability map, the validated spike re-check (still blocked on a
 key), and why print/embroidery realism and AI-editing activation are
 still not started.
+
+**Phase 25 adds the other half: independent PRINT per region, not
+only colour.** Same `GARMENT_REGIONS` capability map, but now a region
+can also carry its own moodboard-sourced print, independent of the
+whole-garment print and of every other region, correctly clipped
+(`Path2D`, both live preview and export), correctly view-scoped
+(unlike `regionColors`), and saved via a new `config.regionPrint`
+field on the same route. See the checkpoint's own "Phase 25" section
+for the full detail, including what was deliberately scoped out
+(generated-concept region sources; draggable region-print position).
 
 **Phase 12 adds a real PNG export to Movie Merchandise** — an "Export
 {view} Preview PNG" button that renders the current view at 1600px
