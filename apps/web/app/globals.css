@@ -5769,6 +5769,20 @@ th.spec-table__base-col { background: var(--rule-strong); }
   text-decoration: none; color: inherit;
 }
 .design-requests__card:hover { border-color: var(--accent); }
+/* Phase 28: the most recent generated concept (what this request actually
+   produced), or the reference it started from — real image content, never
+   a decorative placeholder when a request genuinely has neither yet. */
+.design-requests__card-thumb {
+  position: relative; display: block; aspect-ratio: 4 / 3; border-radius: var(--radius);
+  overflow: hidden; background: var(--inset); margin: calc(var(--space-lg) * -1) calc(var(--space-lg) * -1) 0;
+}
+.design-requests__card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.design-requests__card-thumb-tag {
+  position: absolute; left: var(--space-xs); bottom: var(--space-xs);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .4px; text-transform: uppercase;
+  color: var(--on-accent); background: rgba(28, 24, 20, .62);
+  padding: 2px var(--space-xs); border-radius: var(--radius);
+}
 .design-requests__card-changes {
   font-size: var(--size-body); color: var(--ink); margin: 0; line-height: 1.5;
 }

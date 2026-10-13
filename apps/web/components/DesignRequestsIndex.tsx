@@ -19,7 +19,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 
-import type { DesignRequest, DesignRequestTargetKind } from '../lib/api';
+import type { DesignRequest, DesignRequestConcept, DesignRequestTargetKind } from '../lib/api';
 
 const TARGET_FILTERS: { key: 'all' | DesignRequestTargetKind; label: string }[] = [
   { key: 'all', label: 'All targets' },
@@ -32,6 +32,34 @@ function excerpt(text: string, max: number): string {
   const trimmed = text.trim();
   if (trimmed === '') return 'No specific changes noted.';
   return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
+}
+
+/** By `createdAt`, never by array position — this repo's own standing rule
+ * against addressing a row by index rather than identity. */
+function mostRecent(concepts: DesignRequestConcept[]): DesignRequestConcept | null {
+  if (concepts.length === 0) return null;
+  return concepts.reduce((latest, c) => (
+    new Date(c.createdAt).getTime() > new Date(latest.createdAt).getTime() ? c : latest
+  ));
+}
+
+/**
+ * The single image a card leads with: the most recent generated concept when
+ * one exists and is actually in storage (the thing this request produced),
+ * otherwise the reference it started from, otherwise nothing — a card for a
+ * request with no reference and no concept stays text-only rather than
+ * showing a fabricated placeholder box, per this product's own standing rule
+ * against decorative placeholders.
+ */
+function cardImage(r: DesignRequest): { url: string; alt: string; isConcept: boolean } | null {
+  const concept = mostRecent(r.concepts);
+  if (concept !== null && concept.available && concept.url !== null) {
+    return { url: concept.url, alt: 'Generated design concept', isConcept: true };
+  }
+  if (r.reference !== null && r.reference.available && r.reference.url !== null) {
+    return { url: r.reference.url, alt: `Reference from ${r.reference.moodboardName}`, isConcept: false };
+  }
+  return null;
 }
 
 export function DesignRequestsIndex({
@@ -109,13 +137,25 @@ export function DesignRequestsIndex({
         </section>
       ) : (
         <div className="design-requests__grid" data-testid="design-requests-grid">
-          {filtered.map((r) => (
+          {filtered.map((r) => {
+            const image = cardImage(r);
+            return (
             <Link
               key={r.id}
               href={`/design-requests/${r.id}`}
               className="design-requests__card"
               data-testid="design-request-card"
             >
+              {image !== null ? (
+                <span className="design-requests__card-thumb" data-testid="design-request-card-thumb">
+                  <img src={image.url} alt={image.alt} loading="lazy" />
+                  {image.isConcept ? (
+                    <span className="design-requests__card-thumb-tag">CONCEPT</span>
+                  ) : (
+                    <span className="design-requests__card-thumb-tag">REFERENCE</span>
+                  )}
+                </span>
+              ) : null}
               <p className="design-requests__card-changes">{excerpt(r.requestedChanges, 140)}</p>
               <div className="design-requests__card-meta" data-testid="design-request-card-reference">
                 {r.reference !== null ? (
@@ -148,7 +188,8 @@ export function DesignRequestsIndex({
                 </span>
               </div>
             </Link>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
