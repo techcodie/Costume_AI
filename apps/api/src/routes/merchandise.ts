@@ -186,6 +186,130 @@ function normalizePrintPlacement(raw: unknown, fallback: PrintPlacement): PrintP
   };
 }
 
+/**
+ * ── PER-REGION PRINT, PHASE 25 — A DIFFERENT TRUST BOUNDARY FROM
+ *    `regionColors`, ON PURPOSE ──
+ *
+ * `regionColors` (above) is free-form: a key is a short slug, a value is a
+ * hex string, and a malformed entry is silently dropped, because nothing in
+ * it is a REFERENCE — a bad hex cannot read or imply anything about another
+ * project's data. A region's PRINT SOURCE is a moodboard-image id, which is
+ * exactly the shape `resolvePrintSourceInput` already exists to guard for
+ * the top-level front/back print: an unvalidated id here would let a caller
+ * learn whether a given uuid names an image in ANOTHER project (by whether
+ * the save succeeds), or worse, attach another project's reference image to
+ * this one's saved design. So a region print entry is validated the SAME
+ * way the top-level print source is — a real `tx` lookup joined through
+ * `moodboards` to THIS design's own `projectId`, a precise 400 on anything
+ * that fails it — never silently dropped like a bad colour would be.
+ *
+ * FLAGGED FOR RITIK'S REVIEW — a new field on an existing route's `config`
+ * shape and a new async validation step in both POST and PATCH, same
+ * discipline as this file's own opening comment and as `regionColors`'
+ * own header above. Moodboard-image sources only, deliberately: a
+ * generated-concept source needs the same `storage.head`/presign
+ * resolution `resolveConceptPrintSource` already does for the top-level
+ * print, which multiplying across an arbitrary number of regions was
+ * judged not worth building in the same pass as the region mechanism
+ * itself — see the Phase 25 checkpoint for the full reasoning. Additive
+ * and backward-compatible: an old client (or an old saved design) that
+ * never sends `config.regionPrint` reads back `{ front: {}, back: {} }`,
+ * identical to today.
+ */
+const MAX_REGION_PRINTS_PER_VIEW = 8;
+
+interface RegionPrint {
+  moodboardImageId: string;
+  placement: PrintPlacement;
+}
+
+type RegionPrintMap = Record<MerchView, Record<string, RegionPrint>>;
+
+function emptyRegionPrintMap(): RegionPrintMap {
+  return { front: {}, back: {} };
+}
+
+/**
+ * ROUTE-LEVEL, ASYNC — the same shape `resolvePrintSourceInput` already
+ * has, generalised from ONE slot to a bounded map of them. Called BEFORE
+ * `normalizeMerchandiseConfig` (which is synchronous and cannot itself hit
+ * the database), exactly how the top-level `front`/`back` print source is
+ * already resolved outside the config normaliser. `entryRaw.moodboardImageId:
+ * null` (present, explicitly null) clears that region's print — read as
+ * "there was nothing to validate", not an error.
+ */
+async function resolveRegionPrintInput(
+  tx: OrgTx, projectId: string, raw: unknown,
+): Promise<{ ok: true; value: RegionPrintMap } | { ok: false; error: string }> {
+  const out = emptyRegionPrintMap();
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ok: true, value: out };
+  const input = raw as Record<string, unknown>;
+  for (const view of MERCH_VIEWS) {
+    const viewIn = input[view];
+    if (typeof viewIn !== 'object' || viewIn === null || Array.isArray(viewIn)) continue;
+    let count = 0;
+    for (const [region, entryRaw] of Object.entries(viewIn as Record<string, unknown>)) {
+      if (!REGION_KEY.test(region)) continue;
+      if (count >= MAX_REGION_PRINTS_PER_VIEW) break;
+      if (typeof entryRaw !== 'object' || entryRaw === null) continue;
+      const entry = entryRaw as Record<string, unknown>;
+      const moodboardImageId = entry['moodboardImageId'];
+      if (moodboardImageId === undefined || moodboardImageId === null) continue;
+      if (typeof moodboardImageId !== 'string' || !UUID.test(moodboardImageId)) {
+        return { ok: false, error: `config.regionPrint.${view}.${region}.moodboardImageId must be a uuid` };
+      }
+      // SAME QUERY SHAPE as `resolvePrintSourceInput`'s own moodboard
+      // branch — a match from another project reads identically to "does
+      // not exist", for the same reason that function's own comment states.
+      const found = await tx<{ id: string }[]>`
+        select mi.id from moodboard_images mi join moodboards m on m.id = mi.moodboard_id
+        where mi.id = ${moodboardImageId}::uuid and m.project_id = ${projectId}::uuid`;
+      if (found[0] === undefined) {
+        return {
+          ok: false,
+          error: `config.regionPrint.${view}.${region}.moodboardImageId does not name a reference image in this project`,
+        };
+      }
+      out[view][region] = {
+        moodboardImageId,
+        placement: normalizePrintPlacement(entry['placement'], DEFAULT_PRINT_PLACEMENT[view]),
+      };
+      count += 1;
+    }
+  }
+  return { ok: true, value: out };
+}
+
+/**
+ * READ-SIDE, SYNC — mirrors `resolveRegionPrintInput`'s own shape parsing
+ * with no database lookup, the same relationship `readEmbroideryDesign` has
+ * to `normalizeEmbroidery`: this table's own `config` column was already
+ * validated at WRITE time, so reading it back only needs to reconstruct
+ * the shape, never re-check a reference that was already confirmed.
+ */
+function readRegionPrint(raw: unknown): RegionPrintMap {
+  const out = emptyRegionPrintMap();
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  const input = raw as Record<string, unknown>;
+  for (const view of MERCH_VIEWS) {
+    const viewIn = input[view];
+    if (typeof viewIn !== 'object' || viewIn === null || Array.isArray(viewIn)) continue;
+    let count = 0;
+    for (const [region, entryRaw] of Object.entries(viewIn as Record<string, unknown>)) {
+      if (!REGION_KEY.test(region) || count >= MAX_REGION_PRINTS_PER_VIEW) continue;
+      if (typeof entryRaw !== 'object' || entryRaw === null) continue;
+      const entry = entryRaw as Record<string, unknown>;
+      if (typeof entry['moodboardImageId'] !== 'string' || !UUID.test(entry['moodboardImageId'])) continue;
+      out[view][region] = {
+        moodboardImageId: entry['moodboardImageId'],
+        placement: normalizePrintPlacement(entry['placement'], DEFAULT_PRINT_PLACEMENT[view]),
+      };
+      count += 1;
+    }
+  }
+  return out;
+}
+
 interface MerchandiseConfig {
   view: MerchView;
   sleeve: (typeof SLEEVE_STYLES)[number];
@@ -198,6 +322,11 @@ interface MerchandiseConfig {
    * BOTH views identically (a collar is the same collar front and back),
    * same as `garmentColorHex` itself. Not view-scoped, unlike `print`. */
   regionColors: Record<string, string>;
+  /** Per-region, PER-VIEW print assignments — see `resolveRegionPrintInput`'s
+   * own header for the full trust-boundary reasoning. Unlike `regionColors`,
+   * this IS view-scoped: a region's print is independent front vs back,
+   * same as the top-level `print` field already is. */
+  regionPrint: RegionPrintMap;
 }
 
 /** Thrown only for the one case that must fail loudly rather than
@@ -276,8 +405,16 @@ function parseConfigCommon(input: Record<string, unknown>): {
  * pass would silently null out every `sourceKey` it just wrote. That
  * regression shipped and was caught by this phase's own round-trip test;
  * `readMerchandiseConfig` below is what reads a stored config back.
+ *
+ * `regionPrint` is NOT read from `raw` here — it is the caller's job to
+ * validate it first (`resolveRegionPrintInput`, which needs a `tx` this
+ * synchronous function cannot have) and pass the ALREADY-VALIDATED result
+ * straight through, the same reason `front`/`back` print source resolution
+ * happens at the route level rather than inside this function.
  */
-export function normalizeMerchandiseConfig(raw: unknown, scope: KeyScope): MerchandiseConfig {
+export function normalizeMerchandiseConfig(
+  raw: unknown, scope: KeyScope, regionPrint: RegionPrintMap,
+): MerchandiseConfig {
   const input = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const common = parseConfigCommon(input);
   const embroideryIn = (typeof input['embroidery'] === 'object' && input['embroidery'] !== null
@@ -286,6 +423,7 @@ export function normalizeMerchandiseConfig(raw: unknown, scope: KeyScope): Merch
     view: common.view, sleeve: common.sleeve, print: common.print,
     legacyEmbroideryApplied: common.legacyEmbroideryApplied,
     regionColors: common.regionColors,
+    regionPrint,
     embroidery: {
       // The legacy flat `embroideryPlacement` carried no artwork reference
       // at all, so there is nothing to feed `normalizeEmbroidery` for an
@@ -343,6 +481,7 @@ function readMerchandiseConfig(raw: unknown): MerchandiseConfig {
     view: common.view, sleeve: common.sleeve, print: common.print,
     legacyEmbroideryApplied: common.legacyEmbroideryApplied,
     regionColors: common.regionColors,
+    regionPrint: readRegionPrint(input['regionPrint']),
     embroidery: {
       front: readEmbroideryDesign(embroideryIn['front']),
       back: readEmbroideryDesign(embroideryIn['back']),
@@ -520,6 +659,12 @@ interface PublicDesignShape {
   print: Record<MerchView, PrintPlacement>;
   embroidery: Record<MerchView, ResolvedEmbroidery | null>;
   regionColors: Record<string, string>;
+  /** Already resolved at WRITE time (`resolveRegionPrintInput`), so this
+   * read side is a verbatim passthrough — no second per-region resolution
+   * here, same reason the moodboard half of the top-level print source
+   * needs none: the client already has every reference image's own URL
+   * from the project's already-loaded moodboards. */
+  regionPrint: RegionPrintMap;
   createdAt: string; updatedAt: string;
 }
 
@@ -566,6 +711,7 @@ async function toDesignShape(tx: OrgTx, storage: Storage, row: DesignRow): Promi
     print: config.print,
     embroidery: { front: frontEmbroidery, back: backEmbroidery },
     regionColors: config.regionColors,
+    regionPrint: config.regionPrint,
     createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at),
   };
 }
@@ -910,10 +1056,15 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
     if (config !== undefined && (typeof config !== 'object' || config === null || Array.isArray(config))) {
       return reply.code(400).send({ error: 'config must be an object' });
     }
+    const configIn = (typeof config === 'object' && config !== null ? config : {}) as Record<string, unknown>;
+    const regionPrint = await resolveRegionPrintInput(tx, collection.project_id, configIn['regionPrint']);
+    if (!regionPrint.ok) return reply.code(400).send({ error: regionPrint.error });
     let normalizedConfig;
     try {
       assertNoRetiredEmbroideryField(config);
-      normalizedConfig = normalizeMerchandiseConfig(config, { orgId: membership.orgId, projectId: collection.project_id });
+      normalizedConfig = normalizeMerchandiseConfig(
+        config, { orgId: membership.orgId, projectId: collection.project_id }, regionPrint.value,
+      );
     } catch (error) {
       if (error instanceof RetiredEmbroideryFieldError) {
         return reply.code(400).send({ error: 'config.embroidery.sourceKey no longer accepted', detail: error.message });
@@ -1045,9 +1196,16 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
     }
     let normalizedConfig: MerchandiseConfig | null = null;
     if (configProvided) {
+      // WHOLESALE, same as every other key inside `config`: a region print
+      // not named in this request is gone from the next read, not merged
+      // with whatever the row had before — the client always sends its
+      // complete config when it sends one at all (see the comment above).
+      const configIn = (typeof config === 'object' && config !== null ? config : {}) as Record<string, unknown>;
+      const regionPrint = await resolveRegionPrintInput(tx, found.projectId, configIn['regionPrint']);
+      if (!regionPrint.ok) return reply.code(400).send({ error: regionPrint.error });
       try {
         assertNoRetiredEmbroideryField(config);
-        normalizedConfig = normalizeMerchandiseConfig(config, scope);
+        normalizedConfig = normalizeMerchandiseConfig(config, scope, regionPrint.value);
       } catch (error) {
         if (error instanceof RetiredEmbroideryFieldError) {
           return reply.code(400).send({ error: 'config.embroidery.sourceKey no longer accepted', detail: error.message });

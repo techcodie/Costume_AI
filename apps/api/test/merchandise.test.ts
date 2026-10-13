@@ -1713,6 +1713,82 @@ describe('designs: print-source validation is project-scoped, not only org-scope
     expect(body.name).toBe('Original name survives a rejected patch');
     expect(body.garmentColorHex).toBe('#112233');
   });
+
+  /**
+   * PER-REGION PRINT (Phase 25) — the same project-scoped validation this
+   * describe block already proves for the top-level print source, now
+   * proved for `config.regionPrint`, which carries the identical reference
+   * shape (a moodboard-image id) and so needs the identical guard.
+   */
+  it('accepts a same-project moodboard image assigned to a single garment region, and it round-trips', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs?projectId=${projectId}`, headers: auth(),
+      payload: {
+        name: 'Region print, same project',
+        config: {
+          regionPrint: {
+            front: {
+              collar: { moodboardImageId: sameProjectImageId, placement: { x: 0.3, y: 0.2, scale: 0.15, rotation: 10 } },
+            },
+          },
+        },
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const id = (saved.json() as { id: string }).id;
+
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
+    const regionPrint = (fetched.json() as { regionPrint: { front: Record<string, { moodboardImageId: string; placement: { x: number } }>; back: Record<string, unknown> } }).regionPrint;
+    expect(regionPrint.front['collar']?.moodboardImageId).toBe(sameProjectImageId);
+    expect(regionPrint.front['collar']?.placement.x).toBeCloseTo(0.3);
+    expect(regionPrint.back).toEqual({});
+  });
+
+  it('rejects a cross-project moodboard image named inside config.regionPrint, and saves nothing', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs?projectId=${projectId}`, headers: auth(),
+      payload: {
+        name: 'Region print, cross project',
+        config: { regionPrint: { front: { collar: { moodboardImageId: otherProjectImageId } } } },
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error)
+      .toBe('config.regionPrint.front.collar.moodboardImageId does not name a reference image in this project');
+
+    const list = await app.inject({ method: 'GET', url: `/v1/merchandise/products/${productId}/designs?projectId=${projectId}`, headers: auth() });
+    const names = (list.json() as { designs: { name: string }[] }).designs.map((d) => d.name);
+    expect(names).not.toContain('Region print, cross project');
+  });
+
+  it('PATCH replaces config.regionPrint wholesale, and a rejected cross-project PATCH leaves the prior assignment intact', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs?projectId=${projectId}`, headers: auth(),
+      payload: { name: 'Region print PATCH rig', config: { regionPrint: { front: { collar: { moodboardImageId: sameProjectImageId } } } } },
+    });
+    const id = (created.json() as { id: string }).id;
+
+    const rejected = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
+      payload: { config: { regionPrint: { front: { collar: { moodboardImageId: otherProjectImageId } } } } },
+    });
+    expect(rejected.statusCode, rejected.body).toBe(400);
+
+    const stillThere = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
+    const afterRejection = (stillThere.json() as { regionPrint: { front: Record<string, { moodboardImageId: string }> } }).regionPrint;
+    expect(afterRejection.front['collar']?.moodboardImageId).toBe(sameProjectImageId);
+
+    // A PATCH that omits a region present before must drop it — this is a
+    // REPLACE, matching every other field inside `config`, not a merge.
+    const secondImage = await createMoodboardImage();
+    const replaced = await app.inject({
+      method: 'PATCH', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth(),
+      payload: { config: { regionPrint: { front: { collar: { moodboardImageId: secondImage } } } } },
+    });
+    expect(replaced.statusCode, replaced.body).toBe(200);
+    const final = (replaced.json() as { regionPrint: { front: Record<string, { moodboardImageId: string }> } }).regionPrint;
+    expect(final.front['collar']?.moodboardImageId).toBe(secondImage);
+  });
 });
 
 /**
