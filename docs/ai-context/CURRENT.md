@@ -113,14 +113,36 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-13, Phase 25)
+## Where things stand (as of 2026-10-13, Phase 26)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 25)" in
+- **HEAD**: see "Commit SHA (Phase 26)" in
   [2026-10-11.md](2026-10-11.md) for the full list; check `git log -1`
   rather than trusting a stale SHA here.
-- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 25"
+- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 26"
+  section — precision print placement & AI concept-to-garment
+  integration. Closed Phase 25's own two stated limitations. (1)
+  Regional prints can now be DRAGGED directly in the preview,
+  independent of each other and of the whole-garment print/embroidery
+  — the existing `dragTarget`/`moveTo` mechanism generalised from a
+  two-way choice to N targets, no new coordinate system (region
+  placements were already normalised frame-relative fractions). (2) A
+  region's print source can now be an existing GENERATED AI CONCEPT,
+  not only a moodboard image — the same two-kind source shape and the
+  same project-scoped validation the top-level print source already
+  has, extended to the per-region map
+  (`apps/api/src/routes/merchandise.ts`, Ritik's area, approved before
+  editing). Verified end to end through the REAL workflow (a Design
+  Request, the real `/generate` route under the e2e harness's own
+  `IMAGE_PROVIDER=fake`, "Use as merchandise print") and confirmed
+  visually in a real browser, not only via automated assertions.
+  `apps/api` 825/825, merchandise-family e2e 57/57, full e2e
+  **654/654**. Scoped out, stated plainly: a
+  project-wide concept browser (a pre-existing gap in the
+  whole-garment picker too, not new) and a per-region drag-clamp
+  tighter than the existing whole-frame range.
+- **Previous checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 25"
   section — independent garment-part design & colour customisation.
   The teacher's own question answered directly: "different parts can
   be rendered with different designs and colours?" Region COLOUR was
@@ -746,6 +768,16 @@ whole-garment print and of every other region, correctly clipped
 field on the same route. See the checkpoint's own "Phase 25" section
 for the full detail, including what was deliberately scoped out
 (generated-concept region sources; draggable region-print position).
+
+**Phase 26 closes both of those** — a region's print can now be
+dragged directly in the preview (the existing frame-relative
+normalised placement model, no new coordinate system), and can source
+from an existing generated AI CONCEPT as well as a moodboard image
+(the same two-kind source shape and project-scoped validation the
+top-level print already has). See the checkpoint's own "Phase 26"
+section for the full detail, including what remains deliberately
+scoped out (a project-wide concept browser; a tighter per-region drag
+clamp).
 
 **Phase 12 adds a real PNG export to Movie Merchandise** — an "Export
 {view} Preview PNG" button that renders the current view at 1600px
