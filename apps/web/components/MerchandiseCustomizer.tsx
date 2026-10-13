@@ -375,7 +375,7 @@ export function MerchandiseCustomizer({
     }),
   );
 
-  const [dragTarget, setDragTarget] = useState<'print' | 'embroidery'>('print');
+  const [dragTarget, setDragTarget] = useState<'print' | 'embroidery' | 'regionPrint'>('print');
   const [embroideryHydrated, setEmbroideryHydrated] = useState(false);
   useEffect(() => { setEmbroideryHydrated(true); }, []);
   const embroideryFileInput = useRef<HTMLInputElement | null>(null);
@@ -562,14 +562,33 @@ export function MerchandiseCustomizer({
     : printSource.available ? printSource.url : null;
   const conceptUnavailable = printSource?.kind === 'concept' && !printSource.available;
 
-  // WHICH ONE DRAGGING ACTUALLY MOVES. The explicit `dragTarget` choice
-  // only matters when BOTH exist — the selector is only shown then (below).
-  // When just one exists, dragging must move THAT one regardless of the
-  // stale/default selection, or a drag with only embroidery present would
-  // silently edit a print placement nothing is rendering.
-  const effectiveDragTarget: 'print' | 'embroidery' | null = printSource !== null && currentEmbroidery.plan !== null
-    ? dragTarget
-    : printSource !== null ? 'print' : currentEmbroidery.plan !== null ? 'embroidery' : null;
+  // WHICH ONE OF POSSIBLY THREE KINDS DRAGGING ACTUALLY MOVES, PHASE 26 —
+  // generalised from print-vs-embroidery to any number of simultaneous
+  // targets, one of which is "the region currently selected in the
+  // Independent part print panel, IF that region has its own print" (never
+  // "every region with a print" — only one drag target is active at once,
+  // same as print-vs-embroidery already was). `dragTarget` is the user's
+  // explicit choice and is honoured only while it still names something
+  // that exists; otherwise this falls back to whichever single target IS
+  // available, exactly as the original two-way version already did — a
+  // drag with only one thing present must move THAT thing regardless of a
+  // stale selection, or it would silently edit a placement nothing renders.
+  const regionPrintDragRegion: GarmentRegionKey | null = regionPrintTarget !== null
+    && views[view].regionPrint[regionPrintTarget] !== undefined ? regionPrintTarget : null;
+  const availableDragTargets = useMemo(() => {
+    const out: ('print' | 'embroidery' | 'regionPrint')[] = [];
+    if (printSource !== null) out.push('print');
+    if (currentEmbroidery.plan !== null) out.push('embroidery');
+    if (regionPrintDragRegion !== null) out.push('regionPrint');
+    return out;
+  }, [printSource, currentEmbroidery.plan, regionPrintDragRegion]);
+  const effectiveDragChoice = availableDragTargets.includes(dragTarget) ? dragTarget : (availableDragTargets[0] ?? null);
+  const effectiveDragTarget: { kind: 'print' } | { kind: 'embroidery' } | { kind: 'regionPrint'; region: GarmentRegionKey } | null =
+    effectiveDragChoice === 'print' ? { kind: 'print' }
+      : effectiveDragChoice === 'embroidery' ? { kind: 'embroidery' }
+        : effectiveDragChoice === 'regionPrint' && regionPrintDragRegion !== null
+          ? { kind: 'regionPrint', region: regionPrintDragRegion }
+          : null;
 
   const frameRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
@@ -579,12 +598,14 @@ export function MerchandiseCustomizer({
     if (rect.width === 0 || rect.height === 0) return;
     const x = Math.min(0.96, Math.max(0.04, (e.clientX - rect.left) / rect.width));
     const y = Math.min(0.96, Math.max(0.04, (e.clientY - rect.top) / rect.height));
-    if (effectiveDragTarget === 'print') {
+    if (effectiveDragTarget.kind === 'print') {
       patchView(view, { printPlacement: { ...views[view].printPlacement, preset: 'custom', x, y } });
-    } else {
+    } else if (effectiveDragTarget.kind === 'embroidery') {
       patchEmbroidery(view, { placement: { ...views[view].embroidery.placement, preset: 'custom', x, y } });
+    } else {
+      patchRegionPrintPlacement(effectiveDragTarget.region, { preset: 'custom', x, y });
     }
-  }, [effectiveDragTarget, view, views, patchView, patchEmbroidery]);
+  }, [effectiveDragTarget, view, views, patchView, patchEmbroidery, patchRegionPrintPlacement]);
 
   const saveDesign = useCallback(async () => {
     setSaveError(null);
@@ -919,7 +940,7 @@ export function MerchandiseCustomizer({
                       src={selectedPrintUrl}
                       alt={moodboardPrint !== null ? `Print from ${moodboardPrint.boardName}` : 'Print from a generated concept'}
                       data-testid="merchandise-print-overlay"
-                      className="merch-customizer__print-overlay"
+                      className={`merch-customizer__print-overlay${effectiveDragTarget?.kind === 'print' ? ' is-drag-target' : ''}`}
                       style={{
                         left: `${views[view].printPlacement.x * 100}%`,
                         top: `${views[view].printPlacement.y * 100}%`,
@@ -957,7 +978,9 @@ export function MerchandiseCustomizer({
                         src={regionImage.url}
                         alt={`Print on the ${regionKey} from ${regionImage.boardName}`}
                         data-testid={`merchandise-region-print-overlay-${regionKey}`}
-                        className="merch-customizer__print-overlay"
+                        className={`merch-customizer__print-overlay${
+                          effectiveDragTarget?.kind === 'regionPrint' && effectiveDragTarget.region === regionKey ? ' is-drag-target' : ''
+                        }`}
                         style={{
                           left: `${slot.placement.x * 100}%`,
                           top: `${slot.placement.y * 100}%`,
@@ -1007,19 +1030,30 @@ export function MerchandiseCustomizer({
             machine embroidery file. Print and embroidery are both drawn with the same light/shadow treatment so
             the exported image is not merely a larger screenshot.
           </p>
-          {printSource !== null && currentEmbroidery.plan !== null ? (
+          {/* WHICH TARGET DRAGGING MOVES — shown whenever more than one is
+           * on screen at once, generalised in Phase 26 from print-vs-
+           * -embroidery to include "the region currently selected in the
+           * Independent part print panel, IF it has its own print". The
+           * CURRENTLY ACTIVE one is also highlighted directly on the
+           * overlay it moves (`is-drag-target`, below) — the understandable
+           * indication of which print is being manipulated the brief asks
+           * for, not only the button state here. */}
+          {availableDragTargets.length > 1 ? (
             <div className="merch-customizer__drag-target" role="radiogroup" aria-label="Dragging the preview moves">
-              {(['print', 'embroidery'] as const).map((t) => (
+              {availableDragTargets.map((t) => (
                 <button
                   key={t}
                   type="button"
                   role="radio"
-                  aria-checked={dragTarget === t}
-                  className={`button button--ghost${dragTarget === t ? ' is-active' : ''}`}
+                  aria-checked={effectiveDragChoice === t}
+                  className={`button button--ghost${effectiveDragChoice === t ? ' is-active' : ''}`}
                   data-testid={`merchandise-drag-target-${t}`}
                   onClick={() => setDragTarget(t)}
                 >
-                  Move: {t === 'print' ? 'Print' : 'Embroidery'}
+                  Move: {t === 'print' ? 'Print' : t === 'embroidery' ? 'Embroidery'
+                    : (regionPrintDragRegion !== null
+                      ? (GARMENT_REGIONS[productType].find((r) => r.key === regionPrintDragRegion)?.label ?? regionPrintDragRegion)
+                      : 'this part')}
                 </button>
               ))}
             </div>

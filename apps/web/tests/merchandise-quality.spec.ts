@@ -1095,6 +1095,140 @@ test.describe('garment output quality lab', () => {
   });
 
   /**
+   * DRAGGABLE REGIONAL PLACEMENT (Phase 26) — the first of the two Phase 25
+   * limitations closed this phase. Two regions, two prints, each dragged to
+   * a DIFFERENT new position, verified at the pixel level: the print
+   * actually left its old spot and appeared at the new one, moving one
+   * region's print left the other's completely untouched, and the dragged
+   * positions survive a save/reload.
+   */
+  test('dragging a regional print moves only that print, independently, and the new position survives a reload', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-region-drag');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Dragger');
+    expect(characterId).not.toBe('');
+
+    await uploadMoodboardImage(page, 'Dragger', 'Pocket Drag Art', {
+      name: 'pocket-drag.png', mimeType: 'image/png', buffer: png(20, 20, [220, 20, 20]),
+    });
+    await uploadMoodboardImage(page, 'Dragger', 'Hem Drag Art', {
+      name: 'hem-drag.png', mimeType: 'image/png', buffer: png(20, 20, [20, 20, 220]),
+    });
+
+    await createCollection(page, 'Region Drag Collection');
+    await createProduct(page, 'Region Drag Collection', 'hoodie', 'Region Drag Hoodie');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#222222');
+
+    const partSelect = page.getByTestId('merchandise-region-print-part-select');
+    await partSelect.selectOption({ label: 'Pocket (front view only)' });
+    await page.getByTestId('merchandise-region-print-select-pocket').selectOption({ label: 'Pocket Drag Art — merchandise' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toBeVisible();
+    // SMALL ON PURPOSE: the default scale nearly fills its own region, which
+    // would leave the old and new drag positions still overlapping. A small,
+    // fixed scale makes "left the old spot, arrived at the new one" a clean
+    // pixel fact rather than a matter of degree.
+    await page.getByTestId('merchandise-region-print-scale-pocket').fill('0.08');
+    await partSelect.selectOption({ label: 'Hem band' });
+    await page.getByTestId('merchandise-region-print-select-hem').selectOption({ label: 'Hem Drag Art — merchandise' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-hem')).toBeVisible();
+    await page.getByTestId('merchandise-region-print-scale-hem').fill('0.08');
+
+    const pocketDefault = { xFrac: 320 / 640, yFrac: 490 / 760 };
+    const pocketDragged = { xFrac: 250 / 640, yFrac: 460 / 760 }; // still inside the pocket's own clip area
+    const hemDefault = { xFrac: 320 / 640, yFrac: 678 / 760 };
+    const hemDragged = { xFrac: 180 / 640, yFrac: 678 / 760 }; // still inside the hem's own (thin) clip area
+
+    const beforeDrag = await exportAndDecode(page);
+    const [pocketBefore, hemBefore] = await Promise.all([
+      exportSampleAt(page, beforeDrag.bytes, pocketDefault.xFrac, pocketDefault.yFrac),
+      exportSampleAt(page, beforeDrag.bytes, hemDefault.xFrac, hemDefault.yFrac),
+    ]);
+    expect(pocketBefore[0], 'sanity: the pocket starts at its default centre').toBeGreaterThan(pocketBefore[2]);
+    expect(hemBefore[2], 'sanity: the hem starts at its default centre').toBeGreaterThan(hemBefore[0]);
+
+    // DRAG THE POCKET — it is the only drag target on screen right now (no
+    // whole-garment print, no embroidery, and "Hem" is the currently
+    // selected part), so no "Move: ..." selector is needed; select the
+    // pocket part first so IT becomes the active drag target.
+    await partSelect.selectOption({ label: 'Pocket (front view only)' });
+    const frame = page.getByTestId('merchandise-canvas-frame');
+    await frame.scrollIntoViewIfNeeded();
+    const pocketBox = await frame.boundingBox();
+    if (pocketBox === null) throw new Error('no bounding box for the preview frame');
+    await page.mouse.move(pocketBox.x + pocketBox.width * pocketDefault.xFrac, pocketBox.y + pocketBox.height * pocketDefault.yFrac);
+    await page.mouse.down();
+    await page.mouse.move(pocketBox.x + pocketBox.width * pocketDragged.xFrac, pocketBox.y + pocketBox.height * pocketDragged.yFrac);
+    await page.mouse.up();
+
+    const afterPocketDrag = await exportAndDecode(page);
+    const [pocketMovedAway, pocketAtNewSpot, hemUnaffectedByPocketDrag] = await Promise.all([
+      exportSampleAt(page, afterPocketDrag.bytes, pocketDefault.xFrac, pocketDefault.yFrac),
+      exportSampleAt(page, afterPocketDrag.bytes, pocketDragged.xFrac, pocketDragged.yFrac),
+      exportSampleAt(page, afterPocketDrag.bytes, hemDefault.xFrac, hemDefault.yFrac),
+    ]);
+    expect(pocketMovedAway[0], 'the pocket print must have LEFT its old centre').toBeLessThan(pocketMovedAway[2] + 40);
+    expect(pocketAtNewSpot[0], 'the pocket print must now be at the DRAGGED position').toBeGreaterThan(pocketAtNewSpot[2]);
+    expect(hemUnaffectedByPocketDrag[2], 'dragging the pocket must not move the hem').toBeGreaterThan(hemUnaffectedByPocketDrag[0]);
+
+    // NOW DRAG THE HEM — switching parts must not discard the pocket's
+    // already-dragged position.
+    await partSelect.selectOption({ label: 'Hem band' });
+    await frame.scrollIntoViewIfNeeded();
+    const hemBox = await frame.boundingBox();
+    if (hemBox === null) throw new Error('no bounding box for the preview frame');
+    await page.mouse.move(hemBox.x + hemBox.width * hemDefault.xFrac, hemBox.y + hemBox.height * hemDefault.yFrac);
+    await page.mouse.down();
+    await page.mouse.move(hemBox.x + hemBox.width * hemDragged.xFrac, hemBox.y + hemBox.height * hemDragged.yFrac);
+    await page.mouse.up();
+
+    const afterHemDrag = await exportAndDecode(page);
+    await test.info().attach('region-drag-after-both-drags', { body: afterHemDrag.bytes, contentType: 'image/png' });
+    const [hemMovedAway, hemAtNewSpot, pocketStillAtDraggedSpot] = await Promise.all([
+      exportSampleAt(page, afterHemDrag.bytes, hemDefault.xFrac, hemDefault.yFrac),
+      exportSampleAt(page, afterHemDrag.bytes, hemDragged.xFrac, hemDragged.yFrac),
+      exportSampleAt(page, afterHemDrag.bytes, pocketDragged.xFrac, pocketDragged.yFrac),
+    ]);
+    expect(hemMovedAway[2], 'the hem print must have LEFT its old centre').toBeLessThan(hemMovedAway[0] + 40);
+    expect(hemAtNewSpot[2], 'the hem print must now be at the DRAGGED position').toBeGreaterThan(hemAtNewSpot[0]);
+    expect(pocketStillAtDraggedSpot[0], 'the pocket must still be at ITS dragged position, untouched by the hem drag')
+      .toBeGreaterThan(pocketStillAtDraggedSpot[2]);
+
+    // PREVIEW RESIZE DOES NOT JUMP THE POSITION — the placement is a
+    // percentage of the frame's own box (`left: ${x * 100}%`), not a
+    // cached pixel value, so the rendered style must be byte-identical
+    // before and after the container's own size changes.
+    const styleBefore = await page.getByTestId('merchandise-region-print-overlay-hem').getAttribute('style');
+    await page.setViewportSize({ width: 1100, height: 900 });
+    const styleAfter = await page.getByTestId('merchandise-region-print-overlay-hem').getAttribute('style');
+    expect(styleAfter, 'the overlay\'s percentage-based position must not change just because the viewport did').toBe(styleBefore);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    // SAVE, RELOAD, RE-EXPORT — both dragged positions survive.
+    await page.getByTestId('merchandise-design-name').fill('Region drag saved');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')
+      .filter({ hasText: 'Region drag saved' }).click();
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toBeVisible();
+    await expect(page.getByTestId('merchandise-region-print-overlay-hem')).toBeVisible();
+
+    const reloadedExport = await exportAndDecode(page);
+    const [reloadedPocketAtDragged, reloadedHemAtDragged] = await Promise.all([
+      exportSampleAt(page, reloadedExport.bytes, pocketDragged.xFrac, pocketDragged.yFrac),
+      exportSampleAt(page, reloadedExport.bytes, hemDragged.xFrac, hemDragged.yFrac),
+    ]);
+    expect(reloadedPocketAtDragged[0], 'the pocket\'s dragged position must survive a reload').toBeGreaterThan(reloadedPocketAtDragged[2]);
+    expect(reloadedHemAtDragged[2], 'the hem\'s dragged position must survive a reload').toBeGreaterThan(reloadedHemAtDragged[0]);
+  });
+
+  /**
    * A REGRESSION TEST FOR THE REAL DEFECT THIS PHASE FOUND: uploading a
    * fully-opaque, perfectly uniform-colour image produces a `plan` that is
    * non-null (so the full settings panel appears, as though embroidery had
