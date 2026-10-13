@@ -186,6 +186,37 @@ html, body {
 .nav__status-body { font-size: var(--size-meta); color: var(--nav-meta-dim); line-height: 1.65; }
 .nav__status-body b { color: var(--nav-meta); font-weight: 600; }
 
+/*
+ * ICON RAIL BELOW 640px (Phase 27).
+ *
+ * The fixed 272px `.nav` was taking roughly 40% of a 600px viewport — flagged
+ * in Phase 23's responsive pass and deferred every phase since. The reason it
+ * kept getting deferred is real: `.nav` is a shared surface, and a structural
+ * change (a toggle, a drawer, new markup) is exactly the kind of edit this
+ * file asks to be said out loud first.
+ *
+ * This is additive CSS only — no TSX, no props, no behaviour change. It works
+ * because `Sidebar.tsx` already renders each item's label as its own `<span>`
+ * sibling of `.nav__icon`, for every item in every state (built, active,
+ * disabled) — so hiding "every span that is not the icon" collapses the rail
+ * without touching the component. Nothing becomes unreachable: the icon
+ * keeps its full padding as the click/tap target, `aria-label`/`aria-disabled`
+ * are unchanged, and the item's accessible name is still its icon's text content
+ * plus the (now visually hidden, still present) label span.
+ */
+@media (max-width: 640px) {
+  .nav { width: 56px; flex-basis: 56px; }
+  .nav__head { padding: var(--space-lg) var(--space-sm); }
+  .nav__wordmark { display: none; }
+  .nav__rule-row { display: none; }
+  /* `group.label` renders as a bare text node, not a span (see Sidebar.tsx) —
+     nothing short of hiding the whole row reaches it with CSS alone. */
+  .nav__group-label { display: none; }
+  .nav__item { justify-content: center; padding: var(--space-md) var(--space-sm); gap: 0; }
+  .nav__item > span:not(.nav__icon) { display: none; }
+  .nav__status { display: none; }
+}
+
 /* ── page header ────────────────────────────────────────────────────────── */
 
 .page-head { margin-bottom: var(--space-2xl); }
