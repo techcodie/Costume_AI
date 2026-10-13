@@ -5546,8 +5546,14 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--warn-bg); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius);
 }
 
+/* `auto-fit`, not `auto-fill` (Phase 27): with few boards, `auto-fill` still
+   reserves empty tracks for however many 260px columns the row could hold,
+   so two real cards sat pinned to the left at minimum width with most of the
+   page blank beside them — the "unused page width" the visual audit flagged.
+   `auto-fit` collapses the empty tracks so existing cards take the 1fr share
+   instead; once enough boards exist to fill a row, both behave identically. */
 .moodboards__grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-lg);
 }
 
 .moodboards__board {
