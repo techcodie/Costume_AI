@@ -16,6 +16,7 @@ import Link from 'next/link';
 
 import type { MerchandiseCollection, MerchandiseDesign, MerchandiseProduct } from '../lib/api';
 import { PRODUCT_TYPE_ICON, PRODUCT_TYPE_LABEL, type MerchProductType } from '../lib/merch-garments';
+import { GarmentThumbnail } from './GarmentThumbnail';
 
 export interface MerchandiseDesignRow {
   design: MerchandiseDesign;
@@ -113,8 +114,15 @@ export function MerchandiseDesignsIndex({ rows }: { rows: MerchandiseDesignRow[]
                 className="merch-designs__card"
                 data-testid="merchandise-design-card"
               >
+                <GarmentThumbnail
+                  productType={product.productType as MerchProductType}
+                  hex={design.garmentColorHex}
+                  view={design.view}
+                  regionColors={design.regionColors}
+                  className="merch-designs__card-thumb"
+                  testId="merchandise-design-card-thumb"
+                />
                 <div className="merch-designs__card-head">
-                  <span className="merch-designs__card-swatch" style={{ background: design.garmentColorHex }} aria-hidden="true" />
                   <h3 className="merch-designs__card-title">{design.name}</h3>
                 </div>
                 <p className="merch-designs__card-path" data-testid="merchandise-design-card-path">

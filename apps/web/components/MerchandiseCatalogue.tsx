@@ -11,6 +11,13 @@ import Link from 'next/link';
 
 import type { MerchandiseCollection, MerchandiseProduct } from '../lib/api';
 import { MERCH_PRODUCT_TYPES, PRODUCT_TYPE_ICON, PRODUCT_TYPE_LABEL, type MerchProductType } from '../lib/merch-garments';
+import { GarmentThumbnail } from './GarmentThumbnail';
+
+/** No design has been saved on a product yet — a product is just a type and
+ * a name until someone customises it — so the card shows the real garment
+ * SHAPE in a neutral, named palette colour ("Stone") rather than a colour
+ * nobody chose. A shape is still real information an emoji icon was not. */
+const UNCUSTOMIZED_HEX = '#655b4c';
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }
@@ -145,7 +152,12 @@ export function MerchandiseCatalogue({ collection, initialProducts, printImageId
             const type = product.productType as MerchProductType;
             return (
               <article key={product.id} className="merchandise-product-card" data-testid="merchandise-product-card">
-                <div className="merchandise-product-card__icon" aria-hidden="true">{PRODUCT_TYPE_ICON[type]}</div>
+                <GarmentThumbnail
+                  productType={type}
+                  hex={UNCUSTOMIZED_HEX}
+                  className="merchandise-product-card__thumb"
+                  testId="merchandise-product-card-thumb"
+                />
                 <h3 className="merchandise-product-card__name">{product.name}</h3>
                 <p className="merchandise-product-card__type">
                   {PRODUCT_TYPE_LABEL[type]}

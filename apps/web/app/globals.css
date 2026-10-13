@@ -5772,12 +5772,28 @@ th.spec-table__base-col { background: var(--rule-strong); }
   text-transform: uppercase; letter-spacing: .4px;
 }
 
+/* ── Garment thumbnail (Phase 27) ─────────────────────────────────────────
+ * A real `merchGarmentSvg` render, shared by every card that represents a
+ * product or a saved design — see components/GarmentThumbnail.tsx's own
+ * header for why this replaced a flat colour dot and a generic emoji.
+ * `--inset` rather than `--surface` for the plate behind it: the same
+ * reasoning as an input field sitting BELOW its card, and it fixes a real
+ * contrast gap too — a light or white garment on the card's own near-white
+ * surface was difficult to read; the inset plate is reliably darker than
+ * `--surface` so the garment's own edge is visible at every colour. */
+.garment-thumb {
+  display: block; width: 100%; aspect-ratio: 640 / 760;
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  overflow: hidden;
+}
+.garment-thumb svg { width: 100%; height: 100%; display: block; }
+
 /* ── Saved Merchandise Designs index (Phase 9) ───────────────────────────── */
 
 .merch-designs { display: flex; flex-direction: column; gap: var(--space-xl); }
 
 .merch-designs__grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-lg);
 }
 .merch-designs__card {
   background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
@@ -5785,10 +5801,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
   text-decoration: none; color: inherit;
 }
 .merch-designs__card:hover { border-color: var(--accent); }
+.merch-designs__card-thumb { max-width: 150px; margin: 0 auto; }
 .merch-designs__card-head { display: flex; align-items: center; gap: var(--space-sm); }
-.merch-designs__card-swatch {
-  width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--rule-soft); flex-shrink: 0;
-}
 .merch-designs__card-title { font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink); margin: 0; }
 .merch-designs__card-path { font-size: var(--size-meta); color: var(--ink-body); margin: 0; }
 .merch-designs__card-tags { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
@@ -5804,7 +5818,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
   padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); align-items: flex-start;
 }
-.merchandise-product-card__icon { font-size: 32px; line-height: 1; }
+.merchandise-product-card__thumb { max-width: 120px; }
 .merchandise-product-card__name { font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink); }
 .merchandise-product-card__type {
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
