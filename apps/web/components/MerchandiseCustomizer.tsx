@@ -213,10 +213,10 @@ function planFromImage(img: HTMLImageElement, settings: EmbroiderySettings): Sti
   return buildPlan(regions, palette, settings);
 }
 
-type PrintSource =
+type ConcretePrintSource =
   | { kind: 'moodboard'; id: string }
-  | { kind: 'concept'; id: string; url: string | null; available: boolean; designRequestId: string | null }
-  | null;
+  | { kind: 'concept'; id: string; url: string | null; available: boolean; designRequestId: string | null };
+type PrintSource = ConcretePrintSource | null;
 
 interface EmbroiderySlot {
   /** The digest the SERVER already has on file for this view, if any — a
@@ -241,13 +241,14 @@ interface EmbroiderySlot {
 }
 
 /** One garment REGION's own independent print, for this view — moodboard
- * sources only (same scope `resolveRegionPrintInput` validates server-side;
- * see its own header for why a generated concept is not offered here yet).
- * Keyed by `GarmentRegionKey` in state; the server accepts and returns any
- * slug matching its own `REGION_KEY` pattern, which is why the wire type
+ * sources since Phase 25, generated-concept sources since Phase 26, the
+ * SAME two-kind `ConcretePrintSource` shape the whole-garment print above
+ * already uses (never a second, region-specific source vocabulary). Keyed
+ * by `GarmentRegionKey` in state; the server accepts and returns any slug
+ * matching its own `REGION_KEY` pattern, which is why the wire type
  * (`MerchRegionPrintMap`, lib/api.ts) is string-keyed rather than this. */
 interface RegionPrintSlot {
-  moodboardImageId: string;
+  source: ConcretePrintSource;
   placement: Placement;
 }
 
@@ -290,6 +291,29 @@ function emptyView(view: MerchView): ViewState {
 function placementPresetsFor(productType: MerchProductType): typeof PLACEMENT_PRESETS {
   if (productType !== 'bag') return PLACEMENT_PRESETS;
   return PLACEMENT_PRESETS.filter((p) => p.key !== 'sleeve');
+}
+
+/** The client's own richer per-region state (`source: {kind, id, url,
+ * available, ...}`) reshaped into exactly what the server accepts for
+ * `config.regionPrint` — a bare `moodboardImageId` or `conceptId` plus the
+ * placement, the same pair `saveDesign`'s own top-level
+ * `printSourceMoodboardImageId`/`printSourceDesignRequestConceptId` already
+ * sends. `url`/`available`/`designRequestId` are read-side, resolved
+ * conveniences for THIS client's own rendering — never sent back, the same
+ * reason the top-level print source's own resolved fields never are. */
+function regionPrintPayload(
+  map: Partial<Record<GarmentRegionKey, { source: ConcretePrintSource; placement: Placement }>>,
+): Record<string, { moodboardImageId: string | null; conceptId: string | null; placement: Placement }> {
+  const out: Record<string, { moodboardImageId: string | null; conceptId: string | null; placement: Placement }> = {};
+  for (const [region, slot] of Object.entries(map)) {
+    if (slot === undefined) continue;
+    out[region] = {
+      moodboardImageId: slot.source.kind === 'moodboard' ? slot.source.id : null,
+      conceptId: slot.source.kind === 'concept' ? slot.source.id : null,
+      placement: slot.placement,
+    };
+  }
+  return out;
 }
 
 export function MerchandiseCustomizer({
@@ -474,10 +498,10 @@ export function MerchandiseCustomizer({
    * every other region, and the whole-garment print above are all
    * untouched by this, which is the independence the brief asks for, not
    * a label on a shared effect. */
-  const setRegionPrintSource = useCallback((region: GarmentRegionKey, moodboardImageId: string | null) => {
+  const setRegionPrintSource = useCallback((region: GarmentRegionKey, source: ConcretePrintSource | null) => {
     setViews((prev) => {
       const current = { ...prev[view].regionPrint };
-      if (moodboardImageId === null) {
+      if (source === null) {
         delete current[region];
       } else {
         // A REGION'S OWN STARTING PLACEMENT, not the whole-garment print's
@@ -489,7 +513,7 @@ export function MerchandiseCustomizer({
         // adjusted) is always kept.
         const fallback = garmentRegionDefaultPlacement(productType, region, view) ?? DEFAULT_PRINT_PLACEMENT[view];
         current[region] = {
-          moodboardImageId,
+          source,
           placement: current[region]?.placement ?? { preset: 'custom', x: fallback.x, y: fallback.y, scale: fallback.scale, rotation: 0 },
         };
       }
@@ -561,6 +585,23 @@ export function MerchandiseCustomizer({
     : printSource.kind === 'moodboard' ? (moodboardPrint?.url ?? null)
     : printSource.available ? printSource.url : null;
   const conceptUnavailable = printSource?.kind === 'concept' && !printSource.available;
+
+  /** The SAME resolution `selectedPrintUrl` above does for the whole
+   * -garment print, for ONE region's own source — moodboard against the
+   * project's already-loaded references, concept against its own already
+   * -resolved `available`/`url` (set at load time from the server's real
+   * `resolveConceptPrintSource` check, or at selection time from
+   * `knownConcepts`). `null` for an unresolvable source — never a stale or
+   * substituted image. */
+  const resolveRegionPrintUrl = useCallback((source: ConcretePrintSource): { url: string; alt: string } | null => {
+    if (source.kind === 'moodboard') {
+      const image = referenceImages.find((i) => i.id === source.id);
+      if (image === undefined || image.url === null) return null;
+      return { url: image.url, alt: `Print from ${image.boardName}` };
+    }
+    if (!source.available || source.url === null) return null;
+    return { url: source.url, alt: 'Print from a generated concept' };
+  }, [referenceImages]);
 
   // WHICH ONE OF POSSIBLY THREE KINDS DRAGGING ACTUALLY MOVES, PHASE 26 —
   // generalised from print-vs-embroidery to any number of simultaneous
@@ -643,7 +684,7 @@ export function MerchandiseCustomizer({
         backPrintSourceDesignRequestConceptId: views.back.printSource?.kind === 'concept' ? views.back.printSource.id : null,
         config: {
           view, sleeve, regionColors,
-          regionPrint: { front: views.front.regionPrint, back: views.back.regionPrint },
+          regionPrint: { front: regionPrintPayload(views.front.regionPrint), back: regionPrintPayload(views.back.regionPrint) },
           print: { front: views.front.printPlacement, back: views.back.printPlacement },
           embroidery: embroideryPayload,
         },
@@ -702,6 +743,33 @@ export function MerchandiseCustomizer({
       return null;
     };
 
+    // EACH REGION'S OWN SOURCE, the same two-kind resolution `printSourceFor`
+    // above does for the whole-garment print — a concept-kind entry's
+    // already-resolved `concept` (from the server's real `resolveConceptPrintSource`
+    // check) is registered into `knownConcepts` too, so it shows correctly
+    // in that region's own picker without a second round trip.
+    const regionPrintFor = (v: MerchView): Partial<Record<GarmentRegionKey, RegionPrintSlot>> => {
+      const out: Partial<Record<GarmentRegionKey, RegionPrintSlot>> = {};
+      for (const [region, entry] of Object.entries(design.regionPrint[v])) {
+        if (entry.kind === 'design_request_concept' && entry.conceptId !== null) {
+          const available = entry.concept?.available ?? false;
+          const url = entry.concept?.url ?? null;
+          const designRequestId = entry.concept?.designRequestId ?? null;
+          setKnownConcepts((prev) => ({ ...prev, [entry.conceptId as string]: { url, available, designRequestId } }));
+          out[region as GarmentRegionKey] = {
+            source: { kind: 'concept', id: entry.conceptId, url, available, designRequestId },
+            placement: entry.placement,
+          };
+        } else if (entry.kind === 'moodboard_image' && entry.moodboardImageId !== null) {
+          out[region as GarmentRegionKey] = {
+            source: { kind: 'moodboard', id: entry.moodboardImageId },
+            placement: entry.placement,
+          };
+        }
+      }
+      return out;
+    };
+
     const next: Record<MerchView, ViewState> = { front: emptyView('front'), back: emptyView('back') };
     for (const v of VIEWS) {
       const saved = design.embroidery[v];
@@ -709,7 +777,7 @@ export function MerchandiseCustomizer({
         printSource: printSourceFor(v),
         printSourceOrphaned: v === 'front' ? design.printSourceOrphaned : design.backPrintSourceOrphaned,
         printPlacement: design.print[v],
-        regionPrint: design.regionPrint[v] ?? {},
+        regionPrint: regionPrintFor(v),
         embroidery: saved === null ? emptyEmbroidery() : {
           sourceSha256: saved.design.sourceSha256, sourceName: saved.design.sourceName,
           settings: {
@@ -823,18 +891,20 @@ export function MerchandiseCustomizer({
       // EACH REGION'S OWN PRINT, AFTER THE WHOLE-GARMENT ONE — drawn with
       // the SAME compositor, given that region's own clip path, so what
       // downloads matches what the live preview's own region mask already
-      // shows. A region whose reference image cannot be resolved (deleted,
-      // or still loading) is skipped with a reported error, never silently
-      // treated as "no print on that part" when one was actually assigned.
+      // shows. A region whose source cannot be resolved (a moodboard image
+      // no longer in the project's loaded list, or a concept that is not
+      // currently available) is skipped with a reported error, never
+      // silently treated as "no print on that part" when one was actually
+      // assigned.
       for (const [regionKey, slot] of Object.entries(views[view].regionPrint)) {
         const regionPathD = garmentRegionPath(productType, regionKey as GarmentRegionKey, view);
         if (regionPathD === null) continue;
-        const regionImageUrl = referenceImages.find((i) => i.id === slot.moodboardImageId)?.url ?? null;
-        if (regionImageUrl === null) {
+        const resolved = resolveRegionPrintUrl(slot.source);
+        if (resolved === null) {
           setExportError((prev) => prev ?? `The ${regionKey} print image could not be resolved for export, so it was left out.`);
           continue;
         }
-        const regionImg = await loadImage(regionImageUrl);
+        const regionImg = await loadImage(resolved.url);
         if (regionImg === null) {
           setExportError((prev) => prev ?? `The ${regionKey} print image could not be loaded for export, so it was left out.`);
           continue;
@@ -848,7 +918,7 @@ export function MerchandiseCustomizer({
     }
   }, [
     garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, selectedPrintUrl, views, view, product.name,
-    productType, referenceImages,
+    productType, resolveRegionPrintUrl,
   ]);
 
   const deleteDesign = useCallback(async (id: string) => {
@@ -956,15 +1026,18 @@ export function MerchandiseCustomizer({
                  * silhouette, so it can never visually spill onto a
                  * neighbouring region even before export-time clipping is
                  * involved. A region naming a reference the project's
-                 * already-loaded moodboards no longer contain (deleted
-                 * since this was assigned) renders nothing for THAT
+                 * already-loaded moodboards no longer contain, or a concept
+                 * that is not currently available (`resolveRegionPrintUrl`
+                 * returns null either way), renders nothing for THAT
                  * region, same honest "collect, do not invent" rule the
                  * whole-garment print already follows for an unresolvable
                  * source — the assignment itself is untouched in state and
-                 * survives a save. */}
+                 * survives a save; the "no longer available" message sits
+                 * in the controls panel, not invented here as a second
+                 * copy. */}
                 {Object.entries(views[view].regionPrint).map(([regionKey, slot]) => {
-                  const regionImage = referenceImages.find((i) => i.id === slot.moodboardImageId) ?? null;
-                  if (regionImage === null) return null;
+                  const resolved = resolveRegionPrintUrl(slot.source);
+                  if (resolved === null) return null;
                   const maskUrl = garmentRegionMaskDataUrl(productType, regionKey as GarmentRegionKey, view);
                   if (maskUrl === '') return null;
                   return (
@@ -975,8 +1048,8 @@ export function MerchandiseCustomizer({
                       style={{ maskImage: `url(${maskUrl})`, WebkitMaskImage: `url(${maskUrl})` }}
                     >
                       <img
-                        src={regionImage.url}
-                        alt={`Print on the ${regionKey} from ${regionImage.boardName}`}
+                        src={resolved.url}
+                        alt={`${resolved.alt} on the ${regionKey}`}
                         data-testid={`merchandise-region-print-overlay-${regionKey}`}
                         className={`merch-customizer__print-overlay${
                           effectiveDragTarget?.kind === 'regionPrint' && effectiveDragTarget.region === regionKey ? ' is-drag-target' : ''
@@ -1162,50 +1235,87 @@ export function MerchandiseCustomizer({
                   {regionPrintEligible.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
                 </select>
               </label>
-              {regionPrintTarget !== null ? (
-                <>
-                  <select
-                    className="field__input"
-                    data-testid={`merchandise-region-print-select-${regionPrintTarget}`}
-                    value={views[view].regionPrint[regionPrintTarget]?.moodboardImageId ?? ''}
-                    onChange={(e) => setRegionPrintSource(regionPrintTarget, e.target.value === '' ? null : e.target.value)}
-                  >
-                    <option value="">No print on this part</option>
-                    {referenceImages.map((img) => (
-                      <option key={img.id} value={img.id}>{img.boardName} — {img.category}</option>
-                    ))}
-                  </select>
-                  {views[view].regionPrint[regionPrintTarget] !== undefined ? (
-                    <>
-                      <label className="field">
-                        <span className="field__label">Size</span>
-                        <input
-                          type="range" min={0.05} max={0.9} step={0.01}
-                          data-testid={`merchandise-region-print-scale-${regionPrintTarget}`}
-                          value={views[view].regionPrint[regionPrintTarget]?.placement.scale ?? 0.4}
-                          onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { scale: Number(e.target.value) })}
-                        />
-                      </label>
-                      <label className="field">
-                        <span className="field__label">Rotation</span>
-                        <input
-                          type="range" min={-180} max={180} step={1}
-                          data-testid={`merchandise-region-print-rotation-${regionPrintTarget}`}
-                          value={views[view].regionPrint[regionPrintTarget]?.placement.rotation ?? 0}
-                          onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { rotation: Number(e.target.value) })}
-                        />
-                      </label>
-                      <button
-                        type="button" className="button button--ghost"
-                        data-testid={`merchandise-region-print-remove-${regionPrintTarget}`}
-                        onClick={() => setRegionPrintSource(regionPrintTarget, null)}
+              {regionPrintTarget !== null ? (() => {
+                const slot = views[view].regionPrint[regionPrintTarget];
+                const conceptUnavailableHere = slot?.source.kind === 'concept' && !slot.source.available;
+                return (
+                  <>
+                    <select
+                      className="field__input"
+                      data-testid={`merchandise-region-print-select-${regionPrintTarget}`}
+                      value={slot === undefined ? '' : slot.source.kind === 'moodboard' ? slot.source.id : `concept:${slot.source.id}`}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v === '') { setRegionPrintSource(regionPrintTarget, null); return; }
+                        if (v.startsWith('concept:')) {
+                          const id = v.slice('concept:'.length);
+                          const known = knownConcepts[id];
+                          setRegionPrintSource(regionPrintTarget, {
+                            kind: 'concept', id, url: known?.url ?? null, available: known?.available ?? false,
+                            designRequestId: known?.designRequestId ?? null,
+                          });
+                          return;
+                        }
+                        setRegionPrintSource(regionPrintTarget, { kind: 'moodboard', id: v });
+                      }}
+                    >
+                      <option value="">No print on this part</option>
+                      {referenceImages.length > 0 ? (
+                        <optgroup label="Moodboard references">
+                          {referenceImages.map((img) => (
+                            <option key={img.id} value={img.id}>{img.boardName} — {img.category}</option>
+                          ))}
+                        </optgroup>
+                      ) : null}
+                      {Object.keys(knownConcepts).length > 0 ? (
+                        <optgroup label="Generated concepts">
+                          {Object.entries(knownConcepts).map(([id]) => (
+                            <option key={id} value={`concept:${id}`}>Generated concept</option>
+                          ))}
+                        </optgroup>
+                      ) : null}
+                    </select>
+                    {conceptUnavailableHere ? (
+                      <p
+                        className="field__problem"
+                        data-testid={`merchandise-region-print-concept-unavailable-${regionPrintTarget}`}
                       >
-                        Remove print from this part
-                      </button>
-                    </>
-                  ) : null}
-                </>
-              ) : null}
+                        The generated concept assigned to this part is no longer available. Choose a
+                        different source — the rest of this design is untouched.
+                      </p>
+                    ) : null}
+                    {slot !== undefined ? (
+                      <>
+                        <label className="field">
+                          <span className="field__label">Size</span>
+                          <input
+                            type="range" min={0.05} max={0.9} step={0.01}
+                            data-testid={`merchandise-region-print-scale-${regionPrintTarget}`}
+                            value={slot.placement.scale}
+                            onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { scale: Number(e.target.value) })}
+                          />
+                        </label>
+                        <label className="field">
+                          <span className="field__label">Rotation</span>
+                          <input
+                            type="range" min={-180} max={180} step={1}
+                            data-testid={`merchandise-region-print-rotation-${regionPrintTarget}`}
+                            value={slot.placement.rotation}
+                            onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { rotation: Number(e.target.value) })}
+                          />
+                        </label>
+                        <button
+                          type="button" className="button button--ghost"
+                          data-testid={`merchandise-region-print-remove-${regionPrintTarget}`}
+                          onClick={() => setRegionPrintSource(regionPrintTarget, null)}
+                        >
+                          Remove print from this part
+                        </button>
+                      </>
+                    ) : null}
+                  </>
+                );
+              })() : null}
             </div>
           ) : null}
 

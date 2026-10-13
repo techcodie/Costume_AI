@@ -1505,14 +1505,19 @@ export interface MerchResolvedConceptPrintSource {
   designRequestId: string | null;
 }
 
-/** One garment region's OWN print assignment, for ONE view — Phase 25.
- * Moodboard-image sources only (see `resolveRegionPrintInput`'s own
- * server-side header for why a generated concept is not offered here yet):
- * `moodboardImageId` is resolved client-side against the project's
- * already-loaded moodboards, the same way the top-level print source's
- * moodboard kind already is. */
+/** One garment region's OWN print assignment, for ONE view — Phase 25
+ * (moodboard only), extended to generated-concept sources in Phase 26, the
+ * SAME two kinds the top-level print source already has. A moodboard-kind
+ * entry is resolved client-side against the project's already-loaded
+ * moodboards, unchanged since Phase 25; a concept-kind entry's `concept`
+ * is resolved SERVER-SIDE, the identical shape `printSource`/
+ * `backPrintSource` already carry at the top level. */
 export interface MerchRegionPrint {
-  moodboardImageId: string;
+  kind: 'moodboard_image' | 'design_request_concept';
+  moodboardImageId: string | null;
+  conceptId: string | null;
+  /** Non-null only when `kind` is `'design_request_concept'`. */
+  concept: MerchResolvedConceptPrintSource | null;
   placement: MerchPrintPlacement;
 }
 

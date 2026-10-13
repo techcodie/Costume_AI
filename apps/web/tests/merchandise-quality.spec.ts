@@ -1229,6 +1229,125 @@ test.describe('garment output quality lab', () => {
   });
 
   /**
+   * GENERATED-CONCEPT REGIONAL PRINT (Phase 26) — the second of Phase 25's
+   * two stated limitations. Drives the REAL workflow end to end: a
+   * moodboard reference, a Design Request against it, a generated concept
+   * (the real `/generate` route, the e2e harness's own `IMAGE_PROVIDER=
+   * fake` so nothing is spent and nothing is faked at a layer this test
+   * can see), "Use as merchandise print" carrying the concept into the
+   * customiser, then assigning it to ONE region while a DIFFERENT
+   * moodboard image goes on another — proving both source kinds coexist,
+   * independently, at the pixel level in a real export.
+   */
+  test('a generated AI concept can be assigned as one region\'s print, independent of a moodboard print on another region', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-region-concept');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Concepts');
+    expect(characterId).not.toBe('');
+
+    await uploadMoodboardImage(page, 'Concepts', 'Reference For Request', {
+      name: 'reference.png', mimeType: 'image/png', buffer: png(12, 12, [90, 90, 90]),
+    });
+    await uploadMoodboardImage(page, 'Concepts', 'Hem Moodboard Art', {
+      name: 'hem-art.png', mimeType: 'image/png', buffer: png(20, 20, [20, 20, 220]),
+    });
+
+    await createCollection(page, 'Concept Region Collection');
+    await createProduct(page, 'Concept Region Collection', 'hoodie', 'Concept Region Hoodie');
+
+    // THE REAL WORKFLOW: open the reference image, create a Design
+    // Request from it, target the hoodie product, generate a concept.
+    await page.goto('/moodboards');
+    await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
+    const referenceBoard = page.locator('[data-testid="moodboards-board"][data-board-name="Reference For Request"]');
+    await referenceBoard.getByTestId('moodboards-image').click();
+    await page.getByTestId('moodboards-create-design-request').click();
+    await page.getByTestId('moodboards-design-request-changes').fill('A bold graphic mark, suitable as a small print.');
+    await page.getByTestId('moodboards-design-request-submit').click();
+    await expect(page).toHaveURL(/\/design-requests\//);
+
+    await page.getByTestId('design-request-target-kind').selectOption({ label: 'Movie Merchandise product' });
+    await page.getByTestId('design-request-target-product')
+      .selectOption({ label: 'Concept Region Collection — Concept Region Hoodie' });
+    await page.getByTestId('design-request-save-target').click();
+    await expect(page.getByTestId('design-request-target-product')).toHaveValue(/.+/);
+
+    await page.getByTestId('design-request-generate').click();
+    await expect(page.getByTestId('design-request-concepts')).toBeVisible();
+    const useAsPrint = page.getByTestId('design-request-use-as-print');
+    await expect(useAsPrint).toBeVisible();
+    await useAsPrint.click();
+
+    // LANDED ON THE CUSTOMISER, with the concept pre-set as the WHOLE
+    // -GARMENT front print (the deep link's own existing behaviour) —
+    // removed here so the pixel checks below are unambiguous about what
+    // is being tested: the REGION assignment, not the whole-garment one.
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+    await page.getByTestId('merchandise-print-remove').click();
+    await expect(page.getByTestId('merchandise-print-overlay')).toHaveCount(0);
+    await page.getByTestId('merchandise-color-custom').fill('#222222');
+
+    const partSelect = page.getByTestId('merchandise-region-print-part-select');
+    await partSelect.selectOption({ label: 'Pocket (front view only)' });
+    const pocketSelect = page.getByTestId('merchandise-region-print-select-pocket');
+    await expect(pocketSelect.locator('optgroup[label="Generated concepts"] option')).toHaveCount(1);
+    await pocketSelect.selectOption({ label: 'Generated concept' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toBeVisible();
+    await expect(page.getByTestId('merchandise-region-print-concept-unavailable-pocket')).toHaveCount(0);
+
+    // A DIFFERENT SOURCE KIND ON A DIFFERENT REGION — the moodboard image,
+    // proving the two kinds coexist independently on the same design.
+    await partSelect.selectOption({ label: 'Hem band' });
+    await page.getByTestId('merchandise-region-print-select-hem').selectOption({ label: 'Hem Moodboard Art — merchandise' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-hem')).toBeVisible();
+
+    const pocketCentre = { xFrac: 320 / 640, yFrac: 490 / 760 };
+    const hemCentre = { xFrac: 320 / 640, yFrac: 678 / 760 };
+    const exported = await exportAndDecode(page);
+    await test.info().attach('region-concept-print-export', { body: exported.bytes, contentType: 'image/png' });
+    const [pocketPixel, hemPixel] = await Promise.all([
+      exportSampleAt(page, exported.bytes, pocketCentre.xFrac, pocketCentre.yFrac),
+      exportSampleAt(page, exported.bytes, hemCentre.xFrac, hemCentre.yFrac),
+    ]);
+    // THE FAKE PROVIDER RETURNS A FLAT COLOUR DERIVED FROM THE PROMPT'S OWN
+    // DIGEST (`fakeGarmentImage`) — not predictable from this test without
+    // reproducing the exact server-side prompt string, so this asserts the
+    // general, honest fact instead: the pocket shows something visibly
+    // different from the plain dark garment colour (#222222, i.e. R=G=B=34),
+    // proving a real image was actually composited there, not a silent
+    // no-op. The hem's own moodboard blue is asserted precisely, same as
+    // the other region-print tests.
+    const distanceFromGarmentGrey = Math.abs(pocketPixel[0] - 34) + Math.abs(pocketPixel[1] - 34) + Math.abs(pocketPixel[2] - 34);
+    expect(distanceFromGarmentGrey, 'the pocket must show the generated concept, not the plain garment colour').toBeGreaterThan(30);
+    expect(hemPixel[2], 'the hem must show its own moodboard blue, independent of the pocket\'s concept').toBeGreaterThan(hemPixel[0]);
+
+    // SAVE, RELOAD — both source kinds survive, and the concept is still
+    // resolved (not reported as missing) since it is still really there.
+    await page.getByTestId('merchandise-design-name').fill('Concept region saved');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')
+      .filter({ hasText: 'Concept region saved' }).click();
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toBeVisible();
+    await expect(page.getByTestId('merchandise-region-print-overlay-hem')).toBeVisible();
+
+    const reloaded = await exportAndDecode(page);
+    const [reloadedPocket, reloadedHem] = await Promise.all([
+      exportSampleAt(page, reloaded.bytes, pocketCentre.xFrac, pocketCentre.yFrac),
+      exportSampleAt(page, reloaded.bytes, hemCentre.xFrac, hemCentre.yFrac),
+    ]);
+    const reloadedDistance = Math.abs(reloadedPocket[0] - 34) + Math.abs(reloadedPocket[1] - 34) + Math.abs(reloadedPocket[2] - 34);
+    expect(reloadedDistance, 'the pocket\'s concept print must survive a reload').toBeGreaterThan(30);
+    expect(reloadedHem[2], 'the hem\'s moodboard print must survive a reload').toBeGreaterThan(reloadedHem[0]);
+  });
+
+  /**
    * A REGRESSION TEST FOR THE REAL DEFECT THIS PHASE FOUND: uploading a
    * fully-opaque, perfectly uniform-colour image produces a `plan` that is
    * non-null (so the full settings panel appears, as though embroidery had
