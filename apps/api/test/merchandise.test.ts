@@ -1789,6 +1789,68 @@ describe('designs: print-source validation is project-scoped, not only org-scope
     const final = (replaced.json() as { regionPrint: { front: Record<string, { moodboardImageId: string }> } }).regionPrint;
     expect(final.front['collar']?.moodboardImageId).toBe(secondImage);
   });
+
+  /**
+   * PER-REGION PRINT, GENERATED-CONCEPT SOURCES (Phase 26) — the second of
+   * the two source kinds `resolvePrintSourceInput` already supports for the
+   * top-level print, now reachable per region too, with the SAME project
+   * -scoped validation at write time and the SAME real resolution
+   * (`resolveConceptPrintSource`) at read time.
+   */
+  it('accepts a same-project generated concept assigned to a region, and it resolves with a real URL', async () => {
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs?projectId=${projectId}`, headers: auth(),
+      payload: { name: 'Region print, same-project concept', config: { regionPrint: { front: { collar: { conceptId } } } } },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const id = (saved.json() as { id: string }).id;
+
+    const fetched = await app.inject({ method: 'GET', url: `/v1/merchandise/designs/${id}?projectId=${projectId}`, headers: auth() });
+    const entry = (fetched.json() as {
+      regionPrint: { front: Record<string, {
+        kind: string; moodboardImageId: string | null; conceptId: string | null;
+        concept: { available: boolean; url: string | null; orphaned: boolean } | null;
+      }> };
+    }).regionPrint.front['collar'];
+    expect(entry?.kind).toBe('design_request_concept');
+    expect(entry?.conceptId).toBe(conceptId);
+    expect(entry?.moodboardImageId).toBeNull();
+    expect(entry?.concept?.available).toBe(true);
+    expect(typeof entry?.concept?.url).toBe('string');
+    expect(entry?.concept?.orphaned).toBe(false);
+  });
+
+  it('rejects a cross-project generated concept named inside config.regionPrint, and saves nothing', async () => {
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs?projectId=${projectId}`, headers: auth(),
+      payload: {
+        name: 'Region print, cross-project concept',
+        config: { regionPrint: { front: { collar: { conceptId: otherProjectConceptId } } } },
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error)
+      .toBe('config.regionPrint.front.collar.conceptId does not name a generated concept in this project');
+
+    const list = await app.inject({ method: 'GET', url: `/v1/merchandise/products/${productId}/designs?projectId=${projectId}`, headers: auth() });
+    const names = (list.json() as { designs: { name: string }[] }).designs.map((d) => d.name);
+    expect(names).not.toContain('Region print, cross-project concept');
+  });
+
+  it('rejects a region entry naming both a moodboard image and a concept at once', async () => {
+    const { conceptId } = await createDesignRequestConcept();
+    const saved = await app.inject({
+      method: 'POST', url: `/v1/merchandise/products/${productId}/designs?projectId=${projectId}`, headers: auth(),
+      payload: {
+        name: 'Region print, both sources at once',
+        config: { regionPrint: { front: { collar: { moodboardImageId: sameProjectImageId, conceptId } } } },
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(400);
+    expect((saved.json() as { error: string }).error)
+      .toBe('config.regionPrint.front.collar.moodboardImageId and config.regionPrint.front.collar.conceptId are mutually exclusive');
+  });
 });
 
 /**

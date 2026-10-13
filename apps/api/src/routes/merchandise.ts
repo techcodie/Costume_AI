@@ -206,20 +206,34 @@ function normalizePrintPlacement(raw: unknown, fallback: PrintPlacement): PrintP
  * FLAGGED FOR RITIK'S REVIEW — a new field on an existing route's `config`
  * shape and a new async validation step in both POST and PATCH, same
  * discipline as this file's own opening comment and as `regionColors`'
- * own header above. Moodboard-image sources only, deliberately: a
- * generated-concept source needs the same `storage.head`/presign
+ * own header above. Additive and backward-compatible: an old client (or
+ * an old saved design) that never sends `config.regionPrint` reads back
+ * `{ front: {}, back: {} }`, identical to today.
+ *
+ * ── PHASE 26 — GENERATED-CONCEPT SOURCES, THE SAME TWO-KIND SHAPE
+ *    `resolvePrintSourceInput` ALREADY USES FOR THE TOP-LEVEL PRINT ──
+ *
+ * Phase 25 deliberately shipped moodboard-image sources only, reasoning
+ * that a concept source would need the same `storage.head`/presign
  * resolution `resolveConceptPrintSource` already does for the top-level
- * print, which multiplying across an arbitrary number of regions was
- * judged not worth building in the same pass as the region mechanism
- * itself — see the Phase 25 checkpoint for the full reasoning. Additive
- * and backward-compatible: an old client (or an old saved design) that
- * never sends `config.regionPrint` reads back `{ front: {}, back: {} }`,
- * identical to today.
+ * print. That resolution already exists and is reused VERBATIM below
+ * (`resolveConceptPrintSource`, unchanged) — the only new work is the
+ * SAME project-scoped write-time validation `resolvePrintSourceInput`'s
+ * own concept branch already has (`design_request_concepts` joined to
+ * `design_requests` on `project_id`), extended to a bounded per-region
+ * map instead of one slot. Not a call to `resolvePrintSourceInput`
+ * itself — its error messages are camelCase-concatenated onto a single
+ * field name prefix (`printSourceMoodboardImageId`), which would not
+ * produce the dotted `config.regionPrint.<view>.<region>.moodboardImageId`
+ * messages this route's existing tests already assert on; the query
+ * shape is copied, the message shape is this function's own.
  */
 const MAX_REGION_PRINTS_PER_VIEW = 8;
 
 interface RegionPrint {
-  moodboardImageId: string;
+  kind: PrintSourceKind;
+  moodboardImageId: string | null;
+  conceptId: string | null;
   placement: PrintPlacement;
 }
 
@@ -231,12 +245,14 @@ function emptyRegionPrintMap(): RegionPrintMap {
 
 /**
  * ROUTE-LEVEL, ASYNC — the same shape `resolvePrintSourceInput` already
- * has, generalised from ONE slot to a bounded map of them. Called BEFORE
- * `normalizeMerchandiseConfig` (which is synchronous and cannot itself hit
- * the database), exactly how the top-level `front`/`back` print source is
- * already resolved outside the config normaliser. `entryRaw.moodboardImageId:
- * null` (present, explicitly null) clears that region's print — read as
- * "there was nothing to validate", not an error.
+ * has, generalised from ONE slot to a bounded map of them, and from one
+ * source kind to the same two `resolvePrintSourceInput` already supports.
+ * Called BEFORE `normalizeMerchandiseConfig` (which is synchronous and
+ * cannot itself hit the database), exactly how the top-level `front`/
+ * `back` print source is already resolved outside the config normaliser.
+ * An entry naming NEITHER `moodboardImageId` NOR `conceptId` is skipped,
+ * not an error — "nothing to validate here", the same as omitting the
+ * region entirely.
  */
 async function resolveRegionPrintInput(
   tx: OrgTx, projectId: string, raw: unknown,
@@ -254,27 +270,52 @@ async function resolveRegionPrintInput(
       if (typeof entryRaw !== 'object' || entryRaw === null) continue;
       const entry = entryRaw as Record<string, unknown>;
       const moodboardImageId = entry['moodboardImageId'];
-      if (moodboardImageId === undefined || moodboardImageId === null) continue;
-      if (typeof moodboardImageId !== 'string' || !UUID.test(moodboardImageId)) {
-        return { ok: false, error: `config.regionPrint.${view}.${region}.moodboardImageId must be a uuid` };
+      const conceptId = entry['conceptId'];
+      const fieldPath = `config.regionPrint.${view}.${region}`;
+      const moodboardGiven = moodboardImageId !== undefined && moodboardImageId !== null;
+      const conceptGiven = conceptId !== undefined && conceptId !== null;
+      if (moodboardGiven && conceptGiven) {
+        return { ok: false, error: `${fieldPath}.moodboardImageId and ${fieldPath}.conceptId are mutually exclusive` };
       }
-      // SAME QUERY SHAPE as `resolvePrintSourceInput`'s own moodboard
-      // branch — a match from another project reads identically to "does
-      // not exist", for the same reason that function's own comment states.
-      const found = await tx<{ id: string }[]>`
-        select mi.id from moodboard_images mi join moodboards m on m.id = mi.moodboard_id
-        where mi.id = ${moodboardImageId}::uuid and m.project_id = ${projectId}::uuid`;
-      if (found[0] === undefined) {
-        return {
-          ok: false,
-          error: `config.regionPrint.${view}.${region}.moodboardImageId does not name a reference image in this project`,
+      if (moodboardGiven) {
+        if (typeof moodboardImageId !== 'string' || !UUID.test(moodboardImageId)) {
+          return { ok: false, error: `${fieldPath}.moodboardImageId must be a uuid` };
+        }
+        // SAME QUERY SHAPE as `resolvePrintSourceInput`'s own moodboard
+        // branch — a match from another project reads identically to "does
+        // not exist", for the same reason that function's own comment states.
+        const found = await tx<{ id: string }[]>`
+          select mi.id from moodboard_images mi join moodboards m on m.id = mi.moodboard_id
+          where mi.id = ${moodboardImageId}::uuid and m.project_id = ${projectId}::uuid`;
+        if (found[0] === undefined) {
+          return { ok: false, error: `${fieldPath}.moodboardImageId does not name a reference image in this project` };
+        }
+        out[view][region] = {
+          kind: 'moodboard_image', moodboardImageId, conceptId: null,
+          placement: normalizePrintPlacement(entry['placement'], DEFAULT_PRINT_PLACEMENT[view]),
         };
+        count += 1;
+        continue;
       }
-      out[view][region] = {
-        moodboardImageId,
-        placement: normalizePrintPlacement(entry['placement'], DEFAULT_PRINT_PLACEMENT[view]),
-      };
-      count += 1;
+      if (conceptGiven) {
+        if (typeof conceptId !== 'string' || !UUID.test(conceptId)) {
+          return { ok: false, error: `${fieldPath}.conceptId must be a uuid` };
+        }
+        // SAME QUERY SHAPE as `resolvePrintSourceInput`'s own concept
+        // branch — a concept has no `project_id` of its own, only its
+        // design request's.
+        const found = await tx<{ id: string }[]>`
+          select c.id from design_request_concepts c join design_requests dr on dr.id = c.design_request_id
+          where c.id = ${conceptId}::uuid and dr.project_id = ${projectId}::uuid`;
+        if (found[0] === undefined) {
+          return { ok: false, error: `${fieldPath}.conceptId does not name a generated concept in this project` };
+        }
+        out[view][region] = {
+          kind: 'design_request_concept', moodboardImageId: null, conceptId,
+          placement: normalizePrintPlacement(entry['placement'], DEFAULT_PRINT_PLACEMENT[view]),
+        };
+        count += 1;
+      }
     }
   }
   return { ok: true, value: out };
@@ -299,12 +340,14 @@ function readRegionPrint(raw: unknown): RegionPrintMap {
       if (!REGION_KEY.test(region) || count >= MAX_REGION_PRINTS_PER_VIEW) continue;
       if (typeof entryRaw !== 'object' || entryRaw === null) continue;
       const entry = entryRaw as Record<string, unknown>;
-      if (typeof entry['moodboardImageId'] !== 'string' || !UUID.test(entry['moodboardImageId'])) continue;
-      out[view][region] = {
-        moodboardImageId: entry['moodboardImageId'],
-        placement: normalizePrintPlacement(entry['placement'], DEFAULT_PRINT_PLACEMENT[view]),
-      };
-      count += 1;
+      const placement = normalizePrintPlacement(entry['placement'], DEFAULT_PRINT_PLACEMENT[view]);
+      if (typeof entry['moodboardImageId'] === 'string' && UUID.test(entry['moodboardImageId'])) {
+        out[view][region] = { kind: 'moodboard_image', moodboardImageId: entry['moodboardImageId'], conceptId: null, placement };
+        count += 1;
+      } else if (typeof entry['conceptId'] === 'string' && UUID.test(entry['conceptId'])) {
+        out[view][region] = { kind: 'design_request_concept', moodboardImageId: null, conceptId: entry['conceptId'], placement };
+        count += 1;
+      }
     }
   }
   return out;
@@ -659,13 +702,47 @@ interface PublicDesignShape {
   print: Record<MerchView, PrintPlacement>;
   embroidery: Record<MerchView, ResolvedEmbroidery | null>;
   regionColors: Record<string, string>;
-  /** Already resolved at WRITE time (`resolveRegionPrintInput`), so this
-   * read side is a verbatim passthrough — no second per-region resolution
-   * here, same reason the moodboard half of the top-level print source
-   * needs none: the client already has every reference image's own URL
-   * from the project's already-loaded moodboards. */
-  regionPrint: RegionPrintMap;
+  /** Each entry's REFERENCE was already validated at WRITE time
+   * (`resolveRegionPrintInput`); a moodboard-kind entry is a verbatim
+   * passthrough, unchanged since Phase 25 — the client already has every
+   * reference image's own URL from the project's already-loaded
+   * moodboards, so there is nothing further to resolve. A concept-kind
+   * entry (Phase 26) DOES need a second, READ-TIME resolution, the exact
+   * same call the top-level `printSource` above already makes
+   * (`resolveConceptPrintSource`) — a concept's own storage row can be
+   * deleted independently of this design, same "collect, do not apply"
+   * reasoning `printSourceOrphaned` already states for the top-level
+   * field, now per-region via each entry's own `concept.orphaned`. */
+  regionPrint: PublicRegionPrintMap;
   createdAt: string; updatedAt: string;
+}
+
+interface PublicRegionPrintEntry {
+  kind: PrintSourceKind;
+  moodboardImageId: string | null;
+  conceptId: string | null;
+  /** Non-null only when `kind` is `'design_request_concept'` — the SAME
+   * resolved shape `printSource`/`backPrintSource` above already carry. */
+  concept: ResolvedConceptPrintSource | null;
+  placement: PrintPlacement;
+}
+type PublicRegionPrintMap = Record<MerchView, Record<string, PublicRegionPrintEntry>>;
+
+/** One extra resolution per concept-kind entry, same call the top-level
+ * print source already makes — bounded by `MAX_REGION_PRINTS_PER_VIEW`
+ * (8) per view, so at most 16 extra lookups on a design that uses every
+ * slot, which in practice is far fewer since most designs use none. */
+async function resolvePublicRegionPrint(tx: OrgTx, storage: Storage, map: RegionPrintMap): Promise<PublicRegionPrintMap> {
+  const out: PublicRegionPrintMap = { front: {}, back: {} };
+  for (const view of MERCH_VIEWS) {
+    for (const [region, entry] of Object.entries(map[view])) {
+      const concept = entry.kind === 'design_request_concept'
+        ? await resolveConceptPrintSource(tx, storage, entry.kind, entry.conceptId)
+        : null;
+      out[view][region] = { ...entry, concept };
+    }
+  }
+  return out;
 }
 
 /** Orphan status for one view's print source, for EITHER kind — a kind
@@ -684,11 +761,12 @@ function printSourceOrphaned(kind: string | null, moodboardImageId: string | nul
 
 async function toDesignShape(tx: OrgTx, storage: Storage, row: DesignRow): Promise<PublicDesignShape> {
   const config = readMerchandiseConfig(row.config);
-  const [frontPrintSource, backPrintSource, frontEmbroidery, backEmbroidery] = await Promise.all([
+  const [frontPrintSource, backPrintSource, frontEmbroidery, backEmbroidery, regionPrint] = await Promise.all([
     resolveConceptPrintSource(tx, storage, row.print_source_kind, row.print_source_design_request_concept_id),
     resolveConceptPrintSource(tx, storage, row.back_print_source_kind, row.back_print_source_design_request_concept_id),
     resolveEmbroideryForView(storage, config.embroidery.front),
     resolveEmbroideryForView(storage, config.embroidery.back),
+    resolvePublicRegionPrint(tx, storage, config.regionPrint),
   ]);
   return {
     id: row.id, productId: row.product_id, name: row.name,
@@ -711,7 +789,7 @@ async function toDesignShape(tx: OrgTx, storage: Storage, row: DesignRow): Promi
     print: config.print,
     embroidery: { front: frontEmbroidery, back: backEmbroidery },
     regionColors: config.regionColors,
-    regionPrint: config.regionPrint,
+    regionPrint,
     createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at),
   };
 }
