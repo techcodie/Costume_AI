@@ -261,6 +261,12 @@ const HOODIE_BODY = 'M230 86 L160 118 L64 192 L28 262 L108 300 L140 230 L140 670
   + 'C140 686 146 692 162 692 L478 692 C494 692 500 686 500 670 '
   + 'L500 230 L532 300 L612 262 L576 192 L480 118 L410 86 '
   + 'C402 150 356 182 320 182 C284 182 238 150 230 86 Z';
+const HOODIE_HOOD_FRONT = 'M232 86 Q320 20 408 86 Q380 60 320 60 Q260 60 232 86Z';
+const HOODIE_HOOD_BACK = 'M220 86 Q320 10 420 86 Q380 110 320 112 Q260 110 220 86Z';
+const HOODIE_POCKET = 'M220 420 Q320 460 420 420 L420 520 Q320 560 220 520 Z';
+const HOODIE_CUFF_LEFT = { x: 124, y: 190, width: 32, height: 90 };
+const HOODIE_CUFF_RIGHT = { x: 484, y: 190, width: 32, height: 90 };
+const HOODIE_HEM_RECT = { x: 140, y: 664, width: 360, height: 28 };
 
 function hoodie(hex: string, view: MerchView, regions?: RegionColors): string {
   const regionHex = regionHexReader(hex, regions);
@@ -269,10 +275,10 @@ function hoodie(hex: string, view: MerchView, regions?: RegionColors): string {
   const cuffsHex = regionHex('cuffs');
   const hemHex = regionHex('hem');
   const hood = view === 'front'
-    ? `<path d="M232 86 Q320 20 408 86 Q380 60 320 60 Q260 60 232 86Z"
+    ? `<path d="${HOODIE_HOOD_FRONT}"
          fill="${shade(hoodHex, -0.1)}" stroke="${shade(hoodHex, -0.26)}" stroke-width="2"/>
        <path d="M300 70 L300 110 M340 70 L340 110" stroke="${shade(hoodHex, -0.3)}" stroke-width="3"/>`
-    : `<path d="M220 86 Q320 10 420 86 Q380 110 320 112 Q260 110 220 86Z"
+    : `<path d="${HOODIE_HOOD_BACK}"
          fill="${shade(hoodHex, -0.14)}" stroke="${shade(hoodHex, -0.26)}" stroke-width="2"/>`;
   return wrapSvg(hex, {
     bodyPath: HOODIE_BODY,
@@ -280,12 +286,12 @@ function hoodie(hex: string, view: MerchView, regions?: RegionColors): string {
     lines: `<path d="M190 280 C198 380 194 500 184 640" stroke-width="3"/>
             <path d="M450 280 C442 380 446 500 456 640" stroke-width="3"/>`,
     trim: view === 'front'
-      ? `<path d="M220 420 Q320 460 420 420 L420 520 Q320 560 220 520 Z"
+      ? `<path d="${HOODIE_POCKET}"
            fill="${shade(pocketHex, -0.1)}" stroke="${shade(pocketHex, -0.26)}" stroke-width="2"/>
-         <rect x="140" y="664" width="360" height="28" fill="${shade(hemHex, -0.12)}"/>
-         <rect x="124" y="190" width="32" height="90" rx="12" fill="${shade(cuffsHex, -0.12)}"/>
-         <rect x="484" y="190" width="32" height="90" rx="12" fill="${shade(cuffsHex, -0.12)}"/>`
-      : `<rect x="140" y="664" width="360" height="28" fill="${shade(hemHex, -0.12)}"/>`,
+         <rect x="${HOODIE_HEM_RECT.x}" y="${HOODIE_HEM_RECT.y}" width="${HOODIE_HEM_RECT.width}" height="${HOODIE_HEM_RECT.height}" fill="${shade(hemHex, -0.12)}"/>
+         <rect x="${HOODIE_CUFF_LEFT.x}" y="${HOODIE_CUFF_LEFT.y}" width="${HOODIE_CUFF_LEFT.width}" height="${HOODIE_CUFF_LEFT.height}" rx="12" fill="${shade(cuffsHex, -0.12)}"/>
+         <rect x="${HOODIE_CUFF_RIGHT.x}" y="${HOODIE_CUFF_RIGHT.y}" width="${HOODIE_CUFF_RIGHT.width}" height="${HOODIE_CUFF_RIGHT.height}" rx="12" fill="${shade(cuffsHex, -0.12)}"/>`
+      : `<rect x="${HOODIE_HEM_RECT.x}" y="${HOODIE_HEM_RECT.y}" width="${HOODIE_HEM_RECT.width}" height="${HOODIE_HEM_RECT.height}" fill="${shade(hemHex, -0.12)}"/>`,
   });
 }
 
@@ -293,6 +299,13 @@ const SWEATSHIRT_BODY = 'M236 80 L172 110 L80 176 L40 250 L116 288 L150 222 L150
   + 'C150 680 156 686 172 686 L468 686 C484 686 490 680 490 664 '
   + 'L490 222 L524 288 L600 250 L560 176 L468 110 L404 80 '
   + 'C394 136 350 162 320 162 C290 162 246 136 236 80 Z';
+const SWEATSHIRT_COLLAR_FRONT = 'M240 80 C252 118 288 136 320 136 C352 136 388 118 400 80 '
+  + 'C388 92 358 104 320 104 C282 104 252 92 240 80 Z';
+const SWEATSHIRT_COLLAR_BACK = 'M250 80 C260 104 290 116 320 116 C350 116 380 104 390 80 '
+  + 'C380 94 352 102 320 102 C288 102 260 94 250 80 Z';
+const SWEATSHIRT_CUFF_LEFT = { x: 116, y: 258, width: 34, height: 32 };
+const SWEATSHIRT_CUFF_RIGHT = { x: 490, y: 258, width: 34, height: 32 };
+const SWEATSHIRT_HEM_RECT = { x: 150, y: 648, width: 340, height: 30 };
 
 function sweatshirt(hex: string, view: MerchView, regions?: RegionColors): string {
   const regionHex = regionHexReader(hex, regions);
@@ -300,20 +313,18 @@ function sweatshirt(hex: string, view: MerchView, regions?: RegionColors): strin
   const cuffsHex = regionHex('cuffs');
   const hemHex = regionHex('hem');
   const collar = view === 'front'
-    ? `<path d="M240 80 C252 118 288 136 320 136 C352 136 388 118 400 80
-        C388 92 358 104 320 104 C282 104 252 92 240 80 Z"
+    ? `<path d="${SWEATSHIRT_COLLAR_FRONT}"
         fill="${shade(collarHex, -0.08)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`
-    : `<path d="M250 80 C260 104 290 116 320 116 C350 116 380 104 390 80
-        C380 94 352 102 320 102 C288 102 260 94 250 80 Z"
+    : `<path d="${SWEATSHIRT_COLLAR_BACK}"
         fill="${shade(collarHex, -0.12)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`;
   return wrapSvg(hex, {
     bodyPath: SWEATSHIRT_BODY,
     body: `<path d="${SWEATSHIRT_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>${collar}`,
     lines: `<path d="M198 260 C206 370 202 480 192 650" stroke-width="3"/>
             <path d="M442 260 C434 370 438 480 448 650" stroke-width="3"/>`,
-    trim: `<rect x="150" y="648" width="340" height="30" fill="${shade(hemHex, -0.14)}"/>
-           <rect x="116" y="258" width="34" height="32" rx="6" fill="${shade(cuffsHex, -0.14)}"/>
-           <rect x="490" y="258" width="34" height="32" rx="6" fill="${shade(cuffsHex, -0.14)}"/>`,
+    trim: `<rect x="${SWEATSHIRT_HEM_RECT.x}" y="${SWEATSHIRT_HEM_RECT.y}" width="${SWEATSHIRT_HEM_RECT.width}" height="${SWEATSHIRT_HEM_RECT.height}" fill="${shade(hemHex, -0.14)}"/>
+           <rect x="${SWEATSHIRT_CUFF_LEFT.x}" y="${SWEATSHIRT_CUFF_LEFT.y}" width="${SWEATSHIRT_CUFF_LEFT.width}" height="${SWEATSHIRT_CUFF_LEFT.height}" rx="6" fill="${shade(cuffsHex, -0.14)}"/>
+           <rect x="${SWEATSHIRT_CUFF_RIGHT.x}" y="${SWEATSHIRT_CUFF_RIGHT.y}" width="${SWEATSHIRT_CUFF_RIGHT.width}" height="${SWEATSHIRT_CUFF_RIGHT.height}" rx="6" fill="${shade(cuffsHex, -0.14)}"/>`,
   });
 }
 
@@ -322,11 +333,13 @@ const PYJAMA_BODY = 'M250 92 L190 118 L108 170 L76 232 L140 264 L166 210 L166 64
   + 'L474 210 L500 264 L564 232 L532 170 L450 118 L390 92 '
   + 'C382 136 348 158 320 158 C292 158 258 136 250 92 Z';
 
+const PYJAMA_COLLAR = 'M252 92 C262 124 290 140 320 140 C350 140 378 124 388 92 '
+  + 'C378 102 354 112 320 112 C286 112 262 102 252 92 Z';
+
 function pyjama(hex: string, view: MerchView, regions?: RegionColors): string {
   const regionHex = regionHexReader(hex, regions);
   const collarHex = regionHex('collar');
-  const collar = `<path d="M252 92 C262 124 290 140 320 140 C350 140 378 124 388 92
-      C378 102 354 112 320 112 C286 112 262 102 252 92 Z"
+  const collar = `<path d="${PYJAMA_COLLAR}"
       fill="${shade(collarHex, -0.08)}" stroke="${shade(collarHex, -0.26)}" stroke-width="2"/>`;
   return wrapSvg(hex, {
     bodyPath: PYJAMA_BODY,
@@ -372,6 +385,63 @@ function bag(hex: string, view: MerchView, regions?: RegionColors): string {
 const TEMPLATES: Record<MerchProductType, (hex: string, view: MerchView, regions?: RegionColors) => string> = {
   tshirt, hoodie, sweatshirt, pyjama, bag,
 };
+
+/** `{x,y,width,height}` turned into an SVG path `d` — so a rect-shaped
+ * region (cuffs, hem) can be clipped through the exact same Path2D mechanism
+ * a curved region (collar, hood, pocket) already needs, with one code path
+ * rather than two. */
+function rectPath(r: { x: number; y: number; width: number; height: number }): string {
+  return `M${r.x} ${r.y} H${r.x + r.width} V${r.y + r.height} H${r.x} Z`;
+}
+
+/** A region drawn as more than one disjoint piece (both cuffs of one
+ * garment) becomes one `d` with two subpaths — a single non-zero-winding
+ * path clips identically to clipping against each piece separately, since
+ * the pieces never overlap. */
+function rectsPath(rects: { x: number; y: number; width: number; height: number }[]): string {
+  return rects.map(rectPath).join(' ');
+}
+
+/**
+ * ── PER-REGION PRINT CLIPPING, PHASE 25 ──
+ *
+ * The exact boundary a region's own PRINT needs to be clipped to — the same
+ * `d` data the region's own colour fill above is drawn from, not a second,
+ * independently-eyeballed shape. Reusing these constants (rather than the
+ * region-colour code re-deriving a path, or this function inventing its
+ * own) is what keeps "the region you coloured" and "the region your art is
+ * clipped to" from silently drifting apart.
+ *
+ * Returns `null` for a (type, region, view) that either does not exist (see
+ * `GARMENT_REGIONS`) or exists only as colour, not as a fillable area a print
+ * can sensibly clip to — the bag's handle is a thin STROKED line, and
+ * clipping artwork to a stroke's own path produces an unusable sliver, not a
+ * patch, so it is deliberately not exposed here even though the handle is a
+ * real, independently-colourable region.
+ */
+export function garmentRegionPath(type: MerchProductType, region: GarmentRegionKey, view: MerchView): string | null {
+  switch (type) {
+    case 'tshirt':
+      return region === 'collar' ? (view === 'front' ? TEE_COLLAR_FRONT : TEE_COLLAR_BACK) : null;
+    case 'hoodie':
+      if (region === 'hood') return view === 'front' ? HOODIE_HOOD_FRONT : HOODIE_HOOD_BACK;
+      if (region === 'pocket') return view === 'front' ? HOODIE_POCKET : null;
+      if (region === 'cuffs') return view === 'front' ? rectsPath([HOODIE_CUFF_LEFT, HOODIE_CUFF_RIGHT]) : null;
+      if (region === 'hem') return rectPath(HOODIE_HEM_RECT);
+      return null;
+    case 'sweatshirt':
+      if (region === 'collar') return view === 'front' ? SWEATSHIRT_COLLAR_FRONT : SWEATSHIRT_COLLAR_BACK;
+      if (region === 'cuffs') return rectsPath([SWEATSHIRT_CUFF_LEFT, SWEATSHIRT_CUFF_RIGHT]);
+      if (region === 'hem') return rectPath(SWEATSHIRT_HEM_RECT);
+      return null;
+    case 'pyjama':
+      return region === 'collar' ? PYJAMA_COLLAR : null;
+    case 'bag':
+      return null;
+    default:
+      return null;
+  }
+}
 
 /** The SVG markup for one product/colour/view — pure, deterministic, no
  * network call, which is what makes "change colour and see it immediately"
