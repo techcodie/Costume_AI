@@ -41,12 +41,13 @@ import {
 } from '../lib/embroidery';
 import { COLOR_SWATCHES } from '../lib/costume-options';
 import {
-  merchGarmentDataUrl, PRODUCT_TYPE_LABEL, MERCH_FRAME, GARMENT_REGIONS,
-  type MerchProductType, type MerchView as GarmentView, type RegionColors,
+  merchGarmentDataUrl, garmentRegionPath, garmentRegionMaskDataUrl, garmentRegionDefaultPlacement,
+  PRODUCT_TYPE_LABEL, MERCH_FRAME, GARMENT_REGIONS,
+  type MerchProductType, type MerchView as GarmentView, type RegionColors, type GarmentRegionKey,
 } from '../lib/merch-garments';
 import { sha256 } from '../lib/api';
 import type {
-  MerchandiseCollection, MerchandiseDesign, MerchandiseProduct, Moodboard, MerchView,
+  MerchandiseCollection, MerchandiseDesign, MerchandiseProduct, Moodboard, MerchView, MerchRegionPrintMap,
 } from '../lib/api';
 
 const SLEEVE_STYLES = ['Short', 'Long', 'Sleeveless', 'Raglan'] as const;
@@ -122,7 +123,7 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
  */
 function composePrintOnGarment(
   ctx: CanvasRenderingContext2D, garment: HTMLImageElement, print: HTMLImageElement,
-  placement: Placement, w: number, h: number,
+  placement: Placement, w: number, h: number, regionPathD?: string,
 ): void {
   const targetW = w * placement.scale;
   const scale = targetW / print.width;
@@ -136,6 +137,20 @@ function composePrintOnGarment(
   layer.height = h;
   const lctx = layer.getContext('2d');
   if (lctx === null) return;
+
+  // A PER-REGION PRINT CLIPS HERE FIRST, PHASE 25 — everything painted
+  // below (shadow, print, multiply, the garment-alpha mask) then runs
+  // inside this clip too, so a region print can never leak past its own
+  // region OR past the garment's own edge: both constraints compound
+  // rather than one replacing the other. `regionPathD` comes from
+  // `garmentRegionPath`, the same source a region's own colour fill
+  // already uses — never a second, independently-drawn shape. Omitted
+  // (the whole-garment print's own call) this behaves exactly as before.
+  if (regionPathD !== undefined) {
+    const regionPath = new Path2D();
+    regionPath.addPath(new Path2D(regionPathD), new DOMMatrix().scale(w / MERCH_FRAME.w, h / MERCH_FRAME.h));
+    lctx.clip(regionPath);
+  }
 
   const paint = (): void => {
     lctx.save();
@@ -225,6 +240,17 @@ interface EmbroiderySlot {
   error: string | null;
 }
 
+/** One garment REGION's own independent print, for this view — moodboard
+ * sources only (same scope `resolveRegionPrintInput` validates server-side;
+ * see its own header for why a generated concept is not offered here yet).
+ * Keyed by `GarmentRegionKey` in state; the server accepts and returns any
+ * slug matching its own `REGION_KEY` pattern, which is why the wire type
+ * (`MerchRegionPrintMap`, lib/api.ts) is string-keyed rather than this. */
+interface RegionPrintSlot {
+  moodboardImageId: string;
+  placement: Placement;
+}
+
 interface ViewState {
   printSource: PrintSource;
   /** A print source WAS chosen (either kind) and the server reports its
@@ -235,6 +261,11 @@ interface ViewState {
   printSourceOrphaned: boolean;
   printPlacement: Placement;
   embroidery: EmbroiderySlot;
+  /** Independent of `printSource` above (the WHOLE-GARMENT print) and of
+   * `regionColors` (not view-scoped; this is) — see `MerchRegionPrintMap`'s
+   * own doc comment. Empty means "no part of this view has its own print",
+   * which is exactly today's rendering when this field did not exist. */
+  regionPrint: Partial<Record<GarmentRegionKey, RegionPrintSlot>>;
 }
 
 function emptyEmbroidery(): EmbroiderySlot {
@@ -248,6 +279,7 @@ function emptyView(view: MerchView): ViewState {
   return {
     printSource: null, printSourceOrphaned: false,
     printPlacement: DEFAULT_PRINT_PLACEMENT[view], embroidery: emptyEmbroidery(),
+    regionPrint: {},
   };
 }
 
@@ -298,6 +330,21 @@ export function MerchandiseCustomizer({
   // same collar front and back, same as colorHex itself.
   const [regionColors, setRegionColors] = useState<RegionColors>({});
   const regions = useMemo(() => GARMENT_REGIONS[productType], [productType]);
+  // WHICH PARTS CAN RELIABLY TAKE THEIR OWN PRINT, ON THIS VIEW — not every
+  // region that can be recoloured (`regions`, above) also has a clippable
+  // path on every view: the hoodie's pocket and cuffs are front-only, for
+  // instance. `garmentRegionPath` is the one place that answers this, so
+  // this is a filter against it, never a second, independently-guessed
+  // capability list.
+  const regionPrintEligible = useMemo(
+    () => regions.filter((r) => garmentRegionPath(productType, r.key, view) !== null),
+    [regions, productType, view],
+  );
+  const [regionPrintTarget, setRegionPrintTarget] = useState<GarmentRegionKey | null>(null);
+  useEffect(() => {
+    if (regionPrintTarget !== null && regionPrintEligible.some((r) => r.key === regionPrintTarget)) return;
+    setRegionPrintTarget(regionPrintEligible[0]?.key ?? null);
+  }, [regionPrintEligible, regionPrintTarget]);
   const [sleeve, setSleeve] = useState<(typeof SLEEVE_STYLES)[number]>('Short');
   const [legacyEmbroideryApplied, setLegacyEmbroideryApplied] = useState(false);
 
@@ -365,6 +412,7 @@ export function MerchandiseCustomizer({
         settings: views[v].embroidery.settings,
         placement: views[v].embroidery.placement,
       },
+      regionPrint: views[v].regionPrint,
     })),
   }), [colorHex, sleeve, designName, views]);
   const dirty = snapshot !== savedSnapshotRef.current;
@@ -420,6 +468,48 @@ export function MerchandiseCustomizer({
   const patchEmbroidery = useCallback((v: MerchView, patch: Partial<EmbroiderySlot>) => {
     setViews((prev) => ({ ...prev, [v]: { ...prev[v], embroidery: { ...prev[v].embroidery, ...patch } } }));
   }, []);
+
+  /** Assigns (or, with `null`, clears) ONE region's own print for the
+   * CURRENT view only — the other view's assignment for the same region,
+   * every other region, and the whole-garment print above are all
+   * untouched by this, which is the independence the brief asks for, not
+   * a label on a shared effect. */
+  const setRegionPrintSource = useCallback((region: GarmentRegionKey, moodboardImageId: string | null) => {
+    setViews((prev) => {
+      const current = { ...prev[view].regionPrint };
+      if (moodboardImageId === null) {
+        delete current[region];
+      } else {
+        // A REGION'S OWN STARTING PLACEMENT, not the whole-garment print's
+        // chest-centred default — `garmentRegionDefaultPlacement` centres
+        // on THIS region's own drawn shape, so a newly-assigned print is
+        // actually visible immediately rather than clipped away by sitting
+        // outside the region entirely. Only used the FIRST time a region
+        // gets a print; an existing assignment's own placement (already
+        // adjusted) is always kept.
+        const fallback = garmentRegionDefaultPlacement(productType, region, view) ?? DEFAULT_PRINT_PLACEMENT[view];
+        current[region] = {
+          moodboardImageId,
+          placement: current[region]?.placement ?? { preset: 'custom', x: fallback.x, y: fallback.y, scale: fallback.scale, rotation: 0 },
+        };
+      }
+      return { ...prev, [view]: { ...prev[view], regionPrint: current } };
+    });
+  }, [view, productType]);
+
+  const patchRegionPrintPlacement = useCallback((region: GarmentRegionKey, patch: Partial<Placement>) => {
+    setViews((prev) => {
+      const slot = prev[view].regionPrint[region];
+      if (slot === undefined) return prev;
+      return {
+        ...prev,
+        [view]: {
+          ...prev[view],
+          regionPrint: { ...prev[view].regionPrint, [region]: { ...slot, placement: { ...slot.placement, ...patch } } },
+        },
+      };
+    });
+  }, [view]);
 
   /** Rebuilds the stitch plan for a view from a REAL fetched image —
    * either a just-chosen local file or a saved design's own presigned
@@ -532,6 +622,7 @@ export function MerchandiseCustomizer({
         backPrintSourceDesignRequestConceptId: views.back.printSource?.kind === 'concept' ? views.back.printSource.id : null,
         config: {
           view, sleeve, regionColors,
+          regionPrint: { front: views.front.regionPrint, back: views.back.regionPrint },
           print: { front: views.front.printPlacement, back: views.back.printPlacement },
           embroidery: embroideryPayload,
         },
@@ -597,6 +688,7 @@ export function MerchandiseCustomizer({
         printSource: printSourceFor(v),
         printSourceOrphaned: v === 'front' ? design.printSourceOrphaned : design.backPrintSourceOrphaned,
         printPlacement: design.print[v],
+        regionPrint: design.regionPrint[v] ?? {},
         embroidery: saved === null ? emptyEmbroidery() : {
           sourceSha256: saved.design.sourceSha256, sourceName: saved.design.sourceName,
           settings: {
@@ -623,6 +715,7 @@ export function MerchandiseCustomizer({
           sourceSha256: next[v].embroidery.sourceSha256, pendingFile: null,
           settings: next[v].embroidery.settings, placement: next[v].embroidery.placement,
         },
+        regionPrint: next[v].regionPrint,
       })),
     });
 
@@ -705,11 +798,37 @@ export function MerchandiseCustomizer({
           composePrintOnGarment(ctx, garmentImage, printImg, views[view].printPlacement, canvas.width, canvas.height);
         }
       }
+
+      // EACH REGION'S OWN PRINT, AFTER THE WHOLE-GARMENT ONE — drawn with
+      // the SAME compositor, given that region's own clip path, so what
+      // downloads matches what the live preview's own region mask already
+      // shows. A region whose reference image cannot be resolved (deleted,
+      // or still loading) is skipped with a reported error, never silently
+      // treated as "no print on that part" when one was actually assigned.
+      for (const [regionKey, slot] of Object.entries(views[view].regionPrint)) {
+        const regionPathD = garmentRegionPath(productType, regionKey as GarmentRegionKey, view);
+        if (regionPathD === null) continue;
+        const regionImageUrl = referenceImages.find((i) => i.id === slot.moodboardImageId)?.url ?? null;
+        if (regionImageUrl === null) {
+          setExportError((prev) => prev ?? `The ${regionKey} print image could not be resolved for export, so it was left out.`);
+          continue;
+        }
+        const regionImg = await loadImage(regionImageUrl);
+        if (regionImg === null) {
+          setExportError((prev) => prev ?? `The ${regionKey} print image could not be loaded for export, so it was left out.`);
+          continue;
+        }
+        composePrintOnGarment(ctx, garmentImage, regionImg, slot.placement, canvas.width, canvas.height, regionPathD);
+      }
+
       downloadCanvas(canvas, `${product.name}-${view}`);
     } finally {
       setExporting(false);
     }
-  }, [garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, selectedPrintUrl, views, view, product.name]);
+  }, [
+    garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, selectedPrintUrl, views, view, product.name,
+    productType, referenceImages,
+  ]);
 
   const deleteDesign = useCallback(async (id: string) => {
     setDeleting(true);
@@ -810,6 +929,45 @@ export function MerchandiseCustomizer({
                     />
                   </div>
                 ) : null}
+                {/* EACH REGION'S OWN PRINT — same mask technique as the
+                 * whole-garment overlay above, scoped to ONE region's own
+                 * path (`garmentRegionMaskDataUrl`) instead of the whole
+                 * silhouette, so it can never visually spill onto a
+                 * neighbouring region even before export-time clipping is
+                 * involved. A region naming a reference the project's
+                 * already-loaded moodboards no longer contain (deleted
+                 * since this was assigned) renders nothing for THAT
+                 * region, same honest "collect, do not invent" rule the
+                 * whole-garment print already follows for an unresolvable
+                 * source — the assignment itself is untouched in state and
+                 * survives a save. */}
+                {Object.entries(views[view].regionPrint).map(([regionKey, slot]) => {
+                  const regionImage = referenceImages.find((i) => i.id === slot.moodboardImageId) ?? null;
+                  if (regionImage === null) return null;
+                  const maskUrl = garmentRegionMaskDataUrl(productType, regionKey as GarmentRegionKey, view);
+                  if (maskUrl === '') return null;
+                  return (
+                    <div
+                      key={regionKey}
+                      className="merch-customizer__print-mask"
+                      data-testid={`merchandise-region-print-mask-${regionKey}`}
+                      style={{ maskImage: `url(${maskUrl})`, WebkitMaskImage: `url(${maskUrl})` }}
+                    >
+                      <img
+                        src={regionImage.url}
+                        alt={`Print on the ${regionKey} from ${regionImage.boardName}`}
+                        data-testid={`merchandise-region-print-overlay-${regionKey}`}
+                        className="merch-customizer__print-overlay"
+                        style={{
+                          left: `${slot.placement.x * 100}%`,
+                          top: `${slot.placement.y * 100}%`,
+                          width: `${slot.placement.scale * 100}%`,
+                          transform: `translate(-50%, -50%) rotate(${slot.placement.rotation}deg)`,
+                        }}
+                      />
+                    </div>
+                  );
+                })}
                 {conceptUnavailable ? (
                   <p className="merch-customizer__print-unavailable" data-testid="merchandise-print-unavailable">
                     The generated concept chosen as print is no longer available.
@@ -947,6 +1105,73 @@ export function MerchandiseCustomizer({
                   </div>
                 );
               })}
+            </div>
+          ) : null}
+
+          {regionPrintEligible.length > 0 ? (
+            <div className="merch-customizer__group" data-testid="merchandise-region-print">
+              <h4 className="merch-customizer__group-title">Independent part print — {VIEW_LABEL[view]}</h4>
+              <p className="merch-customizer__hint">
+                Give ONE part of this {PRODUCT_TYPE_LABEL[productType].toLowerCase()} its own print —
+                independent of the whole-garment print below, and of every other part. Pulled from an
+                existing Moodboard reference, same as the print below; adjusting one part&apos;s
+                position, size or rotation never moves another part&apos;s.
+              </p>
+              <label className="field">
+                <span className="field__label">Part</span>
+                <select
+                  className="field__input"
+                  data-testid="merchandise-region-print-part-select"
+                  value={regionPrintTarget ?? ''}
+                  onChange={(e) => setRegionPrintTarget(e.target.value as GarmentRegionKey)}
+                >
+                  {regionPrintEligible.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                </select>
+              </label>
+              {regionPrintTarget !== null ? (
+                <>
+                  <select
+                    className="field__input"
+                    data-testid={`merchandise-region-print-select-${regionPrintTarget}`}
+                    value={views[view].regionPrint[regionPrintTarget]?.moodboardImageId ?? ''}
+                    onChange={(e) => setRegionPrintSource(regionPrintTarget, e.target.value === '' ? null : e.target.value)}
+                  >
+                    <option value="">No print on this part</option>
+                    {referenceImages.map((img) => (
+                      <option key={img.id} value={img.id}>{img.boardName} — {img.category}</option>
+                    ))}
+                  </select>
+                  {views[view].regionPrint[regionPrintTarget] !== undefined ? (
+                    <>
+                      <label className="field">
+                        <span className="field__label">Size</span>
+                        <input
+                          type="range" min={0.05} max={0.9} step={0.01}
+                          data-testid={`merchandise-region-print-scale-${regionPrintTarget}`}
+                          value={views[view].regionPrint[regionPrintTarget]?.placement.scale ?? 0.4}
+                          onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { scale: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="field">
+                        <span className="field__label">Rotation</span>
+                        <input
+                          type="range" min={-180} max={180} step={1}
+                          data-testid={`merchandise-region-print-rotation-${regionPrintTarget}`}
+                          value={views[view].regionPrint[regionPrintTarget]?.placement.rotation ?? 0}
+                          onChange={(e) => patchRegionPrintPlacement(regionPrintTarget, { rotation: Number(e.target.value) })}
+                        />
+                      </label>
+                      <button
+                        type="button" className="button button--ghost"
+                        data-testid={`merchandise-region-print-remove-${regionPrintTarget}`}
+                        onClick={() => setRegionPrintSource(regionPrintTarget, null)}
+                      >
+                        Remove print from this part
+                      </button>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
             </div>
           ) : null}
 

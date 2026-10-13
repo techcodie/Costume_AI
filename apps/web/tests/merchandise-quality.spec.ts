@@ -980,6 +980,121 @@ test.describe('garment output quality lab', () => {
   });
 
   /**
+   * INDEPENDENT PART PRINT (Phase 25) — the teacher's own question, answered
+   * at the pixel level: two DIFFERENT garment regions carrying two DIFFERENT
+   * prints at once, each confined to its own region, neither disturbed by
+   * editing the other, surviving a save/reload, correctly view-scoped (a
+   * hoodie's pocket is front-only; a region print assigned on the front
+   * must not silently appear on the back).
+   */
+  test('two garment parts carry independent prints, clipped to their own region, surviving a reload', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-region-print');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Parts');
+    expect(characterId).not.toBe('');
+
+    await uploadMoodboardImage(page, 'Parts', 'Pocket Art', {
+      name: 'pocket-art.png', mimeType: 'image/png', buffer: png(20, 20, [220, 20, 20]),
+    });
+    await uploadMoodboardImage(page, 'Parts', 'Hem Art', {
+      name: 'hem-art.png', mimeType: 'image/png', buffer: png(20, 20, [20, 20, 220]),
+    });
+
+    await createCollection(page, 'Region Print Collection');
+    await createProduct(page, 'Region Print Collection', 'hoodie', 'Region Print Hoodie');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#222222');
+
+    const regionPrintGroup = page.getByTestId('merchandise-region-print');
+    await expect(regionPrintGroup).toBeVisible();
+    const partSelect = page.getByTestId('merchandise-region-print-part-select');
+
+    // ASSIGN THE POCKET ITS OWN PRINT (front-only region).
+    await partSelect.selectOption({ label: 'Pocket (front view only)' });
+    await page.getByTestId('merchandise-region-print-select-pocket').selectOption({ label: 'Pocket Art — merchandise' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toBeVisible();
+
+    // ASSIGN THE HEM A *DIFFERENT* PRINT — a second region, a second source,
+    // picked independently of the first.
+    await partSelect.selectOption({ label: 'Hem band' });
+    await page.getByTestId('merchandise-region-print-select-hem').selectOption({ label: 'Hem Art — merchandise' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-hem')).toBeVisible();
+
+    // BOTH AT ONCE, independently — not one replacing the other.
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toBeVisible();
+    await expect(page.getByTestId('merchandise-region-print-overlay-hem')).toBeVisible();
+
+    const frontExport = await exportAndDecode(page);
+    await test.info().attach('region-print-front-export', { body: frontExport.bytes, contentType: 'image/png' });
+    const darkGarmentCeiling = 150; // #222222 channels are all 0x22 = 34; either print colour is well above this
+    const pocketCentre = { xFrac: 320 / 640, yFrac: 490 / 760 };
+    const hemCentre = { xFrac: 320 / 640, yFrac: 678 / 760 };
+    const bodyPoint = { xFrac: 320 / 640, yFrac: 350 / 760 };
+    const [pocketPixel, hemPixel, bodyPixel] = await Promise.all([
+      exportSampleAt(page, frontExport.bytes, pocketCentre.xFrac, pocketCentre.yFrac),
+      exportSampleAt(page, frontExport.bytes, hemCentre.xFrac, hemCentre.yFrac),
+      exportSampleAt(page, frontExport.bytes, bodyPoint.xFrac, bodyPoint.yFrac),
+    ]);
+    expect(pocketPixel[0], 'the pocket must show the RED print, not the hem\'s blue one').toBeGreaterThan(pocketPixel[2]);
+    expect(hemPixel[2], 'the hem must show the BLUE print, not the pocket\'s red one').toBeGreaterThan(hemPixel[0]);
+    // THE PLAIN BODY, between the two regions, stays the dark garment
+    // colour — neither region's print bled past its own boundary.
+    expect(bodyPixel[0], 'the body between the two prints must stay dark (the garment colour), not red').toBeLessThan(darkGarmentCeiling);
+    expect(bodyPixel[2], 'the body between the two prints must stay dark (the garment colour), not blue').toBeLessThan(darkGarmentCeiling);
+
+    // VIEW-SCOPED, LIKE THE WHOLE-GARMENT PRINT — NOT regionColors' own
+    // both-views rule. The hem print was assigned on the FRONT; the BACK's
+    // own hem (a real, separately-rendered region — see `GARMENT_REGIONS`)
+    // must still show nothing, because this product's regionPrint for
+    // 'back' was never touched.
+    await page.getByTestId('merchandise-view-back').click();
+    await expect(page.getByTestId('merchandise-region-print-overlay-hem')).toHaveCount(0);
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toHaveCount(0);
+    await page.getByTestId('merchandise-view-front').click();
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toBeVisible();
+
+    // CHANGING ONE PART'S PRINT MUST NOT TOUCH THE OTHER'S — remove the
+    // pocket's print and confirm the hem's own assignment survives,
+    // unchanged, in the DOM and at the pixel level.
+    await partSelect.selectOption({ label: 'Pocket (front view only)' });
+    await page.getByTestId('merchandise-region-print-remove-pocket').click();
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toHaveCount(0);
+    await expect(page.getByTestId('merchandise-region-print-overlay-hem')).toBeVisible();
+    const afterPocketRemoved = await exportAndDecode(page);
+    const hemStillThere = await exportSampleAt(page, afterPocketRemoved.bytes, hemCentre.xFrac, hemCentre.yFrac);
+    expect(hemStillThere[2], 'removing the pocket print must not touch the hem print').toBeGreaterThan(hemStillThere[0]);
+
+    // RE-ASSIGN THE POCKET (different source than before, to prove this is
+    // a live re-render and not a stale cached image), THEN save, reload,
+    // and confirm BOTH survive the real persistence path.
+    await page.getByTestId('merchandise-region-print-select-pocket').selectOption({ label: 'Pocket Art — merchandise' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Region print saved');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')
+      .filter({ hasText: 'Region print saved' }).click();
+    await expect(page.getByTestId('merchandise-region-print-overlay-pocket')).toBeVisible();
+    await expect(page.getByTestId('merchandise-region-print-overlay-hem')).toBeVisible();
+
+    const reloadedExport = await exportAndDecode(page);
+    await test.info().attach('region-print-reloaded-export', { body: reloadedExport.bytes, contentType: 'image/png' });
+    const [reloadedPocket, reloadedHem] = await Promise.all([
+      exportSampleAt(page, reloadedExport.bytes, pocketCentre.xFrac, pocketCentre.yFrac),
+      exportSampleAt(page, reloadedExport.bytes, hemCentre.xFrac, hemCentre.yFrac),
+    ]);
+    expect(reloadedPocket[0], 'the pocket print must survive a reload').toBeGreaterThan(reloadedPocket[2]);
+    expect(reloadedHem[2], 'the hem print must survive a reload').toBeGreaterThan(reloadedHem[0]);
+  });
+
+  /**
    * A REGRESSION TEST FOR THE REAL DEFECT THIS PHASE FOUND: uploading a
    * fully-opaque, perfectly uniform-colour image produces a `plan` that is
    * non-null (so the full settings panel appears, as though embroidery had

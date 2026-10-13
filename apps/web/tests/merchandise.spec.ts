@@ -71,7 +71,9 @@ async function seedCharacter(org: Seeded, canonicalName: string): Promise<string
 /** A real moodboard image via the UI's own upload path, so it is a genuine
  * reference the print picker's list is drawn from — not a row inserted
  * straight into the table under a different trust boundary. */
-async function uploadMoodboardImage(page: Page, characterName: string, boardName: string): Promise<void> {
+async function uploadMoodboardImage(
+  page: Page, characterName: string, boardName: string, rgb: readonly [number, number, number] = [40, 60, 140],
+): Promise<void> {
   await page.goto('/moodboards');
   await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
   await page.getByTestId('moodboards-new-name').fill(boardName);
@@ -90,7 +92,7 @@ async function uploadMoodboardImage(page: Page, characterName: string, boardName
   await expect(board).toHaveCount(1);
   await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Merchandise' });
   await board.getByTestId('moodboards-file-input').setInputFiles({
-    name: 'poster.png', mimeType: 'image/png', buffer: png(6, 6, [40, 60, 140]),
+    name: 'poster.png', mimeType: 'image/png', buffer: png(6, 6, rgb),
   });
   await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
 }

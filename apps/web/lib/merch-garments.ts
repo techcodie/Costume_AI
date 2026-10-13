@@ -443,6 +443,77 @@ export function garmentRegionPath(type: MerchProductType, region: GarmentRegionK
   }
 }
 
+interface RegionPrintDefault { x: number; y: number; scale: number }
+
+/** Centre and a comfortably-fitting scale for a RECT region, derived from
+ * the SAME `{x,y,width,height}` its own clip path is built from — never a
+ * second, independently-guessed number for where that rect actually is. */
+function rectDefaultPlacement(r: { x: number; y: number; width: number; height: number }, fit: number): RegionPrintDefault {
+  const { w, h } = MERCH_FRAME;
+  return {
+    x: (r.x + r.width / 2) / w,
+    y: (r.y + r.height / 2) / h,
+    scale: Math.max(0.05, Math.min(0.5, (r.width * fit) / w)),
+  };
+}
+
+/**
+ * A SENSIBLE STARTING PLACEMENT for a region's own print, PHASE 25 — the
+ * whole-garment print's own default (`DEFAULT_PRINT_PLACEMENT`, centred on
+ * the chest) sits nowhere near a collar, hood, pocket, cuff or hem, so
+ * reusing it here would clip almost the entire assigned image away the
+ * moment it was picked. This is a STARTING VALUE ONLY — the scale and
+ * rotation controls in `MerchandiseCustomizer.tsx` freely override it
+ * afterwards, and a region print that already has one (an existing saved
+ * assignment) never calls this again. A rect region's default comes
+ * straight from its own `{x,y,width,height}` constant; a curved region's
+ * (collar, hood) is a reasonable hand-placed estimate of its own drawn
+ * shape, same as `DEFAULT_PRINT_PLACEMENT` already is for the whole
+ * garment — a generic bounding-box reader for cubic/quadratic path data is
+ * more machinery than a first, demonstrable pass of this feature needs.
+ * `null` matches `garmentRegionPath`'s own `null` cases exactly.
+ */
+export function garmentRegionDefaultPlacement(type: MerchProductType, region: GarmentRegionKey, view: MerchView): RegionPrintDefault | null {
+  switch (type) {
+    case 'tshirt':
+      return region === 'collar' ? { x: 0.5, y: view === 'front' ? 0.115 : 0.11, scale: 0.18 } : null;
+    case 'hoodie':
+      if (region === 'hood') return { x: 0.5, y: view === 'front' ? 0.065 : 0.08, scale: 0.2 };
+      if (region === 'pocket') return view === 'front' ? rectDefaultPlacement({ x: 220, y: 420, width: 200, height: 140 }, 0.6) : null;
+      if (region === 'cuffs') return view === 'front' ? rectDefaultPlacement(HOODIE_CUFF_LEFT, 0.8) : null;
+      if (region === 'hem') return rectDefaultPlacement(HOODIE_HEM_RECT, 0.8);
+      return null;
+    case 'sweatshirt':
+      if (region === 'collar') return { x: 0.5, y: view === 'front' ? 0.13 : 0.125, scale: 0.18 };
+      if (region === 'cuffs') return rectDefaultPlacement(SWEATSHIRT_CUFF_LEFT, 0.8);
+      if (region === 'hem') return rectDefaultPlacement(SWEATSHIRT_HEM_RECT, 0.8);
+      return null;
+    case 'pyjama':
+      return region === 'collar' ? { x: 0.5, y: 0.14, scale: 0.18 } : null;
+    case 'bag':
+      return null;
+    default:
+      return null;
+  }
+}
+
+/** A `data:` URL mask source scoped to exactly ONE region's own path — used
+ * as a CSS `mask-image` the identical way `merchGarmentDataUrl`'s own output
+ * already is for the whole-garment print overlay (`MerchandiseCustomizer.
+ * tsx`'s `printMaskUrl`), so a region's own independent print can be
+ * clipped to just that region rather than to the whole silhouette. Built
+ * from the exact same `d` `garmentRegionPath` returns — never a second,
+ * independently-drawn shape — so "the region a user picked" and "the
+ * region its print is confined to" cannot drift apart. `''` for a region
+ * with no clippable path (see `garmentRegionPath`'s own doc comment). */
+export function garmentRegionMaskDataUrl(type: MerchProductType, region: GarmentRegionKey, view: MerchView): string {
+  const d = garmentRegionPath(type, region, view);
+  if (d === null || typeof window === 'undefined') return '';
+  const { w, h } = MERCH_FRAME;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><path d="${d}" fill="#000"/></svg>`;
+  return `data:image/svg+xml;base64,${window.btoa(unescape(encodeURIComponent(svg)))}`;
+}
+
 /** The SVG markup for one product/colour/view — pure, deterministic, no
  * network call, which is what makes "change colour and see it immediately"
  * possible with no AI spend. `regions` is optional and additive: omitting it

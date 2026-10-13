@@ -1505,6 +1505,25 @@ export interface MerchResolvedConceptPrintSource {
   designRequestId: string | null;
 }
 
+/** One garment region's OWN print assignment, for ONE view — Phase 25.
+ * Moodboard-image sources only (see `resolveRegionPrintInput`'s own
+ * server-side header for why a generated concept is not offered here yet):
+ * `moodboardImageId` is resolved client-side against the project's
+ * already-loaded moodboards, the same way the top-level print source's
+ * moodboard kind already is. */
+export interface MerchRegionPrint {
+  moodboardImageId: string;
+  placement: MerchPrintPlacement;
+}
+
+/** Per-region, PER-VIEW print assignments, keyed by a region
+ * `GARMENT_REGIONS` names for this product type — independent of the
+ * top-level `print` field above (the whole-garment print) and independent
+ * of `regionColors` (which is not view-scoped; this is). Empty for a design
+ * saved before this field existed, identical to "no region has its own
+ * print". */
+export type MerchRegionPrintMap = Record<MerchView, Record<string, MerchRegionPrint>>;
+
 export interface MerchandiseDesign {
   id: string;
   productId: string;
@@ -1546,6 +1565,7 @@ export interface MerchandiseDesign {
    * same as `garmentColorHex`. Empty for a design saved before this field
    * existed, which reads identically to "no region overridden". */
   regionColors: Record<string, string>;
+  regionPrint: MerchRegionPrintMap;
   createdAt: string;
   updatedAt: string;
 }
