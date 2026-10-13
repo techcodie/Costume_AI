@@ -113,14 +113,55 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-13, Phase 26)
+## Where things stand (as of 2026-10-14, Phase 27)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see "Commit SHA (Phase 26)" in
-  [2026-10-11.md](2026-10-11.md) for the full list; check `git log -1`
+- **HEAD**: see "Commit SHAs (Phase 27)" in
+  [2026-10-14.md](2026-10-14.md) for the full list; check `git log -1`
   rather than trusting a stale SHA here.
-- **Latest checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 26"
+- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 27"
+  section — premium frontend transformation. A hands-on, real-browser
+  visual audit (9 named product areas, two viewports, 28 screenshots)
+  ranked five findings by user impact and fixed all five, reusing the
+  existing design-token system throughout rather than introducing a
+  second one. (1) The product's own creative output had no visual
+  presence anywhere in its own UI — Saved Designs and product cards
+  showed a flat colour dot or a generic emoji, never the garment.
+  Fixed with one new shared, server-renderable component,
+  `GarmentThumbnail` (reuses the existing pure `merchGarmentSvg`
+  template function the customiser's own canvas already draws from),
+  used in both places rather than duplicated. (2) The Merchandise
+  Customizer's preview — the flagship surface — read as roughly equal
+  weight to its control column, and "Recolour a part"/"Independent
+  part print" sat in two visually disconnected boxes despite answering
+  the same question. Fixed with a wider preview/control grid ratio, a
+  larger frame, and a new `.merch-customizer__part-cluster` wrapper
+  that merges the two groups into one panel with an active-row
+  highlight tying a selected part to its print control — all
+  presentational; `regionPrintTarget`/`regionPrintEligible` and every
+  other piece of the Phase 25/26 regional-print state and logic is
+  untouched. (3) Light/white garment colours had poor contrast against
+  the preview frame's near-white background — fixed with a CSS
+  `drop-shadow` on the live-preview canvas only, confirmed not to
+  touch export pixels. (4) The Moodboards board grid used `auto-fill`,
+  which reserves empty grid tracks for however many minimum-width
+  columns a row could hold — with few boards, real cards stayed pinned
+  at minimum width beside a wide band of blank page. Fixed by changing
+  to `auto-fit` (one word), which collapses the empty tracks so real
+  cards take the available width; identical behaviour once enough
+  boards exist to fill a row. (5) The Sidebar's fixed 272px width
+  consumed roughly 40% of a 600px viewport — flagged and deferred every
+  phase since Phase 23. Fixed with an additive, CSS-only icon-rail
+  collapse below 640px (no TSX/props/behaviour change — the nav
+  already renders each item's icon and label as separate sibling
+  elements), confirmed the collapsed icons remain real, clickable nav
+  links. All five verified in a real browser at both baseline
+  viewports (1440px/600px). `apps/web` typecheck clean, `next build`
+  clean, merchandise-family + embroidery e2e **57/57**, Moodboards e2e
+  **15/15**. See the checkpoint for the complete finding list, what was
+  explicitly scoped out, and full pasted command output.
+- **Previous checkpoint**: [2026-10-11.md](2026-10-11.md), "Phase 26"
   section — precision print placement & AI concept-to-garment
   integration. Closed Phase 25's own two stated limitations. (1)
   Regional prints can now be DRAGGED directly in the preview,
