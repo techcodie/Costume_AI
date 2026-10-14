@@ -113,15 +113,43 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-14, Phase 32)
+## Where things stand (as of 2026-10-15, Phase 33)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `fc65bfe` — unchanged from the end of Phase 31; Phase 32
-  made no production code change (a technical spike, kept fully
-  isolated outside the repo's tracked files). Check `git log -1`
-  rather than trusting this line.
-- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 32"
+- **HEAD**: `d4ee16a`. Check `git log -1` rather than trusting this
+  line.
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md) — photographic
+  garment asset contract and mask-validation pipeline. New
+  `apps/web/lib/photographic-garments.ts`: a `PhotographicGarmentAsset`
+  contract (reuses `GarmentRegionKey`/`MERCH_FRAME` rather than
+  inventing a second vocabulary), six tested mask-validation functions
+  built directly against Phase 32's own flood-fill failure (dimension
+  match, empty/near-empty/excessive coverage, region containment,
+  region-overlap), `measureColourRange` (the luminance-span
+  measurement Phase 32's corrected finding implies), and
+  `recolourPhotographicGarment` (Phase 32's proven technique, reused
+  verbatim). Re-measured Phase 32's own CC BY 2.0 photo precisely:
+  span 0.404 against a 0.55 approval bar — MARGINAL. Searched for a
+  better-lit replacement (two further candidates, both inspected
+  directly, both rejected — one CC0 but multiple overlapping
+  garments, one explicitly flat-lit by its own listing); across five
+  candidates spanning two phases, clean dramatically-lit single
+  -garment photography is not well represented in freely-licensed
+  stock. **No garment integrated into the editor** — the only
+  licensed candidate is marginal on colour range, has no region
+  masks, and is lower-resolution than the SVG renderer's own export;
+  integrating it would be a net regression on every axis except
+  "is a photograph," which the mission explicitly warned against
+  forcing. `PHOTOGRAPHIC_GARMENTS` stays an empty, typed registry — a
+  precise Phase 34 asset specification (lighting/content/resolution/
+  region/licence requirements) is recorded in the checkpoint. A
+  permanent regression test confirms this repo's own test Chromium's
+  `'color'` blend mode still matches the W3C `SetLum` behaviour Phase
+  32 found. `tsc` clean, `next build` clean, new suite 17/17, combined
+  with the existing merchandise-family suite 53/53. No `apps/api`/
+  protected-file/schema touched; no asset committed.
+- **Previous checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 32"
   section — photorealistic garment rendering, a technical spike.
   Traced the real compositing pipeline first and found the key fact
   that made the spike worth running: `composeOnGarment` and
