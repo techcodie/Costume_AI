@@ -113,14 +113,50 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 33)
+## Where things stand (as of 2026-10-15, Phase 34)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `86b3b29`. Check `git log -1` rather than trusting this
-  line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md) — photographic
-  garment asset contract and mask-validation pipeline. New
+- **HEAD**: check `git log -1` rather than trusting a stale SHA here —
+  this phase's own docs commit lands after the code commit it
+  describes, same pattern that has bitten this line at least three
+  times before.
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 34"
+  section — asset acquisition and rendering readiness. Investigated
+  every acquisition route the mission named, in order: no existing
+  project-owned garment photography anywhere in the repo (verified by
+  a full filesystem search); no image-generation credential configured
+  anywhere reachable in this worktree (checked by variable name only,
+  consistent with every prior phase this session); commissioned
+  photography and a specific paid-stock purchase both need
+  authorisation this phase cannot grant on its own, though Adobe
+  Stock's own category structure confirms genuine directionally-lit
+  studio apparel photography is a real, purchasable category — unlike
+  the CC0/CC-BY corpus, which across 5 candidates and 2 phases is
+  consistently either flat-lit "mockup" stock or cluttered documentary
+  photography. Two further free candidates examined this phase (CC0
+  but multiple overlapping garments; Pexels but flat-lit by its own
+  listing, rejected before download), both distinct from prior
+  rejections. Wrote the full studio-photography brief the mission
+  requested (camera angle, background, lighting intensity, minimum
+  resolution, region-mask feasibility, licensing — the complete field
+  list, not just the 5-point summary Phase 33 left). Found and fixed a
+  real gap in Phase 33's own approval workflow: nothing previously
+  stopped `status: 'approved'` being set by automated checks alone:
+  added `ApprovalChecklist` (two of its six gates — human visual
+  review, human licence verification — are typed so NO function in the
+  codebase can satisfy them by computation) and
+  `validateApprovalConsistency`. `PHOTOGRAPHIC_GARMENTS` stays empty —
+  no asset integrated, which is correct: the only licence-clean,
+  content-clean candidate is marginal on colour range (span 0.404
+  against the 0.55 bar) and has no region masks. `tsc` clean, `next
+  build` clean, 24/24 in the extended validation suite, 60/60 combined
+  with the full merchandise-family regression suite confirming the
+  renderer is unchanged. No `apps/api`/protected-file/schema touched;
+  no asset committed; no purchase made; no external party contacted.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 33"
+  section — photographic garment asset contract and mask-validation
+  pipeline. New
   `apps/web/lib/photographic-garments.ts`: a `PhotographicGarmentAsset`
   contract (reuses `GarmentRegionKey`/`MERCH_FRAME` rather than
   inventing a second vocabulary), six tested mask-validation functions
