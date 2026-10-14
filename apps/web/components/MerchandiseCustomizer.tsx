@@ -1161,6 +1161,7 @@ export function MerchandiseCustomizer({
               ))}
               <input
                 type="color"
+                className="merch-customizer__swatch-custom"
                 aria-label="Custom garment colour"
                 value={colorHex}
                 data-testid="merchandise-color-custom"

@@ -113,14 +113,51 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-14, Phase 30)
+## Where things stand (as of 2026-10-14, Phase 31)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `ca55373`; check `git log -1` rather than trusting a stale
-  SHA here. (Phase 30 made no code change — see its checkpoint section
-  — so HEAD is unchanged from the end of Phase 29.)
-- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 30"
+- **HEAD**: check `git log -1` rather than trusting a stale SHA here —
+  this line has twice been left pointing at the wrong commit by the
+  phase that wrote it forgetting its own docs commit lands AFTER the
+  code commit it describes.
+- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 31"
+  section — Placeit-inspired mockup benchmark, scoped to the
+  Merchandise Customizer only. Studied Placeit's own public category
+  pages and first-party tutorial (no login, no scraping, no guessed
+  template URLs beyond one that correctly 404'd); the deep live editor
+  was unreachable and marked unverified rather than invented. Built a
+  verified-vs-unverified gap matrix: CostumeAI already matches or
+  exceeds Placeit's documented capability on front/back views,
+  placement controls (drag plus sliders plus presets — Placeit's own
+  tutorial describes only resize/position/crop), and — likely
+  uniquely — independent per-region colour AND print on one garment,
+  which Placeit's reachable material never describes. The one
+  confirmed, fundamental gap: Placeit's garment base is a real
+  photograph with a (third-party-reported, not first-party-confirmed)
+  hue-preserving recolour technique; CostumeAI's is a deterministic
+  flat SVG template. Documented as Phase 32's own technical spike
+  rather than attempted here, per the mission's explicit caution
+  against introducing a complex rendering pipeline without first
+  scoping it. Implementation: fixed one real, screenshot-confirmed
+  defect (the custom-colour `<input type="color">` had no styling of
+  its own and read as a stray control next to the styled preset
+  swatches — now sized, bordered and marked with a legible "+" on a
+  fixed-contrast chip); investigated and explicitly REVERTED an
+  attempted `auto-fit` fix on two merchandise grids after a screenshot
+  showed it created worse dead space than it fixed for thumbnail
+  -shaped card content (write-up kept in the CSS so the investigation
+  isn't silently repeated); added `tests/mockup-benchmark.spec.ts`, a
+  new deterministic fixture covering the mission's own seven named
+  representative cases (light/dark garment × dark/light print, a
+  medium garment, small/large print, a regional print, a multi-part
+  garment), attaching each render to the Playwright HTML report for
+  future-phase visual review. `tsc` clean, `next build` clean, new
+  benchmark suite 6/6, merchandise-family + workflow-index 51/51 (one
+  transient machine-load flake on first combined run, isolated re-run
+  and full re-run both clean — evidence captured then discarded as
+  non-regression). No `apps/api`/protected-file/schema change.
+- **Previous checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 30"
   section — full product acceptance and release-readiness pass. Ran
   the complete e2e suite in full for the first time since Phase 26
   (650 passed, 4 failed, 24.1m) and `apps/api` (825/825). The only

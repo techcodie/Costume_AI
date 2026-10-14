@@ -5829,6 +5829,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .merchandise__create-row { display: flex; align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
 
+/* `auto-fill`, deliberately kept (Phase 31) -- `auto-fit` was tried here
+   first, following the pattern Phase 27 used for .moodboards__grid, and
+   reverted after a real screenshot showed why it does not apply: a product
+   card's content is a centred thumbnail, a name and one button -- none of
+   it benefits from extra width -- so stretching the card to fill a bare row
+   just moved the blank space from BESIDE the card to INSIDE it, left-aligned
+   and more conspicuous than before. Moodboards' board cards earned auto-fit
+   because their own image sub-grid genuinely uses the extra width; a
+   thumbnail-style card, which is exactly the pattern Placeit's own gallery
+   uses (a wall of fixed-size tiles, not stretched ones), does not. */
 .merchandise__grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-lg);
 }
@@ -5866,6 +5876,14 @@ th.spec-table__base-col { background: var(--rule-strong); }
 
 .merch-designs { display: flex; flex-direction: column; gap: var(--space-xl); }
 
+/* `auto-fill`, deliberately kept (Phase 31) -- same reasoning as
+   `.merchandise__grid` above: a saved-design card's own content (a centred
+   thumbnail, a title, a path, a row of tags) does not use extra width, so
+   `auto-fit` would stretch a sparse row's lone card into the same kind of
+   conspicuous dead space a direct screenshot caught on the product grid.
+   With enough designs to fill a row (5, in this worktree's own seed data)
+   `auto-fill` already looks exactly like a premium, evenly-tiled gallery --
+   confirmed by a real screenshot, not assumed. */
 .merch-designs__grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-lg);
 }
@@ -6062,6 +6080,30 @@ th.spec-table__base-col { background: var(--rule-strong); }
   width: 24px; height: 24px; border-radius: var(--radius); border: 1px solid var(--rule-soft); cursor: pointer;
 }
 .merch-customizer__swatch.is-active { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Phase 31 (Placeit benchmark, "selected colour states obvious"): the custom
+   -colour `<input type="color">` sat in this same row with no styling of its
+   own, so it rendered as raw native browser chrome next to a tidy set of
+   square swatches — easy to misread as a stray control rather than "pick any
+   colour". Sized and bordered to match its siblings, with a small "+" so its
+   purpose reads without a label taking up a row of its own. */
+.merch-customizer__swatch-custom {
+  width: 24px; height: 24px; padding: 0; border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  cursor: pointer; position: relative;
+}
+.merch-customizer__swatch-custom::-webkit-color-swatch-wrapper { padding: 0; }
+.merch-customizer__swatch-custom::-webkit-color-swatch { border: none; border-radius: calc(var(--radius) - 1px); }
+.merch-customizer__swatch-custom::after {
+  /* A fixed dark chip behind the mark, not a text-shadow on it — the input's
+     OWN fill is whatever colour is currently picked, which a shadow alone
+     cannot stay legible against at every hue (it washed out against this
+     swatch's own default white/"Bone" starting colour, caught by a real
+     screenshot rather than assumed from the rule alone). */
+  content: '+'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 14px; height: 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-sans); font-size: 11px; line-height: 1; font-weight: 700; color: #fff;
+  background: rgba(28, 24, 20, .55); pointer-events: none;
+}
 
 .merch-customizer__placement-presets { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 
