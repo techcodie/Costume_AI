@@ -72,6 +72,90 @@ export interface RegionMaskAsset {
 export type AssetValidationStatus = 'unvalidated' | 'approved' | 'rejected';
 
 /**
+ * ── WHY `status` ALONE IS NOT THE APPROVAL GATE (Phase 34) ──
+ *
+ * Phase 33's own `status` field could be set to `'approved'` by anything
+ * that happened to run every automated check and like the result — nothing
+ * stopped an "approved" asset from being one nobody had ever actually
+ * LOOKED at, or one whose licence string was typed in but never
+ * independently checked against the product's real use. That is exactly
+ * the gap this phase's own brief names explicitly: "an image must not
+ * become approved merely because it passes the automated checks."
+ *
+ * This checklist is the fix: FOUR fields are things CODE can determine
+ * (`loadable`, `dimensionsValid`, `masksValid`, `colourRangeApproved` —
+ * every one of them is set by calling an existing validator in this file
+ * and nothing else). The remaining TWO are typed so that **no function in
+ * this file, or any caller, can set them to a truthy value by
+ * computation** — `visuallyReviewed` and `licenseVerified` are `false` or
+ * a real `{ by, date }` record naming the HUMAN who did the review, never
+ * a boolean a validator can flip. `isReadyForProduction` is the one
+ * function allowed to combine all six into a single yes/no, and it is the
+ * only legitimate gate for `status: 'approved'` — see
+ * `validateApprovalConsistency` below, which exists specifically to catch
+ * an asset marked `'approved'` without having actually cleared every gate.
+ */
+export interface ApprovalChecklist {
+  /** The photograph decoded successfully — automated, by attempting to
+   * load it. */
+  loadable: boolean;
+  /** Every mask shares the photograph's exact pixel dimensions —
+   * automated, via `validateMaskGeometry`. */
+  dimensionsValid: boolean;
+  /** `validateAssetMasks` returned zero issues — automated. */
+  masksValid: boolean;
+  /** `measureColourRange`'s own verdict is `'approved'`, not `'marginal'`
+   * or `'rejected'` — automated, and the one gate Phase 33's own measured
+   * CC BY 2.0 candidate (span 0.404) failed to clear. */
+  colourRangeApproved: boolean;
+  /** A human opened the full-resolution photograph AND every mask overlay
+   * together and confirmed they genuinely look right — not inferable from
+   * any pixel measurement above. `false` until a real reviewer is
+   * recorded. */
+  visuallyReviewed: false | { by: string; date: string };
+  /** A human independently confirmed the recorded licence actually permits
+   * this product's real, commercial use — NOT the same claim as
+   * `AssetAttribution.license` being a filled-in string, which only
+   * RECORDS what is claimed, never verifies it. `false` until a real
+   * reviewer is recorded. */
+  licenseVerified: false | { by: string; date: string };
+}
+
+/** The ONLY function in this file permitted to decide production
+ * readiness — every other function here answers a narrower question
+ * (does this mask overlap, what is this photo's luminance span) and
+ * leaves the COMBINING to this one place, so there is exactly one
+ * definition of "ready" to audit rather than the same logic re-derived
+ * (and possibly drifting) at every call site. */
+export function isReadyForProduction(checklist: ApprovalChecklist): boolean {
+  return checklist.loadable && checklist.dimensionsValid && checklist.masksValid
+    && checklist.colourRangeApproved
+    && checklist.visuallyReviewed !== false
+    && checklist.licenseVerified !== false;
+}
+
+/** Catches the exact mistake this phase's own brief warns against: an
+ * asset whose `status` says `'approved'` without its `approval` checklist
+ * actually clearing `isReadyForProduction`. Returns a human-readable
+ * reason rather than a boolean, so a caught inconsistency says WHICH gate
+ * was skipped, not merely that one was. */
+export function validateApprovalConsistency(
+  asset: { status: AssetValidationStatus; approval: ApprovalChecklist },
+): string | null {
+  if (asset.status !== 'approved') return null;
+  if (isReadyForProduction(asset.approval)) return null;
+  const gaps: string[] = [];
+  if (!asset.approval.loadable) gaps.push('the photograph is not confirmed loadable');
+  if (!asset.approval.dimensionsValid) gaps.push('mask dimensions are not confirmed valid');
+  if (!asset.approval.masksValid) gaps.push('masks have not passed validateAssetMasks');
+  if (!asset.approval.colourRangeApproved) gaps.push('colour range is not at the approved verdict');
+  if (asset.approval.visuallyReviewed === false) gaps.push('no human visual review is recorded');
+  if (asset.approval.licenseVerified === false) gaps.push('no human licence verification is recorded');
+  return `status is 'approved' but ${gaps.join('; ')} — an asset must clear every gate in `
+    + 'ApprovalChecklist before status may say approved, automated checks are not sufficient alone.';
+}
+
+/**
  * THE FULL CONTRACT. Every field here is either required to render safely
  * at all (the photograph, its dimensions, the silhouette) or required
  * before the asset is trusted for PRODUCTION use (attribution, validation
@@ -125,6 +209,11 @@ export interface PhotographicGarmentAsset {
    * on that branch: a rejection with no reason recorded is indistinguishable
    * from a bug that forgot to set a reason at all. */
   rejectionReason?: string;
+
+  /** The six-gate record `status: 'approved'` must actually satisfy — see
+   * `isReadyForProduction`/`validateApprovalConsistency` above for why
+   * `status` alone was not enough. */
+  approval: ApprovalChecklist;
 }
 
 /** No photographic garment has cleared validation yet — see this file's own

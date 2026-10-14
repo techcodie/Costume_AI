@@ -23,6 +23,7 @@ import { expect, test } from '@playwright/test';
 import {
   validateMaskGeometry, validateMaskCoverage, validateRegionWithinSilhouette,
   validateRegionsDoNotOverlap, validateAssetMasks, measureColourRange,
+  isReadyForProduction, validateApprovalConsistency, type ApprovalChecklist,
 } from '../lib/photographic-garments';
 
 function solidMask(width: number, height: number, opaque: boolean): { data: Uint8ClampedArray; width: number; height: number } {
@@ -205,6 +206,83 @@ test.describe('colour range measurement', () => {
     // restricted to garment pixels only, it is a narrow band around 225-235.
     expect(result.span).toBeLessThan(0.1);
     expect(result.verdict).toBe('rejected');
+  });
+});
+
+test.describe('the approval checklist -- automated checks are not sufficient alone (Phase 34)', () => {
+  const allAutomatedGatesPass: Pick<
+    ApprovalChecklist, 'loadable' | 'dimensionsValid' | 'masksValid' | 'colourRangeApproved'
+  > = { loadable: true, dimensionsValid: true, masksValid: true, colourRangeApproved: true };
+
+  test('every automated gate passing is NOT enough -- no human review recorded means not ready', () => {
+    const checklist: ApprovalChecklist = {
+      ...allAutomatedGatesPass,
+      visuallyReviewed: false,
+      licenseVerified: false,
+    };
+    expect(isReadyForProduction(checklist)).toBe(false);
+  });
+
+  test('a human visual review alone, with no licence verification, is still not enough', () => {
+    const checklist: ApprovalChecklist = {
+      ...allAutomatedGatesPass,
+      visuallyReviewed: { by: 'a reviewer', date: '2026-10-15' },
+      licenseVerified: false,
+    };
+    expect(isReadyForProduction(checklist)).toBe(false);
+  });
+
+  test('only ready once every automated gate AND both human gates are recorded', () => {
+    const checklist: ApprovalChecklist = {
+      ...allAutomatedGatesPass,
+      visuallyReviewed: { by: 'a reviewer', date: '2026-10-15' },
+      licenseVerified: { by: 'a reviewer', date: '2026-10-15' },
+    };
+    expect(isReadyForProduction(checklist)).toBe(true);
+  });
+
+  test('one failed automated gate still blocks readiness even with both human gates recorded', () => {
+    const checklist: ApprovalChecklist = {
+      ...allAutomatedGatesPass,
+      colourRangeApproved: false,
+      visuallyReviewed: { by: 'a reviewer', date: '2026-10-15' },
+      licenseVerified: { by: 'a reviewer', date: '2026-10-15' },
+    };
+    expect(isReadyForProduction(checklist)).toBe(false);
+  });
+
+  test('validateApprovalConsistency is silent for a non-approved asset, whatever its checklist says', () => {
+    const checklist: ApprovalChecklist = {
+      loadable: false, dimensionsValid: false, masksValid: false, colourRangeApproved: false,
+      visuallyReviewed: false, licenseVerified: false,
+    };
+    expect(validateApprovalConsistency({ status: 'unvalidated', approval: checklist })).toBeNull();
+    expect(validateApprovalConsistency({ status: 'rejected', approval: checklist })).toBeNull();
+  });
+
+  test(
+    'validateApprovalConsistency catches status "approved" set without clearing every gate, '
+    + 'naming exactly which gates are missing',
+    () => {
+      const checklist: ApprovalChecklist = {
+        ...allAutomatedGatesPass,
+        visuallyReviewed: false,
+        licenseVerified: false,
+      };
+      const problem = validateApprovalConsistency({ status: 'approved', approval: checklist });
+      expect(problem).not.toBeNull();
+      expect(problem).toContain('no human visual review is recorded');
+      expect(problem).toContain('no human licence verification is recorded');
+    },
+  );
+
+  test('validateApprovalConsistency is satisfied once status "approved" matches a fully-cleared checklist', () => {
+    const checklist: ApprovalChecklist = {
+      ...allAutomatedGatesPass,
+      visuallyReviewed: { by: 'a reviewer', date: '2026-10-15' },
+      licenseVerified: { by: 'a reviewer', date: '2026-10-15' },
+    };
+    expect(validateApprovalConsistency({ status: 'approved', approval: checklist })).toBeNull();
   });
 });
 
