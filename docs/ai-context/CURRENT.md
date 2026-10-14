@@ -113,13 +113,43 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-14, Phase 29)
+## Where things stand (as of 2026-10-14, Phase 30)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `ae15e7b`; check `git log -1` rather than trusting a stale
-  SHA here.
-- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 29"
+- **HEAD**: `ca55373`; check `git log -1` rather than trusting a stale
+  SHA here. (Phase 30 made no code change — see its checkpoint section
+  — so HEAD is unchanged from the end of Phase 29.)
+- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 30"
+  section — full product acceptance and release-readiness pass. Ran
+  the complete e2e suite in full for the first time since Phase 26
+  (650 passed, 4 failed, 24.1m) and `apps/api` (825/825). The only
+  failures are in protected body-simulation territory (`actor
+  -anchors.spec.ts:300`, `body-custom-points-ui.spec.ts:281`,
+  `body-grid.spec.ts:113`, `body-points.spec.ts:273` — all a
+  window-resize/canvas-coordinate theme, attributed to `techcodie` via
+  `git log`, reported and explicitly not touched, per CLAUDE.md).
+  Walked three real journeys hands-on with genuine evidence, not just
+  green assertions: Moodboards → Design Request → Concept →
+  Merchandise (the "use as print" link correctly carries the concept
+  forward and pre-loads it); the full Merchandise Customizer cycle —
+  garment colour, independent region colour, two different region
+  prints, scale/rotation, save, reopen via the Saved Designs index
+  (every value correctly restored), and a real 1600×1900px export
+  read from the file's own PNG header; and Embroidery Studio's export
+  (a real 1600×1600px file with genuine stitch texture and a clean
+  clipped silhouette) plus its zero-stitch Export/Save safeguard,
+  re-confirmed by reading the current source. 1024px (not previously
+  checked) showed zero horizontal overflow across every major page. A
+  real bug was found and fixed in this phase's OWN driving script
+  before it could produce a false finding: setting a colour `<input>`
+  via a raw `el.value` assignment does not register with React's
+  controlled-input tracking and silently no-ops — switched to
+  Playwright's `.fill()`, the same technique the existing spec already
+  uses. No in-scope product defect was found, so no code was changed
+  this phase — the checkpoint records the acceptance evidence instead,
+  per the phase's own explicit allowance for that outcome.
+- **Previous checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 29"
   section — Embroidery Studio and Costume/Scene Studio workspace
   polish, real-browser audit. Embroidery Studio's existing layout and
   controls were found already strong; the one real defect was a
