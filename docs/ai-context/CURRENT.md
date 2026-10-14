@@ -117,10 +117,8 @@ re-verified clean: 651/651 full e2e, zero failures.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: check `git log -1` rather than trusting a stale SHA here —
-  this phase's own docs commit lands after the code commit it
-  describes, same pattern that has bitten this line at least three
-  times before.
+- **HEAD**: `d49f81b`. Check `git log -1` rather than trusting this
+  line.
 - **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 34"
   section — asset acquisition and rendering readiness. Investigated
   every acquisition route the mission named, in order: no existing
