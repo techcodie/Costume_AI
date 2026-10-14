@@ -113,15 +113,50 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-14, Phase 31)
+## Where things stand (as of 2026-10-14, Phase 32)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: check `git log -1` rather than trusting a stale SHA here —
-  this line has twice been left pointing at the wrong commit by the
-  phase that wrote it forgetting its own docs commit lands AFTER the
-  code commit it describes.
-- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 31"
+- **HEAD**: `fc65bfe` — unchanged from the end of Phase 31; Phase 32
+  made no production code change (a technical spike, kept fully
+  isolated outside the repo's tracked files). Check `git log -1`
+  rather than trusting this line.
+- **Latest checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 32"
+  section — photorealistic garment rendering, a technical spike.
+  Traced the real compositing pipeline first and found the key fact
+  that made the spike worth running: `composeOnGarment` and
+  `composePrintOnGarment` already take a generic `HTMLImageElement`
+  and already do a "redraw the garment in `multiply` over the
+  artwork" relight pass — a photographic base can flow through both
+  completely unchanged. Sourced one properly-licensed photo (CC BY
+  2.0, Wikimedia Commons, full provenance in the checkpoint; NOT
+  committed) after two other candidates were downloaded and REJECTED
+  on direct visual inspection despite being described favourably by
+  an automated page-summary tool — a concrete instance of this
+  project's own "don't trust a tool's description, look yourself"
+  discipline. Prototyped background removal (flood-fill, fixed after
+  an 18-tolerance first attempt ate 99.7% of the image), a native
+  Canvas `'color'`-blend-mode recolour, and print compositing
+  (literally the production algorithm, reimplemented verbatim in an
+  isolated script). Found and correctly diagnosed a real technical
+  limitation via an isolated minimal test proving the exact W3C
+  `SetLum` behaviour: a flatly, evenly-lit source photo cannot
+  produce dark or richly-saturated recolours, because the blend mode
+  preserves the BACKDROP's own luminance exactly — not a flaw in the
+  technique, a lighting requirement for the source photography,
+  confirmed only after a first (wrong) fix attempt was tried and
+  rejected on its own result. Decision: **continue a limited spike**
+  (not adopt, not reject) — the technique is proven and fully
+  architecture-compatible, but production needs properly-lit source
+  photography and hand-authored per-region masks, neither of which
+  exist yet. Performance measured in a real browser: recolour itself
+  is 2.5ms (comfortably interactive); background removal is a
+  one-time, cacheable 33ms at the test photo's resolution. No new
+  dependency, no WebAssembly. `tsc` clean; merchandise-family +
+  benchmark suite 36/36 (confirms the untouched production system is
+  still healthy, not a test of the prototype itself). No `apps/api`/
+  protected-file/schema touched.
+- **Previous checkpoint**: [2026-10-14.md](2026-10-14.md), "Phase 31"
   section — Placeit-inspired mockup benchmark, scoped to the
   Merchandise Customizer only. Studied Placeit's own public category
   pages and first-party tutorial (no login, no scraping, no guessed
