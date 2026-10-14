@@ -113,13 +113,43 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 34)
+## Where things stand (as of 2026-10-15, Phase 35)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `d49f81b`. Check `git log -1` rather than trusting this
-  line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 34"
+- **HEAD**: check `git log -1` rather than trusting a stale SHA here.
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 35"
+  section — photographic rendering readiness and asset decision. Found
+  and closed a real gap in Phase 34's own `ApprovalChecklist`: nothing
+  previously stopped `status: 'approved'` from being hand-set with an
+  incomplete checklist — proven by literally constructing that object
+  and confirming it type-checked with zero errors before this phase's
+  fix. Added `buildPhotographicGarmentAsset`, the sole sanctioned
+  constructor, which DERIVES `status` from the checklist/rejection
+  reason rather than accepting it as independent input, closing the
+  gap structurally rather than only detecting it after the fact. A new
+  exhaustive test proves it: all 2⁶ = 64 checklist combinations
+  checked, only the single fully-cleared one ever produces `'approved'`.
+  Wrote `docs/photographic-garment-asset-brief.md` — a standalone,
+  handoff-ready brief (exact garment, lighting with the numeric
+  acceptance table, resolution, masks, licence, the full six-gate
+  acceptance criteria) a photographer, stock purchaser, or
+  image-generation operator can use with no other project context.
+  Did not repeat the stock-photo search (none was warranted — no new
+  evidence, per the mission's own instruction). Re-confirmed the
+  untouched SVG renderer's full regression suite passes clean. Defined
+  the exact Phase 36 integration gate against the mission's own
+  7-point list: gates 1/2/4/5 (suitable asset, sufficient lighting,
+  human visual approval, human licence verification) are blocked on
+  one single external dependency — no suitable photograph exists yet;
+  gate 6 (a working recolour/print-compositing prototype) was already
+  satisfied by Phase 32; gate 7 (regression tests) currently passes
+  and must be re-confirmed at integration time. `tsc` clean, `next
+  build` clean, extended validation suite 28/28, combined with the
+  full merchandise-family regression suite 64/64. No `apps/api`/
+  protected-file/schema touched; no asset committed, purchased, or
+  requested from any external party.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 34"
   section — asset acquisition and rendering readiness. Investigated
   every acquisition route the mission named, in order: no existing
   project-owned garment photography anywhere in the repo (verified by
