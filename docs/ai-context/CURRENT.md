@@ -117,7 +117,7 @@ re-verified clean: 651/651 full e2e, zero failures.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `d4ee16a`. Check `git log -1` rather than trusting this
+- **HEAD**: `86b3b29`. Check `git log -1` rather than trusting this
   line.
 - **Latest checkpoint**: [2026-10-15.md](2026-10-15.md) — photographic
   garment asset contract and mask-validation pipeline. New
