@@ -113,13 +113,44 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 35)
+## Where things stand (as of 2026-10-15, Phase 36)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `f05be40`. Check `git log -1` rather than trusting this
+- **HEAD**: `d00e291`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 35"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 36"
+  section — real-photo mockup rendering excellence. Re-confirmed
+  `PHOTOGRAPHIC_GARMENTS` is still empty (unchanged since Phase 35) —
+  the photographic-garment-base acquisition dependency is untouched
+  this phase, per the mission's own instruction not to repeat Phases
+  33-35's exhausted search. Strengthened all six existing
+  `tests/mockup-benchmark.spec.ts` cases from "an export happened and
+  is 1600px wide" into real colour/geometry assertions (body luminance
+  at each test's own claimed band, height alongside width, a genuine
+  small-vs-large print pixel-area comparison, region-isolation checks
+  across four independent regions), and added a seventh test. While
+  writing real assertions, found the live-preview/export print colour
+  -VALUE discrepancy (~169 colour distance at one sample point) is a
+  genuine but pre-existing, deliberate architectural characteristic —
+  documented directly in `composePrintOnGarment`'s own comment — not a
+  new defect; verified print REGION agreement (24/25 grid points) is
+  the invariant that actually matters and made it a real, enforced
+  assertion rather than attempting a large rendering-architecture
+  change on one phase's own observation. Found and fixed a bug in its
+  OWN test code: a hood sample point had reused a documented-as
+  -approximate default-placement coordinate as a guaranteed-filled
+  -pixel assumption — verified the correct coordinate (`fy=0.07`,
+  not `0.065`) empirically via a disposable pixel scan before fixing.
+  Visually inspected four representative colour-realism exports
+  (light/dark/saturated/medium) against the existing, unmodified SVG
+  renderer — gradient shading, fold lines, and tonally distinct
+  trim/pocket/cuff shapes all present, no regression. `tsc` clean,
+  `next build` clean (dev stack stopped first, restarted after),
+  combined merchandise-family + photographic-garments regression
+  suite: 71 passed. No `apps/api`/protected-file/schema touched; no
+  asset committed.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 35"
   section — photographic rendering readiness and asset decision. Found
   and closed a real gap in Phase 34's own `ApprovalChecklist`: nothing
   previously stopped `status: 'approved'` from being hand-set with an
