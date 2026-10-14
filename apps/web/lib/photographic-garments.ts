@@ -138,7 +138,25 @@ export function isReadyForProduction(checklist: ApprovalChecklist): boolean {
  * asset whose `status` says `'approved'` without its `approval` checklist
  * actually clearing `isReadyForProduction`. Returns a human-readable
  * reason rather than a boolean, so a caught inconsistency says WHICH gate
- * was skipped, not merely that one was. */
+ * was skipped, not merely that one was.
+ *
+ * ── THIS FUNCTION ONLY DETECTS THE MISTAKE. IT DOES NOT PREVENT IT ──
+ *
+ * Phase 35's own audit found that nothing actually stops `status:
+ * 'approved'` being written directly, with no call to this function ever
+ * made — confirmed by constructing exactly that object and type-checking
+ * it: it compiles with zero errors (see the Phase 35 checkpoint for the
+ * literal probe). `validateApprovalConsistency` only catches the mistake
+ * if something remembers to call it; it cannot be relied on as the actual
+ * gate. `buildPhotographicGarmentAsset` below is the real fix — it is the
+ * ONLY function in this module that produces a `status`, by DERIVING it
+ * from the checklist rather than accepting it as independent input, so
+ * there is no longer a second, hand-settable value that can disagree with
+ * the checklist in the first place. This function is kept for auditing
+ * any asset NOT built through that constructor (an external data source,
+ * a future persistence layer, a manual test fixture) — defence in depth,
+ * not the primary guarantee.
+ */
 export function validateApprovalConsistency(
   asset: { status: AssetValidationStatus; approval: ApprovalChecklist },
 ): string | null {
@@ -153,6 +171,29 @@ export function validateApprovalConsistency(
   if (asset.approval.licenseVerified === false) gaps.push('no human licence verification is recorded');
   return `status is 'approved' but ${gaps.join('; ')} — an asset must clear every gate in `
     + 'ApprovalChecklist before status may say approved, automated checks are not sufficient alone.';
+}
+
+/**
+ * THE SANCTIONED CONSTRUCTOR, and after Phase 35's audit, the ONLY correct
+ * way to produce a `PhotographicGarmentAsset`. Takes everything EXCEPT
+ * `status` and derives it: `'approved'` only when `isReadyForProduction`
+ * is genuinely true of the given `approval`; `'rejected'` when a
+ * `rejectionReason` is given (an asset can be actively rejected long
+ * before every gate has even been attempted — a terrible photo does not
+ * need its colour range measured to be rejected on content alone, the
+ * same shape as four of this programme's own five rejected candidates);
+ * `'unvalidated'` otherwise. There is no code path through this function
+ * that can produce a `status` disagreeing with its own `approval` —
+ * closing the exact gap `validateApprovalConsistency` could previously
+ * only report on after the fact.
+ */
+export function buildPhotographicGarmentAsset(
+  input: Omit<PhotographicGarmentAsset, 'status'>,
+): PhotographicGarmentAsset {
+  const status: AssetValidationStatus = input.rejectionReason !== undefined
+    ? 'rejected'
+    : isReadyForProduction(input.approval) ? 'approved' : 'unvalidated';
+  return { ...input, status };
 }
 
 /**
@@ -204,6 +245,13 @@ export interface PhotographicGarmentAsset {
    * measurement of this exact asset. */
   colourRange: ColourRangeAssessment | null;
 
+  /** Never set this field by hand — build every asset through
+   * `buildPhotographicGarmentAsset`, which DERIVES `status` from
+   * `approval`/`rejectionReason` so it cannot disagree with them (Phase 35:
+   * a hand-set `status: 'approved'` paired with an incomplete `approval`
+   * was confirmed to type-check with zero errors before this constructor
+   * existed). `validateApprovalConsistency` remains as an audit for any
+   * asset that somehow bypassed the constructor. */
   status: AssetValidationStatus;
   /** Populated whenever `status` is `'rejected'` — required, not optional,
    * on that branch: a rejection with no reason recorded is indistinguishable

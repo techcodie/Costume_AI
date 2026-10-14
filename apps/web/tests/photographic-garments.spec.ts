@@ -23,7 +23,8 @@ import { expect, test } from '@playwright/test';
 import {
   validateMaskGeometry, validateMaskCoverage, validateRegionWithinSilhouette,
   validateRegionsDoNotOverlap, validateAssetMasks, measureColourRange,
-  isReadyForProduction, validateApprovalConsistency, type ApprovalChecklist,
+  isReadyForProduction, validateApprovalConsistency, buildPhotographicGarmentAsset,
+  type ApprovalChecklist, type PhotographicGarmentAsset,
 } from '../lib/photographic-garments';
 
 function solidMask(width: number, height: number, opaque: boolean): { data: Uint8ClampedArray; width: number; height: number } {
@@ -283,6 +284,95 @@ test.describe('the approval checklist -- automated checks are not sufficient alo
       licenseVerified: { by: 'a reviewer', date: '2026-10-15' },
     };
     expect(validateApprovalConsistency({ status: 'approved', approval: checklist })).toBeNull();
+  });
+});
+
+test.describe('buildPhotographicGarmentAsset -- status cannot be hand-set inconsistently (Phase 35)', () => {
+  const baseInput: Omit<PhotographicGarmentAsset, 'status' | 'approval' | 'rejectionReason'> = {
+    id: 'probe', productType: 'tshirt', view: 'front',
+    photo: { dataUrl: '', width: 1, height: 1 },
+    silhouetteMask: { dataUrl: '', width: 1, height: 1 },
+    regionMasks: {},
+    frame: { w: 1, h: 1 },
+    attribution: { sourceUrl: '', author: '', license: '', licenseUrl: '', obtainedDate: '' },
+    colourRange: null,
+  };
+
+  test('a fully-cleared checklist produces status "approved"', () => {
+    const asset = buildPhotographicGarmentAsset({
+      ...baseInput,
+      approval: {
+        loadable: true, dimensionsValid: true, masksValid: true, colourRangeApproved: true,
+        visuallyReviewed: { by: 'a reviewer', date: '2026-10-15' },
+        licenseVerified: { by: 'a reviewer', date: '2026-10-15' },
+      },
+    });
+    expect(asset.status).toBe('approved');
+    expect(validateApprovalConsistency(asset)).toBeNull();
+  });
+
+  test('a rejectionReason forces status "rejected" regardless of how far the checklist got', () => {
+    const asset = buildPhotographicGarmentAsset({
+      ...baseInput,
+      rejectionReason: 'multiple garments overlap, no isolable silhouette',
+      approval: {
+        loadable: true, dimensionsValid: false, masksValid: false, colourRangeApproved: false,
+        visuallyReviewed: false, licenseVerified: false,
+      },
+    });
+    expect(asset.status).toBe('rejected');
+  });
+
+  test(
+    'THE CLOSED GAP, exhaustively: every incomplete checklist combination produces '
+    + '"unvalidated" or "rejected", NEVER "approved"',
+    () => {
+      // Every one of the 2^6 = 64 combinations of the four automated booleans
+      // and the two human gates (present/absent) -- this is not a sample, it
+      // is the complete space, so "never approved unless every gate clears"
+      // is proven rather than spot-checked.
+      const bools = [true, false];
+      const humanGates: (false | { by: string; date: string })[] = [false, { by: 'x', date: '2026-10-15' }];
+      let incompleteCombinationsChecked = 0;
+      for (const loadable of bools) {
+        for (const dimensionsValid of bools) {
+          for (const masksValid of bools) {
+            for (const colourRangeApproved of bools) {
+              for (const visuallyReviewed of humanGates) {
+                for (const licenseVerified of humanGates) {
+                  const approval: ApprovalChecklist = {
+                    loadable, dimensionsValid, masksValid, colourRangeApproved,
+                    visuallyReviewed, licenseVerified,
+                  };
+                  const complete = loadable && dimensionsValid && masksValid && colourRangeApproved
+                    && visuallyReviewed !== false && licenseVerified !== false;
+                  if (complete) continue; // the one combination allowed to approve -- covered by the test above
+                  incompleteCombinationsChecked += 1;
+                  const asset = buildPhotographicGarmentAsset({ ...baseInput, approval });
+                  expect(asset.status, JSON.stringify(approval)).not.toBe('approved');
+                }
+              }
+            }
+          }
+        }
+      }
+      // 64 total combinations, 1 complete -- 63 incomplete ones must all have
+      // been exercised, or this test proved nothing.
+      expect(incompleteCombinationsChecked).toBe(63);
+    },
+  );
+
+  test('every asset this constructor produces is already consistent -- validateApprovalConsistency never flags one', () => {
+    const asset = buildPhotographicGarmentAsset({
+      ...baseInput,
+      approval: {
+        loadable: true, dimensionsValid: true, masksValid: false, colourRangeApproved: true,
+        visuallyReviewed: { by: 'a reviewer', date: '2026-10-15' },
+        licenseVerified: false,
+      },
+    });
+    expect(asset.status).toBe('unvalidated'); // not approved -- masksValid and licenseVerified are both missing
+    expect(validateApprovalConsistency(asset)).toBeNull(); // and never flagged, because it was never mis-labelled
   });
 });
 
