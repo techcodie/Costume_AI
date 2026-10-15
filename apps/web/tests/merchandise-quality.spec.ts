@@ -1024,7 +1024,24 @@ test.describe('garment output quality lab', () => {
           return fraction > 0;
         }, { timeout: 5_000 }).toBe(true);
 
-        expect(fraction, `${productType}.${region.key}: must change SOMETHING`).toBeGreaterThan(0);
+        // A REAL MINIMUM, NOT "> 0" (Phase 39) -- ">0" is satisfied by a
+        // single changed pixel, which is exactly the shape of the hoodie
+        // hood defect Phase 38 found and fixed: a region technically
+        // present in the path data but geometrically too thin to read as
+        // itself. This test's own loop already exercised that region
+        // every time it ran and never caught it, because ">0" cannot tell
+        // "a real, visible region" apart from "a sliver nobody could see."
+        // 0.4% is a real floor, not a guess -- measured, not estimated:
+        // reverting HOODIE_HOOD_FRONT/_BACK to Phase 38's own "before"
+        // shape and re-running this exact measurement gives 0.310% for
+        // the broken hood; the smallest genuine region on the CURRENT
+        // catalogue (sweatshirt.cuffs) measures 0.473%. 0.4% sits between
+        // the two real, deterministic values (this is a pure canvas
+        // render with no randomness, so neither number has run-to-run
+        // noise to budget for).
+        const MIN_VISIBLE_REGION_FRACTION = 0.004;
+        expect(fraction, `${productType}.${region.key}: must change a REAL, visible amount of the canvas, not a sliver`)
+          .toBeGreaterThan(MIN_VISIBLE_REGION_FRACTION);
         expect(fraction, `${productType}.${region.key}: must not recolour the whole garment`).toBeLessThan(0.25);
         await attachDataUrl(test.info(), `${productType}-${region.key}-after`, await canvasDataUrl(page));
         await attachConfig(test.info(), `${productType}-${region.key}-diff`, { productType, region: region.key, changedFraction: fraction });
