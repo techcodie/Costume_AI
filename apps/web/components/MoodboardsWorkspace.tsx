@@ -34,8 +34,10 @@ interface CharacterOption { id: string; canonicalName: string }
 
 /** Title case for a reader; the wire value stays the lower-case vocabulary
  * word everywhere else — one spelling stored, one spelling computed for
- * display, never two independently typed. */
-const CATEGORY_LABEL: Record<MoodboardImageCategory, string> = {
+ * display, never two independently typed. Exported so the Students Library
+ * (Phase 43) can label the same categories without a second, driftable copy
+ * of this mapping. */
+export const CATEGORY_LABEL: Record<MoodboardImageCategory, string> = {
   costume: 'Costume', fabric: 'Fabric', color: 'Color', print: 'Print',
   embroidery: 'Embroidery', silhouette: 'Silhouette', merchandise: 'Merchandise', other: 'Other',
 };

@@ -42,6 +42,10 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'LIBRARY',
     items: [
+      // The real entry point (Phase 43): categorised reference images, cast
+      // & costumes, design requests and merch collections, all read from the
+      // SAME calls the pages below already make — see its own header.
+      { key: 'student-library', icon: '▧', name: 'Library', href: '/students/library' },
       { key: 'student-moodboards', icon: '⌘', name: 'Moodboards', href: '/moodboards' },
       { key: 'student-measurements', icon: '📏', name: 'Sizes & Measurements', href: '/measurements/specs' },
     ],
@@ -52,6 +56,9 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { key: 'student-costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
       { key: 'student-embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
       { key: 'student-merchandise', icon: '👕', name: 'Movie Merch', href: '/merchandise' },
+      // Repository-backed reference content (Phase 43), not an invented
+      // tutorial — see its own header for exactly where the words come from.
+      { key: 'student-glossary', icon: '📖', name: 'Glossary', href: '/students/glossary' },
     ],
   },
   {

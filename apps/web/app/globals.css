@@ -6271,3 +6271,34 @@ a.students-start-option:hover { border-color: var(--accent); }
 }
 .students-start-option__detail { font-size: var(--size-meta); color: var(--ink-tertiary); line-height: 1.5; }
 .students-start-option .nav__soon { align-self: flex-start; }
+
+/* ── the students library & glossary (Phase 43) ──
+   Same card-grid visual language as .students-start-grid above, kept as its
+   own named class rather than reused: every card here is a real, always
+   -enabled link to an existing tool, a different claim from "start
+   something new"'s mix of one real and three SOON options. */
+.students-library-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md);
+  margin-bottom: var(--space-xl);
+}
+@media (max-width: 420px) {
+  .students-library-grid { grid-template-columns: 1fr; }
+}
+.students-library-card {
+  display: flex; flex-direction: column; gap: var(--space-xs);
+  padding: var(--space-lg); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); text-decoration: none; color: inherit; transition: border-color .16s ease;
+}
+.students-library-card:hover { border-color: var(--accent); }
+.students-library-card__title {
+  font-family: var(--font-sans); font-weight: 600; font-size: var(--size-body-lg); color: var(--ink);
+}
+.students-library-card__count { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--accent); }
+.students-library-card__detail { font-size: var(--size-meta); color: var(--ink-tertiary); line-height: 1.5; min-height: 1.5em; }
+
+.students-glossary-list { display: flex; flex-direction: column; gap: 0; margin: var(--space-lg) 0 0; }
+.students-glossary-term { padding: var(--space-md) 0; border-bottom: 1px solid var(--rule-faint); }
+.students-glossary-term dt { font-family: var(--font-sans); font-weight: 600; color: var(--ink); margin-bottom: var(--space-xs); }
+.students-glossary-term dd {
+  font-size: var(--size-body-lg); color: var(--ink-body); line-height: 1.6; margin: 0; max-width: 62ch;
+}
