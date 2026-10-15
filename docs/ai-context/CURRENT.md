@@ -113,13 +113,49 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 36)
+## Where things stand (as of 2026-10-15, Phase 37)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `d00e291`. Check `git log -1` rather than trusting this
+- **HEAD**: `7de7fe5`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 36"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 37"
+  section — Merchandise Customizer frontend excellence, responsive QA
+  and upload reliability. Found and fixed TWO real, reproduced defects
+  in artwork upload, both confirmed by direct reproduction (not read
+  from the code alone) and both verified to fail without their fix:
+  (1) a corrupted or unreadable re-upload committed itself as the
+  view's new source identity BEFORE confirming it decodes, so a failed
+  re-upload over a previously saved, working artwork silently
+  destroyed it on the next save — reproduced end to end (save good
+  artwork → corrupt-upload over it → save again, no warning → reload →
+  the good artwork gone); fixed by gating the commit on a confirmed
+  decode. (2) uploading a DIFFERENT artwork over an existing one
+  silently kept rendering the OLD artwork's THREAD COLOURS (not the
+  old pixels — the new file genuinely decoded and stitched, just
+  coloured wrong), because `settings.threadKeys` was carried over
+  unreset between completely different uploads — `EmbroideryStudio.tsx`
+  had already fixed this exact failure mode in its own `openFile`
+  ("A NEW DESIGN IS A NEW SET OF COLOURS"), a fix never carried to
+  `MerchandiseCustomizer.tsx`'s own separate upload path; closed
+  identically. Also fixed, via real screenshots actually viewed at all
+  five named viewports (1440/1280/1024/768/390, zero horizontal
+  overflow confirmed at each): the per-region colour swatches were
+  unstyled and nearly invisible against this garment's near-white
+  default (the exact defect Phase 31 already fixed for the garment
+  -level swatch, never carried to this second identical control); the
+  garment preview routinely scrolled out of view below the taller
+  six-card controls column, fixed with `position: sticky` (the same
+  convention `.editor__preview` already uses). Two new regression
+  tests, both verified via git-stash to fail without their fix. One
+  isolated test flake was investigated (not dismissed): captured
+  evidence, reproduced clean in isolation and on a second full run,
+  attributed to transient machine load rather than this phase's
+  changes. `tsc` clean, `next build` clean (dev stack stopped first,
+  restarted after), combined merchandise-family + photographic
+  -garments + embroidery-studio suite: 94 passed, run twice. No
+  `apps/api`/protected-file/schema touched; no asset committed.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 36"
   section — real-photo mockup rendering excellence. Re-confirmed
   `PHOTOGRAPHIC_GARMENTS` is still empty (unchanged since Phase 35) —
   the photographic-garment-base acquisition dependency is untouched
