@@ -113,13 +113,57 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 43)
+## Where things stand (as of 2026-10-15, Phase 44)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `b9efb53`. Check `git log -1` rather than trusting this
+- **HEAD**: `747477d`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 43"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 44"
+  section — accessibility & interaction hardening, a real-keyboard
+  audit across the Students workspace, shared Designer nav, and the
+  merchandise customizer. Grepped the whole frontend for every real
+  dialog/menu/popover/tab first, rather than assuming — found exactly
+  four `role="tab"` widgets (workspace switcher, assignment filters,
+  and the merchandise Front/Back toggle) and three Delete/Remove ↔
+  Confirm/Cancel swaps (saved-design delete, bundle-member remove,
+  bundle delete). **Two real, confirmed-by-real-keypress defects,
+  both fixed**: (1) every `role="tab"` widget promised WAI-ARIA's own
+  arrow-key navigation and none delivered it — `ArrowRight` did
+  nothing — fixed with roving focus, manual activation for the
+  switcher (arrow moves focus only, since each option is a full page
+  navigation) and automatic activation for the two in-page filters
+  (arrow moves and selects, matching a click); (2) all three
+  confirm-delete swaps dropped keyboard focus to `document.body` the
+  instant the active button was replaced by a different mounted
+  element, both entering and leaving confirm mode — fixed with
+  `autoFocus` on the freshly-mounted Confirm button and a one-render
+  `autoFocus` on the reverted button gated by a small "just cancelled"
+  flag so it never fires on the page's own first mount. A candidate
+  third finding (native `<select>` keyboard operation) was
+  investigated and correctly identified as a headless-Chromium/
+  Playwright tooling limitation, not a product defect — no custom code
+  intercepts these selects, and no test anywhere in the repo drives a
+  select via raw keys for the same reason — reported honestly as
+  unverifiable this way, not claimed passing or broken. A responsive
+  pass at 1440/768/390/320px found zero new overflow and confirmed the
+  collapsed icon-rail's 32×34px touch target is Phase 27's own
+  established, uniform design (measured identical on a pre-existing
+  Designer item, a pre-existing Students item, and the new Library
+  item) — not a regression, correctly left alone. `MeasurementSpec
+  Editor.tsx`'s two real dialogs were found during the inventory and
+  deliberately NOT driven or tested — adjacent to the protected body
+  -simulation surface and outside this phase's own priority list. One
+  bug found and fixed in this phase's own test code (a redundant extra
+  `ArrowRight` before an assertion), not the product — caught via the
+  captured failure evidence, not a blind re-run. `tsc` clean, `next
+  build` clean (dev stack stopped first, restarted after with the full
+  correct env-var set, confirmed healthy on the correct ports),
+  `students.spec.ts` + `students-library.spec.ts` + `merchandise.spec.ts`
+  + `merchandise-bundles.spec.ts` + `merchandise-quality.spec.ts` +
+  `moodboards.spec.ts` + `characters.spec.ts`: 92 passed. No
+  `apps/api`/`packages/db`/protected file touched or tested.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 43"
   section — Students Library & Study experience. A real Library entry
   point (`/students/library`) aggregating real counts from four
   existing reads (`/moodboards`, `/characters`, `/design-requests`,
