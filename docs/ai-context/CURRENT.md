@@ -113,13 +113,48 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 38)
+## Where things stand (as of 2026-10-15, Phase 39)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `63238d0`. Check `git log -1` rather than trusting this
+- **HEAD**: `cc24b4e`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 38"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 39"
+  section — garment catalogue visual integrity audit. Drove a real
+  browser through every one of the five product types (tshirt,
+  hoodie, sweatshirt, pyjama, bag) at catalogue-thumbnail and
+  customizer-preview size, front and back, with the sweatshirt collar
+  and bag handle checked first per Phase 38's own flagged priority.
+  **Both confirmed correct with direct screenshot evidence** (every
+  sweatshirt region distinctly coloured and clearly visible; the bag
+  handle a bold, immediately recognizable loop) — no code change
+  needed for either, reported honestly as a successful audit result
+  rather than manufactured into a fix. The rest of the catalogue
+  (t-shirt, hoodie re-confirmed, pyjama) was equally clean: **no new
+  silhouette defect found anywhere.** The real finding this phase was
+  in the EXISTING test suite: `merchandise-quality.spec.ts`'s own
+  broadest region-coverage test ("every genuinely supported
+  recolouring region... changes a bounded, non-empty part of the
+  canvas") had been passing through the entire period the Phase 38
+  hood defect existed, because its assertion was `fraction > 0` —
+  satisfied by a single changed pixel. Measured the real numbers
+  (not guessed): every CURRENT region's fraction ranges 0.473%-4.338%;
+  reverting Phase 38's own fix and re-measuring found the OLD broken
+  hood at 0.310% (a first hand-estimate of ~0.14% was simply wrong).
+  Picked 0.4% as the new floor and verified it both directions —
+  fails against the reverted/broken geometry, passes with the fix
+  restored. Also checked responsive overflow fresh for all five
+  product types (zero overflow at every viewport, including 390px in
+  the customizer) and real keyboard-Tab focus visibility (confirmed
+  working — a native, visible blue outline ring, verified via actual
+  Tab-key presses after an initial `.focus()`-based check gave a
+  false negative and was correctly not trusted). `tsc` clean, `next
+  build` clean (dev stack stopped first, restarted after), combined
+  merchandise-family + photographic-garments + embroidery-studio
+  suite: 96 passed. No `apps/api`/protected-file/schema touched; no
+  asset committed; no production rendering file edited this phase —
+  the only code change is one strengthened test assertion.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 38"
   section — end-to-end mockup experience completion. A real, hands-on
   15-step walkthrough (actual Playwright-driven browser, real
   screenshots actually viewed) found a high-impact visual defect: a
