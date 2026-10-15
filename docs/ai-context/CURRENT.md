@@ -113,13 +113,49 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 44)
+## Where things stand (as of 2026-10-15, Phase 45)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `66c0c4c`. Check `git log -1` rather than trusting this
+- **HEAD**: `6ddaedf`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 44"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 45"
+  section — Students Library category deep-linking, closing the one
+  gap Phase 43/44 both scoped out. `MoodboardsWorkspace.tsx` gains a
+  `?category=` filter, `categoryFilter` DERIVED from the URL via
+  `useSearchParams()` on every render (never a second `useState` that
+  could disagree with it — satisfies the brief's own "no duplicate
+  filter state" instruction by construction). A missing or invalid
+  param falls back to the exact pre-existing unfiltered default; a
+  valid one (re-verified fresh: all eight real
+  `MOODBOARD_IMAGE_CATEGORIES` values) filters the grid, hides boards
+  with zero matches, and recomputes each remaining board's own "N of M
+  available" against the FILTERED set rather than leaving a stale
+  unfiltered total next to a visibly filtered grid. Filter changes use
+  `router.replace` (never `push`), so clicking through several
+  categories collapses into one history entry rather than piling up
+  Back-button stops — proven directly by a test that needs only ONE
+  Back press to leave a real-navigation-plus-three-clicks sequence
+  entirely. A new roving-focus filter row reuses Phase 44's own
+  just-established accessible-tabs pattern. The Library's eight
+  category cards now link to `/moodboards?category=<id>`, each value
+  coming only from iterating the real category vocabulary; the other
+  five cards (characters, measurements, costume looks, design
+  requests, merchandise) are unchanged. **Two real bugs were found and
+  fixed in this phase's own tests, not the product**: a `goBack()`
+  assertion wrongly expected `replace` to behave like `push`
+  (diagnosed from the captured failure, not a blind re-run), and a
+  Library-deep-link test clicked from a zero-board org where the
+  filter row correctly does not render yet (fixed by seeding a board
+  first). `tsc` clean, `next build` clean (dev stack stopped first,
+  restarted after, confirmed healthy on the correct ports),
+  `moodboards.spec.ts` (8 new tests) + `students-library.spec.ts`
+  (1 new test) + `students.spec.ts` + `characters.spec.ts`: 53 passed.
+  No `apps/api`/`packages/db`/protected file touched; the full
+  pre-existing `moodboards.spec.ts` suite (25 unrelated tests) re-ran
+  clean alongside the new ones, confirming nothing already working was
+  disturbed.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 44"
   section — accessibility & interaction hardening, a real-keyboard
   audit across the Students workspace, shared Designer nav, and the
   merchandise customizer. Grepped the whole frontend for every real
