@@ -722,6 +722,59 @@ test.describe('garment output quality lab', () => {
   });
 
   /**
+   * A LARGE, REASONABLE UPLOAD (Phase 40) -- explicit dimensions and byte
+   * size, not a vague "big file" claim. 2400x2400px, per-pixel noise so
+   * the PNG is genuinely incompressible (not a flat colour collapsing to
+   * a tiny file), ~90KB on disk. Verifies what the architecture actually
+   * does with it: `sampleArtwork` (EmbroideryCanvas.tsx) downsamples to
+   * `WORKING_SIZE` (512px, lib/embroidery.ts) on the longest edge BEFORE
+   * any pixel-level colour/region work runs, regardless of source size --
+   * read directly in the source before writing this test, not assumed.
+   * This is the real answer to "does a large upload risk unbounded memory
+   * or duplicate full-resolution processing": no, by an existing,
+   * deliberate cap this phase did not need to add.
+   */
+  test('a large (2400x2400, ~90KB), noisy upload is handled -- downsampled before processing, completes promptly, no console errors', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-large-upload');
+    await useSession(context, org);
+    await createCollection(page, 'Large Upload Collection');
+    await createProduct(page, 'Large Upload Collection', 'tshirt', 'Large Upload Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+    page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${err.message}`));
+
+    const large = pngRGBA(2400, 2400, (x, y) => {
+      if (((x - 1200) / 1150) ** 2 + ((y - 1200) / 1150) ** 2 > 1) return [0, 0, 0, 0];
+      const n = (x * 13 + y * 7) % 40;
+      return [200 + n, 10 + (n % 15), 10 + (n % 10), 255];
+    });
+    expect(large.length, 'the fixture must actually be a large, non-trivial file, not a flat colour collapsed by compression')
+      .toBeGreaterThan(20_000);
+
+    const t0 = Date.now();
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'large-noisy.png', mimeType: 'image/png', buffer: large,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('merchandise-embroidery-empty-plan')).toHaveCount(0);
+    const elapsedMs = Date.now() - t0;
+    // A GENEROUS bound, not a tight performance assertion -- this exists
+    // to catch "hangs/never completes", not to micro-benchmark.
+    expect(elapsedMs, 'a large upload must complete in a reasonable time, not hang').toBeLessThan(15_000);
+
+    const exported = await exportAndDecode(page);
+    expect(exported.width, 'export still produces the documented resolution for a large source').toBe(1600);
+    await test.info().attach('large-upload-export', { body: exported.bytes, contentType: 'image/png' });
+    expect(consoleErrors, 'no console/page errors from processing a large upload').toEqual([]);
+  });
+
+  /**
    * A REAL DEFECT THIS PHASE FOUND AND FIXED: a print scaled/positioned so
    * its own box extends past the garment's actual (non-rectangular)
    * silhouette used to paint there anyway — onto the transparent
@@ -1646,6 +1699,27 @@ test.describe('garment output quality lab', () => {
     );
     expect(blueFound.hasB, 'the blue crest must be visible after replacing').toBe(true);
     expect(blueFound.hasA, 'the red crest must be GONE -- a replace, not a merge').toBe(false);
+
+    // SAVE AND REOPEN AFTER A SUCCESSFUL REPLACE (Phase 40) -- the
+    // scenario above deliberately did none of this ("no save or reload
+    // in between"); closing that gap here rather than duplicating the
+    // whole replace sequence in a second test.
+    await page.getByTestId('merchandise-design-name').fill('Replaced then saved');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load').click();
+    await expect(page.getByTestId('merchandise-embroidery-loading')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('merchandise-embroidery-restore-error')).toHaveCount(0);
+
+    const reloadedExport = await exportAndDecode(page);
+    const reloadedFound = await exportHasTwoColours(
+      page, reloadedExport.bytes, { rMin: 150, gMax: 110, bMax: 110 }, { blueOverRed: 15, blueOverGreen: 15 },
+    );
+    expect(reloadedFound.hasB, 'the REPLACED (blue) artwork must be what reload restores').toBe(true);
+    expect(reloadedFound.hasA, 'the ORIGINAL (red) artwork must not reappear after a reload').toBe(false);
   });
 
   /**

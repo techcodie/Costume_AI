@@ -246,12 +246,50 @@ test.describe('themed merchandise bundles', () => {
     await addToBundle(page, 'Responsive Rig Tee');
     await expect(page.getByTestId('merchandise-bundle-detail')).toBeVisible();
 
-    for (const width of [1440, 1024, 768]) {
+    for (const width of [1440, 1024, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       const overflow = await page.evaluate(() => (
         document.documentElement.scrollWidth - document.documentElement.clientWidth
       ));
       expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
     }
+  });
+
+  /**
+   * THE SAME CONFIRM/CANCEL WIDENING Phase 40 found overflowing the
+   * customizer's own saved-design row at 320px -- checked here too, since
+   * this page reuses the identical `.merch-customizer__confirm-delete`
+   * class for both the member-remove and the bundle-delete confirmations.
+   * Verified clean (unlike the customizer's own row, this page's
+   * `.merch-bundle-detail__member-link` already has `flex: 1; min-width:
+   * 0`, so its text shrinks instead of forcing an overflow) -- recorded
+   * as a permanent regression test rather than only a one-off finding.
+   */
+  test('member-remove and bundle-delete confirm states do not overflow at 320px', async ({ page, context }) => {
+    const org = await seedOrg('bundles-confirm-320');
+    await useSession(context, org);
+    await createCollection(page, 'Confirm Width Movie');
+    await addProduct(page, 'tshirt', 'Confirm Width Tee');
+    await page.getByTestId('merchandise-bundle-new-name').fill('Confirm Width Pack');
+    await page.getByTestId('merchandise-bundle-create-submit').click();
+    await page.getByTestId('merchandise-bundle-card').filter({ hasText: 'Confirm Width Pack' }).click();
+    await addToBundle(page, 'Confirm Width Tee');
+
+    await page.setViewportSize({ width: 320, height: 900 });
+
+    await page.getByTestId('merchandise-bundle-member-remove').click();
+    await expect(page.getByTestId('merchandise-bundle-member-remove-confirm')).toBeVisible();
+    const overflowRemove = await page.evaluate(() => (
+      document.documentElement.scrollWidth - document.documentElement.clientWidth
+    ));
+    expect(overflowRemove, 'horizontal overflow with member-remove confirm open at 320px').toBeLessThanOrEqual(0);
+    await page.getByTestId('merchandise-bundle-member-row').getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByTestId('merchandise-bundle-delete').click();
+    await expect(page.getByTestId('merchandise-bundle-delete-confirm')).toBeVisible();
+    const overflowDelete = await page.evaluate(() => (
+      document.documentElement.scrollWidth - document.documentElement.clientWidth
+    ));
+    expect(overflowDelete, 'horizontal overflow with bundle-delete confirm open at 320px').toBeLessThanOrEqual(0);
   });
 });

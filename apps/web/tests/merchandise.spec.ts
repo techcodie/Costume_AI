@@ -579,6 +579,51 @@ test.describe('movie merchandise', () => {
   });
 
   /**
+   * A USER OPENING THE FILE PICKER AND SELECTING NOTHING (Phase 40) must
+   * leave existing artwork completely untouched -- the native "Cancel"
+   * path on a file input produces an empty FileList, which the onChange
+   * handler already guards (`const file = e.target.files?.[0]; if (file
+   * !== undefined) ...`) -- verified here as real behaviour, not assumed
+   * from reading the guard alone.
+   */
+  test('cancelling the file picker leaves existing artwork untouched', async ({ page, context }) => {
+    const org = await seedOrg('merch-embroidery-cancel');
+    await useSession(context, org);
+    await createCollection(page, 'Cancel Collection');
+    await createProduct(page, 'Cancel Collection', 'tshirt', 'Cancel Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'good-crest.png', mimeType: 'image/png', buffer: png(14, 14, [20, 120, 200]),
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+
+    // "CANCEL" -- an empty FileList, the same shape a real native file
+    // dialog produces when a user opens it and selects nothing.
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles([]);
+
+    // NOTHING CHANGED: no error, the artwork panel is still there, and it
+    // survives a real save + reload (not just "still visible on screen",
+    // which client state alone could fake).
+    await expect(page.getByTestId('merchandise-embroidery-error')).toHaveCount(0);
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Survives a cancelled picker');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load').click();
+    await expect(page.getByTestId('merchandise-embroidery-loading')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('merchandise-embroidery-restore-error')).toHaveCount(0);
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+  });
+
+  /**
    * WHEN BOTH A PRINT AND EMBROIDERY EXIST ON THE SAME VIEW, dragging is
    * ambiguous, so the explicit "Move: Print / Embroidery" choice appears
    * and actually governs which placement a drag updates.
@@ -870,12 +915,62 @@ test.describe('movie merchandise', () => {
     await page.getByTestId('merchandise-product-customize-link').click();
     await expect(page.getByTestId('merchandise-customizer')).toBeVisible();
 
-    for (const width of [1440, 1280, 1024, 900]) {
+    // DOWN TO 320px, NOT JUST 900px (Phase 40) -- every prior phase's own
+    // narrow-viewport check was a disposable scratch probe, deleted before
+    // committing, so this specific width range had never actually been a
+    // permanent regression test before.
+    for (const width of [1440, 1280, 1024, 900, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       const overflow = await page.evaluate(() => (
         document.documentElement.scrollWidth - document.documentElement.clientWidth
       ));
       expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
     }
+  });
+
+  /**
+   * A REAL, REPRODUCED DEFECT (Phase 40): `.merch-customizer__design-row`
+   * had no `flex-wrap`, so at 320px its two children -- the "load design"
+   * button and the confirm/cancel pair that replaces the single Delete
+   * button once clicked -- no longer both fit on one line, and the ROW
+   * itself (so the whole page) overflowed horizontally by 43px. 390px and
+   * wider were never affected; the defect is specific to this ONE row
+   * appearing in its WIDER, two-button confirm state at the narrowest
+   * tested width. Fixed with `flex-wrap: wrap` on the row, the same
+   * pattern `.merch-customizer__secondary-actions` already uses.
+   */
+  test('deleting a saved design does not overflow the page at 320px, in its confirm state', async ({ page, context }) => {
+    const org = await seedOrg('merch-delete-row-320');
+    await useSession(context, org);
+    await createCollection(page, 'Delete Row Width Collection');
+    await createProduct(page, 'Delete Row Width Collection', 'tshirt', 'Delete Row Width Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Narrow Width Design');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.setViewportSize({ width: 320, height: 700 });
+    // BEFORE opening the confirm state, the row already fits -- the
+    // defect only appears once the wider confirm/cancel pair replaces the
+    // single Delete button, so this is the honest "before" baseline, not
+    // a vacuous check.
+    const overflowBefore = await page.evaluate(() => (
+      document.documentElement.scrollWidth - document.documentElement.clientWidth
+    ));
+    expect(overflowBefore, 'horizontal overflow before opening the confirm state').toBeLessThanOrEqual(0);
+
+    await page.getByTestId('merchandise-design-delete').click();
+    await expect(page.getByTestId('merchandise-design-delete-confirm')).toBeVisible();
+    const overflowAfter = await page.evaluate(() => (
+      document.documentElement.scrollWidth - document.documentElement.clientWidth
+    ));
+    expect(overflowAfter, 'horizontal overflow at 320px with the confirm/cancel pair open').toBeLessThanOrEqual(0);
+
+    // CANCEL IS STILL REACHABLE AND WORKS, wrapped or not.
+    await page.getByTestId('merchandise-design-list').getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('merchandise-design-delete-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('merchandise-design-delete')).toBeVisible();
   });
 });
