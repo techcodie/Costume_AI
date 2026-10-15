@@ -147,6 +147,42 @@ test.describe('students workspace', () => {
     }
   });
 
+  /**
+   * A REAL DEFECT found at 320px that the scrollWidth-based overflow test
+   * above does NOT catch: the switcher's own "Designer"/"Students" text
+   * labels bled out of the 56px icon rail into the main content area --
+   * visible overlap, confirmed with a real screenshot, but it did not
+   * grow `document.documentElement.scrollWidth` (the rail's own fixed
+   * width does not expand, its overflowing children just paint past its
+   * edge), so a page-level overflow assertion alone would have missed it.
+   * Tested directly instead: the switcher must not be visible at the icon
+   * -rail breakpoint on EITHER workspace, confirming the fix itself
+   * (`.workspace-switcher { display: none }` inside the existing
+   * `@media (max-width: 640px)` block Phase 27 already established).
+   */
+  test('the switcher is hidden at the icon-rail breakpoint on both workspaces, not left to overlap', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('students-switcher-icon-rail');
+    await useSession(context, org);
+    await page.setViewportSize({ width: 320, height: 900 });
+
+    await page.goto('/students');
+    await expect(page.getByTestId('students-page')).toBeVisible();
+    await expect(page.getByTestId('workspace-switch-students')).toBeHidden();
+    await expect(page.getByTestId('workspace-switch-designer')).toBeHidden();
+
+    await page.goto('/scene');
+    await expect(page.getByTestId('nav-sizes')).toBeVisible();
+    await expect(page.getByTestId('workspace-switch-designer')).toBeHidden();
+    await expect(page.getByTestId('workspace-switch-students')).toBeHidden();
+
+    // AND IT IS VISIBLE AGAIN once there is room for it.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    await expect(page.getByTestId('workspace-switch-designer')).toBeVisible();
+  });
+
   test('the Designer workspace is unaffected by the new switcher: no overflow, nav intact, at the same widths', async (
     { page, context },
   ) => {
