@@ -113,13 +113,53 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 42)
+## Where things stand (as of 2026-10-15, Phase 43)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `afbd4b9`. Check `git log -1` rather than trusting this
+- **HEAD**: `d3aaac1`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 42"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 43"
+  section — Students Library & Study experience. A real Library entry
+  point (`/students/library`) aggregating real counts from four
+  existing reads (`/moodboards`, `/characters`, `/design-requests`,
+  `/merchandise` — the same calls the Designer pages already make, no
+  new API route) into student-friendly categories: reference images
+  broken down by the real `MOODBOARD_IMAGE_CATEGORIES` vocabulary
+  ("N of M available" per category, mirroring `MoodboardsWorkspace`'s
+  own existing phrasing); cast & costumes (roster size, measured
+  count, saved looks); design requests with at least one generated
+  concept; merch collections and product counts. Every card links to
+  the real tool that owns that resource. Plus a small Study-section
+  Glossary (`/students/glossary`) reusing `CLAUDE.md`'s own domain
+  -glossary terms verbatim — no invented tutorial, no quiz, no
+  progress state, stated plainly on the page. Verified against REAL,
+  non-empty data (not only the honest-empty path): seeded one
+  character and uploaded one `fabric`-categorised reference image
+  through the real browser UI, confirmed the Library page shows
+  "1 of 1 available" under Fabric specifically and "none yet"
+  everywhere else, proving the per-category tally keys on the real
+  field rather than a global counter. One bug found and fixed in the
+  test itself (not the product): a fresh org's characters endpoint
+  genuinely returns an empty roster, so "0 characters" is the correct
+  honest render, not "not available". `StudentNav.tsx` edited
+  additively only (two new real items; nothing removed or
+  restructured — the full Phase 41 `students.spec.ts` suite needed no
+  changes). `MoodboardsWorkspace.tsx` (shared, Designer-rendered) had
+  one line changed: `const` to `export const` on its existing
+  `CATEGORY_LABEL` map, zero behavioural change. A real infrastructure
+  incident mid-phase (a bare `pnpm dev` after the production build
+  recreated this worktree's own Postgres/Redis/MinIO containers
+  against the wrong default ports) was diagnosed (the named volume was
+  confirmed untouched, no data at risk) and fully recovered with the
+  correct env-var set. `tsc` clean, `next build` clean (dev stack
+  stopped first, restarted after, then recovered from the port
+  incident above), `students-library.spec.ts` (8 new tests) +
+  `students.spec.ts` + `moodboards.spec.ts` + `characters.spec.ts`:
+  43 passed. No `apps/api`/`packages/db`/protected file touched; no
+  student role, course, assignment, or project-creation capability
+  added.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 42"
   section — Students workspace integration readiness, a documentation
   -only phase. Independent re-validation of Phase 41's own
   implementation (a fresh scratch Playwright probe, not a re-run of the
