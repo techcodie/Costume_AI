@@ -346,6 +346,28 @@ export function MerchandiseCustomizer({
   const presets = useMemo(() => placementPresetsFor(productType), [productType]);
 
   const [view, setView] = useState<MerchView>('front');
+  const viewTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  /**
+   * Phase 44: the Front/Back `role="tab"` toggle had the same gap
+   * WorkspaceSwitcher and StudentAssignments did -- `role="tab"` promising
+   * arrow-key navigation that ArrowRight did not deliver, confirmed by real
+   * keyboard testing before this fix. This one genuinely swaps an in-page
+   * panel (the whole preview/controls column), so automatic activation
+   * (arrow both moves focus and selects) matches a click's own effect.
+   */
+  const onViewTabKeyDown = (event: React.KeyboardEvent, index: number): void => {
+    let next = index;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % VIEWS.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + VIEWS.length) % VIEWS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = VIEWS.length - 1;
+    else return;
+    event.preventDefault();
+    const nextView = VIEWS[next];
+    if (nextView === undefined) return;
+    setView(nextView);
+    viewTabRefs.current[next]?.focus();
+  };
   const [colorHex, setColorHex] = useState<string>(COLOR_SWATCHES[11]?.hex ?? '#faf7f0');
   // PER-REGION OVERRIDES. Empty means "every region follows colorHex",
   // which is exactly today's rendering, unchanged — see
@@ -415,6 +437,14 @@ export function MerchandiseCustomizer({
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  /** Phase 44: which row's Delete button to return focus to after Cancel --
+   * NOT the same thing as confirmDeleteId being null, because that is also
+   * true on the very first render, before any row has ever shown Confirm/
+   * Cancel. Without this, a keyboard user who activates Delete loses focus
+   * to document.body the instant React swaps Delete for Confirm/Cancel
+   * (and again on Cancel swapping back) -- the row they were just on simply
+   * vanishes from the DOM with nothing taking its place in the tab order. */
+  const [justCancelledDeleteId, setJustCancelledDeleteId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -984,15 +1014,17 @@ export function MerchandiseCustomizer({
       <div className="merch-customizer__layout">
         <section className="merch-customizer__preview" data-testid="merchandise-preview">
           <div className="merch-customizer__view-toggle" role="tablist" aria-label="Front or back">
-            {VIEWS.map((v) => (
+            {VIEWS.map((v, i) => (
               <button
                 key={v}
+                ref={(el) => { viewTabRefs.current[i] = el; }}
                 type="button"
                 role="tab"
                 aria-selected={view === v}
                 className={`merch-customizer__view-tab${view === v ? ' is-active' : ''}`}
                 data-testid={`merchandise-view-${v}`}
                 onClick={() => setView(v)}
+                onKeyDown={(e) => onViewTabKeyDown(e, i)}
               >
                 {VIEW_LABEL[v]}
               </button>
@@ -1706,15 +1738,27 @@ export function MerchandiseCustomizer({
                         <button
                           type="button" className="button button--ghost" data-testid="merchandise-design-delete-confirm"
                           disabled={deleting} onClick={() => void deleteDesign(design.id)}
+                          // Freshly mounted every time this row enters confirm mode
+                          // (never present on first page load), so autoFocus here
+                          // only ever moves focus TO this exact user-initiated state.
+                          autoFocus
                         >
                           {deleting ? 'Deleting…' : 'Confirm delete'}
                         </button>
-                        <button type="button" className="button button--ghost" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
+                        <button
+                          type="button" className="button button--ghost"
+                          onClick={() => { setConfirmDeleteId(null); setJustCancelledDeleteId(design.id); }}
+                        >
+                          Cancel
+                        </button>
                       </span>
                     ) : (
                       <button
                         type="button" className="button button--ghost" data-testid="merchandise-design-delete"
                         onClick={() => setConfirmDeleteId(design.id)}
+                        // Only true on the remount Cancel causes, never on first
+                        // mount -- see justCancelledDeleteId's own comment above.
+                        autoFocus={justCancelledDeleteId === design.id}
                       >
                         Delete
                       </button>

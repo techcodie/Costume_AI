@@ -63,6 +63,41 @@ test.describe('students workspace', () => {
     expect(consoleErrors, 'no uncaught page errors switching workspaces either direction').toEqual([]);
   });
 
+  /**
+   * Phase 44: `role="tab"` makes a real promise to assistive tech -- WAI
+   * -ARIA's own arrow-key navigation between tabs. A real keyboard probe
+   * found it missing (ArrowRight on a focused tab did nothing) before this
+   * test and its matching fix existed. "Manual activation": the arrow moves
+   * FOCUS only, since each option is a full page navigation, not an in-page
+   * panel swap -- auto-navigating on a bare arrow press would be a worse
+   * surprise than the missing arrow-key support was.
+   */
+  test('the workspace switcher supports real arrow-key navigation between tabs, in both directions', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('students-switcher-arrows');
+    await useSession(context, org);
+    await page.goto('/students');
+
+    const designerTab = page.getByTestId('workspace-switch-designer');
+    const studentsTab = page.getByTestId('workspace-switch-students');
+
+    await designerTab.focus();
+    await expect(designerTab).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(studentsTab).toBeFocused();
+    // ARROW MOVES FOCUS ONLY -- still on /students, nothing navigated yet.
+    await expect(page).toHaveURL(/\/students$/);
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(designerTab).toBeFocused();
+
+    // Enter on the focused tab activates it (native link behaviour) --
+    // Designer is focused right here, so this lands on /scene.
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/scene/);
+  });
+
   test('assignment status filtering is real -- clicking a tab changes the active one and the shown count', async ({
     page, context,
   }) => {
@@ -86,6 +121,41 @@ test.describe('students workspace', () => {
     for (const status of ['all', 'not-started', 'in-progress', 'submitted']) {
       await expect(page.getByTestId(`students-assignment-filter-${status}`)).toContainText('· 0');
     }
+  });
+
+  /**
+   * Phase 44: unlike the workspace switcher, these tabs genuinely swap an
+   * in-page panel (the empty-state text below), so arrow-key navigation
+   * here uses AUTOMATIC activation -- the arrow both moves focus and
+   * selects, matching what a click already does. Found missing by the same
+   * real keyboard probe that found the switcher's gap.
+   */
+  test('the assignment filter tabs support real arrow-key navigation, selecting as they go', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('students-assignment-filter-arrows');
+    await useSession(context, org);
+    await page.goto('/students');
+
+    const allTab = page.getByTestId('students-assignment-filter-all');
+    const notStartedTab = page.getByTestId('students-assignment-filter-not-started');
+    await allTab.focus();
+    await expect(allTab).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(notStartedTab).toBeFocused();
+    await expect(notStartedTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('students-assignments-empty')).toHaveText('Not started: 0 assignments.');
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(allTab).toBeFocused();
+    await expect(allTab).toHaveAttribute('aria-selected', 'true');
+
+    // WRAPS at the ends, both directions.
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('students-assignment-filter-submitted')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(allTab).toBeFocused();
   });
 
   test('the project-creation panel is honest: Script is real, Project/Scene/Idea Pool are explicitly not built', async (

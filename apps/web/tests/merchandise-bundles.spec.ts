@@ -292,4 +292,48 @@ test.describe('themed merchandise bundles', () => {
     ));
     expect(overflowDelete, 'horizontal overflow with bundle-delete confirm open at 320px').toBeLessThanOrEqual(0);
   });
+
+  /**
+   * Phase 44: the same Delete/Remove <-> Confirm/Cancel swap
+   * `merchandise.spec.ts`'s own saved-design row has, reused verbatim here
+   * for bundle membership and for the bundle itself (`.merch-customizer
+   * __confirm-delete`, the identical class) -- and the identical
+   * focus-loss defect, confirmed missing before this fix the same way.
+   */
+  test('focus follows the Remove/Delete <-> Confirm/Cancel swap, both directions, for a keyboard user', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('bundles-confirm-focus');
+    await useSession(context, org);
+    await createCollection(page, 'Confirm Focus Movie');
+    await addProduct(page, 'tshirt', 'Confirm Focus Tee');
+    await page.getByTestId('merchandise-bundle-new-name').fill('Confirm Focus Pack');
+    await page.getByTestId('merchandise-bundle-create-submit').click();
+    await page.getByTestId('merchandise-bundle-card').filter({ hasText: 'Confirm Focus Pack' }).click();
+    await addToBundle(page, 'Confirm Focus Tee');
+
+    const removeButton = page.getByTestId('merchandise-bundle-member-remove');
+    await removeButton.focus();
+    await page.keyboard.press('Enter');
+    const confirmRemove = page.getByTestId('merchandise-bundle-member-remove-confirm');
+    await expect(confirmRemove).toBeVisible();
+    await expect(confirmRemove).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('merchandise-bundle-member-row').getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(removeButton).toBeVisible();
+    await expect(removeButton).toBeFocused();
+
+    const deleteButton = page.getByTestId('merchandise-bundle-delete');
+    await deleteButton.focus();
+    await page.keyboard.press('Enter');
+    const confirmDelete = page.getByTestId('merchandise-bundle-delete-confirm');
+    await expect(confirmDelete).toBeVisible();
+    await expect(confirmDelete).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('.merch-bundle-detail__danger').getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(deleteButton).toBeVisible();
+    await expect(deleteButton).toBeFocused();
+  });
 });

@@ -789,6 +789,70 @@ test.describe('movie merchandise', () => {
   });
 
   /**
+   * Phase 44: Delete is replaced by Confirm/Cancel in place -- a DIFFERENT
+   * element at the same screen position, not the same button relabelled.
+   * React unmounts the old one and mounts the new, so WITHOUT explicit
+   * focus management a keyboard user's focus falls back to document.body
+   * the instant either swap happens, losing their place on the page
+   * entirely. Confirmed missing by a real keyboard probe before the fix
+   * (`autoFocus` on the freshly-mounted Confirm button, and a one-render
+   * -only `autoFocus` on Delete's own remount after Cancel) existed.
+   */
+  test('focus follows the Delete <-> Confirm/Cancel swap, both directions, for a keyboard user', async ({ page, context }) => {
+    const org = await seedOrg('merch-delete-focus');
+    await useSession(context, org);
+    await createCollection(page, 'Focus Collection');
+    await createProduct(page, 'Focus Collection', 'tshirt', 'Focus Shirt');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-name').fill('Focus draft');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    const deleteButton = page.getByTestId('merchandise-design-delete');
+    await deleteButton.focus();
+    await page.keyboard.press('Enter');
+    const confirmButton = page.getByTestId('merchandise-design-delete-confirm');
+    await expect(confirmButton).toBeVisible();
+    await expect(confirmButton).toBeFocused();
+
+    await page.keyboard.press('Tab');
+    const cancelButton = page.locator('button', { hasText: 'Cancel' });
+    await expect(cancelButton).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(deleteButton).toBeVisible();
+    await expect(deleteButton).toBeFocused();
+  });
+
+  /**
+   * Phase 44: the Front/Back toggle declares `role="tab"`, which promises
+   * WAI-ARIA's own arrow-key navigation -- confirmed MISSING by a real
+   * keyboard probe (ArrowRight did nothing) before this fix.
+   */
+  test('the Front/Back view toggle supports real arrow-key navigation, selecting as it goes', async ({ page, context }) => {
+    const org = await seedOrg('merch-view-toggle-arrows');
+    await useSession(context, org);
+    await createCollection(page, 'View Arrow Collection');
+    await createProduct(page, 'View Arrow Collection', 'tshirt', 'View Arrow Shirt');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    const frontTab = page.getByTestId('merchandise-view-front');
+    const backTab = page.getByTestId('merchandise-view-back');
+    await frontTab.focus();
+    await expect(frontTab).toHaveAttribute('aria-selected', 'true');
+
+    await page.keyboard.press('ArrowRight');
+    await expect(backTab).toBeFocused();
+    await expect(backTab).toHaveAttribute('aria-selected', 'true');
+    await expect(frontTab).toHaveAttribute('aria-selected', 'false');
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(frontTab).toBeFocused();
+    await expect(frontTab).toHaveAttribute('aria-selected', 'true');
+  });
+
+  /**
    * THE RENDERER REFUSES TO PLACE "SLEEVE" ARTWORK ON A GARMENT WITH NO
    * SLEEVE — a bag — rather than silently drawing it on the flat body.
    */

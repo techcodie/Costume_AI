@@ -52,11 +52,16 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  /** Phase 44: see MerchandiseCustomizer.tsx's identical field for the full
+   * reasoning -- the Remove/Confirm-remove swap has the same DOM-replacement
+   * shape as the design-delete row there, and the same focus-loss defect. */
+  const [justCancelledRemoveId, setJustCancelledRemoveId] = useState<string | null>(null);
 
   const [reordering, setReordering] = useState(false);
   const [reorderError, setReorderError] = useState<string | null>(null);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [justCancelledBundleDelete, setJustCancelledBundleDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -300,15 +305,22 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
                     <button
                       type="button" className="button button--ghost" data-testid="merchandise-bundle-member-remove-confirm"
                       disabled={removing} onClick={() => void removeMember(item.productId)}
+                      autoFocus
                     >
                       {removing ? 'Removing…' : 'Confirm remove'}
                     </button>
-                    <button type="button" className="button button--ghost" onClick={() => setConfirmRemove(null)}>Cancel</button>
+                    <button
+                      type="button" className="button button--ghost"
+                      onClick={() => { setConfirmRemove(null); setJustCancelledRemoveId(item.productId); }}
+                    >
+                      Cancel
+                    </button>
                   </span>
                 ) : (
                   <button
                     type="button" className="button button--ghost" data-testid="merchandise-bundle-member-remove"
                     onClick={() => setConfirmRemove(item.productId)}
+                    autoFocus={justCancelledRemoveId === item.productId}
                   >
                     Remove
                   </button>
@@ -368,15 +380,22 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
             <button
               type="button" className="button button--danger" data-testid="merchandise-bundle-delete-confirm"
               disabled={deleting} onClick={() => void deleteBundle()}
+              autoFocus
             >
               {deleting ? 'Deleting…' : 'Confirm delete bundle'}
             </button>
-            <button type="button" className="button button--ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
+            <button
+              type="button" className="button button--ghost"
+              onClick={() => { setConfirmDelete(false); setJustCancelledBundleDelete(true); }}
+            >
+              Cancel
+            </button>
           </span>
         ) : (
           <button
             type="button" className="button button--ghost" data-testid="merchandise-bundle-delete"
             onClick={() => setConfirmDelete(true)}
+            autoFocus={justCancelledBundleDelete}
           >
             Delete bundle
           </button>

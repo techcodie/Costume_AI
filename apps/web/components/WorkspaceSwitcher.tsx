@@ -13,26 +13,58 @@
  */
 'use client';
 
+import { useRef } from 'react';
 import Link from 'next/link';
 
+/**
+ * Phase 44: `role="tab"` makes a real promise to assistive tech -- the WAI
+ * -ARIA tabs pattern's own left/right arrow key navigation between tabs --
+ * that neither link here kept. Confirmed by real keyboard testing before
+ * fixing anything: focusing one tab and pressing ArrowRight left focus
+ * exactly where it was; only plain Tab moved between them. The fix is
+ * "manual activation" (arrow moves FOCUS only; Enter/Space, native link
+ * behaviour, still navigates) rather than auto-navigating on arrow press --
+ * each option here is a full page navigation, not an in-page panel swap, so
+ * moving away from the current page on a bare arrow key would be a worse
+ * surprise than the missing navigation is.
+ */
+const ORDER = ['designer', 'students'] as const;
+
 export function WorkspaceSwitcher({ active }: { active: 'designer' | 'students' }): React.ReactElement {
+  const refs = useRef<(HTMLAnchorElement | null)[]>([]);
+
+  const onKeyDown = (event: React.KeyboardEvent, index: number): void => {
+    let next = index;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % ORDER.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + ORDER.length) % ORDER.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = ORDER.length - 1;
+    else return;
+    event.preventDefault();
+    refs.current[next]?.focus();
+  };
+
   return (
     <div className="workspace-switcher" role="tablist" aria-label="Workspace">
       <Link
+        ref={(el) => { refs.current[0] = el; }}
         href="/scene"
         role="tab"
         aria-selected={active === 'designer'}
         className={`workspace-switcher__option${active === 'designer' ? ' is-active' : ''}`}
         data-testid="workspace-switch-designer"
+        onKeyDown={(e) => onKeyDown(e, 0)}
       >
         Designer
       </Link>
       <Link
+        ref={(el) => { refs.current[1] = el; }}
         href="/students"
         role="tab"
         aria-selected={active === 'students'}
         className={`workspace-switcher__option${active === 'students' ? ' is-active' : ''}`}
         data-testid="workspace-switch-students"
+        onKeyDown={(e) => onKeyDown(e, 1)}
       >
         Students
       </Link>
