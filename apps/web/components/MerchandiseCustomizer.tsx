@@ -539,9 +539,27 @@ export function MerchandiseCustomizer({
    * either a just-chosen local file or a saved design's own presigned
    * download URL. The one reconstruction path, used both ways, so the
    * preview after a reload and the preview at the moment of upload are
-   * never two different renderers. */
+   * never two different renderers.
+   *
+   * `onDecoded`, called only once the file is CONFIRMED decodable, is how
+   * `onEmbroideryFile` below commits a fresh upload as the view's new
+   * source identity (`pendingFile`/`sourceSha256`/`sourceName`) — never
+   * before this point. A real, reproduced defect: committing those fields
+   * eagerly, before decoding, meant a corrupted or unreadable re-upload
+   * replaced a PREVIOUSLY SAVED, WORKING artwork's source identity with
+   * the bad file — the preview kept showing the old stitches (nothing
+   * cleared `plan`), so nothing on screen warned that the next "Save
+   * changes" would upload the corrupted bytes over the good ones,
+   * permanently and silently. Reproduced end to end: save a good
+   * artwork, upload a corrupted one over it (error shown, preview
+   * unchanged), save again (succeeds, no warning), reload — the good
+   * artwork is gone, replaced by an unreadable one. Gating the commit on
+   * a confirmed decode means a failed upload now leaves the previous
+   * source identity, and `plan`, untouched — consistent with each other
+   * again, and with what "Save changes" will actually upload. */
   const buildPlanFor = useCallback(async (
     v: MerchView, source: { url: string } | { file: File }, settings: EmbroiderySettings,
+    onDecoded?: () => void,
   ): Promise<void> => {
     patchEmbroidery(v, { loading: true, error: null });
     const objectUrl = 'file' in source ? URL.createObjectURL(source.file) : null;
@@ -549,9 +567,13 @@ export function MerchandiseCustomizer({
     try {
       const img = await loadImage(imageSrc);
       if (img === null) {
-        patchEmbroidery(v, { loading: false, error: 'Could not read that artwork.' });
+        patchEmbroidery(v, {
+          loading: false,
+          error: 'Could not read that artwork — the file may be corrupted or not actually an image. The previous artwork, if any, was kept.',
+        });
         return;
       }
+      onDecoded?.();
       const result = planFromImage(img, settings);
       if (result === 'unreadable') {
         patchEmbroidery(v, { loading: false, error: 'Could not sample that image for stitching.' });
@@ -570,8 +592,28 @@ export function MerchandiseCustomizer({
   }, [patchEmbroidery]);
 
   const onEmbroideryFile = useCallback((v: MerchView, file: File) => {
-    patchEmbroidery(v, { pendingFile: file, sourceSha256: null, sourceName: file.name });
-    void buildPlanFor(v, { file }, views[v].embroidery.settings);
+    // Committing `pendingFile`/`sourceSha256`/`sourceName` happens inside
+    // `onDecoded`, i.e. only once `buildPlanFor` has confirmed the file
+    // actually decodes as an image — see that function's own comment for
+    // the reproduced defect this gate closes.
+    //
+    // A NEW DESIGN IS A NEW SET OF COLOURS (the same fix, and the same
+    // words, as `EmbroideryStudio.tsx`'s own `openFile`) — a REAL,
+    // REPRODUCED defect found this phase: carrying the PREVIOUS upload's
+    // `threadKeys` into a fresh one makes `buildPlanFor`'s own
+    // `settings.threadKeys[i] ?? nearestThreadKey(...)` (lib/embroidery.ts)
+    // force the new artwork's palette onto the OLD thread assignments —
+    // silently, with no error, because the new image decodes and stitches
+    // fine, it is simply coloured wrong. Reproduced exactly: upload a red
+    // crest, then a blue one over it — the canvas, the export, and a
+    // save+reload all kept showing red, because `settings.threadKeys`
+    // (one red thread, length 1) was reused for blue's own one-colour
+    // palette instead of being recomputed. Embroidery Studio's own fix for
+    // this exact failure mode was never carried to this second, separate
+    // implementation of the same upload step.
+    void buildPlanFor(v, { file }, { ...views[v].embroidery.settings, threadKeys: [] }, () => {
+      patchEmbroidery(v, { pendingFile: file, sourceSha256: null, sourceName: file.name });
+    });
   }, [buildPlanFor, patchEmbroidery, views]);
 
   const removeEmbroidery = useCallback((v: MerchView) => {
@@ -1202,8 +1244,18 @@ export function MerchandiseCustomizer({
                     >
                       <label className="field field--inline">
                         <span className="field__label">{region.label}</span>
+                        {/* THE SAME WASHED-OUT-AGAINST-WHITE DEFECT Phase 31
+                         * found and fixed on the garment-level custom-colour
+                         * swatch, confirmed here by a real screenshot: an
+                         * unstyled native `<input type="color">`, at this
+                         * garment's starting near-white colour, renders as a
+                         * barely-visible grey dash rather than a legible
+                         * swatch. That fix was never carried to this second,
+                         * structurally identical control — reusing its own
+                         * class rather than a second, near-duplicate one. */}
                         <input
                           type="color"
+                          className="merch-customizer__swatch-custom"
                           aria-label={`${region.label} colour`}
                           value={regionColors[region.key] ?? colorHex}
                           data-testid={`merchandise-region-color-${region.key}`}
