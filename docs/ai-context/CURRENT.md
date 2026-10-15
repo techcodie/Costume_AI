@@ -113,13 +113,57 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 45)
+## Where things stand (as of 2026-10-15, Phase 46)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `1f509a8`. Check `git log -1` rather than trusting this
+- **HEAD**: `2c0b873`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 45"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 46"
+  section — screen-reader accessibility and semantic QA. No real
+  screen reader is available in this environment, stated explicitly;
+  used Playwright's `ariaSnapshot()` (a real read of the browser's own
+  computed accessibility tree) as the strongest deterministic
+  alternative. **Found and fixed a severe, three-phases-undetected
+  defect**: every Students Library category card's title rendered as
+  EMPTY TEXT — not an accessibility-only bug, a real screenshot showed
+  every sighted user was missing "Costume"/"Fabric"/etc. too, leaving
+  all eight cards reading only "none yet". Root cause: `app/students/
+  library/page.tsx` (a server component) imported `CATEGORY_LABEL`
+  from `MoodboardsWorkspace.tsx` (a `'use client'` module) — a plain
+  object crossing that boundary silently resolved to `undefined` at
+  render time, no build error, no crash. Fixed by moving the label
+  map to `lib/api.ts` as `MOODBOARD_IMAGE_CATEGORY_LABEL`, a plain
+  module either side can import normally. The existing test's own
+  `.toContainText('none yet')` assertion was exactly the kind of
+  substring check that let this through — strengthened, plus a new
+  test querying the actual computed ACCESSIBLE NAME via `getByRole`.
+  Also fixed: both workspace sidebars nested an unlabeled `<nav>`
+  landmark inside an already-labeled `<aside>` (confirmed in the real
+  tree, fixed with `aria-label` on each); fifteen error/success
+  messages across Moodboards and the merchandise customizer/bundle
+  surfaces used this codebase's own `field__problem` convention
+  WITHOUT the `role="alert"` (or `role="status"` for one success
+  message) pairing nine OTHER components already establish — fixed
+  exhaustively within the three in-scope files, with the same
+  repo-wide pattern in out-of-scope files explicitly named, not
+  silently fixed or silently ignored. Two findings investigated and
+  correctly ruled non-issues: a mystery trailing `alert` role on every
+  page is Next.js's own built-in route-change announcer
+  (`__next-route-announcer__`), working as designed; the Moodboards
+  image-remove control's custom `span role="button"` is a deliberate,
+  already-correct workaround for the "no nested interactive elements"
+  HTML constraint. `MeasurementSpecEditor.tsx`'s two real dialogs were
+  identified and deliberately left untouched — protected surface,
+  outside scope. `tsc` clean, `next build` clean (dev stack stopped
+  first, restarted after, confirmed healthy on the correct ports),
+  `students.spec.ts` + `students-library.spec.ts` + `moodboards.spec.ts`
+  + `merchandise.spec.ts` + `merchandise-bundles.spec.ts` +
+  `merchandise-quality.spec.ts` + `characters.spec.ts`: 103 passed. No
+  `apps/api`/`packages/db`/protected file touched or tested. No real
+  screen reader was exercised this phase — explicitly not claimed as a
+  full audit or certification.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 45"
   section — Students Library category deep-linking, closing the one
   gap Phase 43/44 both scoped out. `MoodboardsWorkspace.tsx` gains a
   `?category=` filter, `categoryFilter` DERIVED from the URL via
