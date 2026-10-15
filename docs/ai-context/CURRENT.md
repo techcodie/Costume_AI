@@ -117,7 +117,7 @@ re-verified clean: 651/651 full e2e, zero failures.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `747477d`. Check `git log -1` rather than trusting this
+- **HEAD**: `66c0c4c`. Check `git log -1` rather than trusting this
   line.
 - **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 44"
   section — accessibility & interaction hardening, a real-keyboard
