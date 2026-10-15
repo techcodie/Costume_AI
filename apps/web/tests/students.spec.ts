@@ -1,0 +1,177 @@
+/**
+ * The Students workspace (Phase 41) — a real, distinct landing page, the
+ * Designer/Students workspace switcher, and the honest limits of what is
+ * actually backed by data today. See `app/students/page.tsx`'s own header
+ * for the full reasoning behind what is real here and what is explicitly
+ * represented as not built yet (no assignment/course/submission system
+ * exists in `packages/db`, and no per-user identity is reachable anywhere
+ * in this codebase — `Session` in lib/api.ts carries only
+ * `token`/`orgId`/`projectId`).
+ */
+import { expect, test, type Page } from '@playwright/test';
+
+import { seedOrg, useSession } from './fixtures';
+
+const NARROW_VIEWPORTS = [1440, 768, 390, 320];
+
+test.describe('students workspace', () => {
+  test('entering the workspace shows real production context, not a fabricated one', async ({ page, context }) => {
+    const org = await seedOrg('students-landing');
+    await useSession(context, org);
+    await page.goto('/students');
+
+    await expect(page.getByTestId('students-page')).toBeVisible();
+    await expect(page.getByTestId('students-crumb')).toHaveText('Welcome back');
+
+    // THE PRODUCTION SHOWN IS THE REAL ONE -- the same GET /v1/projects
+    // read the Designer Productions page already uses, not a second,
+    // students-flavoured fabrication.
+    await expect(page.getByTestId('students-current-project')).toBeVisible();
+    await expect(page.getByTestId('students-single-production-note')).toBeVisible();
+
+    // NO FABRICATED NAME ANYWHERE -- "Welcome back" only, never "Welcome,
+    // <invented name>". There is no per-user identity reachable in this
+    // codebase to put there honestly.
+    const bodyText = await page.locator('main').innerText();
+    expect(bodyText).not.toMatch(/Welcome,\s+\w/);
+  });
+
+  test('the workspace switcher moves between Designer and Students, both directions, with no console errors', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('students-switcher');
+    await useSession(context, org);
+
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/students');
+    await expect(page.getByTestId('students-page')).toBeVisible();
+    await expect(page.getByTestId('workspace-switch-students')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('workspace-switch-designer')).toHaveAttribute('aria-selected', 'false');
+
+    await page.getByTestId('workspace-switch-designer').click();
+    await expect(page).toHaveURL(/\/scene/);
+    // THE DESIGNER WORKSPACE IS UNTOUCHED -- its own nav, unchanged.
+    await expect(page.getByTestId('nav-sizes')).toBeVisible();
+    await expect(page.getByTestId('workspace-switch-designer')).toHaveAttribute('aria-selected', 'true');
+
+    await page.getByTestId('workspace-switch-students').click();
+    await expect(page).toHaveURL(/\/students/);
+    await expect(page.getByTestId('students-page')).toBeVisible();
+
+    expect(consoleErrors, 'no uncaught page errors switching workspaces either direction').toEqual([]);
+  });
+
+  test('assignment status filtering is real -- clicking a tab changes the active one and the shown count', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('students-assignment-filter');
+    await useSession(context, org);
+    await page.goto('/students');
+    await expect(page.getByTestId('students-assignments')).toBeVisible();
+
+    // DEFAULT: "All" is active.
+    await expect(page.getByTestId('students-assignment-filter-all')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('students-assignments-empty')).toHaveText('All: 0 assignments.');
+
+    // A REAL CLICK CHANGES THE REAL ACTIVE TAB -- not a static label.
+    await page.getByTestId('students-assignment-filter-submitted').click();
+    await expect(page.getByTestId('students-assignment-filter-submitted')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('students-assignment-filter-all')).toHaveAttribute('aria-selected', 'false');
+    await expect(page.getByTestId('students-assignments-empty')).toHaveText('Submitted: 0 assignments.');
+
+    // AND IT IS HONEST: every status reads 0, because no assignment system
+    // exists yet -- never a fabricated count.
+    for (const status of ['all', 'not-started', 'in-progress', 'submitted']) {
+      await expect(page.getByTestId(`students-assignment-filter-${status}`)).toContainText('· 0');
+    }
+  });
+
+  test('the project-creation panel is honest: Script is real, Project/Scene/Idea Pool are explicitly not built', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('students-start-new');
+    await useSession(context, org);
+    await page.goto('/students');
+    await expect(page.getByTestId('students-start-new')).toBeVisible();
+
+    // SCRIPT IS A REAL LINK, to the real Scene Studio upload flow.
+    const scriptOption = page.getByTestId('students-start-script');
+    await expect(scriptOption).toHaveAttribute('href', '/scene');
+    await scriptOption.click();
+    await expect(page).toHaveURL(/\/scene/);
+    await expect(page.getByTestId('nav-scene')).toBeVisible();
+
+    await page.goto('/students');
+    // THE OTHER THREE ARE EXPLICITLY DISABLED, never a dead link pretending
+    // to work -- the same aria-disabled + no-href convention Sidebar.tsx
+    // already established for its own unbuilt items.
+    for (const key of ['project', 'scene', 'idea-pool']) {
+      const option = page.getByTestId(`students-start-${key}`);
+      await expect(option).toHaveAttribute('aria-disabled', 'true');
+      await expect(option).not.toHaveAttribute('href');
+    }
+  });
+
+  test('the Students nav marks genuinely unbuilt items SOON, never as dead links', async ({ page, context }) => {
+    const org = await seedOrg('students-nav-soon');
+    await useSession(context, org);
+    await page.goto('/students');
+
+    const assignmentsItem = page.getByTestId('student-nav-student-assignments');
+    await expect(assignmentsItem).toHaveAttribute('aria-disabled', 'true');
+    await expect(assignmentsItem).toContainText('SOON');
+
+    const feedbackItem = page.getByTestId('student-nav-student-feedback');
+    await expect(feedbackItem).toHaveAttribute('aria-disabled', 'true');
+    await expect(feedbackItem).toContainText('SOON');
+
+    // AND THE BUILT ONES ARE REAL NAVIGATION, not placeholders.
+    await page.getByTestId('student-nav-student-moodboards').click();
+    await expect(page).toHaveURL(/\/moodboards/);
+  });
+
+  test('does not overflow horizontally at any tested width, including 320px', async ({ page, context }) => {
+    const org = await seedOrg('students-responsive');
+    await useSession(context, org);
+
+    for (const width of NARROW_VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/students');
+      await expect(page.getByTestId('students-page')).toBeVisible();
+      const overflow = await page.evaluate(() => (
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      ));
+      expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test('the Designer workspace is unaffected by the new switcher: no overflow, nav intact, at the same widths', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('students-designer-regression');
+    await useSession(context, org);
+
+    for (const width of NARROW_VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/scene');
+      await expect(page.getByTestId('nav-sizes')).toBeVisible();
+      const overflow = await page.evaluate(() => (
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      ));
+      expect(overflow, `Designer /scene horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+
+    // The switcher itself is present and correctly shows Designer active.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/scene');
+    await expect(page.getByTestId('workspace-switch-designer')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a signed-out visitor sees the honest no-session state, not an empty dashboard', async ({ page }: { page: Page }) => {
+    await page.goto('/students');
+    await expect(page.getByTestId('no-session')).toBeVisible();
+    await expect(page.getByTestId('students-page')).toHaveCount(0);
+  });
+});
