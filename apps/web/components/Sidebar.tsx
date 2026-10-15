@@ -54,6 +54,8 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
+import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+
 interface NavItem {
   key: string;
   icon: string;
@@ -192,6 +194,7 @@ export function Sidebar({ active }: { active: string }): React.ReactElement {
           <span className="nav__dash" />
           <span className="nav__version">ATELIER · V2.1</span>
         </div>
+        <WorkspaceSwitcher active="designer" />
       </div>
 
       <nav className="nav__groups">

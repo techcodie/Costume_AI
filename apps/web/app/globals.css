@@ -145,6 +145,27 @@ html, body {
   font-family: var(--font-mono); font-weight: 500; font-size: var(--size-meta);
   color: var(--nav-meta); letter-spacing: .7px;
 }
+
+/* Phase 41: Designer/Students, a navigation choice, not a permissions
+   boundary -- see WorkspaceSwitcher.tsx's own header. Same visual
+   language as the nav it sits inside (mono label type, the nav's own
+   rule colour for the inactive/idle state, --accent for the selected
+   one), not a second colour system. */
+.workspace-switcher {
+  display: flex; gap: 2px; margin-top: var(--space-lg);
+  background: var(--nav-rule); border-radius: var(--radius); padding: 2px;
+}
+.workspace-switcher__option {
+  flex: 1; text-align: center; padding: var(--space-xs) var(--space-sm);
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .4px;
+  color: var(--nav-meta); text-decoration: none; border-radius: calc(var(--radius) - 2px);
+  transition: all .16s ease;
+}
+.workspace-switcher__option:hover { color: var(--nav-text); }
+.workspace-switcher__option.is-active {
+  background: var(--accent); color: var(--on-accent); font-weight: 600;
+}
+
 .nav__groups { flex: 1; overflow-y: auto; padding: var(--space-md) var(--space-lg) var(--space-lg); }
 .nav__group { margin-bottom: var(--space-xl); }
 .nav__group-label {
@@ -215,6 +236,16 @@ html, body {
   .nav__item { justify-content: center; padding: var(--space-md) var(--space-sm); gap: 0; }
   .nav__item > span:not(.nav__icon) { display: none; }
   .nav__status { display: none; }
+  /* Phase 41: the WorkspaceSwitcher's own two text labels ("Designer",
+     "Students") have no icon-only form, and were never reached by the
+     `.nav__item` rule above since the switcher isn't built from nav items —
+     a real 320px screenshot showed them overflowing the 56px rail by 13px.
+     Same treatment as .nav__wordmark/.nav__rule-row just above: hidden at
+     this breakpoint, not squeezed. Switching workspaces is still reachable
+     from within the Students/Designer page itself at this width (both
+     Sidebar.tsx and StudentNav.tsx render it at the top of `.nav__head`,
+     which stays in the DOM, just visually hidden here). */
+  .workspace-switcher { display: none; }
 }
 
 /* ── page header ────────────────────────────────────────────────────────── */
@@ -6209,3 +6240,34 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .design-request__use-as-print {
   display: block; margin: 0 var(--space-sm) var(--space-sm); font-size: var(--size-micro); text-align: center;
 }
+
+/* ── the students workspace (Phase 41) ── */
+
+.students-assignment-filters { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
+.students-assignment-filter__count { color: var(--ink-tertiary); }
+
+.students-start-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md);
+}
+/* A real, measured overflow at 320px (13px, confirmed by reading each grid
+   item's own getBoundingClientRect rather than guessed from the grid rule
+   alone): the icon rail (56px) plus .main's own padding (2 x
+   --space-3xl, 56px) leaves 208px of content width at this viewport, 12px
+   short of the grid's own 220px column minimum. A single column fits any
+   width down to 0 and is the ordinary, readable fallback for a 4-card
+   grid this narrow anyway. */
+@media (max-width: 420px) {
+  .students-start-grid { grid-template-columns: 1fr; }
+}
+.students-start-option {
+  display: flex; flex-direction: column; gap: var(--space-xs); position: relative;
+  padding: var(--space-lg); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); text-decoration: none; color: inherit; transition: border-color .16s ease;
+}
+a.students-start-option:hover { border-color: var(--accent); }
+.students-start-option.is-disabled { opacity: .6; cursor: not-allowed; }
+.students-start-option__title {
+  font-family: var(--font-sans); font-weight: 600; font-size: var(--size-body-lg); color: var(--ink);
+}
+.students-start-option__detail { font-size: var(--size-meta); color: var(--ink-tertiary); line-height: 1.5; }
+.students-start-option .nav__soon { align-self: flex-start; }
