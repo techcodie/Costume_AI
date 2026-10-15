@@ -113,13 +113,44 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 41)
+## Where things stand (as of 2026-10-15, Phase 42)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `0e9fb25`. Check `git log -1` rather than trusting this
-  line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 41"
+- **HEAD**: see the Phase 42 commit SHAs in the checkpoint. Check
+  `git log -1` rather than trusting this line.
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 42"
+  section — Students workspace integration readiness, a documentation
+  -only phase. Independent re-validation of Phase 41's own
+  implementation (a fresh scratch Playwright probe, not a re-run of the
+  existing suite) found **zero new defects** — overflow 0 at every
+  viewport on both workspaces, zero console/page errors, every SOON
+  label and the real Script→Scene-Studio flow all still correct. Per
+  this phase's own explicit instruction not to manufacture a change
+  where none is warranted, **no code change was made**. New:
+  `docs/students-workspace-backend-handoff.md` — a seven-section
+  backend-dependency proposal (existing reusable capabilities: RLS/
+  `withOrgContext()`, the presigned-upload pattern already used five
+  times, cursor pagination; missing capabilities: per-user identity,
+  project creation, a student role, courses, assignments, submissions,
+  feedback; a dependency-ordered build sequence; auth/org-isolation/
+  session implications, including the finding that NO existing route
+  branches server-side on `membership.role` today — only
+  `projects.ts:370` returns it for display; proposed API shapes,
+  explicitly marked as proposals; required tests and migration
+  considerations; the explicit Ritik-approval list) plus an eighth
+  section mapping the full professor→student→feedback workflow step by
+  step against real support status — only the Script path is
+  Supported, one step is Partially-supported (a real filter mechanism
+  over honestly-empty data), every other step is Blocked with the
+  specific missing table or route named. No role, table, endpoint, or
+  migration was added — stated explicitly, twice, in the document
+  itself. `tsc` clean, `next build` clean, `students.spec.ts` +
+  `moodboards.spec.ts` + `characters.spec.ts`: 35 passed. No
+  `apps/api`/`packages/db`/protected file touched (`org-context.ts`,
+  `projects.ts`, `moodboards.ts` were read, not edited, to ground the
+  handoff document in fact).
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 41"
   section — a real, distinct Students workspace. "Students" was one of
   six workspace tabs explicitly cut from the prototype as vapourware
   (`Sidebar.tsx`'s own header); this is the real version. Key findings
