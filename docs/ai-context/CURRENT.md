@@ -113,13 +113,46 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 37)
+## Where things stand (as of 2026-10-15, Phase 38)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `7de7fe5`. Check `git log -1` rather than trusting this
+- **HEAD**: `63238d0`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 37"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 38"
+  section — end-to-end mockup experience completion. A real, hands-on
+  15-step walkthrough (actual Playwright-driven browser, real
+  screenshots actually viewed) found a high-impact visual defect: a
+  HOODIE product's own catalogue thumbnail and live customizer preview
+  both looked exactly like a plain t-shirt, with no visible hood.
+  Traced to `HOODIE_HOOD_FRONT`/`_BACK` in `lib/merch-garments.ts` — a
+  quadratic-bezier crescent whose real filled band, per Phase 36's own
+  empirical pixel scan, was only ~7px tall out of a 760px frame
+  (geometrically a thin trim ring, not a hood). Redrawn as a genuine
+  arched band (~65-78px thick) using on-curve cubic-bezier apex points
+  rather than fragile quadratic-control-point math, keeping the same
+  body-connection anchors so it still joins the body silhouette
+  seamlessly; verified via real before/after screenshots (customizer
+  preview, catalogue thumbnail, a region-print clip test on the new
+  larger hood) and a 5-viewport overflow sweep, all fresh this phase.
+  Added two new regression tests: hood+cuffs independent colour AND
+  print together (a combination, and a region, no existing test
+  covered), and embroidery aspect-ratio preservation for a wide and a
+  tall upload (also previously uncovered) — building the second test
+  surfaced and fixed a real bug in the test's OWN first draft (a
+  vacuous wait identical in shape to one already named in Phase 37's
+  own work) and a genuine architectural finding (embroidery scale is
+  deliberately relative to garment WIDTH, documented in
+  `composeOnGarment`'s own comment, so an extreme tall/narrow upload
+  legitimately renders far taller than a naive test window — not a
+  bug). One visual false lead (an apparent "two active preset buttons"
+  state) was investigated directly and correctly ruled out as a
+  leftover focus ring, not a real bug. `tsc` clean, `next build` clean
+  (dev stack stopped first, restarted after), combined merchandise
+  -family + photographic-garments + embroidery-studio suite: 96
+  passed. No `apps/api`/protected-file/schema touched; no asset
+  committed; `PHOTOGRAPHIC_GARMENTS` reconfirmed still empty.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 37"
   section — Merchandise Customizer frontend excellence, responsive QA
   and upload reliability. Found and fixed TWO real, reproduced defects
   in artwork upload, both confirmed by direct reproduction (not read
