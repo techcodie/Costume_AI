@@ -233,7 +233,7 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
           {savingMeta ? 'Saving…' : 'Save details'}
         </button>
         {metaError !== null ? (
-          <p className="field__problem" data-testid="merchandise-bundle-save-error">{metaError}</p>
+          <p className="field__problem" role="alert" data-testid="merchandise-bundle-save-error">{metaError}</p>
         ) : null}
       </form>
 
@@ -331,10 +331,10 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
         </ul>
       )}
       {removeError !== null ? (
-        <p className="field__problem" data-testid="merchandise-bundle-remove-error">{removeError}</p>
+        <p className="field__problem" role="alert" data-testid="merchandise-bundle-remove-error">{removeError}</p>
       ) : null}
       {reorderError !== null ? (
-        <p className="field__problem" data-testid="merchandise-bundle-reorder-error">{reorderError}</p>
+        <p className="field__problem" role="alert" data-testid="merchandise-bundle-reorder-error">{reorderError}</p>
       ) : null}
 
       <form className="merchandise__create-row" data-testid="merchandise-bundle-add-form" onSubmit={addMember}>
@@ -370,7 +370,7 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
           </>
         )}
         {addError !== null ? (
-          <p className="field__problem" data-testid="merchandise-bundle-add-error">{addError}</p>
+          <p className="field__problem" role="alert" data-testid="merchandise-bundle-add-error">{addError}</p>
         ) : null}
       </form>
 
@@ -401,7 +401,7 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
           </button>
         )}
         {deleteError !== null ? (
-          <p className="field__problem" data-testid="merchandise-bundle-delete-error">{deleteError}</p>
+          <p className="field__problem" role="alert" data-testid="merchandise-bundle-delete-error">{deleteError}</p>
         ) : null}
         <p className="merch-bundle-detail__danger-note">
           Deletes only this bundle and its membership list — every product and saved design stays

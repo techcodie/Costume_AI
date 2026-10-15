@@ -194,6 +194,11 @@ test.describe('movie merchandise', () => {
     await page.getByTestId('merchandise-design-name').fill('First pass');
     await page.getByTestId('merchandise-design-save').click();
     await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    // Phase 46: role="status" (polite, non-interruptive -- this codebase's
+    // own established convention for a completed background action,
+    // distinct from role="alert"'s assertive interrupt) so a screen reader
+    // user is actually told the save succeeded, not only a sighted reader.
+    await expect(page.getByTestId('merchandise-design-save-success')).toHaveAttribute('role', 'status');
     await expect(page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load'))
       .toContainText('First pass');
   });
@@ -966,6 +971,10 @@ test.describe('movie merchandise', () => {
     await page.getByTestId('merchandise-design-save').click();
     await expect(page.getByTestId('merchandise-design-save-error')).toBeVisible();
     await expect(page.getByTestId('merchandise-design-save-success')).toHaveCount(0);
+    // Phase 46: exposed to assistive tech, not only visible to a sighted
+    // reader -- a real accessibility-tree check, not only that the testid
+    // rendered.
+    await expect(page.getByTestId('merchandise-design-save-error')).toHaveAttribute('role', 'alert');
     // STILL UNSAVED — a failed request must not move the dirty baseline.
     await expect(page.getByTestId('merchandise-dirty-indicator')).toBeVisible();
     await expect(page.getByTestId('merchandise-design-list')).toHaveCount(0);

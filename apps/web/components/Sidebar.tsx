@@ -197,7 +197,12 @@ export function Sidebar({ active }: { active: string }): React.ReactElement {
         <WorkspaceSwitcher active="designer" />
       </div>
 
-      <nav className="nav__groups">
+      {/* Phase 46: an unlabeled `nav` nested inside the already-labeled
+          `aside` above showed up in a real accessibility-tree snapshot as
+          a bare "navigation" landmark — a screen reader's own landmark
+          list would announce it with no way to tell it apart from any
+          other unlabeled navigation region on the page. */}
+      <nav className="nav__groups" aria-label="Designer sections">
         {GROUPS.map((group) => (
           <div key={group.label} className="nav__group">
             <div className="nav__group-label">

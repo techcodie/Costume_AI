@@ -82,7 +82,10 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
         <WorkspaceSwitcher active="students" />
       </div>
 
-      <nav className="nav__groups">
+      {/* Phase 46: see Sidebar.tsx's identical comment -- the same
+          unlabeled-nav-nested-in-a-labeled-aside gap, confirmed by the
+          same real accessibility-tree snapshot. */}
+      <nav className="nav__groups" aria-label="Students sections">
         {GROUPS.map((group) => (
           <div key={group.label} className="nav__group">
             <div className="nav__group-label">

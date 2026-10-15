@@ -93,10 +93,21 @@ test.describe('students library', () => {
     await expect(page).toHaveURL(/\/students\/library/);
     await expect(page.getByTestId('students-library-page')).toBeVisible();
 
+    const CATEGORY_LABEL: Record<string, string> = {
+      costume: 'Costume', fabric: 'Fabric', color: 'Color', print: 'Print',
+      embroidery: 'Embroidery', silhouette: 'Silhouette', merchandise: 'Merchandise', other: 'Other',
+    };
     for (const cat of ['costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other']) {
       const card = page.getByTestId(`students-library-category-${cat}`);
       await expect(card).toBeVisible();
       await expect(card).toContainText('none yet');
+      // Phase 46: asserting ONLY "none yet" here is exactly the gap that
+      // let a real defect through three phases undetected -- a server
+      // component importing a label map across a 'use client' boundary
+      // silently rendered every title as empty text, so every card read
+      // "none yet" with NO way to tell Costume from Fabric. Assert the
+      // actual category word is present too.
+      await expect(card).toContainText(CATEGORY_LABEL[cat] as string);
       // Phase 45: each category deep-links to its own filtered Moodboards
       // view, not the bare route every card used to point at.
       await expect(card).toHaveAttribute('href', `/moodboards?category=${cat}`);
@@ -108,6 +119,33 @@ test.describe('students library', () => {
     // own "no cast yet" test already relies on. "not available" is reserved
     // for an UNREACHABLE read, which this is not.
     await expect(page.getByTestId('students-library-card-characters')).toContainText('0 characters');
+  });
+
+  /**
+   * Phase 46: the real, confirmed regression for this exact defect --
+   * verified via the computed ACCESSIBLE NAME (getByRole), which is what a
+   * screen reader actually announces, not merely the visible text a sighted
+   * reviewer would glance at. Before the fix, every one of these eight
+   * links had an accessible name of literally "none yet", indistinguishable
+   * from one another; getByRole('link', { name: 'none yet', exact: true })
+   * matched all eight at once.
+   */
+  test('each category card has a distinct accessible name including its own category word', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('students-library-accessible-names');
+    await useSession(context, org);
+    await openLibrary(page);
+
+    // SCOPED to the reference-images grid specifically -- "Costume" alone
+    // would also prefix-match "Costume Looks" in the Cast & Costumes
+    // section below if queried page-wide.
+    const grid = page.getByTestId('students-library-reference-grid');
+    for (const label of ['Costume', 'Fabric', 'Color', 'Print', 'Embroidery', 'Silhouette', 'Merchandise', 'Other']) {
+      await expect(grid.getByRole('link', { name: new RegExp(`^${label}\\b`) })).toHaveCount(1);
+    }
+    // No card's accessible name collapses to just the count.
+    await expect(grid.getByRole('link', { name: 'none yet', exact: true })).toHaveCount(0);
   });
 
   test('every resource card links to the real tool that owns that resource', async ({ page, context }) => {

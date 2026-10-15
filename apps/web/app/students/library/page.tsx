@@ -21,10 +21,10 @@ import Link from 'next/link';
 import { DevBanner } from '../../../components/DevBanner';
 import { StudentNav } from '../../../components/StudentNav';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
-import { CATEGORY_LABEL } from '../../../components/MoodboardsWorkspace';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
 import {
-  MOODBOARD_IMAGE_CATEGORIES, type Character, type DesignRequestListResponse,
+  MOODBOARD_IMAGE_CATEGORIES, MOODBOARD_IMAGE_CATEGORY_LABEL as CATEGORY_LABEL,
+  type Character, type DesignRequestListResponse,
   type MerchandiseCollectionListResponse, type MoodboardImageCategory, type MoodboardListResponse,
   type Session,
 } from '../../../lib/api';

@@ -275,6 +275,34 @@ test.describe('students workspace', () => {
     await expect(page.getByTestId('workspace-switch-designer')).toHaveAttribute('aria-selected', 'true');
   });
 
+  /**
+   * Phase 46: a real accessibility-tree snapshot (Playwright's own
+   * `ariaSnapshot()`, the strongest deterministic check available without a
+   * real screen reader) found the inner `<nav>` nested inside the already
+   * -labeled `<aside>` had NO accessible name of its own on both workspaces
+   * -- a screen reader's landmark list would show a bare, unlabeled
+   * "navigation" region alongside the labeled "complementary" one. Fixed
+   * with `aria-label` on both `StudentNav.tsx` and `Sidebar.tsx`'s inner
+   * `nav` -- verified here via `getByRole`, which only matches an element
+   * whose COMPUTED accessible name is what is asked for.
+   */
+  test('both workspaces expose a correctly labeled navigation landmark, not just a labeled sidebar', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('students-nav-landmark-label');
+    await useSession(context, org);
+
+    await page.goto('/students');
+    await expect(page.getByTestId('students-page')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Students sections' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Students workspace sections' })).toBeVisible();
+
+    await page.goto('/scene');
+    await expect(page.getByTestId('nav-sizes')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Designer sections' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Sections' })).toBeVisible();
+  });
+
   test('a signed-out visitor sees the honest no-session state, not an empty dashboard', async ({ page }: { page: Page }) => {
     await page.goto('/students');
     await expect(page.getByTestId('no-session')).toBeVisible();

@@ -1154,7 +1154,7 @@ export function MerchandiseCustomizer({
                   </p>
                 ) : null}
                 {currentEmbroidery.error !== null ? (
-                  <p className="merch-customizer__print-unavailable" data-testid="merchandise-embroidery-restore-error">
+                  <p className="merch-customizer__print-unavailable" role="alert" data-testid="merchandise-embroidery-restore-error">
                     {currentEmbroidery.error}
                   </p>
                 ) : null}
@@ -1169,7 +1169,7 @@ export function MerchandiseCustomizer({
               {exporting ? 'Exporting…' : `Export ${VIEW_LABEL[view]} Preview PNG`}
             </button>
             {exportError !== null ? (
-              <p className="field__problem" data-testid="merchandise-export-error">{exportError}</p>
+              <p className="field__problem" role="alert" data-testid="merchandise-export-error">{exportError}</p>
             ) : null}
           </div>
           <p className="merch-customizer__caption merch-customizer__caption--muted" data-testid="merchandise-export-caption">
@@ -1381,6 +1381,7 @@ export function MerchandiseCustomizer({
                       {conceptUnavailableHere ? (
                         <p
                           className="field__problem"
+                          role="alert"
                           data-testid={`merchandise-region-print-concept-unavailable-${regionPrintTarget}`}
                         >
                           The generated concept assigned to this part is no longer available. Choose a
@@ -1570,7 +1571,7 @@ export function MerchandiseCustomizer({
               Upload artwork to embroider
             </button>
             {currentEmbroidery.error !== null ? (
-              <p className="field__problem" data-testid="merchandise-embroidery-error">{currentEmbroidery.error}</p>
+              <p className="field__problem" role="alert" data-testid="merchandise-embroidery-error">{currentEmbroidery.error}</p>
             ) : null}
             {legacyEmbroideryApplied && view === 'front' && currentEmbroidery.plan === null ? (
               <p className="merch-customizer__hint" data-testid="merchandise-legacy-embroidery-note">
@@ -1710,10 +1711,10 @@ export function MerchandiseCustomizer({
               </div>
             ) : null}
             {saveError !== null ? (
-              <p className="field__problem" data-testid="merchandise-design-save-error">{saveError}</p>
+              <p className="field__problem" role="alert" data-testid="merchandise-design-save-error">{saveError}</p>
             ) : null}
             {saveSuccess !== null ? (
-              <p className="merch-customizer__success" data-testid="merchandise-design-save-success">{saveSuccess}</p>
+              <p className="merch-customizer__success" role="status" data-testid="merchandise-design-save-success">{saveSuccess}</p>
             ) : null}
           </div>
 

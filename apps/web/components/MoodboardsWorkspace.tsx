@@ -27,22 +27,23 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
-  newIdempotencyKey, sha256, MOODBOARD_IMAGE_CATEGORIES, ANNOTATION_TYPES,
+  newIdempotencyKey, sha256, MOODBOARD_IMAGE_CATEGORIES, MOODBOARD_IMAGE_CATEGORY_LABEL, ANNOTATION_TYPES,
   type AnnotationType, type Moodboard, type MoodboardImage, type MoodboardImageAnnotation,
   type MoodboardImageCategory, type MoodboardListResponse,
 } from '../lib/api';
 
 interface CharacterOption { id: string; canonicalName: string }
 
-/** Title case for a reader; the wire value stays the lower-case vocabulary
- * word everywhere else — one spelling stored, one spelling computed for
- * display, never two independently typed. Exported so the Students Library
- * (Phase 43) can label the same categories without a second, driftable copy
- * of this mapping. */
-export const CATEGORY_LABEL: Record<MoodboardImageCategory, string> = {
-  costume: 'Costume', fabric: 'Fabric', color: 'Color', print: 'Print',
-  embroidery: 'Embroidery', silhouette: 'Silhouette', merchandise: 'Merchandise', other: 'Other',
-};
+/**
+ * Phase 46: was defined and exported HERE until a server component
+ * (`app/students/library/page.tsx`) importing it across this file's own
+ * `'use client'` boundary silently rendered every category card's title as
+ * empty text — moved to `lib/api.ts`, a plain module either a client
+ * component or a server component can import the ordinary way. Aliased
+ * back to this file's own established local name so the five call sites
+ * below needed no further change.
+ */
+const CATEGORY_LABEL = MOODBOARD_IMAGE_CATEGORY_LABEL;
 
 /**
  * Phase 45: `?category=` deep-linking. 'all' is a UI-only option, never
@@ -391,7 +392,7 @@ export function MoodboardsWorkspace(
           </button>
         </div>
         {createError !== null ? (
-          <p className="field__problem" data-testid="moodboards-create-error">{createError}</p>
+          <p className="field__problem" role="alert" data-testid="moodboards-create-error">{createError}</p>
         ) : null}
         {/*
           A COSTUME BOARD IS NOT CREATED HERE. The API and the identity scheme
@@ -583,7 +584,7 @@ export function MoodboardsWorkspace(
                   </div>
 
                   {failure !== undefined ? (
-                    <p className="moodboards__upload-error" data-testid="moodboards-upload-error" data-code={failure.code}>
+                    <p className="moodboards__upload-error" role="alert" data-testid="moodboards-upload-error" data-code={failure.code}>
                       {failure.message}
                     </p>
                   ) : null}
@@ -892,7 +893,7 @@ function DetailPanel({
             />
           </label>
           {annotationError !== null ? (
-            <p className="field__problem" data-testid="moodboards-annotation-error">{annotationError}</p>
+            <p className="field__problem" role="alert" data-testid="moodboards-annotation-error">{annotationError}</p>
           ) : null}
           <div className="moodboards__annotation-form-actions">
             <button
@@ -1103,7 +1104,7 @@ function CreateDesignRequestPanel({ board, image, onCreated, onCancel }: {
           Target this costume ({board.costumeKey})
         </label>
       ) : null}
-      {error !== null ? <p className="field__problem">{error}</p> : null}
+      {error !== null ? <p className="field__problem" role="alert">{error}</p> : null}
       <div className="moodboards__annotation-form-actions">
         <button
           type="button"

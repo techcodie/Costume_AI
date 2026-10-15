@@ -274,6 +274,10 @@ test.describe('moodboards', () => {
 
     await expect(board.getByTestId('moodboards-upload-error')).toHaveAttribute('data-code', 'WRONG_TYPE');
     await expect(board.getByTestId('moodboards-image')).toHaveCount(0);
+    // Phase 46: exposed to assistive tech, not only visible to a sighted
+    // reader -- a real accessibility-tree check (role="alert" has implicit
+    // aria-live="assertive"), not merely that the testid exists.
+    await expect(board.getByTestId('moodboards-upload-error')).toHaveAttribute('role', 'alert');
   });
 
   test('an orphaned costume board is reported, never dropped or re-keyed', async ({ page, context }) => {

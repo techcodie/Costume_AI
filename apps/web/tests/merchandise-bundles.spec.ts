@@ -336,4 +336,32 @@ test.describe('themed merchandise bundles', () => {
     await expect(deleteButton).toBeVisible();
     await expect(deleteButton).toBeFocused();
   });
+
+  /**
+   * Phase 46: a real accessibility-tree check that a bundle-level error is
+   * actually exposed to assistive tech -- not merely that it renders
+   * visibly. Mocks a real failed DELETE the same way merchandise.spec.ts's
+   * own "a failed save shows an error" test already does, since no
+   * existing test otherwise triggers this specific failure.
+   */
+  test('a failed bundle delete exposes its error with role=alert', async ({ page, context }) => {
+    const org = await seedOrg('bundles-delete-error-alert');
+    await useSession(context, org);
+    await createCollection(page, 'Alert Role Movie');
+    await addProduct(page, 'tshirt', 'Alert Role Tee');
+    await page.getByTestId('merchandise-bundle-new-name').fill('Alert Role Pack');
+    await page.getByTestId('merchandise-bundle-create-submit').click();
+    await page.getByTestId('merchandise-bundle-card').filter({ hasText: 'Alert Role Pack' }).click();
+
+    await page.route('**/api/merchandise/bundles/*', async (route) => {
+      if (route.request().method() !== 'DELETE') { await route.continue(); return; }
+      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'simulated failure' }) });
+    });
+
+    await page.getByTestId('merchandise-bundle-delete').click();
+    await page.getByTestId('merchandise-bundle-delete-confirm').click();
+    const error = page.getByTestId('merchandise-bundle-delete-error');
+    await expect(error).toBeVisible();
+    await expect(error).toHaveAttribute('role', 'alert');
+  });
 });

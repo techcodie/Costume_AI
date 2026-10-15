@@ -1206,6 +1206,27 @@ export const MOODBOARD_IMAGE_CATEGORIES = [
 ] as const;
 export type MoodboardImageCategory = (typeof MOODBOARD_IMAGE_CATEGORIES)[number];
 
+/**
+ * Title case for a reader; the wire value stays the lower-case vocabulary
+ * word everywhere else — one spelling stored, one spelling computed for
+ * display, never two independently typed.
+ *
+ * Phase 46: lives HERE, not in `MoodboardsWorkspace.tsx` (a `'use client'`
+ * module), because it used to — and a server component (`app/students/
+ * library/page.tsx`) importing a plain object export across that boundary
+ * silently resolved to `undefined` at render time: no build error, no
+ * crash, just every category card's own title rendering as empty text,
+ * confirmed by a real browser screenshot showing eight blank-titled cards
+ * reading only "none yet". `lib/api.ts` has no `'use client'` directive, so
+ * both the client workspace and any server component can import this
+ * value the same, ordinary way `MOODBOARD_IMAGE_CATEGORIES` itself
+ * already was.
+ */
+export const MOODBOARD_IMAGE_CATEGORY_LABEL: Record<MoodboardImageCategory, string> = {
+  costume: 'Costume', fabric: 'Fabric', color: 'Color', print: 'Print',
+  embroidery: 'Embroidery', silhouette: 'Silhouette', merchandise: 'Merchandise', other: 'Other',
+};
+
 /** The ten-value closed vocabulary 0081 adds — WHAT one marked point on a
  * reference is about. Deliberately separate from `MOODBOARD_IMAGE_CATEGORIES`
  * above: that classifies the WHOLE image, this classifies ONE point on it. */
