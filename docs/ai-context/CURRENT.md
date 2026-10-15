@@ -113,13 +113,51 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 40)
+## Where things stand (as of 2026-10-15, Phase 41)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `1460c0f`. Check `git log -1` rather than trusting this
+- **HEAD**: `0e9fb25`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 40"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 41"
+  section — a real, distinct Students workspace. "Students" was one of
+  six workspace tabs explicitly cut from the prototype as vapourware
+  (`Sidebar.tsx`'s own header); this is the real version. Key findings
+  from reading the repository before writing anything: NO `student`
+  role exists (`memberships.role` CHECK constraint is `'owner' |
+  'admin' | 'designer' | 'viewer'`, `packages/db`, Ritik's to change)
+  — so Designer/Students is a navigation choice, not a permissions
+  tier; NO per-user identity is reachable anywhere in this codebase
+  (`Session` carries only `token`/`orgId`/`projectId`) — so the
+  welcome header says "Welcome back" and never a fabricated name; NO
+  project-creation capability exists for ANY of the brief's four
+  requested types — `apps/api/src/routes/projects.ts`'s own header
+  comment confirms "there is no create and no delete... a session
+  model that does not exist yet" — so of Project/Scene/Script/Idea
+  Pool, only Script has a real destination (Scene Studio's own
+  existing upload), the other three are explicitly SOON; NO
+  assignment/course/submission table exists — so Assignments is a
+  real, working filter control over an honest empty state, never
+  fabricated cards. New: `WorkspaceSwitcher.tsx`, `StudentNav.tsx`
+  (Learn/Library/Study/Connect, genuinely different grouping from
+  Designer's, same real routes reused), `StudentAssignments.tsx`,
+  `app/students/page.tsx`. `Sidebar.tsx` edited additively only (3
+  lines). Two real defects found and fixed at 320px (never tested
+  below 390px by any prior phase for any page): the switcher's own
+  text overflowed the 56px icon rail (fixed, and caught a real gap in
+  the test's own first draft — scrollWidth doesn't grow when a
+  fixed-width rail's children overflow past its edge, closed with a
+  second, direct visibility test); the "start something new" grid's
+  220px column minimum didn't fit in the 208px available (measured
+  13px overflow, fixed with a single-column fallback below 420px,
+  verified both directions). `tsc` clean, `next build` clean (dev
+  stack stopped first, restarted after), `students.spec.ts` (9 tests)
+  + the established merchandise-family regression set +
+  `moodboards.spec.ts` + `characters.spec.ts` (the latter two run
+  specifically because `Sidebar.tsx` is a shared surface): 135
+  passed. No `apps/api`/`packages/db`/protected file touched; no
+  student role, course table, or project-creation API added.
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 40"
   section — customizer edge-case hardening (narrow-viewport overlays
   + upload resilience). First confirmed there is no custom dialog
   /menu/popover component anywhere in this feature — the only
