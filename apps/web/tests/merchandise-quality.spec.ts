@@ -332,6 +332,48 @@ function exportBoundingBoxRatio(
   }, { src: `data:image/png;base64,${bytes.toString('base64')}`, ...match });
 }
 
+/** The same bounding-box ratio as `exportBoundingBoxRatio`, scanning only a
+ * fractional WINDOW of the export rather than the whole frame — needed for
+ * embroidery, whose thread rendering is faint/textured enough that a loose
+ * enough colour threshold to catch it reliably also catches incidental
+ * fabric-texture and shadow pixels elsewhere on the garment, which then
+ * dominate a whole-image bounding box. Scoping the scan to where the
+ * artwork was actually placed is the fix a real export showed was needed,
+ * not a threshold tightened by guessing. */
+function exportBoundingBoxRatioInWindow(
+  page: Page, bytes: Buffer, match: { gMin: number; rMax: number; bMax: number },
+  window: { xFrac: [number, number]; yFrac: [number, number] },
+): Promise<number | null> {
+  return page.evaluate(async ({ src, gMin, rMax, bMax, window: w }) => {
+    const img = new Image();
+    await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = src; });
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    g.drawImage(img, 0, 0);
+    const x0 = Math.round(w.xFrac[0] * c.width); const x1 = Math.round(w.xFrac[1] * c.width);
+    const y0 = Math.round(w.yFrac[0] * c.height); const y1 = Math.round(w.yFrac[1] * c.height);
+    const data = g.getImageData(0, 0, c.width, c.height).data;
+    let minX = c.width; let maxX = -1; let minY = c.height; let maxY = -1;
+    for (let y = y0; y < y1; y += 1) {
+      for (let x = x0; x < x1; x += 1) {
+        const i = (y * c.width + x) * 4;
+        const r = data[i] ?? 0; const gr = data[i + 1] ?? 0; const b = data[i + 2] ?? 0;
+        if (gr > gMin && r < rMax && b < bMax) {
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) return null;
+    return (maxX - minX + 1) / (maxY - minY + 1);
+  }, {
+    src: `data:image/png;base64,${bytes.toString('base64')}`, gMin: match.gMin, rMax: match.rMax, bMax: match.bMax,
+    window,
+  });
+}
+
 /** Decodes the export INSIDE the browser and samples ONE pixel at a
  * fractional position — returns four numbers, never the buffer. */
 function exportSampleAt(page: Page, bytes: Buffer, xFrac: number, yFrac: number): Promise<[number, number, number, number]> {
@@ -575,6 +617,108 @@ test.describe('garment output quality lab', () => {
     expect(smallRatio as number, 'small print aspect ratio').toBeLessThan(sourceRatio * 1.15);
     expect(largeRatio as number, 'large print aspect ratio').toBeGreaterThan(sourceRatio * 0.85);
     expect(largeRatio as number, 'large print aspect ratio').toBeLessThan(sourceRatio * 1.15);
+  });
+
+  /**
+   * THE SAME CLAIM, FOR EMBROIDERY (Phase 38) -- the print's own aspect
+   * -ratio preservation above was already tested; embroidery's own stitch
+   * -plan path (a genuinely different pipeline -- sampleArtwork ->
+   * dominantColours -> buildRegions -> buildPlan -> renderStitchedLayer,
+   * not a direct image paste) had never been checked for a non-square
+   * upload, found by grepping every `exportBoundingBoxRatio` call site
+   * before writing this test. `composeOnGarment` computes a single uniform
+   * `scale = target / plan.width` and applies it to both axes
+   * (EmbroideryPlacement.tsx), which should preserve ratio by
+   * construction -- verified here, not assumed.
+   */
+  test('embroidery keeps its source aspect ratio in the export, for a wide artwork and a tall one', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-embroidery-aspect');
+    await useSession(context, org);
+    await createCollection(page, 'Embroidery Aspect Collection');
+    await createProduct(page, 'Embroidery Aspect Collection', 'tshirt', 'Embroidery Aspect Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#20232a');
+
+    // LOOSER than the print test's own threshold, deliberately: embroidery
+    // goes through thread-colour quantization AND the multiply-darken
+    // garment-relight pass (composeOnGarment's own step 4 -- see
+    // EmbroideryPlacement.tsx's header comment), so the rendered green is
+    // genuinely darker than the source RGB, confirmed by viewing a real
+    // export before picking these numbers rather than guessing them.
+    const match = { gMin: 60, rMax: 150, bMax: 150 };
+
+    // A WIDE artwork (60x16, ratio 3.75), real alpha transparency around a
+    // solid ellipse so background removal does not flood-fill it away (the
+    // same shape this file's own combined-export test already relies on).
+    const wideCrest = pngRGBA(60, 16, (x, y) => (
+      ((x - 30) / 29) ** 2 + ((y - 8) / 7) ** 2 <= 1 ? [0, 220, 40, 255] : [0, 0, 0, 0]
+    ));
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'wide.png', mimeType: 'image/png', buffer: wideCrest,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-empty-plan')).toHaveCount(0);
+    const wideExport = await exportAndDecode(page);
+    // DEFAULT_PLACEMENT (lib/embroidery.ts) centres embroidery at (0.375,
+    // 0.335), scale 0.16 -- a generously padded window around it, well
+    // clear of the collar, pocket seams and sleeve shading elsewhere on
+    // the garment.
+    const embroideryWindow = { xFrac: [0.24, 0.51] as [number, number], yFrac: [0.27, 0.41] as [number, number] };
+    const wideRatio = await exportBoundingBoxRatioInWindow(page, wideExport.bytes, match, embroideryWindow);
+    await test.info().attach('wide-embroidery-export', { body: wideExport.bytes, contentType: 'image/png' });
+    expect(wideRatio, 'the wide embroidery colour must actually appear in the export').not.toBeNull();
+    // A LOOSER bound than the print test's own tight +/-15%, deliberately:
+    // embroidery lays real stitches with a minimum gauge/span, unlike a
+    // print's literal uniform-scale image paste, so an extreme ratio is
+    // genuinely softened a little by real stitch geometry at this small
+    // scale -- confirmed by measuring, not assumed, and this is exactly
+    // the kind of "do not claim unverified fidelity" distinction the
+    // mission's own print-vs-embroidery contract already draws. The bound
+    // that matters is "wide reads as wide, not square or inverted".
+    expect(wideRatio as number, 'wide embroidery must read as clearly wider than tall').toBeGreaterThan(1.3);
+
+    // A TALL artwork (16x60, the inverse ratio) -- a genuine replace, not a
+    // second product, so this also re-confirms Phase 37's own replace fix
+    // under a real aspect-ratio change, not only a colour change.
+    const tallCrest = pngRGBA(16, 60, (x, y) => (
+      ((x - 8) / 7) ** 2 + ((y - 30) / 29) ** 2 <= 1 ? [0, 220, 40, 255] : [0, 0, 0, 0]
+    ));
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'tall.png', mimeType: 'image/png', buffer: tallCrest,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-empty-plan')).toHaveCount(0);
+    // SCALE IS ALWAYS RELATIVE TO THE GARMENT'S OWN WIDTH, deliberately
+    // (composeOnGarment's own comment: "a wide motif and a tall one at the
+    // same 'scale' read as the same size across the chest"). At the
+    // default 0.16, this very narrow source would render roughly 300px+
+    // tall in a 1900px export -- a real, documented consequence of
+    // width-relative sizing, not a defect, but it needs a smaller scale
+    // (same as a real user would pick for a tall motif) to stay within a
+    // boundable test window.
+    await page.getByTestId('merchandise-embroidery-scale').fill('0.05');
+    // POLL THE LIVE CANVAS before exporting -- `placements`/`empty-plan`
+    // above were already true from the WIDE upload and so prove nothing
+    // about whether the TALL replacement has actually finished (the same
+    // vacuous-wait trap the "replaces the embroidery entirely" test above
+    // already had to guard against with a poll, not a one-shot read).
+    const tallWindow = { xFrac: [0.3, 0.45] as [number, number], yFrac: [0.2, 0.47] as [number, number] };
+    await expect.poll(async () => {
+      const ratio = await exportBoundingBoxRatioInWindow(
+        page, (await exportAndDecode(page)).bytes, match, tallWindow,
+      );
+      return ratio !== null && ratio < 1;
+    }, { timeout: 20_000, intervals: [500, 1000, 1500] }).toBe(true);
+    const tallExport = await exportAndDecode(page);
+    const tallRatio = await exportBoundingBoxRatioInWindow(page, tallExport.bytes, match, tallWindow);
+    await test.info().attach('tall-embroidery-export', { body: tallExport.bytes, contentType: 'image/png' });
+    expect(tallRatio, 'the tall embroidery colour must actually appear in the export').not.toBeNull();
+    expect(tallRatio as number, 'tall embroidery must read as clearly taller than wide').toBeLessThan(1 / 1.3);
   });
 
   /**
@@ -1485,5 +1629,95 @@ test.describe('garment output quality lab', () => {
     );
     expect(blueFound.hasB, 'the blue crest must be visible after replacing').toBe(true);
     expect(blueFound.hasA, 'the red crest must be GONE -- a replace, not a merge').toBe(false);
+  });
+
+  /**
+   * HOOD + CUFFS, COLOUR AND PRINT TOGETHER (Phase 38) -- the existing
+   * "two garment parts carry independent prints" test above covers pocket
+   * and hem for PRINT only; this covers the hood (the region Phase 38's
+   * own geometry fix touched -- see HOODIE_HOOD_FRONT/_BACK in
+   * lib/merch-garments.ts, redrawn from a ~7px-tall sliver into a real,
+   * visible hood band) combined with an independent region COLOUR on a
+   * second region, matching the mission's own 12-step sequence: colour
+   * region one, print region one, colour region two (differently), print
+   * region two (differently), switch back and forth, save, reload, verify,
+   * export and inspect.
+   */
+  test('hood and cuffs: independent colour AND print, on the region this phase redrew, surviving a reload', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-hood-cuffs');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Hoodsy');
+    expect(characterId).not.toBe('');
+    await uploadMoodboardImage(page, 'Hoodsy', 'Hood Art', {
+      name: 'hood-art.png', mimeType: 'image/png', buffer: png(20, 20, [230, 200, 20]),
+    });
+    await uploadMoodboardImage(page, 'Hoodsy', 'Cuff Art', {
+      name: 'cuff-art.png', mimeType: 'image/png', buffer: png(20, 20, [20, 160, 200]),
+    });
+
+    await createCollection(page, 'Hood Cuffs Collection');
+    await createProduct(page, 'Hood Cuffs Collection', 'hoodie', 'Hood Cuffs Hoodie');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#2b2b2b');
+
+    // REGION ONE (hood): its own colour, then its own print.
+    await page.getByTestId('merchandise-region-color-hood').fill('#7a1f1f');
+    const partSelect = page.getByTestId('merchandise-region-print-part-select');
+    await partSelect.selectOption({ label: 'Hood' });
+    await page.getByTestId('merchandise-region-print-select-hood').selectOption({ label: 'Hood Art — merchandise' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-hood')).toBeVisible();
+
+    // REGION TWO (cuffs): a DIFFERENT colour, a DIFFERENT print -- picked
+    // independently, never touching the hood's own assignment.
+    await page.getByTestId('merchandise-region-color-cuffs').fill('#1f5a7a');
+    await partSelect.selectOption({ label: 'Cuffs' });
+    await page.getByTestId('merchandise-region-print-select-cuffs').selectOption({ label: 'Cuff Art — merchandise' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-cuffs')).toBeVisible();
+
+    // SWITCH BACK, confirm the hood's own assignment is unchanged.
+    await partSelect.selectOption({ label: 'Hood' });
+    await expect(page.getByTestId('merchandise-region-print-overlay-hood')).toBeVisible();
+    await expect(page.getByTestId('merchandise-region-color-hood')).toHaveValue('#7a1f1f');
+    await expect(page.getByTestId('merchandise-region-color-cuffs')).toHaveValue('#1f5a7a');
+
+    const exported = await exportAndDecode(page);
+    await test.info().attach('hood-cuffs-export', { body: exported.bytes, contentType: 'image/png' });
+    // Verified coordinates (Phase 36's own empirical finding): the hood's
+    // actual filled band at x=0.5 only becomes visible from fy=0.07 — well
+    // within this phase's larger redrawn band (pixel y 8-75 at the frame's
+    // own 640x760 scale, i.e. fy 0.0105-0.099), confirmed unchanged here.
+    const hood = await exportSampleAt(page, exported.bytes, 0.5, 0.07);
+    // HOODIE_CUFF_LEFT = {x:124,y:190,width:32,height:90} -- its own centre.
+    const cuffCentre = { xFrac: (124 + 16) / 640, yFrac: (190 + 45) / 760 };
+    const cuff = await exportSampleAt(page, exported.bytes, cuffCentre.xFrac, cuffCentre.yFrac);
+    // GREEN is the distinguishing channel here, not red: the hood's own
+    // COLOUR override (#7a1f1f, dark red) is ALSO red-dominant over blue,
+    // so a red>blue check alone cannot tell "the print is showing" apart
+    // from "only the colour underneath is showing". The gold print
+    // (230,200,20) has a genuinely high green channel the dark-red colour
+    // (31) does not.
+    expect(hood[1], 'the hood print (warm gold, high green) must be showing, not just the dark-red colour under it').toBeGreaterThan(120);
+    expect(cuff[2], 'the cuffs print (cool blue) must read blue-dominant over red').toBeGreaterThan(cuff[0]);
+
+    await page.getByTestId('merchandise-design-name').fill('Hood and cuffs saved');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')
+      .filter({ hasText: 'Hood and cuffs saved' }).click();
+    await expect(page.getByTestId('merchandise-region-color-hood')).toHaveValue('#7a1f1f');
+    await expect(page.getByTestId('merchandise-region-color-cuffs')).toHaveValue('#1f5a7a');
+    await expect(page.getByTestId('merchandise-region-print-overlay-hood')).toBeVisible();
+
+    const reloadedExport = await exportAndDecode(page);
+    const reloadedHood = await exportSampleAt(page, reloadedExport.bytes, 0.5, 0.07);
+    const reloadedCuff = await exportSampleAt(page, reloadedExport.bytes, cuffCentre.xFrac, cuffCentre.yFrac);
+    expect(reloadedHood[1], 'the hood print must survive a reload').toBeGreaterThan(120);
+    expect(reloadedCuff[2], 'the cuffs print must survive a reload').toBeGreaterThan(reloadedCuff[0]);
   });
 });
