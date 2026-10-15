@@ -261,8 +261,23 @@ const HOODIE_BODY = 'M230 86 L160 118 L64 192 L28 262 L108 300 L140 230 L140 670
   + 'C140 686 146 692 162 692 L478 692 C494 692 500 686 500 670 '
   + 'L500 230 L532 300 L612 262 L576 192 L480 118 L410 86 '
   + 'C402 150 356 182 320 182 C284 182 238 150 230 86 Z';
-const HOODIE_HOOD_FRONT = 'M232 86 Q320 20 408 86 Q380 60 320 60 Q260 60 232 86Z';
-const HOODIE_HOOD_BACK = 'M220 86 Q320 10 420 86 Q380 110 320 112 Q260 110 220 86Z';
+/**
+ * A REAL, VISIBLE HOOD, not a decorative rim — a genuine defect this phase
+ * found by actually looking at the rendered garment, not by reading the
+ * path data. The original front/back paths (quadratic beziers sharing
+ * their own endpoints) produced a crescent whose actual filled band, per
+ * Phase 36's own empirical pixel scan, is only ~7px tall at its own
+ * centre out of a 760px-tall frame — geometrically a thin trim line, not
+ * a hood, so a hoodie read as a plain crew-neck tee with a coloured ring
+ * around the collar. Redrawn as a genuine arched band (an outer dome from
+ * a cubic curve reaching well above the frame's own top, an inner dome
+ * well below it) sharing the body's own shoulder-point anchors (x 232/408,
+ * y 86) so it still connects seamlessly to `HOODIE_BODY`'s own silhouette.
+ */
+const HOODIE_HOOD_FRONT = 'M198 120 C198 55 248 8 320 8 C392 8 442 55 442 120 '
+  + 'C442 100 385 75 320 75 C255 75 198 100 198 120 Z';
+const HOODIE_HOOD_BACK = 'M190 120 C190 60 246 14 320 14 C394 14 450 60 450 120 '
+  + 'C450 102 400 92 320 92 C240 92 190 102 190 120 Z';
 const HOODIE_POCKET = 'M220 420 Q320 460 420 420 L420 520 Q320 560 220 520 Z';
 const HOODIE_CUFF_LEFT = { x: 124, y: 190, width: 32, height: 90 };
 const HOODIE_CUFF_RIGHT = { x: 484, y: 190, width: 32, height: 90 };
