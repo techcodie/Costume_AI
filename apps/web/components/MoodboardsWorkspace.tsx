@@ -21,8 +21,10 @@
  */
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import {
+  useCallback, useEffect, useMemo, useRef, useState,
+} from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
   newIdempotencyKey, sha256, MOODBOARD_IMAGE_CATEGORIES, ANNOTATION_TYPES,
@@ -41,6 +43,20 @@ export const CATEGORY_LABEL: Record<MoodboardImageCategory, string> = {
   costume: 'Costume', fabric: 'Fabric', color: 'Color', print: 'Print',
   embroidery: 'Embroidery', silhouette: 'Silhouette', merchandise: 'Merchandise', other: 'Other',
 };
+
+/**
+ * Phase 45: `?category=` deep-linking. 'all' is a UI-only option, never
+ * sent on the wire and never a value `MoodboardImageCategory` itself
+ * accepts — keeping the real, closed vocabulary (`MOODBOARD_IMAGE_CATEGORIES`)
+ * as the only source of truth for what a VALID category is, rather than
+ * inventing a second list here that could drift from it.
+ */
+type CategoryFilter = MoodboardImageCategory | 'all';
+const CATEGORY_FILTER_OPTIONS: readonly CategoryFilter[] = ['all', ...MOODBOARD_IMAGE_CATEGORIES];
+
+function isMoodboardImageCategory(value: string): value is MoodboardImageCategory {
+  return (MOODBOARD_IMAGE_CATEGORIES as readonly string[]).includes(value);
+}
 
 type UploadFailureCode =
   | 'TOO_LARGE' | 'WRONG_TYPE' | 'UPLOAD_URL_FAILED' | 'UPLOAD_FAILED'
@@ -73,6 +89,56 @@ export function MoodboardsWorkspace(
   // queued, so the file input below must not accept one until it does.
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
+
+  /**
+   * Phase 45: `?category=` deep-linking. DERIVED directly from the URL on
+   * every render, never a second piece of `useState` — the URL is the only
+   * source of truth, so it cannot go stale against itself. `useSearchParams`
+   * is itself reactive (Next re-renders on navigation, including Back/
+   * Forward), so this recomputes correctly with no extra effect: an invalid
+   * or missing `category` value falls back to 'all', the exact pre-existing
+   * default behaviour.
+   */
+  const searchParams = useSearchParams();
+  const categoryRouter = useRouter();
+  const categoryFilter = useMemo<CategoryFilter>(() => {
+    const raw = searchParams.get('category');
+    return raw !== null && isMoodboardImageCategory(raw) ? raw : 'all';
+  }, [searchParams]);
+  const categoryTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  /**
+   * `router.replace`, never `push` — a filter change is not a new place to
+   * go Back to; it is the same place, refined. Pushing would mean every
+   * click adds a Back-button stop, and clicking through several categories
+   * would turn Back into a slow unwind of filter history instead of
+   * leaving the page.
+   */
+  const selectCategory = useCallback((next: CategoryFilter): void => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === 'all') params.delete('category'); else params.set('category', next);
+    const qs = params.toString();
+    categoryRouter.replace(qs === '' ? '/moodboards' : `/moodboards?${qs}`, { scroll: false });
+  }, [searchParams, categoryRouter]);
+
+  /** Roving focus, automatic activation — the same accessible tabs pattern
+   * Phase 44 fixed on StudentAssignments' own filter row, reused here
+   * rather than reintroducing the identical role="tab"-with-no-arrow-keys
+   * gap on a brand new filter control. */
+  const onCategoryFilterKeyDown = (event: React.KeyboardEvent, index: number): void => {
+    let next = index;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % CATEGORY_FILTER_OPTIONS.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      next = (index - 1 + CATEGORY_FILTER_OPTIONS.length) % CATEGORY_FILTER_OPTIONS.length;
+    } else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = CATEGORY_FILTER_OPTIONS.length - 1;
+    else return;
+    event.preventDefault();
+    const nextOption = CATEGORY_FILTER_OPTIONS[next];
+    if (nextOption === undefined) return;
+    selectCategory(nextOption);
+    categoryTabRefs.current[next]?.focus();
+  };
 
   const [moodboards, setMoodboards] = useState<Moodboard[]>(initial?.moodboards ?? []);
   const [orphanedCount, setOrphanedCount] = useState(initial?.orphanedCount ?? 0);
@@ -258,6 +324,27 @@ export function MoodboardsWorkspace(
     await refresh();
   }, [refresh, uploadCategory]);
 
+  /**
+   * Phase 45: the FILTERED view. `moodboards` itself (state, uploads, the
+   * detail panel's own lookups) is untouched by this — a derived view, not
+   * a second copy of the list. When `categoryFilter` is 'all' this is
+   * exactly `moodboards`, so the unfiltered page renders identically to
+   * before this phase. A board with zero images in the active category is
+   * left out entirely, rather than shown with an empty grid; each
+   * remaining board's own "N of M available" count is recomputed against
+   * its FILTERED images, never the unfiltered server totals, so the number
+   * next to a filtered grid never claims more than what is actually shown.
+   */
+  const visibleBoards = useMemo(() => {
+    if (categoryFilter === 'all') return moodboards;
+    return moodboards
+      .map((board) => {
+        const images = board.images.filter((img) => img.category === categoryFilter);
+        return { ...board, images, imagesTotal: images.length, imagesAvailable: images.filter((img) => img.available).length };
+      })
+      .filter((board) => board.images.length > 0);
+  }, [moodboards, categoryFilter]);
+
   return (
     <div className="moodboards" data-testid="moodboards-page" data-hydrated={hydrated ? 'true' : 'false'}>
       <form className="moodboards__create" data-testid="moodboards-create" onSubmit={createBoard}>
@@ -328,10 +415,33 @@ export function MoodboardsWorkspace(
         </section>
       ) : (
         <>
+          <div
+            className="moodboards__category-filters"
+            role="tablist"
+            aria-label="Filter references by category"
+            data-testid="moodboards-category-filters"
+          >
+            {CATEGORY_FILTER_OPTIONS.map((c, i) => (
+              <button
+                key={c}
+                ref={(el) => { categoryTabRefs.current[i] = el; }}
+                type="button"
+                role="tab"
+                aria-selected={categoryFilter === c}
+                className={`button button--ghost${categoryFilter === c ? ' is-active' : ''}`}
+                data-testid={`moodboards-category-filter-${c}`}
+                onClick={() => selectCategory(c)}
+                onKeyDown={(e) => onCategoryFilterKeyDown(e, i)}
+              >
+                {c === 'all' ? 'All' : CATEGORY_LABEL[c]}
+              </button>
+            ))}
+          </div>
+
           <div className="sheet-bar">
             <span className="sheet-bar__label">BOARDS</span>
             <span className="sheet-bar__count" data-testid="moodboards-count">
-              {moodboards.length} board{moodboards.length === 1 ? '' : 's'}
+              {visibleBoards.length} board{visibleBoards.length === 1 ? '' : 's'}
             </span>
             {orphanedCount > 0 ? (
               <span className="moodboards__orphan-count" data-testid="moodboards-orphan-count">
@@ -341,8 +451,20 @@ export function MoodboardsWorkspace(
             <span className="sheet-bar__rule" />
           </div>
 
+          {visibleBoards.length === 0 ? (
+            <section className="panel panel--empty" data-testid="moodboards-category-empty">
+              <div className="panel__eyebrow">NO MATCHES</div>
+              <h2 className="panel__headline">
+                No references are tagged {categoryFilter === 'all' ? '' : CATEGORY_LABEL[categoryFilter]} yet
+              </h2>
+              <p className="panel__detail">
+                Every board exists, but none of them has an image in this category — choose a
+                different category above, or add one tagged this way on an existing board.
+              </p>
+            </section>
+          ) : (
           <div className="moodboards__grid" data-testid="moodboards-grid">
-            {moodboards.map((board) => {
+            {visibleBoards.map((board) => {
               const failure = uploadFailures[board.id];
               const subjectLabel = board.subjectKind === 'character'
                 ? (board.characterName ?? 'unnamed character')
@@ -510,6 +632,7 @@ export function MoodboardsWorkspace(
               );
             })}
           </div>
+          )}
         </>
       )}
 

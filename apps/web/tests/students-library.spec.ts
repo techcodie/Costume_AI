@@ -97,7 +97,9 @@ test.describe('students library', () => {
       const card = page.getByTestId(`students-library-category-${cat}`);
       await expect(card).toBeVisible();
       await expect(card).toContainText('none yet');
-      await expect(card).toHaveAttribute('href', '/moodboards');
+      // Phase 45: each category deep-links to its own filtered Moodboards
+      // view, not the bare route every card used to point at.
+      await expect(card).toHaveAttribute('href', `/moodboards?category=${cat}`);
     }
 
     // NO FABRICATED COUNT ANYWHERE -- a fresh org's own characters endpoint
@@ -122,6 +124,41 @@ test.describe('students library', () => {
     await page.getByTestId('students-library-card-characters').click();
     await expect(page).toHaveURL(/\/characters/);
     await expect(page.getByTestId('nav-characters')).toBeVisible();
+  });
+
+  /**
+   * Phase 45: each category card now deep-links to its own filtered
+   * Moodboards view (`?category=`) rather than the bare route every card
+   * pointed at before. Verifies the actual selected category and the
+   * displayed results on the far side, not only the href string.
+   */
+  test('a category card deep-links to its own filtered Moodboards view, selecting the right category', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('students-library-category-deeplink');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Nadia');
+    expect(characterId).not.toBe('');
+
+    await page.goto('/moodboards');
+    await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
+    await page.getByTestId('moodboards-new-name').fill('Nadia board');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Nadia' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = page.locator('[data-testid="moodboards-board"][data-board-name="Nadia board"]');
+    await expect(board).toHaveCount(1);
+    await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Fabric' });
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'ref.png', mimeType: 'image/png', buffer: png(4, 3, [80, 80, 160]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+
+    await openLibrary(page);
+    await page.getByTestId('students-library-category-fabric').click();
+    await expect(page).toHaveURL(/\/moodboards\?category=fabric/);
+    await expect(page.getByTestId('moodboards-category-filter-fabric')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('moodboards-image')).toHaveCount(1);
+    await expect(page.getByTestId('moodboards-image').first()).toHaveAttribute('data-category', 'fabric');
   });
 
   test('shows REAL, non-fabricated counts once a character and a categorised reference exist', async (

@@ -132,7 +132,12 @@ export default async function StudentsLibrary(): Promise<React.ReactElement> {
                   return (
                     <Link
                       key={category}
-                      href="/moodboards"
+                      // Phase 45: `category` comes only from iterating the
+                      // real `MOODBOARD_IMAGE_CATEGORIES` vocabulary above —
+                      // every value here is guaranteed valid by construction,
+                      // never a second, hand-typed category list that could
+                      // drift from Moodboards' own.
+                      href={`/moodboards?category=${category}`}
                       className="students-library-card"
                       data-testid={`students-library-category-${category}`}
                     >

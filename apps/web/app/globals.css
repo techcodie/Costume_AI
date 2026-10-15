@@ -5631,6 +5631,11 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--warn-bg); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius);
 }
 
+/* Phase 45: ?category= deep-linking. Same row layout
+   .students-assignment-filters already uses; the pills themselves are the
+   existing .button.button--ghost(.is-active) classes, not a new style. */
+.moodboards__category-filters { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-lg); }
+
 /* `auto-fit`, not `auto-fill` (Phase 27): with few boards, `auto-fill` still
    reserves empty tracks for however many 260px columns the row could hold,
    so two real cards sat pinned to the left at minimum width with most of the

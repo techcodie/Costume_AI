@@ -409,6 +409,227 @@ test.describe('categories and reference details (0079)', () => {
   });
 });
 
+/**
+ * Phase 45 — `?category=` deep-linking. DERIVED from the URL on every
+ * render via `useSearchParams`, never a second piece of client state, so
+ * the filter row can never disagree with the URL it is currently showing.
+ * `router.replace` (never `push`) on every filter change, including a
+ * Library card's own initial landing — see `MoodboardsWorkspace.tsx`'s own
+ * header for why a filter change is "the same place, refined" rather than
+ * a new stop on the Back button.
+ */
+test.describe('category deep-linking (?category=)', () => {
+  test('a valid deep link selects the matching category, filters the grid, and recomputes the per-board count', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('moodboards-deeplink-valid');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Nadia');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Nadia board');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Nadia' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Nadia board');
+    await expect(board).toHaveCount(1);
+
+    await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Fabric' });
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'a.png', mimeType: 'image/png', buffer: png(4, 3, [80, 80, 160]),
+    });
+    await expect(board.getByTestId('moodboards-image-count')).toHaveText('1 of 1 image available');
+    await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Color' });
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'b.png', mimeType: 'image/png', buffer: png(4, 3, [200, 20, 20]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(2);
+
+    await page.goto('/moodboards?category=fabric');
+    await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
+    await expect(page.getByTestId('moodboards-category-filter-fabric')).toHaveAttribute('aria-selected', 'true');
+    // VERIFY THE ACTUAL SELECTED CATEGORY AND DISPLAYED RESULTS, not only
+    // the URL: exactly the one fabric-tagged image shows, not both.
+    await expect(page.getByTestId('moodboards-image')).toHaveCount(1);
+    await expect(page.getByTestId('moodboards-image').first()).toHaveAttribute('data-category', 'fabric');
+    // The per-board "N of M available" text is recomputed against the
+    // FILTERED set — never the unfiltered server total of 2.
+    await expect(page.getByTestId('moodboards-image-count')).toHaveText('1 of 1 image available');
+  });
+
+  test('a missing or invalid category parameter falls back to the existing default (all)', async ({ page, context }) => {
+    const org = await seedOrg('moodboards-deeplink-fallback');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Wade');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+    await page.getByTestId('moodboards-new-name').fill('Wade board');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Wade' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Wade board');
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'c.png', mimeType: 'image/png', buffer: png(4, 3, [10, 10, 10]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+
+    // MISSING -- the plain route, unchanged from every pre-Phase-45 visit.
+    await page.goto('/moodboards');
+    await expect(page.getByTestId('moodboards-category-filter-all')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('moodboards-image')).toHaveCount(1);
+
+    // INVALID -- a value outside the real, closed vocabulary.
+    await page.goto('/moodboards?category=not-a-real-category');
+    await expect(page.getByTestId('moodboards-category-filter-all')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('moodboards-image')).toHaveCount(1);
+  });
+
+  test('clicking a filter updates the URL and the grid without a full page navigation, and a refresh preserves it', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('moodboards-deeplink-click-refresh');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Esma');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+    await page.getByTestId('moodboards-new-name').fill('Esma board');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Esma' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Esma board');
+    await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Color' });
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'd.png', mimeType: 'image/png', buffer: png(4, 3, [200, 20, 20]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+
+    await page.getByTestId('moodboards-category-filter-color').click();
+    await expect(page).toHaveURL(/\?category=color/);
+    await expect(page.getByTestId('moodboards-image')).toHaveCount(1);
+    await expect(page.getByTestId('moodboards-image').first()).toHaveAttribute('data-category', 'color');
+
+    await page.reload();
+    await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
+    await expect(page.getByTestId('moodboards-category-filter-color')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('moodboards-image')).toHaveCount(1);
+  });
+
+  test('back and forward move between real navigations cleanly, with the filter row always agreeing with the URL', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('moodboards-deeplink-backforward');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Dragutin');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+    await page.getByTestId('moodboards-new-name').fill('Dragutin board');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Dragutin' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Dragutin board');
+    await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Fabric' });
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'e.png', mimeType: 'image/png', buffer: png(4, 3, [80, 80, 160]),
+    });
+    await board.getByTestId('moodboards-upload-category').selectOption({ label: 'Color' });
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'f.png', mimeType: 'image/png', buffer: png(4, 3, [200, 20, 20]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(2);
+
+    await page.goto('/moodboards?category=fabric');
+    await expect(page.getByTestId('moodboards-category-filter-fabric')).toHaveAttribute('aria-selected', 'true');
+    await page.goto('/moodboards?category=color');
+    await expect(page.getByTestId('moodboards-category-filter-color')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('moodboards-image')).toHaveCount(1);
+
+    await page.goBack();
+    await expect(page.getByTestId('moodboards-category-filter-fabric')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('moodboards-image')).toHaveCount(1);
+    await expect(page.getByTestId('moodboards-image').first()).toHaveAttribute('data-category', 'fabric');
+
+    await page.goForward();
+    await expect(page.getByTestId('moodboards-category-filter-color')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('moodboards-image').first()).toHaveAttribute('data-category', 'color');
+  });
+
+  /**
+   * The explicit "should not create navigation loops or unnecessary
+   * history entries" requirement: `router.replace` collapses every filter
+   * click into the SAME history entry, so one Back press from AFTER three
+   * clicks must leave /moodboards entirely, landing on whatever real page
+   * came before it -- never on an intermediate ?category= click. If each
+   * click had instead PUSHED its own entry, this would need three Back
+   * presses, not one, to reach /scene.
+   */
+  test('filter clicks replace the URL, never push -- one Back press leaves the whole filter session behind', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('moodboards-deeplink-history');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Viktoria');
+    expect(characterId).not.toBe('');
+
+    await page.goto('/scene');
+    await expect(page.getByTestId('nav-sizes')).toBeVisible();
+
+    await openMoodboards(page);
+    await page.getByTestId('moodboards-new-name').fill('History board');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Viktoria' });
+    await page.getByTestId('moodboards-create-submit').click();
+    await expect(boardByName(page, 'History board')).toHaveCount(1);
+
+    await page.getByTestId('moodboards-category-filter-costume').click();
+    await page.getByTestId('moodboards-category-filter-fabric').click();
+    await page.getByTestId('moodboards-category-filter-color').click();
+    await expect(page).toHaveURL(/\?category=color/);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/scene$/);
+  });
+
+  test('a board with nothing in the active category is hidden, with an honest empty message distinct from "no boards"', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('moodboards-deeplink-empty');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Petra');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+    await page.getByTestId('moodboards-new-name').fill('Petra board');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Petra' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Petra board');
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'g.png', mimeType: 'image/png', buffer: png(4, 3, [10, 10, 10]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+
+    await page.goto('/moodboards?category=embroidery');
+    await expect(page.getByTestId('moodboards-category-empty')).toBeVisible();
+    await expect(page.getByTestId('moodboards-board')).toHaveCount(0);
+    await expect(page.getByTestId('moodboards-grid')).toHaveCount(0);
+    // DISTINCT from the true "no boards at all" empty state.
+    await expect(page.getByTestId('moodboards-empty')).toHaveCount(0);
+  });
+
+  test('arrow-key roving focus works on the category filter row', async ({ page, context }) => {
+    const org = await seedOrg('moodboards-deeplink-arrows');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Mehmet');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+    await page.getByTestId('moodboards-new-name').fill('Arrow board');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Mehmet' });
+    await page.getByTestId('moodboards-create-submit').click();
+    await expect(boardByName(page, 'Arrow board')).toHaveCount(1);
+
+    const allTab = page.getByTestId('moodboards-category-filter-all');
+    await allTab.focus();
+    await page.keyboard.press('ArrowRight');
+    const costumeTab = page.getByTestId('moodboards-category-filter-costume');
+    await expect(costumeTab).toBeFocused();
+    await expect(costumeTab).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
 test.describe('reference annotation — view, annotate, request design', () => {
   test('clicking the image in annotate mode drops a marker, fills a form, and saves a real annotation', async (
     { page, context },
