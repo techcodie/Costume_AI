@@ -113,13 +113,48 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 39)
+## Where things stand (as of 2026-10-15, Phase 40)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `cc24b4e`. Check `git log -1` rather than trusting this
+- **HEAD**: `1460c0f`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 39"
+- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 40"
+  section — customizer edge-case hardening (narrow-viewport overlays
+  + upload resilience). First confirmed there is no custom dialog
+  /menu/popover component anywhere in this feature — the only
+  "overlay" is an inline confirm/cancel row reused across the
+  customizer and bundle pages, plus native select/colour/file inputs.
+  **Found and fixed a real, reproduced defect**: at 320px (never
+  tested as a permanent regression before — every prior phase's own
+  390px+ check was a disposable scratch probe), opening the saved
+  -design confirm-delete state overflowed the page by 43px, because
+  `.merch-customizer__design-row` had no `flex-wrap`. Fixed with one
+  `flex-wrap: wrap`, verified to fail without it and pass with it. The
+  bundle detail page, which reuses the identical confirm-delete class,
+  was checked too and is already clean. Keyboard focus visibility was
+  investigated with real `Tab` key presses (not `.focus()`, which gave
+  a misleading negative first) and confirmed genuinely working — a
+  visible native outline ring, nothing suppressing it. For uploads:
+  confirmed `sampleArtwork` already downsamples to a 512px working
+  size before any pixel-level processing regardless of source size (an
+  existing safeguard, verified not newly added); a cancelled file
+  -picker selection (empty FileList) leaves existing artwork untouched,
+  confirmed by test; a large (2400×2400px, ~90KB measured) upload
+  completes in ~2.4s with zero console errors and a correct 1600px
+  -wide export; extended Phase 38's own "replace" test (which
+  explicitly skipped save/reload) with a save + reload tail, confirming
+  the replaced artwork survives correctly. A rapid-fire overlapping
+  -upload race was investigated with two different real timing
+  strategies and deliberately large/noisy images — **not reproduced in
+  either attempt**, reported honestly as a non-reproduction rather than
+  fabricated into a fix or silently dropped. `tsc` clean, `next build`
+  clean (dev stack stopped first, restarted after), combined
+  merchandise-family + photographic-garments + embroidery-studio
+  suite: 100 passed. No `apps/api`/protected-file/schema touched; no
+  asset committed; one production file edited (`app/globals.css`, a
+  single `flex-wrap` property).
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 39"
   section — garment catalogue visual integrity audit. Drove a real
   browser through every one of the five product types (tshirt,
   hoodie, sweatshirt, pyjama, bag) at catalogue-thumbnail and
