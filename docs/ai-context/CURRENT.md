@@ -117,8 +117,8 @@ re-verified clean: 651/651 full e2e, zero failures.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: see the Phase 42 commit SHAs in the checkpoint. Check
-  `git log -1` rather than trusting this line.
+- **HEAD**: `afbd4b9`. Check `git log -1` rather than trusting this
+  line.
 - **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 42"
   section — Students workspace integration readiness, a documentation
   -only phase. Independent re-validation of Phase 41's own
