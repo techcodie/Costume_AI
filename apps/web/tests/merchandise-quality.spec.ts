@@ -379,6 +379,33 @@ function exportHasThreeColours(
   }, { src: `data:image/png;base64,${bytes.toString('base64')}`, a, b, c });
 }
 
+/** The same one-decode scan as `exportHasThreeColours`, for the common case
+ * of distinguishing just two thread-approximated colours (a replace test
+ * does not need a third signature). */
+function exportHasTwoColours(
+  page: Page, bytes: Buffer,
+  a: { rMin: number; gMax: number; bMax: number }, b: { blueOverRed: number; blueOverGreen: number },
+): Promise<{ hasA: boolean; hasB: boolean }> {
+  return page.evaluate(async ({ src, a: pa, b: pb }) => {
+    const img = new Image();
+    await new Promise((done, fail) => { img.onload = done; img.onerror = fail; img.src = src; });
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width; canvas.height = img.height;
+    const g = canvas.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    let hasA = false; let hasB = false;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i] ?? 0; const gr = data[i + 1] ?? 0; const bl = data[i + 2] ?? 0;
+      if (!hasA && r > pa.rMin && gr < pa.gMax && bl < pa.bMax) hasA = true;
+      if (!hasB && bl > r + pb.blueOverRed && bl > gr + pb.blueOverGreen) hasB = true;
+      if (hasA && hasB) break;
+    }
+    return { hasA, hasB };
+  }, { src: `data:image/png;base64,${bytes.toString('base64')}`, a, b });
+}
+
 test.describe('garment output quality lab', () => {
   test('every supported product type renders a real garment and exports at the documented resolution', async (
     { page, context },
@@ -1386,5 +1413,77 @@ test.describe('garment output quality lab', () => {
     // embroidery layer, not a total rendering failure).
     expect(opaque).toBeGreaterThan(0);
     await attachDataUrl(test.info(), 'empty-plan-preview', await canvasDataUrl(page));
+  });
+
+  /**
+   * REPLACING ARTWORK (Phase 37) — uploading a second, different artwork
+   * over an existing one must fully REPLACE the stitch plan, not merge the
+   * two or leave the first one's pixels behind. No existing test in this
+   * suite uploaded a file twice before this phase's own audit found the
+   * gap by grepping for it directly.
+   */
+  test('uploading a different artwork replaces the embroidery entirely -- no trace of the first one', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-embroidery-replace');
+    await useSession(context, org);
+    await createCollection(page, 'Replace Collection');
+    await createProduct(page, 'Replace Collection', 'tshirt', 'Replace Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    const redCrest = pngRGBA(24, 24, (x, y) => (
+      (x - 12) ** 2 + (y - 12) ** 2 <= 64 ? [210, 20, 20, 255] : [0, 0, 0, 0]
+    ));
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'red-crest.png', mimeType: 'image/png', buffer: redCrest,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    const redExport = await exportAndDecode(page);
+    const redFound = await exportHasTwoColours(
+      page, redExport.bytes, { rMin: 150, gMax: 110, bMax: 110 }, { blueOverRed: 15, blueOverGreen: 15 },
+    );
+    expect(redFound.hasA, 'the red crest must be visible before replacing it').toBe(true);
+
+    // REPLACE -- a different, blue artwork, over the same view, no save or
+    // reload in between.
+    const blueCrest = pngRGBA(24, 24, (x, y) => (
+      (x - 12) ** 2 + (y - 12) ** 2 <= 64 ? [20, 90, 210, 255] : [0, 0, 0, 0]
+    ));
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'blue-crest.png', mimeType: 'image/png', buffer: blueCrest,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-error')).toHaveCount(0);
+
+    // POLL THE LIVE CANVAS, not a one-shot read -- `placements`/`error`
+    // above were already true from the FIRST (red) upload and so prove
+    // nothing new happened yet; the live `<canvas>` is the actual signal.
+    // Sampled at DEFAULT_PLACEMENT (lib/embroidery.ts: x 0.375, y 0.335),
+    // NOT the canvas's own geometric centre -- the same trap this file's
+    // own comment already names at line ~809.
+    await expect.poll(async () => {
+      const [r, , b] = await page.evaluate(() => {
+        const c = document.querySelector('[data-testid="merchandise-canvas"]');
+        if (!(c instanceof HTMLCanvasElement)) return [0, 0, 0, 0];
+        const g = c.getContext('2d');
+        if (g === null) return [0, 0, 0, 0];
+        const x = Math.round(0.375 * c.width);
+        const y = Math.round(0.335 * c.height);
+        const d = g.getImageData(x, y, 1, 1).data;
+        return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0, d[3] ?? 0];
+      });
+      return b > r ? 'blue' : r > b ? 'red' : 'neither';
+    }, { timeout: 10_000, intervals: [100, 250, 500] }).toBe('blue');
+
+    const blueExport = await exportAndDecode(page);
+    await test.info().attach('replace-final-export', { body: blueExport.bytes, contentType: 'image/png' });
+    const blueFound = await exportHasTwoColours(
+      page, blueExport.bytes, { rMin: 150, gMax: 110, bMax: 110 }, { blueOverRed: 15, blueOverGreen: 15 },
+    );
+    expect(blueFound.hasB, 'the blue crest must be visible after replacing').toBe(true);
+    expect(blueFound.hasA, 'the red crest must be GONE -- a replace, not a merge').toBe(false);
   });
 });

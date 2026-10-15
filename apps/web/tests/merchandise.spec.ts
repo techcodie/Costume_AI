@@ -524,6 +524,61 @@ test.describe('movie merchandise', () => {
   });
 
   /**
+   * A REAL, REPRODUCED DEFECT (Phase 37): `onEmbroideryFile` used to commit
+   * the chosen file as the view's new source identity (`pendingFile`,
+   * `sourceSha256`, `sourceName`) BEFORE confirming the file actually
+   * decodes as an image. A corrupted or unreadable re-upload over a
+   * previously saved, working artwork showed an honest error — but the
+   * committed source identity had already been overwritten with the bad
+   * file, so "Save changes" silently uploaded the garbage bytes over the
+   * good ones. Reproduced exactly as described: save a real artwork,
+   * upload a corrupted one over it, save again (no warning), reload — the
+   * good artwork was gone, replaced by an unreadable one. Fixed by gating
+   * the commit on a confirmed decode (`MerchandiseCustomizer.tsx`'s
+   * `buildPlanFor`'s own `onDecoded` callback).
+   */
+  test('a corrupted re-upload does not destroy a previously saved artwork on the next save', async ({ page, context }) => {
+    const org = await seedOrg('merch-embroidery-corrupt');
+    await useSession(context, org);
+    await createCollection(page, 'Corrupt Reupload Collection');
+    await createProduct(page, 'Corrupt Reupload Collection', 'tshirt', 'Corrupt Reupload Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    // A real, valid, good artwork -- saved once.
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'good-crest.png', mimeType: 'image/png', buffer: png(14, 14, [20, 120, 200]),
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await page.getByTestId('merchandise-design-name').fill('Survives a bad re-upload');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    // A CORRUPTED re-upload over the top: an honest error, and the previous
+    // artwork's own preview must not be replaced by a failed one.
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'corrupt-crest.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xde, 0xad, 0xbe, 0xef]),
+    });
+    await expect(page.getByTestId('merchandise-embroidery-error')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+
+    // SAVING AGAIN after the failed re-upload must not destroy the good,
+    // already-saved artwork.
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    // A REAL RELOAD -- the good artwork, not the corrupted one, must come back.
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load').click();
+    await expect(page.getByTestId('merchandise-embroidery-loading')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('merchandise-embroidery-restore-error')).toHaveCount(0);
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+  });
+
+  /**
    * WHEN BOTH A PRINT AND EMBROIDERY EXIST ON THE SAME VIEW, dragging is
    * ambiguous, so the explicit "Move: Print / Embroidery" choice appears
    * and actually governs which placement a drag updates.
