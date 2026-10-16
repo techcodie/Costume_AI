@@ -169,9 +169,19 @@ function composePrintOnGarment(
 
   paint();
 
+  /* LUMINANCE ONLY, NEVER HUE -- see EmbroideryPlacement.tsx's own
+     composeOnGarment and its comment on this identical pass: a straight
+     multiply of the full-colour garment tints the print's own colours
+     toward the GARMENT'S colour, not just its shading. This function
+     exists specifically to give print "the SAME multiply-shadow
+     treatment embroidery's own compositing already has" (this file's own
+     words, above) -- fixing one without the other would leave print
+     colours wrong on a saturated garment while embroidery thread colours
+     read correctly right next to it on the same page. */
   lctx.save();
   lctx.globalCompositeOperation = 'multiply';
   lctx.globalAlpha = 0.3;
+  lctx.filter = 'grayscale(1)';
   lctx.drawImage(garment, 0, 0, w, h);
   lctx.restore();
 

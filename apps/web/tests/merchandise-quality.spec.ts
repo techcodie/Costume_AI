@@ -1811,4 +1811,66 @@ test.describe('garment output quality lab', () => {
     expect(reloadedHood[1], 'the hood print must survive a reload').toBeGreaterThan(120);
     expect(reloadedCuff[2], 'the cuffs print must survive a reload').toBeGreaterThan(reloadedCuff[0]);
   });
+
+  /**
+   * Phase 47 — a real defect found via a standalone benchmark harness
+   * calling composeOnGarment/composePrintOnGarment directly against real
+   * garment PHOTOGRAPHS (not this SVG renderer), then reproduced here
+   * against the actual product: `composeOnGarment`'s own step 4 re-applies
+   * the garment image in `multiply` to carry the garment's shading across
+   * the thread — but a straight multiply of a SATURATED garment colour
+   * also shifts the thread's own HUE toward the garment's, not just its
+   * luminance. Measured on a real red garment photo in the standalone
+   * harness: white thread read back as rgb(211,156,156) -- a 55-point
+   * gap between the red channel and green/blue -- while the identical
+   * measurement on a near-neutral black photo showed every channel
+   * moving together (no hue shift, only dimming), which is why this was
+   * never caught by eye on a dark garment. Fixed by desaturating the
+   * re-applied garment copy (`ctx.filter = 'grayscale(1)'`) before the
+   * multiply, in both `composeOnGarment` and the identically-patterned
+   * `composePrintOnGarment` (that function's own comment says it exists
+   * to give print "the SAME multiply-shadow treatment embroidery's own
+   * compositing already has" -- fixing one without the other would have
+   * left that claim false).
+   */
+  test('white embroidery thread stays neutral on a saturated garment colour, not tinted toward it', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-neutral-thread-on-saturated');
+    await useSession(context, org);
+    await createCollection(page, 'Neutral Thread Collection');
+    await createProduct(page, 'Neutral Thread Collection', 'tshirt', 'Neutral Thread Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    // A strongly saturated red -- the exact shape of garment that makes a
+    // hue-shift defect visible (a near-neutral garment like black or white
+    // cannot show it: every channel moves together there either way).
+    await page.getByTestId('merchandise-color-custom').fill('#c81e1e');
+    await waitUntilSettled(page);
+
+    const whiteDisc = pngRGBA(40, 40, (x, y) => (
+      ((x - 20) / 18) ** 2 + ((y - 20) / 18) ** 2 <= 1 ? [255, 255, 255, 255] : [0, 0, 0, 0]
+    ));
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'white-disc.png', mimeType: 'image/png', buffer: whiteDisc,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-empty-plan')).toHaveCount(0);
+
+    const exported = await exportAndDecode(page);
+    await test.info().attach('neutral-thread-export', { body: exported.bytes, contentType: 'image/png' });
+    // DEFAULT_PLACEMENT (lib/embroidery.ts): centred at (0.375, 0.335).
+    const [r, g, b] = await exportSampleAt(page, exported.bytes, 0.375, 0.335);
+    const spread = Math.max(r, g, b) - Math.min(r, g, b);
+    // A near-neutral result allows the SAME dimming a dark garment would
+    // legitimately cause (luminance), just not a channel SPREAD -- the
+    // defect this fix closes produced a 55-point spread; a healthy render
+    // stays within a small fraction of that.
+    expect(spread, `white embroidery thread on a red garment must stay near-neutral (rgb ${r},${g},${b}), not shift toward the garment's own hue`).toBeLessThan(20);
+    // And it must not have gone fully transparent/unworked -- a spread of
+    // 0 from an empty read would vacuously pass the assertion above.
+    expect(r + g + b, 'the sampled point must actually be inside the worked thread, not empty garment').toBeGreaterThan(200);
+  });
 });

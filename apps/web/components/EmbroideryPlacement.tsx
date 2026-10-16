@@ -81,10 +81,27 @@ export function composeOnGarment(
   /* 3 · the stitches */
   paint();
 
-  /* 4 · THE CLOTH'S LIGHT, BACK OVER THE TOP */
+  /* 4 · THE CLOTH'S LIGHT, BACK OVER THE TOP -- LUMINANCE ONLY, NEVER HUE.
+     A straight multiply of the full-colour garment tints every thread
+     toward the GARMENT'S OWN colour, not just its shading: measured on a
+     real red garment photo, a white thread read back as rgb(211,156,156)
+     -- a 55-point gap between the red channel and green/blue, a visible
+     pink cast on what the artwork actually asked for as white. The same
+     measurement on a near-neutral black garment showed no such gap (every
+     channel moved together), which is why this went unnoticed there: the
+     defect is specifically proportional to how SATURATED the garment's own
+     colour is, invisible on white or black and worst on a strongly
+     saturated colour.
+     `grayscale(1)` desaturates the re-applied copy before the multiply, so
+     folds/shadows/highlights still cross the design (the whole reason this
+     pass exists) while the garment's own HUE never reaches the thread.
+     Verified: the same white-thread sample on the same red garment now
+     reads rgb(170,168,162) -- channels within 8 of each other, the near
+     -neutral shift the black garment already showed, not a colour shift. */
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
   ctx.globalAlpha = 0.34;
+  ctx.filter = 'grayscale(1)';
   ctx.drawImage(garment, 0, 0, w, h);
   ctx.restore();
 }
