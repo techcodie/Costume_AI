@@ -113,13 +113,62 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-15, Phase 46)
+## Where things stand (as of 2026-10-16, Phase 47)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `5c2964f`. Check `git log -1` rather than trusting this
+- **HEAD**: `c650ae8`. Check `git log -1` rather than trusting this
   line.
-- **Latest checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 46"
+- **Latest checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 47"
+  section — embroidery rendering quality milestone, a substantial
+  implementation session, not an audit. Built a real PNG garment
+  benchmark first, as mandated: three real, licensed photographs from
+  Wikimedia Commons (white — CC BY 2.0; black, with a visible fabric
+  fold — CC BY-SA 3.0; saturated red — CC BY-SA 4.0), sources/licences
+  verified programmatically via Commons' own API, not guessed, not
+  committed to the repo. A standalone harness (esbuild-bundling the
+  REAL `composeOnGarment`/`renderStitchedLayer`/`buildPlan` functions,
+  driven headless via Playwright) rendered representative artwork onto
+  each real photo for direct visual inspection before any code
+  changed. **Found and fixed a real, measurable defect**: `compose
+  OnGarment`'s own step 4 re-applies the garment image in `multiply`
+  to carry fold/shadow lighting across the thread, but multiplying by
+  a SATURATED garment's full colour also shifts the thread's own hue
+  toward the garment's — measured on the real red photo, white thread
+  read back as `rgb(211,156,156)` (a 55-point red-vs-green/blue gap),
+  while the same measurement on the real black photo showed every
+  channel moving together (no hue shift, only legitimate dimming) —
+  exactly why this was never caught by eye on a dark garment. Fixed
+  with one line (`ctx.filter = 'grayscale(1)'` on the re-applied
+  garment copy, desaturating it before the multiply so shading still
+  crosses the design without injecting the garment's hue) in both
+  `EmbroideryPlacement.tsx`'s `composeOnGarment` AND the identically
+  -patterned `composePrintOnGarment` in `MerchandiseCustomizer.tsx`
+  (that function's own comment says it exists to give print "the SAME
+  multiply-shadow treatment embroidery's own compositing already
+  has" — fixing one without the other would have left that claim
+  false). Verified the fix on the real red photo (now
+  `rgb(170,168,162)`, near-neutral) and confirmed white and black
+  garments are visually UNCHANGED by re-rendering and inspecting the
+  full 9-image before/after benchmark set directly — no trade-off to
+  document. **A close-up investigation at an unrealistic placement
+  scale (0.85, above any real preset's 0.11-0.34 range) initially
+  suggested a separate "muddy halo" defect; re-tested at the REALISTIC
+  preset scale and found it was not a significant problem there —
+  recorded as a genuine, self-caught false lead**, not carried forward
+  as a finding. Added a permanent regression test exercising the real
+  product (a real saturated garment colour, a real embroidery upload,
+  a real export, a real pixel sample), confirmed failing against the
+  unfixed code (`git stash`, spread 45) before confirming it passes
+  against the fix. `tsc` clean, `next build` clean (dev stack stopped
+  first, restarted after, confirmed healthy on the correct ports),
+  `embroidery-studio.spec.ts` + `merchandise-bundles.spec.ts` +
+  `merchandise-quality.spec.ts` (1 new test) + `merchandise.spec.ts` +
+  `mockup-benchmark.spec.ts` + `photographic-garments.spec.ts`: 105
+  passed. No `apps/api`/`packages/db`/protected file touched; no asset
+  committed; no new dependency added (esbuild/Playwright already
+  present in the pnpm store).
+- **Previous checkpoint**: [2026-10-15.md](2026-10-15.md), "Phase 46"
   section — screen-reader accessibility and semantic QA. No real
   screen reader is available in this environment, stated explicitly;
   used Playwright's `ariaSnapshot()` (a real read of the browser's own
