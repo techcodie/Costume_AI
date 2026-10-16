@@ -113,13 +113,44 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-16, Phase 47)
+## Where things stand (as of 2026-10-16, Phase 48)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `6805483`. Check `git log -1` rather than trusting this
-  line.
-- **Latest checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 47"
+- **HEAD**: check `git log -1` rather than trusting any line here.
+- **Latest checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 48"
+  section — an audit-first embroidery-quality mission that found no
+  real defect and made no rendering change. Re-created Phase 47's
+  exact benchmark (same three licensed Wikimedia garment photos, same
+  harness technique) and rendered 8 representative cases — straight
+  AND curved-stroke lettering, a 3-colour logo, a curved fine-detail
+  shape, white-on-dark, dark-on-white, saturated-on-saturated, across
+  white/black/red garments — all at the REALISTIC `centre-chest`
+  preset scale (0.34), never an inflated one. Before trusting any
+  "normal size" render, read the REAL in-product canvas resolutions
+  from source rather than assuming: live preview 768×912 (`MERCH_FRAME`
+  × `dpr×0.6`, capped `dpr=2`), export 1600×1900, both via the
+  identical `composeOnGarment` call (so preview/export agreement is
+  structural, not a separate thing to verify). Inspected every case
+  directly at both real resolutions plus a genuine close-up tier: clean
+  diagonal stitch texture, convincing raised/beveled look, crisp edges
+  with no halo at realistic scale, no fine-detail loss, Phase 47's
+  hue-preservation fix holding on all three garment colours. One
+  targeted extra case (lettering placed to straddle the black garment's
+  visible fold) confirmed fold shading does carry through the thread,
+  per the architecture. Concluded the renderer is already convincing
+  for the tested cases — explicitly permitted by this mission's own
+  brief rather than forcing a change. Full regression suite re-run:
+  105/105 (two retries needed, both confirmed environmental, not code
+  — a flaky reload test that passed clean in isolation, and the e2e
+  stack's own MinIO container found OOM-killed three hours earlier,
+  unrelated to this phase, restarted and reconfirmed). `tsc` clean,
+  `next build` clean (dev stack stopped first, restarted after,
+  confirmed healthy on 3192/3193). No production file changed. Mid
+  -session the terminal was found pointed at an unrelated repository
+  (`Costume_AI`/`web/body-front-back`); flagged before acting, resumed
+  correctly in this worktree on explicit instruction.
+- **Previous checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 47"
   section — embroidery rendering quality milestone, a substantial
   implementation session, not an audit. Built a real PNG garment
   benchmark first, as mandated: three real, licensed photographs from
