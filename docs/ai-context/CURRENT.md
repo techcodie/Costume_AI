@@ -117,7 +117,7 @@ re-verified clean: 651/651 full e2e, zero failures.
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
-- **HEAD**: `c650ae8`. Check `git log -1` rather than trusting this
+- **HEAD**: `6805483`. Check `git log -1` rather than trusting this
   line.
 - **Latest checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 47"
   section — embroidery rendering quality milestone, a substantial
