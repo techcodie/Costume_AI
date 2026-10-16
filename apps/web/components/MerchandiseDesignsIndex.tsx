@@ -16,12 +16,32 @@ import Link from 'next/link';
 
 import type { MerchandiseCollection, MerchandiseDesign, MerchandiseProduct } from '../lib/api';
 import { PRODUCT_TYPE_ICON, PRODUCT_TYPE_LABEL, type MerchProductType } from '../lib/merch-garments';
-import { GarmentThumbnail } from './GarmentThumbnail';
+import { MerchandiseDesignThumbnail } from './MerchandiseDesignThumbnail';
 
 export interface MerchandiseDesignRow {
   design: MerchandiseDesign;
   product: MerchandiseProduct;
   collection: MerchandiseCollection;
+}
+
+/** The design's print source for whichever view it was last saved showing
+ * — resolved to an actual loadable URL, or `null` when there is nothing to
+ * draw (no print, an orphaned source, or an unavailable concept). A
+ * moodboard-kind source has no URL of its own on the design record (see
+ * `MerchResolvedConceptPrintSource`'s own comment: that field only
+ * resolves for the concept kind) — resolved here against the project's
+ * own reference images, the same list `MerchandiseCustomizer` resolves
+ * against for its live preview. */
+function resolvePrintUrl(
+  design: MerchandiseDesign, referenceImagesById: Map<string, string>,
+): string | null {
+  const orphaned = design.view === 'front' ? design.printSourceOrphaned : design.backPrintSourceOrphaned;
+  if (orphaned) return null;
+  const source = design.view === 'front' ? design.printSource : design.backPrintSource;
+  if (source !== null) return source.available ? source.url : null;
+  const imageId = design.view === 'front' ? design.printSourceMoodboardImageId : design.backPrintSourceMoodboardImageId;
+  if (imageId !== null) return referenceImagesById.get(imageId) ?? null;
+  return null;
 }
 
 function printStatus(design: MerchandiseDesign, view: 'front' | 'back'): string {
@@ -42,8 +62,23 @@ function embroideryStatus(design: MerchandiseDesign, view: 'front' | 'back'): st
   return emb.available ? 'embroidery' : 'embroidery (unavailable)';
 }
 
-export function MerchandiseDesignsIndex({ rows }: { rows: MerchandiseDesignRow[] }): React.ReactElement {
+export function MerchandiseDesignsIndex({
+  rows, referenceImages = [],
+}: {
+  rows: MerchandiseDesignRow[];
+  /** The project's own resolvable moodboard reference images (id + url) —
+   * used only to resolve a moodboard-kind print source's URL for a card's
+   * thumbnail. Optional and defaulted to empty so existing callers and
+   * tests that do not care about print thumbnails need no change; a
+   * missing list just means every moodboard-kind print falls back to the
+   * flat thumbnail, same as before this phase. */
+  referenceImages?: { id: string; url: string }[];
+}): React.ReactElement {
   const [query, setQuery] = useState('');
+  const referenceImagesById = useMemo(
+    () => new Map(referenceImages.map((i) => [i.id, i.url])),
+    [referenceImages],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -114,11 +149,13 @@ export function MerchandiseDesignsIndex({ rows }: { rows: MerchandiseDesignRow[]
                 className="merch-designs__card"
                 data-testid="merchandise-design-card"
               >
-                <GarmentThumbnail
+                <MerchandiseDesignThumbnail
                   productType={product.productType as MerchProductType}
                   hex={design.garmentColorHex}
                   view={design.view}
                   regionColors={design.regionColors}
+                  printUrl={resolvePrintUrl(design, referenceImagesById)}
+                  printPlacement={design.print[design.view]}
                   className="merch-designs__card-thumb"
                   testId="merchandise-design-card-thumb"
                 />

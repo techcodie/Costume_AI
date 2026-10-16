@@ -41,6 +41,7 @@ import { MerchandiseDesignsIndex, type MerchandiseDesignRow } from '../../../com
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
 import type {
   MerchandiseCollectionListResponse, MerchandiseProductListResponse, MerchandiseDesignListResponse,
+  MoodboardListResponse,
 } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -84,6 +85,33 @@ async function loadAllDesigns(
   }
 }
 
+/** The SAME resolvable-reference-image list `MerchandiseCustomizer`'s own
+ * parent page already loads per-product (`flattenReferenceImages`) — one
+ * project-wide fetch here, not per-design, so a card's moodboard-kind
+ * print can be resolved to a real URL without the heavier per-design cost
+ * a second round trip per card would add. A failed or missing fetch
+ * degrades to an empty list, which `MerchandiseDesignsIndex` already
+ * treats as "resolve nothing, show the flat thumbnail" — not a page
+ * failure, since the design list itself is still correct without it. */
+async function loadReferenceImages(
+  session: Awaited<ReturnType<typeof readSession>>,
+): Promise<{ id: string; url: string }[]> {
+  if (session === null) return [];
+  try {
+    const result = await apiFetch<MoodboardListResponse>(session, `/v1/projects/${session.projectId}/moodboards`);
+    if (!result.ok) return [];
+    const out: { id: string; url: string }[] = [];
+    for (const board of result.body.moodboards) {
+      for (const image of board.images) {
+        if (image.available && image.url !== null) out.push({ id: image.id, url: image.url });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 async function loadProjectTitle(session: Awaited<ReturnType<typeof readSession>>): Promise<string | null> {
   if (session === null) return null;
   try {
@@ -98,8 +126,8 @@ async function loadProjectTitle(session: Awaited<ReturnType<typeof readSession>>
 
 export default async function MerchandiseDesignsPage(): Promise<React.ReactElement> {
   const session = await readSession();
-  const [{ rows, unreachable }, projectTitle] = await Promise.all([
-    loadAllDesigns(session), loadProjectTitle(session),
+  const [{ rows, unreachable }, projectTitle, referenceImages] = await Promise.all([
+    loadAllDesigns(session), loadProjectTitle(session), loadReferenceImages(session),
   ]);
 
   return (
@@ -128,7 +156,7 @@ export default async function MerchandiseDesignsPage(): Promise<React.ReactEleme
         ) : unreachable ? (
           <ApiUnreachable what="an incomplete design list is worse than no list — nothing is shown as all of it." />
         ) : (
-          <MerchandiseDesignsIndex rows={rows} />
+          <MerchandiseDesignsIndex rows={rows} referenceImages={referenceImages} />
         )}
       </main>
     </div>

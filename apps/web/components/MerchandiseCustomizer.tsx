@@ -99,6 +99,12 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
  * export, which Embroidery Studio also calls — a shared function's own
  * behaviour is not the thing to change for one caller's new need.
  *
+ * EXPORTED (Phase 49) for one additional, read-only caller —
+ * `MerchandiseDesignThumbnail.tsx`, which composites a saved design's real
+ * print onto its gallery-card thumbnail. That caller never alters this
+ * function's own behaviour, so the rationale above still holds: nothing
+ * about what THIS function does changed to accommodate it.
+ *
  * ── CLIPPED TO THE GARMENT'S OWN SILHOUETTE — a real defect this phase's
  *    own reproduction found, not assumed from the pattern of other fixes ──
  *
@@ -121,7 +127,7 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
  * approximation — no new geometry, no second source of truth about where
  * the garment's edge is.
  */
-function composePrintOnGarment(
+export function composePrintOnGarment(
   ctx: CanvasRenderingContext2D, garment: HTMLImageElement, print: HTMLImageElement,
   placement: Placement, w: number, h: number, regionPathD?: string,
 ): void {

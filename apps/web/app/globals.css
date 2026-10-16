@@ -5908,6 +5908,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .garment-thumb svg { width: 100%; height: 100%; display: block; }
 
+/* `MerchandiseDesignThumbnail` (Phase 49): the flat `.garment-thumb` SVG
+ * stays the layout basis and the first paint; a same-sized canvas is
+ * absolutely positioned over it and revealed only once a real print has
+ * been composited onto it — see that component's own header for why. */
+.garment-thumb-overlay { position: relative; display: block; width: 100%; }
+.garment-thumb-overlay__canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border-radius: var(--radius);
+}
+
 /* ── Saved Merchandise Designs index (Phase 9) ───────────────────────────── */
 
 .merch-designs { display: flex; flex-direction: column; gap: var(--space-xl); }

@@ -374,6 +374,25 @@ function exportBoundingBoxRatioInWindow(
   });
 }
 
+/** Samples one pixel of a LIVE on-page `<canvas>` (found by its own
+ * `data-testid`) at a fractional position — the same reduced-result
+ * discipline as `exportSampleAt` below, but for a canvas already in the
+ * DOM rather than a decoded export. */
+function canvasElementSampleAt(
+  page: Page, testId: string, xFrac: number, yFrac: number,
+): Promise<[number, number, number, number]> {
+  return page.evaluate(({ testId: id, xFrac: fx, yFrac: fy }) => {
+    const c = document.querySelector(`canvas[data-testid="${id}"]`);
+    if (!(c instanceof HTMLCanvasElement)) throw new Error('canvas not found');
+    const g = c.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    const x = Math.min(c.width - 1, Math.max(0, Math.round(fx * c.width)));
+    const y = Math.min(c.height - 1, Math.max(0, Math.round(fy * c.height)));
+    const d = g.getImageData(x, y, 1, 1).data;
+    return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0, d[3] ?? 0] as [number, number, number, number];
+  }, { testId, xFrac, yFrac });
+}
+
 /** Decodes the export INSIDE the browser and samples ONE pixel at a
  * fractional position — returns four numbers, never the buffer. */
 function exportSampleAt(page: Page, bytes: Buffer, xFrac: number, yFrac: number): Promise<[number, number, number, number]> {
@@ -1872,5 +1891,96 @@ test.describe('garment output quality lab', () => {
     // And it must not have gone fully transparent/unworked -- a spread of
     // 0 from an empty read would vacuously pass the assertion above.
     expect(r + g + b, 'the sampled point must actually be inside the worked thread, not empty garment').toBeGreaterThan(200);
+  });
+
+  /**
+   * THE DESIGNS-GALLERY THUMBNAIL MUST SHOW THE REAL PRINT (Phase 49).
+   *
+   * Before this, every saved-design card used `GarmentThumbnail` directly
+   * — garment colour and shape only, never a print. A design WITH a print
+   * still showed its own status tag reading "front: moodboard print"
+   * right next to a thumbnail with no print on it at all: the card
+   * contradicted its own label. Confirmed first by a real screenshot of a
+   * saved design next to its own live customiser preview, then fixed by
+   * `MerchandiseDesignThumbnail` compositing the real print onto the
+   * thumbnail via the exported `composePrintOnGarment` — the SAME
+   * compositor the live preview and export already use, not a second
+   * rendering path.
+   */
+  test('the designs-gallery thumbnail shows a saved print, not just the flat garment colour', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-design-thumbnail-print');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'ThumbQuality');
+    expect(characterId).not.toBe('');
+
+    // A bold, saturated green -- easy to tell apart from the blue garment
+    // underneath by eye and by a simple channel threshold.
+    const logo = pngRGBA(50, 50, (x, y) => (
+      ((x - 25) ** 2 + (y - 25) ** 2 <= 400) ? [20, 170, 60, 255] : [0, 0, 0, 0]
+    ));
+    await uploadMoodboardImage(page, 'ThumbQuality', 'Thumbnail Quality Rig', {
+      name: 'thumb-quality-logo.png', mimeType: 'image/png', buffer: logo,
+    });
+
+    await createCollection(page, 'Thumbnail Quality Collection');
+    await createProduct(page, 'Thumbnail Quality Collection', 'tshirt', 'Thumbnail Quality Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#1f6fd1');
+
+    const printSelect = page.getByTestId('merchandise-print-select');
+    await expect(printSelect.locator('option')).toHaveCount(2);
+    await printSelect.selectOption({ label: 'Thumbnail Quality Rig — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Thumbnail Quality Printed Design');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.goto('/merchandise/designs');
+    await expect(page.getByTestId('merchandise-designs-index')).toBeVisible();
+    const card = page.getByTestId('merchandise-design-card').filter({ hasText: 'Thumbnail Quality Printed Design' });
+    await expect(card).toHaveCount(1);
+    // front: moodboard print is what the card's own status tag claims --
+    // the exact claim the thumbnail used to contradict.
+    await expect(card.getByTestId('merchandise-design-card-status')).toContainText('front: moodboard print');
+
+    // The flat SVG thumbnail is the first paint; it is REPLACED by a
+    // canvas once the print has actually composited -- poll for that
+    // rather than assuming a fixed delay, since the image load is real.
+    const thumbCanvas = card.locator('canvas[data-testid="merchandise-design-card-thumb"]');
+    await expect(thumbCanvas, 'the thumbnail must become a composited canvas, not stay the flat SVG').toBeVisible({ timeout: 10_000 });
+
+    // DEFAULT_PRINT_PLACEMENT.front (MerchandiseCustomizer.tsx): centred
+    // at (0.5, 0.42) -- the real saved placement this design used.
+    const [r, g, b] = await canvasElementSampleAt(page, 'merchandise-design-card-thumb', 0.5, 0.42);
+    expect(g, `the thumbnail must show the print's own green at its placement centre (rgb ${r},${g},${b}), not the plain blue garment`).toBeGreaterThan(r + 20);
+    expect(g, `the thumbnail must show the print's own green (rgb ${r},${g},${b})`).toBeGreaterThan(b + 20);
+  });
+
+  test('a saved design with NO print keeps the flat, instant thumbnail -- no canvas, no network cost', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-design-thumbnail-no-print');
+    await useSession(context, org);
+    await createCollection(page, 'Plain Thumbnail Collection');
+    await createProduct(page, 'Plain Thumbnail Collection', 'hoodie', 'Plain Thumbnail Hoodie');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.getByTestId('merchandise-color-custom').fill('#2b2b2b');
+
+    await page.getByTestId('merchandise-design-name').fill('Plain Saved Design');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    await page.goto('/merchandise/designs');
+    await expect(page.getByTestId('merchandise-designs-index')).toBeVisible();
+    const card = page.getByTestId('merchandise-design-card').filter({ hasText: 'Plain Saved Design' });
+    await expect(card).toHaveCount(1);
+    await expect(card.getByTestId('merchandise-design-card-status')).toContainText('front: no print');
+    await expect(card.locator('canvas[data-testid="merchandise-design-card-thumb"]'), 'no print means no canvas is ever mounted').toHaveCount(0);
+    await expect(card.locator('[data-testid="merchandise-design-card-thumb"]')).toBeVisible();
   });
 });
