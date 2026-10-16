@@ -113,12 +113,45 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-16, Phase 48)
+## Where things stand (as of 2026-10-16, Phase 49)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
 - **HEAD**: check `git log -1` rather than trusting any line here.
-- **Latest checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 48"
+- **Latest checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 49"
+  section — a product-wide visual-quality mission (not confined to
+  embroidery, since Phase 48 already found that area convincing).
+  Found that the saved-designs gallery (`MerchandiseDesignsIndex.tsx`)
+  and the product catalogue both used `GarmentThumbnail` — a flat SVG
+  render of garment colour/shape only, deliberately never drawing a
+  print (Phase 27's own documented trade-off). Reproduced with a real
+  saved design: the gallery card's own status tag read "front:
+  moodboard print" directly above a thumbnail showing a plain,
+  printless shirt — a visible self-contradiction, confirmed by
+  screenshotting the real product (live preview vs. gallery card vs.
+  product card) before touching any code. Fixed with a new
+  `MerchandiseDesignThumbnail.tsx`, used only by the designs gallery:
+  falls back to the unchanged `GarmentThumbnail` for the common no
+  -print case (zero added cost), and for a design with a real,
+  resolvable print, composites it via the now-exported
+  `composePrintOnGarment` (`MerchandiseCustomizer.tsx` — the SAME
+  compositor the live preview/export already use, not a second
+  rendering path), with the flat SVG as the first paint until the
+  real print has actually loaded and composited. A moodboard-kind
+  print source is resolved against the project's reference images,
+  fetched once for the whole gallery page, not per card. Embroidery
+  -only designs are a documented, deliberate remaining gap (the full
+  stitch-generation pipeline is too expensive to run per card in a
+  list). Two new permanent tests, bidirectionally verified (`git
+  stash` on exactly the wiring file reproduced the defect — "must
+  become a composited canvas" failed — the negative-control no-print
+  test was unaffected). `tsc` clean, `next build` clean (dev stack
+  stopped first, restarted after, confirmed healthy). 125 tests
+  passed across merchandise-quality/merchandise/merchandise-bundles/
+  workflow-index-pages/moodboards/embroidery-studio/students/
+  students-library. `GarmentThumbnail.tsx` and `MerchandiseCatalogue.tsx`
+  both left unchanged.
+- **Previous checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 48"
   section — an audit-first embroidery-quality mission that found no
   real defect and made no rendering change. Re-created Phase 47's
   exact benchmark (same three licensed Wikimedia garment photos, same
