@@ -26,6 +26,11 @@ export default async function MerchandiseProductPage({
   params, searchParams,
 }: {
   params: Promise<{ collectionId: string; productId: string }>;
+  // `design` is a real, recognised query param of this route (the
+  // customiser itself reads it client-side via `useSearchParams`, Phase
+  // 51) but is not consumed HERE -- `initialDesigns` below already
+  // carries every design `?design=` could possibly name, so there is
+  // nothing server-side left for this value to resolve against.
   searchParams: Promise<{ printImage?: string; printLabel?: string; printConcept?: string; design?: string }>;
 }): Promise<React.ReactElement> {
   const session = await readSession();
@@ -117,7 +122,6 @@ export default async function MerchandiseProductPage({
             moodboards={moodboards}
             initialPrintImageId={printParams.printImage ?? null}
             initialPrintConcept={printConcept}
-            initialLoadDesignId={printParams.design ?? null}
           />
         )}
       </main>

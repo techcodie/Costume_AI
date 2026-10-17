@@ -1181,4 +1181,189 @@ test.describe('movie merchandise', () => {
     expect(sheetHtml).toContain('1199.50');
     expect(sheetHtml).toContain('data:image/png;base64,');
   });
+
+  /**
+   * DESIGN-STATE RELIABILITY (Phase 51) — a save must update the URL with
+   * the REAL, server-confirmed design id (never a manufactured one, never
+   * before the save actually succeeds), and a real browser reload of that
+   * exact URL must restore the same saved customisation. Also covers the
+   * honesty requirement for an id the URL names that does not resolve:
+   * never a silently stale previous design left on screen, never a
+   * permanently stuck preview -- a visible, recoverable message instead,
+   * with the bad link left intact in the address bar rather than
+   * silently rewritten.
+   *
+   * A REAL race was found and fixed while building this (not merely
+   * reasoned about): `setLoadedDesignId` is synchronous but `router.
+   * replace` is not, so there is always one render where component state
+   * has already advanced to the newly-saved design while the URL has not
+   * caught up yet. An earlier version of the fix compared the URL
+   * against that same React state and read the gap as "the URL
+   * disagrees, revert" -- wiping every just-saved design back to blank,
+   * every single time. Fixed by comparing against a ref written
+   * synchronously at the moment of INTENT, and by making the reactive
+   * effect depend on nothing but the URL's own design id, not on
+   * `designs` (which updates slightly earlier than the URL does on its
+   * own post-save re-fetch, and was re-triggering the same effect on a
+   * stale `urlDesignId` snapshot).
+   */
+  test('saving updates the URL with the real design id, and reloading that URL restores the saved design', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('merch-url-sync');
+    await useSession(context, org);
+    await createCollection(page, 'URL Sync Collection');
+    await createProduct(page, 'URL Sync Collection', 'tshirt', 'URL Sync Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    const urlBeforeSave = page.url();
+    expect(urlBeforeSave).not.toContain('design=');
+
+    const oxbloodSwatch = page.locator('[data-testid="merchandise-color-swatch"][aria-label="Garment colour Oxblood"]');
+    await oxbloodSwatch.click();
+    await page.getByTestId('merchandise-design-name').fill('URL Sync Design');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    // The URL update follows `router.replace`, which is asynchronous
+    // relative to the save's own synchronous state updates -- poll for
+    // it rather than assuming it has already landed.
+    await expect.poll(() => page.url()).toContain('design=');
+    const urlAfterSave = page.url();
+    expect(urlAfterSave).not.toBe(urlBeforeSave);
+
+    // A REAL reload of that exact URL -- not a client-side navigation.
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await expect(page.getByTestId('merchandise-design-name')).toHaveValue('URL Sync Design');
+    await expect(oxbloodSwatch).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('merchandise-saved-indicator')).toBeVisible();
+    expect(page.url()).toBe(urlAfterSave);
+
+    // AN INVALID id IN THE SAME URL SHAPE -- honest and recoverable, not
+    // a silently stale previous design and not a permanently stuck one.
+    const badUrl = urlAfterSave.replace(/design=[^&]+/, 'design=00000000-0000-0000-0000-000000000000');
+    await page.goto(badUrl);
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await expect(page.getByTestId('merchandise-design-load-error')).toContainText('could not be found');
+    await expect(page.getByTestId('merchandise-design-name')).toHaveValue('');
+    // The bad link stays visible in the address bar rather than being
+    // silently rewritten out from under a link the user actually followed.
+    expect(page.url()).toBe(badUrl);
+  });
+
+  /**
+   * Switching between two SAVED designs must move the URL and the loaded
+   * state together, in one action — never one without the other, and
+   * never leaking one design's own colour/name into the other's. Also
+   * covers Back/Forward: a browser navigation between two design URLs
+   * must leave the displayed design agreeing with the address bar in
+   * both directions, not just the direction the user clicked toward.
+   */
+  test('switching designs updates URL and state together, with no leaked customization, and Back/Forward stay consistent', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('merch-url-switch');
+    await useSession(context, org);
+    await createCollection(page, 'Switch Collection');
+    await createProduct(page, 'Switch Collection', 'tshirt', 'Switch Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    const inkSwatch = page.locator('[data-testid="merchandise-color-swatch"][aria-label="Garment colour Ink"]');
+    const indigoSwatch = page.locator('[data-testid="merchandise-color-swatch"][aria-label="Garment colour Indigo"]');
+
+    await inkSwatch.click();
+    await page.getByTestId('merchandise-design-name').fill('Switch Design A');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    await expect.poll(() => page.url()).toContain('design=');
+    const urlA = page.url();
+
+    await page.getByTestId('merchandise-design-new').click();
+    await expect(page.getByTestId('merchandise-design-name')).toHaveValue('');
+    // `syncDesignUrl`'s own `router.replace` is asynchronous relative to
+    // the synchronous state reset above -- poll, the same discipline the
+    // save-success URL check above already uses.
+    await expect.poll(() => page.url()).not.toContain('design=');
+
+    await indigoSwatch.click();
+    await page.getByTestId('merchandise-design-name').fill('Switch Design B');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    await expect.poll(() => page.url()).toContain('design=');
+    const urlB = page.url();
+    expect(urlB).not.toBe(urlA);
+
+    // SWITCH BACK TO A via the real design list -- URL and state move together.
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')
+      .filter({ hasText: 'Switch Design A' }).click();
+    await expect.poll(() => page.url()).toBe(urlA);
+    await expect(page.getByTestId('merchandise-design-name')).toHaveValue('Switch Design A');
+    await expect(inkSwatch).toHaveAttribute('aria-pressed', 'true');
+    // NOT LEAKED from B.
+    await expect(indigoSwatch).toHaveAttribute('aria-pressed', 'false');
+
+    // BACK / FORWARD between the two real design URLs.
+    await page.goto(urlA);
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await page.goto(urlB);
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    expect(page.url()).toBe(urlA);
+    await expect(page.getByTestId('merchandise-design-name')).toHaveValue('Switch Design A');
+
+    await page.goForward();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    expect(page.url()).toBe(urlB);
+    await expect(page.getByTestId('merchandise-design-name')).toHaveValue('Switch Design B');
+  });
+
+  /**
+   * The Phase 50 listing draft stays scoped by the design's own real id
+   * through a design switch too (Phase 51) -- not just through a reload,
+   * which the Phase 50 test above already covers. A design with no draft
+   * of its own must never show another design's name/price/description.
+   */
+  test('a sale-preparation draft never leaks between two different saved designs', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('merch-listing-scope');
+    await useSession(context, org);
+    await createCollection(page, 'Listing Scope Collection');
+    await createProduct(page, 'Listing Scope Collection', 'tshirt', 'Listing Scope Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Listing Scope A');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    await expect(page.getByTestId('merchandise-listing-preview')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('merchandise-listing-mrp').fill('1000');
+    await page.getByTestId('merchandise-listing-price').fill('900');
+    await page.getByTestId('merchandise-listing-description').fill('Draft for A only');
+    await page.getByTestId('merchandise-listing-save').click();
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-new').click();
+    await page.getByTestId('merchandise-design-name').fill('Listing Scope B');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    await expect(page.getByTestId('merchandise-listing-preview')).toBeVisible({ timeout: 10_000 });
+
+    // B HAS NO DRAFT OF ITS OWN -- never A's.
+    await expect(page.getByTestId('merchandise-listing-mrp')).toHaveValue('');
+    await expect(page.getByTestId('merchandise-listing-description')).toHaveValue('');
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toHaveCount(0);
+
+    // SWITCHING BACK TO A restores A's own draft correctly.
+    await page.getByTestId('merchandise-design-list').getByTestId('merchandise-design-load')
+      .filter({ hasText: 'Listing Scope A' }).click();
+    await expect(page.getByTestId('merchandise-listing-preview')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('merchandise-listing-mrp')).toHaveValue('1000');
+    await expect(page.getByTestId('merchandise-listing-description')).toHaveValue('Draft for A only');
+  });
 });

@@ -31,6 +31,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 
 import { composeOnGarment } from './EmbroideryPlacement';
 import { sampleArtwork } from './EmbroideryCanvas';
@@ -512,7 +513,6 @@ function regionPrintPayload(
 
 export function MerchandiseCustomizer({
   product, collection, project, initialDesigns, moodboards, initialPrintImageId, initialPrintConcept,
-  initialLoadDesignId,
 }: {
   product: MerchandiseProduct;
   collection: MerchandiseCollection;
@@ -526,14 +526,11 @@ export function MerchandiseCustomizer({
    * the "View design request" link below is live from the very first
    * render, not only after a reload. */
   initialPrintConcept: { id: string; url: string | null; available: boolean; designRequestId: string } | null;
-  /** `?design=` from the Saved Merchandise Designs index (Phase 9) — a
-   * REAL, reloadable link to one exact saved design, not a client-only
-   * selection. Resolved against `initialDesigns` (already fetched
-   * server-side for this product) on mount, via the same `loadDesign`
-   * a manual click on the list below calls — no second load path. `null`
-   * or an id that does not match any of this product's own designs is a
-   * silent no-op: the customiser opens blank, same as today. */
-  initialLoadDesignId: string | null;
+  // `?design=` (Saved Merchandise Designs index, Phase 9) no longer comes
+  // in as a prop (Phase 51) -- `useSearchParams()` reads it directly, the
+  // same single source of truth the URL-reactive effect below keeps this
+  // component's loaded design in sync with, on first render and on every
+  // later change alike. See that effect's own comment.
 }): React.ReactElement {
   const productType = product.productType as MerchProductType;
   const referenceImages = useMemo(() => flattenReferenceImages(moodboards), [moodboards]);
@@ -678,6 +675,63 @@ export function MerchandiseCustomizer({
   // (see `saveDesign`); this only tracks "does the screen currently match
   // what the server last confirmed".
   const savedSnapshotRef = useRef<string>('');
+
+  /** Bumped at the start of EVERY design-identity change (`loadDesign`,
+   * `startNewDesign`) -- `buildPlanFor` captures the current value before
+   * its own async artwork fetch and checks it again before applying the
+   * result (Phase 51). A real, pre-existing race found while hardening
+   * design-switch reliability: nothing previously stopped a SLOWER
+   * in-flight embroidery fetch for the design the user just left from
+   * overwriting the FASTER one for the design they switched to, if the
+   * first happened to resolve second. */
+  const loadGenerationRef = useRef(0);
+
+  /**
+   * `?design=` IS THE SOURCE OF TRUTH for which design is active (Phase
+   * 51) -- the same discipline `MoodboardsWorkspace.tsx`'s own
+   * `?category=` deep-linking already established ("the URL is the only
+   * source of truth, so it cannot go stale against itself"). `router.
+   * replace`, never `push`, for the identical reason that file states:
+   * saving or switching a design is not a new place to go Back to, it is
+   * the same place, refined. `loadedDesignId` and the rest of this
+   * component's editable fields still need to be real `useState` --
+   * loading a design is a complex multi-field side effect, not a pure
+   * derivation the way a category filter is -- but they are kept IN SYNC
+   * with the URL by the effect below, not by a second, independent path.
+   *
+   * `lastSyncedDesignIdRef`, NOT `loadedDesignId` itself, is what the
+   * reactive effect below compares the URL against -- a REAL race found
+   * by reproducing this feature end to end, not reasoned about in the
+   * abstract: `setLoadedDesignId` (inside `saveDesign`) is synchronous,
+   * but `router.replace` (Next's own App Router) applies the new
+   * `searchParams` on a LATER tick. On the render in between, `loadedDesignId`
+   * had already advanced to the newly-saved id while `urlDesignId` had
+   * not caught up yet -- comparing against `loadedDesignId` read that gap
+   * as "the URL disagrees with our state, revert to match it", which
+   * wiped the just-saved design's own state back to blank on every
+   * single save. The ref is written SYNCHRONOUSLY, at the moment of
+   * INTENT, by whichever side initiates a change (`syncDesignUrl` when
+   * this component decides the id, the effect itself when the URL does)
+   * -- so the comparison never depends on when Next's router actually
+   * finishes applying it.
+   */
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlDesignId = useMemo(() => searchParams.get('design'), [searchParams]);
+  const lastSyncedDesignIdRef = useRef<string | null>(null);
+  const syncDesignUrl = useCallback((id: string | null) => {
+    lastSyncedDesignIdRef.current = id;
+    const params = new URLSearchParams(searchParams.toString());
+    if (id === null) params.delete('design'); else params.set('design', id);
+    const qs = params.toString();
+    router.replace(qs === '' ? pathname : `${pathname}?${qs}`, { scroll: false });
+  }, [searchParams, pathname, router]);
+  /** Set only when the URL names a design that does not resolve against
+   * this product's own designs -- an HONEST, RECOVERABLE state (the
+   * customiser still opens, blank, same as no `?design=` at all) rather
+   * than a permanently stuck preview or a silently-wrong one. */
+  const [designLoadError, setDesignLoadError] = useState<string | null>(null);
   const snapshot = useMemo(() => JSON.stringify({
     colorHex, regionColors, sleeve, designName,
     views: VIEWS.map((v) => ({
@@ -815,11 +869,20 @@ export function MerchandiseCustomizer({
     v: MerchView, source: { url: string } | { file: File }, settings: EmbroiderySettings,
     onDecoded?: () => void,
   ): Promise<void> => {
+    // Phase 51: captured BEFORE the async work below -- if the user
+    // switches to a different design (or starts fresh) while this is
+    // still in flight, `loadGenerationRef.current` moves on and every
+    // `patchEmbroidery` call past this point is silently discarded rather
+    // than applied to whatever is on screen by the time it resolves. Not
+    // an error -- the user moved on, same as any other stale response.
+    const generation = loadGenerationRef.current;
+    const stale = (): boolean => loadGenerationRef.current !== generation;
     patchEmbroidery(v, { loading: true, error: null });
     const objectUrl = 'file' in source ? URL.createObjectURL(source.file) : null;
     const imageSrc = objectUrl ?? ('url' in source ? source.url : '');
     try {
       const img = await loadImage(imageSrc);
+      if (stale()) return;
       if (img === null) {
         patchEmbroidery(v, {
           loading: false,
@@ -829,6 +892,7 @@ export function MerchandiseCustomizer({
       }
       onDecoded?.();
       const result = planFromImage(img, settings);
+      if (stale()) return;
       if (result === 'unreadable') {
         patchEmbroidery(v, { loading: false, error: 'Could not sample that image for stitching.' });
         return;
@@ -1002,11 +1066,16 @@ export function MerchandiseCustomizer({
       // THE SERVER CONFIRMED IT — only now is this "saved", and only now
       // does the dirty-state baseline move.
       savedSnapshotRef.current = snapshot;
-      setLoadedDesignId(typeof body['id'] === 'string' ? body['id'] : loadedDesignId);
+      // NEVER MANUFACTURE AN ID (Phase 51): the URL is only ever updated
+      // from the server's OWN confirmed id, never from a guess, and never
+      // before this `response.ok` check above has already passed.
+      const confirmedId = typeof body['id'] === 'string' ? body['id'] : null;
+      setLoadedDesignId(confirmedId ?? loadedDesignId);
       setSaveSuccess(loadedDesignId === null ? 'Saved as a new design.' : 'Changes saved.');
       // The listing panel's own preview regenerates from this confirmed
       // write, not from a work-in-progress canvas -- see its own effect.
       setDesignVersion((v) => v + 1);
+      if (confirmedId !== null) syncDesignUrl(confirmedId);
       const listed = await fetch(`/api/merchandise/products/${product.id}/designs`);
       if (listed.ok) {
         const listedBody = await listed.json() as { designs: MerchandiseDesign[] };
@@ -1015,9 +1084,11 @@ export function MerchandiseCustomizer({
     } finally {
       setSaving(false);
     }
-  }, [product.id, designName, colorHex, regionColors, sleeve, view, views, loadedDesignId, snapshot]);
+  }, [product.id, designName, colorHex, regionColors, sleeve, view, views, loadedDesignId, snapshot, syncDesignUrl]);
 
   const loadDesign = useCallback(async (design: MerchandiseDesign) => {
+    loadGenerationRef.current += 1;
+    setDesignLoadError(null);
     setSaveError(null); setSaveSuccess(null); setConfirmDeleteId(null);
     setColorHex(design.garmentColorHex);
     setRegionColors(design.regionColors);
@@ -1115,19 +1186,24 @@ export function MerchandiseCustomizer({
     }
   }, [buildPlanFor]);
 
-  // DEEP-LINK FROM THE SAVED DESIGNS INDEX. Runs once, on mount, before any
-  // click has happened — not an alternative to the manual list below, the
-  // SAME function it calls. A mismatch (deleted design, stale link) is a
-  // quiet no-op rather than an error: the customiser simply opens blank,
-  // same as visiting this page with no `?design=` at all.
-  useEffect(() => {
-    if (initialLoadDesignId === null) return;
-    const match = initialDesigns.find((d) => d.id === initialLoadDesignId);
-    if (match !== undefined) void loadDesign(match);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  /** The MANUAL "load" click, and the ONLY place that both loads a design
+   * AND writes its id into the URL in the same action (Phase 51) — "Opening
+   * a different design must update the URL and loaded state together." The
+   * reactive effect below never calls `syncDesignUrl` itself; the URL is
+   * already correct by the time that effect runs for a change THIS
+   * function made. */
+  const selectDesign = useCallback((design: MerchandiseDesign) => {
+    void loadDesign(design);
+    syncDesignUrl(design.id);
+  }, [loadDesign, syncDesignUrl]);
 
-  const startNewDesign = useCallback(() => {
+  /** The actual field-clearing both `startNewDesign` and the URL-reactive
+   * effect's "not found" branch need (Phase 51) -- factored out so the
+   * two call sites cannot drift, while leaving each free to decide its
+   * OWN answer to "does the URL change too", which is where they
+   * deliberately differ (see each call site's own comment). */
+  const resetToBlank = useCallback(() => {
+    loadGenerationRef.current += 1;
     setLoadedDesignId(null);
     setDesignName('');
     setSaveError(null); setSaveSuccess(null); setConfirmDeleteId(null);
@@ -1139,9 +1215,81 @@ export function MerchandiseCustomizer({
     savedSnapshotRef.current = '';
   }, []);
 
+  const startNewDesign = useCallback(() => {
+    setDesignLoadError(null);
+    resetToBlank();
+    // The URL must drop `?design=` together with the state -- otherwise
+    // the reactive effect below sees a URL that still names the OLD
+    // design and reloads it right back, undoing "start fresh" on its own
+    // next run.
+    syncDesignUrl(null);
+  }, [resetToBlank, syncDesignUrl]);
+
+  /**
+   * `?design=` DRIVES THIS COMPONENT'S LOADED DESIGN, not the other way
+   * around (Phase 51) — replaces the old "runs once on mount" effect.
+   * Naturally covers the FIRST load too: `lastSyncedDesignIdRef` starts
+   * `null`, so if the URL already names a design on first render, the
+   * branches below fire exactly once, the same as the old mount-only
+   * effect did.
+   *
+   * GUARDED ON `lastSyncedDesignIdRef`, NOT `loadedDesignId` — see that
+   * ref's own declaration for the first race this avoids (comparing
+   * against `loadedDesignId` wiped every just-saved design back to
+   * blank, because `setState` is synchronous and `router.replace` is
+   * not).
+   *
+   * DEPENDS ONLY ON `[urlDesignId]`, DELIBERATELY NOT ON `designs` OR THE
+   * CALLBACKS BELOW, which IS an exhaustive-deps suppression, but a
+   * justified one — found by reproducing a SECOND real race, not assumed:
+   * `designs` updates (via `saveDesign`'s own post-save re-fetch)
+   * slightly BEFORE Next's router finishes applying `syncDesignUrl`'s
+   * `router.replace` and `searchParams` catches up. With `designs` in
+   * the dependency list, that update alone re-ran this effect WHILE
+   * `urlDesignId` was still its OLD (pre-replace) value — which no
+   * longer equalled the ref `syncDesignUrl` had just set ahead of time,
+   * so the effect read that gap as "the URL disagrees, revert" and
+   * called `startNewDesign()` on every single save. The fix is for this
+   * effect to react to ONE thing only — the URL's own design id actually
+   * changing — and nothing else; `designs`/`loadDesign`/`startNewDesign`/
+   * `resetToBlank` are still read FRESH via closure whenever the effect
+   * does run, since the component re-renders (and this callback is
+   * recreated) on every state change regardless of what the dependency
+   * array says.
+   */
+  useEffect(() => {
+    if (urlDesignId === lastSyncedDesignIdRef.current) return;
+    lastSyncedDesignIdRef.current = urlDesignId;
+    if (urlDesignId === null) {
+      setDesignLoadError(null);
+      startNewDesign();
+      return;
+    }
+    const match = designs.find((d) => d.id === urlDesignId);
+    if (match !== undefined) {
+      setDesignLoadError(null);
+      void loadDesign(match);
+      return;
+    }
+    // HONEST AND RECOVERABLE: the URL names a design that does not
+    // resolve against this product's own designs (deleted, wrong org, a
+    // stale/mistyped link) — never a silently stale previous design left
+    // on screen while the URL claims a different one, and never a
+    // permanently stuck preview either. The customiser opens blank, with
+    // a visible reason. Deliberately does NOT call `syncDesignUrl(null)`
+    // here, unlike `startNewDesign` -- the bad id stays visible in the
+    // address bar so a refresh reproduces the same honest message rather
+    // than silently rewriting the URL out from under a link the user
+    // actually followed.
+    setDesignLoadError('This saved design could not be found. It may have been deleted, or the link may be out of date.');
+    resetToBlank();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see the comment above this effect for exactly why
+  }, [urlDesignId]);
+
   const saveAsNewDesign = useCallback(() => {
     setLoadedDesignId(null);
     setSaveSuccess(null);
+    syncDesignUrl(null);
     // THE BASELINE MOVES TOO — the on-screen state is no longer "the
     // loaded design, unedited"; it is "a fork of it that has not been
     // saved as its own design yet". Without this, `dirty` stayed false
@@ -1388,6 +1536,9 @@ export function MerchandiseCustomizer({
 
   return (
     <div className="merch-customizer" data-testid="merchandise-customizer">
+      {designLoadError !== null ? (
+        <p className="field__problem" role="alert" data-testid="merchandise-design-load-error">{designLoadError}</p>
+      ) : null}
       <div className="merch-customizer__layout">
         <section className="merch-customizer__preview" data-testid="merchandise-preview">
           <div className="merch-customizer__view-toggle" role="tablist" aria-label="Front or back">
@@ -2210,7 +2361,7 @@ export function MerchandiseCustomizer({
                       type="button"
                       className="button button--ghost"
                       data-testid="merchandise-design-load"
-                      onClick={() => void loadDesign(design)}
+                      onClick={() => selectDesign(design)}
                     >
                       <span className="merch-customizer__design-swatch" style={{ background: design.garmentColorHex }} aria-hidden="true" />
                       {design.name}
