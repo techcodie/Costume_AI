@@ -113,12 +113,49 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-17, Phase 50)
+## Where things stand (as of 2026-10-17, Phase 51)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
 - **HEAD**: check `git log -1` rather than trusting any line here.
-- **Latest checkpoint**: [2026-10-17.md](2026-10-17.md), "Phase 50"
+- **Latest checkpoint**: [2026-10-17.md](2026-10-17.md), "Phase 51"
+  section — closed the real gap Phase 50's own checkpoint flagged but
+  left open: saving a design never pushed `?design=` into the URL, so
+  a bare reload lost the whole loaded design. Fixed by extending the
+  `?category=`-on-Moodboards precedent (Phase 45) to `?design=` on the
+  customizer. Found and fixed TWO real races via live reproduction,
+  both client-side React/Next timing issues, neither a remount: (1) a
+  stale embroidery-fetch race in `buildPlanFor`, fixed with a
+  generation-token guard; (2) the URL-vs-state sync itself raced twice
+  over — first because comparing the asynchronous URL against
+  synchronous React state read a save's own transitional state as "URL
+  disagrees, revert" and wiped it, fixed with a `lastSyncedDesignIdRef`
+  written at the moment of intent; then because including `designs` in
+  the watching effect's dependency array let `saveDesign`'s own
+  post-save re-fetch re-trigger the effect on a still-stale URL
+  snapshot, fixed by narrowing the dependency array to `[urlDesignId]`
+  alone (a justified, commented `exhaustive-deps` suppression). An
+  invalid/deleted design id now produces a visible, recoverable error
+  banner while preserving the bad URL rather than silently rewriting
+  it. Draft persistence (Phase 50's per-device localStorage) was
+  re-verified, not redesigned, against the new switching behaviour —
+  no leak between designs, correct restore on switching back. Three
+  new permanent tests (save→URL→reload, switch+leak+Back/Forward,
+  draft-no-leak), all using the real save/gallery-navigation workflow.
+  A real bug in the TEST code itself (not the product) was found and
+  fixed across two of them: an immediate URL read raced the
+  navigation, fixed with `expect.poll`. Documented (not implemented) a
+  detailed `merchandise_listings` table + route contract for Ritik's
+  review, extending Phase 50's own sketch with ownership/validation/
+  test-scenario specifics; the local-draft workflow remains the only
+  real persistence until that lands. `tsc` clean, `next build` clean
+  (dev stack stopped first, restarted after, confirmed healthy on
+  3192/3193). 85 passed (4.3m), zero failures, zero flakes on the one
+  full run performed. No `apps/api`/`packages/db`/protected file
+  touched. Known gap in this phase's own verification, stated
+  honestly: the `buildPlanFor` staleness fix was reasoned through, not
+  forced with an engineered concurrent-fetch reproduction.
+- **Previous checkpoint**: [2026-10-17.md](2026-10-17.md), "Phase 50"
   section — a teacher-authored brief asking CostumeAI to move "from
   garment customization toward a sellable product" (listings, pricing,
   hashtags, collections/wishlist, store publishing, social sharing, AI
