@@ -6121,6 +6121,14 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .merch-customizer__caption--muted { opacity: .75; line-height: 1.5; }
 .merch-customizer__export-row { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
 
+/* Prepare-for-sale panel (Phase 50) */
+.merch-customizer__listing-preview {
+  width: 100%; max-width: 280px; aspect-ratio: 640 / 760; object-fit: contain;
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+}
+.merch-customizer__price-row { display: flex; gap: var(--space-md); flex-wrap: wrap; }
+.merch-customizer__price-row .field { flex: 1 1 140px; }
+
 .merch-customizer__controls { display: flex; flex-direction: column; gap: var(--space-xl); }
 .merch-customizer__group {
   background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);

@@ -9,6 +9,7 @@
  * get one would make this suite depend on a system it is not testing.
  */
 import { deflateSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -1045,5 +1046,139 @@ test.describe('movie merchandise', () => {
     await page.getByTestId('merchandise-design-list').getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByTestId('merchandise-design-delete-confirm')).toHaveCount(0);
     await expect(page.getByTestId('merchandise-design-delete')).toBeVisible();
+  });
+
+  /**
+   * PREPARE FOR SALE (Phase 50) — gated on a SAVED design (never a
+   * work-in-progress one), a real preview from the same export pipeline
+   * the Export button already uses, locally-derived (never AI-claimed)
+   * description/hashtag suggestions, price validation, and a draft that
+   * survives a REAL page reload via the design's own `?design=` link —
+   * the same reload mechanism `merchandise-quality.spec.ts`'s own
+   * pixel-identical-reload test already relies on, not a client-only
+   * selection that a reload would lose.
+   *
+   * There is no `merchandise_listings` table and no price/description
+   * column anywhere in this schema (confirmed by reading
+   * `normalizeMerchandiseConfig` before writing this feature: an unknown
+   * key sent in `config` is silently dropped, not stored) — so this is
+   * SCOPED to what is real: a per-device draft, never claimed as synced
+   * to the account. See the Phase 50 checkpoint for the backend table
+   * this would need to become shared persistence.
+   */
+  test('the listing panel is locked until a design is saved, then prepares a real listing that survives a reload', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('merch-listing');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Larisa');
+    expect(characterId).not.toBe('');
+    await uploadMoodboardImage(page, 'Larisa', 'Larisa — key art');
+
+    await createCollection(page, 'Listing Test Collection');
+    await createProduct(page, 'Listing Test Collection', 'tshirt', 'Listing Test Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    // LOCKED before any save -- a listing is prepared from a FINISHED
+    // design, not a work-in-progress one.
+    await expect(page.getByTestId('merchandise-listing-locked')).toBeVisible();
+    await expect(page.getByTestId('merchandise-listing-preview')).toHaveCount(0);
+
+    const printSelect = page.getByTestId('merchandise-print-select');
+    await printSelect.selectOption({ label: 'Larisa — key art — merchandise' });
+    await expect(page.getByTestId('merchandise-print-overlay')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Listing Test Design');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+
+    // UNLOCKED now, with a REAL preview rendered from the just-confirmed save.
+    await expect(page.getByTestId('merchandise-listing-locked')).toHaveCount(0);
+    await expect(page.getByTestId('merchandise-listing-preview')).toBeVisible({ timeout: 10_000 });
+
+    // SUGGESTIONS ARE HONESTLY LABELLED -- never claimed as AI-generated
+    // or trend-aware, since neither capability exists in this environment.
+    // The listing's own name field seeds from the DESIGN's name (the
+    // thing actually being finalised), not the product's -- confirmed by
+    // reading the seeding effect before asserting on it here.
+    await expect(page.getByTestId('merchandise-listing-name')).toHaveValue('Listing Test Design');
+    await page.getByTestId('merchandise-listing-suggest-description').click();
+    const description = await page.getByTestId('merchandise-listing-description').inputValue();
+    expect(description).toContain('Listing Test Design');
+    expect(description.toLowerCase()).toContain('listing test collection');
+    await expect(page.getByText(/not AI-generated/i)).toBeVisible();
+
+    await page.getByTestId('merchandise-listing-suggest-hashtags').click();
+    const hashtagCount = await page.getByTestId('merchandise-listing-hashtags').locator('button').count();
+    expect(hashtagCount, 'at least one hashtag suggested from the product’s own real attributes').toBeGreaterThan(0);
+    await expect(page.getByText(/not trend-aware/i)).toBeVisible();
+
+    // PRICE VALIDATION: selling price above MRP is a real, named rule,
+    // not silently accepted.
+    await page.getByTestId('merchandise-listing-mrp').fill('500');
+    await page.getByTestId('merchandise-listing-price').fill('999');
+    await page.getByTestId('merchandise-listing-save').click();
+    await expect(page.getByTestId('merchandise-listing-price-error')).toContainText('cannot be greater than MRP');
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toHaveCount(0);
+
+    // A VALID listing actually saves.
+    await page.getByTestId('merchandise-listing-mrp').fill('1499');
+    await page.getByTestId('merchandise-listing-price').fill('1199.50');
+    await page.getByTestId('merchandise-listing-description').fill('A hand-written description for this test.');
+    await page.getByTestId('merchandise-listing-save').click();
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toBeVisible();
+    // HONEST ABOUT WHERE IT LIVES -- never implies account-level sync.
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toContainText('this device');
+
+    // REOPEN THE SAME DESIGN THE WAY A REAL USER WOULD -- through the
+    // Saved Merchandise Designs gallery's own real `?design=` link, not a
+    // bare reload of the customizer's own URL. Confirmed by reproducing
+    // it first: reloading the plain product URL resets the WHOLE
+    // customizer to its defaults (colour included) because nothing here
+    // puts `?design=` in the address bar on save -- pre-existing,
+    // general behaviour, not specific to this panel. The design's own
+    // real id is a precondition for ANY reload-persistence claim here,
+    // listing included.
+    await page.goto('/merchandise/designs');
+    await expect(page.getByTestId('merchandise-designs-index')).toBeVisible();
+    const savedCard = page.getByTestId('merchandise-design-card').filter({ hasText: 'Listing Test Design' });
+    await expect(savedCard).toHaveCount(1);
+    await savedCard.click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    const designUrl = page.url();
+    expect(designUrl).toContain('design=');
+
+    await expect(page.getByTestId('merchandise-listing-preview')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('merchandise-listing-mrp')).toHaveValue('1499');
+    await expect(page.getByTestId('merchandise-listing-price')).toHaveValue('1199.50');
+    await expect(page.getByTestId('merchandise-listing-description')).toHaveValue('A hand-written description for this test.');
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toBeVisible();
+
+    // AND a real reload of THAT url (the one a bookmark or a shared link
+    // would actually carry) keeps the draft -- the claim this test exists
+    // to make.
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await expect(page.getByTestId('merchandise-listing-preview')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('merchandise-listing-mrp')).toHaveValue('1499');
+    await expect(page.getByTestId('merchandise-listing-price')).toHaveValue('1199.50');
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toBeVisible();
+    expect(page.url()).toBe(designUrl);
+
+    // THE PRODUCT SHEET is a real download containing the real image and
+    // the real fields -- read from disk, the same `download.path()` +
+    // `readFileSync` pattern this suite's own export tests already use,
+    // never a raw pixel buffer pulled back across the browser bridge.
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByTestId('merchandise-listing-download-sheet').click();
+    const download = await downloadPromise;
+    const sheetPath = await download.path();
+    expect(sheetPath).not.toBeNull();
+    const sheetHtml = sheetPath === null ? '' : readFileSync(sheetPath, 'utf8');
+    expect(sheetHtml).toContain('Listing Test Design');
+    expect(sheetHtml).toContain('1499');
+    expect(sheetHtml).toContain('1199.50');
+    expect(sheetHtml).toContain('data:image/png;base64,');
   });
 });

@@ -216,6 +216,184 @@ function downloadCanvas(canvas: HTMLCanvasElement, name: string): void {
   }, 'image/png');
 }
 
+/** Triggers a download of an arbitrary in-memory file -- the same
+ * object-URL-then-click mechanism `downloadCanvas` above already uses,
+ * generalised to any blob rather than only a canvas-derived PNG, since
+ * the product sheet (Phase 50) downloads a self-contained HTML file. */
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── PREPARE FOR SALE helpers (Phase 50) -- pure, no component state, so
+// they are exercised directly by this file's own future tests without a
+// rendered component. ──
+
+interface ListingDraft {
+  name: string; description: string; mrp: string; price: string; hashtags: string[]; savedAt: string;
+}
+
+function listingStorageKey(designId: string): string {
+  return `costumeai:merchandise-listing:${designId}`;
+}
+
+/** Reads a draft back from localStorage -- `null` for "nothing saved yet"
+ * AND for "storage is unavailable or the stored value is not shaped like
+ * a draft" alike, since both mean the same thing to a caller: there is no
+ * trustworthy draft to show. */
+function readListingDraft(designId: string): ListingDraft | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(listingStorageKey(designId));
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as Partial<ListingDraft>;
+    if (typeof parsed.savedAt !== 'string') return null;
+    return {
+      name: typeof parsed.name === 'string' ? parsed.name : '',
+      description: typeof parsed.description === 'string' ? parsed.description : '',
+      mrp: typeof parsed.mrp === 'string' ? parsed.mrp : '',
+      price: typeof parsed.price === 'string' ? parsed.price : '',
+      hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.filter((h): h is string => typeof h === 'string') : [],
+      savedAt: parsed.savedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeListingDraft(designId: string, draft: ListingDraft): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(listingStorageKey(designId), JSON.stringify(draft));
+  } catch {
+    // Storage unavailable (private browsing, quota) -- the draft simply
+    // does not persist; the caller's own "saved" status reflects this by
+    // never being set, not by claiming success anyway.
+  }
+}
+
+function colourLabel(hex: string): string {
+  return COLOR_SWATCHES.find((s) => s.hex.toLowerCase() === hex.toLowerCase())?.name ?? 'Custom colour';
+}
+
+function slugHashtag(s: string): string {
+  const cleaned = s.replace(/[^a-zA-Z0-9]+/g, '');
+  return cleaned.length === 0 ? '' : `#${cleaned}`;
+}
+
+/**
+ * LOCALLY-DERIVED, NOT AI-GENERATED AND NOT TREND-AWARE -- said so
+ * everywhere this is surfaced in the UI. No text-generation endpoint is
+ * reachable from the browser (the only LLM-backed route in `apps/api` is
+ * `scripts.ts`'s screenplay analysis, a different shape entirely, and
+ * `apps/api` is outside this phase's authority to extend) and no trend
+ * -data source exists anywhere in this repo. Built from the product's own
+ * real attributes only.
+ */
+function suggestHashtags(opts: {
+  productTypeLabel: string; collectionName: string; colourName: string; hasPrint: boolean; hasEmbroidery: boolean;
+}): string[] {
+  const base = [
+    slugHashtag(opts.productTypeLabel), slugHashtag(opts.colourName), slugHashtag(opts.collectionName),
+    '#MovieMerch', '#CostumeAI',
+  ];
+  if (opts.hasPrint) base.push('#CustomPrint');
+  if (opts.hasEmbroidery) base.push('#Embroidered');
+  return Array.from(new Set(base.filter((t) => t.length > 1)));
+}
+
+/** Same honesty note as `suggestHashtags` above: a template filled with
+ * this product's own real fields, never claimed to be AI-written. */
+function suggestDescription(opts: {
+  productName: string; productTypeLabel: string; collectionName: string; colourName: string;
+  hasPrint: boolean; hasEmbroidery: boolean;
+}): string {
+  const sentences = [
+    `${opts.productName} — a ${opts.colourName.toLowerCase()} ${opts.productTypeLabel.toLowerCase()} from the ${opts.collectionName} collection.`,
+  ];
+  if (opts.hasPrint && opts.hasEmbroidery) sentences.push('Finished with a custom print and embroidered detailing.');
+  else if (opts.hasPrint) sentences.push('Finished with a custom print.');
+  else if (opts.hasEmbroidery) sentences.push('Finished with embroidered detailing.');
+  return sentences.join(' ');
+}
+
+const MAX_LISTING_PRICE = 999_999.99;
+
+/** `null` means valid. A real, defensible business rule (selling price
+ * cannot exceed MRP) rather than an arbitrary one, and the only pricing
+ * rule this phase asserts -- margin/commission rules are explicitly a
+ * business decision this phase's own brief says not to invent. */
+function validateListingPrices(mrpRaw: string, priceRaw: string): string | null {
+  if (mrpRaw.trim() === '' || priceRaw.trim() === '') return 'Enter both MRP and selling price.';
+  const mrp = Number(mrpRaw);
+  const price = Number(priceRaw);
+  if (!Number.isFinite(mrp) || !Number.isFinite(price)) return 'MRP and selling price must be numbers.';
+  if (mrp <= 0 || price <= 0) return 'MRP and selling price must be greater than zero.';
+  if (mrp > MAX_LISTING_PRICE || price > MAX_LISTING_PRICE) return `MRP and selling price must be ${MAX_LISTING_PRICE.toLocaleString()} or less.`;
+  const TWO_DECIMALS = /^\d+(\.\d{1,2})?$/;
+  if (!TWO_DECIMALS.test(mrpRaw.trim()) || !TWO_DECIMALS.test(priceRaw.trim())) return 'Use at most two decimal places.';
+  if (price > mrp) return 'Selling price cannot be greater than MRP.';
+  return null;
+}
+
+/** A self-contained HTML product sheet -- the real exported garment image
+ * (embedded as a data: URI, same PNG `buildExportCanvas` produces for the
+ * export button) plus the listing's own real fields. No external
+ * resources, so it opens correctly as a standalone downloaded file with
+ * no network dependency -- the same "self-contained" discipline this
+ * product's own artifact-facing work already follows elsewhere. Openable
+ * in any browser and printable to PDF from there; not a typeset PDF
+ * itself, and the UI never claims it is one. */
+function buildProductSheetHtml(opts: {
+  imageDataUrl: string; name: string; description: string; mrp: string; price: string;
+  hashtags: string[]; collectionName: string; productTypeLabel: string; colourName: string;
+}): string {
+  const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const tagsHtml = opts.hashtags.map((t) => `<span class="tag">${esc(t)}</span>`).join(' ');
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>${esc(opts.name)} — product sheet</title>
+<style>
+  body { font-family: -apple-system, 'Segoe UI', sans-serif; margin: 0; background: #f3efe6; color: #1c1814; }
+  .sheet { max-width: 720px; margin: 40px auto; background: #fff; border: 1px solid #d8cdb8; border-radius: 8px; overflow: hidden; }
+  .sheet img { width: 100%; display: block; background: #efe9db; }
+  .sheet__body { padding: 32px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .meta { font-size: 13px; color: #6b6253; margin: 0 0 20px; text-transform: uppercase; letter-spacing: .04em; }
+  p.desc { font-size: 15px; line-height: 1.5; margin: 0 0 20px; }
+  .prices { display: flex; gap: 24px; margin-bottom: 20px; }
+  .prices div b { display: block; font-size: 11px; color: #6b6253; text-transform: uppercase; }
+  .prices div span { font-size: 20px; }
+  .tags { margin-top: 8px; }
+  .tag { display: inline-block; background: #efe9db; border-radius: 999px; padding: 4px 12px; font-size: 12px; margin: 0 6px 6px 0; }
+  footer { font-size: 11px; color: #a39b86; padding: 0 32px 24px; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <img src="${opts.imageDataUrl}" alt="${esc(opts.name)}">
+    <div class="sheet__body">
+      <h1>${esc(opts.name)}</h1>
+      <p class="meta">${esc(opts.productTypeLabel)} · ${esc(opts.colourName)} · ${esc(opts.collectionName)}</p>
+      <p class="desc">${esc(opts.description)}</p>
+      <div class="prices">
+        <div><b>MRP</b><span>${esc(opts.mrp)}</span></div>
+        <div><b>Selling price</b><span>${esc(opts.price)}</span></div>
+      </div>
+      <div class="tags">${tagsHtml}</div>
+    </div>
+    <footer>Generated by CostumeAI from a saved product design. Not a catalogue-grade typeset PDF -- print this page to produce one.</footer>
+  </div>
+</body>
+</html>`;
+}
+
 /** From artwork pixels to a composable stitch plan — the one pipeline,
  * called from three places (a fresh upload, restoring a saved design, and
  * EmbroideryStudio's own equivalent elsewhere): sample, find the palette,
@@ -463,6 +641,36 @@ export function MerchandiseCustomizer({
   const [justCancelledDeleteId, setJustCancelledDeleteId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+
+  /** Bumped only when `saveDesign` actually confirms a write (Phase 50) --
+   * the listing panel's own preview regenerates from this, not from
+   * `saveSuccess`'s TEXT, which differs between "new" and "changes saved"
+   * and would be a fragile thing to depend on. */
+  const [designVersion, setDesignVersion] = useState(0);
+
+  // ── PREPARE FOR SALE (Phase 50) ──────────────────────────────────────
+  // A listing is prepared FROM a saved design, never a work-in-progress
+  // one -- gated on `loadedDesignId !== null` in the JSX below. There is
+  // no `merchandise_listings` table and no price/description/hashtag
+  // column on `merchandise_products` or `.config` (that column is
+  // strictly whitelisted server-side by `normalizeMerchandiseConfig` --
+  // confirmed by reading it before writing any of this, an unknown key
+  // sent in `config` is silently dropped, not stored). So this draft
+  // persists to THIS BROWSER ONLY, via localStorage keyed on the
+  // design's own real id, and says so honestly in the UI rather than
+  // implying it is saved to the account. See this phase's own checkpoint
+  // for the backend table this would need to become real, shared
+  // persistence.
+  const [listingName, setListingName] = useState('');
+  const [listingDescription, setListingDescription] = useState('');
+  const [listingMrp, setListingMrp] = useState('');
+  const [listingPrice, setListingPrice] = useState('');
+  const [listingHashtags, setListingHashtags] = useState<string[]>([]);
+  const [listingPriceError, setListingPriceError] = useState<string | null>(null);
+  const [listingSavedAt, setListingSavedAt] = useState<string | null>(null);
+  const [listingPreviewUrl, setListingPreviewUrl] = useState<string | null>(null);
+  const [listingPreviewError, setListingPreviewError] = useState<string | null>(null);
+  const [sheetDownloading, setSheetDownloading] = useState(false);
 
   // DIRTY STATE: a single comparable snapshot of every editable field,
   // against the snapshot taken the moment a design was last loaded or
@@ -796,6 +1004,9 @@ export function MerchandiseCustomizer({
       savedSnapshotRef.current = snapshot;
       setLoadedDesignId(typeof body['id'] === 'string' ? body['id'] : loadedDesignId);
       setSaveSuccess(loadedDesignId === null ? 'Saved as a new design.' : 'Changes saved.');
+      // The listing panel's own preview regenerates from this confirmed
+      // write, not from a work-in-progress canvas -- see its own effect.
+      setDesignVersion((v) => v + 1);
       const listed = await fetch(`/api/merchandise/products/${product.id}/designs`);
       if (listed.ok) {
         const listedBody = await listed.json() as { designs: MerchandiseDesign[] };
@@ -943,70 +1154,220 @@ export function MerchandiseCustomizer({
   }, []);
 
   /**
-   * EXPORT — same shape `EmbroideryStudio.tsx`'s own `exportPng` already
-   * uses: an offscreen canvas, larger than the live preview, drawn through
-   * the SAME compose functions rather than a second implementation,
-   * downloaded as a real file. "What downloads is what was on screen" is
-   * Embroidery Studio's own stated principle for its half of this; print
-   * is the one deliberate exception — it gets the SAME multiply-shadow
-   * treatment embroidery's own compositing already has (see
-   * `composePrintOnGarment`'s own comment), which is a strict
+   * THE EXPORT CANVAS, SHARED (Phase 50) — same shape
+   * `EmbroideryStudio.tsx`'s own `exportPng` already uses: an offscreen
+   * canvas, larger than the live preview, drawn through the SAME compose
+   * functions rather than a second implementation. "What downloads is
+   * what was on screen" is Embroidery Studio's own stated principle for
+   * its half of this; print is the one deliberate exception — it gets the
+   * SAME multiply-shadow treatment embroidery's own compositing already
+   * has (see `composePrintOnGarment`'s own comment), which is a strict
    * improvement over the live CSS-blended `<img>`, not a different look
    * invented for export alone.
+   *
+   * Extracted from `exportMerchandise` below so the "Prepare for sale"
+   * panel's own preview/product-sheet image is the SAME pixels the
+   * export button produces — one compositor, two consumers, not a second
+   * one invented for the listing panel.
    */
+  const buildExportCanvas = useCallback(async (): Promise<{ canvas: HTMLCanvasElement; errors: string[] } | null> => {
+    if (garmentImage === null) return null;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (ctx === null) return null;
+    const errors: string[] = [];
+    const scale = 1600 / MERCH_FRAME.w;
+    canvas.width = 1600;
+    canvas.height = Math.round(MERCH_FRAME.h * scale);
+    composeOnGarment(ctx, garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, canvas.width, canvas.height);
+
+    if (selectedPrintUrl !== null) {
+      const printImg = await loadImage(selectedPrintUrl);
+      if (printImg === null) {
+        errors.push('The print image could not be loaded for export, so it was left out.');
+      } else {
+        composePrintOnGarment(ctx, garmentImage, printImg, views[view].printPlacement, canvas.width, canvas.height);
+      }
+    }
+
+    // EACH REGION'S OWN PRINT, AFTER THE WHOLE-GARMENT ONE — drawn with
+    // the SAME compositor, given that region's own clip path, so what
+    // downloads matches what the live preview's own region mask already
+    // shows. A region whose source cannot be resolved (a moodboard image
+    // no longer in the project's loaded list, or a concept that is not
+    // currently available) is skipped with a reported error, never
+    // silently treated as "no print on that part" when one was actually
+    // assigned.
+    for (const [regionKey, slot] of Object.entries(views[view].regionPrint)) {
+      const regionPathD = garmentRegionPath(productType, regionKey as GarmentRegionKey, view);
+      if (regionPathD === null) continue;
+      const resolved = resolveRegionPrintUrl(slot.source);
+      if (resolved === null) {
+        errors.push(`The ${regionKey} print image could not be resolved for export, so it was left out.`);
+        continue;
+      }
+      const regionImg = await loadImage(resolved.url);
+      if (regionImg === null) {
+        errors.push(`The ${regionKey} print image could not be loaded for export, so it was left out.`);
+        continue;
+      }
+      composePrintOnGarment(ctx, garmentImage, regionImg, slot.placement, canvas.width, canvas.height, regionPathD);
+    }
+
+    return { canvas, errors };
+  }, [
+    garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, selectedPrintUrl, views, view,
+    productType, resolveRegionPrintUrl,
+  ]);
+
   const exportMerchandise = useCallback(async () => {
-    if (garmentImage === null) return;
     setExportError(null);
     setExporting(true);
     try {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      if (ctx === null) { setExportError('Could not prepare the export canvas.'); return; }
-      const scale = 1600 / MERCH_FRAME.w;
-      canvas.width = 1600;
-      canvas.height = Math.round(MERCH_FRAME.h * scale);
-      composeOnGarment(ctx, garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, canvas.width, canvas.height);
-
-      if (selectedPrintUrl !== null) {
-        const printImg = await loadImage(selectedPrintUrl);
-        if (printImg === null) {
-          setExportError('The print image could not be loaded for export, so it was left out.');
-        } else {
-          composePrintOnGarment(ctx, garmentImage, printImg, views[view].printPlacement, canvas.width, canvas.height);
-        }
-      }
-
-      // EACH REGION'S OWN PRINT, AFTER THE WHOLE-GARMENT ONE — drawn with
-      // the SAME compositor, given that region's own clip path, so what
-      // downloads matches what the live preview's own region mask already
-      // shows. A region whose source cannot be resolved (a moodboard image
-      // no longer in the project's loaded list, or a concept that is not
-      // currently available) is skipped with a reported error, never
-      // silently treated as "no print on that part" when one was actually
-      // assigned.
-      for (const [regionKey, slot] of Object.entries(views[view].regionPrint)) {
-        const regionPathD = garmentRegionPath(productType, regionKey as GarmentRegionKey, view);
-        if (regionPathD === null) continue;
-        const resolved = resolveRegionPrintUrl(slot.source);
-        if (resolved === null) {
-          setExportError((prev) => prev ?? `The ${regionKey} print image could not be resolved for export, so it was left out.`);
-          continue;
-        }
-        const regionImg = await loadImage(resolved.url);
-        if (regionImg === null) {
-          setExportError((prev) => prev ?? `The ${regionKey} print image could not be loaded for export, so it was left out.`);
-          continue;
-        }
-        composePrintOnGarment(ctx, garmentImage, regionImg, slot.placement, canvas.width, canvas.height, regionPathD);
-      }
-
-      downloadCanvas(canvas, `${product.name}-${view}`);
+      const result = await buildExportCanvas();
+      if (result === null) { setExportError('Could not prepare the export canvas.'); return; }
+      if (result.errors.length > 0) setExportError(result.errors[0] ?? null);
+      downloadCanvas(result.canvas, `${product.name}-${view}`);
     } finally {
       setExporting(false);
     }
   }, [
-    garmentImage, currentEmbroidery.plan, currentEmbroidery.placement, selectedPrintUrl, views, view, product.name,
-    productType, resolveRegionPrintUrl,
+    buildExportCanvas, product.name, view,
+  ]);
+
+  // ── PREPARE FOR SALE callbacks (Phase 50) ──────────────────────────────
+
+  /** Loads this design's own local draft when a SAVED design becomes
+   * active, or seeds fresh defaults from the design/product's own real
+   * fields when it has none yet. Deliberately NOT re-run on every
+   * `designName` edit -- it seeds once per design load, the same "seed
+   * once, then let the user's own edits stand" rule `loadDesign` itself
+   * already follows for every other field. */
+  useEffect(() => {
+    if (loadedDesignId === null) {
+      setListingSavedAt(null);
+      return;
+    }
+    const existing = readListingDraft(loadedDesignId);
+    if (existing !== null) {
+      setListingName(existing.name);
+      setListingDescription(existing.description);
+      setListingMrp(existing.mrp);
+      setListingPrice(existing.price);
+      setListingHashtags(existing.hashtags);
+      setListingSavedAt(existing.savedAt);
+    } else {
+      setListingName(designName);
+      setListingDescription('');
+      setListingMrp('');
+      setListingPrice('');
+      setListingHashtags([]);
+      setListingSavedAt(null);
+    }
+    setListingPriceError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seed-once, see comment above
+  }, [loadedDesignId]);
+
+  /**
+   * Regenerates the listing's own preview image from the REAL export
+   * pipeline whenever a save is actually confirmed (`designVersion`) --
+   * never from on-screen state that has not been saved, since a listing
+   * is prepared from a FINALISED design.
+   *
+   * `garmentImage` is ALSO a dependency, deliberately, even though it is
+   * not itself something a save changes: on a design opened via
+   * `?design=` (server-resolved, not the in-page "load" click),
+   * `loadedDesignId` is already set the moment this effect first runs,
+   * but the garment's own `<img>` is still loading asynchronously --
+   * without this, `buildExportCanvas` returns null exactly once (because
+   * `garmentImage` was still null at that instant) and the panel is
+   * stuck reporting "Could not render a preview" forever, since nothing
+   * re-triggers the effect once the image actually arrives. Confirmed by
+   * reproducing it via a real `?design=` deep link before writing this
+   * fix. `buildExportCanvas` itself is NOT a dependency -- its identity
+   * also changes on every live colour/print/embroidery edit, which would
+   * defeat the "only on a confirmed save" intent this effect exists for.
+   */
+  useEffect(() => {
+    if (loadedDesignId === null) { setListingPreviewUrl(null); return; }
+    if (garmentImage === null) return;
+    let cancelled = false;
+    setListingPreviewError(null);
+    void (async () => {
+      const result = await buildExportCanvas();
+      if (cancelled) return;
+      if (result === null) { setListingPreviewError('Could not render a preview from this design.'); return; }
+      if (result.errors.length > 0) setListingPreviewError(result.errors[0] ?? null);
+      setListingPreviewUrl(result.canvas.toDataURL('image/png'));
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately NOT depending on buildExportCanvas, see comment above
+  }, [loadedDesignId, designVersion, garmentImage]);
+
+  const hasPrint = selectedPrintUrl !== null;
+  const hasEmbroidery = currentEmbroidery.plan !== null;
+
+  const applySuggestedDescription = useCallback(() => {
+    setListingDescription(suggestDescription({
+      productName: listingName.trim() === '' ? product.name : listingName,
+      productTypeLabel: PRODUCT_TYPE_LABEL[productType] ?? productType,
+      collectionName: collection.name,
+      colourName: colourLabel(colorHex),
+      hasPrint, hasEmbroidery,
+    }));
+  }, [listingName, product.name, productType, collection.name, colorHex, hasPrint, hasEmbroidery]);
+
+  const applySuggestedHashtags = useCallback(() => {
+    setListingHashtags(suggestHashtags({
+      productTypeLabel: PRODUCT_TYPE_LABEL[productType] ?? productType,
+      collectionName: collection.name,
+      colourName: colourLabel(colorHex),
+      hasPrint, hasEmbroidery,
+    }));
+  }, [productType, collection.name, colorHex, hasPrint, hasEmbroidery]);
+
+  const removeHashtag = useCallback((tag: string) => {
+    setListingHashtags((prev) => prev.filter((t) => t !== tag));
+  }, []);
+
+  const saveListing = useCallback(() => {
+    if (loadedDesignId === null) return;
+    const error = validateListingPrices(listingMrp, listingPrice);
+    setListingPriceError(error);
+    if (error !== null) return;
+    const draft: ListingDraft = {
+      name: listingName.trim() === '' ? product.name : listingName,
+      description: listingDescription, mrp: listingMrp, price: listingPrice,
+      hashtags: listingHashtags, savedAt: new Date().toISOString(),
+    };
+    writeListingDraft(loadedDesignId, draft);
+    setListingSavedAt(draft.savedAt);
+  }, [loadedDesignId, listingMrp, listingPrice, listingName, product.name, listingDescription, listingHashtags]);
+
+  const downloadProductSheet = useCallback(async () => {
+    if (loadedDesignId === null) return;
+    setSheetDownloading(true);
+    try {
+      const result = await buildExportCanvas();
+      if (result === null) { setListingPreviewError('Could not render this design for the product sheet.'); return; }
+      const html = buildProductSheetHtml({
+        imageDataUrl: result.canvas.toDataURL('image/png'),
+        name: listingName.trim() === '' ? product.name : listingName,
+        description: listingDescription,
+        mrp: listingMrp.trim() === '' ? '—' : listingMrp,
+        price: listingPrice.trim() === '' ? '—' : listingPrice,
+        hashtags: listingHashtags,
+        collectionName: collection.name,
+        productTypeLabel: PRODUCT_TYPE_LABEL[productType] ?? productType,
+        colourName: colourLabel(colorHex),
+      });
+      downloadBlob(new Blob([html], { type: 'text/html' }), `${listingName.trim() === '' ? product.name : listingName}-product-sheet.html`);
+    } finally {
+      setSheetDownloading(false);
+    }
+  }, [
+    loadedDesignId, buildExportCanvas, listingName, product.name, listingDescription, listingMrp, listingPrice,
+    listingHashtags, collection.name, productType, colorHex,
   ]);
 
   const deleteDesign = useCallback(async (id: string) => {
@@ -1732,6 +2093,111 @@ export function MerchandiseCustomizer({
             {saveSuccess !== null ? (
               <p className="merch-customizer__success" role="status" data-testid="merchandise-design-save-success">{saveSuccess}</p>
             ) : null}
+          </div>
+
+          <div className="merch-customizer__group" data-testid="merchandise-listing-panel">
+            <h4 className="merch-customizer__group-title">Prepare for sale</h4>
+            {loadedDesignId === null ? (
+              <p className="merch-customizer__caption merch-customizer__caption--muted" data-testid="merchandise-listing-locked">
+                Save this design first — a product listing is prepared from a finished, saved design, not a work-in-progress one.
+              </p>
+            ) : (
+              <>
+                <p className="merch-customizer__caption merch-customizer__caption--muted">
+                  Part of: {collection.name} · {PRODUCT_TYPE_LABEL[productType] ?? productType}
+                </p>
+
+                {listingPreviewUrl !== null ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a data: URL from this session's own export canvas, not a remote image Next's optimiser can do anything useful with.
+                  <img
+                    src={listingPreviewUrl} alt={`${listingName === '' ? product.name : listingName} — final garment`}
+                    className="merch-customizer__listing-preview" data-testid="merchandise-listing-preview"
+                  />
+                ) : null}
+                {listingPreviewError !== null ? (
+                  <p className="field__problem" role="alert" data-testid="merchandise-listing-preview-error">{listingPreviewError}</p>
+                ) : null}
+
+                <label className="field">
+                  <span className="field__label">Product name</span>
+                  <input
+                    className="field__input" data-testid="merchandise-listing-name"
+                    value={listingName} onChange={(e) => setListingName(e.target.value)} maxLength={120}
+                  />
+                </label>
+
+                <label className="field">
+                  <span className="field__label">Description</span>
+                  <textarea
+                    className="field__input" data-testid="merchandise-listing-description" rows={3} maxLength={600}
+                    value={listingDescription} onChange={(e) => setListingDescription(e.target.value)}
+                  />
+                </label>
+                <button type="button" className="button button--ghost" data-testid="merchandise-listing-suggest-description" onClick={applySuggestedDescription}>
+                  Suggest a description
+                </button>
+                <p className="merch-customizer__caption merch-customizer__caption--muted">
+                  Suggested text, built from this product&rsquo;s own details — not AI-generated. No text-generation endpoint is
+                  configured in this environment; see this phase&rsquo;s own checkpoint for what that would take.
+                </p>
+
+                <div className="merch-customizer__price-row">
+                  <label className="field">
+                    <span className="field__label">MRP</span>
+                    <input
+                      className="field__input" data-testid="merchandise-listing-mrp" inputMode="decimal"
+                      value={listingMrp} onChange={(e) => setListingMrp(e.target.value)} placeholder="0.00"
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field__label">Selling price</span>
+                    <input
+                      className="field__input" data-testid="merchandise-listing-price" inputMode="decimal"
+                      value={listingPrice} onChange={(e) => setListingPrice(e.target.value)} placeholder="0.00"
+                    />
+                  </label>
+                </div>
+                {listingPriceError !== null ? (
+                  <p className="field__problem" role="alert" data-testid="merchandise-listing-price-error">{listingPriceError}</p>
+                ) : null}
+
+                <span className="field__label">Hashtags</span>
+                <div className="chip-row" data-testid="merchandise-listing-hashtags">
+                  {listingHashtags.map((tag) => (
+                    <button
+                      key={tag} type="button" className="chip chip--removable"
+                      onClick={() => removeHashtag(tag)} title={`Remove ${tag}`}
+                    >
+                      {tag} ×
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="button button--ghost" data-testid="merchandise-listing-suggest-hashtags" onClick={applySuggestedHashtags}>
+                  Suggest hashtags
+                </button>
+                <p className="merch-customizer__caption merch-customizer__caption--muted">
+                  Suggested locally from this product&rsquo;s own type, colour and collection — not trend-aware. No live
+                  trend-data source is configured in this environment.
+                </p>
+
+                <button type="button" className="button" data-testid="merchandise-listing-save" onClick={saveListing}>
+                  Save listing
+                </button>
+                <button
+                  type="button" className="button button--ghost" data-testid="merchandise-listing-download-sheet"
+                  disabled={sheetDownloading} onClick={() => void downloadProductSheet()}
+                >
+                  {sheetDownloading ? 'Preparing…' : 'Download product sheet'}
+                </button>
+
+                {listingSavedAt !== null ? (
+                  <p className="merch-customizer__caption merch-customizer__caption--muted" data-testid="merchandise-listing-saved-status">
+                    Draft saved on this device {new Date(listingSavedAt).toLocaleString()}. Not yet synced to your account — see
+                    this phase&rsquo;s own checkpoint for the backend table that would make this shared, account-level persistence.
+                  </p>
+                ) : null}
+              </>
+            )}
           </div>
 
           {designs.length > 0 ? (
