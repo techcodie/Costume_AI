@@ -113,12 +113,61 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-16, Phase 49)
+## Where things stand (as of 2026-10-17, Phase 50)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
 - **HEAD**: check `git log -1` rather than trusting any line here.
-- **Latest checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 49"
+- **Latest checkpoint**: [2026-10-17.md](2026-10-17.md), "Phase 50"
+  section — a teacher-authored brief asking CostumeAI to move "from
+  garment customization toward a sellable product" (listings, pricing,
+  hashtags, collections/wishlist, store publishing, social sharing, AI
+  post-finalization video/background/pose, admin/influencer/commission
+  accounts). A thorough audit FIRST (confirmed by reading the actual
+  schema and `normalizeMerchandiseConfig`, not inferred) found: no
+  pricing/listing/wishlist/store concept exists anywhere; the one
+  plausible extensibility point (`merchandise_designs.config`, a jsonb
+  column) is server-side strictly whitelisted and silently drops
+  unknown keys; no browser-callable text-generation endpoint exists
+  for descriptions/hashtags; no video/background/pose AI capability
+  exists; no admin/influencer/referral/coupon/commission scaffolding
+  exists anywhere, not even a stub; and the garment component-colour
+  cap the brief worried about (max ~6) is ALREADY satisfied (hoodie's
+  5 is the current max), so that work was correctly skipped per the
+  brief's own instruction not to rebuild what already works. Built a
+  real "Prepare for sale" panel INSIDE `MerchandiseCustomizer.tsx`
+  (not a new page — the single-design API route doesn't return
+  `productType`, so extending the component that already has it
+  avoided a second data-fetch and matched the brief's own "natural
+  continuation, not a mock dashboard" instruction) — gated on a SAVED
+  design, with a real garment preview (the export canvas logic
+  extracted into a shared `buildExportCanvas`, reused by both the
+  Export button and this new panel — one compositor, two consumers),
+  editable name/description/MRP/selling-price (validated: positive,
+  ≤999,999.99, two decimals, selling price ≤ MRP), locally-derived
+  description/hashtag suggestions HONESTLY labelled "not AI-generated"
+  / "not trend-aware" (no real provider or trend source is reachable),
+  a "Save listing" writing to a per-device localStorage draft
+  explicitly labelled as such (no backend table exists for real
+  account-level persistence — documented precisely in the checkpoint
+  for Ritik), and a real self-contained downloadable HTML product
+  sheet embedding the actual exported image. A real race-condition bug
+  was found and fixed during this phase's own verification (the
+  preview effect could get permanently stuck on "could not render" if
+  a design was opened via a real `?design=` link before the garment
+  image finished loading) and a real pre-existing gap was found and
+  reported, not fixed (saving a design never pushes `?design=` into
+  the URL, so a bare reload loses the whole loaded design, not just
+  this new panel). One new permanent test, bidirectionally verified
+  (`git stash` reproduced the panel's total absence; restoring passed).
+  `tsc` clean, `next build` clean. 81/82 passed on first run; the one
+  failure is the SAME flake Phase 48's own checkpoint already recorded
+  under load, confirmed by an isolated re-run (1 passed). No
+  `apps/api`/`packages/db` file touched (read-only, for the audit).
+  No AI video/background/pose, store publish, wishlist, or admin/
+  influencer/commission features were built or faked — each has a
+  concrete backend-handoff spec in the checkpoint instead.
+- **Previous checkpoint**: [2026-10-16.md](2026-10-16.md), "Phase 49"
   section — a product-wide visual-quality mission (not confined to
   embroidery, since Phase 48 already found that area convincing).
   Found that the saved-designs gallery (`MerchandiseDesignsIndex.tsx`)
