@@ -38,7 +38,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EmbroideryCanvas, MAX_THREADS, renderStitchedLayer, type PreviewMode,
 } from './EmbroideryCanvas';
-import { EmbroideryPlacementView, composeOnGarment } from './EmbroideryPlacement';
+import { EmbroideryPlacementView, composeOnGarment, GARMENT_SRC } from './EmbroideryPlacement';
 import {
   DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, THREADS,
   nearestThreadKey, presetPlacement, threadByKey,
@@ -58,6 +58,31 @@ const MAX_BYTES = 12 * 1024 * 1024;
 
 type View = 'design' | 'garment';
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+/**
+ * REAL PHOTOGRAPHED GARMENTS, PHASE 56 — alongside the existing flat
+ * illustration (a placement GUIDE only, see its own caption text below),
+ * two real, licensed t-shirt photographs (full source/licence record in
+ * `docs/embroidery-garment-photo-licenses.md`), sourced one-per-colour
+ * rather than one photo meant to be recoloured — which is what let this
+ * succeed where the earlier, stricter photographic-garment effort
+ * (`docs/photographic-garment-asset-brief.md`) stayed blocked: that one
+ * needed a single photo with enough directional-lighting range to survive
+ * being recoloured into every colour, and clean, freely-licensed
+ * photography meeting that bar proved very hard to find. A photo that only
+ * ever needs to look right in its OWN, already-correct colour has no such
+ * requirement.
+ * Composited through the SAME `composeOnGarment` the illustration already
+ * uses — proven ghost-free and wash-free against real photos in Phases
+ * 53-55 — so adding a real photo here needed no change to the compositor
+ * itself, only a way to point at a different image.
+ */
+type GarmentChoice = 'illustration' | 'white-tee' | 'black-tee';
+const GARMENT_CHOICES: { key: GarmentChoice; label: string; src: string; isPhoto: boolean }[] = [
+  { key: 'illustration', label: 'Illustration guide', src: GARMENT_SRC, isPhoto: false },
+  { key: 'white-tee', label: 'White tee (real photo)', src: '/embroidery/garment-photo-white-tee.jpg', isPhoto: true },
+  { key: 'black-tee', label: 'Black tee (real photo)', src: '/embroidery/garment-photo-black-tee.jpg', isPhoto: true },
+];
 
 const STYLES: { key: EmbroideryStyle; label: string; note: string }[] = [
   { key: 'flat', label: 'Flat', note: 'Even fill, one direction' },
@@ -88,6 +113,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   const [mode, setMode] = useState<PreviewMode>('split');
   const [split, setSplit] = useState(0.5);
   const [view, setView] = useState<View>('design');
+  const [garmentChoice, setGarmentChoice] = useState<GarmentChoice>('illustration');
   const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
   const [garmentImage, setGarmentImage] = useState<HTMLImageElement | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -608,6 +634,20 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                   onClick={() => setView('garment')}
                 >On the costume</button>
               </div>
+              {view === 'garment' ? (
+                <div className="actorws__group" role="group" aria-label="Garment" data-testid="emb-garment-choices">
+                  {GARMENT_CHOICES.map((g) => (
+                    <button
+                      key={g.key}
+                      type="button"
+                      className={`actorws__seg${garmentChoice === g.key ? ' is-active' : ''}`}
+                      aria-pressed={garmentChoice === g.key}
+                      data-testid={`emb-garment-${g.key}`}
+                      onClick={() => setGarmentChoice(g.key)}
+                    >{g.label}</button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -638,6 +678,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 placement={placement}
                 onMove={(x, y) => nudge({ x, y })}
                 onGarmentReady={setGarmentImage}
+                garmentSrc={GARMENT_CHOICES.find((g) => g.key === garmentChoice)?.src ?? GARMENT_SRC}
               />
             )}
           </div>
@@ -649,7 +690,9 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 ? mode === 'split'
                   ? 'Drag the divider to compare the artwork with the embroidery.'
                   : 'Adjust the style and stitch settings on the left; the preview follows.'
-                : 'Drag the design to move it. The garment is a plain guide for size and position — not this costume’s own pattern.'}
+                : GARMENT_CHOICES.find((g) => g.key === garmentChoice)?.isPhoto === true
+                  ? 'Drag the design to move it. This is a real photographed garment — shown here for placement only; the choice itself is not yet saved as part of this costume’s own record.'
+                  : 'Drag the design to move it. The garment is a plain guide for size and position — not this costume’s own pattern.'}
           </p>
 
           {/* ── WHAT WAS DECIDED, AND THE WAY OUT ── */}

@@ -187,6 +187,13 @@ export interface EmbroideryPlacementProps {
    * the same state. */
   onMove?: (x: number, y: number) => void;
   onGarmentReady?: (img: HTMLImageElement | null) => void;
+  /** Defaults to `GARMENT_SRC` (the flat illustration, a placement GUIDE only
+   * — see `EmbroideryStudio.tsx`'s own caption text). Phase 56 adds real
+   * photographed garments as an alternative: any image URL works here
+   * unchanged, since `composeOnGarment` already treats its `garment`
+   * parameter as "whatever image was loaded", never assuming it is the
+   * illustration specifically. */
+  garmentSrc?: string;
 }
 
 /**
@@ -229,7 +236,7 @@ function Marquee({ plan, placement, fit }: {
 }
 
 export function EmbroideryPlacementView({
-  plan, placement, onMove, onGarmentReady,
+  plan, placement, onMove, onGarmentReady, garmentSrc = GARMENT_SRC,
 }: EmbroideryPlacementProps): React.ReactElement {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -242,9 +249,9 @@ export function EmbroideryPlacementView({
     let live = true;
     img.onload = () => { if (live) setGarment(img); };
     img.onerror = () => { if (live) setGarment(null); };
-    img.src = GARMENT_SRC;
+    img.src = garmentSrc;
     return () => { live = false; };
-  }, []);
+  }, [garmentSrc]);
 
   useEffect(() => { onGarmentReady?.(garment); }, [garment, onGarmentReady]);
 
