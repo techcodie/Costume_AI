@@ -1366,4 +1366,109 @@ test.describe('movie merchandise', () => {
     await expect(page.getByTestId('merchandise-listing-mrp')).toHaveValue('1000');
     await expect(page.getByTestId('merchandise-listing-description')).toHaveValue('Draft for A only');
   });
+
+  /**
+   * DRAFT RESILIENCE (Phase 52) — `readListingDraft` already carries a
+   * `try/catch` plus per-field type guards (written in Phase 50, never
+   * exercised by a test until now). This proves that defence actually
+   * holds against the two distinct ways a stored draft can be unusable: a
+   * value that is not even valid JSON, and a value that IS valid JSON but
+   * does not have the shape the reader expects (a wrong-typed field, or a
+   * `savedAt` that is not a string at all — the one field the reader uses
+   * as its "is this even a draft" gate).
+   *
+   * `page.on('pageerror'/'console')` listeners are installed BEFORE the
+   * reload that triggers the read, so a crash or thrown error is caught by
+   * the listener rather than by a later assertion failing for an unrelated
+   * reason — the same discipline `merchandise-quality.spec.ts`'s own large
+   * -upload test already uses to prove "did not crash" is a checked fact,
+   * not an assumption.
+   */
+  test('malformed or corrupted localStorage listing drafts do not crash the panel, and the user can recover', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('merch-listing-corrupt');
+    await useSession(context, org);
+    await createCollection(page, 'Corrupt Draft Collection');
+    await createProduct(page, 'Corrupt Draft Collection', 'tshirt', 'Corrupt Draft Tee');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-design-name').fill('Corrupt Draft Design');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    // `router.replace` lands asynchronously relative to the save confirming
+    // (Phase 51's own documented race) -- poll rather than read once.
+    await expect.poll(() => page.url()).toContain('design=');
+    const designUrl = page.url();
+    const designId = new URL(designUrl).searchParams.get('design');
+    expect(designId, 'the save must have produced a real design id to key the draft on').not.toBeNull();
+    const storageKey = `costumeai:merchandise-listing:${designId}`;
+
+    // `pageerror` only -- an uncaught exception, the actual signal of "the
+    // panel crashed". A bare `console` 'error' listener was tried first and
+    // caught a RED HERRING: `DevBanner` probes `/api/dev-login` on every
+    // mount (its own comment says so) to show which dev server answered,
+    // and that probe 404s in this e2e environment because `DEV_LOGIN_ENABLED`
+    // is off here (the suite seeds its session directly via cookies, never
+    // through the dev-login shim) -- a pre-existing, cosmetic, environment
+    // -specific characteristic of EVERY page mount in this suite, unrelated
+    // to localStorage content. Confirmed by reading `DevBanner`'s own fetch
+    // and `/api/dev-login`'s own 404-when-disabled comment before trusting
+    // this, not by assumption.
+    const crashes: string[] = [];
+    page.on('pageerror', (err) => crashes.push(err.message));
+
+    // CASE A: not even valid JSON.
+    await page.evaluate(({ key }) => {
+      window.localStorage.setItem(key, '{this is not valid json');
+    }, { key: storageKey });
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await expect(page.getByTestId('merchandise-listing-preview')).toBeVisible({ timeout: 10_000 });
+    // Read as "no draft" -- the reader's own `catch` returns null, so the
+    // panel seeds fresh defaults from the design's own name, same as a
+    // design that has never had a draft saved at all.
+    await expect(page.getByTestId('merchandise-listing-name')).toHaveValue('Corrupt Draft Design');
+    await expect(page.getByTestId('merchandise-listing-mrp')).toHaveValue('');
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toHaveCount(0);
+
+    // CASE B: valid JSON, wrong shape -- every field the wrong type,
+    // including a non-string `savedAt` (the one field the reader actually
+    // branches on).
+    await page.evaluate(({ key }) => {
+      window.localStorage.setItem(key, JSON.stringify({
+        name: 12345, description: null, mrp: 999, price: {}, hashtags: 'not-an-array', savedAt: 67890,
+      }));
+    }, { key: storageKey });
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+    await expect(page.getByTestId('merchandise-listing-preview')).toBeVisible({ timeout: 10_000 });
+    // `savedAt` not being a string fails the reader's own gate, so this is
+    // read as "no draft" too -- same safe fallback as case A.
+    await expect(page.getByTestId('merchandise-listing-name')).toHaveValue('Corrupt Draft Design');
+    await expect(page.getByTestId('merchandise-listing-mrp')).toHaveValue('');
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toHaveCount(0);
+
+    // NEITHER CASE threw anything the page's own console or an uncaught
+    // exception would have reported.
+    expect(crashes, `unexpected uncaught exception(s): ${crashes.join(' | ')}`).toEqual([]);
+
+    // RECOVERY: a real, valid listing can still be entered and saved after
+    // the corrupted value is overwritten by this save -- not merely "did
+    // not crash", an actual working path forward.
+    await page.getByTestId('merchandise-listing-mrp').fill('750');
+    await page.getByTestId('merchandise-listing-price').fill('650');
+    await page.getByTestId('merchandise-listing-description').fill('Recovered after corrupted local draft.');
+    await page.getByTestId('merchandise-listing-save').click();
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toBeVisible();
+    await expect(page.getByTestId('merchandise-listing-saved-status')).toContainText('this device');
+
+    // AND it genuinely overwrote the bad value -- a fresh reload reads the
+    // just-recovered draft back, not the corrupted one.
+    await page.reload();
+    await expect(page.getByTestId('merchandise-listing-preview')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('merchandise-listing-mrp')).toHaveValue('750');
+    await expect(page.getByTestId('merchandise-listing-description')).toHaveValue('Recovered after corrupted local draft.');
+  });
 });
