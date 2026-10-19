@@ -2263,6 +2263,151 @@ test.describe('garment output quality lab', () => {
   });
 
   /**
+   * A PRINT MUST NOT WASH OUT A GARMENT COLOUR FAR FROM WHERE IT SITS
+   * (Phase 55). Phase 54 found that `composeOnGarment`'s identical
+   * multiply-shadow pass does this to embroidery and fixed it by clipping
+   * to a captured footprint mask; this phase asked the same question of
+   * `composePrintOnGarment` and found the SAME defect, previously
+   * undiscovered because Phase 53's own benchmark only ever sampled
+   * pixels INSIDE the print's own footprint, never far from it.
+   *
+   * Measured directly, twice: a synthetic garment with a sharp-coloured
+   * region far from the print (`rgb(217,79,79)` read back as
+   * `rgb(184,88,88)` after compositing a print elsewhere entirely, a
+   * 33-point shift on the red channel alone -- reproduced here), and
+   * independently on all five Phase 53 real-photo fixtures (see the
+   * Phase 55 checkpoint for the before/after renders). Root cause: the
+   * EXISTING garment-silhouette `destination-in` clip discards anything
+   * outside the garment's own OUTLINE, which does nothing to stop a wash
+   * that stays well inside that outline, just distant from the print.
+   *
+   * Mirrors the function for the same reason this file's other ghosting
+   * tests do (a Playwright test runs in Node; the real function needs a
+   * real `document`/`HTMLCanvasElement`), comparing the OLD clip (garment
+   * silhouette only) against the FIXED clip (print-footprint mask,
+   * intersected with the silhouette clip) on the identical scene.
+   */
+  test('a print does not wash out an unrelated garment-colour region far from where it sits', async (
+    { page },
+  ) => {
+    const result = await page.evaluate(async () => {
+      async function loadImage(dataUrl: string): Promise<HTMLImageElement> {
+        const img = new Image();
+        img.src = dataUrl;
+        await img.decode();
+        return img;
+      }
+
+      async function renderWithFootprintClip(useFootprintClip: boolean): Promise<[number, number, number]> {
+        const w = 400, h = 400;
+        // A mid-grey garment with a SHARP, DISTINCT region colour at the
+        // very top -- standing in for a hood/collar/cuff region override,
+        // far from where the print below is placed (print sits centred,
+        // this region is a 60px strip at y=0).
+        const garment = document.createElement('canvas');
+        garment.width = w; garment.height = h;
+        const gctx = garment.getContext('2d');
+        if (gctx === null) throw new Error('no 2d context');
+        gctx.fillStyle = '#9a9a9a';
+        gctx.fillRect(0, 0, w, h);
+        gctx.fillStyle = '#d94f4f';
+        gctx.fillRect(0, 0, w, 60);
+        const garmentImg = await loadImage(garment.toDataURL('image/png'));
+
+        const print = document.createElement('canvas');
+        print.width = 150; print.height = 150;
+        const pctx = print.getContext('2d');
+        if (pctx === null) throw new Error('no 2d context');
+        pctx.fillStyle = '#e0c030';
+        pctx.fillRect(0, 0, 150, 150);
+        const printImg = await loadImage(print.toDataURL('image/png'));
+
+        // ── Mirrors composePrintOnGarment, current HEAD: shadow, print,
+        // (optionally) a footprint mask captured before the multiply pass,
+        // the multiply pass itself, then the footprint clip (the fix) and
+        // the pre-existing silhouette clip.
+        const placement = { x: 0.5, y: 0.5, scale: 0.35 };
+        const targetW = w * placement.scale;
+        const scale = targetW / printImg.width;
+        const printW = printImg.width * scale, printH = printImg.height * scale;
+        const cx = w * placement.x, cy = h * placement.y;
+
+        const layer = document.createElement('canvas');
+        layer.width = w; layer.height = h;
+        const lctx = layer.getContext('2d');
+        if (lctx === null) throw new Error('no 2d context');
+        const paint = (): void => {
+          lctx.save();
+          lctx.translate(cx, cy);
+          lctx.drawImage(printImg, -printW / 2, -printH / 2, printW, printH);
+          lctx.restore();
+        };
+        lctx.save();
+        lctx.globalAlpha = 0.28;
+        lctx.filter = 'blur(3px)';
+        lctx.translate(2, 2.5);
+        paint();
+        lctx.restore();
+        paint();
+
+        let mask: HTMLCanvasElement | null = null;
+        if (useFootprintClip) {
+          mask = document.createElement('canvas');
+          mask.width = w; mask.height = h;
+          const mctx = mask.getContext('2d');
+          if (mctx === null) throw new Error('no 2d context');
+          mctx.drawImage(layer, 0, 0);
+        }
+
+        lctx.save();
+        lctx.globalCompositeOperation = 'multiply';
+        lctx.globalAlpha = 0.3;
+        lctx.filter = `grayscale(1) blur(${w * 0.02}px)`;
+        lctx.drawImage(garmentImg, 0, 0, w, h);
+        lctx.restore();
+
+        if (mask !== null) {
+          lctx.save();
+          lctx.globalCompositeOperation = 'destination-in';
+          lctx.drawImage(mask, 0, 0);
+          lctx.restore();
+        }
+
+        lctx.save();
+        lctx.globalCompositeOperation = 'destination-in';
+        lctx.drawImage(garmentImg, 0, 0, w, h);
+        lctx.restore();
+
+        const out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        const octx = out.getContext('2d');
+        if (octx === null) throw new Error('no 2d context');
+        octx.drawImage(garmentImg, 0, 0, w, h);
+        octx.drawImage(layer, 0, 0);
+
+        // Sample well inside the distant region, nowhere near the print.
+        const d = octx.getImageData(200, 30, 1, 1).data;
+        return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0];
+      }
+
+      const withoutFix = await renderWithFootprintClip(false);
+      const withFix = await renderWithFootprintClip(true);
+      return { withoutFix, withFix };
+    });
+
+    // THE DEFECT, REPRODUCED: without the footprint clip, the distant
+    // region shifts measurably -- proves this test can actually detect
+    // the failure it exists to catch.
+    const [ur, ug, ub] = result.withoutFix;
+    const shiftWithoutFix = Math.abs(ur - 217) + Math.abs(ug - 79) + Math.abs(ub - 79);
+    expect(shiftWithoutFix, `the unfixed render must still show the wash (rgb ${ur},${ug},${ub} vs the original 217,79,79)`).toBeGreaterThan(20);
+
+    // THE FIX: with the footprint clip applied, the distant region reads
+    // back exactly as it started -- untouched, not merely closer.
+    expect(result.withFix, 'a distant region colour must be completely unaffected by a print placed elsewhere').toEqual([217, 79, 79]);
+  });
+
+  /**
    * THE DESIGNS-GALLERY THUMBNAIL MUST SHOW THE REAL PRINT (Phase 49).
    *
    * Before this, every saved-design card used `GarmentThumbnail` directly
