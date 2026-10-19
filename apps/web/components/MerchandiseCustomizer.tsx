@@ -55,6 +55,19 @@ const SLEEVE_STYLES = ['Short', 'Long', 'Sleeveless', 'Raglan'] as const;
 const VIEWS: readonly MerchView[] = ['front', 'back'];
 const VIEW_LABEL: Record<MerchView, string> = { front: 'Front', back: 'Back' };
 
+/** The same two real, bundled t-shirt photographs Embroidery Studio offers
+ * (`EmbroideryStudio.tsx`'s own `GARMENT_CHOICES`) — not re-exported from
+ * there, since the two files already keep their own garment-source lists
+ * independently (this file's `src: ''` entry for the illustration is never
+ * read as a URL; it only exists so `'illustration'` has a row in this list
+ * to render a button for). */
+type GarmentBase = 'illustration' | 'white-tee-photo' | 'black-tee-photo';
+const GARMENT_BASE_PHOTOS: { key: GarmentBase; label: string; src: string }[] = [
+  { key: 'illustration', label: 'Illustration', src: '' },
+  { key: 'white-tee-photo', label: 'White tee (real photo)', src: '/embroidery/garment-photo-white-tee.jpg' },
+  { key: 'black-tee-photo', label: 'Black tee (real photo)', src: '/embroidery/garment-photo-black-tee.jpg' },
+];
+
 const DEFAULT_PRINT_PLACEMENT: Record<MerchView, Placement> = {
   front: { preset: 'centre-chest', x: 0.5, y: 0.42, scale: 0.4, rotation: 0 },
   back: { preset: 'back', x: 0.5, y: 0.36, scale: 0.44, rotation: 0 },
@@ -614,6 +627,19 @@ export function MerchandiseCustomizer({
     viewTabRefs.current[next]?.focus();
   };
   const [colorHex, setColorHex] = useState<string>(COLOR_SWATCHES[11]?.hex ?? '#faf7f0');
+  /**
+   * GARMENT BASE — Phase 56 (Embroidery Studio) added the first two real,
+   * properly-licensed photographed garments this product ships
+   * (`docs/embroidery-garment-photo-licenses.md`); this is the same pair
+   * wired into Movie Merchandise so print AND embroidery, not only
+   * embroidery alone, can be checked against a real photo in the product
+   * flow a costume department actually uses. Only offered for `tshirt` —
+   * the two photos are t-shirts — and only one real view exists (both are
+   * front-facing shots, no back photograph), so `effectiveGarmentBase`
+   * below falls back to the illustration on the back view regardless of
+   * this stored choice.
+   */
+  const [garmentBase, setGarmentBase] = useState<GarmentBase>('illustration');
   // PER-REGION OVERRIDES. Empty means "every region follows colorHex",
   // which is exactly today's rendering, unchanged — see
   // `lib/merch-garments.ts`'s own header on why this is additive, not a
@@ -816,15 +842,22 @@ export function MerchandiseCustomizer({
    * itself already avoids the same trap. */
   const [printMaskUrl, setPrintMaskUrl] = useState('');
 
+  /** A real photo only exists front-on, so a `back`-view request for one
+   * silently falls back to the illustration rather than showing a photo
+   * labelled "back" that is actually the same front shot — the picker
+   * itself stays on the user's real choice; only what gets DRAWN changes. */
+  const effectiveGarmentBase: GarmentBase = productType === 'tshirt' && view === 'front' ? garmentBase : 'illustration';
+
   useEffect(() => {
     let live = true;
-    const url = merchGarmentDataUrl(productType, colorHex, view as GarmentView, regionColors);
+    const photoSrc = GARMENT_BASE_PHOTOS.find((g) => g.key === effectiveGarmentBase)?.src ?? '';
+    const url = photoSrc !== '' ? photoSrc : merchGarmentDataUrl(productType, colorHex, view as GarmentView, regionColors);
     setPrintMaskUrl(url);
     void loadImage(url).then((img) => {
       if (live) setGarmentImage(img);
     });
     return () => { live = false; };
-  }, [productType, colorHex, view, regionColors]);
+  }, [productType, colorHex, view, regionColors, effectiveGarmentBase]);
 
   const currentEmbroidery = views[view].embroidery;
   const draw = useCallback(() => {
@@ -1799,6 +1832,32 @@ export function MerchandiseCustomizer({
         </section>
 
         <aside className="merch-customizer__controls">
+          {productType === 'tshirt' ? (
+            <div className="merch-customizer__group" data-testid="merchandise-garment-base">
+              <h4 className="merch-customizer__group-title">Garment base</h4>
+              <div className="merch-customizer__placement-presets">
+                {GARMENT_BASE_PHOTOS.map((g) => (
+                  <button
+                    key={g.key}
+                    type="button"
+                    className={`button button--ghost${garmentBase === g.key ? ' is-active' : ''}`}
+                    aria-pressed={garmentBase === g.key}
+                    data-testid={`merchandise-garment-base-${g.key}`}
+                    onClick={() => setGarmentBase(g.key)}
+                  >
+                    {g.label}
+                  </button>
+                ))}
+              </div>
+              {garmentBase !== 'illustration' ? (
+                <p className="merch-customizer__hint" data-testid="merchandise-garment-base-note">
+                  {view === 'back'
+                    ? 'This real photograph only covers the front view — the illustration is shown here until you switch back to front.'
+                    : 'A real photographed garment, shown for placement only: garment colour and per-part recolouring below only apply to the illustration, and this choice is not yet saved as part of the design.'}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="merch-customizer__group">
             <h4 className="merch-customizer__group-title">Garment colour</h4>
             <div className="merch-customizer__swatch-row">
