@@ -113,12 +113,50 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-19, Phase 53)
+## Where things stand (as of 2026-10-19, Phase 54)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
 - **HEAD**: check `git log -1` rather than trusting any line here.
-- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 53"
+- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 54"
+  section — fixed the embroidery ghosting defect Phase 53 found and
+  reverted. Reproduced it first with the REAL embroidery pipeline
+  (`sampleArtwork`/`dominantColours`/`buildRegions`/`buildPlan`/
+  `renderStitchedLayer`, esbuild-bundled from source, not a stand-in)
+  against all five Phase 53 real-photo fixtures. **A first fix attempt
+  shipped a real regression**, caught by the full suite exactly as the
+  process is meant to work: restructuring `composeOnGarment` onto a
+  separate layer was reasoned (in the code's own comment) to keep the
+  multiply-shadow pass naturally scoped, on the assumption that `multiply`
+  over a transparent destination produces nothing — directly measured and
+  found FALSE (`rgba(126,126,126,77)`, not transparent), which is exactly
+  why a hoodie's hood-colour override vanished from its own back export
+  under this first attempt. Diagnosed via `git stash` bisection with
+  repeated runs for a confident signal (3/3 clean unfixed, 3/3 failing
+  with the first attempt). **Corrected with a real clip**: capture the
+  design's own shape as a mask before the multiply pass, `destination-in`
+  against it afterward to discard the faint whole-canvas wash the
+  multiply pass actually produces — re-verified clean on all five real
+  photos and 8/8 consecutive passes on the previously-failing assertion
+  (after it failed 6/6 times pre-fix). The file's own comment was
+  corrected in place, not silently rewritten, recording both the wrong
+  first reasoning and the measured, correct mechanism. Two new permanent
+  tests (front/back/hood/two placements/two thread colours/reload
+  survival; a ghosting mirror matching Phase 53's print test's own
+  discipline) — writing the first surfaced and fixed two of its OWN
+  calibration bugs (a too-strict threshold miscalibrated against a real
+  sampled pixel range, and a flat-out wrong property name silently
+  accepted by an object literal). Explicitly exceeded its own 2-3 hour
+  time estimate, reported honestly, because the first fix attempt looked
+  complete and still needed a second pass once the real regression
+  surfaced. `tsc` clean, `next build` clean (dev stack stopped first,
+  restarted after, confirmed healthy). 124 passed (3.0m), run once after
+  the fix was confirmed stable via targeted repeats, zero failures, zero
+  flakes on that run. No `apps/api`/`packages/db`/protected file touched;
+  `composePrintOnGarment` (Phase 53) untouched, though now a real,
+  informed open question for a future phase (same compositing mechanism,
+  not independently re-verified safe).
+- **Previous checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 53"
   section — real-product quality sprint. Benchmarked the current renderer
   against five real, licensed garment photographs (sourced from Wikimedia
   Commons, documented with full licence/author/date in `apps/web/test
