@@ -86,6 +86,10 @@ design/uploads/*
 reference/
 costume-ai-demo.mp4
 artifacts/
+# Licensed real-photo test fixtures (garment benchmark images) -- same
+# "no asset committed" discipline every photographic-garment phase has
+# followed since Phase 32; a local-only benchmark input, not a shipped file.
+apps/web/test-fixtures/
 
 # ---------------------------------------------------------------------------
 # macOS
