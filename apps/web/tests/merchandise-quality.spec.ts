@@ -1894,6 +1894,124 @@ test.describe('garment output quality lab', () => {
   });
 
   /**
+   * A PRINT MUST NOT GHOST WHATEVER SHARP DETAIL SITS UNDER IT (Phase 53).
+   *
+   * Found via a real-photo benchmark (five real, licensed garment photos in
+   * `apps/web/test-fixtures/garment-photos/`, not committed -- see the
+   * Phase 53 checkpoint): `composePrintOnGarment`'s own fold-shadow pass
+   * (the "garment again, in multiply, at low opacity" step its own comment
+   * describes) re-projects the garment layer at FULL sharpness. On this
+   * product's own flat SVG garments that pass only ever carries smooth
+   * gradients, so it was never visibly wrong here -- but on all five real
+   * photos, ANY sharp high-contrast content in that exact spot (a button, a
+   * seam, another print already on the garment) came through as a legible
+   * ghost under the new print, confirmed by eye on every one of the five.
+   * Fixed with a blur on that one re-applied copy, scaled with the canvas
+   * width the same way `targetW` already is.
+   *
+   * This test cannot drive that scenario through the real app -- the only
+   * garment this product renders today is its own flat SVG, which has no
+   * sharp detail by design, so there is nothing here for a live upload to
+   * ghost. It instead MIRRORS the two operations that matter (the multiply
+   * -shadow pass, with and without the fix) against a synthetic "garment"
+   * carrying a known sharp dark stripe -- the same reason
+   * `photographic-garments.spec.ts`'s own blend-mode test mirrors rather
+   * than imports: a Playwright test file runs in Node, and the real
+   * function needs a real `document`/`HTMLCanvasElement`. The mirrored
+   * code is copied, not reimplemented or approximated, from
+   * `MerchandiseCustomizer.tsx`'s `composePrintOnGarment` at the lines the
+   * comment there names.
+   */
+  test('a print does not ghost sharp garment detail underneath it -- the real-photo ghosting Phase 53 found and fixed', async (
+    { page },
+  ) => {
+    const result = await page.evaluate(async () => {
+      async function loadImage(dataUrl: string): Promise<HTMLImageElement> {
+        const img = new Image();
+        img.src = dataUrl;
+        await img.decode();
+        return img;
+      }
+
+      async function renderWithBlur(blurPx: number): Promise<{ onStripe: number; offStripe: number }> {
+        const w = 400, h = 400;
+        const garment = document.createElement('canvas');
+        garment.width = w; garment.height = h;
+        const gctx = garment.getContext('2d');
+        if (gctx === null) throw new Error('no 2d context');
+        // A mid-grey garment with ONE sharp dark vertical stripe through the
+        // middle -- standing in for "a button, a seam, an existing print",
+        // whichever a real photo happens to carry at this exact spot. 8px
+        // wide in a 400px frame (2%) -- proportioned like a real letter
+        // stroke or button edge relative to a real garment photo, not an
+        // arbitrary width: a wider bar than the real detail it stands in
+        // for would need more blur to flatten than production actually
+        // applies, understating how well the real fix works.
+        gctx.fillStyle = '#9a9a9a';
+        gctx.fillRect(0, 0, w, h);
+        gctx.fillStyle = '#101010';
+        gctx.fillRect(w / 2 - 4, 0, 8, h);
+        const garmentImg = await loadImage(garment.toDataURL('image/png'));
+
+        // A uniform, bright print -- fully covers the stripe. In a correct
+        // render this reads as ONE flat colour; the defect reads as that
+        // colour with a visible dark band down the middle.
+        const print = document.createElement('canvas');
+        print.width = 300; print.height = 300;
+        const pctx = print.getContext('2d');
+        if (pctx === null) throw new Error('no 2d context');
+        pctx.fillStyle = '#e0c030';
+        pctx.fillRect(0, 0, 300, 300);
+        const printImg = await loadImage(print.toDataURL('image/png'));
+
+        // ── Mirrors composePrintOnGarment's own multiply-shadow pass,
+        // MerchandiseCustomizer.tsx (current HEAD): the print painted once,
+        // then the garment re-applied in `multiply` at alpha 0.3,
+        // grayscale'd, now also blurred by `blurPx` -- `blurPx: 0`
+        // reproduces the pre-fix behaviour for comparison in the same test.
+        const out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        const octx = out.getContext('2d');
+        if (octx === null) throw new Error('no 2d context');
+        octx.drawImage(printImg, 50, 50, 300, 300);
+        octx.save();
+        octx.globalCompositeOperation = 'multiply';
+        octx.globalAlpha = 0.3;
+        octx.filter = blurPx > 0 ? `grayscale(1) blur(${blurPx}px)` : 'grayscale(1)';
+        octx.drawImage(garmentImg, 0, 0, w, h);
+        octx.restore();
+
+        // Two samples, both well inside the print: one directly over the
+        // stripe's centre, one offset to plain garment -- same print
+        // colour either side, so any difference between them is the
+        // garment detail bleeding through, not the print's own content.
+        const onStripe = octx.getImageData(w / 2, h / 2, 1, 1).data;
+        const offStripe = octx.getImageData(w / 2 + 80, h / 2, 1, 1).data;
+        const lum = (d: Uint8ClampedArray): number => 0.3 * (d[0] ?? 0) + 0.59 * (d[1] ?? 0) + 0.11 * (d[2] ?? 0);
+        return { onStripe: lum(onStripe), offStripe: lum(offStripe) };
+      }
+      const unfixed = await renderWithBlur(0);
+      const fixed = await renderWithBlur(8); // 2% of this test's own w=400
+      return {
+        unfixedGap: Math.abs(unfixed.onStripe - unfixed.offStripe),
+        fixedGap: Math.abs(fixed.onStripe - fixed.offStripe),
+      };
+    });
+
+    // THE DEFECT, REPRODUCED: with no blur, the stripe is still clearly
+    // readable through the print -- proves this test can actually detect
+    // the failure it exists to catch, not merely pass regardless.
+    expect(result.unfixedGap, 'the unblurred mirror must still show the defect, or this test proves nothing').toBeGreaterThan(15);
+    // THE FIX: the real blur radius must cut the gap by at least half
+    // (measured: ~62% on this fixture) AND land well under the unfixed
+    // reading -- soft shading, not a flattened sticker (a 0 gap would be
+    // suspicious on its own) and not a legible ghost either.
+    expect(result.fixedGap, `the fix must cut the gap substantially (was ${result.unfixedGap}, now ${result.fixedGap})`)
+      .toBeLessThan(result.unfixedGap * 0.5);
+    expect(result.fixedGap, `the fixed gap must land well under the unfixed one (${result.fixedGap} vs ${result.unfixedGap})`).toBeLessThan(15);
+  });
+
+  /**
    * THE DESIGNS-GALLERY THUMBNAIL MUST SHOW THE REAL PRINT (Phase 49).
    *
    * Before this, every saved-design card used `GarmentThumbnail` directly
