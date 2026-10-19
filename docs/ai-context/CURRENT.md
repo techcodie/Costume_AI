@@ -113,12 +113,56 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-17, Phase 51)
+## Where things stand (as of 2026-10-19, Phase 52)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
 - **HEAD**: check `git log -1` rather than trusting any line here.
-- **Latest checkpoint**: [2026-10-17.md](2026-10-17.md), "Phase 51"
+- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 52"
+  section — product-listing persistence. Checked first, per the brief's own
+  explicit priority: no documented Ritik approval exists anywhere in
+  `docs/ai-context/` for the `merchandise_listings` backend work this would
+  need (the only "Ritik approval" mentions on record are for unrelated
+  earlier work), and a mission prompt asking for this is explicitly not
+  treated as approval on his behalf. **No `apps/api`/`packages/db` file was
+  touched.** Instead wrote `docs/merchandise-listing-backend-handoff.md` —
+  a complete, implementation-ready proposal grounded in the actual current
+  schema/route code (not recalled from memory): a full migration SQL for a
+  new `merchandise_listings` table matching this schema's own conventions
+  exactly (NULL-first `CHECK` constraints, RLS, a unique index making "one
+  listing per design" structural, an explicitly-flagged `ON DELETE CASCADE`
+  departure from the neighbouring FK's `SET NULL`), the matching Drizzle
+  schema addition, three routes reusing the existing
+  `requireProjectId`/`resolveDesign` project-scoping pattern verbatim,
+  validation matching the frontend's own price rules exactly, seven
+  required test scenarios, and a line-by-line mapping from the existing
+  `localStorage`-backed frontend code to what each piece would become once
+  a real API exists. Since no approval exists, no frontend integration
+  work was done either — correctly, per the brief's own instruction to keep
+  local drafts working and document the integration point instead of
+  building against nothing. **Closed a real gap in Phase 50's own defensive
+  code that had never been tested**: `readListingDraft`'s `try/catch` +
+  type guards against malformed `localStorage` content, verified with one
+  new permanent test covering both invalid JSON and valid-but-wrong-shaped
+  data, confirmed bidirectionally (stripped the guard, watched the
+  component crash on mount; restored it, `git diff` showed zero residual
+  change). Found and fixed a real test-authoring race on the way (the same
+  `router.replace`-vs-`page.url()` timing gap Phase 51 already documented,
+  fixed with the same `expect.poll` pattern) and investigated a false lead
+  without silently working around it (a `/api/dev-login` 404 traced to
+  `DevBanner`'s own per-mount probe being disabled-by-design in this e2e
+  environment, unrelated to localStorage — the test now checks for actual
+  uncaught exceptions, not incidental console noise). `tsc` clean, `next
+  build` clean (dev stack stopped first, restarted after, confirmed
+  healthy). Full regression run initially reported 81 passed/5 failed over
+  2.1 hours — all five were pure timeout/launch errors with zero assertion
+  failures, correlated with a measured system load average of 10-14 at the
+  time; re-running the one affected spec file alone confirmed 9/9 passed in
+  44.1s, attributing the failures to environmental contention, not a
+  regression. No protected body-simulation file touched. No fabricated
+  listing IDs, server saves, or account-level persistence claimed —
+  `localStorage` remains the only real persistence this feature has.
+- **Previous checkpoint**: [2026-10-17.md](2026-10-17.md), "Phase 51"
   section — closed the real gap Phase 50's own checkpoint flagged but
   left open: saving a design never pushed `?design=` into the URL, so
   a bare reload lost the whole loaded design. Fixed by extending the
