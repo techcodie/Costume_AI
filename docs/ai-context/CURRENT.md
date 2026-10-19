@@ -113,12 +113,48 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-19, Phase 52)
+## Where things stand (as of 2026-10-19, Phase 53)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
 - **HEAD**: check `git log -1` rather than trusting any line here.
-- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 52"
+- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 53"
+  section — real-product quality sprint. Benchmarked the current renderer
+  against five real, licensed garment photographs (sourced from Wikimedia
+  Commons, documented with full licence/author/date in `apps/web/test
+  -fixtures/garment-photos/LICENSES.md`, gitignored — never committed, same
+  discipline every photographic-garment phase has followed since Phase 32)
+  rather than re-attempting Phase 32-36's own twice-failed photographic
+  -base search. Extended Phase 47's real-photo embroidery-benchmark
+  technique to PRINT compositing — never benchmarked against a real photo
+  before — and found a genuine defect on all five photos: `compose
+  PrintOnGarment`'s fold-shadow pass has no smoothing, so on this
+  product's own flat SVG garments it only ever carries soft gradients
+  (never visibly wrong), but on a real photo it re-projects any sharp
+  garment detail (a button, a seam, text or a logo already on the
+  garment) through a new print as a legible ghosted double-exposure.
+  Fixed with a canvas-width-scaled blur on the multiply-sampled copy,
+  tuned empirically against the real photos (not guessed) and re
+  -confirmed at both live-preview and full export resolution. **A real
+  regression was found and corrected before shipping**: the identical fix
+  applied to embroidery's paired `composeOnGarment` broke the full
+  regression suite (a hoodie's hood-colour override vanished from its own
+  back export) — diagnosed via `git stash` bisection to a genuine
+  structural difference between the two functions (print's multiply pass
+  is naturally scoped to its own clipped layer; embroidery's runs,
+  unclipped, over the ENTIRE garment on every export), not the suite's own
+  previously-documented flake, and resolved by reverting the embroidery
+  change entirely with the full diagnosis recorded in its own comment —
+  embroidery ghosting on a real photo remains open and explicitly flagged
+  for a future phase, not silently shipped broken or silently dropped.
+  One new permanent regression test (mirrors the real algorithm against a
+  synthetic, realistically-proportioned sharp detail, since the live app's
+  own flat SVG garment has nothing sharp for a real upload to ghost
+  against). `tsc` clean, `next build` clean (dev stack stopped first,
+  restarted after, confirmed healthy). 122 passed (3.3m), run once after
+  the embroidery revert, zero failures, zero flakes. No `apps/api`/
+  `packages/db`/protected file touched.
+- **Previous checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 52"
   section — product-listing persistence. Checked first, per the brief's own
   explicit priority: no documented Ritik approval exists anywhere in
   `docs/ai-context/` for the `merchandise_listings` backend work this would
