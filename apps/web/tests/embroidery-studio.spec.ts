@@ -872,10 +872,12 @@ test.describe('the embroidery studio', () => {
   });
 
   /**
-   * REAL PHOTOGRAPHED GARMENTS (Phase 56) — the "On the costume" view's
-   * garment is no longer always the flat illustration. A picker offers two
-   * real, licensed t-shirt photographs alongside it (full source/licence
-   * record in `docs/embroidery-garment-photo-licenses.md`); switching
+   * REAL PHOTOGRAPHED GARMENTS (Phase 56, re-sourced after the first pair
+   * read as amateur -- clean studio photography now, full source/licence
+   * record including why black was dropped rather than replaced in
+   * `docs/embroidery-garment-photo-licenses.md`) — the "On the costume"
+   * view's garment is no longer always the flat illustration. A picker
+   * offers two real, licensed t-shirt photographs alongside it; switching
    * between them must actually change what `composeOnGarment` draws onto
    * `emb-garment-canvas`, and the embroidery itself must still be present
    * on every one of them -- the same compositor, not a second rendering
@@ -898,10 +900,8 @@ test.describe('the embroidery studio', () => {
     // Lower-centre of the canvas -- well outside the embroidery itself
     // (placed at the default left-chest position, upper-left) and, sampled
     // directly against both real photos before writing this assertion
-    // (not guessed): consistently on fabric for both, never the
-    // background (white reads 213-231, black reads 1-16 across six
-    // candidate points tried; this one sits in the middle of that range
-    // for both).
+    // (not guessed): white reads rgb(225,225,225), grey reads
+    // rgb(104,119,116) at this exact point.
     const fabricColour = async (): Promise<[number, number, number]> => page.getByTestId('emb-garment-canvas').evaluate((c) => {
       if (!(c instanceof HTMLCanvasElement)) return [-1, -1, -1];
       const g = c.getContext('2d');
@@ -916,11 +916,11 @@ test.describe('the embroidery studio', () => {
     const white = await fabricColour();
     expect(white[0], `the white photo's own fabric must read as a light colour (got rgb ${white.join(',')})`).toBeGreaterThan(180);
 
-    await page.getByTestId('emb-garment-black-tee').click();
+    await page.getByTestId('emb-garment-grey-tee').click();
     await page.waitForTimeout(300);
-    await expect(page.getByTestId('emb-garment-black-tee')).toHaveAttribute('aria-pressed', 'true');
-    const black = await fabricColour();
-    expect(black[0], `the black photo's own fabric must read darker than the white one's (white was ${white[0]}, black was ${black[0]})`)
+    await expect(page.getByTestId('emb-garment-grey-tee')).toHaveAttribute('aria-pressed', 'true');
+    const grey = await fabricColour();
+    expect(grey[0], `the grey photo's own fabric must read darker than the white one's (white was ${white[0]}, grey was ${grey[0]})`)
       .toBeLessThan(white[0] - 60);
 
     // THE HONESTY LABEL -- a real photo must say so, and must say this

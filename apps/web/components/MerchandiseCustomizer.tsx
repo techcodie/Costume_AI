@@ -61,11 +61,11 @@ const VIEW_LABEL: Record<MerchView, string> = { front: 'Front', back: 'Back' };
  * independently (this file's `src: ''` entry for the illustration is never
  * read as a URL; it only exists so `'illustration'` has a row in this list
  * to render a button for). */
-type GarmentBase = 'illustration' | 'white-tee-photo' | 'black-tee-photo';
+type GarmentBase = 'illustration' | 'white-tee-photo' | 'grey-tee-photo';
 const GARMENT_BASE_PHOTOS: { key: GarmentBase; label: string; src: string }[] = [
   { key: 'illustration', label: 'Illustration', src: '' },
   { key: 'white-tee-photo', label: 'White tee (real photo)', src: '/embroidery/garment-photo-white-tee.jpg' },
-  { key: 'black-tee-photo', label: 'Black tee (real photo)', src: '/embroidery/garment-photo-black-tee.jpg' },
+  { key: 'grey-tee-photo', label: 'Grey tee (real photo)', src: '/embroidery/garment-photo-grey-tee.jpg' },
 ];
 
 const DEFAULT_PRINT_PLACEMENT: Record<MerchView, Placement> = {

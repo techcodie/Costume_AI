@@ -76,12 +76,21 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'error';
  * uses — proven ghost-free and wash-free against real photos in Phases
  * 53-55 — so adding a real photo here needed no change to the compositor
  * itself, only a way to point at a different image.
+ *
+ * RE-SOURCED: the original white/black pair (both casual flat-lay/hanger
+ * shots, one with strong directional window-light shadows) read as
+ * amateur next to a true studio mockup. Both replaced with clean,
+ * evenly-lit, plain-background studio photography — full source/licence
+ * record, including why BLACK specifically was dropped rather than
+ * replaced (nothing freely-licensed at this quality bar turned up after
+ * checking three stock libraries), in
+ * `docs/embroidery-garment-photo-licenses.md`.
  */
-type GarmentChoice = 'illustration' | 'white-tee' | 'black-tee';
+type GarmentChoice = 'illustration' | 'white-tee' | 'grey-tee';
 const GARMENT_CHOICES: { key: GarmentChoice; label: string; src: string; isPhoto: boolean }[] = [
   { key: 'illustration', label: 'Illustration guide', src: GARMENT_SRC, isPhoto: false },
   { key: 'white-tee', label: 'White tee (real photo)', src: '/embroidery/garment-photo-white-tee.jpg', isPhoto: true },
-  { key: 'black-tee', label: 'Black tee (real photo)', src: '/embroidery/garment-photo-black-tee.jpg', isPhoto: true },
+  { key: 'grey-tee', label: 'Grey tee (real photo)', src: '/embroidery/garment-photo-grey-tee.jpg', isPhoto: true },
 ];
 
 const STYLES: { key: EmbroideryStyle; label: string; note: string }[] = [

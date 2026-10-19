@@ -1,7 +1,7 @@
 # Embroidery Studio — real garment photo licences
 
 Two real, properly-licensed t-shirt photographs, shipped as product assets
-(`apps/web/public/embroidery/garment-photo-{white,black}-tee.jpg`) — the
+(`apps/web/public/embroidery/garment-photo-{white,grey}-tee.jpg`) — the
 first real photographic garment bases this product has ever shipped. See
 `docs/photographic-garment-asset-brief.md` for the earlier, stricter
 ("one base photo, recolourable into every colour") effort this sidesteps:
@@ -11,38 +11,93 @@ lighting specifically so a recolour technique has enough luminance range
 to work) no longer applies — each photo only needs to look right in its
 own, already-correct colour.
 
+**RE-SOURCED once already.** The original white/black pair (a grey-
+background flat lay and a hanging shot with strong diagonal window-light
+shadows) was reported back as reading like amateur product photos rather
+than the clean studio quality a reference site (placeit.net) sets as the
+bar. Both were replaced. The table below is the current, shipped pair.
+
 | File | Garment | Source | Licence | Photographer | Date obtained |
 |---|---|---|---|---|---|
-| `garment-photo-white-tee.jpg` | White, flat lay, no print | [Pexels](https://www.pexels.com/photo/white-t-shirt-on-white-surface-12039633/) | [Pexels License](https://www.pexels.com/license/) | mockupbee | 2026-10-19 |
-| `garment-photo-black-tee.jpg` | Black, on a hanger, no print | [Pexels](https://www.pexels.com/photo/a-black-shirt-hanging-on-the-wall-8532616/) | [Pexels License](https://www.pexels.com/license/) | Hanna Pad (@anna-nekrashevich) | 2026-10-19 |
+| `garment-photo-white-tee.jpg` | White, flat lay, no print, plain light-grey studio background | [Pexels](https://www.pexels.com/photo/a-blank-white-shirt-12025472/) | [Pexels License](https://www.pexels.com/license/) | Mr. Mockup (@mr-mockup-2312788) | 2026-10-20 |
+| `garment-photo-grey-tee.jpg` | Heathered sage-grey, on a hanger, no print, plain white-painted-brick studio background | [Shopify Burst](https://www.shopify.com/stock-photos/photos/grey-t-shirt) | [Burst License](https://www.shopify.com/stock-photos/legal/terms) ("Licensed Photos") | Shopify Partners | 2026-10-20 |
+
+Both downloaded at native resolution (white: 7600×5066; grey: 7952×5304)
+and re-encoded to 2000px-wide JPEGs for the repo — the only edit made to
+either file; neither was cropped, recoloured, or retouched.
 
 ## Licence terms, as they apply here
 
+### White tee — Pexels License
+
 Confirmed directly against [pexels.com/license](https://www.pexels.com/license/)
-before using either photo (not assumed from the "free" label alone):
+before using the photo (not assumed from the "free" label alone):
 
 - **Commercial use is explicitly covered** — the licence page's own
   examples include e-commerce use.
 - **Attribution is not required** (credit is optional, not necessary).
 - **Modification is explicitly allowed** ("edit them as you like") — this
-  product composites embroidery onto these photos, which is exactly that.
+  product composites embroidery onto the photo, which is exactly that.
 - Restrictions that do **not** apply here: no trademark/brand use, no
-  identifiable person (both photos show nobody), no unaltered resale as a
-  standalone stock image, no redistribution on another stock platform.
+  identifiable person, no unaltered resale as a standalone stock image, no
+  redistribution on another stock platform.
+
+### Grey tee — Shopify Burst License ("Licensed Photos")
+
+**Chosen deliberately over a murkier trade-off, with the user's explicit
+sign-off**: after checking roughly 15 real candidates across Pexels,
+Unsplash, and Burst, no black or dark-neutral t-shirt photo existed
+anywhere at this same clean-studio quality bar — confirmed, not assumed,
+including probing Burst's own CDN for plausible "black t-shirt" filenames
+directly (`black-tshirt`, `black-shirt`, `blank-black-t-shirt`, etc. —
+all resolve to Burst's soft-404 page, not a real photo). This grey photo
+was the closest clean match found anywhere, and black was **dropped
+entirely** rather than kept at the old, visibly worse quality — see
+"Why only two colours" below.
+
+Confirmed directly against
+[shopify.com/stock-photos/legal/terms](https://www.shopify.com/stock-photos/legal/terms).
+Burst splits its catalogue into two licence tiers; this photo is a
+**"Licensed Photo"** (the page's own "License: Burst Some Rights
+Reserved" badge), not the simpler CC0 "Creative Commons Photo" tier the
+white photo's source library effectively matches:
+
+- **Commercial use**: "free to adapt and use the Licensed Content for
+  free for commercial and noncommercial purposes."
+- **Attribution**: not required, though encouraged.
+- **Modification**: permitted ("adapt").
+- **The restriction that makes this tier different**: "not permitted to
+  sell any unaltered Licensed Content as digital photo files or in any
+  other form," and may not "offer the Licensed Content for sale in any
+  way."
+- **Why this is read as compatible with how the photo is actually used
+  here**: the photo is never sold, downloaded, or distributed as a file
+  in its own right — it is a static asset rendered inside the product,
+  always with embroidery composited on top for anyone using the garment
+  -base picker. Nobody using CostumeAI can extract the original,
+  unaltered photo from it the way buying a stock-photo file would. This
+  reading is **not a legal determination**; it is the basis on which a
+  human (the user, informed of this exact trade-off before choosing this
+  option) approved using it.
 
 ## What this is, and is not, approved for
 
 This is the **technical/licence vetting only** — the automated half of
 what `docs/photographic-garment-asset-brief.md` §10 calls the full
 approval bar for a photographic garment asset. That document's own two
-human gates still apply and are **not satisfied by this file**:
+human gates still apply, and the **licence verification** gate for the
+grey photo specifically has a real, narrow basis recorded above (not a
+blanket sign-off) — but the **visual review** gate is not satisfied by
+this file alone:
 
 - **Visually reviewed** — a named human has opened the full-resolution
   photograph and confirmed it looks right for this use.
 - **Licence verified** — a named human has independently confirmed the
-  licence actually permits this product's real commercial use (this
-  document is the research toward that, not a substitute for a person
-  making the call).
+  licence actually permits this product's real commercial use. For the
+  white photo this is straightforward (Pexels License, no carve-outs
+  relevant here). For the grey photo, the basis is recorded above and
+  needs a named person's explicit agreement with that reading, not just
+  this document's own restatement of it.
 
 Both photos are visually inspected and described in the Phase 56
 checkpoint (`docs/ai-context/2026-10-19.md`), but that is this agent's
@@ -52,15 +107,23 @@ confirms both.
 
 ## Why only two colours, for now
 
-Grey, navy, and red/maroon candidates were searched and rejected this
-phase — a V-neck tunic miscategorised as a t-shirt, a well-lit trio of
-shirts too overlapped to isolate one clean garment, and several
-navy/red searches that only surfaced people wearing shirts, multi-colour
-packs, or paid stock. This matches this project's own prior documented
-experience (`docs/photographic-garment-asset-brief.md`, Phases 33-34):
-clean, isolated, freely-licensed product photography of a *specific*
-plain colour is genuinely thin, even though white and black are
-abundant. Expanding the colour set is explicitly left as follow-up work,
-not blocked on anything structural — the integration built in Phase 56
+Black was searched for specifically and explicitly **dropped rather than
+replaced**: of roughly 15 real candidates checked (downloaded and
+visually inspected, not judged from a text description) across Pexels,
+Unsplash, and Shopify's Burst library, every one failed on a printed
+logo, multiple overlapping garments, a hand or person in frame, or a
+crumpled pile with a visible brand tag — Burst has no plain black t-shirt
+in its catalogue at all (confirmed by probing its CDN directly for
+plausible filenames, all of which 404). Grey was accepted in black's
+place as the closest clean, dark-neutral match found anywhere.
+
+Navy and red/maroon were not re-attempted this round — the prior
+sourcing pass (Phase 56's first attempt) already found nothing clean and
+freely-licensed for those, and that search was not repeated here. This
+matches this project's own prior documented experience
+(`docs/photographic-garment-asset-brief.md`, Phases 33-34): clean,
+isolated, freely-licensed product photography of a *specific* plain
+colour is genuinely thin. Expanding the colour set is explicitly left as
+follow-up work, not blocked on anything structural — the integration
 takes any further photo meeting this same bar with no code changes
 beyond adding it to the garment list.
