@@ -97,7 +97,30 @@ export function composeOnGarment(
      pass exists) while the garment's own HUE never reaches the thread.
      Verified: the same white-thread sample on the same red garment now
      reads rgb(170,168,162) -- channels within 8 of each other, the near
-     -neutral shift the black garment already showed, not a colour shift. */
+     -neutral shift the black garment already showed, not a colour shift.
+
+     NOT SOFTENED, PHASE 53 -- `MerchandiseCustomizer.tsx`'s own `compose
+     PrintOnGarment` carries this identical PASS, but not the identical
+     STRUCTURE: that function builds the whole design on a separate `layer`
+     canvas and clips it to the garment's own silhouette with `destination
+     -in` before compositing it onto the main canvas, so its multiply step
+     only ever touches the print's own small, already-clipped area. THIS
+     function's multiply step draws the garment at full `w`x`h` straight
+     onto the shared `ctx` -- no separate layer, no clip -- so it runs over
+     the ENTIRE garment on every embroidered export, including every region
+     colour far from the embroidery itself.
+     A same-shaped blur fix was tried here and reverted: on a hoodie's hood
+     region (a narrow shape in places), a blur radius proportioned the same
+     way as print's fix blended the hood's own override colour into the
+     surrounding body colour broadly enough to fail
+     `merchandise-quality.spec.ts`'s own "hood colour must appear on the
+     back export" assertion -- a real regression, caught by that test, not
+     by inspection, and confirmed by reverting this exact change and
+     watching the same test pass again. Fixing the GHOSTING finding
+     `composePrintOnGarment` made for embroidery too needs the SAME
+     clip-to-a-local-layer restructuring that function already has, not a
+     bare blur added to an unclipped full-canvas pass -- left for a future
+     phase to do properly rather than shipped broken here. */
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
   ctx.globalAlpha = 0.34;

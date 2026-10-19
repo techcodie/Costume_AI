@@ -184,11 +184,28 @@ export function composePrintOnGarment(
      treatment embroidery's own compositing already has" (this file's own
      words, above) -- fixing one without the other would leave print
      colours wrong on a saturated garment while embroidery thread colours
-     read correctly right next to it on the same page. */
+     read correctly right next to it on the same page.
+
+     SOFTENED, PHASE 53 -- a real-photo compositing benchmark (five real,
+     licensed garment photographs, `apps/web/test-fixtures/garment-photos/`,
+     not committed -- see the Phase 53 checkpoint) found that this pass, run
+     against real photographic detail instead of this product's own smooth
+     SVG gradients, re-projects anything sharp at full fidelity: a button,
+     a seam, or -- confirmed directly, reproduced on all five benchmark
+     photos -- another print already on the garment comes through as a
+     legible ghosted duplicate under the new print, not as soft fabric
+     shading. A blur on this COPY ONLY (the garment drawn everywhere else
+     is untouched) removes exactly the high-frequency detail that reads as
+     a ghost while leaving the broad, low-frequency fold/shadow gradient
+     this pass exists for intact -- confirmed on the same five photos,
+     comparing blurred against unblurred side by side. Scaled with `w`
+     (2%), the same way `targetW` above already scales with it, so the
+     effect looks identical at live-preview and export resolution rather
+     than stronger or weaker depending which one is rendering. */
   lctx.save();
   lctx.globalCompositeOperation = 'multiply';
   lctx.globalAlpha = 0.3;
-  lctx.filter = 'grayscale(1)';
+  lctx.filter = `grayscale(1) blur(${w * 0.02}px)`;
   lctx.drawImage(garment, 0, 0, w, h);
   lctx.restore();
 
