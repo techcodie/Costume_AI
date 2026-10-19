@@ -113,12 +113,60 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-19, Phase 55)
+## Where things stand (as of 2026-10-19, Phase 56)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
 - **HEAD**: check `git log -1` rather than trusting any line here.
-- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 55"
+- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 56"
+  section — the first real photographed garment bases this product has
+  ever shipped, in Embroidery Studio specifically. Directed by the user
+  after a planning discussion that corrected a real misconception
+  (Placeit.net uses its own photo library, not user uploads): static,
+  bundled t-shirt photos (not a user-upload feature, which stays
+  explicit future work), licensed for SHIPPING (Pexels License —
+  commercial use, no attribution required, modification explicitly
+  allowed — a stricter bar than Phase 53's CC BY-SA local-benchmark
+  -only fixtures). Succeeds where Phases 32-36 stayed blocked by
+  sidestepping their hard requirement entirely: that effort needed ONE
+  photo with enough lighting range to survive being recoloured into
+  every colour; sourcing a SEPARATE photo per colour removes the
+  requirement outright. Sourced and visually vetted one by one (not
+  trusted from text descriptions — a CGI-style full-print render and a
+  V-neck tunic miscategorised as a t-shirt were both caught and
+  rejected this way): two accepted, white and black, out of a requested
+  5-6; grey/navy/red-maroon searches this phase found nothing clean and
+  freely-licensed, reported honestly as incomplete rather than forced.
+  `EmbroideryPlacement.tsx` gains an optional `garmentSrc` prop (default
+  unchanged) — the existing `composeOnGarment` needed no change at all,
+  since it already treats its `garment` parameter as "whatever image
+  was loaded." `EmbroideryStudio.tsx` adds a three-way picker
+  (illustration/white/black) with an honesty caption that differs by
+  choice, confirmed correct by reading the save handler directly:
+  `garmentChoice` is NOT part of the persisted `config.embroidery`
+  payload, so the caption's "not yet saved" claim is true, not assumed.
+  One new permanent test (picker switching, fabric-colour sampling
+  calibrated against the real photos, honesty-caption text, embroidery
+  surviving every switch) — writing it surfaced and fixed three of its
+  own authoring bugs (a wrong canvas testid for the view, a wrong
+  colour assumption about a sample point that was actually the badge's
+  own gold centre, fixed by asserting colour spread rather than a
+  specific hue). `tsc` clean, `next build` clean (dev stack stopped
+  first, restarted after, confirmed healthy on 3192/3193). 126 passed
+  (3.3m), run once, zero failures. No `apps/api`/`packages/db`/
+  protected body-simulation file touched — both photos are static
+  bundled assets, the identical pattern the pre-existing
+  `garment-front.svg` already used, so zero backend change was needed
+  to ship them. The two human-approval gates
+  (`photographic-garment-asset-brief.md` §10 — named-person visual
+  review, named-person licence verification) are explicitly NOT claimed
+  satisfied by this phase alone; recorded as open in
+  `docs/embroidery-garment-photo-licenses.md`. Background/silhouette
+  removal (a design can still be dragged onto the photo's own
+  background) and `garmentChoice` persistence (would need
+  `packages/db`/`apps/api`, Ritik's approval) remain explicit, named
+  follow-up work, not silently left unmentioned.
+- **Previous checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 55"
   section — answered the open question Phase 54 left behind: does
   `composePrintOnGarment` share embroidery's whole-canvas wash defect?
   Confirmed FAST with a single synthetic test (a garment region far from
