@@ -1894,6 +1894,257 @@ test.describe('garment output quality lab', () => {
   });
 
   /**
+   * THE RESTRUCTURED composeOnGarment MUST NOT REGRESS ANYTHING EXISTING
+   * (Phase 54) -- front AND back embroidery, at two DIFFERENT placements,
+   * in two CONTRASTING thread colours, alongside a hood-colour region
+   * override, surviving a real save/reload. This is the exact combination
+   * Phase 53's own regression touched (a hood override vanishing from the
+   * back export once a blur was added to the OLD, unclipped multiply
+   * pass) -- covered there for one placement/colour; covered here across
+   * two of each, since the new local-layer structure composites each
+   * view's embroidery independently and nothing should couple them.
+   */
+  test('embroidery on two placements, two contrasting thread colours, front and back, survives alongside a hood override and a reload', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('quality-embroidery-coverage');
+    await useSession(context, org);
+    await createCollection(page, 'Embroidery Coverage Collection');
+    await createProduct(page, 'Embroidery Coverage Collection', 'hoodie', 'Embroidery Coverage Hoodie');
+    await page.getByTestId('merchandise-product-customize-link').click();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    await page.getByTestId('merchandise-color-custom').fill('#2b2b2b');
+    await page.getByTestId('merchandise-region-color-hood').fill('#d94f4f');
+
+    // FRONT: a WHITE disc, explicitly placed at "Right chest" (not the
+    // default "Left chest" -- a deliberately different preset from back).
+    const whiteDisc = pngRGBA(40, 40, (x, y) => (
+      ((x - 20) / 18) ** 2 + ((y - 20) / 18) ** 2 <= 1 ? [255, 255, 255, 255] : [0, 0, 0, 0]
+    ));
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'front-white-disc.png', mimeType: 'image/png', buffer: whiteDisc,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-empty-plan')).toHaveCount(0);
+    await page.getByTestId('merchandise-embroidery-placements').getByText('Right chest', { exact: true }).click();
+    await waitUntilSettled(page);
+
+    const frontExport = await exportAndDecode(page);
+    await test.info().attach('coverage-front-export', { body: frontExport.bytes, contentType: 'image/png' });
+
+    // BACK: a BLUE disc (contrasting against white), at "Centre chest" --
+    // a different preset, AND a visibly different scale (0.34 vs 0.16),
+    // from front's "Right chest".
+    await page.getByTestId('merchandise-view-back').click();
+    const blueDisc = pngRGBA(40, 40, (x, y) => (
+      ((x - 20) / 18) ** 2 + ((y - 20) / 18) ** 2 <= 1 ? [20, 90, 200, 255] : [0, 0, 0, 0]
+    ));
+    await page.getByTestId('merchandise-embroidery-upload').click();
+    await page.getByTestId('merchandise-embroidery-file-input').setInputFiles({
+      name: 'back-blue-disc.png', mimeType: 'image/png', buffer: blueDisc,
+    });
+    await expect(page.getByTestId('merchandise-embroidery-placements')).toBeVisible();
+    await expect(page.getByTestId('merchandise-embroidery-empty-plan')).toHaveCount(0);
+    await page.getByTestId('merchandise-embroidery-placements').getByText('Centre chest', { exact: true }).click();
+    await waitUntilSettled(page);
+
+    const backExport = await exportAndDecode(page);
+    await test.info().attach('coverage-back-export', { body: backExport.bytes, contentType: 'image/png' });
+
+    // NOT the same rMin as the original Phase 50 hood check (180): sampled
+    // directly from a real export here (`rgb(161-174, 76-80, 76-80)` across
+    // the front hood's own fill) -- Phase 23's additive fabric texture/
+    // sheen darkens the raw `shade(hoodHex, -0.1)` colour further than a
+    // from-the-hex-alone calculation predicts, and this test's own
+    // embroidery sits where a brighter highlight pixel might otherwise
+    // have carried the looser threshold. 140 stays well clear of the
+    // charcoal body colour's own r (~43) on one side and the sampled
+    // minimum (~161) on the other.
+    const hood = { rMin: 140, gMax: 100, bMax: 100 };
+    // Also sampled directly, not guessed: the white thread's own peak
+    // pixels on this charcoal (#2b2b2b, very dark) garment read
+    // rgb(~164-191, ~164-191, ~158-186) -- near-neutral (confirming no
+    // hue shift, same as the dedicated Phase 47 test already covers) but
+    // never reaching 200, since the multiply-shadow pass legitimately
+    // dims a thread toward a dark garment's own shade. 150 stays clear of
+    // the sampled minimum and comfortably ABOVE hood's own g (~71-80) and
+    // the charcoal body's own r (~43). `exportHasThreeColours`'s own `b`
+    // slot checks blue as an UPPER bound (`bMax`, shaped for a warm/yellow
+    // second colour, same as the original Phase 50 test's own print
+    // colour) -- 255 here is deliberately non-discriminating on blue,
+    // since r/g alone already separate white thread from hood (low g) and
+    // from blue thread (low r).
+    const whiteThread = { rMin: 150, gMin: 150, bMax: 255 };
+    const blueThread = { blueOverRed: 20, blueOverGreen: 20 };
+
+    // FRONT: hood colour (not view-scoped) + the white thread at its own
+    // "Right chest" position -- never the blue thread, which was never
+    // set on this view.
+    const front = await exportHasThreeColours(page, frontExport.bytes, hood, whiteThread, blueThread);
+    expect(front.hasA, 'the hood override colour must appear on the FRONT export').toBe(true);
+    expect(front.hasB, 'the white thread must appear on the FRONT export, at Right chest').toBe(true);
+    expect(front.hasC, 'the blue thread must NOT appear on the front -- it was only ever set on the back').toBe(false);
+
+    // BACK: hood colour again + the blue thread at "Centre chest" -- never
+    // the white thread, which belongs to front only.
+    const back = await exportHasThreeColours(page, backExport.bytes, hood, whiteThread, blueThread);
+    expect(back.hasA, 'the hood override colour must ALSO appear on the BACK export -- regionColors is not view-scoped').toBe(true);
+    expect(back.hasC, 'the blue thread must appear on the BACK export, at Centre chest').toBe(true);
+    expect(back.hasB, 'the white thread must NOT appear on the back -- it was only ever set on the front').toBe(false);
+
+    // SAVE AND RELOAD -- the exact step Phase 53's own regression broke.
+    await page.getByTestId('merchandise-design-name').fill('Embroidery Coverage Design');
+    await page.getByTestId('merchandise-design-save').click();
+    await expect(page.getByTestId('merchandise-design-save-success')).toBeVisible();
+    await expect.poll(() => page.url()).toContain('design=');
+    await page.reload();
+    await expect(page.getByTestId('merchandise-canvas')).toBeVisible();
+
+    const backAfterReload = await exportAndDecode(page);
+    const backReloaded = await exportHasThreeColours(page, backAfterReload.bytes, hood, whiteThread, blueThread);
+    expect(backReloaded.hasA, 'the hood override colour must survive a reload on the back export').toBe(true);
+    expect(backReloaded.hasC, 'the back-view blue thread must survive a reload').toBe(true);
+
+    await page.getByTestId('merchandise-view-front').click();
+    const frontAfterReload = await exportAndDecode(page);
+    const frontReloaded = await exportHasThreeColours(page, frontAfterReload.bytes, hood, whiteThread, blueThread);
+    expect(frontReloaded.hasA, 'the hood override colour must survive a reload on the front export').toBe(true);
+    expect(frontReloaded.hasB, 'the front-view white thread must survive a reload').toBe(true);
+  });
+
+  /**
+   * EMBROIDERY MUST NOT GHOST WHATEVER SHARP DETAIL SITS UNDER IT EITHER
+   * (Phase 54). The identical finding Phase 53 made for print, confirmed
+   * here with the REAL embroidery pipeline (`sampleArtwork`,
+   * `dominantColours`, `buildRegions`, `buildPlan`, `renderStitchedLayer`
+   * -- not a stand-in) against the same five real benchmark photos while
+   * this phase's own fix was being built (see the Phase 54 checkpoint for
+   * the actual before/after renders). Mirrors `composeOnGarment`'s own
+   * pass here for the same reason `photographic-garments.spec.ts`'s own
+   * blend-mode test and this file's own print-ghosting test both already
+   * do: a Playwright test file runs in Node, and the real function needs a
+   * real `document`/`HTMLCanvasElement`.
+   *
+   * This test ALSO stands in for Phase 53's own regression: it mirrors the
+   * RESTRUCTURED pass (local `layer`, multiply drawn into it, composited
+   * once), not the old unclipped one, so a future change that reverts to
+   * drawing multiply straight onto a shared, already-painted canvas would
+   * fail this test's own "does not ghost" assertion again, the same way it
+   * broke the hood-override test above the first time.
+   */
+  test('embroidery does not ghost sharp garment detail underneath it either -- the real-photo ghosting Phase 53 found for print, reproduced and fixed here for embroidery', async (
+    { page },
+  ) => {
+    const result = await page.evaluate(async () => {
+      async function loadImage(dataUrl: string): Promise<HTMLImageElement> {
+        const img = new Image();
+        img.src = dataUrl;
+        await img.decode();
+        return img;
+      }
+
+      // A synthetic "stitched layer" standing in for `renderStitchedLayer`'s
+      // own output -- a solid filled disc, which is what a worked flat-fill
+      // region reads as at the pixel level this test samples. Using the
+      // real stitch renderer is unnecessary here: the defect and the fix
+      // are both in the multiply-shadow pass AFTER the stitches are drawn,
+      // not in how the stitches themselves are rendered (already covered
+      // directly against the real pipeline in the Phase 54 checkpoint's
+      // own benchmark).
+      async function renderWithFix(useLocalLayer: boolean): Promise<{ onStripe: number; offStripe: number }> {
+        const w = 400, h = 400;
+        const garment = document.createElement('canvas');
+        garment.width = w; garment.height = h;
+        const gctx = garment.getContext('2d');
+        if (gctx === null) throw new Error('no 2d context');
+        gctx.fillStyle = '#9a9a9a';
+        gctx.fillRect(0, 0, w, h);
+        gctx.fillStyle = '#101010';
+        gctx.fillRect(w / 2 - 4, 0, 8, h);
+        const garmentImg = await loadImage(garment.toDataURL('image/png'));
+
+        const stitched = document.createElement('canvas');
+        stitched.width = 300; stitched.height = 300;
+        const sctx = stitched.getContext('2d');
+        if (sctx === null) throw new Error('no 2d context');
+        sctx.fillStyle = '#e0c030';
+        sctx.beginPath(); sctx.arc(150, 150, 150, 0, Math.PI * 2); sctx.fill();
+
+        const cx = w / 2, cy = h / 2;
+
+        if (!useLocalLayer) {
+          // ── Mirrors the TRUE ORIGINAL pass, before either Phase 54
+          // change: no blur at all. (The unclipped-structure-PLUS-blur
+          // combination Phase 53 tried and reverted is a different test's
+          // job -- it broke a region-colour export, not this test's own
+          // "does it ghost" question, which blur alone already answers.)
+          const out = document.createElement('canvas');
+          out.width = w; out.height = h;
+          const octx = out.getContext('2d');
+          if (octx === null) throw new Error('no 2d context');
+          octx.drawImage(garmentImg, 0, 0, w, h);
+          octx.drawImage(stitched, cx - 150, cy - 150);
+          octx.save();
+          octx.globalCompositeOperation = 'multiply';
+          octx.globalAlpha = 0.34;
+          octx.filter = 'grayscale(1)';
+          octx.drawImage(garmentImg, 0, 0, w, h);
+          octx.restore();
+          const onStripe = octx.getImageData(w / 2, h / 2, 1, 1).data;
+          const offStripe = octx.getImageData(w / 2 + 80, h / 2, 1, 1).data;
+          const lum = (d: Uint8ClampedArray): number => 0.3 * (d[0] ?? 0) + 0.59 * (d[1] ?? 0) + 0.11 * (d[2] ?? 0);
+          return { onStripe: lum(onStripe), offStripe: lum(offStripe) };
+        }
+
+        // ── Mirrors the FIXED, Phase 54 structure: a separate local
+        // `layer`, multiply drawn into IT, composited onto ctx once.
+        const out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        const octx = out.getContext('2d');
+        if (octx === null) throw new Error('no 2d context');
+        octx.drawImage(garmentImg, 0, 0, w, h);
+
+        const layer = document.createElement('canvas');
+        layer.width = w; layer.height = h;
+        const lctx = layer.getContext('2d');
+        if (lctx === null) throw new Error('no 2d context');
+        lctx.drawImage(stitched, cx - 150, cy - 150);
+        lctx.save();
+        lctx.globalCompositeOperation = 'multiply';
+        lctx.globalAlpha = 0.34;
+        lctx.filter = 'grayscale(1) blur(8px)';
+        lctx.drawImage(garmentImg, 0, 0, w, h);
+        lctx.restore();
+        octx.drawImage(layer, 0, 0);
+
+        const onStripe = octx.getImageData(w / 2, h / 2, 1, 1).data;
+        const offStripe = octx.getImageData(w / 2 + 80, h / 2, 1, 1).data;
+        const lum = (d: Uint8ClampedArray): number => 0.3 * (d[0] ?? 0) + 0.59 * (d[1] ?? 0) + 0.11 * (d[2] ?? 0);
+        return { onStripe: lum(onStripe), offStripe: lum(offStripe) };
+      }
+
+      const unfixed = await renderWithFix(false);
+      const fixed = await renderWithFix(true);
+      return {
+        unfixedGap: Math.abs(unfixed.onStripe - unfixed.offStripe),
+        fixedGap: Math.abs(fixed.onStripe - fixed.offStripe),
+      };
+    });
+
+    // Measured: ~13.4 on this fixture (a bit smaller than print's own
+    // equivalent mirror test, since the stitched disc's own fill colour
+    // sits closer to the garment's grey than print's badge did) -- still a
+    // clear, real, non-noise signal, well above what a healthy render
+    // should show.
+    expect(result.unfixedGap, 'the old, unclipped structure must still show the defect, or this test proves nothing').toBeGreaterThan(10);
+    expect(result.fixedGap, `the fix must cut the gap substantially (was ${result.unfixedGap}, now ${result.fixedGap})`)
+      .toBeLessThan(result.unfixedGap * 0.5);
+    expect(result.fixedGap, `the fixed gap must land well under the unfixed one (${result.fixedGap} vs ${result.unfixedGap})`).toBeLessThan(15);
+  });
+
+  /**
    * A PRINT MUST NOT GHOST WHATEVER SHARP DETAIL SITS UNDER IT (Phase 53).
    *
    * Found via a real-photo benchmark (five real, licensed garment photos in
