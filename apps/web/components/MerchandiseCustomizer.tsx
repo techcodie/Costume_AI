@@ -176,6 +176,29 @@ export function composePrintOnGarment(
 
   paint();
 
+  /* THE MASK -- a snapshot of the print's own footprint (shadow + print,
+     painted above), taken NOW, before the multiply pass below paints
+     anything else onto `layer`. Phase 55's own real-photo investigation
+     (triggered by Phase 54 finding the identical issue in
+     `EmbroideryPlacement.tsx`'s `composeOnGarment`) measured this pass
+     directly: `multiply` against a region of `layer` that is still fully
+     transparent at this point does NOT produce a transparent result --
+     confirmed on a synthetic test (a garment with a sharp-coloured region
+     far from the print: `rgb(217,79,79)` read back as `rgb(184,88,88)`
+     after compositing a print elsewhere entirely) and independently on
+     all five Phase 53 real-photo fixtures (a garment's own distant detail
+     measurably shifted by a print placed nowhere near it). The existing
+     garment-silhouette clip below does NOT catch this: it discards
+     anything outside the garment's OUTLINE, but the wash this pass
+     produces stays well inside that outline, just far from the print
+     itself. `mask` is what the final clip below needs to discard it. */
+  const mask = document.createElement('canvas');
+  mask.width = w;
+  mask.height = h;
+  const mctx = mask.getContext('2d');
+  if (mctx === null) return;
+  mctx.drawImage(layer, 0, 0);
+
   /* LUMINANCE ONLY, NEVER HUE -- see EmbroideryPlacement.tsx's own
      composeOnGarment and its comment on this identical pass: a straight
      multiply of the full-colour garment tints the print's own colours
@@ -209,8 +232,22 @@ export function composePrintOnGarment(
   lctx.drawImage(garment, 0, 0, w, h);
   lctx.restore();
 
-  /* THE CLIP — keeps only the layer pixels where the garment itself is
-     opaque, discarding anything that spilled past its silhouette. */
+  /* THE FOOTPRINT CLIP, PHASE 55 -- discards whatever the multiply pass
+     just painted outside the print's own footprint (the measured,
+     non-zero wash described above), keeping only the shape `mask`
+     captured before that pass ran. This is what actually makes the
+     multiply pass local to the print; the garment-silhouette clip below
+     is a DIFFERENT, still-necessary constraint (keeping a print that is
+     scaled or positioned to overlap the garment's own curved edge from
+     painting past it) and does not substitute for this one. */
+  lctx.save();
+  lctx.globalCompositeOperation = 'destination-in';
+  lctx.drawImage(mask, 0, 0);
+  lctx.restore();
+
+  /* THE SILHOUETTE CLIP — keeps only the layer pixels where the garment
+     itself is opaque, discarding anything that spilled past its
+     silhouette. */
   lctx.save();
   lctx.globalCompositeOperation = 'destination-in';
   lctx.drawImage(garment, 0, 0, w, h);
