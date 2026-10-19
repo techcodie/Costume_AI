@@ -492,6 +492,12 @@ interface EmbroiderySlot {
   /** A freshly chosen file, not yet uploaded — uploaded only at save time,
    * same moment `EmbroideryStudio.tsx`'s own save does it. */
   pendingFile: File | null;
+  /** The URL a SAVED artwork was last restored from (`loadDesign`'s own
+   * `saved.sourceUrl`) — kept so a settings-only change (style, below) can
+   * rebuild the plan without `pendingFile`, which is null for anything not
+   * re-uploaded this session. Not part of the dirty-state snapshot: it is
+   * a fact about where the bytes came from, not something a user edits. */
+  sourceUrl: string | null;
   /** The composed plan for the preview — from `pendingFile`, from a
    * restored saved artwork, or null. */
   plan: StitchPlan | null;
@@ -534,7 +540,7 @@ interface ViewState {
 function emptyEmbroidery(): EmbroiderySlot {
   return {
     sourceSha256: null, sourceName: null, settings: DEFAULT_SETTINGS, placement: DEFAULT_PLACEMENT,
-    pendingFile: null, plan: null, available: false, loading: false, error: null,
+    pendingFile: null, sourceUrl: null, plan: null, available: false, loading: false, error: null,
   };
 }
 
@@ -1025,6 +1031,49 @@ export function MerchandiseCustomizer({
     patchEmbroidery(v, emptyEmbroidery());
   }, [patchEmbroidery]);
 
+  /**
+   * A SETTINGS-ONLY CHANGE (style, density, stitch length, thickness) MUST
+   * REBUILD THE PLAN, NOT JUST PATCH THE RECORD OF WHAT WAS CHOSEN.
+   *
+   * `plan` is computed ONCE, baked with whatever `settings` existed at that
+   * moment (`buildPlan`, `lib/embroidery.ts`, embeds `style` into the plan's
+   * own stitch coordinates) — unlike `placement`, which `composeOnGarment`
+   * reads separately at DRAW time and so changes live for free. A real,
+   * reproduced, confirmed-by-pixel-hash defect: selecting "Puff" after
+   * "Satin" left the canvas byte-identical (confirmed via `getImageData`
+   * hashed before and after, with no re-upload in between) because the only
+   * previous handler here (`patchEmbroidery(v, { settings })`) updated the
+   * record of the choice without ever calling `buildPlanFor` again.
+   * `EmbroideryCanvas.tsx`'s own `useMemo(() => buildPlan(...), [...,
+   * settings])` already gets this right for Embroidery Studio's design view
+   * — this component's separate, from-scratch-per-call pipeline
+   * (`planFromImage`, async, re-samples the source image every time) never
+   * had the equivalent reactive trigger, only two call sites that fire on
+   * upload or on loading a saved design, neither on a settings edit alone.
+   *
+   * Rebuilds from whichever source actually produced the CURRENT plan:
+   * `pendingFile` (a fresh upload still held in memory this session) first,
+   * else `sourceUrl` (a previously SAVED design's artwork, re-fetched) —
+   * covering both paths this control is reachable from, not only the one
+   * this bug happened to be found on.
+   */
+  const rebuildEmbroiderySettings = useCallback((v: MerchView, patch: Partial<EmbroiderySettings>) => {
+    const slot = views[v].embroidery;
+    const nextSettings = { ...slot.settings, ...patch };
+    if (slot.pendingFile !== null) {
+      void buildPlanFor(v, { file: slot.pendingFile }, nextSettings);
+      return;
+    }
+    if (slot.sourceUrl !== null) {
+      void buildPlanFor(v, { url: slot.sourceUrl }, nextSettings);
+      return;
+    }
+    // No source to rebuild from (there is no artwork loaded at all) —
+    // nothing to redraw, so this only keeps the setting's own stored value
+    // in sync for whenever artwork does arrive.
+    patchEmbroidery(v, { settings: nextSettings });
+  }, [views, buildPlanFor, patchEmbroidery]);
+
   const moodboardPrint = views[view].printSource?.kind === 'moodboard'
     ? referenceImages.find((i) => i.id === (views[view].printSource as { id: string }).id) ?? null : null;
   const printSource = views[view].printSource;
@@ -1243,7 +1292,8 @@ export function MerchandiseCustomizer({
             removeBackground: saved.design.removeBackground, threadKeys: saved.design.threadKeys,
           },
           placement: saved.design.placement,
-          pendingFile: null, plan: null, available: saved.available,
+          pendingFile: null, sourceUrl: saved.available ? saved.sourceUrl : null, plan: null,
+          available: saved.available,
           loading: saved.available && saved.sourceUrl !== null, error: null,
         },
       };
@@ -2247,8 +2297,7 @@ export function MerchandiseCustomizer({
                   data-testid="merchandise-embroidery-style"
                   value={currentEmbroidery.settings.style}
                   onChange={(e) => {
-                    const settings = { ...currentEmbroidery.settings, style: e.target.value as EmbroiderySettings['style'] };
-                    patchEmbroidery(view, { settings });
+                    rebuildEmbroiderySettings(view, { style: e.target.value as EmbroiderySettings['style'] });
                   }}
                 >
                   <option value="satin">Satin</option>
