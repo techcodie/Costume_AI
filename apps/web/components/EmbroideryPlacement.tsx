@@ -58,28 +58,79 @@ export function composeOnGarment(
   const cx = w * placement.x;
   const cy = h * placement.y;
 
+  /* RESTRUCTURED, PHASE 54 -- the design (shadow, stitches, and the
+     cloth-light pass below) is now built on its own blank `layer` canvas,
+     composited onto `ctx` once at the end. `ctx` already carries the
+     finished, untouched garment (drawn above); nothing below ever draws
+     into it directly, so garment colour and every region override stay
+     byte-identical to before this design existed -- the separate layer
+     alone is not what makes that true, though; see the mask below for the
+     part that actually does.
+
+     A FIRST VERSION OF THIS COMMENT CLAIMED `multiply` against a fully
+     transparent destination produces a transparent result, so a separate
+     blank layer alone would keep the multiply-shadow pass scoped to the
+     design's own footprint. THAT IS WRONG, and it shipped briefly before
+     being caught by this file's own regression test: measured directly
+     (`ctx.globalCompositeOperation = 'multiply'` at alpha 0.3 over an
+     EMPTY destination), the result is `rgba(126,126,126,77)`, not
+     transparent -- the canvas spec's separable-blend-mode maths still
+     produces a visible, if faint, result from an empty backdrop. Print's
+     own fix (`composePrintOnGarment`) was never actually protected by
+     "transparent produces nothing" either; it happened to be invisible
+     there only because that faint wash composites the garment back onto
+     an export that already shows the SAME garment underneath, so a
+     low-alpha self-blend reads as noise. A hoodie's hood-colour override
+     is a DIFFERENT colour from the body right next to it, so the same
+     faint, blurred wash reads as a measurable colour shift there instead
+     -- exactly the regression this file's own test caught a second time.
+
+     THE ACTUAL FIX: capture the design's own shape (shadow + stitches,
+     before the multiply pass touches anything) as a mask, run the multiply
+     -shadow pass as before, then `destination-in` against that mask to
+     discard whatever the multiply pass painted OUTSIDE the design's own
+     footprint -- the faint wash included. This is a real clip, not an
+     incidental one; the design's own shape is also the ONLY footprint the
+     multiply pass needs, so nothing of intent is lost by removing
+     everything else it unintentionally painted. */
+  const layer = document.createElement('canvas');
+  layer.width = w;
+  layer.height = h;
+  const lctx = layer.getContext('2d');
+  if (lctx === null) return;
+
   /* Stitched ONCE, drawn twice. The shadow and the work are the same pixels
      at different offsets, so building the layer per pass would be doing the
      expensive half of the job for a blur nobody looks at directly. */
-  const layer = renderStitchedLayer(plan, scale);
+  const stitched = renderStitchedLayer(plan, scale);
   const paint = (): void => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((placement.rotation * Math.PI) / 180);
-    ctx.drawImage(layer, -layer.width / 2, -layer.height / 2);
-    ctx.restore();
+    lctx.save();
+    lctx.translate(cx, cy);
+    lctx.rotate((placement.rotation * Math.PI) / 180);
+    lctx.drawImage(stitched, -stitched.width / 2, -stitched.height / 2);
+    lctx.restore();
   };
 
   /* 2 · the work has thickness, so it throws a shadow onto the cloth */
-  ctx.save();
-  ctx.globalAlpha = 0.4;
-  ctx.filter = 'blur(3px)';
-  ctx.translate(2.5, 3);
+  lctx.save();
+  lctx.globalAlpha = 0.4;
+  lctx.filter = 'blur(3px)';
+  lctx.translate(2.5, 3);
   paint();
-  ctx.restore();
+  lctx.restore();
 
   /* 3 · the stitches */
   paint();
+
+  /* THE MASK -- a snapshot of the design's own shape (shadow + stitches)
+     taken NOW, before the multiply pass below paints anything else onto
+     `layer`. This is what the final `destination-in` clips back to. */
+  const mask = document.createElement('canvas');
+  mask.width = w;
+  mask.height = h;
+  const mctx = mask.getContext('2d');
+  if (mctx === null) return;
+  mctx.drawImage(layer, 0, 0);
 
   /* 4 · THE CLOTH'S LIGHT, BACK OVER THE TOP -- LUMINANCE ONLY, NEVER HUE.
      A straight multiply of the full-colour garment tints every thread
@@ -99,34 +150,33 @@ export function composeOnGarment(
      reads rgb(170,168,162) -- channels within 8 of each other, the near
      -neutral shift the black garment already showed, not a colour shift.
 
-     NOT SOFTENED, PHASE 53 -- `MerchandiseCustomizer.tsx`'s own `compose
-     PrintOnGarment` carries this identical PASS, but not the identical
-     STRUCTURE: that function builds the whole design on a separate `layer`
-     canvas and clips it to the garment's own silhouette with `destination
-     -in` before compositing it onto the main canvas, so its multiply step
-     only ever touches the print's own small, already-clipped area. THIS
-     function's multiply step draws the garment at full `w`x`h` straight
-     onto the shared `ctx` -- no separate layer, no clip -- so it runs over
-     the ENTIRE garment on every embroidered export, including every region
-     colour far from the embroidery itself.
-     A same-shaped blur fix was tried here and reverted: on a hoodie's hood
-     region (a narrow shape in places), a blur radius proportioned the same
-     way as print's fix blended the hood's own override colour into the
-     surrounding body colour broadly enough to fail
-     `merchandise-quality.spec.ts`'s own "hood colour must appear on the
-     back export" assertion -- a real regression, caught by that test, not
-     by inspection, and confirmed by reverting this exact change and
-     watching the same test pass again. Fixing the GHOSTING finding
-     `composePrintOnGarment` made for embroidery too needs the SAME
-     clip-to-a-local-layer restructuring that function already has, not a
-     bare blur added to an unclipped full-canvas pass -- left for a future
-     phase to do properly rather than shipped broken here. */
-  ctx.save();
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.globalAlpha = 0.34;
-  ctx.filter = 'grayscale(1)';
-  ctx.drawImage(garment, 0, 0, w, h);
-  ctx.restore();
+     SOFTENED, PHASE 54 -- the real-photo ghosting `composePrintOnGarment`
+     found and fixed in Phase 53 reproduces here too, confirmed directly: a
+     real embroidery pipeline (the actual `sampleArtwork`/`dominantColours`/
+     `buildRegions`/`buildPlan`/`renderStitchedLayer` functions, not a
+     stand-in) run against all five Phase 53 benchmark photos showed the
+     same garment text/logos ghosting through the stitched design, with
+     genuine stitch texture on top of the ghost. Same fix, now safe because
+     of the restructuring above: a blur on this re-applied copy, scaled
+     with `w` the same way `target` above already scales with it. */
+  lctx.save();
+  lctx.globalCompositeOperation = 'multiply';
+  lctx.globalAlpha = 0.34;
+  lctx.filter = `grayscale(1) blur(${w * 0.02}px)`;
+  lctx.drawImage(garment, 0, 0, w, h);
+  lctx.restore();
+
+  /* THE CLIP -- discards whatever the multiply pass just painted outside
+     the design's own footprint (the measured, non-zero wash over an empty
+     backdrop described above), keeping only the shape `mask` captured
+     before that pass ran. This is the step that actually makes the
+     multiply-shadow pass local -- not the separate `layer` by itself. */
+  lctx.save();
+  lctx.globalCompositeOperation = 'destination-in';
+  lctx.drawImage(mask, 0, 0);
+  lctx.restore();
+
+  ctx.drawImage(layer, 0, 0);
 }
 
 export interface EmbroideryPlacementProps {
