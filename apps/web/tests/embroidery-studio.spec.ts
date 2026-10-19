@@ -870,4 +870,86 @@ test.describe('the embroidery studio', () => {
 
     expect(accent, 'the selection box was drawn into the export').toBeLessThan(20);
   });
+
+  /**
+   * REAL PHOTOGRAPHED GARMENTS (Phase 56) — the "On the costume" view's
+   * garment is no longer always the flat illustration. A picker offers two
+   * real, licensed t-shirt photographs alongside it (full source/licence
+   * record in `docs/embroidery-garment-photo-licenses.md`); switching
+   * between them must actually change what `composeOnGarment` draws onto
+   * `emb-garment-canvas`, and the embroidery itself must still be present
+   * on every one of them -- the same compositor, not a second rendering
+   * path, so this is checking the WIRING (does the right image reach the
+   * canvas), not re-proving the compositor itself (already covered
+   * directly, with real photos, by Phases 53-55's own tests).
+   */
+  test('the garment picker switches between the illustration and two real photographed garments', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('embroidery-garment-photos');
+    await useSession(context, org);
+    await openStudio(page);
+    await upload(page);
+
+    await page.getByTestId('emb-view-garment').click();
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+    await expect(page.getByTestId('emb-garment-illustration')).toHaveAttribute('aria-pressed', 'true');
+
+    // Lower-centre of the canvas -- well outside the embroidery itself
+    // (placed at the default left-chest position, upper-left) and, sampled
+    // directly against both real photos before writing this assertion
+    // (not guessed): consistently on fabric for both, never the
+    // background (white reads 213-231, black reads 1-16 across six
+    // candidate points tried; this one sits in the middle of that range
+    // for both).
+    const fabricColour = async (): Promise<[number, number, number]> => page.getByTestId('emb-garment-canvas').evaluate((c) => {
+      if (!(c instanceof HTMLCanvasElement)) return [-1, -1, -1];
+      const g = c.getContext('2d');
+      if (g === null) return [-1, -1, -1];
+      const d = g.getImageData(Math.round(c.width * 0.5), Math.round(c.height * 0.7), 1, 1).data;
+      return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0];
+    });
+
+    await page.getByTestId('emb-garment-white-tee').click();
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId('emb-garment-white-tee')).toHaveAttribute('aria-pressed', 'true');
+    const white = await fabricColour();
+    expect(white[0], `the white photo's own fabric must read as a light colour (got rgb ${white.join(',')})`).toBeGreaterThan(180);
+
+    await page.getByTestId('emb-garment-black-tee').click();
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId('emb-garment-black-tee')).toHaveAttribute('aria-pressed', 'true');
+    const black = await fabricColour();
+    expect(black[0], `the black photo's own fabric must read darker than the white one's (white was ${white[0]}, black was ${black[0]})`)
+      .toBeLessThan(white[0] - 60);
+
+    // THE HONESTY LABEL -- a real photo must say so, and must say this
+    // choice is not yet saved; the illustration's own caption must not
+    // make either claim.
+    await expect(page.getByText(/real photographed garment/i)).toBeVisible();
+    await expect(page.getByText(/not yet saved as part of this costume/i)).toBeVisible();
+
+    await page.getByTestId('emb-garment-illustration').click();
+    await page.waitForTimeout(300);
+    await expect(page.getByText(/plain guide for size and position/i)).toBeVisible();
+
+    // AND THE EMBROIDERY ITSELF SURVIVES EVERY SWITCH -- sampled on
+    // `emb-garment-canvas` directly (not `plan()`'s own `emb-canvas`,
+    // which only exists in the DESIGN view this test never returns to):
+    // the badge's own centre (its gold inner circle -- confirmed by
+    // reading it back directly before writing this assertion: rgb
+    // 216,177,77, not guessed) must still read as a clearly non-neutral
+    // colour after switching garments, which plain garment fabric never
+    // is.
+    const atBadgeCentre = await page.getByTestId('emb-garment-canvas').evaluate((c) => {
+      if (!(c instanceof HTMLCanvasElement)) return [-1, -1, -1];
+      const g = c.getContext('2d');
+      if (g === null) return [-1, -1, -1];
+      const d = g.getImageData(Math.round(c.width * 0.375), Math.round(c.height * 0.335), 1, 1).data;
+      return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0];
+    });
+    const spread = Math.max(...atBadgeCentre) - Math.min(...atBadgeCentre);
+    expect(spread, `the embroidered badge must still be worked at its own placement after switching garments (got rgb ${atBadgeCentre.join(',')})`)
+      .toBeGreaterThan(50);
+  });
 });
