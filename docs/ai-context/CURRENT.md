@@ -113,12 +113,37 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-19, Phase 54)
+## Where things stand (as of 2026-10-19, Phase 55)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
 - **HEAD**: check `git log -1` rather than trusting any line here.
-- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 54"
+- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 55"
+  section — answered the open question Phase 54 left behind: does
+  `composePrintOnGarment` share embroidery's whole-canvas wash defect?
+  Confirmed FAST with a single synthetic test (a garment region far from
+  the print measurably shifted colour, `rgb(217,79,79)` → `rgb(184,88,88)`,
+  with the print nowhere near the sampled pixel) before spending time on
+  real photos — same root cause Phase 54 found: the multiply pass
+  produces a non-zero result even over blank canvas, and the EXISTING
+  silhouette clip only discards pixels outside the garment's outline,
+  not outside the print's own footprint. Re-confirmed on all five real
+  Phase 53 benchmark photos (visually unaffected, both inside the print
+  and in the surrounding fabric) and at a SECOND placement (not just the
+  centred one Phase 53's benchmark always used). Fixed with the identical
+  pattern Phase 54 proved: a footprint mask captured before the multiply
+  pass, intersected with the pre-existing silhouette clip rather than
+  replacing it. One new permanent test (mirrors the function, proves it
+  can fail, then proves the fix restores the EXACT original colour, not
+  merely an improved one). `tsc` clean, `next build` clean (dev stack
+  stopped first, restarted after, confirmed healthy). 125 passed (3.5m),
+  run once, zero failures — including the Phase 50 "print, embroidery and
+  a region colour" test passing with BOTH Phase 54's and this phase's
+  fixes in place together. Landed inside its own 2-3 hour estimate.
+  Phase 54's own embroidery fix was not touched. No `apps/api`/
+  `packages/db`/protected file touched; no real photo re-sourced; no
+  bulky render output committed.
+- **Previous checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 54"
   section — fixed the embroidery ghosting defect Phase 53 found and
   reverted. Reproduced it first with the REAL embroidery pipeline
   (`sampleArtwork`/`dominantColours`/`buildRegions`/`buildPlan`/
