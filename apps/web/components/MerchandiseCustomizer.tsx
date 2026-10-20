@@ -64,8 +64,8 @@ const VIEW_LABEL: Record<MerchView, string> = { front: 'Front', back: 'Back' };
 type GarmentBase = 'illustration' | 'white-tee-photo' | 'grey-tee-photo';
 const GARMENT_BASE_PHOTOS: { key: GarmentBase; label: string; src: string }[] = [
   { key: 'illustration', label: 'Illustration', src: '' },
-  { key: 'white-tee-photo', label: 'White tee (real photo)', src: '/embroidery/garment-photo-white-tee.jpg' },
-  { key: 'grey-tee-photo', label: 'Grey tee (real photo)', src: '/embroidery/garment-photo-grey-tee.jpg' },
+  { key: 'white-tee-photo', label: 'White tee (real photo)', src: '/embroidery/garment-photo-white-tee.png' },
+  { key: 'grey-tee-photo', label: 'Grey tee (real photo)', src: '/embroidery/garment-photo-grey-tee.png' },
 ];
 
 const DEFAULT_PRINT_PLACEMENT: Record<MerchView, Placement> = {

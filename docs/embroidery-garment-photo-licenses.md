@@ -1,7 +1,7 @@
 # Embroidery Studio — real garment photo licences
 
 Two real, properly-licensed t-shirt photographs, shipped as product assets
-(`apps/web/public/embroidery/garment-photo-{white,grey}-tee.jpg`) — the
+(`apps/web/public/embroidery/garment-photo-{white,grey}-tee.png`) — the
 first real photographic garment bases this product has ever shipped. See
 `docs/photographic-garment-asset-brief.md` for the earlier, stricter
 ("one base photo, recolourable into every colour") effort this sidesteps:
@@ -19,12 +19,56 @@ bar. Both were replaced. The table below is the current, shipped pair.
 
 | File | Garment | Source | Licence | Photographer | Date obtained |
 |---|---|---|---|---|---|
-| `garment-photo-white-tee.jpg` | White, flat lay, no print, plain light-grey studio background | [Pexels](https://www.pexels.com/photo/a-blank-white-shirt-12025472/) | [Pexels License](https://www.pexels.com/license/) | Mr. Mockup (@mr-mockup-2312788) | 2026-10-20 |
-| `garment-photo-grey-tee.jpg` | Heathered sage-grey, on a hanger, no print, plain white-painted-brick studio background | [Shopify Burst](https://www.shopify.com/stock-photos/photos/grey-t-shirt) | [Burst License](https://www.shopify.com/stock-photos/legal/terms) ("Licensed Photos") | Shopify Partners | 2026-10-20 |
+| `garment-photo-white-tee.png` | White, flat lay, no print, background alpha-matted out | [Pexels](https://www.pexels.com/photo/a-blank-white-shirt-12025472/) | [Pexels License](https://www.pexels.com/license/) | Mr. Mockup (@mr-mockup-2312788) | 2026-10-20 |
+| `garment-photo-grey-tee.png` | Heathered sage-grey, on a hanger, no print, background alpha-matted out | [Shopify Burst](https://www.shopify.com/stock-photos/photos/grey-t-shirt) | [Burst License](https://www.shopify.com/stock-photos/legal/terms) ("Licensed Photos") | Shopify Partners | 2026-10-20 |
 
-Both downloaded at native resolution (white: 7600×5066; grey: 7952×5304)
-and re-encoded to 2000px-wide JPEGs for the repo — the only edit made to
-either file; neither was cropped, recoloured, or retouched.
+Both downloaded at native resolution (white: 7600×5066; grey: 7952×5304),
+re-encoded to 2000px-wide, then had their studio background **removed**
+(alpha channel set to 0 outside the garment's own silhouette, feathered
+2px at the edge) — see "Containment" below for why. Both licences
+explicitly permit this ("edit them as you like" / "adapt"). RGB pixels
+inside the garment silhouette are untouched: no crop, no recolour, no
+retouch — the edit only ever removes pixels outside the garment, never
+changes one inside it.
+
+## Containment — why the background was removed
+
+A real photographed garment is an opaque rectangle with no alpha
+channel, so neither compositor (`composeOnGarment`,
+`composePrintOnGarment`) had anything to clip a design TO — a design
+dragged past the garment's own edge rendered on the photo's own
+background instead of disappearing, which both checkpoints since Phase
+56 recorded as a known, accepted v1 limitation. The user later made this
+an explicit requirement ("must not go out from the t-shirt").
+
+Fixed by giving each photo a REAL alpha silhouette — background pixels
+set fully transparent, garment pixels left fully opaque, a 2px feather
+at the boundary so the cut doesn't look jagged — then adding the
+identical silhouette `destination-in` clip `composePrintOnGarment`
+already had (Phase 16/17) to `composeOnGarment` as well, which never had
+one. Both compositors now refuse to draw a single design pixel outside
+wherever the loaded garment image is actually opaque, verified by
+dragging a design well past the sleeve/hem on both photos, in both
+Embroidery Studio and Movie Merchandise, and confirming it renders as
+fully invisible (not merely dimmed or spilling onto the backdrop) rather
+than asserted from the code alone.
+
+Segmentation method, since it differed per photo and is worth recording:
+the white photo (shirt and background both near-neutral, overlapping
+luminance ranges — 177-240 vs 208-225, measured directly, no clean global
+threshold exists) used a 1D "shrink-wrap from four directions" scan —
+per row and per column, from each edge inward, tracking a slowly-adapting
+local reference colour and stopping only once it crosses a threshold
+step, independently per direction, keeping a pixel as background only
+where every direction agrees. The grey photo's white-painted-brick
+backdrop defeated that same scan (its mortar lines are small but hard
+edges, breaking the 1D trackers every few pixels) but turned out to have
+a much stronger, more reliable signal available: the brick is almost
+perfectly neutral (R≈G≈B, measured directly) while the heathered shirt
+consistently reads greener (G − R of roughly 14-16 across six sample
+points) and darker — a direct two-condition per-pixel classifier, then a
+largest-connected-component cleanup pass to discard the handful of
+brick-texture pixels that passed the test in isolation.
 
 ## Licence terms, as they apply here
 

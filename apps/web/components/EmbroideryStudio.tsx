@@ -89,8 +89,8 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 type GarmentChoice = 'illustration' | 'white-tee' | 'grey-tee';
 const GARMENT_CHOICES: { key: GarmentChoice; label: string; src: string; isPhoto: boolean }[] = [
   { key: 'illustration', label: 'Illustration guide', src: GARMENT_SRC, isPhoto: false },
-  { key: 'white-tee', label: 'White tee (real photo)', src: '/embroidery/garment-photo-white-tee.jpg', isPhoto: true },
-  { key: 'grey-tee', label: 'Grey tee (real photo)', src: '/embroidery/garment-photo-grey-tee.jpg', isPhoto: true },
+  { key: 'white-tee', label: 'White tee (real photo)', src: '/embroidery/garment-photo-white-tee.png', isPhoto: true },
+  { key: 'grey-tee', label: 'Grey tee (real photo)', src: '/embroidery/garment-photo-grey-tee.png', isPhoto: true },
 ];
 
 const STYLES: { key: EmbroideryStyle; label: string; note: string }[] = [

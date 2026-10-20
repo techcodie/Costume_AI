@@ -176,6 +176,22 @@ export function composeOnGarment(
   lctx.drawImage(mask, 0, 0);
   lctx.restore();
 
+  /* THE SILHOUETTE CLIP -- `composePrintOnGarment` (MerchandiseCustomizer.tsx)
+     has had this since Phase 16/17; this function never did, which is
+     exactly why a design dragged past a real photographed garment's own
+     edge used to land on the photo's own background (documented as a known
+     v1 gap in every Phase 56 checkpoint, closed here). Discards anything
+     that spilled past wherever the garment image is actually opaque --
+     the illustration's own transparent corners for the flat guide, the
+     real silhouette for a photographed garment whose background has been
+     alpha-matted out (`docs/embroidery-garment-photo-licenses.md`). A
+     DIFFERENT, still-necessary constraint from the footprint clip above —
+     neither substitutes for the other. */
+  lctx.save();
+  lctx.globalCompositeOperation = 'destination-in';
+  lctx.drawImage(garment, 0, 0, w, h);
+  lctx.restore();
+
   ctx.drawImage(layer, 0, 0);
 }
 
