@@ -113,12 +113,44 @@ responsive redesign. Phase 23's rendering changes, the full merchandise
 /AI-concept/saved-design journey, and the entire product were
 re-verified clean: 651/651 full e2e, zero failures.
 
-## Where things stand (as of 2026-10-19, Phase 56)
+## Where things stand (as of 2026-10-20, Phase 57)
 
 - **Worktree**: `/Users/anshbaheti/costume-ai-moodboards`
 - **Branch**: `web/moodboards`
 - **HEAD**: check `git log -1` rather than trusting any line here.
-- **Latest checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 56"
+- **Latest checkpoint**: [2026-10-20.md](2026-10-20.md), "Phase 57"
+  section — closed the one real gap a realism audit found: neither
+  compositor had anything to clip a design to on a real photographed
+  garment (no alpha channel on a JPEG), so a design dragged past the
+  edge rendered on the photo's own background — a known v1 limitation
+  since Phase 56, made an explicit requirement by the user this phase
+  ("must not go out from the t-shirt"). Audited the stitch renderer
+  first and found it already convincing (a true stitch-based preview,
+  not a filter effect) — one apparent defect (a thin bar reading flat)
+  was a self-caught false lead, disproven by re-rendering it alone at a
+  larger size. Built real alpha silhouettes for both garment photos,
+  two different techniques for two different failure modes measured
+  directly: a four-direction local-reference scan for the white tee
+  (overlapping shirt/background luminance defeats any global
+  threshold), a two-condition colour-cast classifier for the grey tee
+  (its brick background is near-perfectly neutral while the heathered
+  shirt consistently reads greener and darker — a scan-based approach
+  failed there instead, broken by the brick's own mortar-line texture).
+  Added the matching `destination-in` silhouette clip to
+  `composeOnGarment` (`EmbroideryPlacement.tsx`), mirroring the pattern
+  `composePrintOnGarment` already had since Phase 16/17 but which never
+  actually engaged against an opaque photo. Verified live, not just
+  asserted: a design dragged well past the sleeve/hem on both photos,
+  in both Embroidery Studio and Movie Merchandise, renders fully
+  invisible rather than spilling onto the backdrop; a design straddling
+  the grey tee's own hem line is cut precisely at the real edge, not a
+  bounding box. `tsc` clean, `next build` clean (dev stack stopped
+  first, restarted after, confirmed healthy on 3192/3193). 126 passed
+  (4.4m), run once, zero failures. No `apps/api`/`packages/db`/
+  protected file touched. Both garment photos re-licence-documented as
+  PNGs with the background now a real edit (not merely a resize),
+  explicitly permitted under both photos' own licence terms.
+- **Previous checkpoint**: [2026-10-19.md](2026-10-19.md), "Phase 56"
   section — the first real photographed garment bases this product has
   ever shipped, in Embroidery Studio specifically. Directed by the user
   after a planning discussion that corrected a real misconception
