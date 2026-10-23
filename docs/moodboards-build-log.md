@@ -364,3 +364,49 @@ The new edits table records `'fake'` when the fake ran.
 - `editGarmentImage` always asks for a square `1024x1024`; compare shows both
   pictures fitted in one box. "Match the output shape to the source" is a
   proposal in the handover.
+
+---
+
+## Prompt 5 — Team comments — DONE
+
+`git fetch origin`: `origin/web/moodboards` still `ab70a7a`.
+
+### Commits
+
+| SHA | What |
+|---|---|
+| `4ead826` | db: 0088 threads, comments, reads (**needs Ritik's review**) |
+| `5bb99b6` | api: comments routes, `GET /v1/org/members` (new), delete-impact, additive card counts |
+| `9cd5e92` | web: comments in the studio and the detail panel, unread badges, delete dialog with counts |
+| `96b5823` | test(web): comments with three real people |
+
+### Verify (this session)
+
+```
+pnpm typecheck                                 Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test                 Tests  496 passed (496)
+pnpm --filter @costume/api test                Tests  1027 passed (1027)
+pnpm --filter @costume/web test moodboards.spec.ts moodboards-pinterest.spec.ts moodboards-studio.spec.ts moodboards-edits.spec.ts moodboards-comments.spec.ts
+                                               51 passed (1.9m)
+pnpm test:no-skips                             every test file produced a result, and nothing skipped
+```
+
+Red on the way, evidence copied: the first status CHECK tripped its
+neighbouring constraint in its own test (split into two rules); one browser
+test assumed a clicked point was exactly 0.2 (it was 0.199927; the test now
+compares with the stored value).
+
+### Notes
+
+- Unread is computed per person from `moodboard_comment_reads`; opening the
+  comments marks both sides of the image read once the list has loaded. The
+  filter counts come from the loaded data, so "Unread (1)" turns to
+  "Unread (0)" on the next poll.
+- Mentions are typed as `@Name` (a member list opens on `@`) and sent as
+  `@[user:<uuid>]`; a renamed teammate still resolves, a removed one shows as
+  "former member".
+- Freshness is a 5-second poll, paused while the browser tab is hidden. No
+  email, push or realtime socket exists; nothing on screen says otherwise.
+- `/v1/org/members` reads `users` through the existing membership policy; it
+  returns display names (or the part of the email before the @), never an
+  email address (tested).
