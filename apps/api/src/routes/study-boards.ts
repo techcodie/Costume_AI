@@ -48,7 +48,8 @@ const MAX_KEYWORDS = 12;
 const MAX_KEYWORD = 32;
 const MAX_COLOURS = 12;
 const HEX = /^#[0-9a-f]{6}$/i;
-// eslint-disable-next-line no-control-regex
+/** A keyword is one line: no tab, newline or other control character, the same
+ * refusal 0085's `[[:cntrl:]]` check makes. */
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
 type Read<T> = { ok: true; value: T } | { ok: false; error: string };
