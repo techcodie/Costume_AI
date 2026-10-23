@@ -169,3 +169,70 @@ What the build does about it:
 
 Switching it off stops new imports. It does not stop AI edits of pictures that
 were already imported; a separate switch for that is proposed in the handover.
+
+## Pinterest connect (optional)
+
+A designer can connect their OWN Pinterest account and browse its boards and
+pins on the Pinterest tab of `/moodboards`, then add a pin to a moodboard. It
+uses only Pinterest's official API v5 and asks only for read scopes
+(`boards:read,pins:read,user_accounts:read`); nothing is ever posted to
+Pinterest. The API has no pin search, so the app offers none — only a filter
+over the boards already loaded.
+
+### Setting it up
+
+Set, in `.env`, then restart the API (values are never printed):
+
+- `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` — from the Pinterest developer app
+- `PINTEREST_REDIRECT_URI` — `https://<your web address>/api/pinterest/callback`,
+  registered on the Pinterest app exactly
+- `PINTEREST_TOKEN_KEY` — 32 random bytes in base64 (`openssl rand -base64 32`),
+  used to encrypt stored tokens
+
+With any of them missing the tab says "Pinterest connection isn't set up on this
+server" (and, outside production, names the variables). `PINTEREST_API_BASE` and
+`PINTEREST_OAUTH_URL` exist for tests; the API refuses to start in production if
+they are changed.
+
+### How it works
+
+- Connect sends the person to `https://www.pinterest.com/oauth/` with a one-time
+  state (64 hex characters, ten minutes, used once, bound to the person and the
+  org). Pinterest returns to `/api/pinterest/callback`, which hands the code to
+  the API; the API exchanges it at `/v5/oauth/token` with HTTP Basic auth.
+- Tokens are stored AES-256-GCM encrypted with a fresh nonce for every value,
+  never returned, never logged. The access token lasts 30 days; the refresh
+  token is continuous (60 days) and every refresh returns a NEW one, which
+  replaces the stored one.
+- On expiry or a 401 the API refreshes once and retries. If refreshing fails
+  the connection is marked `needs_reconnect` and the tab asks to reconnect.
+- Browsing shows each pin's `media.images['600x']` straight from Pinterest in
+  the browser (a plain `img`, no referrer); the server downloads nothing to
+  browse.
+- "Add to board" sends only the pin id. The server looks the pin up with
+  `GET /v5/pins/{id}` using the person's own token, takes `media.images['1200x']`
+  (else the largest), and downloads it through the link importer's guarded
+  network layer with `i.pinimg.com` as the only allowed host — the same address
+  check, caps and image-signature check. It is stored like a link import
+  (canonical pin link, the pin's title, the person's confirmation). It is
+  refused with 404 when `MOODBOARD_LINK_FETCH=off`; the tile then offers "Copy
+  link" instead. It never reads a pin page, so it keeps working if Pinterest
+  changes its HTML.
+
+| Pinterest answers | The API answers | The tab says |
+|---|---|---|
+| refresh fails | 409 `pinterest_reconnect` | "Pinterest asked us to reconnect" |
+| 429 | 429 `pinterest_rate_limited` (+ `resetAt` when known) | "Pinterest is limiting requests - try again in a minute" |
+| 403 `PINNER_DATA_ACCESS_DENIED` | 403 `pinterest_access_denied` (not retried; the connection stays active) | "Pinterest doesn't let this app read that board yet. Boards you own still work." |
+| 5xx or no answer | 502 `pinterest_unavailable` | an error, never an empty grid |
+
+### What Pinterest's documentation says about a new app (checked 2026-10-24)
+
+- A new app starts with **Trial access**: only the app's own (owner's) Pinterest
+  account can connect, and the whole app gets **1,000 requests a day**.
+- Wider (Standard) access needs Pinterest's review, which asks for a video of
+  the OAuth flow; no turnaround is stated.
+- Apps registered on or after **2026-09-14** can get **403
+  `PINNER_DATA_ACCESS_DENIED`** when reading data that belongs to an account
+  other than the one that authorised the app (for example a group board). It is
+  not retryable; boards the person owns still work.
