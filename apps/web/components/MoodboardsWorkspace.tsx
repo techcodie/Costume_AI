@@ -35,6 +35,7 @@ import { PinterestLinkImport, type DropRequest } from './PinterestLinkImport';
 import { CreateDesignRequestPanel } from './CreateDesignRequestPanel';
 import { MoodboardStudio } from './MoodboardStudio';
 import { PinterestBrowser } from './PinterestBrowser';
+import { StockSearch } from './StockSearch';
 import { RefreshingImage } from './studio/RefreshingImage';
 import { ordered, TYPE_LABEL } from './studio/pins';
 import { CommentsPanel, useMembers, useThreads } from './studio/Comments';
@@ -401,7 +402,7 @@ export function MoodboardsWorkspace(
   return (
     <div className="moodboards" data-testid="moodboards-page" data-hydrated={hydrated ? 'true' : 'false'}>
       <nav className="moodboards__views" aria-label="Moodboards sections">
-        {([['boards', 'Boards'], ['pinterest', 'Pinterest']] as const).map(([key, label]) => (
+        {([['boards', 'Boards'], ['pinterest', 'Pinterest'], ['stock', 'Stock photos']] as const).map(([key, label]) => (
           <button
             key={key}
             type="button"
@@ -424,6 +425,10 @@ export function MoodboardsWorkspace(
           outcome={pinterestOutcome}
           onAdded={refresh}
         />
+      ) : null}
+
+      {view === 'stock' ? (
+        <StockSearch available={capabilities?.stockSearch === true} boards={moodboards} onAdded={refresh} />
       ) : null}
 
       {view === 'boards' ? (<>
@@ -489,8 +494,9 @@ export function MoodboardsWorkspace(
           <div className="panel__eyebrow">NO BOARDS YET</div>
           <h2 className="panel__headline">Create a board to start gathering references</h2>
           <p className="panel__detail">
-            A moodboard is images a person uploads for a character or a costume — never synced
-            from anywhere, never generated. Name one above and choose a character to begin.
+            A moodboard is pictures your team adds for a character or a costume: uploads,
+            Pinterest links and stock photos, each added by a person and never synced. Name
+            one above and choose a character to begin.
           </p>
         </section>
       ) : (
@@ -702,6 +708,9 @@ export function MoodboardsWorkspace(
                                 ×
                               </span>
                             </button>
+                            {image.sourceKind === 'stock' && image.sourceAuthor !== null ? (
+                              <p className="moodboards__credit" data-testid="moodboards-stock-credit">Photo by {image.sourceAuthor} on Pexels</p>
+                            ) : null}
                             <button
                               type="button"
                               className="moodboards__image-customize"
@@ -907,6 +916,19 @@ function DetailPanel({
         ))}
       </div>
 
+      {image.sourceKind === 'stock' && image.sourceUrl !== null ? (
+        <section className="moodboards__detail-source" data-testid="moodboards-detail-stock" aria-label="Stock photo">
+          <p className="moodboards__detail-source-author">
+            Photo by{' '}
+            {image.sourceAuthorUrl != null
+              ? <a href={image.sourceAuthorUrl} target="_blank" rel="noopener noreferrer">{image.sourceAuthor}</a>
+              : image.sourceAuthor}{' '}
+            on <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer">Pexels</a>
+          </p>
+          {image.sourceTitle !== null ? <p className="moodboards__detail-source-title">{image.sourceTitle}</p> : null}
+        </section>
+      ) : null}
+
       <button type="button" className="button" data-testid="moodboards-detail-customize" onClick={onCustomize}>
         Customize
       </button>
@@ -1042,7 +1064,8 @@ function DeleteConfirm({ impact, onConfirm, onCancel }: {
     impact.versions > 0 ? plural(impact.versions, 'AI version', 'AI versions') : null,
     impact.threads > 0 ? plural(impact.threads, 'comment thread', 'comment threads') : null,
   ].filter((p): p is string => p !== null);
-  const sentence = parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+  const joined = parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+  const sentence = joined.charAt(0).toUpperCase() + joined.slice(1);
   const confirmRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => { confirmRef.current?.focus(); }, []);
   return (

@@ -1274,12 +1274,14 @@ export interface MoodboardImage {
   sourceAuthor: string | null;
   /** 0086: this image is the back view of that image (its front); null otherwise. */
   backOfImageId: string | null;
+  /** 0090: a stock photo's photographer profile; null otherwise. */
+  sourceAuthorUrl?: string | null;
   /** 0088: open comment threads on this image, and comments the signed-in person has not read. */
   openThreads?: number;
   unreadComments?: number;
 }
 
-export type MoodboardImageSourceKind = 'upload' | 'pinterest_link';
+export type MoodboardImageSourceKind = 'upload' | 'pinterest_link' | 'stock';
 
 /** One AI version of a reference (0087). `seq` 1 is shown as v2: the original is v1. */
 export interface MoodboardEdit {

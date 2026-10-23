@@ -74,7 +74,7 @@ export default async function MoodboardsPage(): Promise<React.ReactElement> {
             {session === null ? 'NOT SIGNED IN' : (
               <>
                 <span data-testid="moodboards-project-name">{projectTitle}</span>
-                {' · human-uploaded references only'}
+                {' · references added by your team'}
               </>
             )}
           </div>

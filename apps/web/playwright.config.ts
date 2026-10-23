@@ -169,6 +169,7 @@ export default defineConfig({
         FAKE_SOURCES_PORT: String(FAKE_SOURCES_PORT),
         FAKE_PINTEREST_APP_ID: PINTEREST_TEST_APP.id,
         FAKE_PINTEREST_APP_SECRET: PINTEREST_TEST_APP.secret,
+        FAKE_PEXELS_KEY: 'fake-pexels-key',
       },
     },
     {
@@ -228,6 +229,9 @@ export default defineConfig({
         PINTEREST_TOKEN_KEY: PINTEREST_TEST_APP.tokenKey,
         PINTEREST_API_BASE: FAKE_SOURCES_ORIGIN,
         PINTEREST_OAUTH_URL: `${FAKE_SOURCES_ORIGIN}/oauth/`,
+        // Stock search against the fake's Pexels endpoints (test key only).
+        PEXELS_API_KEY: 'fake-pexels-key',
+        PEXELS_API_BASE: FAKE_SOURCES_ORIGIN,
         PORT: String(API_PORT),
       },
     },

@@ -71,6 +71,16 @@ function fakePin(id: string): Record<string, unknown> {
   };
 }
 
+const PEXELS_KEY = process.env['FAKE_PEXELS_KEY'] ?? 'fake-pexels-key';
+function fakeStock(id: number): Record<string, unknown> {
+  return {
+    id, width: 3000, height: 4000, alt: `Velvet cape ${id}`,
+    url: `https://www.pexels.com/photo/velvet-cape-${id}/`,
+    photographer: 'Fake Photographer', photographer_url: 'https://www.pexels.com/@fake-photographer',
+    src: { original: `https://images.pexels.com/photos/${id}/pexels-photo-${id}.png`, medium: `${ORIGIN}/display/${id}.png` },
+  };
+}
+
 const BOARD_PINS: Record<string, string[]> = { '81001': ['8100101', '8100102'], '81002': ['8100201'] };
 export const NO_IMAGE_PIN = '9000000002';
 
@@ -171,6 +181,20 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
       if (form.get('grant_type') === 'refresh_token' && api.refresh.delete(presented)) return json(200, issueTokens());
       return json(400, { code: 1, message: 'Invalid refresh token' });
     }
+    if (path.startsWith('/v1/')) {
+      // Pexels: the key in Authorization; rate-limit headers on successes only.
+      if (req.headers.authorization !== PEXELS_KEY) return json(401, { error: 'unauthorized' });
+      if (api.next !== null) { const status = api.next; api.next = null; return json(status, { error: 'nope' }); }
+      const limits = { 'x-ratelimit-limit': '200', 'x-ratelimit-remaining': '199', 'x-ratelimit-reset': '1792800000' };
+      if (path === '/v1/search') {
+        const q = query.get('query') ?? '';
+        if (q === 'nothing') return json(200, { page: 1, per_page: 30, total_results: 0, photos: [] }, limits);
+        return json(200, { page: 1, per_page: 30, total_results: 2, photos: [fakeStock(9001), fakeStock(9002)] }, limits);
+      }
+      const photo = /^\/v1\/photos\/(\d+)$/.exec(path);
+      if (photo?.[1] !== undefined) return json(200, fakeStock(Number(photo[1])), limits);
+      return json(404, { error: 'not found' });
+    }
     if (path.startsWith('/v5/')) {
       if (api.next !== null) {
         const status = api.next;
@@ -207,6 +231,10 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
     const short = /^\/url_shortener\/([A-Za-z0-9]+)\/redirect\/$/.exec(path);
     const pinId = /^P(\d+)$/.exec(short?.[1] ?? '')?.[1];
     return send(302, { location: pinId === undefined ? 'https://www.pinterest.com/' : `https://www.pinterest.com/pin/${pinId}/` });
+  }
+  if (host === 'images.pexels.com') {
+    const stock = /^\/photos\/(\d+)\/pexels-photo-\d+\.png$/.exec(path);
+    if (stock?.[1] !== undefined) return send(200, { 'content-type': 'image/png' }, png(stock[1]));
   }
   if (host === 'i.pinimg.com') {
     const image = /^\/(?!originals\/)[0-9a-z]+\/p?fake\/(\d+)\.png$/.exec(path);

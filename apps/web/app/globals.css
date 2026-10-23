@@ -6680,3 +6680,5 @@ div.studio__compare-layer { pointer-events: none; }
 .pinterest__pin-image { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--inset); display: block; }
 .pinterest__pin-title { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); overflow-wrap: anywhere; }
 .pinterest__add { display: flex; flex-direction: column; gap: var(--space-sm); }
+.moodboards__credit { font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-tertiary); overflow-wrap: anywhere; }
+.moodboards__credit a { color: var(--ink-secondary); }
