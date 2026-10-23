@@ -2732,6 +2732,120 @@ describe('moodboard_images: derived key, observed size, closed media types', () 
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard_images source columns — 0085
+ *
+ * A Pinterest import stores a CANONICAL link and a named confirmation; every
+ * test below inserts the row its constraint exists to refuse and names the
+ * constraint that refused it. Each row gets its own hash so a neighbouring
+ * unique index can never be what fired.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard_images sources: canonical link, confirmed rights (0085)', () => {
+  let boardId = '';
+  beforeAll(async () => {
+    const rows = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Source rig', ${userId}::uuid)
+      returning id`;
+    boardId = rows[0]?.id ?? '';
+  });
+
+  let n = 0;
+  const PIN = 'https://www.pinterest.com/pin/123456789/';
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    n += 1;
+    const hash = n.toString(16).padStart(64, 'a');
+    const row = {
+      source_kind: 'pinterest_link' as string, source_url: PIN as string | null,
+      source_title: null as string | null, source_author: null as string | null,
+      rights_confirmed_by: userId as string | null, rights_confirmed_at: new Date() as Date | null,
+      ...over,
+    };
+    return sql`
+      insert into moodboard_images (
+        org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by,
+        source_kind, source_url, source_title, source_author, rights_confirmed_by, rights_confirmed_at
+      ) values (
+        ${ORG}, ${boardId}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+        'image/jpeg', ${userId}::uuid, ${row.source_kind}, ${row.source_url}, ${row.source_title},
+        ${row.source_author}, ${row.rights_confirmed_by}::uuid, ${row.rights_confirmed_at}
+      )`;
+  };
+
+  it('accepts a canonical pin link and a canonical image address', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+    await expect(insert({
+      source_url: 'https://i.pinimg.com/originals/ab/cd/ef/abcdef0123.jpg',
+      source_title: 'Red floral dress', source_author: 'A Creator',
+    })()).resolves.toBeDefined();
+  });
+
+  it('defaults an existing-style row to upload, with no source fields', async () => {
+    const hash = 'b'.repeat(64);
+    const [row] = await sql<{ source_kind: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${boardId}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning source_kind`;
+    expect(row?.source_kind).toBe('upload');
+  });
+
+  it('rejects a source_kind outside the closed list', async () => {
+    await expectCheckViolation('moodboard_images_source_kind_valid', insert({ source_kind: 'scraped' }));
+  });
+
+  it('rejects a pinterest_link row with NO url — the NULL the regex alone would admit', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({ source_url: null }));
+  });
+
+  it('rejects the pasted share link, which carries an invite code', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({
+      source_url: 'https://www.pinterest.com/pin/123456789/sent/?invite_code=abc&sender=999',
+    }));
+  });
+
+  it('rejects a regional host and a titled pin path — only the rewritten form is stored', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({
+      source_url: 'https://in.pinterest.com/pin/123456789/',
+    }));
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({
+      source_url: 'https://www.pinterest.com/pin/red-dress--123456789/',
+    }));
+  });
+
+  it('rejects an image address with a query string', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({
+      source_url: 'https://i.pinimg.com/736x/ab/cd/x.jpg?track=1',
+    }));
+  });
+
+  it('rejects a pinterest_link row with no confirmation', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_rights_confirmed', insert({
+      rights_confirmed_by: null, rights_confirmed_at: null,
+    }));
+  });
+
+  it('rejects half a confirmation on any row — who without when, when without who', async () => {
+    await expectCheckViolation('moodboard_images_rights_pair', insert({
+      source_kind: 'upload', source_url: null, rights_confirmed_at: null,
+    }));
+    await expectCheckViolation('moodboard_images_rights_pair', insert({
+      source_kind: 'upload', source_url: null, rights_confirmed_by: null,
+    }));
+  });
+
+  it('rejects an empty or over-long title', async () => {
+    await expectCheckViolation('moodboard_images_source_title_shape', insert({ source_title: '   ' }));
+    await expectCheckViolation('moodboard_images_source_title_shape', insert({ source_title: 'x'.repeat(301) }));
+  });
+
+  it('rejects an empty or over-long creator', async () => {
+    await expectCheckViolation('moodboard_images_source_author_shape', insert({ source_author: '' }));
+    await expectCheckViolation('moodboard_images_source_author_shape', insert({ source_author: 'x'.repeat(201) }));
+  });
+});
+
 describe('merchandise_collections: named, project-scoped', () => {
   const insert = (over: Record<string, unknown> = {}) => () => {
     const row = { name: 'Launch Collection', description: null as string | null, ...over };
@@ -4318,6 +4432,29 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'merchandise_bundles_name_present',
       'merchandise_bundles_description_shape',
       'merchandise_bundle_items_position_non_negative',
+
+      /*
+       * 0085 — moodboard_images source columns.
+       *
+       * `moodboard_images_source_kind_valid` — `source_kind` is NOT NULL with
+       *   a default, so the bare `in (...)` is total.
+       * `moodboard_images_pinterest_source_url_canonical` — `source_kind` is
+       *   NOT NULL so `<> 'pinterest_link'` is total; the other arm tests
+       *   `source_url is not null` BEFORE either regex, so a NULL url gives
+       *   FALSE AND UNKNOWN = FALSE and is refused (tested above).
+       * `moodboard_images_pinterest_rights_confirmed` — the same shape with
+       *   two `is not null` tests, both total.
+       * `moodboard_images_rights_pair` — an equality of two `is null` tests,
+       *   each TRUE or FALSE, never UNKNOWN.
+       * `moodboard_images_source_title_shape`, `..._source_author_shape` —
+       *   nullable, `is null` arm first and total.
+       */
+      'moodboard_images_source_kind_valid',
+      'moodboard_images_pinterest_source_url_canonical',
+      'moodboard_images_pinterest_rights_confirmed',
+      'moodboard_images_rights_pair',
+      'moodboard_images_source_title_shape',
+      'moodboard_images_source_author_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

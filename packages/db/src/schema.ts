@@ -1944,6 +1944,21 @@ export const moodboardImages = pgTable('moodboard_images', {
   /** 0079. Nullable: NULL means nothing was written, never an empty string
    * pretending to be a note. */
   note: text('note'),
+  /** 0085. Where the picture came from. NOT NULL, default 'upload', so every
+   * row that predates link import reads as the upload it is. */
+  sourceKind: text('source_kind').notNull().default('upload'),
+  /** 0085. Canonical only — a pin link rewritten to
+   * `https://www.pinterest.com/pin/<digits>/` or a bare `i.pinimg.com` image
+   * address. Never the pasted text, which can carry invite codes. */
+  sourceUrl: text('source_url'),
+  /** 0085. The page's og:title, or NULL when it stated none. */
+  sourceTitle: text('source_title'),
+  /** 0085. The pin's author as the page's ld+json states it, or NULL. */
+  sourceAuthor: text('source_author'),
+  /** 0085. Who confirmed the picture is an internal reference, and when.
+   * Both NULL or both set; required on a pinterest_link row. */
+  rightsConfirmedBy: uuid('rights_confirmed_by').references(() => users.id, { onDelete: 'restrict' }),
+  rightsConfirmedAt: timestamp('rights_confirmed_at', { withTimezone: true }),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [
@@ -1969,6 +1984,22 @@ export const moodboardImages = pgTable('moodboard_images', {
    * exists to refuse. */
   check('moodboard_images_note_shape',
     sql`${t.note} is null or (length(btrim(${t.note})) > 0 and length(${t.note}) <= 500)`),
+  check('moodboard_images_source_kind_valid', sql`${t.sourceKind} in ('upload', 'pinterest_link')`),
+  /** Canonical links only; `source_url is not null` first so a NULL url is
+   * refused rather than admitted as UNKNOWN. */
+  check('moodboard_images_pinterest_source_url_canonical', sql`${t.sourceKind} <> 'pinterest_link' or (
+    ${t.sourceUrl} is not null and (
+      ${t.sourceUrl} ~ '^https://www\.pinterest\.com/pin/[0-9]{1,25}/$'
+      or ${t.sourceUrl} ~ '^https://i\.pinimg\.com/[A-Za-z0-9_]+/[A-Za-z0-9/_.-]+\.(jpg|jpeg|png|webp|gif)$'
+    ))`),
+  check('moodboard_images_pinterest_rights_confirmed', sql`${t.sourceKind} <> 'pinterest_link' or (
+    ${t.rightsConfirmedBy} is not null and ${t.rightsConfirmedAt} is not null)`),
+  check('moodboard_images_rights_pair',
+    sql`(${t.rightsConfirmedBy} is null) = (${t.rightsConfirmedAt} is null)`),
+  check('moodboard_images_source_title_shape',
+    sql`${t.sourceTitle} is null or (length(btrim(${t.sourceTitle})) between 1 and 300)`),
+  check('moodboard_images_source_author_shape',
+    sql`${t.sourceAuthor} is null or (length(btrim(${t.sourceAuthor})) between 1 and 200)`),
 ]);
 
 /**
