@@ -26,17 +26,18 @@ export function RefreshingImage({
   const [failed, setFailed] = useState(false);
   // ONE automatic refresh per failure streak; Retry starts a new streak.
   const refreshed = useRef(false);
-  const latestSrc = useRef(src);
-  useEffect(() => { latestSrc.current = src; }, [src]);
+  // The URL that failed, and whether the re-read has finished. Decided in an
+  // effect, after React has applied whatever URL the re-read produced — never
+  // by timing.
+  const [pendingFrom, setPendingFrom] = useState<string | null>(null);
+  const [refreshDone, setRefreshDone] = useState(false);
 
-  const refresh = async (): Promise<void> => {
-    const before = latestSrc.current;
-    await onExpired();
-    // If the list answered with the same URL, the image will not reload by
-    // itself; that is a failure to show, not a wait.
-    await new Promise((r) => setTimeout(r, 0));
-    if (latestSrc.current === before) setFailed(true);
-  };
+  useEffect(() => {
+    if (pendingFrom === null || !refreshDone) return;
+    // Same URL back from the list: the picture will not reload by itself.
+    if (src === pendingFrom) setFailed(true);
+    setPendingFrom(null);
+  }, [pendingFrom, refreshDone, src]);
 
   if (src === null || failed) {
     return (
@@ -64,7 +65,9 @@ export function RefreshingImage({
       onError={() => {
         if (refreshed.current) { setFailed(true); return; }
         refreshed.current = true;
-        void refresh();
+        setPendingFrom(src);
+        setRefreshDone(false);
+        void onExpired().finally(() => setRefreshDone(true));
       }}
     />
   );

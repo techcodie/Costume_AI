@@ -19,8 +19,10 @@ import {
 } from 'react';
 
 import type {
-  Moodboard, MoodboardImage, MoodboardImageAnnotation,
+  Moodboard, MoodboardEdit, MoodboardImage, MoodboardImageAnnotation,
 } from '../lib/api';
+import { AiApply } from './studio/AiApply';
+import { ComparePanel, VersionStrip } from './studio/Versions';
 import { CreateDesignRequestPanel } from './CreateDesignRequestPanel';
 import { PinEditor, type PinFields } from './studio/PinEditor';
 import { StudioView, type ViewPin } from './studio/StudioView';
@@ -53,6 +55,9 @@ interface Pickers {
 }
 
 interface PreviewView { imageId: string; view: string; pinCount: number; lines: string[]; prompt: string | null }
+
+// One fixed locale and zone, so the server's render and the browser's agree.
+const ADDED = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json() as Record<string, unknown>; } catch { return {}; }
@@ -104,6 +109,22 @@ export function MoodboardStudio({
   const redoStack = useRef<HistoryEntry[]>([]);
   const remap = useRef(new Map<string, string>());
   const [, bumpHistory] = useState(0);
+  const [edits, setEdits] = useState<MoodboardEdit[] | null | 'failed'>(null);
+  const [comparing, setComparing] = useState<string | null>(null);
+  const [startFrom, setStartFromState] = useState<Record<'front' | 'back', string | null>>({ front: null, back: null });
+
+  // Versions are read from the API, and re-read on a load failure: their URLs
+  // live 60 seconds, and a studio stays open far longer.
+  const loadEdits = useCallback(async (): Promise<void> => {
+    try {
+      const response = await fetch(`/api/moodboards/${board.id}/images/${front.id}/edits`);
+      if (!response.ok) { setEdits('failed'); return; }
+      setEdits((await response.json() as { edits: MoodboardEdit[] }).edits);
+    } catch {
+      setEdits('failed');
+    }
+  }, [board.id, front.id]);
+  useEffect(() => { void loadEdits(); }, [loadEdits]);
 
   useEffect(() => { setHydrated(true); }, []);
   useEffect(() => {
@@ -561,10 +582,33 @@ export function MoodboardStudio({
               ))}
             </div>
           ) : null}
+          {comparing !== null && Array.isArray(edits) ? (() => {
+            const edit = edits.find((e) => e.id === comparing);
+            const side = edit === undefined ? null : views.find((v) => v.image.id === edit.imageId);
+            if (edit === undefined || side === undefined || side === null) return null;
+            return (
+              <ComparePanel
+                image={side.image}
+                edits={edits.filter((e) => e.imageId === side.image.id)}
+                editId={comparing}
+                onSelect={setComparing}
+                onClose={() => setComparing(null)}
+                onEditAgain={(chosen) => {
+                  setStartFromState((s) => ({ ...s, [side.side]: chosen.id }));
+                  setComparing(null);
+                  setTab('ai');
+                }}
+                onExpired={loadEdits}
+                internalReference={side.image.sourceKind === 'pinterest_link'}
+              />
+            );
+          })() : null}
+          {/* Compare replaces the pin views while it is open. */}
+          {comparing === null ? (
           <div className={`studio__views${shownViews.length > 1 ? ' is-pair' : ''}`}>
             {shownViews.map((v) => (
+              <div key={v.image.id} className="studio__view-cell">
               <StudioView
-                key={v.image.id}
                 image={v.image}
                 label={v.label}
                 pins={v.pins}
@@ -584,8 +628,25 @@ export function MoodboardStudio({
                 onExpired={refresh}
                 onWheel={onWheel}
               />
+              {edits === 'failed' ? (
+                <p className="field__problem" role="alert">
+                  The versions could not be read. <button type="button" className="button button--ghost" onClick={() => void loadEdits()}>Retry</button>
+                </p>
+              ) : Array.isArray(edits) ? (
+                <VersionStrip
+                  image={v.image}
+                  edits={edits.filter((e) => e.imageId === v.image.id)}
+                  comparing={comparing}
+                  onCompare={setComparing}
+                  onExpired={loadEdits}
+                  onOriginalExpired={refresh}
+                  label={v.label?.toLowerCase() ?? 'picture'}
+                />
+              ) : <p className="studio__empty" role="status">Reading versions…</p>}
+              </div>
             ))}
           </div>
+          ) : null}
           <p className="visually-hidden" id={instructionsId}>{PIN_INSTRUCTIONS}</p>
           <p className="visually-hidden" aria-live="polite" data-testid="studio-live">{live}</p>
 
@@ -616,7 +677,7 @@ export function MoodboardStudio({
                         <option value="">Choose a picture</option>
                         {backCandidates.map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.sourceTitle ?? `Picture added ${new Date(c.createdAt).toLocaleString()}`}
+                            {c.sourceTitle ?? `Picture added ${ADDED.format(new Date(c.createdAt))} UTC`}
                           </option>
                         ))}
                       </select>
@@ -816,6 +877,16 @@ export function MoodboardStudio({
 
             {tab === 'ai' ? (
               <div data-testid="studio-ai-panel">
+                <AiApply
+                  boardId={board.id}
+                  front={front}
+                  back={back}
+                  edits={Array.isArray(edits) ? edits : []}
+                  startFrom={startFrom}
+                  setStartFrom={(side, id) => setStartFromState((s) => ({ ...s, [side]: id }))}
+                  pinSignature={pinSignature}
+                  onRunFinished={loadEdits}
+                />
                 {preview.state === 'loading' ? <p className="studio__empty" role="status">Reading the request…</p> : null}
                 {preview.state === 'failed' ? (
                   <p className="field__problem" role="alert">
@@ -830,9 +901,10 @@ export function MoodboardStudio({
                     <h3 className="studio__pin-group-title">{v.view === 'single' ? 'The picture' : v.view === 'front' ? 'Front' : 'Back'} · {v.pinCount} pin{v.pinCount === 1 ? '' : 's'}</h3>
                     {v.prompt === null ? <p className="studio__empty">No pins on the {v.view}.</p> : (
                       <>
-                        <ol className="studio__ai-lines" data-testid="studio-ai-lines">
+                        {/* The lines carry their own numbers, exactly as sent. */}
+                        <ul className="studio__ai-lines" data-testid="studio-ai-lines">
                           {v.lines.map((line) => <li key={line} data-testid="studio-ai-line">{line}</li>)}
-                        </ol>
+                        </ul>
                         <details>
                           <summary>The full instruction</summary>
                           <pre className="studio__ai-prompt" data-testid="studio-ai-prompt">{v.prompt}</pre>

@@ -1278,6 +1278,42 @@ export interface MoodboardImage {
 
 export type MoodboardImageSourceKind = 'upload' | 'pinterest_link';
 
+/** One AI version of a reference (0087). `seq` 1 is shown as v2: the original is v1. */
+export interface MoodboardEdit {
+  id: string;
+  imageId: string;
+  view: 'front' | 'back' | 'single';
+  seq: number;
+  runId: string;
+  baseEditId: string | null;
+  prompt: string;
+  pinsSnapshot: { id: string; type: string; label: string; comment: string; x: number; y: number }[];
+  width: number;
+  height: number;
+  provider: 'openai' | 'fake';
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** NULL is unknown, never zero. */
+  costUsd: number | null;
+  createdAt: string;
+  available: boolean;
+  url: string | null;
+}
+
+export interface MoodboardEditEstimate {
+  views: {
+    imageId: string; view: 'front' | 'back' | 'single'; pinCount: number; editable: boolean; calls: number;
+    costPerCallUsd: number | null; assumedInputTokens?: number; thinlyMeasured?: boolean;
+  }[];
+  totalUsd: number | null;
+  model: string;
+  size: string;
+  quality: string;
+  provider: { state: 'fake' } | { state: 'openai'; model: string } | { state: 'unavailable'; reason: string };
+  limit: { ceilingUsd: number; spentUsd: number; remainingUsd: number; period: string; includesFakeSpend: boolean };
+}
+
 /** What the API can do for moodboards on this server. */
 export interface MoodboardCapabilities {
   linkFetch: boolean;
