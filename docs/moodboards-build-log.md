@@ -209,3 +209,71 @@ re-run. Fixed by keeping the ticked notice on screen; then 7 passed.
    pooled ArrayBuffer behind it. Caught by the import route's own test (stored
    bytes differed from the fetched ones). This build passes a plain
    `Uint8Array` copy; `storage.ts` is unchanged.
+
+---
+
+## Prompt 3 — The Customize studio, front and back — DONE
+
+`git fetch origin` at the start: `origin/web/moodboards` still `ab70a7a`, no merge needed.
+
+### Commits
+
+| SHA | What |
+|---|---|
+| `c95157b` | db: 0086 back view on `moodboard_images` (**needs Ritik's review**) |
+| `e56c5fd` | api: back-view PUT/DELETE, edit-preview, `edit-prompt.ts`, 30-pin cap, additive `backOfImageId`/`backViewCount` |
+| `b81a473` | api: `GET /v1/moodboards/pickers` (project palette, fabric words) |
+| `e6d1ac8` | web: the Customize studio |
+| `969ae0e` | test(web): studio spec; three annotation tests moved to the studio |
+
+### Verify (this session, on the committed tree)
+
+```
+pnpm typecheck                                 Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test                 Tests  462 passed (462)
+pnpm --filter @costume/api test                Tests  1002 passed (1002)
+pnpm --filter @costume/web test moodboards-studio.spec.ts moodboards.spec.ts moodboards-pinterest.spec.ts
+                                               41 passed (1.6m)
+pnpm test:no-skips                             every test file produced a result, and nothing skipped
+```
+
+Red runs on the way, each copied before re-running
+(`scratchpad/red-p3-*`), each a real defect fixed:
+
+1. The frame took the picture's shape only after `onLoad`; with
+   `?studio=` the studio is server-rendered, so the picture could finish
+   loading before React attached `onLoad`, and the frame never sized.
+   Fixed by also reading `img.complete` on mount.
+2. Arming a tool inserted the hint line above the picture and moved it ~35px
+   under the pointer. Fixed by keeping the hint line always present.
+3. A click exactly on the picture's corner rounds to a pixel just outside its
+   fractional box and was ignored. Clicks within 1.5 CSS px of an edge now
+   count as the edge.
+
+### Changed existing tests (entry point only; every stored-data assertion kept)
+
+- `moodboards.spec.ts` "clicking the image in annotate mode…" → renamed
+  "placing a pin in the Customize studio…": the annotate toggle no longer
+  exists; the pin is placed with the Shape tool (type Neckline).
+- "edits and deletes an annotation": edit and delete happen in the studio;
+  the result is checked in the detail panel as before.
+- "creates a design request from a reference and its annotations": the pin is
+  placed in the studio; the request flow is unchanged.
+
+### Notes
+
+- Undoing a delete re-creates the pin through the API, which mints a **new
+  id**; later undo/redo steps follow it through a remap. Recorded as asked.
+- The Embroidery Studio has **no named motifs** in the built app (only the
+  prototype's mock library, with invented times and prices). The Embroidery
+  tab says so and offers the studio's real stitch styles and threads.
+- Deleting an image: there was no confirmation before. One now appears only
+  when the image takes pins or a back view with it, and names what goes; a
+  plain delete stays one click (two existing specs rely on that).
+
+### Shared-surface changes
+
+- `lib/tokens.ts` `PIN` and `:root` `--pin-*` (new tokens, nothing changed).
+- `globals.css`: studio classes appended.
+- `EmbroideryStudio.tsx`: `STYLES` is now exported (no behaviour change).
+- `CreateDesignRequestPanel` moved out of `MoodboardsWorkspace.tsx` unchanged.
