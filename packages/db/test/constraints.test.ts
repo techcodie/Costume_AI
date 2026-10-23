@@ -2846,6 +2846,79 @@ describe('moodboard_images sources: canonical link, confirmed rights (0085)', ()
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard_images back view — 0086
+ *
+ * The CHECK is proved like every other one here. The unique index and the
+ * composite foreign key are proved the same way — the offending row is
+ * INSERTed and the refusal must name the constraint — because "the index
+ * exists" passes whether or not it refuses the row it is for.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard_images back view: same board, one per front, never itself (0086)', () => {
+  let boardA = '';
+  let boardB = '';
+  let n = 0;
+  beforeAll(async () => {
+    const make = async (name: string) => (await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, ${name}, ${userId}::uuid)
+      returning id`)[0]?.id ?? '';
+    boardA = await make('Back rig A');
+    boardB = await make('Back rig B');
+  });
+
+  const image = async (board: string, backOf: string | null = null): Promise<string> => {
+    n += 1;
+    const hash = n.toString(16).padStart(64, 'c');
+    const [row] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by, back_of_image_id)
+      values (${ORG}, ${board}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000, 'image/png',
+              ${userId}::uuid, ${backOf}::uuid)
+      returning id`;
+    return row?.id ?? '';
+  };
+
+  async function refusedBy(name: string, code: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try { await run(); } catch (error) { caught = error; }
+    expect(caught, `the row was ACCEPTED — ${name} did not refuse it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string };
+    expect(e.code).toBe(code);
+    expect(e.constraint_name).toBe(name);
+  }
+
+  it('accepts a back on the same board, and an image with no back', async () => {
+    const front = await image(boardA);
+    await expect(image(boardA, front)).resolves.toBeDefined();
+  });
+
+  it('refuses an image that is its own back', async () => {
+    const id = await image(boardA);
+    await expectCheckViolation('moodboard_images_back_not_self', () => sql`
+      update moodboard_images set back_of_image_id = id where id = ${id}::uuid`);
+  });
+
+  it('refuses a back whose front is on another board', async () => {
+    const front = await image(boardA);
+    await refusedBy('moodboard_images_back_of_same_board_fk', '23503', () => image(boardB, front));
+  });
+
+  it('refuses a second back for the same front', async () => {
+    const front = await image(boardA);
+    await image(boardA, front);
+    await refusedBy('moodboard_images_back_of_unique', '23505', () => image(boardA, front));
+  });
+
+  it('deleting a front deletes its back view too', async () => {
+    const front = await image(boardA);
+    const back = await image(boardA, front);
+    await sql`delete from moodboard_images where id = ${front}::uuid`;
+    const left = await sql`select 1 from moodboard_images where id = ${back}::uuid`;
+    expect(left).toHaveLength(0);
+  });
+});
+
 describe('merchandise_collections: named, project-scoped', () => {
   const insert = (over: Record<string, unknown> = {}) => () => {
     const row = { name: 'Launch Collection', description: null as string | null, ...over };
@@ -4455,6 +4528,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'moodboard_images_rights_pair',
       'moodboard_images_source_title_shape',
       'moodboard_images_source_author_shape',
+
+      /*
+       * 0086 — `moodboard_images_back_not_self`: `back_of_image_id` is
+       *   nullable and the `is null` arm is first and total; `id` is NOT
+       *   NULL, so `<>` is TRUE or FALSE once the first arm is false.
+       */
+      'moodboard_images_back_not_self',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

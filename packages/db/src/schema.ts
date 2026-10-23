@@ -28,6 +28,7 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -1959,10 +1960,22 @@ export const moodboardImages = pgTable('moodboard_images', {
    * Both NULL or both set; required on a pinterest_link row. */
   rightsConfirmedBy: uuid('rights_confirmed_by').references(() => users.id, { onDelete: 'restrict' }),
   rightsConfirmedAt: timestamp('rights_confirmed_at', { withTimezone: true }),
+  /** 0086. This image is the BACK view of that image (its front), on the same
+   * board — enforced by the composite foreign key below. NULL: not a back. */
+  backOfImageId: uuid('back_of_image_id'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [
   index('moodboard_images_org_idx').on(t.orgId),
+  unique('moodboard_images_id_board_unique').on(t.id, t.moodboardId),
+  unique('moodboard_images_back_of_unique').on(t.backOfImageId),
+  foreignKey({
+    name: 'moodboard_images_back_of_same_board_fk',
+    columns: [t.backOfImageId, t.moodboardId],
+    foreignColumns: [t.id, t.moodboardId],
+  }).onDelete('cascade'),
+  check('moodboard_images_back_not_self',
+    sql`${t.backOfImageId} is null or ${t.backOfImageId} <> ${t.id}`),
   index('moodboard_images_board_idx').on(t.moodboardId),
   index('moodboard_images_category_idx').on(t.moodboardId, t.category),
   uniqueIndex('moodboard_images_board_key_unique').on(t.moodboardId, t.storageKey),
