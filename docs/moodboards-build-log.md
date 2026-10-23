@@ -277,3 +277,90 @@ Red runs on the way, each copied before re-running
 - `globals.css`: studio classes appended.
 - `EmbroideryStudio.tsx`: `STYLES` is now exported (no behaviour change).
 - `CreateDesignRequestPanel` moved out of `MoodboardsWorkspace.tsx` unchanged.
+
+---
+
+## Prompt 4 — AI edit of the image, versions and compare — DONE
+
+`git fetch origin` at the start: `origin/web/moodboards` still `ab70a7a`.
+OpenAI's documentation was not re-read in this session; the call keeps
+exactly the parameters `editGarmentImage` already sends (model, prompt,
+size `1024x1024`, quality `low`, n 1, one `image`, no `input_fidelity`), and
+the v2 document's checked facts (RESEARCH.md, 2026-10-24) were followed.
+
+### Commits
+
+| SHA | What |
+|---|---|
+| `ee1f323` | db: 0087 `moodboard_image_edits`, append-only by REVOKE (**needs Ritik's review**) |
+| `39229e6` | api: edit-estimate, edits (POST/GET), the limit, config, optional TTL on `presignDownload` |
+| `dc963de` | web: Apply, versions strip, compare (side by side / slider / overlay) |
+| `9ae2a2f` | test(web): edits spec; 2-second URL TTL for the suite's AI-version URLs |
+
+### Verify (this session)
+
+```
+pnpm typecheck                                 Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test                 Tests  478 passed (478)
+pnpm --filter @costume/api test                Tests  1014 passed (1014)
+pnpm --filter @costume/web test moodboards.spec.ts moodboards-pinterest.spec.ts moodboards-studio.spec.ts moodboards-edits.spec.ts
+                                               44 passed (1.5m)
+pnpm test:no-skips                             every test file produced a result, and nothing skipped
+```
+
+Red runs, evidence copied first (`scratchpad/red-p4-*`):
+
+1. My test took "the newest edit" as the front's v2; the list holds both
+   sides. Fixed in the test (pick by image id).
+2. The first expiry test passed without exercising anything: Chromium reuses
+   an image already shown in the document whatever its URL says. Rewritten so
+   versions are FIRST shown after their URLs expired (narrow screen, back side
+   hidden) with the cache disabled; the stale URL is asserted to answer 403.
+   That version then went red on a real bug: the one automatic re-read was
+   judged by timing and declared failure before React applied the fresh URL.
+   Fixed (decided in an effect), and on the same screen the narrow tool rail
+   was clipped to one row; fixed.
+
+### One real edit, by hand in the dev app (OpenAI, not the fake)
+
+An OpenAI key exists on this computer (in `~/costume-ai/.env`; checked by name,
+loaded into the dev API's environment only, never printed). One edit of a
+Pinterest-imported picture with one pin, "Background: Change to a plain light
+grey". Result: the background behind the hands became a plain light grey
+(the Pinterest logo printed on the shirt went with it — it was background to
+the model). Stored row:
+
+```
+provider openai | model gpt-image-2 | input_tokens 865 | output_tokens 196 | cost_usd 0.01020500 | 1024 x 1024 | 1,826,958 bytes
+```
+
+The estimate before sending said $0.0115 (it assumes ~1,030 image input
+tokens, measured on a 1024×1024 input; this source was 640 wide).
+
+**Finding #1 for Ritik (not fixed here):** `imageCostUsd` prices all 865
+input tokens at the $5/1M text rate: 865 × $5/1M + 196 × $30/1M =
+$0.010205, exactly the stored figure. OpenAI prices image input at $8/1M.
+`provider.ts` does not read `usage.input_tokens_details.image_tokens`, so the
+split is not recorded; if roughly 800 of the 865 were image tokens, this edit
+was under-counted by about $0.0024. The fix belongs in `provider.ts`; until
+then the monthly limit and the spend line run slightly low
+(`docs/moodboards.md` says so). Ritik can check the real charge for this call
+on the OpenAI usage page (2026-10-24, one gpt-image-2 edit).
+
+**Finding 2 (branch owner):** `design-requests.ts` records provider
+`'openai'` and model `'gpt-image-2'` for every concept, fake runs included.
+The new edits table records `'fake'` when the fake ran.
+
+### Notes
+
+- The provider is called once per side; the click sends front and back as two
+  requests under one Idempotency-Key, and the API files both under one
+  `run_id` (a replay is scoped to the sides asked for). That is what lets the
+  screen say "Editing front..." then "Editing back..." truthfully.
+- `MOODBOARD_TEST_DOWNLOAD_TTL_SECONDS` shortens only the URLs the AI-edit
+  routes hand out, and is refused in production. The Playwright API sets it to
+  2. `storage.ts`'s `presignDownload` gained an optional TTL argument
+  (additive; the default is unchanged).
+- `editGarmentImage` always asks for a square `1024x1024`; compare shows both
+  pictures fitted in one box. "Match the output shape to the source" is a
+  proposal in the handover.
