@@ -152,6 +152,9 @@ export async function saveImportedImage(tx: OrgTx, storage: Storage, input: {
   orgId: string; userId: string; boardId: string; projectId: string;
   bytes: Buffer; mediaType: string; sourceUrl: string; title: string | null; author: string | null;
   category: string; note: string | null;
+  /** Default: a Pinterest import, which carries the member's rights confirmation. */
+  sourceKind?: 'pinterest_link' | 'stock';
+  authorUrl?: string | null;
 }): Promise<{ image: ReturnType<typeof toImageShape>; duplicate: boolean }> {
   const sha256 = createHash('sha256').update(input.bytes).digest('hex');
   const storageKey = storageKeyFor(input.orgId, input.projectId, sha256);
@@ -166,14 +169,18 @@ export async function saveImportedImage(tx: OrgTx, storage: Storage, input: {
   // and on a Node Buffer `slice` is a view: the whole pooled ArrayBuffer
   // behind a small Buffer would be uploaded (found by this route's test).
   await storage.put(storageKey, new Uint8Array(input.bytes), input.mediaType);
+  const kind = input.sourceKind ?? 'pinterest_link';
+  // A Pinterest picture is the creator's: the member confirmed it is an
+  // internal reference. A stock photo is licensed: no confirmation is asked.
+  const confirmedBy = kind === 'pinterest_link' ? input.userId : null;
   const [row] = await tx<ImageRow[]>`
     insert into moodboard_images
       (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, category, note, created_by,
-       source_kind, source_url, source_title, source_author, rights_confirmed_by, rights_confirmed_at)
+       source_kind, source_url, source_title, source_author, source_author_url, rights_confirmed_by, rights_confirmed_at)
     values (${input.orgId}::uuid, ${input.boardId}::uuid, ${storageKey}, ${sha256}, ${input.bytes.length},
             ${input.mediaType}, ${input.category}, ${input.note}, ${input.userId}::uuid,
-            'pinterest_link', ${input.sourceUrl}, ${input.title}, ${input.author},
-            ${input.userId}::uuid, now())
+            ${kind}, ${input.sourceUrl}, ${input.title}, ${input.author}, ${input.authorUrl ?? null},
+            ${confirmedBy}::uuid, ${confirmedBy === null ? null : new Date()})
     returning ${tx.unsafe(IMAGE_COLUMNS)}`;
   if (row === undefined) throw new Error('moodboard image insert returned no row');
   return { image: toImageShape(row, true, storage), duplicate: false };

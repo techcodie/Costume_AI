@@ -36,6 +36,8 @@ import { registerMoodboardEdits, type MoodboardEditOptions } from './routes/mood
 import { registerMoodboardComments } from './routes/moodboard-comments.js';
 import { registerPinterest } from './routes/pinterest.js';
 import type { PinterestConfig } from './moodboards/pinterest.js';
+import { registerStock } from './routes/stock.js';
+import type { StockConfig } from './moodboards/stock.js';
 import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
@@ -70,6 +72,8 @@ export interface ServerOptions {
    * names the variables to set, reported outside production only.
    */
   pinterest?: { config: PinterestConfig | null; missing: string[] };
+  /** Stock photo search (optional feature). Null or absent means off. */
+  stock?: StockConfig | null;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -465,10 +469,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     ...options.moodboardImports,
     extraCapabilities: {
       pinterestConnect: pinterest.config !== null,
+      stockSearch: (options.stock ?? null) !== null,
       ...(developing && pinterest.config === null ? { pinterestMissing: pinterest.missing } : {}),
     },
   });
   registerPinterest(app, orgRoute, storage, { pinterest: pinterest.config, moodboards: options.moodboards ?? readMoodboardConfig({}) });
+  registerStock(app, orgRoute, storage, { stock: options.stock ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}) });
   registerMoodboardStudio(app, orgRoute);
   registerMoodboardEdits(app, orgRoute, storage, {
     config: options.moodboards ?? readMoodboardConfig({}),

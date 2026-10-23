@@ -2,6 +2,7 @@
 import { buildServer } from './app.js';
 import { MoodboardConfigError, readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { PinterestConfigError, readPinterestConfig } from './moodboards/pinterest.js';
+import { readStockConfig, StockConfigError, type StockConfig } from './moodboards/stock.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
 const jwtSecret = process.env['JWT_SECRET'];
@@ -34,11 +35,14 @@ if (
 
 let moodboards: MoodboardConfig;
 let pinterest: ReturnType<typeof readPinterestConfig>;
+let stock: StockConfig | null;
 try {
   moodboards = readMoodboardConfig(process.env);
   pinterest = readPinterestConfig(process.env);
+  stock = readStockConfig(process.env);
 } catch (error) {
-  if (!(error instanceof MoodboardConfigError) && !(error instanceof PinterestConfigError)) throw error;
+  if (!(error instanceof MoodboardConfigError) && !(error instanceof PinterestConfigError)
+    && !(error instanceof StockConfigError)) throw error;
   process.stderr.write(`${error.message}\n`);
   process.exit(2);
 }
@@ -49,6 +53,7 @@ const app = await buildServer({
   logger: true,
   moodboards,
   pinterest,
+  stock,
   storage: {
     endpoint: storageEndpoint,
     bucket: storageBucket,

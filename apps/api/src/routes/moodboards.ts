@@ -155,20 +155,20 @@ export interface ImageRow {
   id: string; storage_key: string; content_hash: string; byte_size: number;
   media_type: string; category: string; note: string | null; created_at: Date | string;
   source_kind: string; source_url: string | null; source_title: string | null; source_author: string | null;
-  back_of_image_id: string | null;
+  back_of_image_id: string | null; source_author_url: string | null;
 }
 
 /** Every column `toImageShape` reads — one list, so a new field cannot be
  * selected in one route and forgotten in another. */
 export const IMAGE_COLUMNS = `id, storage_key, content_hash, byte_size, media_type, category, note, created_at,
-  source_kind, source_url, source_title, source_author, back_of_image_id`;
+  source_kind, source_url, source_title, source_author, back_of_image_id, source_author_url`;
 
 /** One image as every route answers it. The source fields are additive (0085). */
 export function toImageShape(row: ImageRow, available: boolean, storage: Storage): {
   id: string; contentHash: string; byteSize: number; mediaType: string; category: string;
   note: string | null; createdAt: string; available: boolean; url: string | null;
   sourceKind: string; sourceUrl: string | null; sourceTitle: string | null; sourceAuthor: string | null;
-  backOfImageId: string | null;
+  backOfImageId: string | null; sourceAuthorUrl: string | null;
 } {
   return {
     id: row.id,
@@ -185,6 +185,7 @@ export function toImageShape(row: ImageRow, available: boolean, storage: Storage
     sourceTitle: row.source_title,
     sourceAuthor: row.source_author,
     backOfImageId: row.back_of_image_id,
+    sourceAuthorUrl: row.source_author_url,
   };
 }
 
