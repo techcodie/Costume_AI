@@ -144,3 +144,68 @@ costume/script dollar ceiling.
    every concept, including fake-provider runs.
 3. `pnpm dev` fails on a computer where another checkout's `costume-*`
    containers exist (fixed container names in `docker-compose.yml`).
+
+---
+
+## Prompt 2 — Paste a Pinterest link, get the image — DONE
+
+### Commits
+
+| SHA | What |
+|---|---|
+| `6cbe892` | db: 0085 source columns on `moodboard_images` (**needs Ritik's review**) |
+| `44c68ac` | api: the link importer (`apps/api/src/moodboards/link-import/`), config, limiter, tests |
+| `ba43354` | api: `GET /v1/moodboards/capabilities`, `POST …/images/from-link`, additive source fields |
+| `6728cbf` | web: the Paste a Pinterest link box, badges, detail source, fake-sources server, spec |
+| `ca0912e` | docs: `docs/moodboards.md` link import section |
+
+### Verify (run in this session, on the committed tree)
+
+```
+pnpm typecheck                                 Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test                 Tests  457 passed (457)
+pnpm --filter @costume/api test                Tests  974 passed (974)
+pnpm --filter @costume/web test moodboards.spec.ts moodboards-pinterest.spec.ts
+                                               29 passed (55.1s)
+pnpm test:no-skips                             every test file produced a result, and nothing skipped
+```
+
+First Playwright run of the new spec went red (7 of 7): ticking the rights box
+un-rendered it, so `check()` waited forever. Evidence copied before the
+re-run. Fixed by keeping the ticked notice on screen; then 7 passed.
+
+### By hand, against the real Pinterest (2026-10-24)
+
+- Real public pin `https://www.pinterest.com/pin/99360735500167749/`, through
+  the dev app (UI → API → Pinterest): the card arrived, image rendered
+  (natural width 640), no page errors. Hops logged by the API:
+  `www.pinterest.com http_200 1,432,440 bytes`, then
+  `i.pinimg.com http_200 57,460 bytes` (the `originals` JPEG). A direct run of
+  the importer measured the same page at 1,427,886 bytes (pages vary by
+  request); both are well inside the 4 MB cap.
+- `pin.it`: no valid public short code could be found to try (web search
+  found none). An unknown code was run through the real chain:
+  `pin.it http_308` → `api.pinterest.com http_302` → home page →
+  `pin_unavailable`, exactly the observed shape. **A real, valid pin.it link
+  has not been tried end to end**; the two-hop success path is covered only by
+  the fake server.
+- The API log lines carry host, outcome, bytes and duration only: the pin id
+  and the short code appear 0 times in the log.
+
+### Shared-surface changes
+
+- `apps/web/app/globals.css`: appended `.moodboards__pinterest*`,
+  `.moodboards__badge`, `.moodboards__image-sources`, `.moodboards__detail-source*`.
+- `apps/web/lib/api.ts`: additive image fields and `MoodboardCapabilities`.
+- `apps/web/playwright.config.ts`, `apps/web/tests/ports.ts`: a third
+  webServer (fake-sources) and `E2E_FAKE_SOURCES_PORT`.
+- `apps/api/src/app.ts`: optional `ServerOptions.moodboards` and
+  `.moodboardImports`, and the new route registration (additive).
+
+### Findings for Ritik
+
+4. `storage.put(key, bytes)` sends `bytes.slice().buffer`. For a Node
+   `Buffer`, `slice` is a view, not a copy, so a small Buffer uploads the whole
+   pooled ArrayBuffer behind it. Caught by the import route's own test (stored
+   bytes differed from the fetched ones). This build passes a plain
+   `Uint8Array` copy; `storage.ts` is unchanged.
