@@ -17,6 +17,8 @@ import type { OrgTx } from '../org-context.js';
 import {
   buildEditPrompt, type EditPin, type EditView,
 } from '../moodboards/edit-prompt.js';
+import { paletteFor } from '../images/palette.js';
+import { vocabularyTerms } from '../images/vocabulary.js';
 import { UUID, requireProjectId, resolveBoardInProject } from './moodboards.js';
 
 interface ViewImage { id: string; mediaType: string; storageKey: string }
@@ -85,6 +87,31 @@ export async function previewViews(tx: OrgTx, views: ResolvedViews): Promise<Pre
 }
 
 export function registerMoodboardStudio(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+  /*
+   * ── what the studio's pickers offer ──
+   *
+   * The project's palette (project-level, docs/palette.md) and the org's
+   * choosable material words, read — never seeded here. An org with neither
+   * gets empty lists and the tabs say so; free text always works.
+   */
+  app.get('/v1/moodboards/pickers', orgRoute(async ({ tx, membership, request, reply }) => {
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+    const palette = await paletteFor(tx, { projectId });
+    const terms = await vocabularyTerms(tx, membership.orgId);
+    return {
+      palette: palette === null ? null : {
+        name: palette.name,
+        colours: palette.colours.map((c) => ({ word: c.word, hex: c.hex, role: c.role })),
+      },
+      fabrics: terms.filter((t) => t.kind === 'material' && t.choosable).map((t) => t.word),
+    };
+  }));
+
   /* ── make an image on this board the back view of :imageId ── */
   app.put('/v1/moodboards/:id/images/:imageId/back-view', orgRoute(async ({ tx, request, reply }) => {
     const { id: boardId, imageId } = request.params as { id: string; imageId: string };
