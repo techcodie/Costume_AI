@@ -2919,6 +2919,113 @@ describe('moodboard_images back view: same board, one per front, never itself (0
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard_image_edits — 0087
+ *
+ * Every CHECK refuses its row by name; the composite foreign key refuses a
+ * base from another image; the two unique constraints refuse a repeated seq
+ * and a repeated Idempotency-Key on one image.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard_image_edits: append-only versions of a reference (0087)', () => {
+  let imageA = '';
+  let imageB = '';
+  let n = 0;
+  beforeAll(async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Edit rig', ${userId}::uuid) returning id`;
+    const image = async (hash: string) => (await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? ''}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 100, 'image/png', ${userId}::uuid)
+      returning id`)[0]?.id ?? '';
+    imageA = await image('d'.repeat(64));
+    imageB = await image('9'.repeat(64));
+  });
+
+  const row = (over: Record<string, unknown> = {}) => {
+    n += 1;
+    const hash = n.toString(16).padStart(64, '7');
+    return {
+      moodboard_image_id: imageA, seq: 100 + n, base_edit_id: null as string | null, request_key: `key-${n}`,
+      prompt: 'Edit this photo of a garment.', pins_snapshot: [{ id: 'p', label: 'Collar' }] as unknown,
+      storage_key: `orgs/${ORG}/projects/${projectId}/${hash}`, content_hash: hash, byte_size: 500,
+      media_type: 'image/png', width: 256, height: 256, provider: 'fake', model: 'gpt-image-2',
+      input_tokens: 10, output_tokens: 196, cost_usd: '0.00593' as string | null,
+      ...over,
+    };
+  };
+  const insert = (over: Record<string, unknown> = {}) => async (): Promise<string> => {
+    const r = row(over);
+    const [inserted] = await sql<{ id: string }[]>`
+      insert into moodboard_image_edits
+        (org_id, project_id, moodboard_image_id, run_id, seq, base_edit_id, request_key, prompt, pins_snapshot,
+         storage_key, content_hash, byte_size, media_type, width, height, provider, model, input_tokens, output_tokens,
+         cost_usd, created_by)
+      values (${ORG}, ${projectId}, ${r.moodboard_image_id}::uuid, gen_random_uuid(), ${r.seq}, ${r.base_edit_id}::uuid,
+              ${r.request_key}, ${r.prompt}, ${sql.json(r.pins_snapshot as never)}, ${r.storage_key}, ${r.content_hash},
+              ${r.byte_size}, ${r.media_type}, ${r.width}, ${r.height}, ${r.provider}, ${r.model},
+              ${r.input_tokens}, ${r.output_tokens}, ${r.cost_usd}, ${userId}::uuid)
+      returning id`;
+    return inserted?.id ?? '';
+  };
+
+  async function refusedBy(name: string, code: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try { await run(); } catch (error) { caught = error; }
+    expect(caught, `ACCEPTED — ${name} did not refuse it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string };
+    expect(e.code).toBe(code);
+    expect(e.constraint_name).toBe(name);
+  }
+
+  it('accepts a well-formed edit, and an unknown cost as NULL', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+    await expect(insert({ cost_usd: null })()).resolves.toBeDefined();
+  });
+
+  it.each([
+    ['moodboard_image_edits_seq_positive', { seq: 0 }],
+    ['moodboard_image_edits_request_key_present', { request_key: '   ' }],
+    ['moodboard_image_edits_prompt_present', { prompt: ' ' }],
+    ['moodboard_image_edits_pins_snapshot_shape', { pins_snapshot: [] }],
+    ['moodboard_image_edits_pins_snapshot_shape', { pins_snapshot: { id: 'not-an-array' } }],
+    ['moodboard_image_edits_media_type_png', { media_type: 'image/jpeg' }],
+    ['moodboard_image_edits_dimensions_positive', { width: 0 }],
+    ['moodboard_image_edits_provider_valid', { provider: 'midjourney' }],
+    ['moodboard_image_edits_model_present', { model: '' }],
+    ['moodboard_image_edits_tokens_non_negative', { input_tokens: -1 }],
+    ['moodboard_image_edits_cost_non_negative', { cost_usd: '-0.01' }],
+    ['moodboard_image_edits_byte_size_sane', { byte_size: 0 }],
+  ])('%s refuses %o', async (name, over) => {
+    await expectCheckViolation(name, insert(over));
+  });
+
+  it('refuses a malformed hash, a malformed key, and a key that does not end with its hash', async () => {
+    await expectCheckViolation('moodboard_image_edits_content_hash_shape', insert({ content_hash: 'x' }));
+    const h = 'e'.repeat(64);
+    await expectCheckViolation('moodboard_image_edits_storage_key_shape', insert({ storage_key: `elsewhere/${h}`, content_hash: h }));
+    await expectCheckViolation('moodboard_image_edits_key_ends_with_hash', insert({
+      storage_key: `orgs/${ORG}/projects/${projectId}/${'f'.repeat(64)}`, content_hash: h,
+    }));
+  });
+
+  it('refuses a base edit from another image, by the composite foreign key', async () => {
+    const onB = await insert({ moodboard_image_id: imageB })();
+    await refusedBy('moodboard_image_edits_base_same_image_fk', '23503', insert({ base_edit_id: onB }));
+    const onA = await insert()();
+    await expect(insert({ base_edit_id: onA })()).resolves.toBeDefined();
+  });
+
+  it('refuses a repeated seq and a repeated Idempotency-Key on one image', async () => {
+    await insert({ seq: 900, request_key: 'same-click' })();
+    await refusedBy('moodboard_image_edits_seq_unique', '23505', insert({ seq: 900 }));
+    await refusedBy('moodboard_image_edits_request_key_unique', '23505', insert({ request_key: 'same-click' }));
+    // The same key on ANOTHER image is the other half of the same click.
+    await expect(insert({ request_key: 'same-click', moodboard_image_id: imageB })()).resolves.toBeDefined();
+  });
+});
+
 describe('merchandise_collections: named, project-scoped', () => {
   const insert = (over: Record<string, unknown> = {}) => () => {
     const row = { name: 'Launch Collection', description: null as string | null, ...over };
@@ -4535,6 +4642,28 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *   NULL, so `<>` is TRUE or FALSE once the first arm is false.
        */
       'moodboard_images_back_not_self',
+
+      /*
+       * 0087 — moodboard_image_edits. Every column these read is NOT NULL
+       * except `cost_usd`, whose constraint puts `is null` first; so each
+       * expression is TRUE or FALSE, never UNKNOWN. `pins_snapshot_shape`
+       * is a CASE on `jsonb_typeof(...) = 'array'` (AND has no evaluation order), so a
+       * non-array is FALSE rather than an error.
+       */
+      'moodboard_image_edits_seq_positive',
+      'moodboard_image_edits_request_key_present',
+      'moodboard_image_edits_prompt_present',
+      'moodboard_image_edits_pins_snapshot_shape',
+      'moodboard_image_edits_content_hash_shape',
+      'moodboard_image_edits_storage_key_shape',
+      'moodboard_image_edits_key_ends_with_hash',
+      'moodboard_image_edits_byte_size_sane',
+      'moodboard_image_edits_media_type_png',
+      'moodboard_image_edits_dimensions_positive',
+      'moodboard_image_edits_provider_valid',
+      'moodboard_image_edits_model_present',
+      'moodboard_image_edits_tokens_non_negative',
+      'moodboard_image_edits_cost_non_negative',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

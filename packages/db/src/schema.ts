@@ -2267,6 +2267,68 @@ export const moodboardImageAnnotations = pgTable('moodboard_image_annotations', 
   check('moodboard_image_annotations_y_in_range', sql`${t.y} >= 0 and ${t.y} <= 1`),
 ]);
 
+/**
+ * 0087. Every AI edit of a moodboard reference — APPEND-ONLY, enforced by
+ * REVOKE UPDATE, DELETE (the GRANT alone revokes nothing under 0001's default
+ * privileges). One click is one `runId`; `seq` is 1, 2, 3 per image; the
+ * `requestKey` is the click's Idempotency-Key; a `baseEditId` must be an edit
+ * of the same image (composite foreign key).
+ */
+export const moodboardImageEdits = pgTable('moodboard_image_edits', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').notNull()
+    .references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  runId: uuid('run_id').notNull(),
+  seq: integer('seq').notNull(),
+  baseEditId: uuid('base_edit_id'),
+  requestKey: text('request_key').notNull(),
+  prompt: text('prompt').notNull(),
+  pinsSnapshot: jsonb('pins_snapshot').notNull(),
+  storageKey: text('storage_key').notNull(),
+  contentHash: text('content_hash').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  mediaType: text('media_type').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  inputTokens: integer('input_tokens').notNull(),
+  outputTokens: integer('output_tokens').notNull(),
+  /** NULL is UNKNOWN, never zero. */
+  costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('moodboard_image_edits_org_month_idx').on(t.orgId, t.createdAt),
+  index('moodboard_image_edits_image_idx').on(t.moodboardImageId),
+  unique('moodboard_image_edits_seq_unique').on(t.moodboardImageId, t.seq),
+  unique('moodboard_image_edits_request_key_unique').on(t.moodboardImageId, t.requestKey),
+  unique('moodboard_image_edits_id_image_unique').on(t.id, t.moodboardImageId),
+  foreignKey({
+    name: 'moodboard_image_edits_base_same_image_fk',
+    columns: [t.baseEditId, t.moodboardImageId],
+    foreignColumns: [t.id, t.moodboardImageId],
+  }).onDelete('cascade'),
+  check('moodboard_image_edits_seq_positive', sql`${t.seq} >= 1`),
+  check('moodboard_image_edits_request_key_present', sql`length(btrim(${t.requestKey})) between 1 and 200`),
+  check('moodboard_image_edits_prompt_present', sql`length(btrim(${t.prompt})) > 0`),
+  check('moodboard_image_edits_pins_snapshot_shape',
+    sql`case when jsonb_typeof(${t.pinsSnapshot}) = 'array' then jsonb_array_length(${t.pinsSnapshot}) > 0 else false end`),
+  check('moodboard_image_edits_content_hash_shape', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+  check('moodboard_image_edits_storage_key_shape',
+    sql`${t.storageKey} ~ '^orgs/[0-9a-f-]{36}/projects/[0-9a-f-]{36}/[0-9a-f]{64}$'`),
+  check('moodboard_image_edits_key_ends_with_hash', sql`${t.storageKey} like ('%/' || ${t.contentHash})`),
+  check('moodboard_image_edits_byte_size_sane', sql`${t.byteSize} > 0 and ${t.byteSize} <= 26214400`),
+  check('moodboard_image_edits_media_type_png', sql`${t.mediaType} = 'image/png'`),
+  check('moodboard_image_edits_dimensions_positive', sql`${t.width} > 0 and ${t.height} > 0`),
+  check('moodboard_image_edits_provider_valid', sql`${t.provider} in ('openai', 'fake')`),
+  check('moodboard_image_edits_model_present', sql`length(btrim(${t.model})) > 0`),
+  check('moodboard_image_edits_tokens_non_negative', sql`${t.inputTokens} >= 0 and ${t.outputTokens} >= 0`),
+  check('moodboard_image_edits_cost_non_negative', sql`${t.costUsd} is null or ${t.costUsd} >= 0`),
+]);
+
 export const DESIGN_REQUEST_TARGET_KINDS = ['unset', 'merchandise', 'costume'] as const;
 
 /**
