@@ -45,6 +45,7 @@ import { userBoundaries } from '../budget/service.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { MAX_PINS_PER_IMAGE } from '../moodboards/edit-prompt.js';
+import { commentStats } from './moodboard-comments.js';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/i;
@@ -222,6 +223,7 @@ function toIso(value: Date | string): string {
  */
 async function loadImages(
   tx: OrgTx, storage: Storage, boardId: string,
+  stats: Map<string, { openThreads: number; unreadComments: number }> = new Map(),
 ): Promise<{ images: unknown[]; imagesTotal: number; imagesAvailable: number; backViewCount: number }> {
   const rows = await tx<ImageRow[]>`
     select ${tx.unsafe(IMAGE_COLUMNS)}
@@ -250,6 +252,9 @@ async function loadImages(
     return {
       ...toImageShape(row, available, storage),
       annotations: annotationsByImage.get(row.id) ?? [],
+      // Additive (0088): for the card's comment badge.
+      openThreads: stats.get(row.id)?.openThreads ?? 0,
+      unreadComments: stats.get(row.id)?.unreadComments ?? 0,
     };
   }));
   // Every row is still counted in imagesTotal; this says how many of them are
@@ -413,7 +418,7 @@ export function registerMoodboards(
   }));
 
   /* ── list, with images and orphan resolution ── */
-  app.get('/v1/projects/:id/moodboards', orgRoute(async ({ tx, request, reply }) => {
+  app.get('/v1/projects/:id/moodboards', orgRoute(async ({ tx, membership, request, reply }) => {
     const projectId = (request.params as { id: string }).id;
     if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
     const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
@@ -442,8 +447,9 @@ export function registerMoodboards(
       changeKeysByScript.set(scriptId, new Set(costumes.map((c) => c.changeKey)));
     }
 
+    const stats = await commentStats(tx, projectId, membership.userId);
     const out = await Promise.all(boards.map(async (row) => {
-      const { images, imagesTotal, imagesAvailable, backViewCount } = await loadImages(tx, storage, row.id);
+      const { images, imagesTotal, imagesAvailable, backViewCount } = await loadImages(tx, storage, row.id, stats);
       const shape = toBoardShape(row);
       if (row.subject_kind === 'character') {
         return {
