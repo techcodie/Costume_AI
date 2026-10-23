@@ -26,7 +26,7 @@ import {
   MOODBOARD_IMAGE_CATEGORIES, MOODBOARD_IMAGE_CATEGORY_LABEL as CATEGORY_LABEL,
   type Character, type DesignRequestListResponse,
   type MerchandiseCollectionListResponse, type MoodboardImageCategory, type MoodboardListResponse,
-  type Session,
+  type Session, type StudyBoardListResponse,
 } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -69,21 +69,27 @@ export default async function StudentsLibrary(): Promise<React.ReactElement> {
   let roster: Roster | null = null;
   let designRequests: DesignRequestListResponse | null = null;
   let merchandise: MerchandiseCollectionListResponse | null = null;
+  let studyBoards: StudyBoardListResponse | null = null;
   let anyUnreachable = false;
 
   if (session !== null) {
-    const [mb, ch, dr, mc] = await Promise.all([
+    const [mb, ch, dr, mc, sb] = await Promise.all([
       tryFetch<MoodboardListResponse>(session, `/v1/projects/${session.projectId}/moodboards`),
       tryFetch<Roster>(session, `/v1/projects/${session.projectId}/characters`),
       tryFetch<DesignRequestListResponse>(session, `/v1/projects/${session.projectId}/design-requests`),
       tryFetch<MerchandiseCollectionListResponse>(session, `/v1/projects/${session.projectId}/merchandise/collections`),
+      tryFetch<StudyBoardListResponse>(session, `/v1/projects/${session.projectId}/study-boards`),
     ]);
     moodboards = mb.data;
     roster = ch.data;
     designRequests = dr.data;
     merchandise = mc.data;
-    anyUnreachable = mb.unreachable || ch.unreachable || dr.unreachable || mc.unreachable;
+    studyBoards = sb.data;
+    anyUnreachable = mb.unreachable || ch.unreachable || dr.unreachable || mc.unreachable || sb.unreachable;
   }
+
+  const studyBoardCount = studyBoards?.studyBoards.length ?? null;
+  const studyPinCount = studyBoards?.studyBoards.reduce((n, b) => n + b.imagesTotal, 0) ?? null;
 
   const categoryTally = tallyByCategory(moodboards);
   const totalReferenceImages = Object.values(categoryTally).reduce((n, t) => n + t.total, 0);
@@ -117,6 +123,24 @@ export default async function StudentsLibrary(): Promise<React.ReactElement> {
             {anyUnreachable ? (
               <ApiUnreachable what="an empty category here could mean either nothing has been uploaded yet or a service that is actually down, and only one of those is honest to show." />
             ) : null}
+
+            <section className="panel" data-testid="students-library-study-boards">
+              <div className="panel__eyebrow">YOUR STUDY BOARDS</div>
+              <h2 className="panel__headline">Your own research, kept apart from the production’s boards</h2>
+              <div className="students-library-grid">
+                <Link href="/students/moodboards" className="students-library-card" data-testid="students-library-card-study-boards">
+                  <span className="students-library-card__title">Study Boards</span>
+                  <span className="students-library-card__count">
+                    {studyBoardCount === null || studyPinCount === null
+                      ? 'not available'
+                      : `${studyBoardCount} board${studyBoardCount === 1 ? '' : 's'} · ${studyPinCount} pin${studyPinCount === 1 ? '' : 's'}`}
+                  </span>
+                  <span className="students-library-card__detail">
+                    A brief, keywords, a palette and sources for each question you research.
+                  </span>
+                </Link>
+              </div>
+            </section>
 
             <section className="panel" data-testid="students-library-references">
               <div className="panel__eyebrow">REFERENCE IMAGES</div>

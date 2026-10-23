@@ -45,9 +45,33 @@ import { StudentNav } from '../../components/StudentNav';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { StudentAssignments } from '../../components/StudentAssignments';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
-import type { MoodboardListResponse } from '../../lib/api';
+import type { MoodboardListResponse, StudyBoardListResponse } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** The student's OWN boards (0085), counted from the same list
+ * /students/moodboards reads — never a second implementation of it. */
+async function loadStudyCounts(session: { token: string; orgId: string; projectId: string }): Promise<
+  { boards: number | null; pins: number | null; unreachable: boolean }
+> {
+  try {
+    const result = await apiFetch<StudyBoardListResponse>(
+      session, `/v1/projects/${session.projectId}/study-boards`,
+    );
+    if (!result.ok) return { boards: null, pins: null, unreachable: unreadable(result) };
+    return {
+      boards: result.body.studyBoards.length,
+      pins: result.body.studyBoards.reduce((n, b) => n + b.imagesTotal, 0),
+      unreachable: false,
+    };
+  } catch {
+    return { boards: null, pins: null, unreachable: true };
+  }
+}
 
 interface ProjectRow {
   id: string;
@@ -89,16 +113,19 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
 
   let project: ProjectRow | null = null;
   let referenceCount: number | null = null;
+  let study: { boards: number | null; pins: number | null } = { boards: null, pins: null };
   let anyUnreachable = false;
 
   if (session !== null) {
-    const [projectResult, referenceResult] = await Promise.all([
+    const [projectResult, referenceResult, studyResult] = await Promise.all([
       loadCurrentProject(session),
       loadReferenceCount(session),
+      loadStudyCounts(session),
     ]);
     project = projectResult.project;
     referenceCount = referenceResult.count;
-    anyUnreachable = projectResult.unreachable || referenceResult.unreachable;
+    study = { boards: studyResult.boards, pins: studyResult.pins };
+    anyUnreachable = projectResult.unreachable || referenceResult.unreachable || studyResult.unreachable;
   }
 
   return (
@@ -132,7 +159,7 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
                     {project.productionHouse !== null && project.productionHouse !== undefined
                       ? `Production house: ${project.productionHouse}`
                       : 'No production house set yet.'}
-                    {referenceCount !== null ? ` · ${referenceCount} reference image${referenceCount === 1 ? '' : 's'} in your Moodboards.` : ''}
+                    {referenceCount !== null ? ` · ${referenceCount} reference image${referenceCount === 1 ? '' : 's'} on the production’s moodboards.` : ''}
                   </p>
                   <p className="panel__detail panel__detail--soft" data-testid="students-single-production-note">
                     One production per session, same as the Designer workspace — a student
@@ -142,6 +169,21 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
               ) : (
                 <p className="panel__detail">No production is set for this session.</p>
               )}
+            </section>
+
+            <section className="panel" data-testid="students-study-boards">
+              <div className="panel__eyebrow">YOUR STUDY BOARDS</div>
+              <h2 className="panel__headline">Research boards for your coursework</h2>
+              <p className="panel__detail" data-testid="students-study-boards-count">
+                {study.boards === null || study.pins === null
+                  ? 'Your study boards could not be counted just now.'
+                  : study.boards === 0
+                    ? 'None yet — start one for the question you are researching: a period, a silhouette, a mood.'
+                    : `${plural(study.boards, 'study board')} with ${plural(study.pins, 'pin')}.`}
+              </p>
+              <a className="button students-button-link" href="/students/moodboards" data-testid="students-study-boards-open">
+                Open your study boards
+              </a>
             </section>
 
             <StudentAssignments />
