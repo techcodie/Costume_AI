@@ -1357,6 +1357,12 @@ export interface OrgMember { id: string; displayName: string; role: string }
 /** What the API can do for moodboards on this server. */
 export interface MoodboardCapabilities {
   linkFetch: boolean;
+  /** Pinterest connect is set up on this server (prompt 6). */
+  pinterestConnect?: boolean;
+  /** Outside production: the variables to set when it is not. */
+  pinterestMissing?: string[];
+  /** Stock photo search is set up on this server (prompt 7). */
+  stockSearch?: boolean;
 }
 
 interface MoodboardBase {

@@ -34,6 +34,7 @@ import {
 import { PinterestLinkImport, type DropRequest } from './PinterestLinkImport';
 import { CreateDesignRequestPanel } from './CreateDesignRequestPanel';
 import { MoodboardStudio } from './MoodboardStudio';
+import { PinterestBrowser } from './PinterestBrowser';
 import { RefreshingImage } from './studio/RefreshingImage';
 import { ordered, TYPE_LABEL } from './studio/pins';
 import { CommentsPanel, useMembers, useThreads } from './studio/Comments';
@@ -184,6 +185,19 @@ export function MoodboardsWorkspace(
    * reopens it. Derived from the URL on every render, like `?category=`.
    */
   const studioImageId = searchParams.get('studio');
+  // THE PAGE'S SECTIONS, in the URL like everything else here. Coming back from
+  // Pinterest (`?pinterest=connected|failed`) opens the Pinterest tab.
+  const pinterestOutcome = searchParams.get('pinterest');
+  const rawView = searchParams.get('view');
+  const view: 'boards' | 'pinterest' | 'stock' = rawView === 'pinterest' || rawView === 'stock' ? rawView
+    : pinterestOutcome !== null ? 'pinterest' : 'boards';
+  const setView = useCallback((next: 'boards' | 'pinterest' | 'stock'): void => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('pinterest');
+    if (next === 'boards') params.delete('view'); else params.set('view', next);
+    const qs = params.toString();
+    categoryRouter.replace(qs === '' ? '/moodboards' : `/moodboards?${qs}`, { scroll: false });
+  }, [searchParams, categoryRouter]);
   const setStudio = useCallback((imageId: string | null): void => {
     const params = new URLSearchParams(searchParams.toString());
     if (imageId === null) params.delete('studio'); else params.set('studio', imageId);
@@ -386,6 +400,33 @@ export function MoodboardsWorkspace(
 
   return (
     <div className="moodboards" data-testid="moodboards-page" data-hydrated={hydrated ? 'true' : 'false'}>
+      <nav className="moodboards__views" aria-label="Moodboards sections">
+        {([['boards', 'Boards'], ['pinterest', 'Pinterest']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-current={view === key ? 'page' : undefined}
+            className={`button button--ghost${view === key ? ' is-active' : ''}`}
+            data-testid={`moodboards-view-${key}`}
+            onClick={() => setView(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {view === 'pinterest' ? (
+        <PinterestBrowser
+          connectAvailable={capabilities?.pinterestConnect === true}
+          missing={capabilities?.pinterestMissing ?? []}
+          linkFetch={capabilities?.linkFetch === true}
+          boards={moodboards}
+          outcome={pinterestOutcome}
+          onAdded={refresh}
+        />
+      ) : null}
+
+      {view === 'boards' ? (<>
       <form className="moodboards__create" data-testid="moodboards-create" onSubmit={createBoard}>
         <div className="sheet-bar">
           <span className="sheet-bar__label">NEW BOARD</span>
@@ -750,6 +791,8 @@ export function MoodboardsWorkspace(
           )}
         </>
       )}
+
+      </>) : null}
 
       {(() => {
         if (studioImageId === null) return null;

@@ -6663,3 +6663,20 @@ div.studio__compare-layer { pointer-events: none; }
 .studio__carried { display: flex; flex-direction: column; gap: var(--space-xs); width: 100%; }
 .moodboards__detail-comments { display: flex; flex-direction: column; gap: var(--space-sm); border-top: 1px solid var(--rule-soft); padding-top: var(--space-md); }
 .moodboards__badge--unread { position: absolute; right: var(--space-xs); bottom: var(--space-xs); background: var(--pin-comment); color: var(--on-accent); border-color: var(--pin-comment); }
+
+/* ── Moodboards: page sections and the Pinterest tab ─────────────────────── */
+.moodboards__views { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.moodboards__views .button.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.pinterest { display: flex; flex-direction: column; gap: var(--space-lg); }
+.pinterest__note { font-family: var(--font-sans); font-size: var(--size-meta); color: var(--good-ink); background: var(--good-bg); padding: var(--space-md); border-radius: var(--radius); }
+.pinterest__account { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body); }
+.pinterest__boards, .pinterest__pins { display: flex; flex-direction: column; gap: var(--space-md); }
+.pinterest__board-list { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.pinterest__pin-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-lg); }
+.pinterest__pin {
+  display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-md);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+}
+.pinterest__pin-image { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--inset); display: block; }
+.pinterest__pin-title { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); overflow-wrap: anywhere; }
+.pinterest__add { display: flex; flex-direction: column; gap: var(--space-sm); }
