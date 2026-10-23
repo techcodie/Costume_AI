@@ -8,7 +8,7 @@ import { deflateSync } from 'node:zlib';
 import postgres from 'postgres';
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { OWNER_URL, type Seeded } from './fixtures';
+import { OWNER_URL, signToken, type Seeded } from './fixtures';
 import type { Moodboard, MoodboardListResponse } from '../lib/api';
 
 const CRC_TABLE = ((): Uint32Array => {
@@ -148,4 +148,19 @@ export async function placePin(
   await editor.getByTestId('studio-pin-change').fill(change);
   await editor.getByTestId('studio-pin-save').click();
   await expect(editor).toHaveCount(0);
+}
+
+/** Another person in the same org, with their own token, seeded directly. */
+export async function addMember(org: Seeded, role: 'owner' | 'admin' | 'designer' | 'viewer', displayName: string): Promise<Seeded> {
+  return withOwner(async (sql) => {
+    const [user] = await sql<{ id: string }[]>`
+      insert into users (email, display_name)
+      values (${`${displayName.toLowerCase().replace(/\W+/g, '.')}-${org.orgId}@e2e.test`}, ${displayName}) returning id`;
+    await sql`insert into memberships (org_id, user_id, role) values (${org.orgId}, ${user?.id ?? ''}, ${role})`;
+    return { ...org, userId: user?.id ?? '', token: signToken(user?.id ?? '') };
+  });
+}
+
+export async function setDisplayName(org: Seeded, displayName: string): Promise<void> {
+  await withOwner(async (sql) => { await sql`update users set display_name = ${displayName} where id = ${org.userId}::uuid`; });
 }
