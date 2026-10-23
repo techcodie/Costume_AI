@@ -29,6 +29,7 @@ import { registerDesignRequests } from './routes/design-requests.js';
 import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
 import { registerMoodboardImports, type MoodboardImportOptions } from './routes/moodboard-imports.js';
+import { registerMoodboardStudio } from './routes/moodboard-studio.js';
 import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
@@ -447,6 +448,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     config: options.moodboards ?? readMoodboardConfig({}),
     ...options.moodboardImports,
   });
+  registerMoodboardStudio(app, orgRoute);
   registerMerchandise(app, orgRoute, storage);
   registerDesignRequests(app, orgRoute, storage);
 

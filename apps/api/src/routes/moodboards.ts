@@ -44,6 +44,7 @@ import { deriveCostumes } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { storageKeyFor, type Storage } from '../storage.js';
+import { MAX_PINS_PER_IMAGE } from '../moodboards/edit-prompt.js';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/i;
@@ -153,18 +154,20 @@ export interface ImageRow {
   id: string; storage_key: string; content_hash: string; byte_size: number;
   media_type: string; category: string; note: string | null; created_at: Date | string;
   source_kind: string; source_url: string | null; source_title: string | null; source_author: string | null;
+  back_of_image_id: string | null;
 }
 
 /** Every column `toImageShape` reads — one list, so a new field cannot be
  * selected in one route and forgotten in another. */
 export const IMAGE_COLUMNS = `id, storage_key, content_hash, byte_size, media_type, category, note, created_at,
-  source_kind, source_url, source_title, source_author`;
+  source_kind, source_url, source_title, source_author, back_of_image_id`;
 
 /** One image as every route answers it. The source fields are additive (0085). */
 export function toImageShape(row: ImageRow, available: boolean, storage: Storage): {
   id: string; contentHash: string; byteSize: number; mediaType: string; category: string;
   note: string | null; createdAt: string; available: boolean; url: string | null;
   sourceKind: string; sourceUrl: string | null; sourceTitle: string | null; sourceAuthor: string | null;
+  backOfImageId: string | null;
 } {
   return {
     id: row.id,
@@ -180,15 +183,16 @@ export function toImageShape(row: ImageRow, available: boolean, storage: Storage
     sourceUrl: row.source_url,
     sourceTitle: row.source_title,
     sourceAuthor: row.source_author,
+    backOfImageId: row.back_of_image_id,
   };
 }
 
-interface AnnotationRow {
+export interface AnnotationRow {
   id: string; moodboard_image_id: string; type: string; label: string; comment: string;
   x: string; y: string; created_at: Date | string; updated_at: Date | string;
 }
 
-function toAnnotationShape(row: AnnotationRow): {
+export function toAnnotationShape(row: AnnotationRow): {
   id: string; moodboardImageId: string; type: string; label: string; comment: string;
   x: number; y: number; createdAt: string; updatedAt: string;
 } {
@@ -218,7 +222,7 @@ function toIso(value: Date | string): string {
  */
 async function loadImages(
   tx: OrgTx, storage: Storage, boardId: string,
-): Promise<{ images: unknown[]; imagesTotal: number; imagesAvailable: number }> {
+): Promise<{ images: unknown[]; imagesTotal: number; imagesAvailable: number; backViewCount: number }> {
   const rows = await tx<ImageRow[]>`
     select ${tx.unsafe(IMAGE_COLUMNS)}
     from moodboard_images where moodboard_id = ${boardId}::uuid order by created_at asc, id asc`;
@@ -248,7 +252,10 @@ async function loadImages(
       annotations: annotationsByImage.get(row.id) ?? [],
     };
   }));
-  return { images, imagesTotal: rows.length, imagesAvailable };
+  // Every row is still counted in imagesTotal; this says how many of them are
+  // folded into a front's card, so the count line can explain the difference.
+  const backViewCount = rows.filter((r) => r.back_of_image_id !== null).length;
+  return { images, imagesTotal: rows.length, imagesAvailable, backViewCount };
 }
 
 function toBoardShape(row: BoardRow): {
@@ -436,13 +443,13 @@ export function registerMoodboards(
     }
 
     const out = await Promise.all(boards.map(async (row) => {
-      const { images, imagesTotal, imagesAvailable } = await loadImages(tx, storage, row.id);
+      const { images, imagesTotal, imagesAvailable, backViewCount } = await loadImages(tx, storage, row.id);
       const shape = toBoardShape(row);
       if (row.subject_kind === 'character') {
         return {
           ...shape,
           characterName: row.character_id === null ? null : nameById.get(row.character_id) ?? null,
-          images, imagesTotal, imagesAvailable,
+          images, imagesTotal, imagesAvailable, backViewCount,
         };
       }
       const resolved = row.script_id !== null && row.costume_key !== null
@@ -450,7 +457,7 @@ export function registerMoodboards(
       return {
         ...shape,
         orphaned: !resolved,
-        images, imagesTotal, imagesAvailable,
+        images, imagesTotal, imagesAvailable, backViewCount,
       };
     }));
 
@@ -617,9 +624,22 @@ export function registerMoodboards(
     const board = await resolveBoardInProject(tx, boardId, projectId);
     if (board === null) return reply.code(404).send({ error: 'image not found on this moodboard' });
 
+    // FOR UPDATE: the pin cap below counts, and two adds at once must not
+    // both see 29.
     const image = await tx<{ id: string }[]>`
-      select id from moodboard_images where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid`;
+      select id from moodboard_images where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid for update`;
     if (image[0] === undefined) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
+    // A CAP, because every pin becomes a line of one AI instruction and an
+    // edit call carries them all.
+    const [held] = await tx<{ n: number }[]>`
+      select count(*)::int as n from moodboard_image_annotations where moodboard_image_id = ${imageId}::uuid`;
+    if ((held?.n ?? 0) >= MAX_PINS_PER_IMAGE) {
+      return reply.code(400).send({
+        error: 'too_many_pins',
+        detail: `An image holds at most ${MAX_PINS_PER_IMAGE} pins. Remove one before adding another.`,
+      });
+    }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
     const type = readAnnotationType(body['type']);
