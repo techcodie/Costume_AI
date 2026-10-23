@@ -1963,6 +1963,8 @@ export const moodboardImages = pgTable('moodboard_images', {
   /** 0086. This image is the BACK view of that image (its front), on the same
    * board — enforced by the composite foreign key below. NULL: not a back. */
   backOfImageId: uuid('back_of_image_id'),
+  /** 0090. A stock photo's photographer profile (Pexels); null otherwise. */
+  sourceAuthorUrl: text('source_author_url'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [
@@ -1997,7 +1999,14 @@ export const moodboardImages = pgTable('moodboard_images', {
    * exists to refuse. */
   check('moodboard_images_note_shape',
     sql`${t.note} is null or (length(btrim(${t.note})) > 0 and length(${t.note}) <= 500)`),
-  check('moodboard_images_source_kind_valid', sql`${t.sourceKind} in ('upload', 'pinterest_link')`),
+  check('moodboard_images_source_kind_valid', sql`${t.sourceKind} in ('upload', 'pinterest_link', 'stock')`),
+  /** 0090. A stock photo carries its Pexels page, its photographer and their profile. */
+  check('moodboard_images_stock_credited', sql`${t.sourceKind} <> 'stock' or (
+    ${t.sourceUrl} is not null and ${t.sourceUrl} ~ '^https://www\.pexels\.com/photo/'
+    and ${t.sourceAuthor} is not null
+    and ${t.sourceAuthorUrl} is not null and ${t.sourceAuthorUrl} ~ '^https://www\.pexels\.com/')`),
+  check('moodboard_images_source_author_url_shape',
+    sql`${t.sourceAuthorUrl} is null or (${t.sourceAuthorUrl} ~ '^https://' and length(${t.sourceAuthorUrl}) <= 500)`),
   /** Canonical links only; `source_url is not null` first so a NULL url is
    * refused rather than admitted as UNKNOWN. */
   check('moodboard_images_pinterest_source_url_canonical', sql`${t.sourceKind} <> 'pinterest_link' or (

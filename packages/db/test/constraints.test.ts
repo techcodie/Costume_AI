@@ -3163,6 +3163,56 @@ describe('pinterest connections: encrypted tokens, one per person (0089)', () =>
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard_images stock source — 0090
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard_images stock photos: credited, linked (0090)', () => {
+  let boardId = '';
+  let n = 0;
+  beforeAll(async () => {
+    boardId = (await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Stock rig', ${userId}::uuid) returning id`)[0]?.id ?? '';
+  });
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    n += 1;
+    const hash = n.toString(16).padStart(64, '5');
+    const r = {
+      source_kind: 'stock', source_url: 'https://www.pexels.com/photo/coat-1/' as string | null,
+      source_author: 'Ana' as string | null, source_author_url: 'https://www.pexels.com/@ana' as string | null, ...over,
+    };
+    return sql`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by,
+        source_kind, source_url, source_author, source_author_url)
+      values (${ORG}, ${boardId}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 100, 'image/jpeg',
+        ${userId}::uuid, ${r.source_kind}, ${r.source_url}, ${r.source_author}, ${r.source_author_url})`;
+  };
+
+  it('accepts a credited stock photo', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it.each([
+    [{ source_url: null }],
+    [{ source_url: 'https://www.pinterest.com/pin/1/' }],
+    [{ source_author: null }],
+    [{ source_author_url: null }],
+    [{ source_author_url: 'https://evil.example/@ana' }],
+  ])('refuses a stock row missing its credit or link: %o', async (over) => {
+    await expectCheckViolation('moodboard_images_stock_credited', insert(over));
+  });
+
+  it('refuses an author link that is not https or is too long, on any row', async () => {
+    await expectCheckViolation('moodboard_images_source_author_url_shape', insert({ source_kind: 'upload', source_url: null, source_author_url: 'http://x.example/' }));
+    await expectCheckViolation('moodboard_images_source_author_url_shape', insert({ source_kind: 'upload', source_url: null, source_author_url: `https://${'x'.repeat(500)}` }));
+  });
+
+  it('still refuses a source kind outside the list', async () => {
+    await expectCheckViolation('moodboard_images_source_kind_valid', insert({ source_kind: 'unsplash' }));
+  });
+});
+
 describe('merchandise_collections: named, project-scoped', () => {
   const insert = (over: Record<string, unknown> = {}) => () => {
     const row = { name: 'Launch Collection', description: null as string | null, ...over };
@@ -4832,6 +4882,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'pinterest_connections_status_valid',
       'pinterest_connections_username_shape',
       'pinterest_oauth_states_state_shape',
+
+      /*
+       * 0090 — stock. `stock_credited`: `source_kind` NOT NULL, and every
+       * nullable column is tested `is not null` before its regex.
+       * `source_author_url_shape` puts `is null` first.
+       */
+      'moodboard_images_stock_credited',
+      'moodboard_images_source_author_url_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
