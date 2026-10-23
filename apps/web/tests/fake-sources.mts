@@ -16,13 +16,62 @@
  *   api.pinterest.com /url_shortener/P<d>/redirect/   302 -> the pin
  *   pin.it /<anything else>                   the two hops, ending on the home page
  *   i.pinimg.com /originals/...               404, so the size fallback is exercised
- *   i.pinimg.com /736x/fake/<digits>.png      a PNG whose colour comes from <digits>
+ *   i.pinimg.com /<size>/fake|pfake/<digits>.png   a PNG whose colour comes from <digits>
+ *
+ * Pinterest's OWN API, for Pinterest connect (no X-Original-Host: the API's
+ * PINTEREST_API_BASE and PINTEREST_OAUTH_URL point here directly):
+ *
+ *   GET  /oauth/                    the authorisation page: redirects straight
+ *                                   back to redirect_uri with a code and the state
+ *   POST /v5/oauth/token            requires HTTP Basic auth; the code grant and
+ *                                   the refresh grant, which returns a NEW
+ *                                   refresh token every time and refuses a used one
+ *   GET  /v5/user_account, /v5/boards, /v5/boards/{id}/pins, /v5/pins/{id}
+ *   GET  /__fake/next/<status>      the next API call answers 401, 403
+ *                                   PINNER_DATA_ACCESS_DENIED, 429 or 500
+ *   GET  /display/<id>.png          the picture the browser shows while browsing,
+ *                                   so a test never reaches the real Pinterest
  */
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 
 const PORT = Number(process.env['FAKE_SOURCES_PORT'] ?? 3102);
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+const APP_ID = process.env['FAKE_PINTEREST_APP_ID'] ?? 'fake-app-id';
+const APP_SECRET = process.env['FAKE_PINTEREST_APP_SECRET'] ?? 'fake-app-secret';
+
+const api = {
+  access: new Set<string>(),
+  refresh: new Set<string>(),
+  next: null as number | null,
+  counter: 0,
+};
+
+function issueTokens(): Record<string, unknown> {
+  api.counter += 1;
+  const access = `pina_fake_${api.counter}_${createHash('sha256').update(String(Math.random())).digest('hex').slice(0, 8)}`;
+  const refresh = `pinr_fake_${api.counter}_${createHash('sha256').update(String(Math.random())).digest('hex').slice(0, 8)}`;
+  api.access.add(access);
+  api.refresh.add(refresh);
+  return {
+    access_token: access, refresh_token: refresh, response_type: 'authorization_code', token_type: 'bearer',
+    expires_in: 2592000, refresh_token_expires_in: 5184000, scope: 'boards:read,pins:read,user_accounts:read',
+  };
+}
+
+function fakePin(id: string): Record<string, unknown> {
+  return {
+    id, title: `Pinned coat ${id}`, link: null,
+    media: { media_type: 'image', images: {
+      '150x150': { width: 150, height: 150, url: `${ORIGIN}/display/${id}.png` },
+      '600x': { width: 600, height: 800, url: `${ORIGIN}/display/${id}.png` },
+      '1200x': { width: 1200, height: 1600, url: `https://i.pinimg.com/1200x/pfake/${id}.png` },
+    } },
+  };
+}
+
+const BOARD_PINS: Record<string, string[]> = { '81001': ['8100101', '8100102'], '81002': ['8100201'] };
 export const NO_IMAGE_PIN = '9000000002';
 
 const CRC_TABLE = ((): Uint32Array => {
@@ -84,13 +133,66 @@ function pinPage(pinId: string): string {
     + '</head><body></body></html>';
 }
 
-const server = createServer((req, res) => {
+const server = createServer((req, res) => { void handle(req, res); });
+
+async function handle(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): Promise<void> {
   const host = String(req.headers['x-original-host'] ?? '');
   const path = (req.url ?? '/').split('?')[0] ?? '/';
+  const query = new URL(req.url ?? '/', ORIGIN).searchParams;
   const send = (status: number, headers: Record<string, string>, body: string | Buffer = ''): void => {
     res.writeHead(status, headers);
     res.end(body);
   };
+  const json = (status: number, body: unknown, headers: Record<string, string> = {}): void =>
+    send(status, { 'content-type': 'application/json', ...headers }, JSON.stringify(body));
+
+  if (host === '') {
+    if (path === '/oauth/') {
+      const back = new URL(query.get('redirect_uri') ?? `${ORIGIN}/`);
+      back.searchParams.set('code', 'fake-code');
+      back.searchParams.set('state', query.get('state') ?? '');
+      return send(302, { location: back.toString() });
+    }
+    const control = /^\/__fake\/next\/(\d{3})$/.exec(path);
+    if (control?.[1] !== undefined) { api.next = Number(control[1]); return json(200, { next: api.next }); }
+    const display = /^\/display\/(\d+)\.png$/.exec(path);
+    if (display?.[1] !== undefined) return send(200, { 'content-type': 'image/png' }, png(display[1], 60, 80));
+    if (path === '/v5/oauth/token' && req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      const form = new URLSearchParams(Buffer.concat(chunks).toString());
+      if (req.headers.authorization !== `Basic ${Buffer.from(`${APP_ID}:${APP_SECRET}`).toString('base64')}`) {
+        return json(401, { code: 2, message: 'Authentication failed.' });
+      }
+      if (form.get('grant_type') === 'authorization_code') {
+        return form.get('code') === 'fake-code' ? json(200, issueTokens()) : json(400, { code: 1, message: 'Invalid code' });
+      }
+      const presented = form.get('refresh_token') ?? '';
+      if (form.get('grant_type') === 'refresh_token' && api.refresh.delete(presented)) return json(200, issueTokens());
+      return json(400, { code: 1, message: 'Invalid refresh token' });
+    }
+    if (path.startsWith('/v5/')) {
+      if (api.next !== null) {
+        const status = api.next;
+        api.next = null;
+        if (status === 403) return json(403, { code: 'PINNER_DATA_ACCESS_DENIED', message: 'Not allowed for this account' });
+        if (status === 429) return json(429, { code: 8, message: 'Rate limited' });
+        return json(status, { code: 1, message: 'Unavailable' });
+      }
+      if (!api.access.has((req.headers.authorization ?? '').replace(/^Bearer /, ''))) return json(401, { code: 2, message: 'Authentication failed.' });
+      if (path === '/v5/user_account') return json(200, { username: 'fake_costume_maker', account_type: 'BUSINESS' });
+      if (path === '/v5/boards') {
+        return json(200, query.get('bookmark') === null
+          ? { items: [{ id: '81001', name: 'Coats and capes', pin_count: 2 }], bookmark: 'boards-2' }
+          : { items: [{ id: '81002', name: 'Hats', pin_count: 1 }], bookmark: null });
+      }
+      const boardPins = /^\/v5\/boards\/(\d+)\/pins$/.exec(path);
+      if (boardPins?.[1] !== undefined) return json(200, { items: (BOARD_PINS[boardPins[1]] ?? []).map(fakePin), bookmark: null });
+      const pin = /^\/v5\/pins\/(\d+)$/.exec(path);
+      if (pin?.[1] !== undefined) return json(200, fakePin(pin[1]));
+      return json(404, { code: 3, message: 'Not found' });
+    }
+  }
 
   if (host === 'www.pinterest.com') {
     const pin = /^\/pin\/(\d+)\/$/.exec(path);
@@ -107,12 +209,12 @@ const server = createServer((req, res) => {
     return send(302, { location: pinId === undefined ? 'https://www.pinterest.com/' : `https://www.pinterest.com/pin/${pinId}/` });
   }
   if (host === 'i.pinimg.com') {
-    const image = /^\/736x\/fake\/(\d+)\.png$/.exec(path);
+    const image = /^\/(?!originals\/)[0-9a-z]+\/p?fake\/(\d+)\.png$/.exec(path);
     if (image?.[1] !== undefined) return send(200, { 'content-type': 'image/png' }, png(image[1]));
     return send(404, { 'content-type': 'text/plain' }, 'not found');
   }
   return send(404, { 'content-type': 'text/plain' }, `fake-sources: nothing for ${host}${path}`);
-});
+}
 
 server.listen(PORT, () => {
   process.stdout.write(`fake-sources listening on ${PORT}\n`);

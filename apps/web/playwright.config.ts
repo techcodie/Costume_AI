@@ -36,6 +36,13 @@ import {
  * instance is legitimate — but it must be CONSISTENT with the server this
  * config would start. Disagreement is now a startup error naming both sides.
  */
+/** The fake Pinterest app the suite's API is configured with. Test values only. */
+const PINTEREST_TEST_APP = {
+  id: 'fake-app-id',
+  secret: 'fake-app-secret',
+  tokenKey: Buffer.alloc(32, 7).toString('base64'),
+};
+
 function resolveBaseUrl(): string {
   const override = process.env['WEB_BASE_URL'];
   if (override === undefined || override === '') return WEB_ORIGIN;
@@ -158,7 +165,11 @@ export default defineConfig({
       port: FAKE_SOURCES_PORT,
       reuseExistingServer: false,
       timeout: 30_000,
-      env: { FAKE_SOURCES_PORT: String(FAKE_SOURCES_PORT) },
+      env: {
+        FAKE_SOURCES_PORT: String(FAKE_SOURCES_PORT),
+        FAKE_PINTEREST_APP_ID: PINTEREST_TEST_APP.id,
+        FAKE_PINTEREST_APP_SECRET: PINTEREST_TEST_APP.secret,
+      },
     },
     {
       /*
@@ -209,6 +220,14 @@ export default defineConfig({
         // AI-version URLs live 2 seconds here (60 in production), so the
         // studio's refresh-on-failure path is exercised for real.
         MOODBOARD_TEST_DOWNLOAD_TTL_SECONDS: '2',
+        // Pinterest connect against the fake: its OAuth page and API live in
+        // tests/fake-sources.mts. The key below is a fixed test value.
+        PINTEREST_APP_ID: PINTEREST_TEST_APP.id,
+        PINTEREST_APP_SECRET: PINTEREST_TEST_APP.secret,
+        PINTEREST_REDIRECT_URI: `${WEB_ORIGIN}/api/pinterest/callback`,
+        PINTEREST_TOKEN_KEY: PINTEREST_TEST_APP.tokenKey,
+        PINTEREST_API_BASE: FAKE_SOURCES_ORIGIN,
+        PINTEREST_OAUTH_URL: `${FAKE_SOURCES_ORIGIN}/oauth/`,
         PORT: String(API_PORT),
       },
     },
