@@ -28,6 +28,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { MoodboardConfig } from '../moodboards/config.js';
+import type { OrgTx } from '../org-context.js';
 import { importFromText, type ImportDeps, type ImportFailure } from '../moodboards/link-import/import.js';
 import { ImportLimiter } from '../moodboards/link-import/limiter.js';
 import { defaultNetDeps } from '../moodboards/link-import/net.js';
@@ -54,6 +55,8 @@ export interface MoodboardImportOptions {
   /** Tests pass their own network; production uses `defaultNetDeps`. */
   importDeps?: Partial<ImportDeps>;
   limiter?: ImportLimiter;
+  /** Further capabilities other features report (Pinterest connect, stock search). */
+  extraCapabilities?: Record<string, unknown>;
 }
 
 export function registerMoodboardImports(
@@ -62,7 +65,9 @@ export function registerMoodboardImports(
   const { config } = options;
   const limiter = options.limiter ?? new ImportLimiter();
 
-  app.get('/v1/moodboards/capabilities', orgRoute(async () => ({ linkFetch: config.linkFetch })));
+  app.get('/v1/moodboards/capabilities', orgRoute(async () => ({
+    linkFetch: config.linkFetch, ...options.extraCapabilities,
+  })));
 
   app.post('/v1/moodboards/:id/images/from-link', orgRoute(async ({ tx, membership, request, reply }) => {
     // THE SWITCH FIRST, and as 404: with the import off, the route does not exist.
@@ -127,31 +132,49 @@ export function registerMoodboardImports(
     request.log.info({ outcome: result.outcome, bytes, ms: Date.now() - started }, 'moodboard link import');
     if (result.outcome !== 'ok') return reply.code(STATUS[result.outcome]).send({ error: result.outcome });
 
-    const sha256 = createHash('sha256').update(result.bytes).digest('hex');
-    const storageKey = storageKeyFor(membership.orgId, board.project_id, sha256);
-
-    const existing = await tx<ImageRow[]>`
-      select ${tx.unsafe(IMAGE_COLUMNS)} from moodboard_images
-      where moodboard_id = ${boardId}::uuid and storage_key = ${storageKey}`;
-    if (existing[0] !== undefined) {
-      const head = await storage.head(storageKey);
-      return reply.code(200).send({ image: toImageShape(existing[0], head !== null, storage), duplicate: true });
-    }
-
-    // A COPY into a plain Uint8Array. `storage.put` sends `bytes.slice().buffer`,
-    // and on a Node Buffer `slice` is a view: the whole pooled ArrayBuffer
-    // behind a small Buffer would be uploaded (found by this route's test).
-    await storage.put(storageKey, new Uint8Array(result.bytes), result.mediaType);
-    const [row] = await tx<ImageRow[]>`
-      insert into moodboard_images
-        (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, category, note, created_by,
-         source_kind, source_url, source_title, source_author, rights_confirmed_by, rights_confirmed_at)
-      values (${membership.orgId}::uuid, ${boardId}::uuid, ${storageKey}, ${sha256}, ${result.bytes.length},
-              ${result.mediaType}, ${category}, ${note}, ${membership.userId}::uuid,
-              'pinterest_link', ${result.sourceUrl}, ${result.title}, ${result.author},
-              ${membership.userId}::uuid, now())
-      returning ${tx.unsafe(IMAGE_COLUMNS)}`;
-    if (row === undefined) throw new Error('moodboard image insert returned no row');
-    return reply.code(201).send({ image: toImageShape(row, true, storage) });
+    const saved = await saveImportedImage(tx, storage, {
+      orgId: membership.orgId, userId: membership.userId, boardId, projectId: board.project_id,
+      bytes: result.bytes, mediaType: result.mediaType, sourceUrl: result.sourceUrl,
+      title: result.title, author: result.author, category, note,
+    });
+    return reply.code(saved.duplicate ? 200 : 201).send(saved.duplicate ? { image: saved.image, duplicate: true } : { image: saved.image });
   }));
+}
+
+/**
+ * Store an imported picture exactly as an upload is stored — the key derived
+ * from the org, the board's project and the sha256 of the bytes — with its
+ * Pinterest source and the member's confirmation. The same picture already on
+ * the board is a duplicate, never a second row. Shared by the link import and
+ * the Pinterest-connect import.
+ */
+export async function saveImportedImage(tx: OrgTx, storage: Storage, input: {
+  orgId: string; userId: string; boardId: string; projectId: string;
+  bytes: Buffer; mediaType: string; sourceUrl: string; title: string | null; author: string | null;
+  category: string; note: string | null;
+}): Promise<{ image: ReturnType<typeof toImageShape>; duplicate: boolean }> {
+  const sha256 = createHash('sha256').update(input.bytes).digest('hex');
+  const storageKey = storageKeyFor(input.orgId, input.projectId, sha256);
+  const existing = await tx<ImageRow[]>`
+    select ${tx.unsafe(IMAGE_COLUMNS)} from moodboard_images
+    where moodboard_id = ${input.boardId}::uuid and storage_key = ${storageKey}`;
+  if (existing[0] !== undefined) {
+    const head = await storage.head(storageKey);
+    return { image: toImageShape(existing[0], head !== null, storage), duplicate: true };
+  }
+  // A COPY into a plain Uint8Array. `storage.put` sends `bytes.slice().buffer`,
+  // and on a Node Buffer `slice` is a view: the whole pooled ArrayBuffer
+  // behind a small Buffer would be uploaded (found by this route's test).
+  await storage.put(storageKey, new Uint8Array(input.bytes), input.mediaType);
+  const [row] = await tx<ImageRow[]>`
+    insert into moodboard_images
+      (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, category, note, created_by,
+       source_kind, source_url, source_title, source_author, rights_confirmed_by, rights_confirmed_at)
+    values (${input.orgId}::uuid, ${input.boardId}::uuid, ${storageKey}, ${sha256}, ${input.bytes.length},
+            ${input.mediaType}, ${input.category}, ${input.note}, ${input.userId}::uuid,
+            'pinterest_link', ${input.sourceUrl}, ${input.title}, ${input.author},
+            ${input.userId}::uuid, now())
+    returning ${tx.unsafe(IMAGE_COLUMNS)}`;
+  if (row === undefined) throw new Error('moodboard image insert returned no row');
+  return { image: toImageShape(row, true, storage), duplicate: false };
 }

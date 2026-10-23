@@ -50,6 +50,8 @@ export interface ImportDeps {
   log?: (hop: HopLog) => void;
   /** Overridable so a test can prove a timeout without waiting fifteen seconds. */
   limits?: Partial<typeof LIMITS>;
+  /** Try the `originals` size first (default). Off for an address Pinterest's API chose. */
+  preferOriginals?: boolean;
 }
 
 class Stop {
@@ -145,7 +147,7 @@ export async function importFromText(text: string, deps: ImportDeps): Promise<Im
 
   /** One image address: originals first when it has a size part, then as found. */
   const download = async (imageUrl: string) => {
-    const originals = originalsVariant(imageUrl);
+    const originals = deps.preferOriginals === false ? null : originalsVariant(imageUrl);
     const candidates = originals === null ? [imageUrl] : [originals, imageUrl];
     for (const [index, candidate] of candidates.entries()) {
       const last = index === candidates.length - 1;
@@ -194,4 +196,15 @@ export async function importFromText(text: string, deps: ImportDeps): Promise<Im
     if (error instanceof Stop) return { outcome: error.outcome };
     throw error;
   }
+}
+
+/**
+ * One image address Pinterest's own API returned (a pin's `media.images`),
+ * downloaded through the same guarded network layer: i.pinimg.com only, the
+ * address check, the caps, the signature check. Exactly that size — no
+ * `originals` swap — because the API chose it.
+ */
+export async function importImageAddress(url: string, deps: ImportDeps): Promise<ImportResult> {
+  if (classifyUrl(url).kind !== 'image') return { outcome: 'not_a_pinterest_link' };
+  return importFromText(url, { ...deps, preferOriginals: false });
 }

@@ -1,6 +1,7 @@
 /** Entry point. Configuration is read HERE and nowhere else in the package. */
 import { buildServer } from './app.js';
 import { MoodboardConfigError, readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
+import { PinterestConfigError, readPinterestConfig } from './moodboards/pinterest.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
 const jwtSecret = process.env['JWT_SECRET'];
@@ -32,10 +33,12 @@ if (
 }
 
 let moodboards: MoodboardConfig;
+let pinterest: ReturnType<typeof readPinterestConfig>;
 try {
   moodboards = readMoodboardConfig(process.env);
+  pinterest = readPinterestConfig(process.env);
 } catch (error) {
-  if (!(error instanceof MoodboardConfigError)) throw error;
+  if (!(error instanceof MoodboardConfigError) && !(error instanceof PinterestConfigError)) throw error;
   process.stderr.write(`${error.message}\n`);
   process.exit(2);
 }
@@ -45,6 +48,7 @@ const app = await buildServer({
   jwtSecret,
   logger: true,
   moodboards,
+  pinterest,
   storage: {
     endpoint: storageEndpoint,
     bucket: storageBucket,

@@ -129,9 +129,9 @@ afterAll(async () => {
 describe('capabilities', () => {
   it('reports linkFetch true when on, false when switched off', async () => {
     const on = await app.inject({ method: 'GET', url: '/v1/moodboards/capabilities', headers: auth() });
-    expect(on.json()).toEqual({ linkFetch: true });
+    expect(on.json()).toMatchObject({ linkFetch: true, pinterestConnect: false });
     const offAnswer = await off.inject({ method: 'GET', url: '/v1/moodboards/capabilities', headers: auth('me', off) });
-    expect(offAnswer.json()).toEqual({ linkFetch: false });
+    expect(offAnswer.json()).toMatchObject({ linkFetch: false });
   });
 });
 
