@@ -30,7 +30,7 @@ const DRAG_THRESHOLD_PX = 3;
 
 export function StudioView({
   image, label, pins, selectedPinId, armedTool, draftPoint, zoom, pan, greyscale, instructionsId,
-  onPlace, onSelect, onOpenEditor, onMoveEnd, onKeyMove, onDelete, onExpired, onWheel, overlay,
+  onPlace, onSelect, onOpenEditor, onMoveEnd, onKeyMove, onDelete, onExpired, onWheel, overlay, pinThreadCounts,
 }: {
   image: MoodboardImage;
   label: string | null;
@@ -51,6 +51,8 @@ export function StudioView({
   onExpired: () => Promise<void>;
   onWheel: (event: WheelEvent) => void;
   overlay?: React.ReactNode;
+  /** Comment threads per pin id, shown as a small count on the marker. */
+  pinThreadCounts?: ReadonlyMap<string, number>;
 }): React.ReactElement {
   const imgRef = useRef<HTMLImageElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -203,6 +205,11 @@ export function StudioView({
                 >
                   {number}
                 </button>
+                {(pinThreadCounts?.get(pin.id) ?? 0) > 0 ? (
+                  <span className="studio__marker-count" data-testid="studio-pin-thread-count" aria-label={`${pinThreadCounts?.get(pin.id) ?? 0} comment threads`}>
+                    {pinThreadCounts?.get(pin.id)}
+                  </span>
+                ) : null}
                 <span className="studio__tip" aria-hidden="true">
                   <b>{pin.label}</b> {pin.comment}
                 </span>

@@ -36,6 +36,7 @@ import { CreateDesignRequestPanel } from './CreateDesignRequestPanel';
 import { MoodboardStudio } from './MoodboardStudio';
 import { RefreshingImage } from './studio/RefreshingImage';
 import { ordered, TYPE_LABEL } from './studio/pins';
+import { CommentsPanel, useMembers, useThreads } from './studio/Comments';
 
 interface CharacterOption { id: string; canonicalName: string }
 
@@ -174,7 +175,9 @@ export function MoodboardsWorkspace(
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [drops, setDrops] = useState<Record<string, DropRequest>>({});
   // A delete that takes more with it asks first; the dialog names what goes.
-  const [confirmDelete, setConfirmDelete] = useState<{ boardId: string; imageId: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    boardId: string; imageId: string; impact: { pins: number; versions: number; threads: number; backView: boolean };
+  } | null>(null);
 
   /**
    * `?studio=<imageId>` — the Customize studio is part of the URL, so a reload
@@ -266,10 +269,23 @@ export function MoodboardsWorkspace(
     await refresh();
   }, [refresh]);
 
-  /** Straight delete when nothing goes with the image; a confirmation naming what goes otherwise. */
-  const requestRemove = (board: Moodboard, image: MoodboardImage, backView: MoodboardImage | undefined): void => {
-    if (image.annotations.length === 0 && backView === undefined) { void removeImage(board.id, image.id); return; }
-    setConfirmDelete({ boardId: board.id, imageId: image.id });
+  /**
+   * Straight delete when nothing goes with the image; otherwise a confirmation
+   * naming what goes, with counts read from the API (pins, the back view, AI
+   * versions, comment threads) — never estimated here.
+   */
+  const requestRemove = async (board: Moodboard, image: MoodboardImage): Promise<void> => {
+    const response = await fetch(`/api/moodboards/${board.id}/images/${image.id}/delete-impact`);
+    if (!response.ok) {
+      setUploadFailures((p) => ({ ...p, [board.id]: { code: 'UNKNOWN', message: 'Could not check what deleting this picture would remove. Try again.' } }));
+      return;
+    }
+    const impact = await response.json() as { pins: number; versions: number; threads: number; backView: boolean };
+    if (impact.pins === 0 && impact.versions === 0 && impact.threads === 0 && !impact.backView) {
+      void removeImage(board.id, image.id);
+      return;
+    }
+    setConfirmDelete({ boardId: board.id, imageId: image.id, impact });
   };
 
   const patchImage = useCallback(async (
@@ -585,7 +601,9 @@ export function MoodboardsWorkspace(
                               onClick={() => setSelected({ boardId: board.id, imageId: image.id })}
                               aria-label={`Open details for this reference image on ${board.name}${
                                 image.sourceKind === 'pinterest_link' ? ', Pinterest, Internal reference' : ''}${
-                                backView !== undefined ? ', Front + back' : ''}`}
+                                backView !== undefined ? ', Front + back' : ''}${
+                                (image.unreadComments ?? 0) + (backView?.unreadComments ?? 0) > 0
+                                  ? `, ${(image.unreadComments ?? 0) + (backView?.unreadComments ?? 0)} unread` : ''}`}
                             >
                               {image.available && image.url !== null ? (
                                 <img
@@ -608,6 +626,11 @@ export function MoodboardsWorkspace(
                               <span className="moodboards__image-category" data-testid="moodboards-image-category-badge">
                                 {CATEGORY_LABEL[image.category]}
                               </span>
+                              {(image.unreadComments ?? 0) + (backView?.unreadComments ?? 0) > 0 ? (
+                                <span className="moodboards__badge moodboards__badge--unread" data-testid="moodboards-badge-unread">
+                                  {(image.unreadComments ?? 0) + (backView?.unreadComments ?? 0)} unread
+                                </span>
+                              ) : null}
                               {image.sourceKind === 'pinterest_link' || backView !== undefined ? (
                                 <span className="moodboards__image-sources">
                                   {image.sourceKind === 'pinterest_link' ? (
@@ -627,12 +650,12 @@ export function MoodboardsWorkspace(
                                 className="moodboards__image-remove"
                                 data-testid="moodboards-image-remove"
                                 aria-label={`Remove this reference image from ${board.name}`}
-                                onClick={(e) => { e.stopPropagation(); requestRemove(board, image, backView); }}
+                                onClick={(e) => { e.stopPropagation(); void requestRemove(board, image); }}
                                 onKeyDown={(e) => {
                                   if (e.key !== 'Enter' && e.key !== ' ') return;
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  requestRemove(board, image, backView);
+                                  void requestRemove(board, image);
                                 }}
                               >
                                 ×
@@ -649,8 +672,7 @@ export function MoodboardsWorkspace(
                             </button>
                             {confirmDelete?.imageId === image.id ? (
                               <DeleteConfirm
-                                image={image}
-                                backView={backView}
+                                impact={confirmDelete.impact}
                                 onConfirm={() => { setConfirmDelete(null); void removeImage(board.id, image.id); }}
                                 onCancel={() => setConfirmDelete(null)}
                               />
@@ -746,7 +768,8 @@ export function MoodboardsWorkspace(
             front={front}
             back={back}
             candidates={candidates}
-            onClose={() => setStudio(null)}
+            // Re-read on close: unread badges change once comments are opened.
+            onClose={() => { setStudio(null); void refresh(); }}
             refresh={refresh}
             upload={(file) => upload(board.id, file)}
           />
@@ -844,6 +867,8 @@ function DetailPanel({
       <button type="button" className="button" data-testid="moodboards-detail-customize" onClick={onCustomize}>
         Customize
       </button>
+
+      <DetailComments boardId={board.id} imageId={image.id} />
 
       {annotations.length === 0 ? (
         <p className="moodboards__annotations-empty" data-testid="moodboards-annotations-empty">
@@ -958,32 +983,61 @@ function DetailPanel({
 }
 
 /**
- * A DELETE THAT TAKES MORE WITH IT, said before it happens. The counts come
- * from the stored record: the pins on this picture and on its back view, and
- * the back view itself.
+ * A DELETE THAT TAKES MORE WITH IT, said before it happens. Every count is
+ * what the API counted: pins (on the picture and its back view), the back
+ * view, AI versions and comment threads.
  */
-function DeleteConfirm({ image, backView, onConfirm, onCancel }: {
-  image: MoodboardImage;
-  backView: MoodboardImage | undefined;
+function DeleteConfirm({ impact, onConfirm, onCancel }: {
+  impact: { pins: number; versions: number; threads: number; backView: boolean };
   onConfirm: () => void;
   onCancel: () => void;
 }): React.ReactElement {
-  const pins = image.annotations.length + (backView?.annotations.length ?? 0);
+  const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
   const parts = [
-    pins > 0 ? `${pins} pin${pins === 1 ? '' : 's'}` : null,
-    backView !== undefined ? 'its back view' : null,
+    impact.pins > 0 ? plural(impact.pins, 'pin', 'pins') : null,
+    impact.backView ? 'its back view' : null,
+    impact.versions > 0 ? plural(impact.versions, 'AI version', 'AI versions') : null,
+    impact.threads > 0 ? plural(impact.threads, 'comment thread', 'comment threads') : null,
   ].filter((p): p is string => p !== null);
+  const sentence = parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
   const confirmRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => { confirmRef.current?.focus(); }, []);
   return (
     <div className="moodboards__confirm" role="alertdialog" aria-modal="false" aria-label="Delete this picture?" data-testid="moodboards-delete-confirm">
       <p data-testid="moodboards-delete-confirm-text">
-        Delete this picture? {parts.join(' and ')} will be deleted with it.
+        Delete this picture? {sentence} will be deleted with it.
       </p>
       <div className="moodboards__annotation-form-actions">
         <button ref={confirmRef} type="button" className="button" data-testid="moodboards-delete-confirm-yes" onClick={onConfirm}>Delete</button>
         <button type="button" className="button button--ghost" data-testid="moodboards-delete-confirm-no" onClick={onCancel}>Keep it</button>
       </div>
     </div>
+  );
+}
+
+/** The detail panel's comments: the same panel as the studio's, on the image as a whole. */
+function DetailComments({ boardId, imageId }: { boardId: string; imageId: string }): React.ReactElement {
+  const threads = useThreads(boardId, imageId, true);
+  const members = useMembers();
+  const [selected, setSelected] = useState<string | null>(null);
+  return (
+    <section className="moodboards__detail-comments" data-testid="moodboards-detail-comments" aria-label="Comments">
+      <h3 className="moodboards__detail-eyebrow">
+        Comments{threads.data !== null ? ` · ${threads.data.openCount} open` : ''}
+        {threads.data !== null && threads.data.unreadCount > 0 ? ` · ${threads.data.unreadCount} unread` : ''}
+      </h3>
+      <CommentsPanel
+        boardId={boardId}
+        data={threads.data}
+        failed={threads.failed}
+        reload={threads.reload}
+        members={members}
+        newAnchor={null}
+        onAnchorUsed={() => {}}
+        selectedThreadId={selected}
+        onSelectThread={setSelected}
+        startOptions={[{ kind: 'image', imageId, label: 'the image' }]}
+      />
+    </section>
   );
 }

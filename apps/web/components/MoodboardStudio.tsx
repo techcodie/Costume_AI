@@ -22,23 +22,27 @@ import type {
   Moodboard, MoodboardEdit, MoodboardImage, MoodboardImageAnnotation,
 } from '../lib/api';
 import { AiApply } from './studio/AiApply';
+import {
+  anchorLabel, CommentsPanel, ThreadMarkers, useMembers, useThreads, type NewAnchor,
+} from './studio/Comments';
 import { ComparePanel, VersionStrip } from './studio/Versions';
 import { CreateDesignRequestPanel } from './CreateDesignRequestPanel';
 import { PinEditor, type PinFields } from './studio/PinEditor';
 import { StudioView, type ViewPin } from './studio/StudioView';
 import {
-  ordered, PIN_INSTRUCTIONS, round6, TOOLS, toolForType, type Tool,
+  COMMENT_TOOL, ordered, PIN_INSTRUCTIONS, round6, TOOLS, toolForType, type Tool,
 } from './studio/pins';
 import { THREADS } from '../lib/embroidery';
 import { STYLES as EMBROIDERY_STYLES } from './EmbroideryStudio';
 
-type Tab = 'pins' | 'colour' | 'fabric' | 'embroidery' | 'ai';
+type Tab = 'pins' | 'colour' | 'fabric' | 'embroidery' | 'ai' | 'comments';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'pins', label: 'Pins' },
   { key: 'colour', label: 'Colour' },
   { key: 'fabric', label: 'Fabric' },
   { key: 'embroidery', label: 'Embroidery' },
   { key: 'ai', label: 'AI request' },
+  { key: 'comments', label: 'Comments' },
 ];
 
 interface Placed { x: number; y: number }
@@ -91,6 +95,13 @@ export function MoodboardStudio({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [greyscale, setGreyscale] = useState(false);
   const [tab, setTab] = useState<Tab>('pins');
+  const [newAnchor, setNewAnchor] = useState<NewAnchor | null>(null);
+  const [selectedThread, setSelectedThread] = useState<string | null>(null);
+  const clearAnchor = useCallback(() => setNewAnchor(null), []);
+  const members = useMembers();
+  // Loaded at once (the canvas shows comment markers); polled while the
+  // Comments tab is open.
+  const threads = useThreads(board.id, front.id, tab === 'comments');
   const [narrow, setNarrow] = useState(false);
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [live, setLive] = useState('');
@@ -230,6 +241,13 @@ export function MoodboardStudio({
 
   const place = (imageId: string, point: Placed): void => {
     if (armed === null) return;
+    if (armed.key === 'comment') {
+      const side = back !== null && imageId === back.id ? ' on the back' : back !== null ? ' on the front' : '';
+      setNewAnchor({ kind: 'point', imageId, x: round6(point.x), y: round6(point.y), label: `a point${side}` });
+      setTab('comments');
+      setArmed(null);
+      return;
+    }
     setEditor({ kind: 'draft', imageId, point, tool: armed });
     setArmed(null); // one pin per arming
     setSelected(null);
@@ -358,6 +376,8 @@ export function MoodboardStudio({
         return;
       }
       if (armed !== null) { setArmed(null); return; }
+      // In a comment box, Escape leaves the box rather than the studio.
+      if (typing) { target.blur(); return; }
       close();
       return;
     }
@@ -484,6 +504,10 @@ export function MoodboardStudio({
   /* ── render ── */
 
   const editorPin = editor?.kind === 'pin' ? findPin(editor.pinId) : null;
+  const pinThreadCounts = new Map<string, number>();
+  for (const t of threads.data?.threads ?? []) {
+    if (t.anchor.kind === 'pin' && !t.anchor.removed) pinThreadCounts.set(t.anchor.annotationId, (pinThreadCounts.get(t.anchor.annotationId) ?? 0) + 1);
+  }
   const draftFor = (imageId: string): Placed | null => (editor?.kind === 'draft' && editor.imageId === imageId ? editor.point : null);
   const characterLabel = board.subjectKind === 'character' ? (board.characterName ?? 'unnamed character') : 'costume';
   const title = front.sourceTitle ?? 'Reference';
@@ -540,6 +564,16 @@ export function MoodboardStudio({
               {tool.label}
             </button>
           ))}
+          <button
+            type="button"
+            className={`studio__tool${armed?.key === 'comment' ? ' is-armed' : ''}`}
+            data-testid="studio-tool-comment"
+            aria-pressed={armed?.key === 'comment'}
+            onClick={() => { setEditor(null); setArmed((a) => (a?.key === 'comment' ? null : COMMENT_TOOL)); }}
+          >
+            <span className="studio__tool-dot is-bubble" style={{ background: COMMENT_TOOL.colourVar }} aria-hidden="true" />
+            Comment
+          </button>
           <hr className="studio__rail-rule" />
           <div className="studio__zoom" role="group" aria-label="Zoom">
             <button type="button" className="button button--ghost" data-testid="studio-zoom-out" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, Number((z / 1.25).toFixed(3))))}>−</button>
@@ -571,7 +605,9 @@ export function MoodboardStudio({
           <p className={`studio__hint${armed === null ? ' is-idle' : ''}`} data-testid="studio-placing-hint" aria-live="polite">
             {armed === null
               ? 'Pick a tool, then click the picture where something should change.'
-              : `Click the picture to place a ${armed.label.toLowerCase()} pin · Esc to cancel`}
+              : armed.key === 'comment'
+                ? 'Click the picture to place a comment · Esc to cancel'
+                : `Click the picture to place a ${armed.label.toLowerCase()} pin · Esc to cancel`}
           </p>
           {narrow && back !== null ? (
             <div className="studio__side-switch" role="group" aria-label="Which side">
@@ -600,6 +636,44 @@ export function MoodboardStudio({
                 }}
                 onExpired={loadEdits}
                 internalReference={side.image.sourceKind === 'pinterest_link'}
+                extra={(
+                  <>
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      data-testid="studio-comment-version"
+                      onClick={() => {
+                        setNewAnchor({ kind: 'edit', imageId: side.image.id, editId: edit.id, label: `v${edit.seq + 1}` });
+                        setTab('comments');
+                      }}
+                    >
+                      Comment on this version
+                    </button>
+                    {(() => {
+                      // CARRIED FORWARD: open threads on the version this one started from.
+                      const baseId = edit.baseEditId;
+                      const carried = baseId === null || threads.data === null ? []
+                        : threads.data.threads.filter((t) => t.status === 'open' && t.anchor.kind === 'edit' && t.anchor.editId === baseId);
+                      if (carried.length === 0) return null;
+                      const base = edits.find((e) => e.id === baseId);
+                      return (
+                        <section className="studio__carried" data-testid="studio-carried-threads" aria-label="Open on the version this started from">
+                          <h4 className="studio__pin-group-title">Open on v{base === undefined ? '?' : base.seq + 1} (the version this started from)</h4>
+                          <ul className="studio__ai-lines">
+                            {carried.map((t) => (
+                              <li key={t.id} data-testid="studio-carried-thread" data-thread-id={t.id}>
+                                <button type="button" className="button button--ghost" onClick={() => { setSelectedThread(t.id); setTab('comments'); }}>
+                                  {anchorLabel(t)}
+                                </button>{' '}
+                                {t.comments[0]?.deleted === false ? t.comments[0].body.slice(0, 120) : 'Comment removed'}
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      );
+                    })()}
+                  </>
+                )}
               />
             );
           })() : null}
@@ -627,6 +701,15 @@ export function MoodboardStudio({
                 onDelete={remove}
                 onExpired={refresh}
                 onWheel={onWheel}
+                pinThreadCounts={pinThreadCounts}
+                overlay={threads.data === null ? null : (
+                  <ThreadMarkers
+                    threads={threads.data.threads}
+                    imageId={v.image.id}
+                    selectedThreadId={selectedThread}
+                    onSelect={(id) => { setSelectedThread(id); setTab('comments'); }}
+                  />
+                )}
               />
               {edits === 'failed' ? (
                 <p className="field__problem" role="alert">
@@ -746,6 +829,22 @@ export function MoodboardStudio({
                     <button type="button" className="button button--ghost" data-testid="studio-pin-delete" onClick={() => remove(editorPin.pin.id)}>
                       Delete pin
                     </button>
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      data-testid="studio-pin-comment"
+                      onClick={() => {
+                        flushRef.current?.();
+                        setNewAnchor({
+                          kind: 'pin', imageId: editorPin.imageId, annotationId: editorPin.pin.id,
+                          label: `Pin ${editorPin.number} - ${editorPin.pin.label}`,
+                        });
+                        setEditor(null);
+                        setTab('comments');
+                      }}
+                    >
+                      Comment
+                    </button>
                   </>
                 )}
               />
@@ -775,7 +874,7 @@ export function MoodboardStudio({
                   document.getElementById(`studio-tab-${next.key}`)?.focus();
                 }}
               >
-                {t.label}
+                {t.key === 'comments' && threads.data !== null ? `Comments (${threads.data.openCount})` : t.label}
               </button>
             ))}
           </div>
@@ -873,6 +972,23 @@ export function MoodboardStudio({
                   ))}
                 </ul>
               </div>
+            ) : null}
+
+            {tab === 'comments' ? (
+              <CommentsPanel
+                boardId={board.id}
+                data={threads.data}
+                failed={threads.failed}
+                reload={threads.reload}
+                members={members}
+                newAnchor={newAnchor}
+                onAnchorUsed={clearAnchor}
+                selectedThreadId={selectedThread}
+                onSelectThread={setSelectedThread}
+                startOptions={back === null
+                  ? [{ kind: 'image', imageId: front.id, label: 'the image' }]
+                  : [{ kind: 'image', imageId: front.id, label: 'the front' }, { kind: 'image', imageId: back.id, label: 'the back' }]}
+              />
             ) : null}
 
             {tab === 'ai' ? (

@@ -5,7 +5,7 @@
  */
 import type { AnnotationType, MoodboardImageAnnotation } from '../../lib/api';
 
-export type ToolKey = 'color' | 'print' | 'fabric' | 'embroidery' | 'shape' | 'note';
+export type ToolKey = 'color' | 'print' | 'fabric' | 'embroidery' | 'shape' | 'note' | 'comment';
 
 export interface Tool {
   key: ToolKey;
@@ -24,6 +24,9 @@ export const TOOLS: readonly Tool[] = [
   { key: 'shape', label: 'Shape', types: ['garment', 'silhouette', 'neckline', 'sleeve'], colourVar: 'var(--pin-shape)' },
   { key: 'note', label: 'Note', types: ['detail', 'other'], colourVar: 'var(--pin-note)' },
 ];
+
+/** Not a pin type: arming it places a comment on a point of the picture. */
+export const COMMENT_TOOL: Tool = { key: 'comment', label: 'Comment', types: [], colourVar: 'var(--pin-comment)' };
 
 export const TYPE_LABEL: Record<AnnotationType, string> = {
   garment: 'Garment', silhouette: 'Silhouette', neckline: 'Neckline', sleeve: 'Sleeve', fabric: 'Fabric',

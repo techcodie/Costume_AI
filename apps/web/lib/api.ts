@@ -1274,6 +1274,9 @@ export interface MoodboardImage {
   sourceAuthor: string | null;
   /** 0086: this image is the back view of that image (its front); null otherwise. */
   backOfImageId: string | null;
+  /** 0088: open comment threads on this image, and comments the signed-in person has not read. */
+  openThreads?: number;
+  unreadComments?: number;
 }
 
 export type MoodboardImageSourceKind = 'upload' | 'pinterest_link';
@@ -1313,6 +1316,43 @@ export interface MoodboardEditEstimate {
   provider: { state: 'fake' } | { state: 'openai'; model: string } | { state: 'unavailable'; reason: string };
   limit: { ceilingUsd: number; spentUsd: number; remainingUsd: number; period: string; includesFakeSpend: boolean };
 }
+
+/** 0088: comment threads on a moodboard image. */
+export type ThreadAnchor =
+  | { kind: 'image' }
+  | { kind: 'pin'; removed: false; annotationId: string; pinNumber: number | null; label: string; x: number; y: number; snapshot: string | null }
+  | { kind: 'pin'; removed: true; snapshot: string | null }
+  | { kind: 'point'; x: number; y: number }
+  | { kind: 'edit'; editId: string; seq: number | null; x: number | null; y: number | null };
+
+export type ThreadComment =
+  | { id: string; authorId: string; authorName: string; deleted: true; createdAt: string }
+  | { id: string; authorId: string; authorName: string; deleted: false; body: string; createdAt: string; editedAt: string | null };
+
+export interface CommentThread {
+  id: string;
+  imageId: string;
+  view: 'front' | 'back' | 'single';
+  anchor: ThreadAnchor;
+  status: 'open' | 'resolved';
+  resolvedBy: string | null;
+  resolvedByName: string | null;
+  resolvedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  unread: number;
+  comments: ThreadComment[];
+}
+
+export interface ThreadsResponse {
+  threads: CommentThread[];
+  openCount: number;
+  resolvedCount: number;
+  unreadCount: number;
+  me: { id: string; role: 'owner' | 'admin' | 'designer' | 'viewer'; canWrite: boolean };
+}
+
+export interface OrgMember { id: string; displayName: string; role: string }
 
 /** What the API can do for moodboards on this server. */
 export interface MoodboardCapabilities {
