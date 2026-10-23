@@ -1266,6 +1266,19 @@ export interface MoodboardImage {
   available: boolean;
   url: string | null;
   annotations: MoodboardImageAnnotation[];
+  /** 0085: where the picture came from. A Pinterest import keeps its
+   * canonical link and the creator the page named — the picture is theirs. */
+  sourceKind: MoodboardImageSourceKind;
+  sourceUrl: string | null;
+  sourceTitle: string | null;
+  sourceAuthor: string | null;
+}
+
+export type MoodboardImageSourceKind = 'upload' | 'pinterest_link';
+
+/** What the API can do for moodboards on this server. */
+export interface MoodboardCapabilities {
+  linkFetch: boolean;
 }
 
 interface MoodboardBase {

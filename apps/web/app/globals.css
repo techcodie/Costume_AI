@@ -6325,3 +6325,49 @@ a.students-start-option:hover { border-color: var(--accent); }
 .students-glossary-term dd {
   font-size: var(--size-body-lg); color: var(--ink-body); line-height: 1.6; margin: 0; max-width: 62ch;
 }
+
+/* ── Moodboards: Pinterest link import ──────────────────────────────────────
+ * Tokens only. The badges say where a picture came from and that it is an
+ * internal reference; they sit top-left so they never cover the category
+ * badge or the remove control. */
+.moodboards__pinterest {
+  display: flex; flex-direction: column; gap: var(--space-sm);
+  border-top: 1px solid var(--rule-soft); padding-top: var(--space-md);
+}
+.moodboards__pinterest-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md); }
+.moodboards__pinterest-row .field--wide { flex: 1 1 100%; }
+.moodboards__pinterest-rights {
+  display: flex; gap: var(--space-sm); align-items: flex-start;
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-md);
+}
+.moodboards__pinterest-status {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.moodboards__pinterest-error {
+  display: flex; flex-direction: column; gap: var(--space-sm); align-items: flex-start;
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--warn-ink);
+  background: var(--warn-bg); border-radius: var(--radius); padding: var(--space-md);
+}
+.moodboards__image-sources {
+  position: absolute; left: var(--space-xs); top: var(--space-xs);
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs);
+}
+.moodboards__badge {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--rule-strong);
+  padding: 0 var(--space-xs); border-radius: var(--radius);
+}
+.moodboards__detail-source {
+  display: flex; flex-direction: column; gap: var(--space-sm);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius); padding: var(--space-md);
+  background: var(--inset);
+}
+.moodboards__detail-source-head { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
+.moodboards__detail-source-title {
+  font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); overflow-wrap: anywhere;
+}
+.moodboards__detail-source-author {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-secondary); overflow-wrap: anywhere;
+}

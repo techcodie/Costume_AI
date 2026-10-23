@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
-import { API_PORT, DIST_DIR, WEB_ORIGIN, WEB_PORT } from './tests/ports';
+import {
+  API_PORT, DIST_DIR, FAKE_SOURCES_ORIGIN, FAKE_SOURCES_PORT, WEB_ORIGIN, WEB_PORT,
+} from './tests/ports';
 
 /**
  * Playwright against the REAL stack: a real Postgres, a real MinIO, the real
@@ -148,6 +150,18 @@ export default defineConfig({
   webServer: [
     {
       /*
+       * THE STAND-IN FOR PINTEREST. One small local server that answers by the
+       * `X-Original-Host` header the API sends through its test origin — see
+       * tests/fake-sources.mts. Nothing in this suite reaches the real service.
+       */
+      command: 'pnpm exec tsx tests/fake-sources.mts',
+      port: FAKE_SOURCES_PORT,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: { FAKE_SOURCES_PORT: String(FAKE_SOURCES_PORT) },
+    },
+    {
+      /*
        * MIGRATE, THEN START. Playwright runs webServer BEFORE globalSetup, so
        * without the first half the API boots on the previous run's schema —
        * see tests/prepare-db.mts. The `&&` matters: a failed migration must
@@ -190,6 +204,8 @@ export default defineConfig({
          * so this cannot leak into a real deployment by being set.
          */
         IMAGE_PROVIDER: 'fake',
+        // Every Pinterest request goes to tests/fake-sources.mts instead.
+        MOODBOARD_FETCH_TEST_ORIGIN: FAKE_SOURCES_ORIGIN,
         PORT: String(API_PORT),
       },
     },

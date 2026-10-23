@@ -28,9 +28,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
   newIdempotencyKey, sha256, MOODBOARD_IMAGE_CATEGORIES, MOODBOARD_IMAGE_CATEGORY_LABEL, ANNOTATION_TYPES,
-  type AnnotationType, type Moodboard, type MoodboardImage, type MoodboardImageAnnotation,
-  type MoodboardImageCategory, type MoodboardListResponse,
+  type AnnotationType, type Moodboard, type MoodboardCapabilities, type MoodboardImage,
+  type MoodboardImageAnnotation, type MoodboardImageCategory, type MoodboardListResponse,
 } from '../lib/api';
+import { PinterestLinkImport, type DropRequest } from './PinterestLinkImport';
 
 interface CharacterOption { id: string; canonicalName: string }
 
@@ -162,6 +163,12 @@ export function MoodboardsWorkspace(
   // different row.
   const [selected, setSelected] = useState<{ boardId: string; imageId: string } | null>(null);
   const [noteSaving, setNoteSaving] = useState(false);
+  // ASKED, NOT ASSUMED: null until the API answers, and the Pinterest box is
+  // not rendered until it says the import is on.
+  const [capabilities, setCapabilities] = useState<MoodboardCapabilities | null>(null);
+  // Confirmed once per page session, for every board — see PinterestLinkImport.
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [drops, setDrops] = useState<Record<string, DropRequest>>({});
 
   const refresh = useCallback(async () => {
     const response = await fetch('/api/moodboards');
@@ -170,6 +177,25 @@ export function MoodboardsWorkspace(
     setMoodboards(body.moodboards);
     setOrphanedCount(body.orphanedCount);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/moodboards/capabilities')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: MoodboardCapabilities | null) => {
+        if (!cancelled && body !== null) setCapabilities(body);
+      })
+      .catch(() => { /* no capabilities answer: the import box stays hidden */ });
+    return () => { cancelled = true; };
+  }, []);
+
+  /** After an import: re-read the board, then put focus on the card itself. */
+  const focusImage = useCallback(async (imageId: string) => {
+    await refresh();
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-testid="moodboards-image"][data-image-id="${imageId}"]`)?.focus();
+    });
+  }, [refresh]);
 
   useEffect(() => {
     let cancelled = false;
@@ -477,6 +503,20 @@ export function MoodboardsWorkspace(
                   key={board.id}
                   className="moodboards__board"
                   data-testid="moodboards-board"
+                  // A LINK DROPPED ON THE BOARD goes into its Pinterest box and
+                  // starts the same import; the server refuses anything that
+                  // is not a Pinterest shape before fetching.
+                  onDragOver={(e) => {
+                    if (capabilities?.linkFetch === true && e.dataTransfer.types.includes('text/uri-list')) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    if (capabilities?.linkFetch !== true) return;
+                    const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+                    if (text === '') return;
+                    e.preventDefault();
+                    const line = text.split(/\r?\n/).find((l) => l !== '' && !l.startsWith('#')) ?? text;
+                    setDrops((p) => ({ ...p, [board.id]: { text: line, nonce: Date.now() } }));
+                  }}
                   data-subject-kind={board.subjectKind}
                   data-orphaned={board.subjectKind === 'costume' ? String(board.orphaned) : undefined}
                   // THE NAME, AS AN ATTRIBUTE, NOT ONLY AS AN INPUT'S VALUE. The
@@ -529,15 +569,18 @@ export function MoodboardsWorkspace(
                               type="button"
                               className="moodboards__image"
                               data-testid="moodboards-image"
+                              data-image-id={image.id}
                               data-available={image.available}
                               data-category={image.category}
+                              data-source-kind={image.sourceKind}
                               // A BUTTON, NOT A DIV WITH onClick: the remove
                               // control nested inside it is a second
                               // interactive element, which is invalid inside a
                               // <button> — see the stopPropagation note below
                               // for how that is kept legal instead.
                               onClick={() => setSelected({ boardId: board.id, imageId: image.id })}
-                              aria-label={`Open details for this reference image on ${board.name}`}
+                              aria-label={`Open details for this reference image on ${board.name}${
+                                image.sourceKind === 'pinterest_link' ? ', Pinterest, Internal reference' : ''}`}
                             >
                               {image.available && image.url !== null ? (
                                 <img
@@ -560,6 +603,12 @@ export function MoodboardsWorkspace(
                               <span className="moodboards__image-category" data-testid="moodboards-image-category-badge">
                                 {CATEGORY_LABEL[image.category]}
                               </span>
+                              {image.sourceKind === 'pinterest_link' ? (
+                                <span className="moodboards__image-sources">
+                                  <span className="moodboards__badge" data-testid="moodboards-badge-pinterest">Pinterest</span>
+                                  <span className="moodboards__badge" data-testid="moodboards-badge-internal">Internal reference</span>
+                                </span>
+                              ) : null}
                               <span
                                 role="button"
                                 tabIndex={0}
@@ -629,6 +678,18 @@ export function MoodboardsWorkspace(
                   >
                     Add image
                   </button>
+
+                  {capabilities?.linkFetch === true ? (
+                    <PinterestLinkImport
+                      boardId={board.id}
+                      boardName={board.name}
+                      rightsConfirmed={rightsConfirmed}
+                      onConfirmRights={setRightsConfirmed}
+                      onImported={focusImage}
+                      onUploadInstead={() => fileInputs.current[board.id]?.click()}
+                      drop={drops[board.id] ?? null}
+                    />
+                  ) : null}
                 </article>
               );
             })}
@@ -945,6 +1006,32 @@ function DetailPanel({
       )}
 
       <p className="moodboards__detail-board">On <b>{board.name}</b></p>
+
+      {image.sourceKind === 'pinterest_link' && image.sourceUrl !== null ? (
+        <section className="moodboards__detail-source" data-testid="moodboards-detail-source" aria-label="From Pinterest">
+          <p className="moodboards__detail-source-head">
+            <span className="moodboards__badge">From Pinterest</span>
+            <span className="moodboards__badge">Internal reference</span>
+          </p>
+          {image.sourceTitle !== null ? (
+            <p className="moodboards__detail-source-title" data-testid="moodboards-detail-source-title">{image.sourceTitle}</p>
+          ) : null}
+          {image.sourceAuthor !== null ? (
+            <p className="moodboards__detail-source-author" data-testid="moodboards-detail-source-author">
+              By {image.sourceAuthor}
+            </p>
+          ) : null}
+          <a
+            className="button button--ghost"
+            data-testid="moodboards-detail-source-link"
+            href={image.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open on Pinterest
+          </a>
+        </section>
+      ) : null}
 
       <label className="field">
         <span className="field__label">Category</span>
