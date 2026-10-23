@@ -3122,6 +3122,47 @@ describe('moodboard comment threads and comments (0088)', () => {
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * pinterest connections and oauth states — 0089
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('pinterest connections: encrypted tokens, one per person (0089)', () => {
+  const ENC = 'v1:bm9uY2U=:Y2lwaGVy:dGFn';
+  let other = '';
+  beforeAll(async () => {
+    other = (await sql<{ id: string }[]>`insert into users (email) values ('pinterest-other@test') returning id`)[0]?.id ?? '';
+  });
+  const connection = (over: Record<string, unknown> = {}) => () => {
+    const r = { user_id: userId, access: ENC, refresh: ENC, status: 'active', username: 'maker' as string | null, ...over };
+    return sql`
+      insert into pinterest_connections (org_id, user_id, access_token_enc, refresh_token_enc, access_expires_at,
+        refresh_expires_at, scopes, pinterest_username, status)
+      values (${ORG}, ${r.user_id}::uuid, ${r.access}, ${r.refresh}, now(), now(), 'boards:read', ${r.username}, ${r.status})`;
+  };
+
+  it('accepts an encrypted connection, and refuses a second one for the same person', async () => {
+    await expect(connection()()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await connection()(); } catch (error) { caught = error; }
+    expect((caught as { constraint_name?: string }).constraint_name).toBe('pinterest_connections_user_unique');
+  });
+
+  it('refuses a plaintext token in either column', async () => {
+    await expectCheckViolation('pinterest_connections_access_encrypted', connection({ user_id: other, access: 'pina_plaintexttoken' }));
+    await expectCheckViolation('pinterest_connections_refresh_encrypted', connection({ user_id: other, refresh: 'pinr_plaintexttoken' }));
+  });
+
+  it('refuses an unknown status and an empty username', async () => {
+    await expectCheckViolation('pinterest_connections_status_valid', connection({ user_id: other, status: 'expired' }));
+    await expectCheckViolation('pinterest_connections_username_shape', connection({ user_id: other, username: ' ' }));
+  });
+
+  it('refuses a state that is not 64 hex characters', async () => {
+    await expectCheckViolation('pinterest_oauth_states_state_shape', () => sql`
+      insert into pinterest_oauth_states (state, org_id, user_id, expires_at) values ('short', ${ORG}, ${userId}::uuid, now())`);
+  });
+});
+
 describe('merchandise_collections: named, project-scoped', () => {
   const insert = (over: Record<string, unknown> = {}) => () => {
     const row = { name: 'Launch Collection', description: null as string | null, ...over };
@@ -4780,6 +4821,17 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'moodboard_comment_threads_resolution_matches_status',
       'moodboard_comment_threads_resolved_pair',
       'moodboard_comments_body_matches_deleted',
+
+      /*
+       * 0089 — Pinterest. The two `_encrypted` checks and `state_shape` read
+       * NOT NULL columns, so each regex is TRUE or FALSE. `status_valid` is
+       * NOT NULL with a default. `username_shape` puts `is null` first.
+       */
+      'pinterest_connections_access_encrypted',
+      'pinterest_connections_refresh_encrypted',
+      'pinterest_connections_status_valid',
+      'pinterest_connections_username_shape',
+      'pinterest_oauth_states_state_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

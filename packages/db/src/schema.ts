@@ -2408,6 +2408,44 @@ export const moodboardCommentReads = pgTable('moodboard_comment_reads', {
   index('moodboard_comment_reads_org_idx').on(t.orgId),
 ]);
 
+/** 0089. One person's Pinterest connection; tokens AES-256-GCM encrypted. */
+export const pinterestConnections = pgTable('pinterest_connections', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  accessTokenEnc: text('access_token_enc').notNull(),
+  refreshTokenEnc: text('refresh_token_enc').notNull(),
+  accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }).notNull(),
+  refreshExpiresAt: timestamp('refresh_expires_at', { withTimezone: true }).notNull(),
+  scopes: text('scopes').notNull(),
+  pinterestUsername: text('pinterest_username'),
+  status: text('status').notNull().default('active'),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('pinterest_connections_user_unique').on(t.orgId, t.userId),
+  check('pinterest_connections_access_encrypted',
+    sql`${t.accessTokenEnc} ~ '^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$'`),
+  check('pinterest_connections_refresh_encrypted',
+    sql`${t.refreshTokenEnc} ~ '^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$'`),
+  check('pinterest_connections_status_valid', sql`${t.status} in ('active', 'needs_reconnect')`),
+  check('pinterest_connections_username_shape',
+    sql`${t.pinterestUsername} is null or length(btrim(${t.pinterestUsername})) between 1 and 100`),
+]);
+
+/** 0089. A one-time OAuth state: one person, one org, ten minutes. */
+export const pinterestOauthStates = pgTable('pinterest_oauth_states', {
+  state: text('state').primaryKey(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt,
+}, (t) => [
+  index('pinterest_oauth_states_org_idx').on(t.orgId),
+  check('pinterest_oauth_states_state_shape', sql`${t.state} ~ '^[0-9a-f]{64}$'`),
+]);
+
 export const DESIGN_REQUEST_TARGET_KINDS = ['unset', 'merchandise', 'costume'] as const;
 
 /**
