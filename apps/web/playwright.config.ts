@@ -206,6 +206,9 @@ export default defineConfig({
         IMAGE_PROVIDER: 'fake',
         // Every Pinterest request goes to tests/fake-sources.mts instead.
         MOODBOARD_FETCH_TEST_ORIGIN: FAKE_SOURCES_ORIGIN,
+        // AI-version URLs live 2 seconds here (60 in production), so the
+        // studio's refresh-on-failure path is exercised for real.
+        MOODBOARD_TEST_DOWNLOAD_TTL_SECONDS: '2',
         PORT: String(API_PORT),
       },
     },
