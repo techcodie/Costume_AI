@@ -1304,6 +1304,49 @@ export interface MoodboardListResponse {
 }
 
 /**
+ * A STUDY BOARD (packages/db 0085) — the Students workspace's own moodboard.
+ *
+ * About a question a student is researching, not a script row, so it carries
+ * no character, script or costume key. Its pins are the same `MoodboardImage`
+ * rows a production board holds, reached through the same image and
+ * annotation routes. The four study fields belong to a study board only.
+ * The Designer's `MoodboardListResponse` never contains one.
+ */
+export interface StudyBoard {
+  id: string;
+  name: string;
+  /** What the board is for, in the student's own words. NULL until written. */
+  brief: string | null;
+  /** Mood words, at most `STUDY_BOARD_LIMITS.keywords`. Empty, never null. */
+  keywords: string[];
+  /** Lowercase `#rrggbb`, picked from the pins' own pixels or by hand. */
+  palette: string[];
+  /** The student's credits for the images. NULL until written. */
+  sources: string | null;
+  createdAt: string;
+  updatedAt: string;
+  images: MoodboardImage[];
+  imagesTotal: number;
+  imagesAvailable: number;
+}
+
+export interface StudyBoardListResponse {
+  projectId: string;
+  studyBoards: StudyBoard[];
+}
+
+/** The same numbers 0085's CHECKs and study-boards.ts enforce, so the form can
+ * say a limit before the server has to refuse it. */
+export const STUDY_BOARD_LIMITS = {
+  name: 120,
+  brief: 1000,
+  sources: 2000,
+  keywords: 12,
+  keyword: 32,
+  palette: 12,
+} as const;
+
+/**
  * The one-page production summary. EVERY FIGURE IS A COUNT.
  *
  * `null` means UNKNOWN and never 0 — a count with no evidence behind it is not

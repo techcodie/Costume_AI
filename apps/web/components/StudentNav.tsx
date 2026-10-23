@@ -46,7 +46,11 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       // & costumes, design requests and merch collections, all read from the
       // SAME calls the pages below already make — see its own header.
       { key: 'student-library', icon: '▧', name: 'Library', href: '/students/library' },
-      { key: 'student-moodboards', icon: '⌘', name: 'Moodboards', href: '/moodboards' },
+      // The Students workspace's OWN boards (0085): study boards about a
+      // question, with a brief, keywords, a palette and sources — not the
+      // Designer's production boards at /moodboards, which a student reached
+      // through this item until study boards existed.
+      { key: 'student-moodboards', icon: '⌘', name: 'Moodboards', href: '/students/moodboards' },
       { key: 'student-measurements', icon: '📏', name: 'Sizes & Measurements', href: '/measurements/specs' },
     ],
   },
