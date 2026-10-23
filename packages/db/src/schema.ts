@@ -1867,6 +1867,10 @@ export const rateCards = pgTable('rate_cards', {
  * for why each path is shaped the way it is, in particular why `costumeKey`
  * is `changeKey()`'s `c:<character>:<p|m|a>:<hash>` and never a scenes row
  * uuid — that defect has been found four times in this schema.
+ *
+ * A THIRD SUBJECT, 'study' (0085): the Students workspace's own board, about a
+ * question rather than a script row, so it sets NONE of those three columns.
+ * Only a study board may carry `brief`, `keywords`, `palette` or `sources`.
  */
 export const moodboards = pgTable('moodboards', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -1887,6 +1891,16 @@ export const moodboards = pgTable('moodboards', {
    */
   costumeKey: text('costume_key'),
   name: text('name').notNull(),
+  /** Study boards only (0085): what the board is for, in the student's words. */
+  brief: text('brief'),
+  /** Study boards only (0085): mood words, at most 12. `'{}'` on every other
+   * board — "no keywords" has one spelling, never NULL. */
+  keywords: text('keywords').array().notNull().default(sql`'{}'::text[]`),
+  /** Study boards only (0085): the board's colours as lowercase `#rrggbb`,
+   * at most 12, picked from the pins' own pixels or chosen by hand. */
+  palette: text('palette').array().notNull().default(sql`'{}'::text[]`),
+  /** Study boards only (0085): the student's credits for the images. */
+  sources: text('sources'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -1895,7 +1909,7 @@ export const moodboards = pgTable('moodboards', {
   index('moodboards_project_idx').on(t.projectId),
   index('moodboards_character_idx').on(t.characterId),
   index('moodboards_script_idx').on(t.scriptId),
-  check('moodboards_subject_kind_valid', sql`${t.subjectKind} in ('character','costume')`),
+  check('moodboards_subject_kind_valid', sql`${t.subjectKind} in ('character','costume','study')`),
   /** TOTAL BY CONSTRUCTION: `subjectKind` is NOT NULL, and `is null`/
    * `is not null` never themselves evaluate to UNKNOWN — every leaf is TRUE
    * or FALSE, so no "is null or" arm is needed for this one to be sound. */
@@ -1903,13 +1917,37 @@ export const moodboards = pgTable('moodboards', {
     (${t.subjectKind} = 'character' and ${t.characterId} is not null
       and ${t.scriptId} is null and ${t.costumeKey} is null)
     or (${t.subjectKind} = 'costume' and ${t.characterId} is null
-      and ${t.scriptId} is not null and ${t.costumeKey} is not null)`),
+      and ${t.scriptId} is not null and ${t.costumeKey} is not null)
+    or (${t.subjectKind} = 'study' and ${t.characterId} is null
+      and ${t.scriptId} is null and ${t.costumeKey} is null)`),
   /** NULL first: a character board has no costume key, and that is not the
    * row this exists to refuse. */
   check('moodboards_costume_key_shape',
     sql`${t.costumeKey} is null or ${t.costumeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
   check('moodboards_name_present',
     sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  /** NULL first, then only on a study board — see 0085's header. */
+  check('moodboards_brief_shape', sql`${t.brief} is null
+    or (${t.subjectKind} = 'study' and length(btrim(${t.brief})) > 0 and length(${t.brief}) <= 1000)`),
+  check('moodboards_sources_shape', sql`${t.sources} is null
+    or (${t.subjectKind} = 'study' and length(btrim(${t.sources})) > 0 and length(${t.sources}) <= 2000)`),
+  /** NULL elements are refused BEFORE the per-line regexes, because
+   * `array_to_string` skips them — the 0032/0055 shape. */
+  check('moodboards_keywords_shape', sql`cardinality(${t.keywords}) = 0 or (
+    ${t.subjectKind} = 'study'
+    and cardinality(${t.keywords}) <= 12
+    and array_position(${t.keywords}, NULL) is null
+    and array_to_string(${t.keywords}, '') !~ '[[:cntrl:]]'
+    and array_to_string(${t.keywords}, chr(10)) !~ '(?n)^$'
+    and array_to_string(${t.keywords}, chr(10)) !~ '(?n)^[[:blank:]]'
+    and array_to_string(${t.keywords}, chr(10)) !~ '(?n)[[:blank:]]$'
+    and array_to_string(${t.keywords}, chr(10)) !~ '(?n)^.{33}')`),
+  check('moodboards_palette_shape', sql`cardinality(${t.palette}) = 0 or (
+    ${t.subjectKind} = 'study'
+    and cardinality(${t.palette}) <= 12
+    and array_position(${t.palette}, NULL) is null
+    and array_to_string(${t.palette}, '') !~ '[[:cntrl:]]'
+    and array_to_string(${t.palette}, chr(10)) !~ '(?n)^(?!#[0-9a-f]{6}$)')`),
 ]);
 
 /**

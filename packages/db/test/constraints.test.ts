@@ -2603,6 +2603,140 @@ describe('moodboards: a board attaches to a character or a costume, never neithe
   });
 });
 
+/**
+ * 0085 — THE STUDENTS WORKSPACE'S OWN BOARD.
+ *
+ * Two families of refusal, and both matter. A study board must not borrow a
+ * production subject (that would make it show up as a character's board), and
+ * a production board must not carry study fields (that would make the two
+ * kinds of board quietly one kind). The array checks are proved against the
+ * exact rows `array_to_string` would otherwise wave through: a NULL element,
+ * and one element posing as two lines.
+ */
+describe('moodboards: a study board (0085) has no production subject, and only it carries study fields', () => {
+  const VALID_COSTUME_KEY = `c:VIKTORIA:p:${'c'.repeat(32)}`;
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      subject_kind: 'study', character_id: null, script_id: null, costume_key: null,
+      name: 'Bengal 1920s — silhouettes', brief: null, sources: null,
+      keywords: [] as (string | null)[], palette: [] as (string | null)[],
+      ...over,
+    };
+    return sql`
+      insert into moodboards
+        (org_id, project_id, subject_kind, character_id, script_id, costume_key, name,
+         brief, sources, keywords, palette, created_by)
+      values (${ORG}, ${projectId}, ${row.subject_kind as string},
+              ${row.character_id as string | null}, ${row.script_id as string | null},
+              ${row.costume_key as string | null}, ${row.name as string},
+              ${row.brief as string | null}, ${row.sources as string | null},
+              ${sql.array(row.keywords as (string | null)[])},
+              ${sql.array(row.palette as (string | null)[])}, ${userId}::uuid)`;
+  };
+
+  it('accepts a bare study board — no subject columns, no study fields yet', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a full study board at every limit', async () => {
+    await expect(insert({
+      brief: 'b'.repeat(1000),
+      sources: 's'.repeat(2000),
+      keywords: Array.from({ length: 12 }, (_, i) => `${String(i).padStart(2, '0')}${'k'.repeat(30)}`),
+      palette: Array.from({ length: 12 }, (_, i) => `#${i.toString(16).padStart(6, '0')}`),
+    })()).resolves.toBeDefined();
+  });
+
+  it('a production board still defaults to no keywords and no palette', async () => {
+    const [row] = await sql<{ keywords: string[]; palette: string[] }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}, 'Defaults', ${userId}::uuid)
+      returning keywords, palette`;
+    expect(row?.keywords).toEqual([]);
+    expect(row?.palette).toEqual([]);
+  });
+
+  it('rejects a study board that borrows a character', async () => {
+    await expectCheckViolation('moodboards_subject_matches_kind', insert({ character_id: characterId }));
+  });
+
+  it('rejects a study board that borrows a costume', async () => {
+    await expectCheckViolation('moodboards_subject_matches_kind', insert({
+      script_id: scriptId, costume_key: VALID_COSTUME_KEY,
+    }));
+  });
+
+  it('rejects a brief on a character board', async () => {
+    await expectCheckViolation('moodboards_brief_shape', insert({
+      subject_kind: 'character', character_id: characterId, brief: 'Why this board exists',
+    }));
+  });
+
+  it('rejects a blank brief and an over-long one', async () => {
+    await expectCheckViolation('moodboards_brief_shape', insert({ brief: '   ' }));
+    await expectCheckViolation('moodboards_brief_shape', insert({ brief: 'b'.repeat(1001) }));
+  });
+
+  it('rejects sources on a costume board, and blank sources anywhere', async () => {
+    await expectCheckViolation('moodboards_sources_shape', insert({
+      subject_kind: 'costume', script_id: scriptId, costume_key: VALID_COSTUME_KEY, sources: 'A museum',
+    }));
+    await expectCheckViolation('moodboards_sources_shape', insert({ sources: '  ' }));
+    await expectCheckViolation('moodboards_sources_shape', insert({ sources: 's'.repeat(2001) }));
+  });
+
+  it('rejects keywords on a character board', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({
+      subject_kind: 'character', character_id: characterId, keywords: ['opulent'],
+    }));
+  });
+
+  it('rejects a thirteenth keyword', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({
+      keywords: Array.from({ length: 13 }, (_, i) => `word${i}`),
+    }));
+  });
+
+  /** THE ROW `array_to_string` WOULD WAVE THROUGH: it skips NULL elements. */
+  it('rejects a NULL keyword', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['faded', null] }));
+  });
+
+  it('rejects an empty, padded or over-long keyword', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['faded', ''] }));
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: [' faded'] }));
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['faded '] }));
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['k'.repeat(33)] }));
+  });
+
+  /** ONE ELEMENT POSING AS TWO LINES: each half would pass the per-line regex. */
+  it('rejects a keyword containing a newline', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['faded\nopulent'] }));
+  });
+
+  it('rejects a palette on a costume board', async () => {
+    await expectCheckViolation('moodboards_palette_shape', insert({
+      subject_kind: 'costume', script_id: scriptId, costume_key: VALID_COSTUME_KEY, palette: ['#aa3322'],
+    }));
+  });
+
+  it('rejects a colour that is not lowercase #rrggbb', async () => {
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#AA3322'] }));
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['red'] }));
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#aa33'] }));
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#aa3322', ''] }));
+  });
+
+  it('rejects a NULL colour, a thirteenth colour, and two colours in one element', async () => {
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#aa3322', null] }));
+    await expectCheckViolation('moodboards_palette_shape', insert({
+      palette: Array.from({ length: 13 }, (_, i) => `#${i.toString(16).padStart(6, '0')}`),
+    }));
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#aa3322\n#bb4433'] }));
+  });
+});
+
 describe('moodboard_images: derived key, observed size, closed media types', () => {
   let boardId = '';
   beforeAll(async () => {
@@ -3680,6 +3814,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // description_shape` already uses one table over.
     ['merchandise_bundles', 'name', 'merchandise_bundles_name_present'],
     ['merchandise_bundle_items', 'position', 'merchandise_bundle_items_position_non_negative'],
+    // 0085: `cardinality(...) = 0` is a bare comparison, sound only because
+    // both arrays are NOT NULL — `cardinality(NULL)` is NULL and would admit
+    // anything. `brief` and `sources` are deliberately absent: nullable on
+    // purpose, each with its own `is null or` arm first.
+    ['moodboards', 'keywords', 'moodboards_keywords_shape'],
+    ['moodboards', 'palette', 'moodboards_palette_shape'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -4318,6 +4458,31 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'merchandise_bundles_name_present',
       'merchandise_bundles_description_shape',
       'merchandise_bundle_items_position_non_negative',
+
+      /*
+       * 0085 — study boards. Two re-audited, four new.
+       *
+       * `moodboards_subject_kind_valid` and `moodboards_subject_matches_kind`
+       *   were REPLACED to admit 'study' and re-audited: the shape is
+       *   unchanged — a bare `in (...)` over a NOT NULL column, and a third
+       *   arm whose every leaf is `subject_kind = ...` or `is null`.
+       * `moodboards_brief_shape`, `moodboards_sources_shape` — both columns
+       *   ARE nullable and the `is null` arm is first and total; the other
+       *   arm reads only NOT NULL columns once the value is known present.
+       * `moodboards_keywords_shape`, `moodboards_palette_shape` — both
+       *   arrays are NOT NULL (pinned in LOAD_BEARING above), so
+       *   `cardinality` is never NULL; a NULL ELEMENT, which
+       *   `array_to_string` would silently skip, is refused by
+       *   `array_position(..., NULL) is null` before any regex reads the
+       *   joined string.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'moodboards_brief_shape',
+      'moodboards_sources_shape',
+      'moodboards_keywords_shape',
+      'moodboards_palette_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
