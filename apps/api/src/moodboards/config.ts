@@ -15,7 +15,17 @@ export interface MoodboardConfig {
    * this origin over plain http, with `X-Original-Host`. Refused in production.
    */
   fetchTestOrigin: URL | null;
+  /** MOODBOARD_EDIT_MONTHLY_CEILING_USD: AI edit spend per org per calendar month (UTC). Default 10. */
+  editMonthlyCeilingUsd: number;
+  /**
+   * MOODBOARD_TEST_DOWNLOAD_TTL_SECONDS: tests only, refused in production.
+   * The lifetime of the image URLs the AI-edit routes hand out, so a test can
+   * prove the versions strip and compare survive an expired URL.
+   */
+  editUrlTtlSeconds: number | null;
 }
+
+export const DEFAULT_EDIT_MONTHLY_CEILING_USD = 10;
 
 export class MoodboardConfigError extends Error {
   constructor(message: string) {
@@ -51,5 +61,25 @@ export function readMoodboardConfig(env: Record<string, string | undefined>): Mo
     }
   }
 
-  return { linkFetch: rawFetch !== 'off', fetchTestOrigin };
+  const rawCeiling = (env['MOODBOARD_EDIT_MONTHLY_CEILING_USD'] ?? '').trim();
+  const editMonthlyCeilingUsd = rawCeiling === '' ? DEFAULT_EDIT_MONTHLY_CEILING_USD : Number(rawCeiling);
+  if (!Number.isFinite(editMonthlyCeilingUsd) || editMonthlyCeilingUsd < 0) {
+    throw new MoodboardConfigError(
+      `MOODBOARD_EDIT_MONTHLY_CEILING_USD must be a number of dollars, 0 or more (or unset for ${DEFAULT_EDIT_MONTHLY_CEILING_USD}); got "${rawCeiling}".`,
+    );
+  }
+
+  const rawTtl = (env['MOODBOARD_TEST_DOWNLOAD_TTL_SECONDS'] ?? '').trim();
+  let editUrlTtlSeconds: number | null = null;
+  if (rawTtl !== '') {
+    if (env['NODE_ENV'] === 'production') {
+      throw new MoodboardConfigError('MOODBOARD_TEST_DOWNLOAD_TTL_SECONDS is for tests and must never be set in production.');
+    }
+    editUrlTtlSeconds = Number(rawTtl);
+    if (!Number.isInteger(editUrlTtlSeconds) || editUrlTtlSeconds < 1) {
+      throw new MoodboardConfigError('MOODBOARD_TEST_DOWNLOAD_TTL_SECONDS must be a whole number of seconds, 1 or more.');
+    }
+  }
+
+  return { linkFetch: rawFetch !== 'off', fetchTestOrigin, editMonthlyCeilingUsd, editUrlTtlSeconds };
 }

@@ -349,7 +349,7 @@ describe('refusals through the test origin', () => {
 
 describe('readMoodboardConfig', () => {
   it('defaults the link import on, with no test origin', () => {
-    expect(readMoodboardConfig({})).toEqual({ linkFetch: true, fetchTestOrigin: null });
+    expect(readMoodboardConfig({})).toEqual({ linkFetch: true, fetchTestOrigin: null, editMonthlyCeilingUsd: 10, editUrlTtlSeconds: null });
     expect(readMoodboardConfig({ MOODBOARD_LINK_FETCH: 'off' }).linkFetch).toBe(false);
     expect(readMoodboardConfig({ MOODBOARD_LINK_FETCH: 'on' }).linkFetch).toBe(true);
   });

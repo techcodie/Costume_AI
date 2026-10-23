@@ -30,6 +30,7 @@ import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
 import { registerMoodboardImports, type MoodboardImportOptions } from './routes/moodboard-imports.js';
 import { registerMoodboardStudio } from './routes/moodboard-studio.js';
+import { registerMoodboardEdits, type MoodboardEditOptions } from './routes/moodboard-edits.js';
 import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
@@ -56,6 +57,8 @@ export interface ServerOptions {
   moodboards?: MoodboardConfig;
   /** Tests only: a stand-in network or limiter for the link importer. */
   moodboardImports?: Omit<MoodboardImportOptions, 'config'>;
+  /** Tests only: a stand-in for the AI edit provider call. */
+  moodboardEdits?: Omit<MoodboardEditOptions, 'config'>;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -449,6 +452,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     ...options.moodboardImports,
   });
   registerMoodboardStudio(app, orgRoute);
+  registerMoodboardEdits(app, orgRoute, storage, {
+    config: options.moodboards ?? readMoodboardConfig({}),
+    ...options.moodboardEdits,
+  });
   registerMerchandise(app, orgRoute, storage);
   registerDesignRequests(app, orgRoute, storage);
 

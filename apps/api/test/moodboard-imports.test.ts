@@ -15,6 +15,7 @@ import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
 import { ImportLimiter } from '../src/moodboards/link-import/limiter.js';
+import { readMoodboardConfig } from '../src/moodboards/config.js';
 import { createS3Storage } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
@@ -108,11 +109,11 @@ beforeAll(async () => {
 
   app = await buildServer({
     databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE,
-    moodboards: { linkFetch: true, fetchTestOrigin: fake.origin },
+    moodboards: { ...readMoodboardConfig({}), linkFetch: true, fetchTestOrigin: fake.origin },
   });
   off = await buildServer({
     databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: TEST_STORAGE,
-    moodboards: { linkFetch: false, fetchTestOrigin: fake.origin },
+    moodboards: { ...readMoodboardConfig({}), linkFetch: false, fetchTestOrigin: fake.origin },
   });
   await app.ready();
   await off.ready();
@@ -246,7 +247,7 @@ describe('the per-org limit', () => {
     }
     const limited = await buildServer({
       databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: TEST_STORAGE,
-      moodboards: { linkFetch: true, fetchTestOrigin: fake.origin }, moodboardImports: { limiter },
+      moodboards: { ...readMoodboardConfig({}), linkFetch: true, fetchTestOrigin: fake.origin }, moodboardImports: { limiter },
     });
     try {
       const res = await importLink({ text: 'https://www.pinterest.com/pin/1001/', confirmRights: true }, { server: limited });
