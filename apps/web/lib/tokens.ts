@@ -74,6 +74,24 @@ export const COLOR = {
 } as const;
 
 /**
+ * Customize-studio pin markers, one per tool. Added for the moodboards studio
+ * (shared surface: listed in docs/moodboards-build-log.md). Muted, earthy and
+ * distinct from each other and from the accent, each clearing 4.5:1 for the
+ * white number they carry. `dim` is the overlay laid over a picture while a
+ * tool is armed.
+ */
+export const PIN = {
+  color: '#8a5a0e',
+  print: '#5f4380',
+  fabric: '#2a6262',
+  embroidery: '#8c3560',
+  shape: '#2f4f7a',
+  note: '#4a4239',
+  comment: '#1f5e3f',
+  dim: 'rgba(28, 24, 20, .28)',
+} as const;
+
+/**
  * Scene status.
  *
  * Only `draft` and `analyzed` can occur today — nothing transitions a status,

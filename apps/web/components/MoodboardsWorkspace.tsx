@@ -27,11 +27,15 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
-  newIdempotencyKey, sha256, MOODBOARD_IMAGE_CATEGORIES, MOODBOARD_IMAGE_CATEGORY_LABEL, ANNOTATION_TYPES,
-  type AnnotationType, type Moodboard, type MoodboardCapabilities, type MoodboardImage,
-  type MoodboardImageAnnotation, type MoodboardImageCategory, type MoodboardListResponse,
+  newIdempotencyKey, sha256, MOODBOARD_IMAGE_CATEGORIES, MOODBOARD_IMAGE_CATEGORY_LABEL,
+  type Moodboard, type MoodboardCapabilities, type MoodboardImage,
+  type MoodboardImageCategory, type MoodboardListResponse,
 } from '../lib/api';
 import { PinterestLinkImport, type DropRequest } from './PinterestLinkImport';
+import { CreateDesignRequestPanel } from './CreateDesignRequestPanel';
+import { MoodboardStudio } from './MoodboardStudio';
+import { RefreshingImage } from './studio/RefreshingImage';
+import { ordered, TYPE_LABEL } from './studio/pins';
 
 interface CharacterOption { id: string; canonicalName: string }
 
@@ -169,6 +173,20 @@ export function MoodboardsWorkspace(
   // Confirmed once per page session, for every board — see PinterestLinkImport.
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [drops, setDrops] = useState<Record<string, DropRequest>>({});
+  // A delete that takes more with it asks first; the dialog names what goes.
+  const [confirmDelete, setConfirmDelete] = useState<{ boardId: string; imageId: string } | null>(null);
+
+  /**
+   * `?studio=<imageId>` — the Customize studio is part of the URL, so a reload
+   * reopens it. Derived from the URL on every render, like `?category=`.
+   */
+  const studioImageId = searchParams.get('studio');
+  const setStudio = useCallback((imageId: string | null): void => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (imageId === null) params.delete('studio'); else params.set('studio', imageId);
+    const qs = params.toString();
+    categoryRouter.replace(qs === '' ? '/moodboards' : `/moodboards?${qs}`, { scroll: false });
+  }, [searchParams, categoryRouter]);
 
   const refresh = useCallback(async () => {
     const response = await fetch('/api/moodboards');
@@ -248,6 +266,12 @@ export function MoodboardsWorkspace(
     await refresh();
   }, [refresh]);
 
+  /** Straight delete when nothing goes with the image; a confirmation naming what goes otherwise. */
+  const requestRemove = (board: Moodboard, image: MoodboardImage, backView: MoodboardImage | undefined): void => {
+    if (image.annotations.length === 0 && backView === undefined) { void removeImage(board.id, image.id); return; }
+    setConfirmDelete({ boardId: board.id, imageId: image.id });
+  };
+
   const patchImage = useCallback(async (
     boardId: string, imageId: string, patch: { category?: MoodboardImageCategory; note?: string | null },
   ) => {
@@ -259,49 +283,16 @@ export function MoodboardsWorkspace(
     await refresh();
   }, [refresh]);
 
-  const createAnnotation = useCallback(async (
-    boardId: string, imageId: string,
-    payload: { type: AnnotationType; label: string; comment: string; x: number; y: number },
-  ): Promise<{ ok: boolean; error: string | null }> => {
-    const response = await fetch(`/api/moodboards/${boardId}/images/${imageId}/annotations`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const body = await readJson(response);
-    await refresh();
-    return { ok: response.ok, error: response.ok ? null : (typeof body['error'] === 'string' ? body['error'] : 'Could not save the annotation.') };
-  }, [refresh]);
-
-  const editAnnotation = useCallback(async (
-    boardId: string, imageId: string, annotationId: string,
-    payload: Partial<{ type: AnnotationType; label: string; comment: string; x: number; y: number }>,
-  ): Promise<{ ok: boolean; error: string | null }> => {
-    const response = await fetch(`/api/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const body = await readJson(response);
-    await refresh();
-    return { ok: response.ok, error: response.ok ? null : (typeof body['error'] === 'string' ? body['error'] : 'Could not save the annotation.') };
-  }, [refresh]);
-
-  const deleteAnnotation = useCallback(async (boardId: string, imageId: string, annotationId: string) => {
-    await fetch(`/api/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}`, { method: 'DELETE' });
-    await refresh();
-  }, [refresh]);
-
-  const upload = useCallback(async (boardId: string, file: File) => {
+  const upload = useCallback(async (boardId: string, file: File): Promise<string | null> => {
     setUploadFailures((prev) => { const next = { ...prev }; delete next[boardId]; return next; });
 
     if (!ACCEPTED_TYPES.includes(file.type)) {
       setUploadFailures((p) => ({ ...p, [boardId]: { code: 'WRONG_TYPE', message: UPLOAD_REMEDY.WRONG_TYPE } }));
-      return;
+      return null;
     }
     if (file.size > MAX_BYTES) {
       setUploadFailures((p) => ({ ...p, [boardId]: { code: 'TOO_LARGE', message: UPLOAD_REMEDY.TOO_LARGE } }));
-      return;
+      return null;
     }
 
     const digest = await sha256(file);
@@ -314,7 +305,7 @@ export function MoodboardsWorkspace(
       setUploadFailures((p) => (
         { ...p, [boardId]: { code: 'UPLOAD_URL_FAILED', message: UPLOAD_REMEDY.UPLOAD_URL_FAILED } }
       ));
-      return;
+      return null;
     }
     // ONLY THE URL IS USED. The response also carries storageKey; it is never
     // sent onward — see the file header.
@@ -323,7 +314,7 @@ export function MoodboardsWorkspace(
     const put = await fetch(url, { method: 'PUT', body: file });
     if (!put.ok) {
       setUploadFailures((p) => ({ ...p, [boardId]: { code: 'UPLOAD_FAILED', message: UPLOAD_REMEDY.UPLOAD_FAILED } }));
-      return;
+      return null;
     }
 
     // The idempotency key exists for the same reason SceneStudio mints one —
@@ -346,9 +337,11 @@ export function MoodboardsWorkspace(
           message: typeof body['error'] === 'string' ? body['error'] : UPLOAD_REMEDY[code],
         },
       }));
-      return;
+      return null;
     }
+    const created = await readJson(added);
     await refresh();
+    return typeof created['id'] === 'string' ? created['id'] : null;
   }, [refresh, uploadCategory]);
 
   /**
@@ -367,7 +360,10 @@ export function MoodboardsWorkspace(
     return moodboards
       .map((board) => {
         const images = board.images.filter((img) => img.category === categoryFilter);
-        return { ...board, images, imagesTotal: images.length, imagesAvailable: images.filter((img) => img.available).length };
+        return {
+          ...board, images, imagesTotal: images.length, imagesAvailable: images.filter((img) => img.available).length,
+          backViewCount: images.filter((img) => img.backOfImageId !== null).length,
+        };
       })
       .filter((board) => board.images.length > 0);
   }, [moodboards, categoryFilter]);
@@ -561,15 +557,23 @@ export function MoodboardsWorkspace(
                         <p className="moodboards__image-count" data-testid="moodboards-image-count">
                           {board.imagesAvailable} of {board.imagesTotal} image
                           {board.imagesTotal === 1 ? '' : 's'} available
+                          {board.backViewCount > 0
+                            ? `, ${board.backViewCount} of them ${board.backViewCount === 1 ? 'a back view' : 'back views'}`
+                            : ''}
                         </p>
                         <div className="moodboards__image-grid">
-                          {board.images.map((image) => (
+                          {/* A back view is folded into its front's card. */}
+                          {board.images.filter((image) => image.backOfImageId === null).map((image) => {
+                            const backView = board.images.find((b) => b.backOfImageId === image.id);
+                            return (
+                            <div key={image.id} className="moodboards__image-cell">
                             <button
                               key={image.id}
                               type="button"
                               className="moodboards__image"
                               data-testid="moodboards-image"
                               data-image-id={image.id}
+                              data-has-back={backView !== undefined}
                               data-available={image.available}
                               data-category={image.category}
                               data-source-kind={image.sourceKind}
@@ -580,7 +584,8 @@ export function MoodboardsWorkspace(
                               // for how that is kept legal instead.
                               onClick={() => setSelected({ boardId: board.id, imageId: image.id })}
                               aria-label={`Open details for this reference image on ${board.name}${
-                                image.sourceKind === 'pinterest_link' ? ', Pinterest, Internal reference' : ''}`}
+                                image.sourceKind === 'pinterest_link' ? ', Pinterest, Internal reference' : ''}${
+                                backView !== undefined ? ', Front + back' : ''}`}
                             >
                               {image.available && image.url !== null ? (
                                 <img
@@ -603,10 +608,17 @@ export function MoodboardsWorkspace(
                               <span className="moodboards__image-category" data-testid="moodboards-image-category-badge">
                                 {CATEGORY_LABEL[image.category]}
                               </span>
-                              {image.sourceKind === 'pinterest_link' ? (
+                              {image.sourceKind === 'pinterest_link' || backView !== undefined ? (
                                 <span className="moodboards__image-sources">
-                                  <span className="moodboards__badge" data-testid="moodboards-badge-pinterest">Pinterest</span>
-                                  <span className="moodboards__badge" data-testid="moodboards-badge-internal">Internal reference</span>
+                                  {image.sourceKind === 'pinterest_link' ? (
+                                    <>
+                                      <span className="moodboards__badge" data-testid="moodboards-badge-pinterest">Pinterest</span>
+                                      <span className="moodboards__badge" data-testid="moodboards-badge-internal">Internal reference</span>
+                                    </>
+                                  ) : null}
+                                  {backView !== undefined ? (
+                                    <span className="moodboards__badge" data-testid="moodboards-badge-front-back">Front + back</span>
+                                  ) : null}
                                 </span>
                               ) : null}
                               <span
@@ -615,18 +627,37 @@ export function MoodboardsWorkspace(
                                 className="moodboards__image-remove"
                                 data-testid="moodboards-image-remove"
                                 aria-label={`Remove this reference image from ${board.name}`}
-                                onClick={(e) => { e.stopPropagation(); void removeImage(board.id, image.id); }}
+                                onClick={(e) => { e.stopPropagation(); requestRemove(board, image, backView); }}
                                 onKeyDown={(e) => {
                                   if (e.key !== 'Enter' && e.key !== ' ') return;
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  void removeImage(board.id, image.id);
+                                  requestRemove(board, image, backView);
                                 }}
                               >
                                 ×
                               </span>
                             </button>
-                          ))}
+                            <button
+                              type="button"
+                              className="moodboards__image-customize"
+                              data-testid="moodboards-image-customize"
+                              aria-label={`Customize this reference image on ${board.name}`}
+                              onClick={() => setStudio(image.id)}
+                            >
+                              Customize
+                            </button>
+                            {confirmDelete?.imageId === image.id ? (
+                              <DeleteConfirm
+                                image={image}
+                                backView={backView}
+                                onConfirm={() => { setConfirmDelete(null); void removeImage(board.id, image.id); }}
+                                onCancel={() => setConfirmDelete(null)}
+                              />
+                            ) : null}
+                            </div>
+                            );
+                          })}
                         </div>
                       </>
                     )}
@@ -699,6 +730,30 @@ export function MoodboardsWorkspace(
       )}
 
       {(() => {
+        if (studioImageId === null) return null;
+        const board = moodboards.find((b) => b.images.some((i) => i.id === studioImageId));
+        const named = board?.images.find((i) => i.id === studioImageId);
+        if (board === undefined || named === undefined) return null;
+        // Opened from a back view, the studio still shows the pair from the front.
+        const front = named.backOfImageId === null ? named : board.images.find((i) => i.id === named.backOfImageId) ?? named;
+        const back = board.images.find((i) => i.backOfImageId === front.id) ?? null;
+        const candidates = board.images.filter((i) => i.backOfImageId === null && i.id !== front.id
+          && !board.images.some((b) => b.backOfImageId === i.id));
+        return (
+          <MoodboardStudio
+            key={front.id}
+            board={board}
+            front={front}
+            back={back}
+            candidates={candidates}
+            onClose={() => setStudio(null)}
+            refresh={refresh}
+            upload={(file) => upload(board.id, file)}
+          />
+        );
+      })()}
+
+      {(() => {
         // RE-DERIVED FROM CURRENT STATE BY ID, NEVER FROM A CAPTURED OBJECT —
         // a board that finishes an upload while its detail panel is open must
         // update the panel, not leave it showing a stale image list.
@@ -718,9 +773,8 @@ export function MoodboardsWorkspace(
               void patchImage(board.id, image.id, { note: note === '' ? null : note })
                 .finally(() => setNoteSaving(false));
             }}
-            onAnnotationCreate={(payload) => createAnnotation(board.id, image.id, payload)}
-            onAnnotationEdit={(annotationId, payload) => editAnnotation(board.id, image.id, annotationId, payload)}
-            onAnnotationDelete={(annotationId) => deleteAnnotation(board.id, image.id, annotationId)}
+            onCustomize={() => { setSelected(null); setStudio(image.id); }}
+            onExpired={refresh}
           />
         );
       })()}
@@ -728,23 +782,13 @@ export function MoodboardsWorkspace(
   );
 }
 
-const ANNOTATION_TYPE_LABEL: Record<AnnotationType, string> = {
-  garment: 'Garment', silhouette: 'Silhouette', neckline: 'Neckline', sleeve: 'Sleeve', fabric: 'Fabric',
-  print: 'Print', embroidery: 'Embroidery', color: 'Color', detail: 'Detail', other: 'Other',
-};
-
-type AnnotationDraft = { type: AnnotationType; label: string; comment: string };
-const EMPTY_DRAFT: AnnotationDraft = { type: 'detail', label: '', comment: '' };
-
 /**
- * THE SELECTED REFERENCE. A larger view, its category and note, the actual
- * Moodboard <-> Merchandise link, and — the workflow this component exists
- * for — VIEW -> ANNOTATE -> REQUEST DESIGN, all inside the one panel a
- * reference already opens into, rather than a second page.
+ * THE SELECTED REFERENCE. A larger view, its pins (read-only here — pins are
+ * placed and edited in the Customize studio), category and note, the
+ * Moodboard <-> Merchandise link, and "Create Design Request".
  */
 function DetailPanel({
-  board, image, saving, onClose, onCategoryChange, onNoteSave,
-  onAnnotationCreate, onAnnotationEdit, onAnnotationDelete,
+  board, image, saving, onClose, onCategoryChange, onNoteSave, onCustomize, onExpired,
 }: {
   board: Moodboard;
   image: MoodboardImage;
@@ -752,91 +796,13 @@ function DetailPanel({
   onClose: () => void;
   onCategoryChange: (category: MoodboardImageCategory) => void;
   onNoteSave: (note: string) => void;
-  onAnnotationCreate: (
-    payload: { type: AnnotationType; label: string; comment: string; x: number; y: number },
-  ) => Promise<{ ok: boolean; error: string | null }>;
-  onAnnotationEdit: (
-    annotationId: string, payload: Partial<AnnotationDraft>,
-  ) => Promise<{ ok: boolean; error: string | null }>;
-  onAnnotationDelete: (annotationId: string) => Promise<void>;
+  onCustomize: () => void;
+  onExpired: () => Promise<void>;
 }): React.ReactElement {
   const router = useRouter();
-  const [annotateMode, setAnnotateMode] = useState(false);
-  const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
-  const [pendingPoint, setPendingPoint] = useState<{ x: number; y: number } | null>(null);
-  const [draft, setDraft] = useState<AnnotationDraft>(EMPTY_DRAFT);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [annotationError, setAnnotationError] = useState<string | null>(null);
-  const [annotationSaving, setAnnotationSaving] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
-  const stageRef = useRef<HTMLDivElement | null>(null);
-
-  // RESET ON A DIFFERENT IMAGE — a pending marker or an open edit form must
-  // not survive selecting a different reference image.
-  useEffect(() => {
-    setAnnotateMode(false);
-    setSelectedAnnotationId(null);
-    setPendingPoint(null);
-    setDraft(EMPTY_DRAFT);
-    setEditingId(null);
-    setAnnotationError(null);
-    setRequestOpen(false);
-  }, [image.id]);
-
-  const annotations = image.annotations;
-
-  const pointFromClick = (e: React.MouseEvent<HTMLDivElement>): { x: number; y: number } | null => {
-    const stage = stageRef.current;
-    if (stage === null) return null;
-    const rect = stage.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return null;
-    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-    return { x: Number(x.toFixed(4)), y: Number(y.toFixed(4)) };
-  };
-
-  const startCreate = (point: { x: number; y: number }): void => {
-    setSelectedAnnotationId(null);
-    setEditingId(null);
-    setPendingPoint(point);
-    setDraft(EMPTY_DRAFT);
-    setAnnotationError(null);
-  };
-
-  const startEdit = (annotation: MoodboardImageAnnotation): void => {
-    setPendingPoint(null);
-    setSelectedAnnotationId(annotation.id);
-    setEditingId(annotation.id);
-    setDraft({ type: annotation.type, label: annotation.label, comment: annotation.comment });
-    setAnnotationError(null);
-  };
-
-  const cancelDraft = (): void => {
-    setPendingPoint(null);
-    setEditingId(null);
-    setDraft(EMPTY_DRAFT);
-    setAnnotationError(null);
-  };
-
-  const saveDraft = async (): Promise<void> => {
-    setAnnotationError(null);
-    if (draft.label.trim() === '' || draft.comment.trim() === '') {
-      setAnnotationError('Label and comment are both required — WHERE needs WHAT SHOULD HAPPEN.');
-      return;
-    }
-    setAnnotationSaving(true);
-    try {
-      const result = editingId !== null
-        ? await onAnnotationEdit(editingId, draft)
-        : pendingPoint !== null
-          ? await onAnnotationCreate({ ...draft, x: pendingPoint.x, y: pendingPoint.y })
-          : { ok: false, error: 'no position chosen' };
-      if (!result.ok) { setAnnotationError(result.error ?? 'Could not save.'); return; }
-      cancelDraft();
-    } finally {
-      setAnnotationSaving(false);
-    }
-  };
+  useEffect(() => { setRequestOpen(false); }, [image.id]);
+  const annotations = ordered(image.annotations);
 
   return (
     <aside className="moodboards__detail" data-testid="moodboards-detail" aria-label="Reference details">
@@ -853,153 +819,46 @@ function DetailPanel({
         </button>
       </header>
 
-      <div className="moodboards__detail-annotate-toggle">
-        <button
-          type="button"
-          className={`button button--ghost${annotateMode ? ' is-active' : ''}`}
-          data-testid="moodboards-annotate-toggle"
-          aria-pressed={annotateMode}
-          onClick={() => {
-            setAnnotateMode((v) => !v);
-            cancelDraft();
-          }}
-        >
-          {annotateMode ? 'Done annotating' : 'Annotate'}
-        </button>
-        {annotateMode ? (
-          <span className="moodboards__detail-annotate-hint">Click the image to mark something</span>
-        ) : null}
-      </div>
-
-      <div
-        ref={stageRef}
-        className={`moodboards__detail-image${annotateMode ? ' is-annotating' : ''}`}
-        data-testid="moodboards-detail-image-stage"
-        onClick={(e) => {
-          if (!annotateMode) return;
-          const point = pointFromClick(e);
-          if (point !== null) startCreate(point);
-        }}
-      >
+      <div className="moodboards__detail-image" data-testid="moodboards-detail-image-stage">
         {image.available && image.url !== null ? (
-          <img src={image.url} alt={`Reference image on ${board.name}`} draggable={false} />
+          <RefreshingImage src={image.url} alt={`Reference image on ${board.name}`} onExpired={onExpired} />
         ) : (
           <div className="moodboards__image-missing" role="img" aria-label="This image is no longer in storage">
             missing from storage
           </div>
         )}
         {annotations.map((a, i) => (
-          <button
+          <span
             key={a.id}
-            type="button"
-            className={`moodboards__annotation-marker${selectedAnnotationId === a.id ? ' is-selected' : ''}`}
+            className="moodboards__annotation-marker"
             style={{ left: `${a.x * 100}%`, top: `${a.y * 100}%` }}
             data-testid="moodboards-annotation-marker"
-            aria-label={`Annotation ${i + 1}: ${a.label}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (selectedAnnotationId === a.id) setSelectedAnnotationId(null);
-              else { setSelectedAnnotationId(a.id); setPendingPoint(null); setEditingId(null); }
-            }}
-          >
-            {i + 1}
-          </button>
-        ))}
-        {pendingPoint !== null ? (
-          <span
-            className="moodboards__annotation-marker is-pending"
-            style={{ left: `${pendingPoint.x * 100}%`, top: `${pendingPoint.y * 100}%` }}
+            data-annotation-id={a.id}
             aria-hidden="true"
           >
-            +
+            {i + 1}
           </span>
-        ) : null}
+        ))}
       </div>
 
-      {pendingPoint !== null || editingId !== null ? (
-        <div className="moodboards__annotation-form" data-testid="moodboards-annotation-form">
-          <label className="field">
-            <span className="field__label">Type</span>
-            <select
-              className="field__input"
-              data-testid="moodboards-annotation-type"
-              value={draft.type}
-              onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value as AnnotationType }))}
-            >
-              {ANNOTATION_TYPES.map((t) => (
-                <option key={t} value={t}>{ANNOTATION_TYPE_LABEL[t]}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field__label">Label</span>
-            <input
-              className="field__input"
-              data-testid="moodboards-annotation-label"
-              value={draft.label}
-              maxLength={120}
-              placeholder="Neckline"
-              onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
-            />
-          </label>
-          <label className="field">
-            <span className="field__label">What should happen</span>
-            <textarea
-              className="field__input"
-              data-testid="moodboards-annotation-comment"
-              value={draft.comment}
-              maxLength={1000}
-              placeholder="Convert this into a round neckline."
-              onChange={(e) => setDraft((d) => ({ ...d, comment: e.target.value }))}
-            />
-          </label>
-          {annotationError !== null ? (
-            <p className="field__problem" role="alert" data-testid="moodboards-annotation-error">{annotationError}</p>
-          ) : null}
-          <div className="moodboards__annotation-form-actions">
-            <button
-              type="button"
-              className="button"
-              data-testid="moodboards-annotation-save"
-              disabled={annotationSaving}
-              onClick={() => void saveDraft()}
-            >
-              {annotationSaving ? 'Saving…' : editingId !== null ? 'Save changes' : 'Add annotation'}
-            </button>
-            <button type="button" className="button button--ghost" onClick={cancelDraft}>Cancel</button>
-          </div>
-        </div>
-      ) : null}
+      <button type="button" className="button" data-testid="moodboards-detail-customize" onClick={onCustomize}>
+        Customize
+      </button>
 
       {annotations.length === 0 ? (
         <p className="moodboards__annotations-empty" data-testid="moodboards-annotations-empty">
-          No annotations yet. {annotateMode ? 'Click the image to add one.' : 'Click "Annotate" to mark something.'}
+          No pins yet. Open Customize to mark what should change.
         </p>
       ) : (
         <ol className="moodboards__annotation-list" data-testid="moodboards-annotation-list">
           {annotations.map((a, i) => (
-            <li
-              key={a.id}
-              className={`moodboards__annotation-item${selectedAnnotationId === a.id ? ' is-selected' : ''}`}
-              data-testid="moodboards-annotation-item"
-            >
+            <li key={a.id} className="moodboards__annotation-item" data-testid="moodboards-annotation-item" data-annotation-id={a.id}>
               <div className="moodboards__annotation-item-head">
                 <span className="moodboards__annotation-item-number">{i + 1}</span>
                 <span className="moodboards__annotation-item-label">{a.label}</span>
-                <span className="moodboards__annotation-item-type">{ANNOTATION_TYPE_LABEL[a.type]}</span>
+                <span className="moodboards__annotation-item-type">{TYPE_LABEL[a.type]}</span>
               </div>
               <p className="moodboards__annotation-item-comment">{a.comment}</p>
-              <div className="moodboards__annotation-item-actions">
-                <button type="button" className="button button--ghost" onClick={() => startEdit(a)}>Edit</button>
-                <button
-                  type="button"
-                  className="button button--ghost"
-                  data-testid="moodboards-annotation-delete"
-                  onClick={() => void onAnnotationDelete(a.id)}
-                >
-                  Delete
-                </button>
-              </div>
             </li>
           ))}
         </ol>
@@ -1099,110 +958,31 @@ function DetailPanel({
 }
 
 /**
- * STRUCTURED, EDITABLE, AND NOTHING IS GENERATED YET. Seeds `requestedChanges`
- * from the checked annotations' own comments — a starting point the
- * designer edits, never saved verbatim without being seen. A costume board
- * already names a real costume (`scriptId` + `costumeKey`), so targeting it
- * needs no picker; a merchandise target is refined afterward on the
- * request's own page rather than fetching every collection here.
+ * A DELETE THAT TAKES MORE WITH IT, said before it happens. The counts come
+ * from the stored record: the pins on this picture and on its back view, and
+ * the back view itself.
  */
-function CreateDesignRequestPanel({ board, image, onCreated, onCancel }: {
-  board: Moodboard;
+function DeleteConfirm({ image, backView, onConfirm, onCancel }: {
   image: MoodboardImage;
-  onCreated: (id: string) => void;
+  backView: MoodboardImage | undefined;
+  onConfirm: () => void;
   onCancel: () => void;
 }): React.ReactElement {
-  const [checked, setChecked] = useState<Set<string>>(new Set(image.annotations.map((a) => a.id)));
-  const [changes, setChanges] = useState(
-    () => image.annotations.map((a) => `${a.label}: ${a.comment}`).join('\n'),
-  );
-  const [targetCostume, setTargetCostume] = useState(board.subjectKind === 'costume');
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const toggle = (id: string): void => {
-    setChecked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
-
-  const create = async (): Promise<void> => {
-    setError(null);
-    setCreating(true);
-    try {
-      const payload: Record<string, unknown> = {
-        moodboardImageId: image.id,
-        annotationIds: [...checked],
-        requestedChanges: changes,
-      };
-      if (targetCostume && board.subjectKind === 'costume') {
-        payload['targetKind'] = 'costume';
-        payload['targetScriptId'] = board.scriptId;
-        payload['targetCostumeKey'] = board.costumeKey;
-      }
-      const response = await fetch('/api/design-requests', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const body = await readJson(response);
-      if (!response.ok) {
-        setError(typeof body['error'] === 'string' ? body['error'] : 'Could not create the design request.');
-        return;
-      }
-      onCreated(body['id'] as string);
-    } finally {
-      setCreating(false);
-    }
-  };
-
+  const pins = image.annotations.length + (backView?.annotations.length ?? 0);
+  const parts = [
+    pins > 0 ? `${pins} pin${pins === 1 ? '' : 's'}` : null,
+    backView !== undefined ? 'its back view' : null,
+  ].filter((p): p is string => p !== null);
+  const confirmRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { confirmRef.current?.focus(); }, []);
   return (
-    <div className="moodboards__design-request-form" data-testid="moodboards-design-request-form">
-      {image.annotations.length > 0 ? (
-        <fieldset className="field">
-          <legend className="field__label">Include annotations</legend>
-          {image.annotations.map((a, i) => (
-            <label key={a.id} className="moodboards__design-request-checkbox">
-              <input
-                type="checkbox"
-                checked={checked.has(a.id)}
-                onChange={() => toggle(a.id)}
-              />
-              {i + 1}. {a.label} — {a.comment}
-            </label>
-          ))}
-        </fieldset>
-      ) : null}
-      <label className="field">
-        <span className="field__label">Requested changes</span>
-        <textarea
-          className="field__input"
-          data-testid="moodboards-design-request-changes"
-          value={changes}
-          maxLength={4000}
-          onChange={(e) => setChanges(e.target.value)}
-        />
-      </label>
-      {board.subjectKind === 'costume' ? (
-        <label className="moodboards__design-request-checkbox">
-          <input type="checkbox" checked={targetCostume} onChange={(e) => setTargetCostume(e.target.checked)} />
-          Target this costume ({board.costumeKey})
-        </label>
-      ) : null}
-      {error !== null ? <p className="field__problem" role="alert">{error}</p> : null}
+    <div className="moodboards__confirm" role="alertdialog" aria-modal="false" aria-label="Delete this picture?" data-testid="moodboards-delete-confirm">
+      <p data-testid="moodboards-delete-confirm-text">
+        Delete this picture? {parts.join(' and ')} will be deleted with it.
+      </p>
       <div className="moodboards__annotation-form-actions">
-        <button
-          type="button"
-          className="button"
-          data-testid="moodboards-design-request-submit"
-          disabled={creating}
-          onClick={() => void create()}
-        >
-          {creating ? 'Creating…' : 'Create Design Request'}
-        </button>
-        <button type="button" className="button button--ghost" onClick={onCancel}>Cancel</button>
+        <button ref={confirmRef} type="button" className="button" data-testid="moodboards-delete-confirm-yes" onClick={onConfirm}>Delete</button>
+        <button type="button" className="button button--ghost" data-testid="moodboards-delete-confirm-no" onClick={onCancel}>Keep it</button>
       </div>
     </div>
   );

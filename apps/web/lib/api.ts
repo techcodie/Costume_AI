@@ -1272,6 +1272,8 @@ export interface MoodboardImage {
   sourceUrl: string | null;
   sourceTitle: string | null;
   sourceAuthor: string | null;
+  /** 0086: this image is the back view of that image (its front); null otherwise. */
+  backOfImageId: string | null;
 }
 
 export type MoodboardImageSourceKind = 'upload' | 'pinterest_link';
@@ -1289,6 +1291,8 @@ interface MoodboardBase {
   images: MoodboardImage[];
   imagesTotal: number;
   imagesAvailable: number;
+  /** How many of `imagesTotal` are back views, folded into their front's card. */
+  backViewCount: number;
 }
 
 export type Moodboard =

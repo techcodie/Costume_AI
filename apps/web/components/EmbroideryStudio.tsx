@@ -93,7 +93,7 @@ const GARMENT_CHOICES: { key: GarmentChoice; label: string; src: string; isPhoto
   { key: 'grey-tee', label: 'Grey tee (real photo)', src: '/embroidery/garment-photo-grey-tee.png', isPhoto: true },
 ];
 
-const STYLES: { key: EmbroideryStyle; label: string; note: string }[] = [
+export const STYLES: { key: EmbroideryStyle; label: string; note: string }[] = [
   { key: 'flat', label: 'Flat', note: 'Even fill, one direction' },
   { key: 'satin', label: 'Satin', note: 'Glossy, follows the shape' },
   { key: 'puff', label: '3D Puff', note: 'Raised, deeper shadow' },
