@@ -30,6 +30,7 @@ import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
+import { registerStudyBoards } from './routes/study-boards.js';
 import {
   createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
 } from './storage.js';
@@ -433,6 +434,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCostumes(app, orgRoute);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
+  registerStudyBoards(app, orgRoute, storage);
   registerMerchandise(app, orgRoute, storage);
   registerDesignRequests(app, orgRoute, storage);
 

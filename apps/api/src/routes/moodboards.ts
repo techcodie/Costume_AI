@@ -186,8 +186,11 @@ function toIso(value: Date | string): string {
  * Every image on a board, WITH AVAILABILITY — a row whose object is missing
  * from storage is a real state, reported as one, never a broken <img> the
  * caller discovers by trying to render it.
+ *
+ * Exported for study-boards.ts (0085): a study board's pins are the same
+ * rows, so they are read by the same function, never a second copy of it.
  */
-async function loadImages(
+export async function loadImages(
   tx: OrgTx, storage: Storage, boardId: string,
 ): Promise<{ images: unknown[]; imagesTotal: number; imagesAvailable: number }> {
   const rows = await tx<ImageRow[]>`
@@ -391,10 +394,16 @@ export function registerMoodboards(
     const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
     if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
 
+    // STUDY BOARDS (0085) ARE NOT LISTED HERE. They belong to the Students
+    // workspace and have their own list (study-boards.ts). Left in, a study
+    // board would fall through to the costume branch below and be reported as
+    // an orphaned costume: a confident falsehood about a board that never
+    // named a costume at all.
     const boards = await tx<BoardRow[]>`
       select id, project_id, subject_kind, character_id, script_id, costume_key, name,
              created_at, updated_at
-      from moodboards where project_id = ${projectId}::uuid
+      from moodboards
+      where project_id = ${projectId}::uuid and subject_kind in ('character', 'costume')
       order by updated_at desc, id desc`;
 
     const characterIds = [...new Set(boards.map((b) => b.character_id).filter((v): v is string => v !== null))];
