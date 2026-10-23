@@ -28,6 +28,8 @@ import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
+import { registerMoodboardImports, type MoodboardImportOptions } from './routes/moodboard-imports.js';
+import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import {
@@ -45,6 +47,14 @@ export interface ServerOptions {
    */
   poolSize?: number;
   logger?: boolean;
+  /**
+   * Moodboard switches (link import, its test origin). Optional and additive:
+   * `server.ts` reads them from the environment with `readMoodboardConfig`;
+   * absent means the defaults — link import on, no test origin.
+   */
+  moodboards?: MoodboardConfig;
+  /** Tests only: a stand-in network or limiter for the link importer. */
+  moodboardImports?: Omit<MoodboardImportOptions, 'config'>;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -433,6 +443,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCostumes(app, orgRoute);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
+  registerMoodboardImports(app, orgRoute, storage, {
+    config: options.moodboards ?? readMoodboardConfig({}),
+    ...options.moodboardImports,
+  });
   registerMerchandise(app, orgRoute, storage);
   registerDesignRequests(app, orgRoute, storage);
 

@@ -1,5 +1,6 @@
 /** Entry point. Configuration is read HERE and nowhere else in the package. */
 import { buildServer } from './app.js';
+import { MoodboardConfigError, readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
 const jwtSecret = process.env['JWT_SECRET'];
@@ -30,10 +31,20 @@ if (
   process.exit(2);
 }
 
+let moodboards: MoodboardConfig;
+try {
+  moodboards = readMoodboardConfig(process.env);
+} catch (error) {
+  if (!(error instanceof MoodboardConfigError)) throw error;
+  process.stderr.write(`${error.message}\n`);
+  process.exit(2);
+}
+
 const app = await buildServer({
   databaseUrl,
   jwtSecret,
   logger: true,
+  moodboards,
   storage: {
     endpoint: storageEndpoint,
     bucket: storageBucket,
