@@ -410,3 +410,50 @@ compares with the stored value).
 - `/v1/org/members` reads `users` through the existing membership policy; it
   returns display names (or the part of the email before the @), never an
   email address (tested).
+
+---
+
+## Prompt 6 — Connect Pinterest and browse your boards (optional) — DONE
+
+Built (the person did not ask to skip optional work). Pinterest's API v5
+facts were taken from RESEARCH.md, checked against Pinterest's documentation
+and its published OpenAPI description earlier the same day (2026-10-24):
+authorise at `https://www.pinterest.com/oauth/`; token at
+`/v5/oauth/token` with HTTP Basic auth; access 30 days; continuous refresh 60
+days with a new refresh token on every refresh; `boards:read` +
+`pins:read` for board pins; `page_size` max 250 (50 used); Trial access 1,000
+requests a day; `PINNER_DATA_ACCESS_DENIED` for apps registered on or after
+2026-09-14. They were not re-fetched in this session. **No real Pinterest
+app was used**: everything is tested against the local fake.
+
+### Commits
+
+| SHA | What |
+|---|---|
+| `ef4a11e` | db: 0089 `pinterest_connections`, `pinterest_oauth_states` (**needs Ritik's review**) |
+| `69fe94e` | api: connect, callback, status, disconnect, boards, pins, from-pinterest; refresh; error states |
+| `6ae4c54` | web: the Pinterest tab |
+| `3010c1e` | test(web): Pinterest OAuth and API in fake-sources; connect spec |
+| `ce7e4cd` | docs: Pinterest connect |
+
+### Verify (this session)
+
+```
+pnpm typecheck                                 Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test                 Tests  500 passed (500)
+pnpm --filter @costume/api test                Tests  1042 passed (1042)
+pnpm --filter @costume/web test moodboards.spec.ts moodboards-pinterest.spec.ts moodboards-studio.spec.ts moodboards-edits.spec.ts moodboards-comments.spec.ts moodboards-pinterest-connect.spec.ts
+                                               53 passed (2.2m)
+pnpm test:no-skips                             every test file produced a result, and nothing skipped
+```
+
+### Notes
+
+- `ServerOptions.logger` may now be a stream (additive), so the API test reads
+  the real log of a connect and a refresh and asserts no token is in it.
+- While browsing, the browser shows Pinterest's `600x` picture directly. In the
+  tests the fake returns its own address for that size, so the browser never
+  contacts Pinterest; `1200x` (the size the server downloads) stays an
+  `i.pinimg.com` address and goes through the guarded importer.
+- A 403 that is not `PINNER_DATA_ACCESS_DENIED` (a missing scope, a suspended
+  app) is not fixed by a refresh and is reported as unavailable.
