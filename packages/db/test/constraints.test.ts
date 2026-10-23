@@ -3026,6 +3026,102 @@ describe('moodboard_image_edits: append-only versions of a reference (0087)', ()
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard comments — 0088
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard comment threads and comments (0088)', () => {
+  let imageId = '';
+  let pinId = '';
+  let editId = '';
+  beforeAll(async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Comment rig', ${userId}::uuid) returning id`;
+    const hash = '8'.repeat(64);
+    imageId = (await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? ''}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 100, 'image/png', ${userId}::uuid)
+      returning id`)[0]?.id ?? '';
+    pinId = (await sql<{ id: string }[]>`
+      insert into moodboard_image_annotations (org_id, moodboard_image_id, type, label, comment, x, y, created_by)
+      values (${ORG}, ${imageId}::uuid, 'detail', 'Collar', 'Widen it', 0.5, 0.5, ${userId}::uuid) returning id`)[0]?.id ?? '';
+    const eh = '6'.repeat(64);
+    editId = (await sql<{ id: string }[]>`
+      insert into moodboard_image_edits (org_id, project_id, moodboard_image_id, run_id, seq, request_key, prompt, pins_snapshot,
+        storage_key, content_hash, byte_size, media_type, width, height, provider, model, input_tokens, output_tokens, created_by)
+      values (${ORG}, ${projectId}, ${imageId}::uuid, gen_random_uuid(), 1, 'c', 'p', ${sql.json([{ id: 'x' }])},
+        ${`orgs/${ORG}/projects/${projectId}/${eh}`}, ${eh}, 1, 'image/png', 1, 1, 'fake', 'gpt-image-2', 1, 1, ${userId}::uuid)
+      returning id`)[0]?.id ?? '';
+  });
+
+  const thread = (over: Record<string, unknown> = {}) => () => {
+    const r = {
+      anchor_kind: 'image', annotation_id: null as string | null, pin_label_snapshot: null as string | null,
+      point_x: null as number | null, point_y: null as number | null, edit_id: null as string | null,
+      status: 'open', resolved_by: null as string | null, resolved_at: null as Date | null, ...over,
+    };
+    return sql<{ id: string }[]>`
+      insert into moodboard_comment_threads (org_id, project_id, moodboard_image_id, anchor_kind, annotation_id,
+        pin_label_snapshot, point_x, point_y, edit_id, status, resolved_by, resolved_at, created_by)
+      values (${ORG}, ${projectId}, ${imageId}::uuid, ${r.anchor_kind}, ${r.annotation_id}::uuid, ${r.pin_label_snapshot},
+        ${r.point_x}, ${r.point_y}, ${r.edit_id}::uuid, ${r.status}, ${r.resolved_by}::uuid, ${r.resolved_at}, ${userId}::uuid)
+      returning id`;
+  };
+
+  it('accepts one well-formed thread of every kind', async () => {
+    await expect(thread()()).resolves.toHaveLength(1);
+    await expect(thread({ anchor_kind: 'pin', annotation_id: pinId, pin_label_snapshot: 'Collar' })()).resolves.toHaveLength(1);
+    await expect(thread({ anchor_kind: 'point', point_x: 0.1, point_y: 0.9 })()).resolves.toHaveLength(1);
+    await expect(thread({ anchor_kind: 'edit', edit_id: editId })()).resolves.toHaveLength(1);
+    await expect(thread({ anchor_kind: 'edit', edit_id: editId, point_x: 0.2, point_y: 0.3 })()).resolves.toHaveLength(1);
+  });
+
+  it.each([
+    ['moodboard_comment_threads_anchor_kind_valid', { anchor_kind: 'scene' }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'image', point_x: 0.5, point_y: 0.5 }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'pin' }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'pin', pin_label_snapshot: 'Collar', point_x: 0.1, point_y: 0.1 }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'point' }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'point', point_x: 0.1, point_y: 0.1, edit_id: 'EDIT' }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'edit' }],
+    ['moodboard_comment_threads_point_pair', { anchor_kind: 'edit', edit_id: 'EDIT', point_x: 0.5 }],
+    ['moodboard_comment_threads_point_x_range', { anchor_kind: 'point', point_x: 1.5, point_y: 0.5 }],
+    ['moodboard_comment_threads_point_y_range', { anchor_kind: 'point', point_x: 0.5, point_y: -0.1 }],
+    ['moodboard_comment_threads_snapshot_shape', { anchor_kind: 'pin', pin_label_snapshot: '  ' }],
+    ['moodboard_comment_threads_status_valid', { status: 'archived' }],
+    ['moodboard_comment_threads_resolution_matches_status', { status: 'resolved' }],
+    ['moodboard_comment_threads_resolution_matches_status', { resolved_by: 'USER', resolved_at: new Date() }],
+    ['moodboard_comment_threads_resolved_pair', { status: 'resolved', resolved_by: 'USER' }],
+  ])('%s refuses %o', async (name, over) => {
+    const resolved = Object.fromEntries(Object.entries(over).map(([k, v]) => [k, v === 'EDIT' ? editId : v === 'USER' ? userId : v]));
+    await expectCheckViolation(name, thread(resolved));
+  });
+
+  it('a pin thread outlives its pin: the annotation goes NULL, the snapshot stays', async () => {
+    const pin2 = (await sql<{ id: string }[]>`
+      insert into moodboard_image_annotations (org_id, moodboard_image_id, type, label, comment, x, y, created_by)
+      values (${ORG}, ${imageId}::uuid, 'detail', 'Hem', 'Shorten', 0.5, 0.9, ${userId}::uuid) returning id`)[0]?.id ?? '';
+    const [t] = await thread({ anchor_kind: 'pin', annotation_id: pin2, pin_label_snapshot: 'Hem' })();
+    await sql`delete from moodboard_image_annotations where id = ${pin2}::uuid`;
+    const [after] = await sql<{ annotation_id: string | null; pin_label_snapshot: string }[]>`
+      select annotation_id, pin_label_snapshot from moodboard_comment_threads where id = ${t?.id ?? ''}::uuid`;
+    expect(after).toEqual({ annotation_id: null, pin_label_snapshot: 'Hem' });
+  });
+
+  it('a deleted comment holds no text; a live one holds 1 to 4,000 characters', async () => {
+    const [t] = await thread()();
+    const insert = (body: string, deleted: boolean) => () => sql`
+      insert into moodboard_comments (org_id, thread_id, author_id, body, deleted_at)
+      values (${ORG}, ${t?.id ?? ''}::uuid, ${userId}::uuid, ${body}, ${deleted ? new Date() : null})`;
+    await expect(insert('Looks right to me', false)()).resolves.toBeDefined();
+    await expect(insert('', true)()).resolves.toBeDefined();
+    await expectCheckViolation('moodboard_comments_body_matches_deleted', insert('still here', true));
+    await expectCheckViolation('moodboard_comments_body_matches_deleted', insert('   ', false));
+    await expectCheckViolation('moodboard_comments_body_matches_deleted', insert('x'.repeat(4001), false));
+  });
+});
+
 describe('merchandise_collections: named, project-scoped', () => {
   const insert = (over: Record<string, unknown> = {}) => () => {
     const row = { name: 'Launch Collection', description: null as string | null, ...over };
@@ -4664,6 +4760,26 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'moodboard_image_edits_model_present',
       'moodboard_image_edits_tokens_non_negative',
       'moodboard_image_edits_cost_non_negative',
+
+      /*
+       * 0088 — comments. `anchor_matches_kind` is total by construction
+       * (anchor_kind NOT NULL, every other leaf an `is [not] null` test).
+       * `point_pair` compares two `is null` tests. The range and snapshot
+       * checks put `is null` first. `resolution_matches_status` compares
+       * `status = 'resolved'` (status NOT NULL) with an `is not null` test;
+       * `resolved_pair` compares two `is null` tests; `body_matches_deleted`
+       * splits on `deleted_at is [not] null` with total tests on both arms.
+       */
+      'moodboard_comment_threads_anchor_kind_valid',
+      'moodboard_comment_threads_anchor_matches_kind',
+      'moodboard_comment_threads_point_pair',
+      'moodboard_comment_threads_point_x_range',
+      'moodboard_comment_threads_point_y_range',
+      'moodboard_comment_threads_snapshot_shape',
+      'moodboard_comment_threads_status_valid',
+      'moodboard_comment_threads_resolution_matches_status',
+      'moodboard_comment_threads_resolved_pair',
+      'moodboard_comments_body_matches_deleted',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

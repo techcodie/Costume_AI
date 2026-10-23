@@ -2329,6 +2329,85 @@ export const moodboardImageEdits = pgTable('moodboard_image_edits', {
   check('moodboard_image_edits_cost_non_negative', sql`${t.costUsd} is null or ${t.costUsd} >= 0`),
 ]);
 
+/**
+ * 0088. A comment thread on one moodboard image, anchored on the image as a
+ * whole, a pin, a point, or an AI version. `anchorKind` decides which of the
+ * anchor columns are set. A pin thread keeps the pin's label as it was, and
+ * outlives the pin (annotationId goes NULL on delete).
+ */
+export const moodboardCommentThreads = pgTable('moodboard_comment_threads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').notNull()
+    .references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  anchorKind: text('anchor_kind').notNull(),
+  annotationId: uuid('annotation_id').references(() => moodboardImageAnnotations.id, { onDelete: 'set null' }),
+  pinLabelSnapshot: text('pin_label_snapshot'),
+  pointX: numeric('point_x', { precision: 7, scale: 6 }),
+  pointY: numeric('point_y', { precision: 7, scale: 6 }),
+  editId: uuid('edit_id').references(() => moodboardImageEdits.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('open'),
+  resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'restrict' }),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('moodboard_comment_threads_org_idx').on(t.orgId),
+  index('moodboard_comment_threads_image_idx').on(t.moodboardImageId),
+  index('moodboard_comment_threads_annotation_idx').on(t.annotationId),
+  check('moodboard_comment_threads_anchor_kind_valid', sql`${t.anchorKind} in ('image', 'pin', 'point', 'edit')`),
+  check('moodboard_comment_threads_anchor_matches_kind', sql`
+    (${t.anchorKind} = 'image' and ${t.annotationId} is null and ${t.pinLabelSnapshot} is null
+      and ${t.pointX} is null and ${t.pointY} is null and ${t.editId} is null)
+    or (${t.anchorKind} = 'pin' and ${t.pinLabelSnapshot} is not null
+      and ${t.pointX} is null and ${t.pointY} is null and ${t.editId} is null)
+    or (${t.anchorKind} = 'point' and ${t.annotationId} is null and ${t.pinLabelSnapshot} is null
+      and ${t.pointX} is not null and ${t.pointY} is not null and ${t.editId} is null)
+    or (${t.anchorKind} = 'edit' and ${t.editId} is not null
+      and ${t.annotationId} is null and ${t.pinLabelSnapshot} is null)`),
+  check('moodboard_comment_threads_point_pair', sql`(${t.pointX} is null) = (${t.pointY} is null)`),
+  check('moodboard_comment_threads_point_x_range', sql`${t.pointX} is null or (${t.pointX} >= 0 and ${t.pointX} <= 1)`),
+  check('moodboard_comment_threads_point_y_range', sql`${t.pointY} is null or (${t.pointY} >= 0 and ${t.pointY} <= 1)`),
+  check('moodboard_comment_threads_snapshot_shape',
+    sql`${t.pinLabelSnapshot} is null or length(btrim(${t.pinLabelSnapshot})) between 1 and 120`),
+  check('moodboard_comment_threads_status_valid', sql`${t.status} in ('open', 'resolved')`),
+  check('moodboard_comment_threads_resolution_matches_status',
+    sql`(${t.status} = 'resolved') = (${t.resolvedBy} is not null)`),
+  check('moodboard_comment_threads_resolved_pair', sql`(${t.resolvedBy} is null) = (${t.resolvedAt} is null)`),
+]);
+
+/** 0088. One comment in a thread. Deleting empties the body and sets deletedAt. */
+export const moodboardComments = pgTable('moodboard_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  threadId: uuid('thread_id').notNull().references(() => moodboardCommentThreads.id, { onDelete: 'cascade' }),
+  authorId: uuid('author_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  body: text('body').notNull(),
+  createdAt,
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+}, (t) => [
+  index('moodboard_comments_org_idx').on(t.orgId),
+  index('moodboard_comments_thread_idx').on(t.threadId, t.createdAt),
+  check('moodboard_comments_body_matches_deleted', sql`
+    (${t.deletedAt} is null and length(btrim(${t.body})) between 1 and 4000)
+    or (${t.deletedAt} is not null and ${t.body} = '')`),
+]);
+
+/** 0088. When each person last opened the comments of an image. */
+export const moodboardCommentReads = pgTable('moodboard_comment_reads', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').notNull()
+    .references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'moodboard_comment_reads_pk', columns: [t.userId, t.moodboardImageId] }),
+  index('moodboard_comment_reads_org_idx').on(t.orgId),
+]);
+
 export const DESIGN_REQUEST_TARGET_KINDS = ['unset', 'merchandise', 'costume'] as const;
 
 /**
