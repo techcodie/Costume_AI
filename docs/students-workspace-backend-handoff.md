@@ -13,6 +13,15 @@ file is `0084_merchandise_bundles.sql`; `memberships.role` CHECK constraint
 (`packages/db/src/schema.ts`) allows exactly `'owner' | 'admin' | 'designer'
 | 'viewer'`.
 
+**Since then (branch `web/student-moodboards`):** the Students workspace has
+its own moodboard, **study boards**, in `0085_study_boards.sql`. That migration
+also needs Ritik's review. It is NOT any part of the assignment system below:
+no role, course, assignment, submission or grade was added. A study board is a
+`moodboards` row with `subject_kind = 'study'` that carries a brief,
+keywords, a palette and sources. When assignments exist, a study board should
+gain a foreign key to one. See `docs/students-moodboards.md`. The next free
+migration number is therefore **0086**, not 0085 as Section 6 says.
+
 ## 1. Existing capabilities that can be reused as-is
 
 - **Org isolation (RLS).** `apps/api/src/org-context.ts`'s `withOrgContext()`
