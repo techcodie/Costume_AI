@@ -84,7 +84,13 @@ design/uploads/*
 # Local demo/reference material — never part of the codebase.
 # ---------------------------------------------------------------------------
 reference/
-costume-ai-demo.mp4
+# Screen recordings and demo videos, whatever they are named.
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+*.m4v
 
 # ---------------------------------------------------------------------------
 # macOS

@@ -2,6 +2,9 @@
 # The e2e suite's own build directory. Separate from .next so the suite can run
 # while `pnpm dev` is running — see tests/ports.ts.
 .next-e2e/
+# Any other build directory a parallel checkout's dev server was given
+# (`.next-3700/`, `.next-demo/` …). Build output, never source.
+.next-*/
 next-env.d.ts
 test-results/
 playwright-report/
