@@ -2549,7 +2549,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
 
 .bodysim__legend {
   list-style: none; margin: 0; padding: var(--space-md) 0 0; border-top: 1px solid var(--rule-soft);
-  display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px var(--space-md);
+  /* Two columns while every row fits on one line, one column when it would
+     not. 33ch holds the longest row — "Ankle", then "Follows thigh · 22.68in" —
+     so a phone stacks the rows instead of breaking most of the values. */
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 33ch), 1fr)); gap: 2px var(--space-md);
   font-family: var(--font-mono); font-size: var(--size-micro);
 }
 .bodysim__legend li {
@@ -2561,7 +2564,9 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: transparent; border: 1.4px solid var(--rule-strong);
 }
 .bodysim__legend .bodysim__legend-label { color: var(--ink-body); flex: 1; }
-.bodysim__legend .bodysim__legend-value { color: var(--ink-tertiary); white-space: nowrap; }
+/* Free to wrap at its spaces — never inside a figure, which holds none — so a
+   value longer than the column allows breaks rather than widening the grid. */
+.bodysim__legend .bodysim__legend-value { color: var(--ink-tertiary); text-align: right; }
 .bodysim__legend li.is-driven .bodysim__legend-dot { background: var(--accent); border-color: var(--accent); }
 .bodysim__legend li.is-driven .bodysim__legend-value { color: var(--accent); font-weight: 600; }
 .bodysim__legend li.is-dimmed { opacity: .55; }

@@ -841,8 +841,10 @@ test.describe('one actor workspace — Photo and Simulation are two views of one
     // The thigh was never measured, so it is still a default — an inherited
     // DRAWING width is not a measurement, and the legend must not claim it is.
     await expect(page.locator('.bodysim__legend li[data-region="thigh"]')).not.toHaveClass(/is-driven/);
+    // It reads as a DEFAULT with the default's own figure beside it — a
+    // reference value, named as one, never a measurement.
     await expect(page.locator('.bodysim__legend li[data-region="thigh"] .bodysim__legend-value'))
-      .toHaveText('Default');
+      .toHaveText(/^Default · \d+(\.\d+)?cm$/);
   });
 
   /**

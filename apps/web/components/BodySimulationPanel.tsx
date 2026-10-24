@@ -139,6 +139,9 @@ import { GIRTH_SPLIT, SECTION_DEPTH, girthFactors, type GirthKey } from '../lib/
 
 const BODY_KINDS: readonly SimulationBodyKind[] = ['man', 'woman', 'kid'];
 
+/** How a body kind reads in a sentence about its default build. */
+const BODY_KIND_READING: Record<SimulationBodyKind, string> = { man: 'adult man’s', woman: 'adult woman’s', kid: 'child’s' };
+
 /** Ordinary sizing-chart figures for an "average" adult/child build, in
  * centimetres — NOT measured from any real person or asset. */
 const BASELINES: Record<SimulationBodyKind, Record<SimulationRegion, number>> = {
@@ -286,6 +289,21 @@ const LEG_FALLOFF: readonly { region: SimulationRegion; from: SimulationRegion; 
   { region: 'knee', from: 'thigh', share: 0.55 },
   { region: 'ankle', from: 'thigh', share: 0.15 },
 ];
+
+/**
+ * The region an unmeasured knee or ankle is being drawn from, or null.
+ *
+ * Tests the premise `computeScales` inherits on — the source region is
+ * measured — rather than "the drawn figure differs from the baseline", which a
+ * thigh measured exactly at its baseline would fail while the knee is still
+ * following it.
+ */
+function followedFrom(
+  region: SimulationRegion, driven: ReadonlySet<SimulationRegion>,
+): SimulationRegion | null {
+  if (driven.has(region)) return null;
+  return LEG_FALLOFF.find((f) => f.region === region && driven.has(f.from))?.from ?? null;
+}
 
 /** Depth swings further than width by construction, so it gets its own, wider
  * band — narrow enough that a profile stays a body, wide enough that the
@@ -3700,24 +3718,45 @@ export function BodySimulationPanel({
         Measurement-driven fashion croquis, redrawn from this spec&rsquo;s own measurements.
         {view === 'side' ? ' Side depth is an approximate proportion, not a measured dimension.' : ''}
       </p>
+      {/* WHICH BODY THE "DEFAULT" ROWS ARE (§8.5 of the 2026-10-07 handover):
+          the croquis's average build for the chosen kind, not anybody's
+          measurements, and not the measurement engine's standard body — so a
+          reader comparing this screen with the table knows why an unmeasured
+          figure can differ between them. */}
+      <p className="bodysim__disclaimer" data-testid="bodysim-default-source">
+        Default rows are an average {BODY_KIND_READING[kind]} build from ordinary sizing charts — no
+        one&rsquo;s measurements, and not the measurement table&rsquo;s standard body.
+      </p>
 
       <ul className="bodysim__legend" data-testid="bodysim-legend">
-        {REGIONS_TOP_TO_BOTTOM.map((region) => (
-          <li
-            key={region}
-            className={`${driven.has(region) ? 'is-driven' : 'is-default'}${isRegionDimmed(region) ? ' is-dimmed' : ''}${selectedRegion === region ? ' is-selected' : ''}`}
-            data-region={region}
-            data-selected={selectedRegion === region ? 'true' : 'false'}
-          >
-            <span className="bodysim__legend-dot" aria-hidden="true" />
-            <span className="bodysim__legend-label">{REGION_LABEL[region]}</span>
-            <span className="bodysim__legend-value">
-              {driven.has(region) && actualCm[region] !== undefined
-                ? `${toDisplay(actualCm[region], unit, 'length')}${unit}`
-                : 'Default'}
-            </span>
-          </li>
-        ))}
+        {REGIONS_TOP_TO_BOTTOM.map((region) => {
+          /* An unmeasured row prints the figure the DRAWING used, which is the
+             build's own figure except for a knee or ankle following a measured
+             thigh (`LEG_FALLOFF`). That row says what it follows: "Default"
+             there would put the build's name on a number that is not the
+             build's. */
+          const follows = followedFrom(region, driven);
+          const drawn = `${toDisplay(effectiveCm[region], unit, 'length')}${unit}`;
+          return (
+            <li
+              key={region}
+              className={`${driven.has(region) ? 'is-driven' : 'is-default'}${isRegionDimmed(region) ? ' is-dimmed' : ''}${selectedRegion === region ? ' is-selected' : ''}`}
+              data-region={region}
+              data-selected={selectedRegion === region ? 'true' : 'false'}
+              data-drawn-cm={String(effectiveCm[region])}
+            >
+              <span className="bodysim__legend-dot" aria-hidden="true" />
+              <span className="bodysim__legend-label">{REGION_LABEL[region]}</span>
+              <span className="bodysim__legend-value">
+                {driven.has(region) && actualCm[region] !== undefined
+                  ? `${toDisplay(actualCm[region], unit, 'length')}${unit}`
+                  : follows !== null
+                    ? `Follows ${REGION_LABEL[follows].toLowerCase()} · ${drawn}`
+                    : `Default · ${drawn}`}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

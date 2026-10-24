@@ -24,6 +24,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 import { girthFactors, type GirthKey } from '../lib/body-girth';
+import { toDisplay } from '../lib/units';
 
 /** One character, nothing else — the minimum Character mode needs to exist.
  * Seeded directly, matching this suite's convention of each spec file
@@ -393,6 +394,73 @@ test.describe('body simulation — a canvas drag moves the body as it happens', 
     // still through the round trip instead of flicking back and forward.
     await saved;
     await expect.poll(async () => (await metrics(page)).chestW).toBe(during);
+  });
+});
+
+test.describe('body simulation — the Default rows say which body they are', () => {
+  /**
+   * §8.5 of the 2026-10-07 handover: the croquis's three reference builds are
+   * not the measurement engine's standard body, and nothing on the croquis said
+   * which body a "Default" row was. Each default now shows its own figure, and
+   * the panel names the build those figures come from — and follows the kind.
+   */
+  test('a default row shows its own figure, and the panel names the build it comes from', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-default-source');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+
+    const waist = page.locator('.bodysim__legend li[data-region="waist"] .bodysim__legend-value');
+    await page.getByTestId('bodysim-kind-man').click();
+    await expect(page.getByTestId('bodysim-default-source')).toContainText('average adult man’s build');
+    await expect(waist).toHaveText('Default · 86cm');
+
+    await page.getByTestId('bodysim-kind-woman').click();
+    await expect(page.getByTestId('bodysim-default-source')).toContainText('average adult woman’s build');
+    await expect(waist).toHaveText('Default · 72cm');
+  });
+
+  /**
+   * An unmeasured knee or ankle is DRAWN following a measured thigh
+   * (`LEG_FALLOFF`), so the build's figure is not the one on the figure.
+   * Printing "Default · 38cm" there would name the build on a number the
+   * drawing does not use. Asserted against the drawing's own figure
+   * (`data-drawn-cm`) rather than the falloff shares, so retuning a share
+   * cannot turn this red or green.
+   */
+  test('a knee or ankle drawn from a measured thigh says so, with the figure it is drawn at', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-default-follows');
+    await useSession(context, org);
+    await regionSpec(page, [
+      { key: 'AB', name: 'Thigh Girth', region: 'thigh', gy: 2, endGx: 8 },
+    ]);
+    await page.getByTestId('bodysim-kind-man').click();
+    const raised = raise(MAN_BASELINE.thigh, 1.2);
+    await setBase(page, 'AB', raised.value);
+
+    const row = (region: string) => page.locator(`.bodysim__legend li[data-region="${region}"]`);
+    // The raised thigh has reached the legend, so the rows read below are the
+    // ones drawn from it rather than from the canvas's first value.
+    await expect(row('thigh').locator('.bodysim__legend-value')).toHaveText(`${raised.value}cm`);
+
+    for (const region of ['knee', 'ankle'] as const) {
+      // Still unmeasured, and still marked so.
+      await expect(row(region)).toHaveClass(/is-default/);
+      await expect(async () => {
+        const drawn = Number(await row(region).getAttribute('data-drawn-cm'));
+        // A thigh 20% over its build pulls the leg below it up: equal would mean
+        // nothing followed, and the assertion below would be about the default.
+        expect(drawn, `the ${region} is not drawn from the thigh`).toBeGreaterThan(MAN_BASELINE[region]);
+        await expect(row(region).locator('.bodysim__legend-value'))
+          .toHaveText(`Follows thigh · ${toDisplay(drawn, 'cm', 'length')}cm`, { timeout: 1000 });
+      }).toPass();
+    }
+
+    // A row with nothing to follow is still the build's own figure.
+    await expect(row('waist').locator('.bodysim__legend-value')).toHaveText('Default · 86cm');
   });
 });
 
