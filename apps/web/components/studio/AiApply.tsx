@@ -185,7 +185,7 @@ export function AiApply({
         {selected.length} call{selected.length === 1 ? '' : 's'} · total {runUsd === null ? 'unknown' : formatUsd(runUsd)} estimated (input tokens estimated; see the docs)
       </p>
       <p className="studio__panel-note" data-testid="studio-spend">
-        {estimate.limit.includesFakeSpend ? 'FAKE PROVIDER spend - no real money. ' : ''}
+        {estimate.limit.includesFakeSpend ? 'Includes FAKE PROVIDER spend - no real money. ' : ''}
         Spent this month: {formatUsd(estimate.limit.spentUsd)} of {formatUsd(estimate.limit.ceilingUsd)}
       </p>
       <button

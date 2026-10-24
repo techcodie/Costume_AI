@@ -5683,7 +5683,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
 }
 .moodboards__image-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-sm);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--space-sm);
 }
 .moodboards__image {
   position: relative; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden;
@@ -6364,10 +6364,14 @@ a.students-start-option:hover { border-color: var(--accent); }
   position: absolute; left: var(--space-xs); top: var(--space-xs);
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs);
 }
+.moodboards__image-sources { max-width: calc(100% - 32px); }
+/* Small and see-through like the category badge, so a tile's picture stays
+   visible under its source labels; the full text is in the title. */
 .moodboards__badge {
-  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
-  color: var(--ink); background: var(--surface); border: 1px solid var(--rule-strong);
+  font-family: var(--font-mono); font-size: 10px; line-height: 1.4; letter-spacing: .2px;
+  color: var(--on-accent); background: rgba(28, 24, 20, .62);
   padding: 0 var(--space-xs); border-radius: var(--radius);
+  max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .moodboards__detail-source {
   display: flex; flex-direction: column; gap: var(--space-sm);
@@ -6569,7 +6573,11 @@ a.students-start-option:hover { border-color: var(--accent); }
 .studio__strip-label { overflow-wrap: anywhere; }
 
 .studio__compare { display: flex; flex-direction: column; gap: var(--space-md); }
-.studio__compare-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md); padding-top: var(--space-md); }
+/* Sticky, so switching to a shorter compare mode never moves the bar under the pointer. */
+.studio__compare-head {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md); padding-top: var(--space-md);
+  position: sticky; top: calc(-1 * var(--space-lg)); z-index: 2; background: var(--ground); padding-bottom: var(--space-sm);
+}
 .studio__compare-lock { align-self: flex-start; }
 .studio__segmented { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
 .studio__segmented .button.is-active, .studio__compare .button.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }

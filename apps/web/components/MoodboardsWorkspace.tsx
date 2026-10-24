@@ -682,12 +682,12 @@ export function MoodboardsWorkspace(
                                 <span className="moodboards__image-sources">
                                   {image.sourceKind === 'pinterest_link' ? (
                                     <>
-                                      <span className="moodboards__badge" data-testid="moodboards-badge-pinterest">Pinterest</span>
-                                      <span className="moodboards__badge" data-testid="moodboards-badge-internal">Internal reference</span>
+                                      <span className="moodboards__badge" title="Pinterest" data-testid="moodboards-badge-pinterest">Pinterest</span>
+                                      <span className="moodboards__badge" title="Internal reference" data-testid="moodboards-badge-internal">Internal reference</span>
                                     </>
                                   ) : null}
                                   {backView !== undefined ? (
-                                    <span className="moodboards__badge" data-testid="moodboards-badge-front-back">Front + back</span>
+                                    <span className="moodboards__badge" title="Front + back" data-testid="moodboards-badge-front-back">Front + back</span>
                                   ) : null}
                                 </span>
                               ) : null}

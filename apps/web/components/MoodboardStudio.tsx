@@ -600,15 +600,18 @@ export function MoodboardStudio({
         </nav>
 
         <section className="studio__canvas" aria-label="The picture">
-          {/* Always present, so arming a tool never moves the picture under
-              the pointer. */}
-          <p className={`studio__hint${armed === null ? ' is-idle' : ''}`} data-testid="studio-placing-hint" aria-live="polite">
-            {armed === null
-              ? 'Pick a tool, then click the picture where something should change.'
-              : armed.key === 'comment'
-                ? 'Click the picture to place a comment · Esc to cancel'
-                : `Click the picture to place a ${armed.label.toLowerCase()} pin · Esc to cancel`}
-          </p>
+          {/* Always present on the picture, so arming a tool never moves it
+              under the pointer; left out while comparing, where pins can't be
+              placed and it would push the compare bar down. */}
+          {comparing === null ? (
+            <p className={`studio__hint${armed === null ? ' is-idle' : ''}`} data-testid="studio-placing-hint" aria-live="polite">
+              {armed === null
+                ? 'Pick a tool, then click the picture where something should change.'
+                : armed.key === 'comment'
+                  ? 'Click the picture to place a comment · Esc to cancel'
+                  : `Click the picture to place a ${armed.label.toLowerCase()} pin · Esc to cancel`}
+            </p>
+          ) : null}
           {narrow && back !== null ? (
             <div className="studio__side-switch" role="group" aria-label="Which side">
               {(['front', 'back'] as const).map((s) => (
