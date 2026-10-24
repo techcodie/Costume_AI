@@ -801,9 +801,12 @@ test.describe('stretching from the middle handle', () => {
     await createSpecification(page, 'Bomber Jacket');
     await measureOnCanvas(page); // A(2,2)–B(12,2): center (7,2), 100cm
 
-    // Drag the middle handle to grid (13,2) — 6 units from the fixed center
-    // along the original (horizontal) axis. New half-length 6 units each
-    // side: start (1,2), end (13,2) — 12 units = 120cm.
+    // Drag the middle handle from the centre (7,2) to grid (13,2): 6 units of
+    // travel toward B along the original (horizontal) axis. The half-length
+    // grows by that travel, 5 -> 11, and is held inside the grid at 7 — the
+    // centre is 7 units from the left edge — so start (0,2), end (14,2):
+    // 14 units = 140cm. (It used to set the half TO the cursor's distance from
+    // the centre; see the collapse test below for why that was wrong.)
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
       dragHandle(page, 'front', 'measurement-middle-A-B', 13, 2),
@@ -825,6 +828,69 @@ test.describe('stretching from the middle handle', () => {
     await expect(page.getByTestId('base-AB')).toHaveValue(String(patched.baseValueCm));
     // The endpoints moved symmetrically — neither marker stayed where it was.
     await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
+  });
+
+  /**
+   * A NUDGE CHANGES A LONG LINE BY THE NUDGE — NOT TO IT.
+   *
+   * The defect (docs/body-production-2026-10-07.md §8.5): the stretch set each
+   * half TO the cursor's distance from the centre, and the handle sits AT the
+   * centre, so a small move on a long line collapsed it — 40px on a 160cm line
+   * committed 52cm. Here a 160cm line is nudged one square toward B. Under the
+   * old rule that is a 20cm line; now both ends move out one square, 180cm.
+   * Then two squares toward A shortens it by four squares' worth, 140cm.
+   *
+   * Bands, not exact figures, for the reason the test above gives: the
+   * pointer's landing is rounded to whole CSS pixels. The bands are far apart
+   * enough to tell the two rules apart beyond any rounding.
+   */
+  test('a small nudge on the middle handle of a long line changes it by the nudge, not to it', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('stretch-nudge');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 'front', 2, 18); // A(2,2)–B(18,2): centre (10,2), 160cm
+    await expect(page.getByTestId('base-AB')).toHaveValue('160');
+
+    const [longer] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 11, 2), // one square toward B
+    ]);
+    const grown = await longer.json() as { baseValueCm: number; startX: number; endX: number };
+    expect(grown.baseValueCm, 'a one-square nudge collapsed the line').toBeGreaterThan(170);
+    expect(grown.baseValueCm).toBeLessThan(190);
+    expect(grown.startX).toBeLessThan(2);
+    expect(grown.endX).toBeGreaterThan(18);
+    await expect(page.getByTestId('base-AB')).toHaveValue(String(grown.baseValueCm));
+
+    const [shorter] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 8, 2), // two squares toward A
+    ]);
+    const shrunk = await shorter.json() as { baseValueCm: number };
+    expect(shrunk.baseValueCm).toBeGreaterThan(130);
+    expect(shrunk.baseValueCm).toBeLessThan(150);
+  });
+
+  test('pushing the middle handle far past A shortens to one step, never collapsing or flipping the line', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('stretch-floor');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // A(2,2)–B(12,2), 100cm
+
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 0, 2), // 7 squares toward A: more than the half-length
+    ]);
+    const floored = await response.json() as { baseValueCm: number; startX: number; endX: number };
+    // A stays left of B (no flip), and a line remains (no point): the floor is
+    // one grid step each side of the fixed centre.
+    expect(floored.startX).toBeLessThan(floored.endX);
+    expect(floored.baseValueCm).toBeGreaterThan(0);
+    expect(floored.baseValueCm).toBeLessThan(10);
   });
 
   /**

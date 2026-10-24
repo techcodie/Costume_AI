@@ -91,7 +91,9 @@ test.describe('the sketch from the keyboard', () => {
     await expect(markers.nth(1)).toHaveAttribute('tabindex', '0');
     const middle = page.getByTestId('measurement-middle-A-B');
     await expect(middle).toHaveAttribute('role', 'button');
-    await expect(middle).toHaveAttribute('aria-label', /the whole measurement\. Drag to stretch it from the middle; arrow keys move both points together\.$/);
+    // The name says WHICH WAY lengthens: the stretch changes the length by the
+    // pointer's travel along the line, toward B longer and toward A shorter.
+    await expect(middle).toHaveAttribute('aria-label', /the whole measurement\. Drag along the line toward B to lengthen it from the middle, toward A to shorten it; arrow keys move both points together\.$/);
   });
 
   test('arrow keys move a point by a tenth of a square and commit the move; Shift moves a whole square', async ({ page, context }) => {

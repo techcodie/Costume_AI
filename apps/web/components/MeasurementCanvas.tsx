@@ -201,13 +201,42 @@ function resolvePoints(
   };
 }
 
-/** A start/end drag moves that one point and leaves the other fixed. A
- * middle drag STRETCHES symmetrically about the gesture's FIXED center,
- * along the ORIGINAL axis only — dragging the handle off that axis does not
- * rotate the line, it only changes how far out the projection reaches, so a
- * measurement stays exactly as angled as the two original clicks made it. */
+/** The shortest half a middle-handle stretch can leave — one grid step (the
+ * resolution `round1` keeps), so a stretch can never collapse a measurement
+ * to a point or flip its ends past each other. */
+const MIN_HALF_UNITS = 0.1;
+
+/** How far a line centred on (cx, cy) along unit direction (ux, uy) can reach
+ * each way before an end leaves the grid. */
+function maxHalfInside(cx: number, cy: number, ux: number, uy: number, width: number, height: number): number {
+  let max = Number.POSITIVE_INFINITY;
+  if (Math.abs(ux) > 1e-9) max = Math.min(max, (width - cx) / Math.abs(ux), cx / Math.abs(ux));
+  if (Math.abs(uy) > 1e-9) max = Math.min(max, (height - cy) / Math.abs(uy), cy / Math.abs(uy));
+  return max;
+}
+
+/**
+ * A start/end drag moves that one point and leaves the other fixed.
+ *
+ * A MIDDLE drag STRETCHES symmetrically about the gesture's FIXED centre,
+ * along the ORIGINAL axis only — dragging off that axis does not rotate the
+ * line, so a measurement stays exactly as angled as its two clicks made it.
+ *
+ * ── IT CHANGES THE LENGTH BY THE POINTER'S TRAVEL, NOT TO ITS DISTANCE ──
+ *
+ * This used to set each half to the cursor's distance from the centre. The
+ * handle SITS at the centre, so that distance starts at zero: grabbing the
+ * handle of a 160cm line and moving 40px committed 52cm — a long line
+ * collapsed by a nudge, and a cutter would not see it until the table
+ * (docs/body-production-2026-10-07.md §8.5). Now the line keeps the length it
+ * had and changes by how far the pointer travelled ALONG THE AXIS since the
+ * grab: toward the end point (B) lengthens, toward the start (A) shortens,
+ * both ends moving out or in together. A grab and release on one spot is
+ * therefore no change at all, by construction. It can neither collapse below
+ * `MIN_HALF_UNITS` nor push an end off the grid.
+ */
 function computeStretch(
-  drag: DragState, cursor: PendingPoint,
+  drag: DragState, cursor: PendingPoint, grab: PendingPoint, gridWidth: number, gridHeight: number,
 ): { start: PendingPoint; end: PendingPoint } {
   if (drag.which === 'start') return { start: cursor, end: drag.origEnd };
   if (drag.which === 'end') return { start: drag.origStart, end: cursor };
@@ -219,10 +248,11 @@ function computeStretch(
   const len = Math.hypot(dx, dy) || 1;
   const ux = dx / len;
   const uy = dy / len;
-  const t = (cursor.x - cx) * ux + (cursor.y - cy) * uy;
+  const travel = (cursor.x - grab.x) * ux + (cursor.y - grab.y) * uy;
+  const half = clamp(len / 2 + travel, MIN_HALF_UNITS, maxHalfInside(cx, cy, ux, uy, gridWidth, gridHeight));
   return {
-    start: { x: round1(cx - ux * t), y: round1(cy - uy * t) },
-    end: { x: round1(cx + ux * t), y: round1(cy + uy * t) },
+    start: { x: round1(cx - ux * half), y: round1(cy - uy * half) },
+    end: { x: round1(cx + ux * half), y: round1(cy + uy * half) },
   };
 }
 
@@ -474,7 +504,10 @@ function ViewPanel({
         g.grab.moved = true;
       }
       const h = handlesNow();
-      const next = computeStretch(g.drag, gridPoint(g, h, ev.clientX, ev.clientY));
+      const next = computeStretch(
+        g.drag, gridPoint(g, h, ev.clientX, ev.clientY), gridPoint(g, h, g.grab.x, g.grab.y),
+        h.gridWidth, h.gridHeight,
+      );
       h.setDragPreview(next);
       h.onDragValue?.(g.drag.pomId, dragLengthCm(next, h.scaleCmPerUnit));
     };
@@ -487,7 +520,10 @@ function ViewPanel({
          onClick, which this does not touch. */
       if (!g.grab.moved) { clear(); return; }
       const h = handlesNow();
-      const next = computeStretch(g.drag, gridPoint(g, h, ev.clientX, ev.clientY));
+      const next = computeStretch(
+        g.drag, gridPoint(g, h, ev.clientX, ev.clientY), gridPoint(g, h, g.grab.x, g.grab.y),
+        h.gridWidth, h.gridHeight,
+      );
       // Reported one last time, and deliberately NOT cleared from the live
       // value: the PATCH this fires takes a round trip, and dropping the live
       // value here would send the figure back to where the drag started for
@@ -672,7 +708,7 @@ function ViewPanel({
                   testId={`measurement-middle-${pom.startLabel}-${pom.endLabel}`}
                   onPointerDown={startDrag(pom, 'middle')}
                   onKeyDown={nudge(pom, 'middle')}
-                  name={`${label}, the whole measurement. Drag to stretch it from the middle; arrow keys move both points together.`}
+                  name={`${label}, the whole measurement. Drag along the line toward ${pom.endLabel ?? 'the end point'} to lengthen it from the middle, toward ${pom.startLabel ?? 'the start point'} to shorten it; arrow keys move both points together.`}
                 />
               ) : null}
             </g>
@@ -773,7 +809,9 @@ function MarkerPoint({
 
 /** The stretch-from-center handle — a small square at the midpoint,
  * deliberately distinct from the round A/B markers so the two behaviours
- * (move one end vs. stretch both symmetrically) never look interchangeable. */
+ * (move one end vs. stretch both symmetrically) never look interchangeable.
+ * A drag changes the length by the pointer's travel along the line, toward
+ * B to lengthen and toward A to shorten — see `computeStretch`. */
 function MiddleHandle({
   x, y, testId, onPointerDown, onKeyDown, name,
 }: {
