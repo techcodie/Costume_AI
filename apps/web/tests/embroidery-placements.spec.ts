@@ -191,7 +191,22 @@ test.describe('a design worked in more than one place', () => {
     expect(ids.some((id) => id === ''), 'a placement row has no identity').toBe(false);
   });
 
-  test('every placement carries a stitch figure and every figure is labelled', async ({ page }) => {
+  /*
+   * ══ THIS TEST USED TO ASSERT THE DEFECT, AND THE INVERSION IS THE POINT ══
+   *
+   * It read the plan's own span count and required EVERY row to print it, with
+   * the comment explaining that the figure was a property of the artwork and
+   * so could not differ. That was an accurate description of the product and
+   * the product was wrong: a sleeve badge at 0.11 of the chest and a back panel
+   * at 0.44 differ by sixteen times in area, and the "N placements, N x M spans
+   * in total" line beneath was arithmetic over a constant.
+   *
+   * Each row is now measured at its own placement, so the claim inverts: the
+   * figures must DIFFER down a list of different presets. Recorded rather than
+   * quietly rewritten, because a diff that turns `toContain` into `not` with no
+   * explanation is indistinguishable from somebody making a failing test pass.
+   */
+  test('every placement carries its own span figure, labelled, and they differ', async ({ page }) => {
     /*
      * THE PLAN IS READ BEFORE THE ADDS, AND THAT IS NOT AN ORDERING WHIM.
      *
@@ -199,13 +214,9 @@ test.describe('a design worked in more than one place', () => {
      * `emb-canvas` from the page — it is the design canvas, and the garment
      * view has its own. Reading `data-plan` afterwards waits ninety seconds for
      * an element that is deliberately gone.
-     *
-     * Reading it first is also the honest order: the plan is a property of the
-     * ARTWORK and the settings, not of where the design is placed. That it is
-     * unchanged by adding placements is the very invariance this test is about.
      */
     const planned = await stitches(page);
-    expect(planned, 'no plan to compare the rows against').toBeGreaterThan(200);
+    expect(planned, 'no plan to measure the rows from').toBeGreaterThan(200);
 
     await page.getByTestId('emb-placement-add').click();
     await page.getByTestId('emb-placement-add').click();
@@ -223,16 +234,38 @@ test.describe('a design worked in more than one place', () => {
       await expect(qualifiers.nth(i)).toHaveText('spans');
     }
 
-    /* And the figures are the plan's own, not invented per row. */
     const figures = await page.getByTestId('emb-placement-stitches').allInnerTexts();
     expect(figures).toHaveLength(3);
-    for (const text of figures) {
-      expect(text).toContain(planned.toLocaleString('en-US'));
-      expect(text).toContain('spans');
+    const counts = figures.map(
+      (t) => Number(/([\d,]+)/.exec(t)?.[1]?.replace(/,/g, '') ?? -1),
+    );
+    for (const n of counts) {
+      /* -1 IS OUTSIDE THE PERMITTED RANGE. A `0` fallback would satisfy this
+         and then collapse the distinctness check below into one value. */
+      expect(n, 'a placement row printed no span figure').toBeGreaterThan(0);
     }
+
+    /* `addPlacement` takes the first FREE preset, so three rows are three
+       different presets at three different scales. Identical figures mean the
+       measurement is not reaching the row. */
+    expect(
+      new Set(counts).size,
+      `three placements at three scales all report ${String(counts[0])} spans, `
+      + 'which is the figure being a property of the artwork rather than of '
+      + 'the artwork at a size',
+    ).toBe(3);
   });
 
-  test('the total says it is a total of preview figures, and says why they match', async ({ page }) => {
+  /*
+   * INVERTED FOR THE SAME REASON AS THE TEST ABOVE. It asserted the total was
+   * `planned x 2` and that the note EXPLAINED why the rows matched. Both halves
+   * described a figure that multiplied a constant by a row count.
+   *
+   * What a total owes a reader is that the column adds up to it — somebody
+   * who checks the arithmetic by hand has to get this number — so that is
+   * what is asserted, from the rendered rows rather than from the model.
+   */
+  test('the total is the sum of the rows, and the rows add up to it', async ({ page }) => {
     /* Before the add, for the reason given in the test above: the add switches
        the preview to the garment and the design canvas goes with it. */
     const planned = await stitches(page);
@@ -246,14 +279,31 @@ test.describe('a design worked in more than one place', () => {
     await expect(note).toContainText('2 placements');
     await expect(note).toContainText('spans in total');
 
-    /* THE FIGURE IS KNOWN TO BE WRONG IN ONE DIRECTION AND SAYS SO HERE TOO,
-       not only in the caption at the bottom of the page. Every placement
-       reporting the same number is the visible symptom of that, and a reader
-       who is not told why will conclude the two really do take equal work. */
-    await expect(note).toContainText('property of the ARTWORK');
-    await expect(note).toContainText('thread length, stitched area');
+    /* ADDED FROM WHAT IS ON SCREEN. Recomputing the expectation from the model
+       would let a rendering bug agree with itself: the claim is that a reader
+       adding the visible column reaches the visible total. */
+    const rows = page.getByTestId('emb-placement-stitches');
+    await expect(rows).toHaveCount(2);
+    const counts = (await rows.allInnerTexts()).map(
+      (t) => Number(/([\d,]+)/.exec(t)?.[1]?.replace(/,/g, '') ?? -1),
+    );
+    expect(counts).toHaveLength(2);
+    for (const n of counts) expect(n, 'a row printed no figure').toBeGreaterThan(0);
 
-    await expect(note).toContainText((planned * 2).toLocaleString('en-US'));
+    const sum = counts.reduce((a, b) => a + b, 0);
+    await expect(note).toContainText(sum.toLocaleString('en-US'));
+
+    /* AND THE TOTAL IS NOT THE OLD ARITHMETIC. Two placements of equal size
+       would make a sum and a doubling agree, so the presets have to differ —
+       `addPlacement` takes the first free one, which they do.
+
+       Guarded rather than assumed: if the two ever did come out equal, this
+       test would be passing on a product where the constant-multiplication
+       defect had come back. */
+    expect(counts[0], 'the two placements measure the same, so the sum below '
+      + 'cannot distinguish a real total from a doubled constant')
+      .not.toBe(counts[1]);
+    expect(sum, 'the total equals one row doubled').not.toBe((counts[0] ?? 0) * 2);
   });
 
   test('a placement is removed by identity, not by position', async ({ page }) => {

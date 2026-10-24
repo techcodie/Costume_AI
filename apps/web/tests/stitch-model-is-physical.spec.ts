@@ -212,16 +212,35 @@ test.describe('every figure scales with the placement', () => {
 
     expect(back.widthMm / sleeve.widthMm, 'width did not scale with placement')
       .toBeCloseTo(4, 1);
-    expect(back.totalSurfaceMm / sleeve.totalSurfaceMm,
-      'thread length did not scale with placement').toBeCloseTo(4, 1);
     expect(back.totalAreaMm2 / sleeve.totalAreaMm2,
       'stitched area did not scale with the SQUARE of the placement').toBeCloseTo(16, 0);
 
-    /* The span count is a property of the PLAN, not of where it is placed, so
-       it must NOT scale — placing the same design larger does not subdivide it
-       into more spans. Asserted so the two kinds of figure cannot be confused. */
-    expect(back.totalSpans, 'the span count changed with placement, which it must not')
-      .toBe(sleeve.totalSpans);
+    /*
+     * ══ THREAD SCALES WITH AREA, NOT WITH WIDTH ══
+     *
+     * This demanded 4x, and the 4x WAS the defect. Thread derived from the
+     * preview's spans and scaled linearly means a design placed four times
+     * wider covers SIXTEEN times the area with FOUR times the thread — the
+     * same artwork filled sixteen times more sparsely for being placed bigger.
+     * A workshop quoting from that runs short by the same factor.
+     *
+     * A workshop re-digitises at the placed size, which holds density and
+     * therefore scales thread with area.
+     */
+    expect(
+      back.totalSurfaceMm / sleeve.totalSurfaceMm,
+      'surface thread did not scale with AREA. If it scales with WIDTH, density '
+      + 'is falling as the design grows and the estimate is short by that factor '
+      + 'on every large placement.',
+    ).toBeCloseTo(16, 0);
+
+    /* The density itself is held — same millimetres between rows at both sizes.
+       That is what "re-digitised" means, and what makes the above true. */
+    expect(back.pitchMm, 'row spacing moved with the placement')
+      .toBeCloseTo(sleeve.pitchMm, 6);
+
+    expect(back.totalSpans, 'spans did not scale with area either')
+      .toBeGreaterThan(sleeve.totalSpans * 10);
   });
 });
 
@@ -286,5 +305,170 @@ test.describe('the span-to-width band is held by code, not by a sentence', () =>
     expect(bead, 'the note must say density cannot fix it').toContain('Density will not change it');
     expect(aspectNote({ stitchLength: 'medium', thickness: 'heavy' }))
       .toContain('below commercial practice');
+  });
+});
+
+test.describe('the satin cap is a physical limit, and placement must not step past it', () => {
+  /*
+   * ══ AN IMPOSSIBILITY THE MODEL SHOULD NOT BE ABLE TO EMIT ══
+   *
+   * SATIN_CAP_MM is 10mm because commercial practice stops satin there and
+   * tatami-fills anything wider, and SATIN_HALF_WIDTH is derived from it. But
+   * the plan decides satin in DESIGN pixels, so the cap binds at one size.
+   *
+   * THE PRESET TABLE BELOW IS CONDITIONED ON A 512-PIXEL DESIGN AND SAYS SO,
+   * which the first version of this comment did not — and that omission is
+   * the same fault the rest of this branch is about. The column depends on the
+   * artwork's own pixel width as well as the placement, so the same presets
+   * against the 320-pixel test artwork give 8.6mm, 12.5mm and 34.3mm instead.
+   *
+   *     at plan.width = 512 (natural size 100mm):
+   *     sleeve        53mm placed    widest satin column   5.4mm   ok
+   *     left-chest    77mm                                 7.8mm   ok
+   *     custom       134mm                                13.7mm   1.4x over
+   *     centre-chest 163mm                                16.6mm   1.7x over
+   *     back         211mm                                21.4mm   2.1x over
+   *
+   * The ARTWORK-INDEPENDENT rule is asserted separately below, and it is the
+   * one worth knowing: the column is 10.156mm x (placed / natural), so the cap
+   * is passed whenever a design is placed above 98.5% of its own natural size.
+   *
+   * A 21mm satin column is not something a workshop sews — it re-digitises —
+   * so a figure computed as though it would be sewn is wrong about the object
+   * being made.
+   *
+   * Same shape as every other finding on this branch: a constant encoding a
+   * physical limit, and a transform that silently steps past it.
+   */
+  test('every preset is flagged when its placed satin column passes the cap', () => {
+    const region = solidRegion(512, 512);
+    const s = settings();
+    const plan = buildPlan(region, PALETTE, s);
+
+    const PRESETS = [
+      ['sleeve', 0.11], ['left-chest', 0.16], ['custom', 0.28],
+      ['centre-chest', 0.34], ['back', 0.44],
+    ] as const;
+    expect(PRESETS, 'no presets to check').toHaveLength(5);
+
+    const seen: { name: string; columnMm: number; flagged: boolean }[] = [];
+    for (const [name, scale] of PRESETS) {
+      const m = measureDesign(plan, { scale }, s);
+      seen.push({ name, columnMm: m.satinColumnMm, flagged: m.exceedsSatinCap });
+
+      /* The flag and the arithmetic must agree, or the flag is decoration. */
+      expect(
+        m.exceedsSatinCap,
+        `${name}: placed satin column ${m.satinColumnMm.toFixed(1)}mm against a `
+        + `${SATIN_CAP_MM}mm cap, but exceedsSatinCap says ${String(m.exceedsSatinCap)}`,
+      ).toBe(m.satinColumnMm > SATIN_CAP_MM);
+    }
+
+    /* NON-VACUITY IN BOTH DIRECTIONS. A model flagging everything, or nothing,
+       satisfies the per-preset check perfectly. The cap must discriminate. */
+    expect(seen.filter((x) => x.flagged).length,
+      'no preset trips the cap, so this proves nothing').toBeGreaterThan(0);
+    expect(seen.filter((x) => !x.flagged).length,
+      'every preset trips the cap, so the flag is not discriminating').toBeGreaterThan(0);
+
+    /* And the SMALL placements must be the safe ones. If that inverted, the
+       arithmetic is backwards rather than merely wrong. */
+    const sleeve = seen.find((x) => x.name === 'sleeve');
+    const back = seen.find((x) => x.name === 'back');
+    expect(sleeve?.flagged, 'a 53mm sleeve badge should not exceed a 10mm column').toBe(false);
+    expect(back?.flagged, 'a 211mm back panel should exceed it').toBe(true);
+    expect((back?.columnMm ?? 0) / (sleeve?.columnMm ?? 1),
+      'the column did not scale with the placement at all').toBeCloseTo(4, 0);
+  });
+
+  /**
+   * ── THE RULE, RATHER THAN A ROW OF IT ──
+   *
+   * The test above is a table of presets against one artwork size, and a table
+   * is a sample. It was written believing the column was a function of the
+   * preset alone, and it is not: the same five presets against the 320-pixel
+   * test artwork give 8.6mm, 12.5mm and 34.3mm where the 512-pixel one gives
+   * 5.4mm, 7.8mm and 21.4mm. A test that only ever sees one artwork size
+   * cannot tell a rule about placement from a rule about placement AND
+   * resolution, and would have agreed with either.
+   *
+   * So this asserts the closed form, across two region sizes:
+   *
+   *     column = 2 x SATIN_HALF_WIDTH x MM_PER_PX x (placed / natural)
+   *     natural = plan.width x MM_PER_PX
+   *
+   * which makes the cap a statement about RELATIVE size: it is passed whenever
+   * a design is placed above 98.5% of its own natural size, whatever the
+   * artwork's pixel dimensions. Checked against the product's own rendered
+   * figures at three presets and two resolutions, agreeing to the printed
+   * digit each time.
+   */
+  test('the column is a ratio to the design’s own natural size, not a preset', () => {
+    const s = settings();
+    /* TWO RESOLUTIONS. One region cannot distinguish the rule from the table,
+       which is exactly how the table came to be believed. */
+    const SIZES = [320, 512] as const;
+    const PLACED = [0.11, 0.16, 0.34, 0.44] as const;
+
+    const seen: { px: number; scale: number; ratio: number; over: boolean }[] = [];
+    for (const px of SIZES) {
+      const plan = buildPlan(solidRegion(px, px), PALETTE, s);
+      const naturalMm = px * MM_PER_PX;
+      for (const scale of PLACED) {
+        const m = measureDesign(plan, { scale }, s);
+        /* THE CLOSED FORM, not a recomputation of the implementation: this is
+           written from the physical statement (a design placed k times its own
+           size has satin k times as wide) rather than from the code. */
+        const expected = 2 * SATIN_HALF_WIDTH * MM_PER_PX * (m.widthMm / naturalMm);
+        expect(
+          m.satinColumnMm,
+          `${String(px)}px design placed at ${String(scale)}: the column is not `
+          + 'the placed-over-natural ratio times the design-space column, so it '
+          + 'depends on something other than relative size',
+        ).toBeCloseTo(expected, 6);
+
+        seen.push({
+          px, scale, ratio: m.widthMm / naturalMm, over: m.exceedsSatinCap,
+        });
+      }
+    }
+
+    expect(seen, 'nothing measured').toHaveLength(SIZES.length * PLACED.length);
+
+    /*
+     * AND THE FLAG IS A FUNCTION OF THAT RATIO ALONE. This is the claim a
+     * preset table cannot make: two designs of different pixel width placed at
+     * the same fraction of their own natural size must agree about the cap.
+     */
+    const threshold = SATIN_CAP_MM / (2 * SATIN_HALF_WIDTH * MM_PER_PX);
+    for (const row of seen) {
+      expect(
+        row.over,
+        `${String(row.px)}px at scale ${String(row.scale)} is placed at `
+        + `${row.ratio.toFixed(3)}x its natural size, against a threshold of `
+        + `${threshold.toFixed(3)}x, and the flag disagrees`,
+      ).toBe(row.ratio > threshold);
+    }
+
+    /* NON-VACUITY IN BOTH DIRECTIONS, and specifically across the resolutions:
+       if every row of one size agreed and every row of the other did not, the
+       loop above would pass while the rule was about pixels rather than
+       ratios. */
+    for (const px of SIZES) {
+      const mine = seen.filter((r) => r.px === px);
+      expect(mine.filter((r) => r.over).length,
+        `no placement trips the cap at ${String(px)}px`).toBeGreaterThan(0);
+      expect(mine.filter((r) => !r.over).length,
+        `every placement trips the cap at ${String(px)}px`).toBeGreaterThan(0);
+    }
+
+    /* THE TWO RESOLUTIONS MUST DISAGREE ABOUT AT LEAST ONE PRESET, or this
+       test ran against two sizes and learned nothing from the second. The
+       0.16 left-chest preset is the one: 0.848x natural at 512px, 1.232x at
+       320px, so one is under the cap and the other is not. */
+    const at512 = seen.find((r) => r.px === 512 && r.scale === 0.16);
+    const at320 = seen.find((r) => r.px === 320 && r.scale === 0.16);
+    expect(at512?.over, 'a 512px design at left chest should sit under the cap').toBe(false);
+    expect(at320?.over, 'a 320px design at left chest should pass it').toBe(true);
   });
 });

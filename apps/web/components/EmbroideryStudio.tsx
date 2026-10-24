@@ -51,6 +51,7 @@ import {
   DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
   describeDesign, nearestThreadKey, placementLabel, presetPlacement, styleLabel, threadByKey,
   measureDesign, aspectNote,
+  FABRIC_MM, SATIN_CAP_MM,
   defaultPlacement, newPlacementId, MAX_PLACEMENTS,
   type Density, type EmbroiderySettings, type EmbroideryStyle, type PaletteEntry,
   type Placement, type PlacementPreset, type StitchLength, type StitchPlan, type Thickness,
@@ -1060,16 +1061,6 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
     threads: threadCount,
     style: styleLabel(settings.style),
     density: DENSITIES.find((x) => x.key === settings.density)?.label ?? settings.density,
-    /*
-     * SPANS, NOT STITCHES, AND THE WORD IS THE POINT.
-     *
-     * One element of `plan.stitches` is a span — a centre, an angle and a
-     * length. The array is unordered and unconnected: no sequence, no travel
-     * between spans, no jumps, no tie-offs. A machine stitch count counts a
-     * PATH, so no scalar converts one into the other and this must never be
-     * called a stitch count.
-     */
-    spans: plan.stitches.length,
   };
 
   /**
@@ -1082,6 +1073,62 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
    * and used to report identical numbers.
    */
   const measured = plan === null ? null : measureDesign(plan, placement, settings);
+
+  /*
+   * ══ EVERY PLACEMENT'S OWN FIGURE, KEYED ON ITS OWN ID ══
+   *
+   * The rows used to print one number repeated, because the count was a
+   * property of the artwork. It is now a property of the artwork AT A SIZE, so
+   * a sleeve badge and a back panel differ — which is the whole of Phase 0's
+   * headline defect, and the reason the "in total" line was arithmetic over a
+   * constant.
+   *
+   * BY ID, NEVER BY INDEX. The list is reorderable, removable and
+   * undoable; CLAUDE.md has this mistake in four shapes and the costume table
+   * paid for one of them.
+   *
+   * Cheap because `measureDesign` is O(1) now: `coveredPx` is counted once in
+   * `buildPlan`, so twelve placements is twelve divisions rather than twelve
+   * walks of a quarter-million-byte mask.
+   */
+  const spansByPlacement = new Map(
+    plan === null ? [] : placements.map(
+      (pl) => [pl.id, measureDesign(plan, pl, settings).totalSpans] as const,
+    ),
+  );
+  let spansAcrossAll = 0;
+  for (const n of spansByPlacement.values()) spansAcrossAll += n;
+
+  /*
+   * ══ EACH ROW'S FIGURES, LOOKED UP BY IDENTITY AND NOT BY POSITION ══
+   *
+   * `perThread` is sorted by thread length descending, so entry 0 is NOT
+   * palette row 0 — and the obvious key, `threadKey`, is not an identity
+   * either: two palette colours can both be nearest the same spool. Either
+   * mistake makes a row render its neighbour's thread length, silently, and
+   * only on designs where the collision happens.
+   *
+   * `planThreadIndex` is the plan's own thread index, which `buildPlan` builds
+   * with `palette.map` — so it IS the palette row index.
+   */
+  const threadMm = new Map(
+    (measured?.perThread ?? []).map((t) => [t.planThreadIndex, t] as const),
+  );
+
+  /*
+   * HOW MANY ROWS ORDER EACH SPOOL, which is not always one.
+   *
+   * `threadCount` above already dedupes the keys to count spools, so the
+   * collision is known-reachable rather than theoretical. It matters for a
+   * BUYING figure: two rows each reporting a length against one cone is two
+   * lines for one purchase, and a workshop reading the rows alone buys it
+   * twice. The row says so rather than leaving the addition to be noticed.
+   */
+  const rowsPerSpool = new Map<string, number>();
+  for (const i of stitched) {
+    const key = settings.threadKeys[i] ?? nearestThreadKey(palette[i]?.rgb ?? [0, 0, 0]);
+    rowsPerSpool.set(key, (rowsPerSpool.get(key) ?? 0) + 1);
+  }
 
   /** Where this stitch length and thickness land against the engine's own
    * span-to-width rule. Null inside commercial practice. */
@@ -1232,17 +1279,19 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               palette editor keyed its rows on mutable content, React unmounted
               the row on the first keystroke, and the field kept one character.
 
-              THE STITCH FIGURE IS ON EVERY ROW AND LABELLED ON EVERY ROW. A
+              THE SPAN FIGURE IS ON EVERY ROW AND LABELLED ON EVERY ROW. A
               partially applied marker is worse than none — the master
               breakdown marked one scene reference "(position)" and left the
               identical figure unmarked beside it on 94 rows, which taught the
               reader that unmarked meant the production's own number.
 
-              And the figure is the SAME on every row, because the count does
-              not change with scale. That is a known defect in one direction,
-              not a measurement, so the note below says it rather than leaving
-              a reader to conclude that a sleeve badge and a back panel really
-              do take identical work.
+              AND IT IS NOW THAT ROW'S OWN FIGURE. It used to be the same
+              number repeated, because the count was a property of the artwork
+              and not of the artwork at a size — so a sleeve badge and a back
+              panel, sixteen times its area, reported identically and the note
+              beneath had to apologise for it. Each row is measured at its own
+              placement, so the column differs down the list and the total is
+              a sum of it.
             */}
             {ready ? (
               <>
@@ -1265,14 +1314,14 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                         <span className="emb__place-side">
                           {sideForPlacement(pl.preset) === 'back' ? 'back' : 'front'}
                         </span>
-                        {summary === null ? null : (
+                        {spansByPlacement.has(pl.id) ? (
                           <span className="emb__place-count" data-testid="emb-placement-stitches">
-                            {summary.spans.toLocaleString()}{' '}
+                            {(spansByPlacement.get(pl.id) ?? 0).toLocaleString()}{' '}
                             <span data-testid="emb-placement-stitch-qualifier">
                               spans
                             </span>
                           </span>
-                        )}
+                        ) : null}
                       </button>
                       <button
                         type="button"
@@ -1320,13 +1369,20 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                   ) : null}
                 </div>
                 {placements.length > 1 ? (
+                  /*
+                    A SUM, NOW, AND NOT MULTIPLICATION BY A CONSTANT.
+                    This read `spans × placements.length`, which is the shape
+                    of the defect rather than a total: three placements of
+                    wildly different size contributed identically. Each row
+                    carries its own figure, so the total is their sum and a
+                    reader can add the column up and get this number.
+                  */
                   <p className="emb__muted" data-testid="emb-placements-note">
                     {`${String(placements.length)} placements, `}
-                    <b>{((summary?.spans ?? 0) * placements.length).toLocaleString()}</b>
-                    {' spans in total. '}
-                    A span count is a property of the ARTWORK, so every placement
-                    reports the same one. The figures that DO change with size —
-                    thread length, stitched area — are per placement, for the one
+                    <b>{spansAcrossAll.toLocaleString()}</b>
+                    {' spans in total — the sum of the rows above, which differ because '}
+                    a sleeve badge and a back panel are not the same amount of work.
+                    Thread length and stitched area are per placement, for the one
                     selected.
                   </p>
                 ) : null}
@@ -1356,6 +1412,46 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 >{p.label}</button>
               ))}
             </div>
+            {/*
+              ══ THE ENGINE'S OWN LIMIT, CHECKED WHERE IT ACTUALLY APPLIES ══
+
+              `SATIN_CAP_MM` is 10mm because commercial practice stops satin
+              there and tatami-fills anything wider; `SATIN_HALF_WIDTH` is
+              derived from it. But `buildPlan` decides satin in DESIGN pixels
+              and takes no placement, so the cap binds at one size only:
+
+                  column = 10.156mm x (placed width / the design's natural size)
+
+              where the natural size is `plan.width x MM_PER_PX` — the design
+              at the engine's own scale. SO IT IS PASSED WHENEVER THE DESIGN IS
+              PLACED LARGER THAN ITSELF, which most presets do: the authored
+              test artwork is 62.5mm natural, and left chest puts it at 77mm
+              and a back panel at 211mm, giving columns of 12.5mm and 34.3mm.
+
+              A constant encoding a physical limit, and a transform stepping
+              past it silently — the same shape as every other finding on this
+              branch.
+
+              IT IS A WARNING AND NOT A REFUSAL, and the distinction is the
+              workshop's own: a shop handed a 21mm satin column does not
+              decline the job, it RE-DIGITISES that area as a fill. So the
+              design is makeable and the figures survive — thread length and
+              area come off the mask and the row pitch, neither of which knows
+              whether a region was drawn as satin or as fill. What does not
+              survive is the DRAWING: the preview above shows columns at this
+              size that nobody would sew. Saying that is the whole job here.
+            */}
+            {measured !== null && measured.exceedsSatinCap ? (
+              <p className="emb__warn" data-testid="emb-satin-cap-note">
+                At this size the widest satin column is{' '}
+                <b data-testid="emb-satin-column">{measured.satinColumnMm.toFixed(1)} mm</b>,
+                past the {SATIN_CAP_MM} mm this preview draws satin to. A workshop
+                re-digitises a column that wide as a fill — the thread and area
+                figures hold, because they follow the covered area and the row
+                spacing rather than how a region is drawn. The preview is showing
+                columns at a width nobody sews.
+              </p>
+            ) : null}
             {/*
               THE ONE THING A SAVED PLACEMENT CANNOT SAY.
 
@@ -1616,46 +1712,67 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 <li><b>{summary.threads}</b> thread{summary.threads === 1 ? '' : 's'}</li>
                 <li>{summary.style} stitch</li>
                 <li>{summary.density} density</li>
-                {/*
-                  THE COUNT SAYS WHOSE IT IS.
-
-                  It was a bare bolded number beside the threads and the style,
-                  and a stitch count is what a workshop QUOTES ON. This one is
-                  not a machine stitch count and is wrong as one in two
-                  independent ways, both in the same direction:
-
-                    · the preview is laid ~2.4x more open than real fill —
-                      PITCH medium is 5px at the engine's own 5.12px/mm, so
-                      0.98mm between rows where real fill runs about 0.4mm.
-                      WORKING_SIZE's comment says why that is right for a
-                      PICTURE: at true density the rows would be 2px apart and
-                      the preview would be mush.
-
-                    · it does not move when the design is scaled. `buildPlan`
-                      takes no placement and `EmbroiderySettings` has no scale,
-                      so the same artwork on a sleeve (0.11 of the garment) and
-                      across a back (0.44 — sixteen times the area) reports the
-                      SAME figure.
-
-                  This is departure 2's shape in a different unit: the model
-                  does not cost the wardrobe because its itemisation measured
-                  half an outfit and a systematic error does not average out. A
-                  tailor who quotes against this under-quotes, always.
-
-                  So it is labelled where it is read, not only on the export
-                  control below.
-                */}
-                <li>
-                  <b>{summary.spans.toLocaleString()}</b>{' '}
-                  <span data-testid="emb-stitch-qualifier">spans</span>
-                </li>
                 {measured === null ? null : (
                   <>
+                    {/*
+                      ══ ONE WORD, ONE QUANTITY ══
+
+                      This printed `plan.stitches.length` — the marks the
+                      PREVIEW drew. Two things were then wrong with it at once.
+
+                      It did not move when the design was placed: `buildPlan`
+                      takes no placement, so the same artwork on a sleeve (0.11
+                      of the garment) and across a back (0.44, sixteen times
+                      the area) reported the SAME figure, and "3 placements,
+                      5,226 spans in total" was arithmetic over a constant.
+
+                      And once each thread row printed its own span count, the
+                      screen carried TWO DIFFERENT NUMBERS UNDER ONE WORD —
+                      measured on the authored test artwork at left chest, the
+                      summary said 512 spans while the two rows said 679 and
+                      130. Both were honest about different quantities, which
+                      is the worse version of the two-spellings-of-one-fact
+                      problem this file keeps hitting: here it is one spelling
+                      of two facts, and nothing on screen distinguished them.
+
+                      So the preview's own mark count is no longer rendered
+                      anywhere. The figure is the modelled one: the span-length
+                      marks the real density implies over the area actually
+                      covered, at the size actually placed. It still is not a
+                      machine stitch count — see the caption — because it is
+                      still not a PATH.
+                    */}
+                    <li>
+                      <b data-testid="emb-span-total">
+                        {measured.totalSpans.toLocaleString()}
+                      </b>{' '}
+                      <span data-testid="emb-stitch-qualifier">spans</span>
+                    </li>
+                    {/*
+                      THE TOTAL IS SPLIT BECAUSE THE ROWS ARE SPLIT.
+
+                      Leaving this as one mixed figure while each thread row
+                      prints its two components apart is the half-applied
+                      marker exactly: a reader who has learned from the rows
+                      that thread comes in two parts reads an unqualified total
+                      as the exact one. It is the same sum either way; only one
+                      of the two spellings says which half is assumed.
+                    */}
                     <li>
                       <b data-testid="emb-thread-total">
                         {(measured.totalThreadMm / 1000).toFixed(2)} m
                       </b>{' '}
                       <span data-testid="emb-thread-qualifier">thread, all colours</span>
+                      <span className="emb__fact-split" data-testid="emb-thread-split">
+                        <span data-testid="emb-surface-total">
+                          {(measured.totalSurfaceMm / 1000).toFixed(2)} m
+                        </span>
+                        {' on the face, plus '}
+                        <span data-testid="emb-penetration-total">
+                          {(measured.totalPenetrationMm / 1000).toFixed(2)} m
+                        </span>
+                        {' through the cloth'}
+                      </span>
                     </li>
                     <li>
                       <b data-testid="emb-area-total">
@@ -1693,8 +1810,9 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               span is one mark; a machine counts a PATH, with travel, jumps and
               tie-offs this preview has no notion of. No factor converts one
               into the other, so neither is reported rather than reported
-              loosely. Thread length, stitched area and size are properties of
-              the marks themselves and are quotable.
+              loosely. Thread length, stitched area, span count and size follow
+              from the area the design covers and the density it is worked at,
+              neither of which needs a path — those are quotable.
             </span>
           </p>
         </section>
@@ -1797,6 +1915,10 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                   const chosen = settings.threadKeys[i] ?? nearestThreadKey(entry.rgb);
                   const worked = stitched.has(i);
                   const spool = threadByKey(chosen);
+                  /* BY `i`, THE PALETTE ROW INDEX. See `threadMm` above for why
+                     neither the array position nor the thread key will do. */
+                  const mm = threadMm.get(i);
+                  const shared = (rowsPerSpool.get(chosen) ?? 1) > 1;
                   return (
                     <li
                       key={entry.hex + String(i)}
@@ -1829,6 +1951,72 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                           </span>
                         )}
                       </span>
+                      {/*
+                        ══ WHAT THIS COLOUR COSTS, IN THE TWO PARTS A WORKSHOP
+                           TREATS DIFFERENTLY ══
+
+                        A single thread figure is a mixture of two quantities
+                        with different standing, and a workshop cannot discount
+                        the half it knows better than we do:
+
+                          · THE SURFACE PATH is exact given the placed size.
+                            Rows pitchMm apart across a covered area means the
+                            row length IS area / pitch, and the mask gives the
+                            area to the pixel. Nothing about it is assumed.
+
+                          · THE PENETRATION ALLOWANCE is an ASSUMPTION, and a
+                            coarse one: four fabric thicknesses per span, at a
+                            fabric thickness of FABRIC_MM. A drill is thicker,
+                            a shirting thinner, and the shop knows which it is
+                            cutting.
+
+                        So they are printed apart. A tailor working canvas can
+                        scale the second and leave the first alone, which is
+                        impossible if the only figure on screen is their sum.
+
+                        SPANS, NEVER STITCHES — the figure is a count of marks
+                        and not of a machine path. Same word as everywhere else
+                        on this screen, deliberately.
+                      */}
+                      {worked && mm !== undefined ? (
+                        <span className="emb__thread-mm" data-testid={`emb-thread-mm-${String(i)}`}>
+                          <span className="emb__thread-mm-sum">
+                            <b data-testid={`emb-thread-total-${String(i)}`}>
+                              {(mm.totalMm / 1000).toFixed(2)} m
+                            </b>{' '}
+                            of {spool.name.toLowerCase()}
+                          </span>
+                          <span className="emb__thread-mm-split">
+                            <span data-testid={`emb-thread-surface-${String(i)}`}>
+                              {(mm.surfaceMm / 1000).toFixed(2)} m
+                            </span>
+                            {' on the face, plus '}
+                            <span data-testid={`emb-thread-penetration-${String(i)}`}>
+                              {(mm.penetrationMm / 1000).toFixed(2)} m
+                            </span>
+                            {' through the cloth'}
+                          </span>
+                          <span className="emb__thread-mm-note">
+                            {mm.spans.toLocaleString()}{' '}
+                            <span data-testid={`emb-thread-span-qualifier-${String(i)}`}>spans</span>
+                            {' · '}
+                            {Math.round(mm.areaMm2).toLocaleString()} mm² covered
+                          </span>
+                          {/* SAID ON THE ROW, not inferred from the spool
+                              names matching. A buying figure that has to be
+                              added to another one is a different fact from a
+                              buying figure. */}
+                          {shared ? (
+                            <span
+                              className="emb__thread-mm-shared"
+                              data-testid={`emb-thread-shared-${String(i)}`}
+                            >
+                              Another colour is worked in {spool.name.toLowerCase()} too —
+                              one cone, two lines. Add them before ordering.
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
                       {worked ? (
                         <span className="emb__thread-picks">
                           {THREADS.map((t) => (
@@ -1850,6 +2038,24 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                   );
                 })}
               </ul>
+            )}
+            {/*
+              THE ASSUMPTION IS NAMED, ONCE, BENEATH EVERY FIGURE IT MOVES.
+
+              Once and not per row: it is the SAME assumption on every row, so
+              repeating it four times would be noise rather than provenance.
+              The provenance scar is about a marker applied to one instance of
+              a fact and not the next — here one statement covers the whole
+              list, and the row prints the component separately so the reader
+              can see which half this sentence is about.
+            */}
+            {measured === null ? null : (
+              <p className="emb__muted" data-testid="emb-penetration-basis">
+                The through-the-cloth part assumes <b>{FABRIC_MM.toFixed(1)} mm</b> of
+                fabric — a mid-weight woven — and four thicknesses per span. The
+                on-the-face part assumes nothing: it is the row length the covered
+                area implies at this density.
+              </p>
             )}
           </section>
         </aside>

@@ -147,15 +147,15 @@ test.describe('the embroidery studio', () => {
   /**
    * ── WHAT THE COUNT CLAIMS ──
    *
-   * A stitch count is what a workshop QUOTES ON, and this one is not a machine
-   * count. It is low in two independent ways and both run the same direction:
-   * the preview lays rows about 2.4x more open than real fill, and the figure
-   * does not move when the design is scaled, because `buildPlan` takes no
-   * placement.
+   * A stitch count is what a workshop QUOTES ON, and no figure on this screen
+   * is one. The reason is STRUCTURAL and not a question of accuracy: a machine
+   * counts a PATH — ordered, with travel between marks, jumps and tie-offs —
+   * and this is a SET of marks with no order at all. No scalar converts one
+   * into the other, so none is offered.
    *
-   * That is departure 2's shape in a different unit — the model does not cost
-   * the wardrobe because a systematic error does not average out. So the
-   * number says whose it is, where it is read.
+   * What the screen does report is the span count the modelled density implies
+   * over the area the design covers at the size it is placed. That is a real
+   * quantity, it moves with the placement, and it is called spans everywhere.
    */
   test('the stitch count says it is the preview\u2019s, not a machine\u2019s',
     async ({ page }) => {
@@ -178,6 +178,73 @@ test.describe('the embroidery studio', () => {
          everything rather than on one figure. */
       await expect(caveat).toContainText('quotable');
     });
+
+  /**
+   * ══ NO FIGURE ANYWHERE ON THE SCREEN IS CALLED A STITCH COUNT ══
+   *
+   * The test above checks the summary's own qualifier. This one is the
+   * EXHAUSTIVE form, and it is a different claim: the word has to be absent
+   * from every figure on the page, including ones added later by somebody who
+   * never read either test. A per-site assertion cannot make that claim, and
+   * the figures multiplied this week — a span count per placement row, a
+   * thread length per colour, two components under each.
+   *
+   * ── WHY IT MATCHES ON A DIGIT, AND NOT ON THE WORD ──
+   *
+   * CLAUDE.md: a scan for a forbidden claim must not match its negation, and
+   * the sentence it would hit is the CAREFUL one. This screen says
+   *
+   *     "There is no machine stitch count here, and no run time."
+   *
+   * precisely because it refuses to report one, and a scan for the word
+   * "stitch" fires straight through "no". Faced with that red, the cheap fix
+   * is to reword the disclaimer until the scan goes quiet — deleting a true
+   * statement to satisfy a test that exists to protect it.
+   *
+   * So the pattern requires a NUMBER immediately before the word. A figure
+   * labelled "1,742 stitches" is the thing being banned; prose about stitch
+   * counts has no digit in front of it and is left alone. The guard is checked
+   * against both below, which is the "does it stay quiet for the most careful
+   * sentence on the subject" step rather than an assumption that it does.
+   */
+  test('no number on the screen is labelled a stitch', async ({ page }) => {
+    await upload(page);
+
+    /* THE GUARD IS TESTED FIRST, against the sentence it is most likely to
+       destroy and against the string it exists to catch. A pattern nobody has
+       watched discriminate is not a guard. */
+    const NUMBERED_STITCH = /[\d,]+\s*(?:preview\s+)?stitch(?:es)?\b/i;
+    expect(NUMBERED_STITCH.test('1,742 preview stitches'),
+      'the pattern does not catch the thing it bans').toBe(true);
+    expect(NUMBERED_STITCH.test('There is no machine stitch count here, and no run time.'),
+      'the pattern fires on the honest denial, which would pressure somebody '
+      + 'into deleting it').toBe(false);
+    expect(NUMBERED_STITCH.test('512 spans'),
+      'the pattern fires on the correct label').toBe(false);
+
+    /* MORE THAN ONE PLACEMENT, so the rows that carry a figure and the total
+       line beneath them are both on screen to be read. */
+    for (let i = 0; i < 4; i += 1) await page.getByTestId('emb-placement-add').click();
+    await expect(page.getByTestId('emb-placement-row')).toHaveCount(5);
+
+    /* AUTO-RETRYING BEFORE THE ONE-SHOT READ. `innerText` snapshots once, and
+       the studio's figures arrive with the plan. */
+    await expect(page.getByTestId('emb-summary')).toBeVisible();
+    await expect(page.getByTestId('emb-count-caveat')).toBeVisible();
+
+    const text = await page.getByTestId('embroidery-studio').innerText();
+    expect(text.length, 'read an empty screen, so this asserts nothing')
+      .toBeGreaterThan(400);
+    /* NON-VACUITY: the screen really does carry numbered figures, so a pass
+       means the labels are right rather than that there was nothing to label. */
+    expect(/[\d,]+\s+spans/.test(text),
+      'no numbered span figure on screen at all').toBe(true);
+
+    const offenders = text.split('\n').filter((line) => NUMBERED_STITCH.test(line));
+    expect(offenders,
+      `a figure on screen is labelled a stitch count: ${offenders.join(' | ')}`,
+    ).toHaveLength(0);
+  });
 
   /**
    * ── THIS TEST ANTICIPATED ITS OWN REPLACEMENT, AND IT WAS RIGHT ──

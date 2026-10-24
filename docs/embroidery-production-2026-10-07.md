@@ -206,7 +206,7 @@ The standard is the brief's: could a workshop execute from this?
 |---|---|---|---|---|
 | artwork upload | reads in-browser, no round trip | yes | n/a | silently swallows a file dropped before hydration |
 | palette extraction | reduces to ≤6 dominant colours | yes | n/a | — |
-| thread mapping | nearest of 10 studio colours | **as a picture** | **no** | generic keys — `red`, `gold`. A karigar cannot order "Red" |
+| thread mapping | nearest of 7 studio colours | **as a picture** | **no** | generic keys — `red`, `gold`. A karigar cannot order "Red" |
 | style flat/satin/puff | changes satin threshold + render | yes | partly | does not change the count, correctly, but nothing says so |
 | density | changes row spacing and the count | yes | **no** | 1.8–3.4× more open than production fill |
 | stitch length | changes drawn span only | **NO** | no | the count ignores it; length belongs in the denominator |
@@ -248,8 +248,274 @@ contention, not on the product:
 
 ---
 
+## Phase 0 corrections
+
+Two numbers in the tables above were wrong when written and are corrected in
+place rather than left standing with a footnote:
+
+- **"nearest of 10 studio colours"** — `THREADS` holds **7**, counted from the
+  source. An invented number in a document whose whole argument is that this
+  surface must not render invented numbers.
+- **the stitch-count reading** was revised by Phase 1's amendment: no scalar
+  converts a bag of unordered marks into a machine stitch count, so the figure
+  is not made "defensible with a tolerance". It is renamed to what it counts.
+
+---
+
+## Phase 2 · Density under placement, and what each colour costs
+
+### The question Phase 1 left open, and the answer
+
+Phase 1 made every figure scale with the placement. The decomposition was
+exact and it exposed something worse than the bug it fixed:
+
+```
+area scales       16x   from a sleeve badge (0.11) to a back panel (0.44)
+surface thread     4x   because it was derived from the preview's span lengths
+=> stitch density falls 16x as the design grows
+```
+
+Two readings were possible and only one of them is a defect.
+
+**(a) INTENDED** — a design placed larger is a design re-digitised more
+openly, and thread per unit area genuinely falls.
+
+**(b) A LEAK** — density is a property of the stitching, not of the size, and
+the model was losing it.
+
+**THE ENGINE CARRIES ITS OWN TIEBREAKER AND IT SAYS (b).** `SATIN_CAP_MM` is
+10mm because commercial practice stops satin there and tatami-fills anything
+wider; `SATIN_HALF_WIDTH` is derived from it. `buildPlan` decides satin in
+DESIGN pixels and takes no placement, so the cap is only tested in the one
+place it cannot bind. Measured at every preset:
+
+| preset | placed width | widest satin column | against a 10mm cap |
+|---|---|---|---|
+| sleeve | 53 mm | 5.4 mm | ok |
+| left chest | 77 mm | 7.8 mm | ok |
+| custom | 134 mm | 13.7 mm | **1.4x over** |
+| centre chest | 163 mm | 16.6 mm | **1.7x over** |
+| back | 211 mm | 21.4 mm | **2.1x over** |
+
+**THAT TABLE IS CONDITIONED ON A 512-PIXEL DESIGN, and the first version of it
+did not say so** — which is this branch's own fault committed one more time: a
+figure printed without the assumption that produced it. The column depends on
+the artwork's pixel width as well as the placement, so the same five presets
+against the 320-pixel test artwork give 8.6mm, 12.5mm and 34.3mm instead.
+
+Driving the product is what caught it: the screen said **12.5 mm** at left
+chest where the table predicted 7.8. **The rule, which is artwork-independent
+and is the thing worth knowing:**
+
+```
+natural size = plan.width x MM_PER_PX          the design at the engine's scale
+satin column = 10.156mm x (placed / natural)
+```
+
+**So the cap is passed whenever a design is placed above 98.5% of its own
+natural size** — which most presets do. Verified to the printed digit at five
+points across two artwork sizes. **The two provenances are different and are
+labelled**, because "the screen said" and "the engine computed" are not the
+same claim and only the first of them is evidence about the product:
+
+| artwork | natural | placed | closed form | observed | where from |
+|---|---|---|---|---|---|
+| 320 px | 62.5 mm | 53 mm (sleeve) | 8.61 mm | 8.61, no note | rendered on screen |
+| 320 px | 62.5 mm | 77 mm (left chest) | 12.51 mm | **12.50** | rendered on screen |
+| 320 px | 62.5 mm | 211 mm (back) | 34.29 mm | **34.30** | rendered on screen |
+| 512 px | 100 mm | 53 mm | 5.38 mm | 5.40 | `measureDesign`, no browser |
+| 512 px | 100 mm | 211 mm | 21.43 mm | 21.40 | `measureDesign`, no browser |
+
+The 320-pixel rows are the running product, read out of the DOM; the 512-pixel
+rows are the engine called directly, which is where the original preset table
+came from and is exactly why it did not know about resolution.
+
+A workshop handed a 34mm satin column does not sew it; it **re-digitises that
+area as a fill**, and re-digitising preserves density. So (a) describes
+something nobody does, and the 16x fall was a leak.
+
+The unit test now asserts the closed form across **two** region sizes, because
+one size cannot tell a rule about placement from a rule about placement and
+resolution — and would have agreed with either. It also asserts that 0.16 of
+the chest is under the cap at 512px and over it at 320px, so the second
+resolution is doing work rather than being present.
+
+`measureDesign` now holds `pitchMm`, `spanMm` and `gaugeMm` at their real
+millimetre values and derives everything from the area actually covered:
+
+```
+coveredMm2      = (pixels with coverage > 0) x mmPerPx²     exact, from the mask
+totalSurfaceMm  = coveredMm2 / pitchMm                      rows pitch apart
+totalSpans      = coveredMm2 / (pitchMm x spanMm)
+```
+
+Covered area comes from the **mask** and not from Σ(span x gauge), which
+double-counts wherever a shape is worked in more than one direction. The total
+is exact; the per-colour split is an apportionment by each thread's share of
+Σ(span length) and is labelled as one.
+
+### The cap is now enforced where it applies
+
+Carried on every measurement as `satinColumnMm` and `exceedsSatinCap`, and
+surfaced on screen beside the placement presets — the control that decides the
+scale — with the measured column in it.
+
+**A WARNING AND NOT A REFUSAL**, and the distinction is the workshop's own. The
+design is makeable; the thread and area figures survive, because they follow
+the covered area and the row spacing rather than whether a region was drawn as
+satin or as fill. What does not survive is the **drawing**: the preview shows
+columns at a width nobody sews, and saying so is the whole job.
+
+### What each colour costs, in the two parts a shop treats differently
+
+Beside every worked thread row, and under the all-colours total. Read off the
+running product at left chest, not composed for this document:
+
+```
+3.61 m of blue
+2.26 m on the face, plus 1.36 m through the cloth
+679 spans · 2,204 mm² covered
+
+0.69 m of yellow
+0.43 m on the face, plus 0.26 m through the cloth
+130 spans · 420 mm² covered
+```
+
+- **the surface path is exact** given the placed size. Rows `pitchMm` apart
+  across a covered area means row length IS area / pitch, and the mask gives
+  the area to the pixel. Nothing in it is assumed.
+- **the penetration allowance is an assumption**, and a coarse one: four
+  fabric thicknesses per span at `FABRIC_MM` = 0.5mm, a mid-weight woven. A
+  drill is thicker, a shirting thinner, and the shop knows which it is cutting.
+
+Printed as one figure a workshop cannot discount the half it knows better than
+we do. The **total is split too** — leaving it as one mixed figure while each
+row prints two is the 94-row provenance scar exactly: a reader who has learned
+from the rows that thread comes in two parts reads an unqualified total as the
+exact one.
+
+The assumption is named **once**, beneath the rows, because it is the same
+assumption on every row.
+
+### One word, two quantities — found by reading the screen, not the model
+
+Measured on the running product at left chest, with the per-colour rows in
+place:
+
+```
+summary strip      512 spans
+blue row           679 spans
+yellow row         130 spans
+```
+
+**Three numbers, one word, and every one of them honest about a different
+quantity.** The summary was printing `plan.stitches.length` — the marks the
+PREVIEW drew — while the rows printed the span count the modelled density
+implies. Nothing on screen distinguished them, and a reader comparing a row to
+the total would conclude one of the two was broken.
+
+This repo's recurring scar is two spellings of one fact. This is the inverse
+and it is worse: **one spelling of two facts.**
+
+The preview's own mark count is no longer rendered anywhere. Every span figure
+is the modelled one, and that closed Phase 0's headline defect as a side
+effect — the figure now moves with the placement, so each placement row
+carries its own and the total is a sum rather than a constant times a row
+count. Read off the product:
+
+```
+3 placements, 7,738 spans in total
+  6,120 spans
+    809 spans
+    809 spans
+```
+
+6,120 + 809 + 809 = 7,738. The span column is what those rows printed; the
+placements behind it are identified by SCALE from the per-preset readings above
+rather than read off these rows — 6,120 is the only figure a 0.44 back panel
+produces and 809 the only one a 0.16 chest preset does, and `addPlacement`
+takes the first free preset, so the two 809s are the left and right chest. Before this it was `512 x 3 = 1,536`, and the note
+beneath had to explain why a sleeve badge and a back panel took identical work.
+
+Sleeve to back, every figure: **15.96x** against an area ratio of 16.
+
+| | sleeve (53 mm) | back (211 mm) | ratio |
+|---|---|---|---|
+| thread, all colours | 2.04 m | 32.56 m | 15.96 |
+| on the face | 1.27 m | 20.32 m | 16.00 |
+| through the cloth | 0.77 m | 12.24 m | 15.90 |
+| spans | 383 | 6,120 | 15.98 |
+| stitched area | 1,240 mm² | 19,846 mm² | 16.00 |
+
+Two tests were **inverted** rather than deleted, and both carry a comment
+saying so: they asserted that every placement row printed the same figure, and
+that the total was `planned x 2`. Both were accurate descriptions of a defect.
+A diff that turns `toContain` into `not` without an explanation is
+indistinguishable from somebody making a failing test pass.
+
+A further guard is exhaustive rather than per-site: **no number anywhere on the
+screen is labelled a stitch.** It matches on a DIGIT before the word, because
+the sentence a word-scan would hit is the careful one — *"There is no machine
+stitch count here"* — and a guard that pressures the next person into deleting
+a true disclaimer is arguing for the wrong side in the right uniform. The
+pattern is checked against that sentence, and against `1,742 preview stitches`,
+before it is used.
+
+### One defect this phase created, and the test that catches it
+
+`perThread` is sorted by thread length descending, so entry 0 is not palette
+row 0. The obvious repair — match the row on `threadKey` — is **also wrong**:
+two palette colours can be nearest the same spool, and the studio already knew
+it, because `threadCount` dedupes the keys to count spools. A key-matched row
+renders its neighbour's thread length, silently, and only on designs where the
+collision happens — correct in every environment it would be written in.
+
+So `ThreadConsumption` carries `planThreadIndex`, which `buildPlan` builds with
+`palette.map` and which therefore IS the palette row index. And because two
+rows CAN order one cone, the row says so: *"one cone, two lines. Add them
+before ordering."*
+
+### Verification
+
+Every assertion was watched fail. Three defects planted one at a time, each
+caught by exactly the one test written for it and by no other:
+
+| plant | what it changed | result |
+|---|---|---|
+| **A** | row figures matched on `threadKey` | `two colours on one cone keep their own figures` red — *both rows now report the same length for one cone*, 3.61 m twice |
+| **B** | the cap note rendered whenever a design existed | `the satin cap is announced where it is passed and nowhere else` red on the sleeve's `toBeHidden` |
+| **C** | surface thread back on the preview's spans | `every figure grows with the area` red — *row 1 scaled by 8.4x*, the mixture of a 4x surface and a 16x penetration |
+
+Both files restored byte-exactly after each plant (`cmp`, clean).
+
+```
+tests/stitch-model-is-physical.spec.ts        10 passed (1.1m)
+tests/embroidery-studio.spec.ts
+tests/embroidery-placements.spec.ts
+tests/embroidery-deep-link.spec.ts
+tests/embroidery-vocabularies-agree.spec.ts   70 passed (4.3m)
+tests/embroidery-thread-figures.spec.ts        7 passed (1.0m)
+```
+
+The 70 were run against the rewritten `measureDesign` before the UI changes;
+they are re-run in Phase 8 against the finished tree.
+
+### What a workshop can now be told, and what it still cannot
+
+Of the four questions Phase 0d said this surface answered **zero** of:
+
+| | |
+|---|---|
+| Where does it sit, in millimetres from a named landmark? | **still no** — the placed SIZE is in millimetres; the offset from a landmark is not. Phase 4 |
+| In what colour sequence is it sewn? | **still no** — a sequence is a path, and there is no path. Phase 3 decides what can honestly be said |
+| How much thread does it consume? | **yes**, per colour, split into an exact part and an assumed one |
+| How long does the machine run? | **still no, and deliberately** — run time is a function of a path |
+
+---
+
 ## Still to come
 
-Phases 1–9 append here. Phase 1 is the stitch count made defensible, because
-it is the number a workshop would quote on and it is currently wrong in two
-independent ways.
+Phases 3–9 append here. Phase 3 is thread identity: the keys are `red` and
+`gold`, and a karigar cannot order "Red". **It does not invent thread codes** —
+a fabricated Madeira or Isacord number is the invented-data failure wearing a
+workshop's clothes.

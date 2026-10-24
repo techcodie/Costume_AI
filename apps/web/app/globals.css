@@ -5540,6 +5540,39 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-variant-numeric: tabular-nums; min-width: 26px;
 }
 .emb__thread-picks { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+/* ── WHAT EACH COLOUR COSTS ──
+   MONO, because every figure in here is a machine value — metres, spans,
+   square millimetres. That is the rule this surface already follows for
+   `emb__thread-share`, and the reason is alignment: four rows of lengths that
+   a reader is meant to compare down the column have to line up, and a
+   proportional font moves the decimal point on every row.
+
+   The sum is the loud line and the split is the quiet one. A workshop reads
+   the sum to order and the split to adjust, in that order, so the hierarchy
+   is the reading order rather than a styling preference. */
+.emb__thread-mm {
+  display: grid; gap: 1px; padding: 5px 7px; border-radius: 2px;
+  background: var(--inset); border: 1px solid var(--rule);
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+}
+.emb__thread-mm-sum { font-size: 10.5px; color: var(--ink-secondary); }
+.emb__thread-mm-sum b { color: var(--ink); font-weight: 600; }
+.emb__thread-mm-split { font-size: 9.5px; line-height: 1.5; color: var(--ink-tertiary); }
+.emb__thread-mm-note { font-size: 9px; color: var(--ink-tertiary); }
+/* NOT styled as a warning. Two rows sharing a cone is a legitimate design
+   choice; what it needs is to be noticed before somebody orders twice. */
+.emb__thread-mm-shared {
+  font-size: 9.5px; line-height: 1.45; color: var(--ink-secondary);
+  border-top: 1px solid var(--rule); margin-top: 3px; padding-top: 3px;
+}
+/* The same split under the all-colours total in the summary strip, where the
+   row is horizontal and this has to sit under its own figure rather than
+   beside the next fact. */
+.emb__fact-split {
+  display: block; width: 100%; font-family: var(--font-mono);
+  font-size: 9px; color: var(--ink-tertiary); font-variant-numeric: tabular-nums;
+}
+.emb__facts li:has(.emb__fact-split) { display: inline-grid; gap: 1px; }
 .emb__swatch {
   width: 17px; height: 17px; border-radius: 50%; cursor: pointer; padding: 0;
   border: 1px solid var(--rule-strong);

@@ -874,6 +874,20 @@ export interface StitchPlan {
   height: number;
   threads: Thread[];
   stitches: Stitch[];
+  /**
+   * HOW MANY PIXELS OF THE ARTWORK CARRY THREAD, counted once.
+   *
+   * `coverage` is a byte per pixel and counting it is a quarter of a million
+   * reads on a 512-square design. Every figure a workshop is told derives from
+   * this number, and they are now computed PER PLACEMENT — up to twelve of
+   * them on every render — so counting it in the measurement would make the
+   * measurement quadratic in the thing that is already the slowest part of the
+   * screen.
+   *
+   * It is placement-independent by definition: a design placed larger covers
+   * more cloth, not more of itself.
+   */
+  coveredPx: number;
   /** Points on a colour boundary, with the direction the boundary RUNS —
    * the outline follows the shape, the way a real edging stitch does, rather
    * than being laid horizontally wherever the boundary happens to be. */
@@ -1140,13 +1154,20 @@ export function buildPlan(
   let unworked = 0;
   for (let i = 0; i < shape.pieces; i += 1) if (worked[i] !== 1) unworked += 1;
 
+  /* ONE PASS, HERE, because the mask is built here and read by every
+     placement's measurement. See `StitchPlan.coveredPx`. */
+  const coverage = coverageOf(region, 2);
+  let coveredPx = 0;
+  for (let i = 0; i < coverage.length; i += 1) if ((coverage[i] ?? 0) > 0) coveredPx += 1;
+
   return {
     width: region.width,
     height: region.height,
     threads,
     stitches,
     outline,
-    coverage: coverageOf(region, 2),
+    coverage,
+    coveredPx,
     span,
     gauge,
     style: settings.style,
@@ -1390,12 +1411,25 @@ export const PENETRATION_MM = 4 * FABRIC_MM;
 
 /** One colour's share of the work, in units a workshop buys and plans against. */
 export interface ThreadConsumption {
+  /*
+   * ══ THE ROW'S IDENTITY, BECAUSE THE THREAD KEY COLLIDES ══
+   *
+   * `buildPlan` builds its threads with `palette.map`, so a plan thread index
+   * IS a palette row index. `threadKey` is NOT an identity: two palette
+   * colours can both be nearest the same spool, and the studio already knows
+   * it — `threadCount` dedupes the keys to count spools. A UI row matched by
+   * key would then render its NEIGHBOUR's thread length, silently, and only
+   * for designs where two colours happen to land on one cone.
+   */
+  planThreadIndex: number;
   threadKey: string;
   threadName: string;
   /** Spans, NEVER called stitches. See the header. */
   spans: number;
   /** The path the needle traces on the FACE of the cloth. Exact, given scale. */
   surfaceMm: number;
+  /** The allowance alone, so a workshop that knows its cloth can discount it. */
+  penetrationMm: number;
   /** Surface path plus the penetration allowance. The buying figure. */
   totalMm: number;
   /** Area the thread actually covers, span length x drawn width. */
@@ -1409,9 +1443,20 @@ export interface DesignMeasurements {
   /** The garment measurement everything was sized against, carried so the
    * screen can state the assumption beside the figures it produced. */
   garmentChestMm: number;
+  /** The density this is modelled at, in real millimetres — held constant as
+   * the design is placed larger, which is what re-digitising does. */
+  pitchMm: number;
+  spanMm: number;
+  gaugeMm: number;
+  /** The widest satin column AT THIS PLACEMENT. The plan decides satin in
+   * design pixels, so this is where the engine's own 10mm cap is actually
+   * tested. */
+  satinColumnMm: number;
+  exceedsSatinCap: boolean;
   perThread: ThreadConsumption[];
   totalSpans: number;
   totalSurfaceMm: number;
+  totalPenetrationMm: number;
   totalThreadMm: number;
   totalAreaMm2: number;
   /** Covered area over the design's bounding box. A ratio, not a percentage of
@@ -1448,46 +1493,111 @@ export function measureDesign(
   const widthMm = Math.max(1, placement.scale * garmentChestMm);
   const mmPerPx = widthMm / Math.max(1, plan.width);
   const heightMm = plan.height * mmPerPx;
-  const gaugePx = PITCH[settings.density] * GAUGE[settings.thickness];
 
-  const acc = new Map<number, { spans: number; lenPx: number }>();
+  /*
+   * ══ THE DENSITY IS HELD IN REAL MILLIMETRES, NOT SCALED WITH THE PICTURE ══
+   *
+   * This is the correction that matters most on this branch, and it was found
+   * by asking what the figures imply rather than by reading them.
+   *
+   * The earlier version derived thread from the preview's spans and scaled
+   * them linearly, so a back panel at four times the width reported four times
+   * the thread while covering SIXTEEN times the area — i.e. it claimed the
+   * same design is filled sixteen times more sparsely when placed larger.
+   * A workshop quoting from that RUNS SHORT, by about four times on a large
+   * placement.
+   *
+   * THE ENGINE'S OWN CONSTANT SETTLES IT. SATIN_CAP_MM is 10mm because
+   * commercial practice stops satin there. The plan decides satin in DESIGN
+   * pixels, so the cap binds only at one particular size — and the rule is
+   * exact, artwork-independent, and not a table of presets:
+   *
+   *     natural size  = plan.width x MM_PER_PX        the design at the engine's scale
+   *     satin column  = 2 x SATIN_HALF_WIDTH x MM_PER_PX x (placed / natural)
+   *                   = 10.156mm x (placed / natural)
+   *
+   * SO THE CAP IS PASSED WHENEVER THE DESIGN IS PLACED ABOVE 98.5% OF ITS OWN
+   * NATURAL SIZE, and the amount over is exactly proportional. Verified against
+   * five rendered readings across two artwork sizes, agreeing to the printed
+   * digit; the preset table is in `docs/embroidery-production-2026-10-07.md`,
+   * where the artwork size it is conditioned on is stated with it.
+   *
+   * Most presets place a design above its natural size, so a workshop would be
+   * looking at satin columns two and three times the commercial limit. It will
+   * not sew those; it RE-DIGITISES, which preserves density and re-decides
+   * satin against tatami.
+   *
+   * So that is what these figures model. Row spacing and span length are held
+   * at their real millimetre values — the design-space ones, which are the
+   * intended density — and the counts follow from the AREA actually covered.
+   * Everything then scales with area, which is the physics.
+   */
+  const pitchMm = PITCH[settings.density] * MM_PER_PX;
+  const spanMm = PITCH[settings.density] * SPAN[settings.stitchLength] * MM_PER_PX;
+  const gaugeMm = PITCH[settings.density] * GAUGE[settings.thickness] * MM_PER_PX;
+
+  /* COVERED AREA FROM THE MASK, NOT FROM THE SPANS. Summing span x gauge
+     double-counts wherever spans overlap, and they overlap wherever a shape is
+     worked in more than one direction. The mask is one byte per pixel of the
+     artwork, so this is exact — and it is counted once, in `buildPlan`,
+     because this function now runs once per placement on every render. */
+  const coveredMm2 = plan.coveredPx * mmPerPx * mmPerPx;
+
+  /* Rows pitchMm apart across an area means total row length = area / pitchMm,
+     and a row is covered end to end by spans, so that IS the surface thread. */
+  const totalSurfaceMm = coveredMm2 / Math.max(0.001, pitchMm);
+  const totalSpans = Math.round(coveredMm2 / Math.max(0.001, pitchMm * spanMm));
+
+  /* PER COLOUR, APPORTIONED BY DRAWN SHARE. The mask does not carry a thread
+     index, so each colour's share of the covered area is taken from its share
+     of Σ(span length). The TOTAL is exact; the split is an apportionment and
+     is named as one. */
+  const byThread = new Map<number, number>();
+  let lenAll = 0;
   for (const st of plan.stitches) {
-    const a = acc.get(st.thread) ?? { spans: 0, lenPx: 0 };
-    a.spans += 1;
-    a.lenPx += st.len;
-    acc.set(st.thread, a);
+    byThread.set(st.thread, (byThread.get(st.thread) ?? 0) + st.len);
+    lenAll += st.len;
   }
 
   const perThread: ThreadConsumption[] = [];
-  for (const [index, a] of [...acc.entries()].sort((x, y) => y[1].lenPx - x[1].lenPx)) {
+  for (const [index, lenPx] of [...byThread.entries()].sort((a, b) => b[1] - a[1])) {
     const thread = plan.threads[index];
     if (thread === undefined) continue;
-    const surfaceMm = a.lenPx * mmPerPx;
+    const share = lenAll > 0 ? lenPx / lenAll : 0;
+    const surfaceMm = totalSurfaceMm * share;
+    const spans = Math.round(totalSpans * share);
     perThread.push({
+      planThreadIndex: index,
       threadKey: thread.key,
       threadName: thread.name,
-      spans: a.spans,
+      spans,
       surfaceMm,
-      totalMm: surfaceMm + a.spans * PENETRATION_MM,
-      areaMm2: a.lenPx * gaugePx * mmPerPx * mmPerPx,
+      penetrationMm: spans * PENETRATION_MM,
+      totalMm: surfaceMm + spans * PENETRATION_MM,
+      areaMm2: coveredMm2 * share,
     });
   }
 
-  const totalSpans = perThread.reduce((s, t) => s + t.spans, 0);
-  const totalAreaMm2 = perThread.reduce((s, t) => s + t.areaMm2, 0);
+  /* THE CAP, CHECKED WHERE IT ACTUALLY APPLIES. SATIN_HALF_WIDTH is a
+     design-space pixel count; what matters is the column it becomes once
+     placed. */
+  const satinColumnMm = 2 * SATIN_HALF_WIDTH * mmPerPx;
+
   return {
     widthMm,
     heightMm,
     garmentChestMm,
+    pitchMm,
+    spanMm,
+    gaugeMm,
+    satinColumnMm,
+    exceedsSatinCap: satinColumnMm > SATIN_CAP_MM,
     perThread,
     totalSpans,
-    totalSurfaceMm: perThread.reduce((s, t) => s + t.surfaceMm, 0),
-    totalThreadMm: perThread.reduce((s, t) => s + t.totalMm, 0),
-    totalAreaMm2,
-    /* Against the design's own bounding box. Coverage over 1 is real and means
-       the drawn spans overlap — which they do wherever a shape is worked in
-       more than one direction. It is not clamped, because clamping would hide
-       exactly the case worth seeing. */
-    coverage: totalAreaMm2 / Math.max(1, widthMm * heightMm),
+    totalSurfaceMm,
+    totalPenetrationMm: totalSpans * PENETRATION_MM,
+    totalThreadMm: totalSurfaceMm + totalSpans * PENETRATION_MM,
+    totalAreaMm2: coveredMm2,
+    coverage: coveredMm2 / Math.max(1, widthMm * heightMm),
   };
 }
