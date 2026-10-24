@@ -623,6 +623,8 @@ are his call, raised rather than built:
 
 ### 8.5 · What is still not good enough
 
+*(As handed over. §9 takes the list item by item afterwards.)*
+
 - **The middle handle collapses a long line on a small nudge** (§0.1, §5):
   grabbing the midpoint of a 160 cm measurement and moving 40 px commits
   52 cm, because the handle sets the half-length to the cursor's distance
@@ -661,3 +663,78 @@ are his call, raised rather than built:
 - **Host load.** Every suite in this document ran beside two other sessions'
   suites and 32–35 containers at load 8–35. The counts are real; the
   durations are this machine's on this evening, not the suite's.
+
+---
+
+## 9 · Follow-up, 2026-10-24 — the §8.5 list, item by item
+
+### 9.1 · Fixed
+
+| §8.5 item | what it is now | the test that holds it |
+|---|---|---|
+| **the middle handle collapses a long line on a small nudge** | the middle grip keeps the line's length and changes it by the drag's travel ALONG the line from where it was grabbed — toward the end point lengthens, toward the start shortens. The half-length is floored at one step and capped where either end would leave the grid, so a line can no longer collapse, flip end for end, or leave the sketch. Its accessible name says which way lengthens | `measurement-specs.spec.ts`: "a small nudge on the middle handle of a long line changes it by the nudge, not to it" and "pushing the middle handle far past A shortens to one step, never collapsing or flipping the line"; `body-surface-polish.spec.ts` reads the name |
+| **nothing on the croquis says which body its "Default" rows are** | every unmeasured row prints the figure the drawing uses (`Default · 86cm`), and one line beneath names the build — an average adult man's, adult woman's or child's build from ordinary sizing charts, nobody's measurements, and not the measurement table's standard body. A knee or ankle drawn following a measured thigh (`LEG_FALLOFF`) says `Follows thigh · <figure>` instead, because its figure is not the build's. The two baselines still differ; what changed is that the croquis now says so. The longer values made the two-column legend break most rows at 390 px, so it drops to one column when a row would not fit: measured with a throwaway script, one column at 390 and 480 px and two from 768 px, in cm and inches, with no row wrapping and no sideways scroll | `body-simulation.spec.ts`: "a default row shows its own figure, and the panel names the build it comes from" and "a knee or ankle drawn from a measured thigh says so, with the figure it is drawn at" — the second against the row's own `data-drawn-cm`, not the falloff shares |
+| **the bare `Could not load this specification.`** | that sentence was on the print sheet. A server that is down now gets the workspace's unreachable panel; any other refusal gets a panel saying what the server answered, with the way back to the specifications | `production-sheet.spec.ts`: "a sheet the server refuses is a panel that says so, never a bare sentence"; `unreadable-is-not-empty.spec.ts` now takes the database down under the sheet too |
+| **(found while closing the row above) the spec page called a 5xx a 404** | a 5xx fell through to `notFound()`, so a specification that exists read as one that does not — the inverse of the Phase 6 defect, and as false. It now gets the unreachable panel through `lib/proxy`'s `unreadable()`, like every other page | `unreadable-is-not-empty.spec.ts`: the spec page and its sheet, with a specification seeded before the outage so "missing" cannot pass for "failed" |
+| **`actor-anchors.spec.ts` asks for a 20 cm chest** | the side-photo chest is marked from 0.1 to 0.9 of the image, about 80 cm at the same calibration, and the test says why | "front and side keep their own marks" |
+| **(found while verifying) two autosave tests slept, then reloaded** | "a discrete control survives a text edit typed straight after it" went red with the name lost. Its trace: the fixed `waitForTimeout(2_000)` took about 29 s of wall time on a stalled host, the 700 ms debounce fired just as late, and the reload began 51 ms after the name's PATCH left — the server was read before the save landed. Both tests now wait for the header's own badge to read Saved, which it does only when no header field is unsent or in flight; the badge gained `data-testid="spec-header-save"` for it. A save the code never sends still fails them, however long they wait | the two tests themselves, in `measurement-specs.spec.ts` |
+
+### 9.2 · The hydration mismatch — not reproduced, and the suspect cleared
+
+- **The dev banner cannot cause it.** `DevBanner` renders nothing on the
+  server and nothing on the first client render; it waits for its own
+  `/api/dev-login` probe. §8.5's "most likely" is withdrawn.
+- **The reproduction it asked for was run**, against `next dev` with React's
+  development build, printing every console error and warning with its
+  arguments and source location: three loads of a new specification, then
+  eight across both demo specifications (`pnpm seed:demo`, the organisation
+  the drives used) at device scale 1 and 2. **No hydration message on any of
+  them.** The only console error was the dev-login probe's 404 from a server
+  without the shim, which is that route's documented answer.
+- **The render path holds nothing that differs between server and browser:**
+  no browser storage, no `window` or `document` read during render, no
+  server-only environment variable read in a client component, no
+  runtime-default locale formatting, no randomness and no clock read in
+  render. The canvas colour and pixel-ratio reads are inside effects and
+  drawing callbacks, which run after hydration.
+- **What is left is the drive itself.** §6.2 records Fast Refresh rebuilds
+  during the drive, and a rebuild that lands between the HTML and the client
+  chunk produces exactly a one-off mismatch that a clean load cannot repeat.
+  That is a reading, not a proof: reopen this with a reproduction rather than
+  a suspect.
+
+### 9.3 · Still open, and why
+
+- **The Live Body slider writes a measurement with no source**, and the
+  **tolerance has no `tolerance_source`**: both are migration 0080 (§8.4),
+  which is Ritik's to decide. Nothing here changed.
+- **The figure is schematic.** That is a statement of what the picture is,
+  and the sheet already says it; it is not a defect to close.
+- **The demo seed's uniform ±1 cm tolerances** stay. They are sample data
+  under a SAMPLE DATA header, and varying them would only invent a different
+  set of tolerances nobody measured.
+- **Host load** is unchanged; durations below are this machine's, under it.
+
+### 9.4 · The runs
+
+The runner's own lines. `tsc --noEmit` on `apps/web` exits 0 with no output.
+
+| run | on | the runner said |
+|---|---|---|
+| every affected file, final | `f3fd518` | `226 passed (6.3m)` |
+| `unreadable-is-not-empty.spec.ts`, alone (it takes the database down) | `f3fd518` | `2 passed (36.3s)` |
+| the same, with the spec-page fix reverted | `f3fd518` minus that one file | `1 failed` — on `/measurements/specs/<id> must say the read failed`, which is the point |
+
+**And the reds on the way, every one read before it was re-run.** The same
+226 tests ran on `f3fd518` an hour earlier as `39 failed · 20 did not run ·
+167 passed (48.2m)`: thirty-one test timeouts, two `write CONNECT_TIMEOUT
+localhost:5497` from Postgres itself, a teardown timeout, and waits that ran
+out on a save, an image, a mode switch and a parse that never answered. An
+earlier pass gave `12 failed · 181 passed (1.1h)` in the same shape, and just
+after it the Docker VM was at 255% CPU with about 60 MB of memory free. Twice
+the web server's build did not finish inside its 180 s limit. Captured each
+time before the re-run; the
+traces that were read (the autosave red in §9.1, a photo upload whose image
+GET never answered after a 22.9 s specification create) show a stalled host,
+not a defect. A suite on this machine at that load is a measurement of the
+load.
