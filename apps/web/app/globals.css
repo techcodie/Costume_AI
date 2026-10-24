@@ -80,13 +80,16 @@
  * @prefix editor       emb          factblock    factrow      field        flag
  * @prefix garment      generator    glossary     grid         guide        history
  * @prefix link
- * @prefix main         measure      measurement  meta         moodboards   nav
+ * @prefix main         measure      measurement
+ * @prefix merch        merchandise
+ * @prefix meta         moodboards   nav
  * @prefix no           page         palette      panel        phx          picker
  * @prefix pid          place        places       pom          popover      preview
  * @prefix print        profile      project      prompt       psw          ql
  * @prefix rates        record       roster       save         scene        script
  * @prefix section      sheet        shell        size         sizes        spec
  * @prefix spend        stage        stages       stale        story        strip
+ * @prefix student      students     study
  * @prefix summary      swatch       table        tagbar       tags         toolbar
  * @prefix unit         vasg         vendir       visually     warning      workspace
  * @prefix wspend
@@ -293,7 +296,9 @@ html, body {
 .nav__status-body b { color: var(--nav-meta); font-weight: 600; }
 
 /*
- * ICON RAIL BELOW 640px (Phase 27).
+ * ICON RAIL BELOW 700px (Phase 27; written at 640, moved UP to the chosen
+ * 700 when it met the four-breakpoint rule — see
+ * breakpoints-are-the-chosen-four.spec.ts).
  *
  * The fixed 272px `.nav` was taking roughly 40% of a 600px viewport — flagged
  * in Phase 23's responsive pass and deferred every phase since. The reason it
@@ -310,7 +315,7 @@ html, body {
  * are unchanged, and the item's accessible name is still its icon's text content
  * plus the (now visually hidden, still present) label span.
  */
-@media (max-width: 640px) {
+@media (max-width: 700px) {
   .nav { width: 56px; flex-basis: 56px; }
   .nav__head { padding: var(--space-lg) var(--space-sm); }
   .nav__wordmark { display: none; }
@@ -4817,7 +4822,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
    items, not within one. Letting the badge wrap below ~480px keeps every
    stage on screen without touching the "flat row of state, not a stepper"
    layout above. */
-@media (max-width: 480px) {
+@media (max-width: 700px) {
   .stage { flex-wrap: wrap; }
   .stage__suggested { white-space: normal; }
 }
@@ -7865,18 +7870,13 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .students-assignment-filters { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
 .students-assignment-filter__count { color: var(--ink-tertiary); }
 
+/* `min(220px, 100%)`, not a 420px query. A real, measured overflow at 320px
+   (13px, read from each grid item's own getBoundingClientRect): the content
+   column there was 208px, 12px short of a fixed 220px column minimum. Capping
+   the minimum at the column's own width fits any width down to 0 without a
+   breakpoint outside the chosen four. */
 .students-start-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md);
-}
-/* A real, measured overflow at 320px (13px, confirmed by reading each grid
-   item's own getBoundingClientRect rather than guessed from the grid rule
-   alone): the icon rail (56px) plus .main's own padding (2 x
-   --space-3xl, 56px) leaves 208px of content width at this viewport, 12px
-   short of the grid's own 220px column minimum. A single column fits any
-   width down to 0 and is the ordinary, readable fallback for a 4-card
-   grid this narrow anyway. */
-@media (max-width: 420px) {
-  .students-start-grid { grid-template-columns: 1fr; }
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: var(--space-md);
 }
 .students-start-option {
   display: flex; flex-direction: column; gap: var(--space-xs); position: relative;
@@ -7897,11 +7897,8 @@ a.students-start-option:hover { border-color: var(--accent); }
    -enabled link to an existing tool, a different claim from "start
    something new"'s mix of one real and three SOON options. */
 .students-library-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: var(--space-md);
   margin-bottom: var(--space-xl);
-}
-@media (max-width: 420px) {
-  .students-library-grid { grid-template-columns: 1fr; }
 }
 .students-library-card {
   display: flex; flex-direction: column; gap: var(--space-xs);
@@ -8165,7 +8162,7 @@ a.students-start-option:hover { border-color: var(--accent); }
   .study-viewer__body { grid-template-columns: minmax(0, 1fr); }
   .study-viewer__backdrop { padding: var(--space-md) var(--space-sm); }
 }
-@media (max-width: 520px) {
+@media (max-width: 700px) {
   .student-board { padding: var(--space-md); }
   .student-board__masonry { columns: 2 120px; }
 }
