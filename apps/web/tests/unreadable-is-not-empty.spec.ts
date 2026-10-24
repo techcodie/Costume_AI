@@ -48,9 +48,12 @@
  * one fact and goes stale on the first edit — so the number is gone rather than
  * corrected.)
  */
+import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
-import { WEB_TEST_DB, assertOwnDatabase, seedOrg, setConnections, useSession } from './fixtures';
+import {
+  OWNER_URL, WEB_TEST_DB, assertOwnDatabase, seedOrg, setConnections, useSession, type Seeded,
+} from './fixtures';
 
 /**
  * Every page that reads a list from the API, and the marker it renders when
@@ -124,6 +127,31 @@ const PAGES: readonly Unreadable[] = [
 ] as const;
 
 /**
+ * THE DETAIL PAGES, which need a row that EXISTS.
+ *
+ * Their failure has a second false reading the lists do not: not "you have
+ * nothing" but "this does not exist". The specification page rendered a 404
+ * here — a 5xx fell through to `notFound()` — so the row is seeded before the
+ * outage, and a page that calls it missing fails on the marker it never shows.
+ */
+async function detailPages(org: Seeded): Promise<Unreadable[]> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${org.orgId}, ${org.projectId}, 'Outage check', array['S', 'M', 'L'], 'M')
+      returning id`;
+    if (spec === undefined) throw new Error('the detail pages need a specification, and none was seeded');
+    return [
+      { route: `/measurements/specs/${spec.id}`, marker: 'api-unreachable' },
+      { route: `/measurements/specs/${spec.id}/print`, marker: 'api-unreachable' },
+    ];
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/**
  * Words that would state, as fact, that the user has no work.
  *
  * These are DERIVED VALUES, and they are the second half of the defect: the
@@ -147,12 +175,13 @@ test.describe('an unreadable list is not an empty one', () => {
   test('every page says the read FAILED, and none claims the user has nothing', async ({
     page, context,
   }) => {
-    /* Sixteen routes rather than eight, each in its own page, all while the
-       database is refusing connections. */
+    /* Every route, each in its own page, all while the database is refusing
+       connections. */
     test.setTimeout(300_000);
 
     const org = await seedOrg('unreadable');
     await useSession(context, org);
+    const pages = [...PAGES, ...await detailPages(org)];
 
     /*
      * ── THE PRECONDITION, AND IT IS ALSO THE NON-VACUITY GUARD ──
@@ -172,7 +201,7 @@ test.describe('an unreadable list is not an empty one', () => {
      * banner never renders. The probe failed for a reason that had nothing to
      * do with the subject.
      */
-    for (const { route, marker } of PAGES) {
+    for (const { route, marker } of pages) {
       await page.goto(route);
       await expect(
         page.getByTestId(marker),
@@ -189,7 +218,7 @@ test.describe('an unreadable list is not an empty one', () => {
 
     await setConnections(false);
     try {
-      await Promise.all(PAGES.map(async ({ route, marker, empty }) => {
+      await Promise.all(pages.map(async ({ route, marker, empty }) => {
         const routePage = await context.newPage();
         try {
           await expectUnreadablePage(routePage, route, marker, empty);
@@ -214,7 +243,7 @@ test.describe('an unreadable list is not an empty one', () => {
      */
     const org = await seedOrg('unreadable-recovered');
     await useSession(context, org);
-    for (const { route, marker } of PAGES) {
+    for (const { route, marker } of [...PAGES, ...await detailPages(org)]) {
       await page.goto(route);
       await expect(
         page.getByTestId(marker),

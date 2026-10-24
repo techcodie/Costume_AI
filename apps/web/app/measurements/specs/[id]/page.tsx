@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { MeasurementSpecEditor } from '../../../../components/MeasurementSpecEditor';
 import { PageShell } from '../../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../../components/StatePanels';
-import { apiFetch, readSession } from '../../../../lib/proxy';
+import { apiFetch, readSession, unreadable } from '../../../../lib/proxy';
 import type {
   Character, MeasurementCategory, MeasurementSpecificationDetail, PomDefinition, ScriptSummary,
 } from '../../../../lib/api';
@@ -41,6 +41,12 @@ export default async function MeasurementSpecPage(
      * by driving a deep link to an unknown id.
      */
     missing = result.status === 404;
+    /*
+     * A 5xx is the API failing, not the specification being absent. It fell
+     * through to the `notFound()` below, so a specification that exists read
+     * as one that does not — the inverse of the defect above, and as false.
+     */
+    unreachable = unreadable(result);
     detail = result.ok ? result.body : null;
   } catch {
     unreachable = true;
