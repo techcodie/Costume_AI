@@ -43,6 +43,7 @@ import {
   STUDY_BOARD_LIMITS as LIMITS,
   type MoodboardImage, type MoodboardImageCategory, type StudyBoard, type StudyBoardListResponse,
 } from '../lib/api';
+import { COLOR } from '../lib/tokens';
 import { StudyPinViewer } from './StudyPinViewer';
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
@@ -912,7 +913,7 @@ function PaletteEditor({ palette, saved, onChange }: {
   saved: { field: StudyField; state: 'saving' | 'saved' } | null;
   onChange: (next: string[]) => Promise<boolean>;
 }): React.ReactElement {
-  const [picked, setPicked] = useState('#b93c26');
+  const [picked, setPicked] = useState<string>(COLOR.accent);
   const full = palette.length >= LIMITS.palette;
   const already = palette.includes(picked.toLowerCase());
 

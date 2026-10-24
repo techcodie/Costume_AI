@@ -11,13 +11,15 @@ import Link from 'next/link';
 
 import type { MerchandiseCollection, MerchandiseProduct } from '../lib/api';
 import { MERCH_PRODUCT_TYPES, PRODUCT_TYPE_ICON, PRODUCT_TYPE_LABEL, type MerchProductType } from '../lib/merch-garments';
+import { COLOR_SWATCHES } from '../lib/costume-options';
+import { COLOR } from '../lib/tokens';
 import { GarmentThumbnail } from './GarmentThumbnail';
 
 /** No design has been saved on a product yet — a product is just a type and
  * a name until someone customises it — so the card shows the real garment
  * SHAPE in a neutral, named palette colour ("Stone") rather than a colour
  * nobody chose. A shape is still real information an emoji icon was not. */
-const UNCUSTOMIZED_HEX = '#655b4c';
+const UNCUSTOMIZED_HEX = COLOR_SWATCHES.find((s) => s.name === 'Stone')?.hex ?? COLOR.inkTertiary;
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }

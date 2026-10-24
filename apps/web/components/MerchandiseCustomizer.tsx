@@ -41,6 +41,7 @@ import {
   type PlacementGeometry, type StitchPlan, type EmbroiderySettings,
 } from '../lib/embroidery';
 import { COLOR_SWATCHES } from '../lib/costume-options';
+import { COLOR } from '../lib/tokens';
 import {
   merchGarmentDataUrl, garmentRegionPath, garmentRegionMaskDataUrl, garmentRegionDefaultPlacement,
   PRODUCT_TYPE_LABEL, MERCH_FRAME, GARMENT_REGIONS,
@@ -428,19 +429,19 @@ function buildProductSheetHtml(opts: {
 <meta charset="utf-8">
 <title>${esc(opts.name)} — product sheet</title>
 <style>
-  body { font-family: -apple-system, 'Segoe UI', sans-serif; margin: 0; background: #f3efe6; color: #1c1814; }
-  .sheet { max-width: 720px; margin: 40px auto; background: #fff; border: 1px solid #d8cdb8; border-radius: 8px; overflow: hidden; }
-  .sheet img { width: 100%; display: block; background: #efe9db; }
+  body { font-family: -apple-system, 'Segoe UI', sans-serif; margin: 0; background: ${COLOR.ground}; color: ${COLOR.ink}; }
+  .sheet { max-width: 720px; margin: 40px auto; background: ${COLOR.surface}; border: 1px solid ${COLOR.ruleStrong}; border-radius: 8px; overflow: hidden; }
+  .sheet img { width: 100%; display: block; background: ${COLOR.ground}; }
   .sheet__body { padding: 32px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
-  .meta { font-size: 13px; color: #6b6253; margin: 0 0 20px; text-transform: uppercase; letter-spacing: .04em; }
+  .meta { font-size: 13px; color: ${COLOR.inkTertiary}; margin: 0 0 20px; text-transform: uppercase; letter-spacing: .04em; }
   p.desc { font-size: 15px; line-height: 1.5; margin: 0 0 20px; }
   .prices { display: flex; gap: 24px; margin-bottom: 20px; }
-  .prices div b { display: block; font-size: 11px; color: #6b6253; text-transform: uppercase; }
+  .prices div b { display: block; font-size: 11px; color: ${COLOR.inkTertiary}; text-transform: uppercase; }
   .prices div span { font-size: 20px; }
   .tags { margin-top: 8px; }
-  .tag { display: inline-block; background: #efe9db; border-radius: 999px; padding: 4px 12px; font-size: 12px; margin: 0 6px 6px 0; }
-  footer { font-size: 11px; color: #a39b86; padding: 0 32px 24px; }
+  .tag { display: inline-block; background: ${COLOR.inset}; border-radius: 999px; padding: 4px 12px; font-size: 12px; margin: 0 6px 6px 0; }
+  footer { font-size: 11px; color: ${COLOR.inkTertiary}; padding: 0 32px 24px; }
 </style>
 </head>
 <body>
@@ -632,7 +633,7 @@ export function MerchandiseCustomizer({
     setView(nextView);
     viewTabRefs.current[next]?.focus();
   };
-  const [colorHex, setColorHex] = useState<string>(COLOR_SWATCHES[11]?.hex ?? '#faf7f0');
+  const [colorHex, setColorHex] = useState<string>(COLOR_SWATCHES[11]?.hex ?? COLOR.surface);
   /**
    * GARMENT BASE — Phase 56 (Embroidery Studio) added the first two real,
    * properly-licensed photographed garments this product ships
@@ -1344,7 +1345,7 @@ export function MerchandiseCustomizer({
     setLoadedDesignId(null);
     setDesignName('');
     setSaveError(null); setSaveSuccess(null); setConfirmDeleteId(null);
-    setColorHex(COLOR_SWATCHES[11]?.hex ?? '#faf7f0');
+    setColorHex(COLOR_SWATCHES[11]?.hex ?? COLOR.surface);
     setRegionColors({});
     setSleeve('Short');
     setLegacyEmbroideryApplied(false);
