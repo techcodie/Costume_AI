@@ -158,10 +158,33 @@ test.describe('a drag commits, whatever happens to the canvas in between', () =>
        point is a different grid point on it — and that is the point the
        release must commit: what is under the pointer on the canvas the person
        can see. Expected from the rebuilt panel's own box, not assumed. */
-    const box = await page.getByTestId('measurement-canvas-front').boundingBox();
+    /*
+     * ── READ ONCE IT HAS STOPPED MOVING ──
+     *
+     * Re-expanding the section changes the page's height while the button is
+     * still held, and the page goes on scrolling for a few frames afterwards:
+     * measured, the canvas travelled from y=509 to y=-216 over ~200ms. A box
+     * read the moment the canvas is visible is a box from the start of that
+     * scroll, and the release commits against where the canvas IS at release —
+     * so the expectation was computed from a canvas that had already moved,
+     * and the test went red by a varying few squares. It waits for the box to
+     * hold still instead: a state, not a sleep.
+     */
+    const canvas = page.getByTestId('measurement-canvas-front');
+    let box = await canvas.boundingBox();
+    await expect(async () => {
+      const now = await canvas.boundingBox();
+      const still = box !== null && now !== null
+        && Math.abs(now.x - box.x) < 0.5 && Math.abs(now.y - box.y) < 0.5;
+      box = now;
+      expect(still, 'the rebuilt canvas is still moving').toBe(true);
+    }).toPass({ intervals: [100], timeout: 10_000 });
     if (box === null) throw new Error('front canvas not found after the remount');
-    const expectX = Math.round(((to.x - box.x) / box.width) * GRID_WIDTH * 10) / 10;
-    const expectY = Math.round(((to.y - box.y) / box.height) * GRID_HEIGHT * 10) / 10;
+    /* Clamped as `gridPoint` clamps: a pointer the scroll has left beyond the
+       canvas commits at the canvas's edge, which is still where it points. */
+    const onGrid = (v: number, max: number): number => Math.min(max, Math.max(0, v));
+    const expectX = Math.round(onGrid(((to.x - box.x) / box.width) * GRID_WIDTH, GRID_WIDTH) * 10) / 10;
+    const expectY = Math.round(onGrid(((to.y - box.y) / box.height) * GRID_HEIGHT, GRID_HEIGHT) * 10) / 10;
 
     const move = nextMove(page);
     await page.mouse.up();
