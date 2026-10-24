@@ -114,6 +114,27 @@ async function rig(page: Page): Promise<void> {
   }
 }
 
+/**
+ * ── THE STARTING BODY IS THE SAVED ONE ──
+ *
+ * The photograph's before-picture is what the specification held when the page
+ * opened (MeasurementSpecEditor). A body typed on the Body tab in the same
+ * session is an EDIT to that — which is exactly what a person changing 92 to
+ * 110 means. So a test that wants its typed body to be the starting point
+ * saves it and reopens the page, and asks the server rather than waiting.
+ */
+async function reopenOnceSaved(page: Page): Promise<void> {
+  const want = Object.values((await body(page)).measured);
+  const specId = new URL(page.url()).pathname.split('/').pop() ?? '';
+  await expect.poll(async () => {
+    const res = await page.request.get(`/api/measurement-specs/${specId}`);
+    const spec = (await res.json()) as { poms: { baseValueCm: number }[] };
+    return want.every((cm) => spec.poms.some((p) => Math.abs(p.baseValueCm - cm) < 0.06));
+  }).toBe(true);
+  await page.reload();
+  await expect(page.getByTestId('actor-mode-body')).toBeVisible();
+}
+
 async function openMeasure(page: Page): Promise<void> {
   await page.getByTestId('actor-mode-points').click();
   await page.getByTestId('body-point-tool-measure').click();
@@ -304,9 +325,9 @@ test.describe('measurement-driven deformation', () => {
     await setInches(page, 'hip', 40);
     await setInches(page, 'thigh', 22);
 
-    /* Opening Live Body captures its comparison reference from the body as it
-       stands — 36/32/40/22 — which is what the edits below are measured
-       against. */
+    /* 36/32/40/22 become the starting body once saved and reopened — see
+       `reopenOnceSaved`. The edits below are measured against them. */
+    await reopenOnceSaved(page);
     await page.getByTestId('actor-mode-body').click();
     await expect(page.getByTestId('body-simulator')).toBeVisible();
     await expect.poll(async () => (await warp(page)).bands.length).toBeGreaterThanOrEqual(4);

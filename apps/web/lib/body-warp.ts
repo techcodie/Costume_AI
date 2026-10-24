@@ -184,3 +184,76 @@ export function buildWarp(
   }
   return { cx, bands };
 }
+
+/**
+ * ── THE REDRAW, SHARED BY EVERY SURFACE THAT PROJECTS A PHOTOGRAPH ──
+ *
+ * Strips and columns the redraw is built from. Horizontal displacement only,
+ * so rows carry the detail and columns only need to be fine enough to follow
+ * the falloff — hence many more of the first than the second.
+ *
+ * Every strip is drawn at ONE scale, and the true displacement varies smoothly
+ * down the image, so a near-vertical edge is rebuilt as a staircase with one
+ * step per strip. At a ten-centimetre change the steps are under a pixel and
+ * invisible. At thirty they are a visible sawtooth down the whole silhouette —
+ * found by pushing every slider to the top of its range and looking, which is
+ * not a thing any assertion in this repo does.
+ *
+ * A fixed 72 was therefore a count tuned to the size the canvas happened to be
+ * and to the change somebody happened to try. Tying it to the height instead
+ * keeps the step at roughly four device pixels whatever the display, and the
+ * cost is bounded: a row NO BAND REACHES is one `drawImage` regardless, so the
+ * extra work falls only on the rows that are actually moving.
+ */
+const ROW_PITCH = 4;
+const ROWS_MIN = 72;
+const ROWS_MAX = 260;
+const COLS = 22;
+/** Destination rectangles overlap by this much, in device pixels, so the seam
+ * between two strips is covered rather than left as a hairline of background. */
+const OVERLAP = 0.7;
+
+/**
+ * Draw `source` (`sw` × `sh`) into a `w` × `h` context under `model`.
+ *
+ * Every strip keeps its own vertical place — the model displaces `u` and never
+ * `v` — so this is a horizontal remap and nothing in the picture moves up or
+ * down. Live Body and the Body tab both call this, so the two projections of
+ * one photograph cannot be drawn by two different rules.
+ */
+export function drawWarped(
+  ctx: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  sw: number,
+  sh: number,
+  model: WarpModel,
+  w: number,
+  h: number,
+): void {
+  const rows = Math.max(ROWS_MIN, Math.min(ROWS_MAX, Math.round(h / ROW_PITCH)));
+  for (let r = 0; r < rows; r += 1) {
+    const v0 = r / rows;
+    const vc = (r + 0.5) / rows;
+    const shape = rowShape(model, vc);
+    const sy = v0 * sh;
+    const rowH = sh / rows;
+    const dy = v0 * h;
+    const dh = h / rows + OVERLAP;
+    /* A row no band reaches is ONE drawImage, unscaled. The head and the
+       floor take this path, which is why they are not approximately
+       unchanged but the same pixels in the same places. */
+    if (shape.weight === 0 || shape.scale === 1) {
+      ctx.drawImage(source, 0, sy, sw, rowH, 0, dy, w, dh);
+      continue;
+    }
+    for (let c = 0; c < COLS; c += 1) {
+      const u0 = c / COLS;
+      const u1 = (c + 1) / COLS;
+      const d0 = warpU(model, u0, vc);
+      const d1 = warpU(model, u1, vc);
+      const dw = (d1 - d0) * w;
+      if (dw <= 0) continue;
+      ctx.drawImage(source, u0 * sw, sy, sw / COLS, rowH, d0 * w, dy, dw + OVERLAP, dh);
+    }
+  }
+}

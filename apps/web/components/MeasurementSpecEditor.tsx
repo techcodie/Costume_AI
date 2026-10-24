@@ -80,7 +80,8 @@ import {
 import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
 import { BodySimulationPanel, type AddGarmentRequest } from './BodySimulationPanel';
 import { ActorBodySimulator } from './ActorBodySimulator';
-import type { WarpRegion } from '../lib/body-warp';
+import { WARP_REGIONS } from '../lib/body-warp';
+import { mergeReference, type WarpReference } from '../lib/body-photo';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
 import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
@@ -1350,8 +1351,37 @@ export function MeasurementSpecEditor({
   /** The projection's before-picture. Here rather than in the simulator so it
    * survives the Photo/Live Body tab switch, which unmounts that component —
    * see `BodySimulatorProps.reference`. */
-  const [bodyReference, setBodyReference] =
-    useState<Partial<Record<WarpRegion, number>> | null>(null);
+  const [bodyReference, setBodyReference] = useState<WarpReference | null>(null);
+  /** Adds regions the reference has not seen yet; never changes one it has. */
+  const extendBodyReference = useCallback((found: WarpReference) => {
+    setBodyReference((current) => mergeReference(current, found));
+  }, []);
+  /*
+   * ── TAKEN FROM THE SAVED MEASUREMENTS THE PAGE OPENED WITH ──
+   *
+   * It used to be taken by Live Body when that tab first opened, from the LIVE
+   * values. Measurements edited anywhere before that — the Body tab, the table
+   * — became the before-picture: every ratio read 1.000 and neither photograph
+   * moved, while the outline had.
+   *
+   * ONCE, from the specification as loaded. Not from later saves: a
+   * measurement is created with the length of the line drawn on the sketch and
+   * only then given its real value, so "the first value saved" is a sketch
+   * length, not a body. A specification that opened with no girths gets its
+   * reference when a surface that redraws the photograph first opens — see
+   * `ActorReferenceWorkspace` — which is what Live Body always did.
+   */
+  const loadedPoms = useRef(spec.poms);
+  const loadedSize = useRef(spec.baseSizeLabel);
+  useEffect(() => {
+    const saved = bodyByRegion(loadedPoms.current, loadedSize.current);
+    const found: WarpReference = {};
+    for (const region of WARP_REGIONS) {
+      const entry = saved[region];
+      if (entry !== undefined) found[region] = entry.cm;
+    }
+    extendBodyReference(found);
+  }, [extendBodyReference]);
 
   const setBodyValue = useCallback((pomId: string, valueCm: number) => {
     noteLiveEdit(pomId, { baseValueCm: valueCm });
@@ -1988,6 +2018,10 @@ export function MeasurementSpecEditor({
              body, which is the rule lib/fit.ts exists to keep. */
           bodyPoms={livePoms}
           onSetBodyValue={locked ? undefined : setBodyValue}
+          /* The before-picture Live Body compares against, so the photograph
+             under the body model is projected against the same one. */
+          photoReference={bodyReference}
+          onPhotoReference={extendBodyReference}
           /* The photograph projected to the current measurements. `livePoms` —
              the same array the croquis and the table read — so the slider, the
              callout and the deformation are three renderings of one number. */
@@ -2007,7 +2041,7 @@ export function MeasurementSpecEditor({
               isPhotograph={imageUrl !== null}
               saveIndicator={<SaveDot state={bodySave} />}
               reference={bodyReference}
-              onCaptureReference={setBodyReference}
+              onCaptureReference={extendBodyReference}
               poms={livePoms}
               sizeLabel={spec.baseSizeLabel}
               unit={unit}

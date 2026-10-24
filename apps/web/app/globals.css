@@ -5312,6 +5312,13 @@ th.spec-table__base-col { background: var(--rule-strong); }
   object-fit: contain;
   pointer-events: none; user-select: none;
 }
+/* The picture under the body, redrawn to the current measurements. Laid over
+   the picture it stands for, in the same box, so the frame keeps its size. */
+.bodypt__projection {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+}
 /* Over a photograph the hair is the photograph's: the head keeps its outline
    and drops the fill that would paint over it. */
 .bodypt__frame.has-back-photo .bodypt__head { fill: none; }
