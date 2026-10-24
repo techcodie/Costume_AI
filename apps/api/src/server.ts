@@ -62,4 +62,4 @@ const app = await buildServer({
     region: process.env['S3_REGION'] ?? 'us-east-1',
   },
 });
-await app.listen({ port: Number(process.env['PORT'] ?? 3001), host: '0.0.0.0' });
+await app.listen({ port: Number(process.env['PORT'] ?? 3001), host: process.env['HOST'] ?? '0.0.0.0' });
