@@ -345,6 +345,9 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/measurements/specs', '/summary', '/history', '/dashboard', '/budget',
   '/vendors', '/moodboards', '/houses', '/settings', '/projects', '/embroidery',
   '/content',
+  // Arrived with the moodboards branch; each renders the shared NoSession panel.
+  '/design-requests', '/merchandise', '/merchandise/designs',
+  '/students', '/students/glossary', '/students/library', '/students/moodboards',
 ];
 
 /*
@@ -393,12 +396,17 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
   }
 
   /*
-   * The two parameterised DATA screens, same placeholder reasoning. They render
-   * the shared panel rather than refusing, because they are not print surfaces.
+   * The parameterised DATA screens, same placeholder reasoning. They render the
+   * shared panel rather than refusing, because they are not print surfaces.
    */
   for (const route of [
     `/characters/${NOWHERE_ID}`,
     `/measurements/specs/${NOWHERE_ID}`,
+    `/design-requests/${NOWHERE_ID}`,
+    `/merchandise/${NOWHERE_ID}`,
+    `/merchandise/${NOWHERE_ID}/bundles/${NOWHERE_ID}`,
+    `/merchandise/${NOWHERE_ID}/products/${NOWHERE_ID}`,
+    `/students/moodboards/${NOWHERE_ID}/present`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -447,6 +455,11 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/characters/[id]/costumes/[costumeId]/sheet',
       '/measurements/specs/[id]',
       '/measurements/specs/[id]/print',
+      '/design-requests/[id]',
+      '/merchandise/[collectionId]',
+      '/merchandise/[collectionId]/bundles/[bundleId]',
+      '/merchandise/[collectionId]/products/[productId]',
+      '/students/moodboards/[id]/present',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,
