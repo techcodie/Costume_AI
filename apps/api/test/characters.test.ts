@@ -752,7 +752,7 @@ describe('config normalisation', () => {
  */
 describe('two writers over one costume', () => {
   it('a stale config write is refused, and says what changed under it', async () => {
-    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, {
       name: 'Parade Coat',
       config: { colors: { primary: '#553311' }, accessories: ['Belt'] },
     });
@@ -760,14 +760,14 @@ describe('two writers over one costume', () => {
     const id = created.json().id;
 
     /* ── A reads. The costume editor loads its draft here. ── */
-    const readA = await asAlice('GET', `/v1/costumes/${id}`);
+    const readA = await asAlice('GET', `/v1/costumes/${id}?projectId=${ids.projectA}`);
     expect(readA.statusCode).toBe(200);
     const configA = readA.json().config;
 
     /* ── B reads the same costume, then saves an embroidery design. ── */
-    const readB = await asAlice('GET', `/v1/costumes/${id}`);
+    const readB = await asAlice('GET', `/v1/costumes/${id}?projectId=${ids.projectA}`);
     expect(readB.statusCode).toBe(200);
-    const wroteB = await asAlice('PATCH', `/v1/costumes/${id}`, {
+    const wroteB = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, {
       version: readB.json().version,
       config: {
         ...readB.json().config,
@@ -790,7 +790,7 @@ describe('two writers over one costume', () => {
     expect(wroteB.json().config.embroidery, 'B’s design did not save').not.toBeNull();
 
     /* ── A writes, from the copy it read BEFORE B saved. ── */
-    const wroteA = await asAlice('PATCH', `/v1/costumes/${id}`, {
+    const wroteA = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, {
       version: readA.json().version,
       config: { ...configA, colors: { primary: '#114422' } },
     });
@@ -811,20 +811,20 @@ describe('two writers over one costume', () => {
       .toContain('embroidery');
 
     /* ── And nothing was written. ── */
-    const after = await asAlice('GET', `/v1/costumes/${id}`);
+    const after = await asAlice('GET', `/v1/costumes/${id}?projectId=${ids.projectA}`);
     expect(after.json().config.embroidery, 'the design was erased anyway').not.toBeNull();
     expect(after.json().config.colors.primary, 'the refused write landed anyway')
       .toBe('#553311');
   });
 
   it('a write carrying the current version succeeds, so the refusal is not a wall', async () => {
-    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, {
       name: 'Greatcoat', config: { colors: { primary: '#553311' } },
     });
     const id = created.json().id;
 
-    const read = await asAlice('GET', `/v1/costumes/${id}`);
-    const first = await asAlice('PATCH', `/v1/costumes/${id}`, {
+    const read = await asAlice('GET', `/v1/costumes/${id}?projectId=${ids.projectA}`);
+    const first = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, {
       version: read.json().version,
       config: { colors: { primary: '#114422' } },
     });
@@ -834,7 +834,7 @@ describe('two writers over one costume', () => {
        through — the token has to be invalidated by the thing it guards. */
     expect(first.json().version, 'the version did not move').not.toBe(read.json().version);
 
-    const again = await asAlice('PATCH', `/v1/costumes/${id}`, {
+    const again = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, {
       version: first.json().version,
       config: { colors: { primary: '#aabbcc' } },
     });
@@ -843,7 +843,7 @@ describe('two writers over one costume', () => {
   });
 
   it('a config write with no version is refused, naming what to send', async () => {
-    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, {
       name: 'Cloak', config: { colors: { primary: '#553311' } },
     });
     const id = created.json().id;
@@ -851,7 +851,7 @@ describe('two writers over one costume', () => {
     /* OPTIONAL WOULD NOT CLOSE THE HOLE. A version honoured by writers that
        send it and ignored by writers that do not leaves exactly the gap it
        was added for, so its absence is a 400 rather than a silent pass. */
-    const response = await asAlice('PATCH', `/v1/costumes/${id}`, {
+    const response = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, {
       config: { colors: { primary: '#114422' } },
     });
     expect(response.statusCode).toBe(400);
@@ -861,7 +861,7 @@ describe('two writers over one costume', () => {
   });
 
   it('fields other than config still patch without a version', async () => {
-    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, {
       name: 'Tunic', config: { colors: { primary: '#553311' } },
     });
     const id = created.json().id;
@@ -869,7 +869,7 @@ describe('two writers over one costume', () => {
     /* THE ASYMMETRY IS THE POINT. Every other field is independently
        keep-or-replace, so a write aimed at one cannot carry a stale copy of
        another. Only the blob has that property. */
-    const response = await asAlice('PATCH', `/v1/costumes/${id}`, { status: 'approved' });
+    const response = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, { status: 'approved' });
     expect(response.statusCode).toBe(200);
     expect(response.json().status).toBe('approved');
     expect(response.json().config.colors.primary).toBe('#553311');

@@ -125,7 +125,7 @@ describe("a costume's scene link survives a re-parse", () => {
     let sceneId: string | undefined;
     for (const person of people) {
       const detail = await app.inject({
-        method: 'GET', url: `/v1/characters/${person.id}`, headers: auth(),
+        method: 'GET', url: `/v1/characters/${person.id}?projectId=${projectId}`, headers: auth(),
       });
       expect(detail.statusCode, detail.body).toBe(200);
       const appearances = (detail.json() as {
@@ -142,7 +142,7 @@ describe("a costume's scene link survives a re-parse", () => {
     if (sceneId === undefined) throw new Error('no scene to link');
 
     const costume = await app.inject({
-      method: 'POST', url: `/v1/characters/${characterId}/costumes`, headers: auth(),
+      method: 'POST', url: `/v1/characters/${characterId}/costumes?projectId=${projectId}`, headers: auth(),
       payload: { name: 'Court jacket', sceneId },
     });
     expect(costume.statusCode, costume.body).toBe(201);
@@ -162,14 +162,14 @@ describe("a costume's scene link survives a re-parse", () => {
       .toMatch(/^p:[0-9a-f]{32}$/);
 
     const reparse = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(), payload: {},
     });
     expect(reparse.statusCode, reparse.body).toBe(200);
     const matched = reparse.json().matched as { unmatched: number };
     expect(matched.unmatched, 'the scene itself must have survived, unchanged').toBe(0);
 
     const after = await app.inject({
-      method: 'GET', url: `/v1/costumes/${costumeId}`, headers: auth(),
+      method: 'GET', url: `/v1/costumes/${costumeId}?projectId=${projectId}`, headers: auth(),
     });
     expect(after.statusCode, after.body).toBe(200);
 
@@ -201,7 +201,7 @@ describe("a costume's scene link survives a re-parse", () => {
     expect(orphanId, 'no orphaned costume to read back').not.toBe('');
 
     const read = await app.inject({
-      method: 'GET', url: `/v1/costumes/${orphanId}`, headers: auth(),
+      method: 'GET', url: `/v1/costumes/${orphanId}?projectId=${projectId}`, headers: auth(),
     });
     expect(read.statusCode, read.body).toBe(200);
     const body = read.json() as { sceneId: string | null };

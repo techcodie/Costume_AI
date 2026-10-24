@@ -114,7 +114,7 @@ beforeAll(async () => {
    * names and asks whether the two still agree after a re-parse.
    */
   const budget = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/budget?projectId=${projectId}`, headers: auth(),
   });
   expect(budget.statusCode, budget.body).toBe(200);
   const costumes = budget.json().costumes as { id: string; changeKey?: string }[];
@@ -374,7 +374,7 @@ describe('an assignment survives a re-parse', () => {
       .toBeGreaterThan(0);
 
     const reparse = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(), payload: {},
     });
     expect(reparse.statusCode, reparse.body).toBe(200);
 

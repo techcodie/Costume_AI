@@ -108,7 +108,7 @@ afterAll(async () => {
 describe("a measurement specification's scene link survives a re-parse", () => {
   it('KEEPS the scene across a re-parse — the whole bug', async () => {
     const scenes = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=5`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=5&projectId=${projectId}`, headers: auth(),
     });
     expect(scenes.statusCode, scenes.body).toBe(200);
     const list = (scenes.json() as { scenes: { id: string; slug: string }[] }).scenes;
@@ -127,14 +127,14 @@ describe("a measurement specification's scene link survives a re-parse", () => {
     expect(createdBody.sceneId, 'the link must be set on creation').not.toBeNull();
 
     const reparse = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(), payload: {},
     });
     expect(reparse.statusCode, reparse.body).toBe(200);
     const matched = reparse.json().matched as { byFingerprint: number; unmatched: number };
     expect(matched.unmatched, 'the scene itself must have survived, unchanged').toBe(0);
 
     const after = await app.inject({
-      method: 'GET', url: `/v1/measurement-specifications/${specId}`, headers: auth(),
+      method: 'GET', url: `/v1/measurement-specifications/${specId}?projectId=${projectId}`, headers: auth(),
     });
     expect(after.statusCode, after.body).toBe(200);
     const spec = after.json() as { sceneId: string | null; sceneSlug: string | null };
@@ -164,7 +164,7 @@ describe("a measurement specification's scene link survives a re-parse", () => {
     expect(specId).not.toBe('');
 
     const after = await app.inject({
-      method: 'GET', url: `/v1/measurement-specifications/${specId}`, headers: auth(),
+      method: 'GET', url: `/v1/measurement-specifications/${specId}?projectId=${projectId}`, headers: auth(),
     });
     expect(after.statusCode, after.body).toBe(200);
     const spec = after.json() as { sceneId: string | null; sceneSlug: string | null };
