@@ -205,31 +205,84 @@ test.describe('numeric body measurements', () => {
     await expect(page.getByTestId('base-AB')).toHaveValue(/^96\.5/);
   });
 
-  test('a measurement with no home in the stored vocabulary says so', async ({ page }) => {
+  test('a measurement with no home in the stored vocabulary says so — and one with a home does not', async ({ page }) => {
     await newSpec(page, 'Unstored');
     await openMeasure(page);
 
     /*
      * TWO DIFFERENT ABSENCES, AND THEY MUST NOT READ THE SAME.
      *
-     * `BodyRegion` has exactly one chest, so upper and under bust have nowhere
-     * to be filed — a schema limit to report. Waist has a region and simply
-     * nothing tagged to it yet — a measurement to go and take. Telling
-     * somebody no column exists when one is waiting for them is a small false
-     * statement, and small false statements are how a surface stops being
-     * believed.
+     * Leg length has nowhere to be filed — `BodyRegion` has no vertical for
+     * it — so that is a schema limit to report. Everything else has a region
+     * and simply nothing tagged to it yet — a measurement to go and take.
+     * Telling somebody no column exists when one is waiting for them is a
+     * small false statement, and small false statements are how a surface
+     * stops being believed.
+     *
+     * Height and the two bust bands moved from the first group to the second
+     * with 0068. They are places a tape goes now, so the note sends a person
+     * to the table instead of telling them the product cannot keep it.
      */
-    await expect(note(page, 'upper-bust')).toContainText('no column stores it yet');
-    await expect(note(page, 'under-bust')).toContainText('no column stores it yet');
-    await expect(note(page, 'height')).toContainText('no column stores it yet');
+    await expect(note(page, 'leg-length')).toContainText('no column stores it yet');
 
-    await expect(note(page, 'waist')).toContainText('add a measurement in the table');
-    await expect(note(page, 'hip')).toContainText('add a measurement in the table');
-    await expect(note(page, 'waist')).not.toContainText('no column stores it yet');
+    for (const id of ['height', 'upper-bust', 'under-bust', 'waist', 'hip']) {
+      await expect(note(page, id)).toContainText('add a measurement in the table');
+      await expect(note(page, id)).not.toContainText('no column stores it yet');
+    }
 
-    /* An unstored measurement is still a real number for the session. */
+    /* An unmeasured measurement is still a real number for the session. */
     await field(page, 'height').fill('70');
     await expect.poll(async () => field(page, 'height').inputValue()).toBe('70');
+  });
+
+  test('height and the bust bands are stored where every other measurement is, and survive a reload', async ({ page }) => {
+    /*
+     * THE CENTRAL CLAIM OF 0068. Before it the `region-…` select had no
+     * 'height' option, the API refused the word, and the Body tab's Height was
+     * a number the session held and the page forgot. The proof is the one the
+     * chest test above uses: throw the page away and ask the server again.
+     */
+    const url = await newSpec(page, 'Stature');
+    await measure(page, 12, 'AB', 'height');
+    await measure(page, 16, 'CD', 'upper-bust');
+    await measure(page, 20, 'EF', 'under-bust');
+    await openMeasure(page);
+
+    const patched = () => page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH');
+    const stored: ReadonlyArray<readonly [string, string]> = [['height', '66'], ['upper-bust', '34'], ['under-bust', '30']];
+    for (const [id, inches] of stored) {
+      await expect(note(page, id)).toContainText('Saved on this specification');
+      await field(page, id).fill(inches);
+      await field(page, id).blur();
+      /* The write is debounced and batched — wait for it to actually leave. */
+      await patched();
+    }
+
+    await page.goto(url);
+    await openMeasure(page);
+    for (const [id, inches] of stored) {
+      await expect(note(page, id)).toContainText('Saved on this specification');
+      await expect.poll(async () => Number(await field(page, id).inputValue())).toBeCloseTo(Number(inches), 1);
+    }
+    /* ONE number, not two: the table's base cell carries the height, in the
+       specification's own unit. 66in is 167.64cm at the product's one decimal. */
+    await expect(page.getByTestId('base-AB')).toHaveValue(/^167\.6/);
+  });
+
+  test('a height stored on one specification is not on another', async ({ page }) => {
+    await newSpec(page, 'Tall');
+    await measure(page, 12, 'AB', 'height');
+    await openMeasure(page);
+    await field(page, 'height').fill('70');
+    await field(page, 'height').blur();
+    await page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH');
+
+    /* A second specification in the same org: the region exists for it too,
+       and nothing is tagged to it — its own absence, not the first one's number. */
+    await newSpec(page, 'Short');
+    await openMeasure(page);
+    await expect(note(page, 'height')).toContainText('add a measurement in the table');
+    await expect(field(page, 'height')).toHaveValue('');
   });
 
   test('a value that could not be a body is refused, not clamped', async ({ page }) => {
@@ -253,9 +306,21 @@ test.describe('numeric body measurements', () => {
     await field(page, 'bust').fill('xyz');
     await expect(page.getByTestId('body-measure-error-bust')).toContainText('Enter a number');
 
-    /* THE REFUSED VALUES NEVER REACHED THE MODEL. Leaving the field restores
-       what is actually stored, which is still 36in. */
+    /* THE REFUSED VALUES NEVER REACHED THE MODEL — and leaving the field no
+       longer hides that they were refused. The typed text and the reason stay
+       until the next edit (a refusal that vanished on blur was indistinguishable
+       from a value that was never typed); what is STORED is still 36in. */
     await field(page, 'bust').blur();
+    await expect(field(page, 'bust')).toHaveValue('xyz');
+    await expect(page.getByTestId('body-measure-error-bust')).toContainText('Enter a number');
+    await expect(field(page, 'bust')).toHaveAttribute('aria-invalid', 'true');
+    const raw = await page.getByTestId('body-point-canvas').getAttribute('data-body');
+    const measured = (JSON.parse(raw ?? '{"measured":{}}') as { measured: Record<string, number> }).measured;
+    expect(measured['bust']).toBeCloseTo(36 * 2.54, 1);
+    /* The next edit clears it, and a valid one is what the field keeps. */
+    await field(page, 'bust').fill('36');
+    await field(page, 'bust').blur();
+    await expect(page.getByTestId('body-measure-error-bust')).toHaveCount(0);
     await expect.poll(async () => Number(await field(page, 'bust').inputValue()))
       .toBeCloseTo(36, 1);
   });

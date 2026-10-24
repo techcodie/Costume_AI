@@ -675,13 +675,26 @@ export interface CostumeEmbroidery {
   simplify: number;
   removeBackground: boolean;
   threadKeys: string[];
-  placement: {
+  /** Which garment surface the design was composed against. The preview
+   * surface, not a claim about what the costume is. */
+  garment: 'tshirt' | 'top' | 'blouse' | 'jacket' | 'dress' | 'costume_top';
+  /**
+   * EVERY PLACE THE DESIGN IS WORKED. Never empty — the API stores at least
+   * one, and 0076 converted every design that held a single `placement`.
+   *
+   * A chest motif and a back panel are two pieces of work on one costume. They
+   * are priced separately by a workshop and stitched in separate hoopings, so
+   * they cannot be one position carrying a preset name.
+   */
+  placements: {
+    /** Minted client-side, stored, and never the array position. */
+    id: string;
     preset: 'left-chest' | 'right-chest' | 'centre-chest' | 'sleeve' | 'back' | 'custom';
     x: number;
     y: number;
     scale: number;
     rotation: number;
-  };
+  }[];
 }
 
 export interface CostumeConfig {
@@ -698,6 +711,14 @@ export interface CostumeConfig {
 
 export interface Costume {
   id: string;
+  /**
+   * A PRESIGNED URL FOR THE SAVED ARTWORK, minted at read time and absent from
+   * the list endpoints — only the single-costume read computes one, because
+   * only the studio needs it. Never stored: it expires, and `sourceKey` is the
+   * durable reference. Read-only, and deliberately a sibling of `config` so
+   * that echoing a config back on write cannot carry it.
+   */
+  artworkUrl?: string | null;
   name: string;
   /** "Casual", "Formal" — a variation is a sibling row, not a nested thing. */
   variationLabel: string | null;
@@ -705,6 +726,17 @@ export interface Costume {
   /** Optional: a costume can be a general look with no single scene. */
   sceneId: string | null;
   config: CostumeConfig;
+  /**
+   * WHAT THIS COPY OF THE CONFIG WAS READ AT, to be handed back when writing
+   * it. `config` is replaced wholesale, so a write necessarily carries every
+   * key — including keys another surface may have changed since this was
+   * read. The server compares this token and REFUSES a stale write with 409
+   * rather than letting it erase the newer work.
+   *
+   * Opaque on purpose: it is compared for equality and never parsed. Do not
+   * do arithmetic on it, and do not render it.
+   */
+  version: string;
 }
 
 /** The character detail response — everything the editor needs in one trip. */
@@ -725,6 +757,45 @@ export const EMPTY_COSTUME_CONFIG: CostumeConfig = {
   accessories: [],
   embroidery: null,
 };
+
+/**
+ * A costume config in the shape the API ACCEPTS, which is not the shape it
+ * RETURNS. The difference is one field, and it is deliberate on both sides.
+ */
+export type CostumeConfigWrite = Omit<CostumeConfig, 'embroidery'> & {
+  embroidery:
+    | (Omit<CostumeEmbroidery, 'sourceKey'> & { sourceSha256: string | null })
+    | null;
+};
+
+/**
+ * Put the digest back where the storage key was, so a costume that was READ
+ * can be WRITTEN.
+ *
+ * `embroidery.sourceKey` is derived server-side from the caller's organisation
+ * and the costume's project, and both costume routes REFUSE, by name, any
+ * request carrying one — correctly: a key the client chooses is a key that can
+ * point at another organisation's object. But it is RETURNED on every read,
+ * and the costume route replaces `config` wholesale. So for a costume that has
+ * been through the Embroidery Studio there was no request the editor could
+ * make at all — sending the config as read was refused, and dropping the
+ * embroidery to get past that destroyed the design.
+ *
+ * The digest is the key's last segment (`orgs/<org>/projects/<project>/<sha>`),
+ * which is what makes this recoverable without a second round trip. Sending it
+ * is safe in the way sending the key is not: the server still builds the key
+ * from its own facts about who is asking, so this restores the round trip
+ * without widening what a client can address.
+ */
+export function costumeConfigForWrite(config: CostumeConfig): CostumeConfigWrite {
+  const { embroidery, ...rest } = config;
+  if (embroidery === null) return { ...rest, embroidery: null };
+  const { sourceKey, ...design } = embroidery;
+  /* A design whose settings were saved before any artwork has no key, and
+     therefore no digest — a real state, and not the same as no design. */
+  const sha = sourceKey === null ? null : sourceKey.split('/').pop() ?? null;
+  return { ...rest, embroidery: { ...design, sourceSha256: sha } };
+}
 
 /** Every ParseError the API can return. Each has its own remedy panel. */
 export type ParseErrorCode =
@@ -780,15 +851,19 @@ export interface MeasurementCategory {
  * THIS IS NOT THE LIST THE CROQUIS CAN RESIZE, and the difference is the point.
  * It used to be: the schematic figure was the only reader, so "somewhere a tape
  * goes" and "a shape the drawing can stretch" were the same nine words. A knee
- * and an ankle are measured on every trouser and every boot, and the figure has
- * geometry for neither. `SimulationRegion` in BodySimulationPanel.tsx narrows
- * this to the nine it can draw; a measurement outside that narrowing is stored,
- * typed, tagged, drawn on the actor photograph and reported in the table, and
- * moves nothing on the croquis.
+ * and an ankle are measured on every trouser and every boot — and since 0060
+ * the figure has geometry for both. Height and the two bust bands (0068) are
+ * the ones it does NOT resize by: `SimulationRegion` in BodySimulationPanel.tsx
+ * excludes them, so a measurement tagged to one is stored, typed, tagged and
+ * reported in the table, and moves nothing on the croquis.
  */
 export type BodyRegion =
   | 'neck' | 'shoulder' | 'chest' | 'waist' | 'hip' | 'sleeve' | 'inseam' | 'thigh'
-  | 'knee' | 'ankle' | 'length';
+  | 'knee' | 'ankle' | 'length'
+  /* 0068: three more places a tape goes, and — unlike the knee and the ankle
+     — not three more shapes. Height is stature, not a girth; the bust bands
+     have no warp geometry. `SimulationRegion` excludes them, by name. */
+  | 'height' | 'upper-bust' | 'under-bust';
 
 /**
  * How a measurement was taken, stored per measurement (migration 0058).
@@ -804,7 +879,7 @@ export type MeasurementType = 'point_to_point' | 'circumference';
  * when somebody picks a region — never to decide one that is already
  * stored. */
 export const CIRCUMFERENCE_BY_CONVENTION: ReadonlySet<BodyRegion> =
-  new Set<BodyRegion>(['neck', 'chest', 'waist', 'hip', 'thigh']);
+  new Set<BodyRegion>(['neck', 'chest', 'waist', 'hip', 'thigh', 'upper-bust', 'under-bust']);
 
 /**
  * Every landmark, HEAD TO TOE — so a picker reads like a body rather than like
@@ -819,14 +894,18 @@ export const CIRCUMFERENCE_BY_CONVENTION: ReadonlySet<BodyRegion> =
  * reach a control unnamed.
  */
 export const BODY_REGIONS_HEAD_TO_TOE: readonly BodyRegion[] = [
-  'neck', 'shoulder', 'chest', 'sleeve', 'waist', 'hip', 'thigh', 'inseam',
-  'knee', 'ankle', 'length',
+  /* Height first: it is the whole body, and it is where a measurement sheet
+     starts. The bust bands sit either side of the chest, as they do on one. */
+  'height', 'neck', 'shoulder', 'upper-bust', 'chest', 'under-bust', 'sleeve',
+  'waist', 'hip', 'thigh', 'inseam', 'knee', 'ankle', 'length',
 ];
 
 export const REGION_LABELS: Record<BodyRegion, string> = {
   neck: 'Neck', shoulder: 'Shoulder', chest: 'Chest', sleeve: 'Sleeve / Arm',
   waist: 'Waist', hip: 'Hip', thigh: 'Thigh', inseam: 'Inseam',
   knee: 'Knee', ankle: 'Ankle', length: 'Length',
+  /* The measurement table's own words, so the two surfaces say the same. */
+  height: 'Height', 'upper-bust': 'Upper bust', 'under-bust': 'Under bust',
 };
 
 export const MEASUREMENT_TYPE_LABELS: Record<MeasurementType, string> = {
@@ -1119,6 +1198,25 @@ export type GarmentType =
  * not anybody chose one, which is why the column is NOT NULL with a default. */
 export type FitProfile = 'fitted' | 'regular' | 'relaxed' | 'oversized';
 
+/** A mark on the reference picture, as stored: `x` is null for a level
+ * (crown, floor), which is a height and nothing else. Absence is the
+ * starting place, unplaced — `referenceMarksFrom` fills the rest. */
+export interface StoredReferenceMark { x: number | null; y: number; placed: boolean }
+
+/** One view's reference person, as the API returns it. */
+export interface SpecificationReference {
+  id: string;
+  /** Presigned and short-lived — minted on every read, never stored, and
+   * never written back. */
+  imageUrl: string;
+  /** What the person said the picture is; `ReferenceSource` in
+   * body-reference.ts, read back through `REFERENCE_SOURCES`. */
+  source: string;
+  /** Null means "where the marks put it". */
+  face: { cx: number; cy: number; rx: number; ry: number } | null;
+  marks: Record<string, StoredReferenceMark>;
+}
+
 export interface MeasurementSpecificationDetail extends SpecificationContext {
   id: string;
   projectId: string;
@@ -1142,6 +1240,46 @@ export interface MeasurementSpecificationDetail extends SpecificationContext {
    * destroy the distinction on arrival.
    */
   easeOverrides: Record<string, number>;
+  /**
+   * HOW FAR EACH EDGE OF THE BODY HAS BEEN BENT, keyed by curve.
+   *
+   * ONLY THE CURVES SOMEBODY BENT. A curve at rest has no entry — the database
+   * refuses a stored zero — so an absent key means "its natural shape" rather
+   * than "deliberately flat", and `body-curves.ts` fills the rest from its
+   * catalogue.
+   *
+   * No view dimension, and that is deliberate: an `outline` curve is the
+   * body's own edge, the same silhouette from in front and behind, so one bend
+   * serves both. Which views show which curve is the catalogue's job.
+   */
+  bodyCurves: Record<string, number>;
+  /**
+   * THE POINTS A DESIGNER ADDED THEMSELVES, beside the predefined landmarks.
+   *
+   * `unknown` ON PURPOSE. Each entry is a stored document, and
+   * `body-custom-points.ts` is the one reader that decides whether one is
+   * loadable — it refuses a malformed point rather than repairing it, because
+   * a coordinate moved to 0 is a point in the corner of the frame and nobody
+   * can tell that from one somebody put there. Typing this as `CustomPoint[]`
+   * would assert here what only that reader can establish.
+   */
+  customPoints: readonly unknown[];
+  /**
+   * ONLY THE LANDMARKS SOMEBODY MOVED, keyed by landmark.
+   *
+   * An absent key means "where the model puts it", not "deliberately at the
+   * default" — `DEFAULT_POSITIONS` in `body-points.ts` fills the rest, and it
+   * is a static catalogue so absence is well defined without asking the body
+   * type, the measurements or a photograph.
+   */
+  landmarks: Record<string, { x: number; y: number }>;
+  /**
+   * THE REFERENCE PERSON, PER VIEW (0069): the picture, its label, the face
+   * region and the marks a designer moved or placed on THAT picture. Null
+   * where a view has no picture. The marks and the face hang off the row's
+   * `id`, which is what a write names — a replaced picture is a new row.
+   */
+  references: { front: SpecificationReference | null; back: SpecificationReference | null };
   /**
    * EVERY GARMENT OF THIS COSTUME, in layer order.
    *
@@ -1188,6 +1326,62 @@ export interface SceneSummary {
   id: string;
   slug: string;
   location: string | null;
+}
+
+/* ── moodboards: named collections of reference images ──
+ *
+ * NOT costume_images. There is no provider, no model, no cost field on a
+ * moodboard image anywhere in this shape — every image here is a human
+ * upload. See apps/api/src/routes/moodboards.ts and packages/db migration
+ * 0073 for the full reasoning.
+ */
+
+export interface MoodboardImage {
+  id: string;
+  contentHash: string;
+  byteSize: number;
+  mediaType: string;
+  createdAt: string;
+  /** A storage object confirmed present at read time — never assumed from
+   * the row existing. A missing object renders as a named state, never a
+   * broken <img>. */
+  available: boolean;
+  url: string | null;
+}
+
+interface MoodboardBase {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  images: MoodboardImage[];
+  imagesTotal: number;
+  imagesAvailable: number;
+}
+
+export type Moodboard =
+  | (MoodboardBase & {
+    subjectKind: 'character';
+    characterId: string;
+    characterName: string | null;
+    scriptId: null;
+    costumeKey: null;
+  })
+  | (MoodboardBase & {
+    subjectKind: 'costume';
+    characterId: null;
+    scriptId: string;
+    costumeKey: string;
+    /** The costume_key no longer names a real costume in this script's
+     * current breakdown — a split or merge can do this at any time. Reported,
+     * never dropped and never silently re-keyed. */
+    orphaned: boolean;
+  });
+
+export interface MoodboardListResponse {
+  projectId: string;
+  moodboards: Moodboard[];
+  orphanedCount: number;
 }
 
 /**

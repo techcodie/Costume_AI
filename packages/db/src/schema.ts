@@ -28,7 +28,9 @@ import {
   bigint,
   boolean,
   check,
+  date,
   index,
+  inet,
   integer,
   jsonb,
   numeric,
@@ -62,9 +64,20 @@ export const orgs = pgTable('orgs', {
   orgId: uuid('org_id').notNull(),
   name: text('name').notNull(),
   plan: text('plan').notNull().default('free'),
+  /**
+   * Who filled this org — 0077. `user` is the default and every real or test
+   * org; `demo` is written by scripts/seed-demo.mts and makes every screen
+   * label the whole production as sample data. Per-org rather than per-table so
+   * the marker cannot drift across forty-eight tables. Same vocabulary as
+   * rate_cards.source where the meanings coincide.
+   */
+  source: text('source').notNull().default('user'),
   createdAt,
 }, (t) => [
   check('orgs_org_id_is_self', sql`${t.orgId} = ${t.id}`),
+  // NOT NULL column, so a single `in` predicate is total — no `is null or` arm,
+  // because that would admit a NULL the column cannot hold.
+  check('orgs_source_valid', sql`${t.source} in ('user', 'seed', 'demo')`),
 ]);
 
 /**
@@ -102,12 +115,81 @@ export const memberships = pgTable('memberships', {
 // Projects and scripts
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A PRODUCTION HOUSE AS AN ENTITY RATHER THAN A STRING — 0074.
+ *
+ * `projects.production_house` was bare text, so the same house entered two ways
+ * was two houses — and `productionHouseOf` feeds the header of both print
+ * surfaces, so that is one organisation under two names on a document a tailor
+ * reads.
+ *
+ * Case and whitespace variants are ONE row, enforced by a unique index on
+ * `(org_id, lower(btrim(name)))`. Anything beyond that normalisation is TWO
+ * rows and a suggestion a person confirms — the `/summary` locations rule,
+ * because a wrong merge is indistinguishable from an intended one afterwards.
+ */
+export const productionHouses = pgTable('production_houses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** As somebody typed it. Folded for uniqueness only. */
+  name: text('name').notNull(),
+  /**
+   * RETIRED, NEVER DELETED. The name is printed on costume sheets already out
+   * in the world, and ON DELETE SET NULL would silently empty the link — the
+   * defect 0075 exists to fix on another table.
+   */
+  retiredAt: timestamp('retired_at', { withTimezone: true }),
+  /** NOT NULL: a house is somebody's assertion that it exists. */
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('production_houses_org_idx').on(t.orgId),
+]);
+
+/**
+ * THE CONTENT-TYPE VOCABULARY — 0074. Data, not code: a sixth type is a row.
+ *
+ * No `org_id` and none possible: scoping a vocabulary would mean five identical
+ * rows per production. RLS is on and forced with a read-for-all policy, the
+ * `element_categories` precedent, and the app role has SELECT only.
+ *
+ * Read by the picker on `/projects`. There is deliberately no `/content` route:
+ * a page listing five fixed words with no production attached to any of them is
+ * a placeholder that looks like data.
+ */
+export const contentTypes = pgTable('content_types', {
+  key: text('key').primaryKey(),
+  label: text('label').notNull(),
+  description: text('description').notNull(),
+  /** Sparse, so a type can be inserted between two others. */
+  sort: integer('sort').notNull(),
+  /** All five ship true: the picker that reads them ships in the same branch. */
+  enabled: boolean('enabled').notNull().default(false),
+  createdAt,
+});
+
 export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
+  /**
+   * LEGACY FREE TEXT, still read as a fallback where `productionHouseId` is
+   * null. 0074 made a house an entity; this column is not where a new one is
+   * recorded. Kept because it is the only record of a house for projects whose
+   * `createdBy` is null, which could not be backfilled into an attributed row.
+   */
   productionHouse: text('production_house'),
+  /** 0074. The canonical house. Null where only the legacy text exists. */
+  productionHouseId: uuid('production_house_id')
+    .references(() => productionHouses.id, { onDelete: 'set null' }),
+  /**
+   * LEGACY FREE TEXT, UNREAD. Superseded by `contentType`. At the time 0074
+   * ran, the only write anywhere was scripts/seed.mts and nothing read it.
+   */
   format: text('format'),
+  /** 0074. Constrained to the `content_types` vocabulary, which `format` never was. */
+  contentType: text('content_type').references(() => contentTypes.key, { onDelete: 'restrict' }),
   genre: text('genre').array(),
   /** Cast list the production typed in. Seeds alias resolution; never authoritative. */
   castInput: text('cast_input').array(),
@@ -590,11 +672,31 @@ export const costumes = pgTable('costumes', {
   characterId: uuid('character_id').notNull()
     .references(() => characters.id, { onDelete: 'cascade' }),
   /**
-   * Optional. A costume can be a general character look with no single scene,
-   * or tied to one — set null (not cascaded) if the scene is later removed,
-   * because the costume itself is still real work product.
+   * LEGACY ROW REFERENCE, UNREAD as of 0075.
+   *
+   * `ON DELETE SET NULL` plus `reparse.ts` deleting every `scenes` row for a
+   * script meant this emptied itself on EVERY re-parse — silently, and
+   * indistinguishably from a costume nobody ever linked. The fourth sighting
+   * of CLAUDE.md's "NEVER STORE A REFERENCE TO A ROW THAT CAN BE REGENERATED".
+   *
+   * Kept rather than dropped, matching 0070's decision on the same question.
+   * Nothing reads it; `sceneKey` below is the live column.
    */
   sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'set null' }),
+
+  /**
+   * THE SCENE THIS COSTUME IS FOR, AS A DERIVED KEY — 0075.
+   *
+   * `p:<fingerprint>` parsed, `m:<hash>` merged, `a:<seq>` added, `u:<old>`
+   * unresolvable. Survives a re-parse because the fingerprint hashes the
+   * scene's own slug and body rather than the row it happens to live in.
+   *
+   * NULLABLE on purpose: a costume may be a general character look belonging
+   * to no single scene. That is why `costumes_scene_key_shape` decides the
+   * NULL case first — a bare regex would be UNKNOWN for every unlinked costume
+   * and UNKNOWN is not FALSE.
+   */
+  sceneKey: text('scene_key'),
 
   name: text('name').notNull(),
   variationLabel: text('variation_label'),
@@ -713,7 +815,7 @@ export const pomDefinitions = pgTable('pom_definitions', {
     'pom_definitions_body_region_valid',
     sql`${t.bodyRegion} is null or ${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
 ]);
 
@@ -771,7 +873,30 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
   projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
   categoryId: uuid('category_id').references(() => measurementCategories.id, { onDelete: 'set null' }),
   characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  /**
+   * NO LONGER READ OR WRITTEN (0070). A row uuid, `ON DELETE SET NULL` — and
+   * `scenes` rows are deleted and re-inserted whole on every re-parse
+   * (reparse.ts), so this went null on the next re-parse of any script it
+   * pointed into, silently and indistinguishably from a specification that
+   * never named a scene. Kept, unread, rather than dropped: dropping a column
+   * on a table this migration does not own is a bigger step than the bug
+   * requires. `sceneKey` below is what every join and every write actually
+   * uses now.
+   */
   sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'set null' }),
+  /**
+   * THE DERIVED IDENTITY THAT REPLACES `sceneId` (0070) — `p:<fingerprint>`,
+   * the same scheme `scene_analyses.breakdown_key` and `costume_looks` key
+   * on, computed by the one function that owns it (`breakdownKeyOf`,
+   * apps/api/src/breakdown/keys.ts). Survives a re-parse because it hashes
+   * the scene's own slug and body, not the row it happens to live in.
+   *
+   * `u:<old value>` marks a link a re-parse already broke before this column
+   * existed, rather than silently dropping it — "named a scene we can no
+   * longer name" and "named no scene" are different facts, and only the
+   * second is NULL. See the CHECK below for the full vocabulary.
+   */
+  sceneKey: text('scene_key'),
   locationNote: text('location_note'),
   section: text('section'),
   simulationBodyKind: text('simulation_body_kind'),
@@ -881,6 +1006,20 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
   check(
     'measurement_specifications_fit_profile_valid',
     sql`${t.fitProfile} in ('fitted','regular','relaxed','oversized')`,
+  ),
+  /**
+   * THE KEY VOCABULARY (0070) — so the next writer cannot reintroduce a raw
+   * scene uuid here without this refusing it. `p:<32 hex>` (sha256 of the
+   * scene, truncated), `m:<16 hex>` (a merge hash), `a:<digits>` (an added
+   * scene's log sequence number), or `u:<anything>` for an unresolvable mark.
+   *
+   * The NULL arm is first and total: a specification naming no scene at all
+   * must not be caught by the vocabulary check. See CLAUDE.md, "A CHECK IS
+   * SATISFIED BY TRUE AND BY UNKNOWN. PUT IS NOT NULL FIRST."
+   */
+  check(
+    'measurement_specifications_scene_key_shape',
+    sql`${t.sceneKey} is null or ${t.sceneKey} ~ '^(p:[0-9a-f]{32}|m:[0-9a-f]{16}|a:[0-9]+|u:.+)$'`,
   ),
 ]);
 
@@ -1032,7 +1171,7 @@ export const specificationPoms = pgTable('specification_poms', {
     'specification_poms_body_region_valid',
     sql`${t.bodyRegion} is null or ${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
   /** Either all four coordinates are set, or none are — a measurement is
    * two points or it is not on the sketch at all; it cannot be half-placed. */
@@ -1116,6 +1255,358 @@ export const specificationCalibrations = pgTable('specification_calibrations', {
    * boundary rather than guarded at every call site. Every column here is NOT
    * NULL, so this comparison is total. */
   check('specification_calibrations_points_distinct', sql`${t.ax} <> ${t.bx} or ${t.ay} <> ${t.by}`),
+]);
+
+/**
+ * HOW FAR A DESIGNER BENT ONE EDGE OF THE BODY, kept.
+ *
+ * One number per curve: the bend, as a FRACTION OF THAT CURVE'S OWN SPAN.
+ * Nothing about a viewport is stored — the handle's position is derived from
+ * the bend and the figure's current geometry on every frame, so a resize, a
+ * body-type change or an edited measurement cannot move a saved curve. That is
+ * the rule `specification_poms`' anchors already follow.
+ *
+ * NO `view` COLUMN, AND ITS ABSENCE IS THE POINT. `body-curves.ts` splits
+ * curves into `outline` — the body's own edge, the same silhouette from in
+ * front and behind, so one bend serves both views — and `contour`, a line only
+ * one view shows. A per-view column would let the waist hold a front bend and
+ * a back bend that disagree, and the figure has one waist. Which views show a
+ * contour is the catalogue's job, in the code that draws it.
+ *
+ * A curve at rest has NO ROW: `bend <> 0` is enforced so reset deletes rather
+ * than storing a neutral value, because "returned to its natural shape" and
+ * "nobody ever touched this" are different facts.
+ */
+export const specificationBodyCurves = pgTable('specification_body_curves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  curveKey: text('curve_key').notNull(),
+  bend: numeric('bend', { precision: 6, scale: 4 }).notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_body_curves_org_idx').on(t.orgId),
+  uniqueIndex('specification_body_curves_spec_curve_key').on(t.specificationId, t.curveKey),
+  /** The catalogue in body-curves.ts, as a closed set. A key nothing draws is
+   * invisible until somebody reloads and finds their work missing. */
+  check(
+    'specification_body_curves_key_valid',
+    sql`${t.curveKey} in (
+      'shoulder-slope','bust-side','waist-side','hip-side','thigh-side',
+      'under-bust-line','blade-line','seat-line'
+    )`,
+  ),
+  /**
+   * WIDER THAN THE PRODUCT'S OWN STOPS, deliberately. Each curve has its own
+   * limits in `body-curves.ts`, chosen so the furthest a drag can go still
+   * draws a body; freezing eight pairs of tuning constants into a CHECK would
+   * make every future adjustment a migration — the reasoning `fit_profile`
+   * already records for its ease allowances. This refuses what is not a bend
+   * at all. Both columns are NOT NULL, so the comparisons are total.
+   */
+  check('specification_body_curves_bend_in_range', sql`${t.bend} >= -1 and ${t.bend} <= 1`),
+  check('specification_body_curves_bend_not_neutral', sql`${t.bend} <> 0`),
+]);
+
+/**
+ * ── WHERE THE DESIGNER PUT A LANDMARK, KEPT (0067) ──
+ *
+ * One row per landmark a person MOVED. A landmark nobody touched has no row
+ * and resolves to `DEFAULT_POSITIONS` — a static catalogue that depends on
+ * nothing else, so absence is well defined without asking the body type, the
+ * measurements or a photograph.
+ *
+ * The default is not refused by a CHECK the way a zero bend is in 0065: the
+ * equivalent constraint would be forty-four coordinates frozen into SQL and
+ * re-migrated whenever the body model is adjusted. The client deletes the row
+ * when a landmark returns to standard; the schema refuses only what is not a
+ * position.
+ *
+ * No `view` column — the workspace passes ONE positions map whichever way the
+ * body faces, and only the NAME changes between views.
+ */
+export const specificationLandmarks = pgTable('specification_landmarks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  landmarkKey: text('landmark_key').notNull(),
+  /** Fractions of the model frame. `movePoint` rounds to six places, so six is
+   * exact and a stored landmark round-trips without moving. */
+  x: numeric('x', { precision: 9, scale: 6 }).notNull(),
+  y: numeric('y', { precision: 9, scale: 6 }).notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_landmarks_org_idx').on(t.orgId),
+  uniqueIndex('specification_landmarks_spec_key').on(t.specificationId, t.landmarkKey),
+  /** The catalogue in body-points.ts, as a closed set. NOT NULL, so the `in`
+   * list is total. */
+  check(
+    'specification_landmarks_key_valid',
+    sql`${t.landmarkKey} in (
+      'neck','upper-bust','bust','under-bust','waist','body-centre',
+      'left-shoulder','right-shoulder','left-upper-arm','right-upper-arm',
+      'left-elbow','right-elbow','left-wrist','right-wrist',
+      'left-hip','right-hip','left-thigh','right-thigh',
+      'left-knee','right-knee','left-ankle','right-ankle'
+    )`,
+  ),
+  /** ONE CLAIM, TWO COLUMNS: the landmark is inside the frame. `movePoint`
+   * clamps both axes before it returns, so anything outside did not come from
+   * the product. Both columns NOT NULL, so every comparison is total. */
+  check(
+    'specification_landmarks_position_in_range',
+    sql`${t.x} >= 0 and ${t.x} <= 1 and ${t.y} >= 0 and ${t.y} <= 1`,
+  ),
+]);
+
+/**
+ * ══ THE REFERENCE PERSON — A PICTURE, AND WHAT A DESIGNER PUT ON IT (0069) ══
+ *
+ * One row per technical view a specification has a reference picture for.
+ * `imageKey` is a STORAGE KEY the API derives (org it verified, project the
+ * specification belongs to, the file's digest) — never a URL, never bytes —
+ * and the CHECK on its shape pins that derivation. The face region is one
+ * ellipse per picture; four NULLs mean "where the marks put it".
+ *
+ * The marks hang off THIS row (below), not off the specification: a mark is
+ * a place on one picture, so a replaced picture is a new row and the old
+ * marks go with the old one.
+ */
+export const specificationReferences = pgTable('specification_references', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  view: text('view').notNull(),
+  imageKey: text('image_key').notNull(),
+  source: text('source').notNull().default('person'),
+  faceCx: numeric('face_cx', { precision: 9, scale: 6 }),
+  faceCy: numeric('face_cy', { precision: 9, scale: 6 }),
+  faceRx: numeric('face_rx', { precision: 9, scale: 6 }),
+  faceRy: numeric('face_ry', { precision: 9, scale: 6 }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_references_org_idx').on(t.orgId),
+  uniqueIndex('specification_references_spec_view').on(t.specificationId, t.view),
+  check('specification_references_view_valid', sql`${t.view} in ('front','back')`),
+  check('specification_references_source_valid', sql`${t.source} in ('person','ai-image','other')`),
+  check(
+    'specification_references_image_key_shape',
+    sql`${t.imageKey} ~ '^orgs/[0-9a-f-]{36}/projects/[0-9a-f-]{36}/[0-9a-f]{64}$'`,
+  ),
+  /* All four or none — and "none" is decided first, with IS NULL, so a
+     partial face is FALSE rather than UNKNOWN. */
+  check(
+    'specification_references_face_complete',
+    sql`(${t.faceCx} is null and ${t.faceCy} is null and ${t.faceRx} is null and ${t.faceRy} is null)
+      or (${t.faceCx} is not null and ${t.faceCy} is not null
+          and ${t.faceRx} is not null and ${t.faceRy} is not null
+          and ${t.faceCx} >= 0 and ${t.faceCx} <= 1 and ${t.faceCy} >= 0 and ${t.faceCy} <= 1
+          and ${t.faceRx} > 0 and ${t.faceRx} <= 1 and ${t.faceRy} > 0 and ${t.faceRy} <= 1)`,
+  ),
+]);
+
+/**
+ * A mark a designer moved or placed on ONE reference picture. Absence is the
+ * starting place, unplaced. `x` is NULL for the two levels (crown, floor) —
+ * a height on the axis and nothing else — and required for a landmark.
+ */
+export const specificationReferenceMarks = pgTable('specification_reference_marks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  referenceId: uuid('reference_id').notNull()
+    .references(() => specificationReferences.id, { onDelete: 'cascade' }),
+  markKey: text('mark_key').notNull(),
+  x: numeric('x', { precision: 9, scale: 6 }),
+  y: numeric('y', { precision: 9, scale: 6 }).notNull(),
+  placed: boolean('placed').notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_reference_marks_org_idx').on(t.orgId),
+  uniqueIndex('specification_reference_marks_reference_key').on(t.referenceId, t.markKey),
+  check(
+    'specification_reference_marks_key_valid',
+    sql`${t.markKey} in (
+      'neck','upper-bust','bust','under-bust','waist','body-centre',
+      'left-shoulder','right-shoulder','left-upper-arm','right-upper-arm',
+      'left-elbow','right-elbow','left-wrist','right-wrist',
+      'left-hip','right-hip','left-thigh','right-thigh',
+      'left-knee','right-knee','left-ankle','right-ankle',
+      'crown','floor'
+    )`,
+  ),
+  check(
+    'specification_reference_marks_level_has_no_x',
+    sql`(${t.markKey} in ('crown','floor')) = (${t.x} is null)`,
+  ),
+  check(
+    'specification_reference_marks_position_in_range',
+    sql`(${t.x} is null or (${t.x} >= 0 and ${t.x} <= 1)) and ${t.y} >= 0 and ${t.y} <= 1`,
+  ),
+]);
+
+/**
+ * ── A POINT THE DESIGNER PUT THERE, KEPT (0066) ──
+ *
+ * One row per custom body point, addressed by the id the browser minted for
+ * it. A row rather than a document for the same reason a curve is a row: a
+ * whole-list write is where an edit to one point erases an edit to another,
+ * and this way editing or deleting one cannot touch its neighbours at all.
+ *
+ * What is stored is an ATTACHMENT — where on the body the point sits — never a
+ * screen position, so the point is at the same anatomical place at every window
+ * size and follows the body when a measurement changes it. The three shapes get
+ * their own columns rather than being flattened into a generic pair, because
+ * `dx` is a frame offset, `t` is a fraction of a bracket and `u` is a fraction
+ * of a limb, and calling those one thing would be a lie about meaning.
+ *
+ * The CHECKs look numerous. Each refuses exactly one row shape that
+ * `parseCustomPoints` would REFUSE on the way back out — a row that stores
+ * fine, loads as nothing, and reads to a designer as work that vanished.
+ */
+export const specificationCustomPoints = pgTable('specification_custom_points', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  /** `custom-` and 32 hex characters, minted in the browser and stable for the
+   * life of the point. Never derived from the label, so a rename is a rename. */
+  pointKey: text('point_key').notNull(),
+  label: text('label').notNull(),
+  view: text('view').notNull(),
+  symmetry: text('symmetry').notNull(),
+  attachOn: text('attach_on').notNull(),
+  attachFrom: text('attach_from'),
+  attachSide: text('attach_side'),
+  attachJoint: text('attach_joint'),
+  attachDx: numeric('attach_dx', { precision: 12, scale: 9 }),
+  attachDy: numeric('attach_dy', { precision: 12, scale: 9 }),
+  attachT: numeric('attach_t', { precision: 12, scale: 9 }),
+  attachU: numeric('attach_u', { precision: 12, scale: 9 }),
+  attachV: numeric('attach_v', { precision: 12, scale: 9 }),
+  /** A NULL kind is "no measurement". A kind with a NULL value is "nobody has
+   * taken it yet", which is a different fact from zero. */
+  measurementKind: text('measurement_kind'),
+  measurementValueCm: numeric('measurement_value_cm', { precision: 6, scale: 1 }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_custom_points_org_idx').on(t.orgId),
+  uniqueIndex('specification_custom_points_spec_key').on(t.specificationId, t.pointKey),
+  /** Two points on one view with the same name are two facts nobody can tell
+   * apart when the name is read out at a fitting — and the reader refuses the
+   * second, so the second is the one that would disappear. */
+  uniqueIndex('specification_custom_points_spec_view_label')
+    .on(t.specificationId, t.view, sql`lower(${t.label})`),
+  check('specification_custom_points_key_shape', sql`${t.pointKey} ~ '^custom-[A-Za-z0-9-]{1,64}$'`),
+  /** LABEL_MAX is 48. NOT NULL, so both arms are total. */
+  check(
+    'specification_custom_points_label_usable',
+    sql`btrim(${t.label}) <> '' and length(${t.label}) <= 48`,
+  ),
+  check('specification_custom_points_view_valid', sql`${t.view} in ('front','side','back')`),
+  /**
+   * ONE ATTACHMENT SHAPE AT A TIME. `attach_on` is NOT NULL so the CASE always
+   * selects an arm, and every nullable column inside an arm is tested with
+   * IS NULL / IS NOT NULL before it is compared — an enumeration over a NULL
+   * column is UNKNOWN, and a CHECK admits UNKNOWN.
+   */
+  check(
+    'specification_custom_points_attachment_valid',
+    sql`case ${t.attachOn}
+      when 'head' then
+        ${t.attachDx} is not null and ${t.attachDy} is not null
+        and ${t.attachFrom} is null and ${t.attachSide} is null and ${t.attachJoint} is null
+        and ${t.attachT} is null and ${t.attachU} is null and ${t.attachV} is null
+      when 'body' then
+        ${t.attachFrom} is not null
+        and ${t.attachFrom} in (
+          'neck','left-shoulder','upper-bust','bust','under-bust','waist',
+          'left-hip','left-thigh','left-knee'
+        )
+        and ${t.attachT} is not null and ${t.attachV} is not null
+        and ${t.attachSide} is null and ${t.attachJoint} is null
+        and ${t.attachDx} is null and ${t.attachDy} is null and ${t.attachU} is null
+      when 'limb' then
+        ${t.attachSide} is not null and ${t.attachSide} in ('left','right')
+        and ${t.attachJoint} is not null
+        and ${t.attachJoint} in ('upper-arm','elbow','wrist','thigh','knee','ankle')
+        and ${t.attachU} is not null and ${t.attachV} is not null
+        and ${t.attachFrom} is null and ${t.attachDx} is null and ${t.attachDy} is null
+        and ${t.attachT} is null
+      else false
+    end`,
+  ),
+  /** The reader's own bounds, to the digit. Each arm opens on IS NULL, which
+   * is total, so an absent column passes and a present one is compared. */
+  check(
+    'specification_custom_points_attachment_in_range',
+    sql`(${t.attachDx} is null or (${t.attachDx} >= -1 and ${t.attachDx} <= 1))
+      and (${t.attachDy} is null or (${t.attachDy} >= -1 and ${t.attachDy} <= 1))
+      and (${t.attachT} is null or (${t.attachT} >= -20 and ${t.attachT} <= 20))
+      and (${t.attachU} is null or (${t.attachU} >= -20 and ${t.attachU} <= 20))
+      and (${t.attachV} is null or (${t.attachV} >= -100 and ${t.attachV} <= 100))`,
+  ),
+  /** Below the hips the body has no width — only legs — so the only place on
+   * "the body" down there is the centre line. */
+  check(
+    'specification_custom_points_below_hip_is_centre',
+    sql`${t.attachOn} <> 'body'
+      or ${t.attachFrom} is null
+      or ${t.attachFrom} in ('neck','left-shoulder','upper-bust','bust','under-bust','waist')
+      or (${t.attachV} is not null and ${t.attachV} = 0)`,
+  ),
+  /**
+   * A symmetric point stores ONE attachment, its LEFT marker's; the right
+   * marker is the mirror and has no row. So symmetric and left-only sit on the
+   * left or the axis, right-only on the right or the axis, centre only on the
+   * axis. A row that disagrees with its own setting draws somewhere its name
+   * says it is not.
+   *
+   * It carries the column's DOMAIN too. A separate enumeration would be
+   * unreachable — every value outside the four fails every arm here as well,
+   * so which of the two Postgres reported would be an ordering nobody
+   * controls, and a constraint that can never be shown to fire is exactly what
+   * `constraints.test.ts` exists to refuse.
+   */
+  check(
+    'specification_custom_points_symmetry_agrees',
+    sql`case ${t.attachOn}
+      when 'limb' then
+        ${t.attachSide} is not null
+        and ((${t.symmetry} in ('symmetric','left') and ${t.attachSide} = 'left')
+             or (${t.symmetry} = 'right' and ${t.attachSide} = 'right'))
+      when 'head' then
+        ${t.attachDx} is not null
+        and ((${t.symmetry} in ('symmetric','left') and ${t.attachDx} <= 0)
+             or (${t.symmetry} = 'right' and ${t.attachDx} >= 0)
+             or (${t.symmetry} = 'centre' and ${t.attachDx} = 0))
+      when 'body' then
+        ${t.attachV} is not null
+        and ((${t.symmetry} in ('symmetric','left') and ${t.attachV} <= 0)
+             or (${t.symmetry} = 'right' and ${t.attachV} >= 0)
+             or (${t.symmetry} = 'centre' and ${t.attachV} = 0))
+      else false
+    end`,
+  ),
+  /** The same six kinds the predefined measurements carry; a value cannot exist
+   * without a kind to say what it measures; and the bounds refuse what no body
+   * or garment could be. Every arm opens on IS NULL, so all three are total. */
+  check(
+    'specification_custom_points_measurement_readable',
+    sql`(${t.measurementKind} is null or ${t.measurementKind} in (
+        'width','circumference','half-circumference','height','vertical','point-to-point'
+      ))
+      and (${t.measurementValueCm} is null or ${t.measurementKind} is not null)
+      and (${t.measurementValueCm} is null
+           or (${t.measurementValueCm} >= 0.5 and ${t.measurementValueCm} <= 300))`,
+  ),
 ]);
 
 /**
@@ -1241,7 +1732,7 @@ export const garmentIdentityEase = pgTable('garment_identity_ease', {
     'garment_identity_ease_region_valid',
     sql`${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
   /** Zero is a real answer; negative is not. Same band as the specification's
    * own overrides. */
@@ -1400,7 +1891,7 @@ export const specificationEaseOverrides = pgTable('specification_ease_overrides'
     'specification_ease_overrides_region_valid',
     sql`${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
   /** Zero is a real answer — "this garment has no ease here". Negative is not:
    * a garment smaller than the body would render inside the figure, and this
@@ -1854,6 +2345,323 @@ export const rateCards = pgTable('rate_cards', {
     sql`${t.totalBudget} is null or ${t.totalBudget} >= 0`),
 ]);
 
+/**
+ * WHAT A PRODUCTION ACTUALLY PAID. Migration 0071.
+ *
+ * PROPOSAL — see `docs/wardrobe-spend.md`. `BudgetPanel` opens by stating that
+ * nothing in this system knows what anyone paid, so "spent so far" is a label
+ * it cannot honestly print. This is the table that changes that, and until it
+ * has rows every money figure in the product remains a projection.
+ *
+ * ── V1 RECORDS INVOICES ONLY ──
+ *
+ * A commitment, an invoice and a payment are the same shape, so one table with
+ * a `kind` discriminator is right long-term. Shipping all three at once ships a
+ * double count: nothing relates a payment to the invoice it settles, so one
+ * coat recorded three ways is three rows and a naive sum reports three times
+ * the money. `kind` therefore exists as the widening point and a CHECK admits
+ * only 'invoice' — with one permitted value there is nothing to sum across.
+ *
+ * ── APPEND-ONLY ──
+ *
+ * `garment_choices` is the counter-example: updated in place, and 6 of 140 rows
+ * have `updated_at > created_at` with nothing recording what they used to say.
+ * A corrected invoice INSERTS and marks the original. No UPDATE path, no DELETE
+ * path. Current means `supersededBy IS NULL AND voidedReason IS NULL`.
+ *
+ * ── IDENTITY ──
+ *
+ * `changeKey` anchors on where the costume change BEGINS, never on its extent
+ * and never on a `scenes` row uuid. A look is extent-sensitive and should be; a
+ * payment is not, because re-cutting a span does not unspend money.
+ */
+export const wardrobeSpend = pgTable('wardrobe_spend', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+
+  /** V1: 'invoice' only, enforced by CHECK. The column is the widening point. */
+  kind: text('kind').notNull().default('invoice'),
+
+  /** `c:CHARACTER:p|m|a:<hex|digits>`. Never a scenes row uuid. */
+  changeKey: text('change_key').notNull(),
+
+  /** Paise. Minor units as an integer — no float ever goes near money. */
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+
+  payee: text('payee'),
+  /** The supplier's own invoice number, for reconciling against their ledger. */
+  reference: text('reference'),
+  /** THE DOCUMENT'S date, never now(). An invoice dated last month is last
+   *  month's cost, and defaulting to the clock would make every figure a fact
+   *  about data entry instead of about the production. */
+  incurredOn: date('incurred_on').notNull(),
+  note: text('note'),
+
+  supersedes: uuid('supersedes'),
+  supersededBy: uuid('superseded_by'),
+  voidedReason: text('voided_reason'),
+
+  /**
+   * NOT NULL, and stricter than `breakdown_operations` or `rate_cards` on
+   * purpose. architecture.md §4.4b: "nothing enters a number without a human
+   * behind it". Those tables tolerate a null author for rows predating
+   * attribution; this one has no such rows and never will. There is no service
+   * account, and a model may never originate a figure of money.
+   *
+   * ON DELETE RESTRICT: a money row's author is not erasable.
+   */
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('wardrobe_spend_script_idx').on(t.scriptId, t.incurredOn),
+  index('wardrobe_spend_change_idx').on(t.scriptId, t.changeKey),
+  check('wardrobe_spend_kind_valid', sql`${t.kind} = 'invoice'`),
+  check('wardrobe_spend_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('wardrobe_spend_amount_non_negative', sql`${t.amountMinor} >= 0`),
+  check('wardrobe_spend_change_key_is_anchored',
+    sql`${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  // Every nullable column decides NULL first: `IS NULL` is total, so the row is
+  // admitted for an absent value and genuinely evaluated for a present one.
+  check('wardrobe_spend_payee_usable', sql`${t.payee} is null or btrim(${t.payee}) <> ''`),
+  check('wardrobe_spend_reference_usable',
+    sql`${t.reference} is null or btrim(${t.reference}) <> ''`),
+  check('wardrobe_spend_voided_reason_usable',
+    sql`${t.voidedReason} is null or btrim(${t.voidedReason}) <> ''`),
+  check('wardrobe_spend_note_short', sql`${t.note} is null or length(${t.note}) <= 500`),
+  check('wardrobe_spend_not_both_ended',
+    sql`${t.supersededBy} is null or ${t.voidedReason} is null`),
+  check('wardrobe_spend_supersedes_not_self',
+    sql`${t.supersedes} is null or ${t.supersedes} <> ${t.id}`),
+  check('wardrobe_spend_superseded_by_not_self',
+    sql`${t.supersededBy} is null or ${t.supersededBy} <> ${t.id}`),
+]);
+
+/**
+ * THE TAILOR NETWORK — who a production works with. Migration 0072.
+ *
+ * PROPOSAL; `packages/**` is Ritik's area.
+ *
+ * ORG-SCOPED, because a production house reuses its tailors across films. A
+ * directory somebody has to retype per production is a directory that stops
+ * being kept.
+ *
+ * ── NO "VERIFIED", AND NO RATING ──
+ *
+ * The prototype promised "Verified tailors" and a sidebar count of 24, all
+ * invented. There is no verification mechanism and nobody to do any verifying,
+ * so a badge would be a fabricated claim about a real business. `standing`
+ * records what A PERSON asserted and the CHECK refuses it unless it names who
+ * and when. `none` means nobody has said anything — not "unproven".
+ *
+ * ── NO VENDOR PRICING IN V1 ──
+ *
+ * A price a vendor quoted and a rate-card tier figure answer different
+ * questions and must never be summed or compared. The one column that ever
+ * held a tailoring cost (`rate_cards.tailoring_per_garment`, 0012) is read
+ * nowhere outside migrations today, so a quote would sit beside a dead figure
+ * with nothing saying which is which. If it is ever wanted it gets its own
+ * table with its own name.
+ */
+export const vendors = pgTable('vendors', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+
+  name: text('name').notNull(),
+  /** tailor | fabric | rental | embroidery | dyer | other. */
+  kind: text('kind').notNull().default('tailor'),
+
+  /** All optional: a workshop known by name and visited in person is a real
+   *  entry, and demanding an email would push somebody to invent one. */
+  contactName: text('contact_name'),
+  phone: text('phone'),
+  email: text('email'),
+  city: text('city'),
+  notes: text('notes'),
+
+  /** none | preferred | do_not_use. The production's own opinion, attributed. */
+  standing: text('standing').notNull().default('none'),
+  standingNote: text('standing_note'),
+  standingSetBy: uuid('standing_set_by').references(() => users.id, { onDelete: 'restrict' }),
+  standingSetAt: timestamp('standing_set_at', { withTimezone: true }),
+
+  /** RETIRED, NOT DELETED. "No longer used" and "never existed" are different
+   *  statements, and an assignment records that a real business did the work. */
+  retiredAt: timestamp('retired_at', { withTimezone: true }),
+  retiredReason: text('retired_reason'),
+
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('vendors_org_idx').on(t.orgId, t.name),
+  check('vendors_name_usable',
+    sql`btrim(${t.name}) <> '' and length(${t.name}) <= 200`),
+  check('vendors_kind_valid',
+    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other')`),
+  check('vendors_standing_valid',
+    sql`${t.standing} in ('none','preferred','do_not_use')`),
+  // An iff. `standing` is NOT NULL so the discriminant is total, and each arm
+  // decides the nullable columns explicitly rather than comparing them.
+  check('vendors_standing_is_attributed', sql`
+    (${t.standing} = 'none'
+       and ${t.standingSetBy} is null and ${t.standingSetAt} is null)
+    or (${t.standing} <> 'none'
+       and ${t.standingSetBy} is not null and ${t.standingSetAt} is not null)`),
+  // Every nullable column decides NULL first: IS NULL is total, so an absent
+  // value is admitted and a present one genuinely evaluated.
+  check('vendors_contact_name_usable',
+    sql`${t.contactName} is null or btrim(${t.contactName}) <> ''`),
+  check('vendors_phone_usable', sql`${t.phone} is null or btrim(${t.phone}) <> ''`),
+  check('vendors_email_shape',
+    sql`${t.email} is null or ${t.email} ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'`),
+  check('vendors_city_usable', sql`${t.city} is null or btrim(${t.city}) <> ''`),
+  check('vendors_notes_short', sql`${t.notes} is null or length(${t.notes}) <= 2000`),
+  check('vendors_standing_note_usable',
+    sql`${t.standingNote} is null or btrim(${t.standingNote}) <> ''`),
+  check('vendors_retired_reason_needs_retirement', sql`
+    ${t.retiredReason} is null
+    or (${t.retiredAt} is not null and btrim(${t.retiredReason}) <> '')`),
+]);
+
+/**
+ * WHO IS MAKING A COSTUME. Migration 0072.
+ *
+ * SCRIPT-scoped, and keyed on the DERIVED change key — `c:CHARACTER:<p|m|a>:…`
+ * — never a `scenes` row uuid. Rows are deleted and reinserted on every
+ * re-parse, and that defect has been found four times in this schema; on one
+ * occasion 110 stored looks met 56 derived costumes with intersection zero,
+ * silently.
+ *
+ * Several vendors may work on one costume — a maker and a supplier are both
+ * real — so `role` is descriptive, and the unique index forbids only the same
+ * vendor twice in the same role.
+ */
+export const costumeVendorAssignments = pgTable('costume_vendor_assignments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+
+  changeKey: text('change_key').notNull(),
+  /** RESTRICT: a vendor carrying assignments cannot be deleted out from under
+   *  them. CASCADE would silently erase who made a costume. */
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+
+  /** making | supplying | altering | embroidery. */
+  role: text('role').notNull().default('making'),
+  note: text('note'),
+
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('cva_script_idx').on(t.scriptId, t.changeKey),
+  index('cva_vendor_idx').on(t.vendorId),
+  uniqueIndex('cva_one_row_per_vendor_role')
+    .on(t.scriptId, t.changeKey, t.vendorId, t.role),
+  check('cva_change_key_is_anchored',
+    sql`${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  check('cva_role_valid',
+    sql`${t.role} in ('making','supplying','altering','embroidery')`),
+  check('cva_note_short',
+    sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
+]);
+
+/**
+ * A named collection of reference images (0073) — a character's visual
+ * identity, or one costume's. NEVER Pinterest, never synced: every image here
+ * is a human upload, and `moodboardImages` carries no column a model output
+ * could fill, on purpose, so the two kinds of image cannot be confused by a
+ * query that forgets to filter.
+ *
+ * EXACTLY ONE of `characterId` or (`scriptId`, `costumeKey`) is set, matching
+ * `subjectKind` — the discriminated-pair shape `specificationGarments`
+ * already uses for `name`/`identityId` (0062). See the migration's own header
+ * for why each path is shaped the way it is, in particular why `costumeKey`
+ * is `changeKey()`'s `c:<character>:<p|m|a>:<hash>` and never a scenes row
+ * uuid — that defect has been found four times in this schema.
+ */
+export const moodboards = pgTable('moodboards', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  subjectKind: text('subject_kind').notNull(),
+  /** Set iff `subjectKind = 'character'`. Stable across a re-parse — verified
+   * against `persist.ts`'s upsert, not assumed. */
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
+  /** Set iff `subjectKind = 'costume'`. `costumeKey`'s hash is only meaningful
+   * against this one script's scenes. */
+  scriptId: uuid('script_id').references(() => scripts.id, { onDelete: 'restrict' }),
+  /**
+   * DERIVED, never a row id — `changeKey()` in apps/api/src/budget/costumes.ts.
+   * Whether it still resolves to a real costume is a READ-time question
+   * (apps/api/src/breakdown/orphans.ts's "collect, do not apply"), never
+   * re-derived or re-keyed here.
+   */
+  costumeKey: text('costume_key'),
+  name: text('name').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('moodboards_org_idx').on(t.orgId),
+  index('moodboards_project_idx').on(t.projectId),
+  index('moodboards_character_idx').on(t.characterId),
+  index('moodboards_script_idx').on(t.scriptId),
+  check('moodboards_subject_kind_valid', sql`${t.subjectKind} in ('character','costume')`),
+  /** TOTAL BY CONSTRUCTION: `subjectKind` is NOT NULL, and `is null`/
+   * `is not null` never themselves evaluate to UNKNOWN — every leaf is TRUE
+   * or FALSE, so no "is null or" arm is needed for this one to be sound. */
+  check('moodboards_subject_matches_kind', sql`
+    (${t.subjectKind} = 'character' and ${t.characterId} is not null
+      and ${t.scriptId} is null and ${t.costumeKey} is null)
+    or (${t.subjectKind} = 'costume' and ${t.characterId} is null
+      and ${t.scriptId} is not null and ${t.costumeKey} is not null)`),
+  /** NULL first: a character board has no costume key, and that is not the
+   * row this exists to refuse. */
+  check('moodboards_costume_key_shape',
+    sql`${t.costumeKey} is null or ${t.costumeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  check('moodboards_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+]);
+
+/**
+ * One uploaded reference image on one board (0073).
+ *
+ * `storageKey` is DERIVED server-side from (org, project, contentHash) —
+ * never accepted from the client, the same discipline "A storage key is
+ * derived, never accepted" put on scripts.storageKey. `byteSize` is what
+ * `storage.head()` observed, never a client claim. `mediaType` is checked
+ * against a closed raster-image vocabulary: nothing else can be stored
+ * through this path.
+ */
+export const moodboardImages = pgTable('moodboard_images', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  moodboardId: uuid('moodboard_id').notNull().references(() => moodboards.id, { onDelete: 'cascade' }),
+  storageKey: text('storage_key').notNull(),
+  contentHash: text('content_hash').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  mediaType: text('media_type').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('moodboard_images_org_idx').on(t.orgId),
+  index('moodboard_images_board_idx').on(t.moodboardId),
+  uniqueIndex('moodboard_images_board_key_unique').on(t.moodboardId, t.storageKey),
+  check('moodboard_images_content_hash_shape', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+  check('moodboard_images_storage_key_shape',
+    sql`${t.storageKey} ~ '^orgs/[0-9a-f-]{36}/projects/[0-9a-f-]{36}/[0-9a-f]{64}$'`),
+  /** Ties the two together on the same row so an application bug cannot
+   * derive a key from one hash and record a different one beside it. */
+  check('moodboard_images_key_ends_with_hash',
+    sql`${t.storageKey} like ('%/' || ${t.contentHash})`),
+  /** 25 MiB — never streamed through the API either way; see storage.ts. */
+  check('moodboard_images_byte_size_sane', sql`${t.byteSize} > 0 and ${t.byteSize} <= 26214400`),
+  check('moodboard_images_media_type_valid',
+    sql`${t.mediaType} in ('image/png','image/jpeg','image/webp','image/gif')`),
+]);
+
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
   characters, characterAliases, sceneCharacters, characterMeasurements, costumes,
@@ -1861,3 +2669,48 @@ export const ALL_TABLES = [
   specificationPoms, specificationPomValues,
   sceneAnalyses, jobsAudit, usageEvents, breakdownOperations, rateCards, scriptParseEvents,
 ] as const;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 0078 · deletion_audit — PROPOSAL. One row per deletion the API performed.
+//
+// `targetId` and `projectId` carry NO FK on purpose: the record must outlive
+// what it records, and a project deleted later must not cascade away the
+// audit of its scripts. Append-only for the app role by REVOKE (0078), which
+// a Drizzle table cannot express — the test for it is in constraints.test.ts.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const deletionAudit = pgTable('deletion_audit', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** What was deleted. 'script' is the only value; a wider delete has to come here and say so. */
+  kind: text('kind').notNull(),
+  /** The deleted row's id. No FK — the row is gone. */
+  targetId: uuid('target_id').notNull(),
+  /** The project it was in. No FK — see the header. */
+  projectId: uuid('project_id'),
+  /** The filename as the person saw it, so the row reads as a sentence. */
+  targetLabel: text('target_label').notNull(),
+  /** `{table: count}` for every table the cascade reached, counted before the delete. */
+  rowsRemoved: jsonb('rows_removed').notNull(),
+  objectsDeleted: integer('objects_deleted').notNull(),
+  /** Objects left in place because another row still referenced the same key. */
+  objectsKept: integer('objects_kept').notNull(),
+  /** Optional, from the caller. NULL is "none given", admitted as its own arm. */
+  reason: text('reason'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  /** What Fastify saw behind the configured trusted-proxy hops. Provenance, not identity. */
+  requestIp: inet('request_ip'),
+  createdAt,
+}, (t) => [
+  index('deletion_audit_org_created_idx').on(t.orgId, t.createdAt),
+  index('deletion_audit_target_idx').on(t.targetId),
+  // TOTAL BY CONSTRUCTION: every column below is NOT NULL (pinned in LOAD_BEARING).
+  check('deletion_audit_kind_valid', sql`${t.kind} in ('script')`),
+  check('deletion_audit_label_usable', sql`length(btrim(${t.targetLabel})) between 1 and 300`),
+  check('deletion_audit_rows_removed_is_object', sql`jsonb_typeof(${t.rowsRemoved}) = 'object'`),
+  check('deletion_audit_objects_non_negative',
+    sql`${t.objectsDeleted} >= 0 and ${t.objectsKept} >= 0`),
+  /** NULL first: "no reason given" is admitted on purpose, and said so. */
+  check('deletion_audit_reason_usable',
+    sql`${t.reason} is null or length(btrim(${t.reason})) between 1 and 500`),
+]);

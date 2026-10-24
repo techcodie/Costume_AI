@@ -8,16 +8,23 @@
  */
 import Link from 'next/link';
 
-import { DevBanner } from '../../../components/DevBanner';
 import { MeasurementSpecList } from '../../../components/MeasurementSpecList';
-import { Sidebar } from '../../../components/Sidebar';
+import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import type { Character, MeasurementCategory, MeasurementSpecificationSummary } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
 
-export default async function MeasurementSpecsPage() {
+export default async function MeasurementSpecsPage(
+  { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> },
+) {
+  /* `?character=<id>` opens the list with the new-specification form already
+     bound to that character — the costume sheet's "make one for Vesna". The
+     id is decided against the cast the page hands over, never trusted. */
+  const query = await searchParams;
+  const linkedCharacter = typeof query['character'] === 'string' && query['character'].trim() !== ''
+    ? query['character'].trim() : null;
   const session = await readSession();
 
   if (session === null) {
@@ -51,6 +58,7 @@ export default async function MeasurementSpecsPage() {
           categories={categories.ok ? categories.body.categories : []}
           characters={characters.ok ? characters.body.characters : []}
           initial={specs.body.specifications}
+          linkedCharacterId={linkedCharacter}
         />
       </Shell>
     );
@@ -65,20 +73,12 @@ export default async function MeasurementSpecsPage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="shell">
-      <Sidebar active="sizes" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Sizes <em>&amp; Measurements</em>
-          </h1>
-          <div className="page-head__crumb">
-            <Link className="link" href="/measurements">Cast measurements</Link> · Garment specifications
-          </div>
-        </header>
-        {children}
-      </main>
-    </div>
+    <PageShell
+      active="sizes"
+      title={<>Sizes <em>&amp; Measurements</em></>}
+      crumb={<><Link className="link" href="/measurements">Cast measurements</Link> · Garment specifications</>}
+    >
+      {children}
+    </PageShell>
   );
 }

@@ -23,7 +23,9 @@
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
 import { acquire, backoffFor, recordThrottle, release, sleep } from '../pacing.js';
-import { runBatched, priceFor, type RawCall, type TokenPrice } from './batch-runner.js';
+import {
+  runBatched, priceFor, type CallTier, type RawCall, type TokenPrice,
+} from './batch-runner.js';
 import { openAiStrictJsonSchema } from '../schema.js';
 import { systemPrompt, renderBatch, type PromptVersion } from '../prompt.js';
 import { recordUsage } from '../spend.js';
@@ -173,9 +175,23 @@ export const openaiProvider: LlmProvider = {
      * it remains the option when reproducibility matters more than cost.
      */
 
+    /**
+     * ONE TIER. The escalation parameter is accepted and does not change the
+     * model, because this adapter is the TEST BENCH and has no higher tier to
+     * route to — `SUPPORTED_MODELS` is a closed list chosen so the $5 budget
+     * buys 30 runs, and silently promoting a run to gpt-5-mini would be ~5x per
+     * run against a budget sized on gpt-5-nano.
+     *
+     * FALLING THROUGH IS THE CORRECT BEHAVIOUR, not a gap. `runBatched` compares
+     * the returned model against the primary one and records `escalated: false`,
+     * which is true. "This provider has one tier" and "escalation broke" are
+     * different facts; conflating them would put a permanent fake escalation
+     * rate on every eval run.
+     */
     const call = async (
       tagged: { ref: string; input: EvalSceneInput }[],
       batched: boolean,
+      context: { tier: CallTier; violations: readonly string[] },
     ): Promise<RawCall> => {
       const body: Record<string, unknown> = {
         model,
@@ -247,7 +263,7 @@ export const openaiProvider: LlmProvider = {
           });
         } catch (error) {
           return {
-            json: null, payload: null, inputTokens: 0, outputTokens: 0,
+            json: null, payload: null, inputTokens: 0, outputTokens: 0, model,
             providerError: redactSecrets(
               `network: ${error instanceof Error ? error.message : String(error)}`, [key],
             ),
@@ -275,7 +291,7 @@ export const openaiProvider: LlmProvider = {
         if (!response.ok) {
           const text = await response.text().catch(() => '');
           return {
-            json: null, payload: null, inputTokens: 0, outputTokens: 0,
+            json: null, payload: null, inputTokens: 0, outputTokens: 0, model,
             providerError: redactSecrets(`http ${response.status}: ${text.slice(0, 200)}`, [key]),
           };
         }
@@ -291,7 +307,7 @@ export const openaiProvider: LlmProvider = {
         };
         if (payload.error !== undefined) {
           return {
-            json: null, payload, inputTokens: 0, outputTokens: 0,
+            json: null, payload, inputTokens: 0, outputTokens: 0, model,
             providerError: redactSecrets(`api error: ${payload.error.message ?? 'unknown'}`, [key]),
           };
         }
@@ -336,31 +352,37 @@ export const openaiProvider: LlmProvider = {
         // as a schema failure would blame the shape for a safety decision.
         if (choice?.message?.refusal != null && choice.message.refusal !== '') {
           return {
-            json: null, payload, inputTokens, outputTokens,
+            json: null, payload, inputTokens, outputTokens, model,
             providerError: `model refused: ${String(choice.message.refusal).slice(0, 160)}`,
           };
         }
         if (choice?.finish_reason === 'length') {
-          return { json: null, payload, inputTokens, outputTokens, providerError: 'finish_reason length' };
+          return {
+            json: null, payload, inputTokens, outputTokens, model,
+            providerError: 'finish_reason length',
+          };
         }
         const text = choice?.message?.content ?? '';
         try {
-          return { json: JSON.parse(text), payload, inputTokens, outputTokens };
+          return { json: JSON.parse(text), payload, inputTokens, outputTokens, model };
         } catch {
           // NOT a provider failure. Strict mode is supposed to make this
           // impossible, so if it happens it is a real finding about the model
           // or about our schema, and it belongs in the schema-validity column
           // where it will be noticed.
-          return { json: text, payload, inputTokens, outputTokens };
+          return { json: text, payload, inputTokens, outputTokens, model };
         }
       }
       return {
-        json: null, payload: null, inputTokens: 0, outputTokens: 0,
+        json: null, payload: null, inputTokens: 0, outputTokens: 0, model,
         providerError: 'rate limited after 5 attempts',
       };
     };
 
-    return runBatched('openai', scenes, options, call, priceFor(PRICES, model));
+    return runBatched('openai', scenes, options, call, {
+      primary: model,
+      priceOf: (m) => priceFor(PRICES, m),
+    });
   },
 };
 

@@ -310,7 +310,14 @@ test.describe('actor anchors persist and project', () => {
     // Narrow enough that the frame's own 34rem cap stops being what decides
     // its width — otherwise the viewport changes and the image does not, and
     // the assertions below would pass without exercising anything.
-    await page.setViewportSize({ width: 620, height: 1000 });
+    //
+    // 400 RATHER THAN 620, because the width that clears the cap moved. Below
+    // 900px the shell stacks and the 272px nav rail becomes a strip above the
+    // content, so the window no longer loses 272px before the frame sees it:
+    // at 620 the frame is back above its cap and the image does not change at
+    // all, which is exactly what the comment above is guarding against. 400
+    // puts the content back under the cap, so the window decides again.
+    await page.setViewportSize({ width: 400, height: 1000 });
     await expect(page.getByTestId('actor-image')).toBeVisible();
     await expect
       .poll(async () => (await imageBox(page)).width, { message: 'the resize must change the image box' })
@@ -788,10 +795,13 @@ test.describe('one actor workspace — Photo and Simulation are two views of one
     await expect(page.getByTestId('actor-empty')).toBeVisible();
     await uploadReference(page, 'side');
     await calibrate(page, '60');
-    await markMeasurement(page, 'chest', { x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 });
+    // A chest a body actually has. This used to mark 0.2 of the image — a 20cm
+    // chest, which no body has — so the test only ever reached the girth
+    // model's floor, and said nothing about it (the 2026-10-07 handover, §8.5).
+    await markMeasurement(page, 'chest', { x: 0.1, y: 0.5 }, { x: 0.9, y: 0.5 });
 
-    // The side's own scale: 0.2 of the image where 0.6 is 60cm, so 20cm.
-    await expect.poll(() => labelCm(page, 'CD')).toBeCloseTo(20, 0);
+    // The side's own scale: 0.8 of the image where 0.6 is 60cm, so 80cm.
+    await expect.poll(() => labelCm(page, 'CD')).toBeCloseTo(80, 0);
     await expect(page.getByTestId('actor-point-AB-a')).toHaveCount(0);
 
     await page.getByTestId('actor-view-front').click();
@@ -834,8 +844,10 @@ test.describe('one actor workspace — Photo and Simulation are two views of one
     // The thigh was never measured, so it is still a default — an inherited
     // DRAWING width is not a measurement, and the legend must not claim it is.
     await expect(page.locator('.bodysim__legend li[data-region="thigh"]')).not.toHaveClass(/is-driven/);
+    // It reads as a DEFAULT with the default's own figure beside it — a
+    // reference value, named as one, never a measurement.
     await expect(page.locator('.bodysim__legend li[data-region="thigh"] .bodysim__legend-value'))
-      .toHaveText('Default');
+      .toHaveText(/^Default · \d+(\.\d+)?cm$/);
   });
 
   /**

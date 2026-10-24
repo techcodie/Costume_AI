@@ -11,22 +11,65 @@
  * and only one of them is the user's problem to fix.
  */
 import { DevSignIn } from './DevBanner';
+import { SignInForm } from './SignInForm';
 
+/**
+ * THE SIGN-IN SCREEN, which is now a real one.
+ *
+ * This used to say "authentication is not built yet" and offer a button that
+ * signed anybody in as a seeded user. That sentence was true and the button
+ * was the authentication. There is a credential now, so the form is the
+ * primary path and the shim sits underneath it, visible only in development,
+ * labelled as what it is.
+ */
 export function NoSession(): React.ReactElement {
   return (
     <section className="panel panel--session" data-testid="no-session">
-      <div className="panel__eyebrow">NOT SIGNED IN</div>
-      <h2 className="panel__headline">Authentication is not built yet</h2>
-      <p className="panel__detail">
-        The API verifies a token it does not yet issue — there is no login page and no token
-        endpoint. Rather than fake one, this screen says so.
-      </p>
-      <p className="panel__detail panel__detail--soft">
-        In development, <code>pnpm dev</code> enables a login shim that signs you in as a
-        seeded user. It refuses to start under <code>NODE_ENV=production</code>.
-      </p>
+      <SignInForm />
+      {/*
+        Renders nothing unless DEV_LOGIN is on and NODE_ENV is not production —
+        the gate is inside DevSignIn. Kept BELOW the form rather than instead of
+        it so that even in development the real path is the obvious one.
+      */}
       <DevSignIn />
     </section>
+  );
+}
+
+/**
+ * THE SAME REFUSAL, FOR A PRINT SURFACE.
+ *
+ * The four print routes — the two breakdown sheets, the costume sheet and the
+ * measurement specification — each had their own bare `<p>Not signed in.</p>`:
+ * no test id, four copies, and nothing to get a reader from there to a login.
+ *
+ * ── WHY IT IS NOT `NoSession` ──
+ *
+ * A sign-in FORM does not belong on a page whose whole purpose is to be
+ * printed. A sheet that renders a password field would put one on paper. So
+ * this refuses and says where to go, rather than offering the credential here.
+ *
+ * ── WHY IT IS A COMPONENT AT ALL ──
+ *
+ * One spelling. `/scene` is the recorded case: it kept its own inline copy of
+ * the signed-out panel, the shared one changed when the login was built, and
+ * the inline one went on saying "authentication is not built yet" underneath a
+ * working login. Four copies is four chances at that.
+ *
+ * The test id is the other half — a refusal nothing can scan is a refusal that
+ * can quietly become an empty sheet, and an empty sheet in a binder reads as a
+ * production with nothing in it.
+ */
+export function NoSessionPrint({ what }: { what: string }): React.ReactElement {
+  return (
+    <main className="print-sheet">
+      <p data-testid="print-no-session">
+        <b>Not signed in,</b> so {what} is not printed. Nothing here is cached or
+        invented — sign in on any other screen and come back to this one. An empty
+        sheet and a refused one look identical on paper, and only one of them
+        should go in a binder.
+      </p>
+    </main>
   );
 }
 

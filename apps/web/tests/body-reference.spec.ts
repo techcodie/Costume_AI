@@ -28,10 +28,12 @@ import {
 } from '../lib/body-points';
 import {
   DEFAULT_REFERENCE_MARKS, MIN_STATURE, NOT_FROM_A_PICTURE, PROPOSABLE, REFERENCE_MARKS,
-  moveReferenceLevel, moveReferencePoint, planReference, proposeFromReference, referenceProportions,
+  changedReferenceMarks, moveReferenceLevel, moveReferencePoint, planReference, proposeFromReference,
+  referenceMarksFrom, referenceProportions, storedReferenceMark,
   type Proposal, type ReferenceMarks,
 } from '../lib/body-reference';
 import { defaultFaceRegion, moveFaceRegion } from '../lib/reference-face';
+import type { StoredReferenceMark } from '../lib/api';
 import {
   bodyTypePreset, planMeasurement, planPreset, presetDifferences, replacesSaved,
 } from '../lib/body-types';
@@ -422,5 +424,72 @@ test.describe('a reference person — the model', () => {
     expect(source).not.toMatch(/getImageData|toDataURL|getContext|<canvas|fetch\(/);
     const model = code(path.join(HERE, '..', 'lib', 'body-reference.ts'));
     expect(model).not.toMatch(/fetch\(|getImageData|@costume\/llm/);
+  });
+});
+
+/**
+ * ══ THE STORED FORM — 0069 ══
+ *
+ * What a mark is stored as, and what comes back. Absence is the starting
+ * place, unplaced; `placed` is carried as a fact; a level has no x. The
+ * round trip is the claim: marks -> rows -> marks loses nothing a picture
+ * could be read from.
+ */
+test.describe('a reference person — the stored form', () => {
+  const rowsOf = (m: ReferenceMarks): Record<string, StoredReferenceMark> => {
+    const rows: Record<string, StoredReferenceMark> = {};
+    for (const mark of REFERENCE_MARKS) {
+      const row = storedReferenceMark(m, mark);
+      if (row !== null) rows[mark] = row;
+    }
+    return rows;
+  };
+
+  test('a mark nobody moved has nothing to store, and comes back at its starting place', () => {
+    expect(rowsOf(D)).toEqual({});
+    expect(referenceMarksFrom({})).toEqual(D);
+  });
+
+  test('a placed pair is two rows, a level is a row with no x, and all of it comes back', () => {
+    let m = moveReferenceLevel(D, 'crown', 0.1);
+    m = moveReferenceLevel(m, 'floor', 0.9);
+    m = moveReferencePoint(m, 'left-shoulder', { x: 0.4, y: 0.25 });
+    const rows = rowsOf(m);
+    expect(Object.keys(rows).sort()).toEqual(['crown', 'floor', 'left-shoulder', 'right-shoulder']);
+    expect(rows['crown']).toEqual({ x: null, y: 0.1, placed: true });
+    expect(rows['floor']).toEqual({ x: null, y: 0.9, placed: true });
+    expect(rows['left-shoulder']?.placed).toBe(true);
+    expect(rows['right-shoulder']?.placed).toBe(true);
+    expect(referenceMarksFrom(rows)).toEqual(m);
+  });
+
+  /** The axis drag moves every landmark and places only the axis itself:
+   * twenty-one rows that say "moved, not placed" — none of them read — and
+   * one that says placed. Both facts come back. */
+  test('a mark moved but not placed is stored as exactly that', () => {
+    const m = moveReferencePoint(D, 'body-centre', { x: 0.6, y: D.points['body-centre'].y });
+    expect(m.placed).toEqual(['body-centre']);
+    const rows = rowsOf(m);
+    expect(Object.keys(rows).length).toBeGreaterThan(1);
+    for (const [key, row] of Object.entries(rows)) expect(row.placed, key).toBe(key === 'body-centre');
+    const back = referenceMarksFrom(rows);
+    expect(back.points).toEqual(m.points);
+    expect(back.placed).toEqual(['body-centre']);
+  });
+
+  test('what changed is decided in stored form — a pair moved together is two marks', () => {
+    const m = moveReferencePoint(D, 'left-hip', { x: 0.42, y: 0.6 });
+    expect(changedReferenceMarks(D, m).sort()).toEqual(['left-hip', 'right-hip']);
+    expect(changedReferenceMarks(m, m)).toEqual([]);
+    /* And putting everything back is every stored mark, so each row is deleted. */
+    expect(changedReferenceMarks(m, D).sort()).toEqual(['left-hip', 'right-hip']);
+  });
+
+  /** A stored row is refused nothing the model would refuse: a level below
+   * the other by less than the minimum stature never reaches the store. */
+  test('a level keeps the model\'s minimum stature on the way in and out', () => {
+    const m = moveReferenceLevel(moveReferenceLevel(D, 'crown', 0.5), 'floor', 0.5);
+    expect(m.floorY - m.crownY).toBeGreaterThanOrEqual(MIN_STATURE - 1e-9);
+    expect(referenceMarksFrom(rowsOf(m))).toEqual(m);
   });
 });

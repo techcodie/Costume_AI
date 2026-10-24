@@ -18,6 +18,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
+import postgres from 'postgres';
+
 import { publishedPorts } from './dev-ports.mts';
 import { seed, DEV } from './seed.mts';
 
@@ -199,25 +201,90 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv = {}): void
   }
 }
 
-async function waitForHealthy(container: string, label: string): Promise<void> {
-  for (let i = 0; i < 90; i += 1) {
-    const status = spawnSync('docker', [
-      'inspect', '--format', '{{.State.Health.Status}}', container,
-    ], { encoding: 'utf8' }).stdout?.trim();
-    if (status === 'healthy') return;
-    if (status === undefined || status === '') {
-      fail(`${label} did not start`, [
-        `The container \`${container}\` is not running.`,
-        '',
-        `Look at why:  docker logs ${container}`,
-      ]);
-    }
+/**
+ * THE GATE IS THE CONNECTION, NOT THE CONTAINER.
+ *
+ * This used to wait on `docker inspect <name>` reporting `healthy`, and the
+ * name was derived here as `costume-<service>-${COMPOSE_PROJECT_NAME ?? 'costume'}`
+ * to match docker-compose.yml. It matched in exactly one configuration: the
+ * variable set explicitly. Compose's own default is NOT `costume` — it is the
+ * DIRECTORY NAME — so a plain `pnpm dev` in a checkout called
+ * `costume-ai-integrate2` started `costume-postgres-costume-ai-integrate2` and
+ * then waited ninety seconds for `costume-postgres-costume`, which did not
+ * exist, and reported "Postgres did not start" beside a healthy database.
+ *
+ * Before that, the names were hardcoded and a container from before the names
+ * were derived — exited months ago — answered `inspect` with `unhealthy` and
+ * exit 0, so this waited on a corpse while the real one sat beside it.
+ *
+ * Fourth sighting of the same scar, then: a container NAME as a proxy for "is
+ * the database answering". CLAUDE.md records `docker stop costume-postgres`
+ * passing locally and failing in CI, where the name differs; here the proxy
+ * came apart on one machine, twice, two different ways. So the name is gone.
+ * What this asks is the question the next line of `main` asks anyway — can
+ * `select 1` run on the configured port, and does MinIO answer its liveness
+ * URL on its configured port — and no spelling of a container name can make
+ * either answer wrong.
+ *
+ * `select 1` rather than a socket: Postgres accepts connections during its
+ * first-boot initialisation and rejects queries, and a probe that passes in
+ * that window hands the confusing failure to the migration instead.
+ */
+const READY_DEADLINE_MS = 90_000;
+
+async function postgresAnswers(url: string): Promise<string | null> {
+  const sql = postgres(url, { max: 1, connect_timeout: 3, onnotice: () => {} });
+  try {
+    await sql`select 1`;
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  } finally {
+    await sql.end({ timeout: 2 }).catch(() => {});
+  }
+}
+
+async function minioAnswers(endpoint: string): Promise<string | null> {
+  try {
+    // MinIO's documented liveness probe: 200 once the server is serving.
+    const response = await fetch(`${endpoint}/minio/health/live`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    return response.ok ? null : `HTTP ${response.status}`;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/**
+ * Poll until the probe answers, or say why it never did. The failure names
+ * the port asked and the last reason, then lets compose — not this file —
+ * say which containers exist and in what state, by its own resolution of
+ * the project name.
+ */
+async function waitUntilAnswering(
+  label: string, where: string, probe: () => Promise<string | null>,
+): Promise<void> {
+  const deadline = Date.now() + READY_DEADLINE_MS;
+  let lastReason = 'not yet tried';
+  while (Date.now() < deadline) {
+    const reason = await probe();
+    if (reason === null) return;
+    lastReason = reason;
     await new Promise((r) => setTimeout(r, 1000));
   }
-  fail(`${label} never became healthy`, [
-    `It started but is not answering. 90 seconds is well past a normal cold start.`,
+  const ps = spawnSync('docker', ['compose', 'ps', '--all'], {
+    cwd: ROOT, encoding: 'utf8', env: process.env,
+  });
+  fail(`${label} never answered on ${where}`, [
+    `Waited ${READY_DEADLINE_MS / 1000} seconds, well past a cold start. Last reason:`,
+    `    ${lastReason}`,
     '',
-    `Look at why:  docker logs ${container}`,
+    'What compose has for this checkout:',
+    ...((ps.stdout ?? '').trimEnd().split('\n').map((l) => `    ${l}`)),
+    '',
+    'If a container above is not `running (healthy)`, its log says why:',
+    '    docker compose logs <service>',
   ]);
 }
 
@@ -277,8 +344,8 @@ async function main(): Promise<void> {
   run('docker', ['compose', 'up', '-d'], {
     POSTGRES_PORT: PG_PORT, MINIO_PORT, MINIO_CONSOLE_PORT, REDIS_PORT,
   });
-  await waitForHealthy('costume-postgres', 'Postgres');
-  await waitForHealthy('costume-minio', 'MinIO');
+  await waitUntilAnswering('Postgres', `localhost:${PG_PORT}`, () => postgresAnswers(OWNER_URL));
+  await waitUntilAnswering('MinIO', S3_ENDPOINT, () => minioAnswers(S3_ENDPOINT));
 
   step('applying migrations');
   const { migrate, assertDatabaseReachable } = await import('@costume/db');
@@ -292,6 +359,32 @@ async function main(): Promise<void> {
 
   step('creating the bucket and verifying browser CORS');
   await ensureStorage();
+
+  /*
+   * ── THE DEMO SEED, OPT-IN ──
+   *
+   * `pnpm dev --demo` fills the development org with sample data a person
+   * could plausibly have entered, parses a corpus fixture for real, and marks
+   * the whole org `source = 'demo'` so every screen says so. Without the flag
+   * nothing changes: the first thing you see is still the empty state, which
+   * is the first thing a real user sees.
+   *
+   * AFTER ensureStorage, not before — the seed puts generated PNGs and the
+   * fixture PDF to the bucket, which has to exist. Never reached by any test
+   * harness: prepare-db.mts and global-setup.ts seed their own identity and
+   * import neither seed file.
+   */
+  if (process.argv.includes('--demo')) {
+    step('seeding the DEMO org (--demo): sample data, marked as such on every screen');
+    const { seedDemo, formatCounts } = await import('./seed-demo.mts');
+    const counts = await seedDemo(OWNER_URL, {
+      endpoint: S3_ENDPOINT, region: 'us-east-1', bucket: BUCKET,
+      accessKeyId: 'costume', secretAccessKey: 'costume-secret',
+    }, { analyse: !process.argv.includes('--no-analyse'), log: (line) => process.stdout.write(dim(`${line}\n`)) });
+    const filled = Object.entries(counts).filter(([, n]) => n > 0).length;
+    process.stdout.write(dim(`  ${filled} tables hold rows for the demo org\n`));
+    void formatCounts;
+  }
 
   /*
    * SAY WHICH PROVIDER IS WIRED, AND NEVER PRINT THE KEY.
@@ -330,9 +423,52 @@ async function main(): Promise<void> {
     // The dev login shim. Explicit opt-in, and the web server THROWS at boot if
     // this is ever set with NODE_ENV=production. See apps/web/instrumentation.ts.
     DEV_LOGIN: '1',
-    DEV_ORG_ID: DEV.orgId,
-    DEV_USER_ID: DEV.userId,
-    DEV_PROJECT_ID: DEV.projectId,
+    // The identity, read by BOTH the dev shim and the real login.
+    AUTH_ORG_ID: DEV.orgId,
+    AUTH_USER_ID: DEV.userId,
+    AUTH_PROJECT_ID: DEV.projectId,
+    /*
+     * ── ALL FIVE, OR THE API REFUSES TO BOOT ──
+     *
+     * This script set three of them. The login that landed on this branch
+     * checks all five together and throws at boot otherwise:
+     *
+     *   "The login is half-configured. AUTH_EMAIL, AUTH_PASSWORD_HASH,
+     *    AUTH_USER_ID, AUTH_ORG_ID and AUTH_PROJECT_ID must all be set or all
+     *    be absent."
+     *
+     * which is the right guard — half a credential is the configuration
+     * mistake worth failing on — and this file was simply never told. The
+     * effect was that `pnpm dev` could not start the app at all.
+     *
+     * THE PAIR IS THE DOCUMENTED THROWAWAY from apps/web/playwright.config.ts,
+     * not a new secret: OWASP-minimum argon2id with a fixed salt, for a local
+     * database, deliberately in the open because there is nothing behind it.
+     * Reused rather than reinvented so there is one test credential in this
+     * repo instead of two.
+     *
+     * AND IT IS NOT HOW YOU SIGN IN LOCALLY. `DEV_LOGIN=1` above puts the
+     * orange banner on every page with a one-click "sign in as the development
+     * user" button, which needs no password. These two exist so the API has a
+     * complete configuration, not so anybody types them.
+     */
+    AUTH_EMAIL: 'e2e@costume.test',
+    AUTH_PASSWORD_HASH:
+      '$argon2id$v=19$m=19456,t=2,p=1$AQIDBAUGBwgJCgsMDQ4PEA$2eOC/DNmQ2eGMS2Ba1bjXA6oCyaUWcH0yQfkrso8D+I',
+    /*
+     * ONE, NOT ZERO — and this was measured rather than reasoned about.
+     *
+     * The web app proxies /api/login to the API, so the API's socket peer is
+     * always the Next.js server. With 0 it keys on that socket and every
+     * client on earth lands in one bucket:
+     *
+     *   hops=0  xff=203.0.113.11  => BUCKET KEY=127.0.0.1
+     *   hops=0  xff=203.0.113.22  => BUCKET KEY=127.0.0.1
+     *
+     * With 1 it reads the entry Next wrote, and distinct clients get distinct
+     * buckets. See auth/throttle.ts for the full topology table.
+     */
+    TRUSTED_PROXY_HOPS: process.env['TRUSTED_PROXY_HOPS'] ?? '1',
     // Forwarded from .env. Without this the API can only ever use `fake`,
     // whatever .env says — see the loadEnvFile note at the top.
     ...LLM_ENV,

@@ -8,9 +8,16 @@
  * Each test asserts the thing the surface exists to say, not that a page loads.
  * A page that renders and states nothing is the failure the audit found.
  */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
+/* From lib/, not components/ — see lib/nav.ts for why the inventory is split. */
+import { BUILT_ITEM_KEYS, NAV_ITEM_COUNT } from '../lib/nav';
 import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+
+const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
 
 test.describe('what a person can now reach', () => {
   test('the nav reaches every built page, and unbuilt ones stay disabled', async ({ page, context }) => {
@@ -19,19 +26,97 @@ test.describe('what a person can now reach', () => {
     await page.goto('/scene');
 
     for (const [key, href] of [
+      ['dashboard', '/dashboard'],
+      ['budget', '/budget'],
+      ['vendors', '/vendors'],
       ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],
       ['costume', '/costume'], ['cast', '/cast'], ['characters', '/characters'],
       ['projects', '/projects'], ['breakdown', '/breakdown/print'],
+      ['moodboard', '/moodboards'],
+      ['houses', '/houses'], ['settings', '/settings'],
     ] as const) {
       const item = page.getByTestId(`nav-${key}`);
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
       await expect(item).toHaveAttribute('href', href);
     }
 
-    // Still unbuilt, and still honest about it: visible, disabled, no href.
-    const soon = page.getByTestId('nav-moodboard');
-    await expect(soon).toHaveAttribute('data-built', 'false');
-    await expect(soon).not.toHaveAttribute('href', /./);
+    /*
+     * STILL UNBUILT, AND STILL HONEST ABOUT IT: visible, disabled, no href.
+     *
+     * THIS USED TO POINT AT `nav-settings`, which is now built. Repointed to
+     * `content-studio`, and that choice is not arbitrary — it is the one item
+     * in this product that is staying dark PERMANENTLY rather than pending
+     * somebody's time. The prototype's "✨ Content Studio" generates marketing
+     * copy with a model, which is the single claim this product exists to
+     * refuse, so there will never be a commit that enables it and this
+     * assertion will never need repointing again.
+     *
+     * `merch` and `marketplace` join it, and for a different reason again.
+     * They were ADDED to the rail disabled rather than cut from it: techcodie
+     * asked for both as their own items, and `CLAUDE.md` says an item flips to
+     * enabled in the same commit that makes its route real. Neither has a
+     * table behind it — no products, no orders, no listings, no sellers — so
+     * until one does, this is what keeps them honest. If somebody gives either
+     * an href without building the route, this is what notices.
+     *
+     * `content` USED TO BE ASSERTED HERE TOO, on the reasoning that Content
+     * Types is a vocabulary built as a section of /projects rather than a
+     * route — and with the caveat that this is what would notice "if somebody
+     * later gives it an href without giving it something only it can say".
+     *
+     * It has something only it can say now. `lib/nav.ts` recorded the
+     * condition as well as the verdict — a route once "more than one
+     * production can exist" — and creating and switching landed with the
+     * login, so /content shows the vocabulary beside the productions using
+     * each term. It moved to the built list above, and
+     * production-houses.spec.ts asserts the consumer column rather than merely
+     * that the page exists, which is the caveat being honoured rather than
+     * dropped.
+     */
+    for (const key of ['content-studio', 'merch', 'marketplace'] as const) {
+      const soon = page.getByTestId(`nav-${key}`);
+      await expect(soon, `nav-${key} should still be dark`)
+        .toHaveAttribute('data-built', 'false');
+      await expect(soon).not.toHaveAttribute('href', /./);
+    }
+  });
+
+  /**
+   * ── ONE ICON SET, NOT TWO ──
+   *
+   * The rail carried thirteen monochrome glyphs and five full-colour emoji
+   * (a mask, a ruler, a spool, a printer, sparkles). The emoji render in the
+   * platform's own palette, which no token here controls, so on the one
+   * surface visible from every screen the product looked like two designs
+   * stacked — the editorial one, and whatever the operating system ships.
+   *
+   * The icons are decorative (`aria-hidden`), so this asserts appearance
+   * rather than meaning: nothing in the rail may carry Emoji_Presentation,
+   * which is the property that makes a glyph ignore the surrounding colour.
+   */
+  test('the navigation icons are one set, not glyphs plus emoji', async ({ page, context }) => {
+    const org = await seedOrg('reach-nav-icons');
+    await useSession(context, org);
+    await page.goto('/scene');
+
+    const icons = page.locator('.nav__icon');
+    /*
+     * Non-vacuity: an empty rail would satisfy every assertion below.
+     *
+     * AGAINST THE CONSTANT, NOT A LITERAL. This read `toHaveCount(18)` and
+     * went red the moment two items were added to the rail — on a change that
+     * had nothing to do with icons. A hand-maintained number in a test is the
+     * shape `scripts/no-skips.mts` was rewritten to remove: two contributors
+     * edit it, the arithmetically correct merge is a value neither of them
+     * wrote, and git merges it without a conflict. `NAV_ITEM_COUNT` is derived
+     * from GROUPS and is already imported here for exactly this.
+     */
+    await expect(icons).toHaveCount(NAV_ITEM_COUNT);
+
+    const emoji = await icons.evaluateAll((nodes) => nodes
+      .map((n) => n.textContent ?? '')
+      .filter((t) => /\p{Emoji_Presentation}/u.test(t)));
+    expect(emoji, `these nav icons render as colour emoji: ${emoji.join(' ')}`).toEqual([]);
   });
 
   /**
@@ -101,14 +186,26 @@ test.describe('what a person can now reach', () => {
      * unchangeable meant every document the product prints was headed
      * "Untitled Development Project".
      *
-     * The limit that remains is the one the sentence was really about:
-     * the session pins ONE production, so there is no creating and no
-     * switching. That is asserted, rather than the word "read-only", because
-     * the word was a description of the implementation and this is the claim a
-     * reader relies on.
+     * THAT LIMIT IS GONE. The sentence used to say the session pinned one
+     * production and there was no creating and no switching; a session model
+     * exists now, so the page says where the selection LIVES instead, and the
+     * controls that act on it are asserted below rather than its absence.
+     *
+     * The old assertion is not merely deleted: what replaces it is the claim a
+     * reader now relies on, and the two controls that make it true.
      */
-    await expect(page.getByTestId('projects-read-only'))
-      .toContainText(/session pins a single production/i);
+    await expect(page.getByTestId('projects-selection-lives-in-the-session'))
+      .toContainText(/held in the session/i);
+    await expect(
+      page.getByTestId('psw-current'),
+      'the current production must be marked, and from the session',
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('psw-create'),
+      'a production must be creatable — reachability.md item 4',
+    ).toBeVisible();
+    /* And the page must no longer claim the thing it now does. */
+    await expect(page.getByText(/does not exist yet/i)).toHaveCount(0);
     await expect(
       page.getByTestId('project-rename-start'),
       'the title must be changeable — it is the heading on the printed breakdown',
@@ -132,5 +229,231 @@ test.describe('what a person can now reach', () => {
     await expect(meter).toBeVisible({ timeout: 15_000 });
     // Nothing spent is NOT zero — it is a statement about an empty ledger.
     await expect(page.getByTestId('spend-total')).toContainText(/nothing spent yet|\$/);
+  });
+});
+
+/**
+ * THE NAV COUNT, ASSERTED RATHER THAN CARRIED AS A TALLY.
+ *
+ * `Sidebar.tsx`'s header comment used to open with a hand-written count —
+ * exactly the kind of shared number every contributor who enables an item has
+ * to hand-edit, which either collides on the same line or merges cleanly into
+ * a value nobody actually wrote. `NAV_ITEM_COUNT` and `BUILT_ITEM_KEYS` are the
+ * fix: computed from `GROUPS`, never written down. This test reads those
+ * exports and checks them against two things that cannot be talked out of
+ * disagreeing — the actual rendered DOM, and the actual filesystem.
+ *
+ * NOTHING HERE NAMES A SPECIFIC KEY. The test above this one hardcodes which
+ * items are built and which one is still "SOON", and moodboards enabling its
+ * own item already broke that once — the fix was moving the example to a
+ * different key. This test is written so that never has to happen again: it
+ * derives "which keys should be built" from `BUILT_ITEM_KEYS` itself, so a
+ * sibling branch enabling an item changes what the export contains, not
+ * whether this test is still correct.
+ */
+test.describe('the nav count is asserted, never carried as a tally', () => {
+  test('NAV_ITEM_COUNT and BUILT_ITEM_KEYS agree with the rendered nav and the filesystem', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('reach-nav-count');
+    await useSession(context, org);
+    await page.goto('/scene');
+
+    const items = page.locator('[data-testid^="nav-"]');
+    // An auto-retrying assertion FIRST. A one-shot `count()` here would race the
+    // sidebar's first render and could pass having looked at zero items.
+    await expect(items, 'the rendered nav should have NAV_ITEM_COUNT items').toHaveCount(NAV_ITEM_COUNT);
+
+    const builtKeys = new Set(BUILT_ITEM_KEYS);
+    const seenBuilt = new Set<string>();
+    const total = await items.count();
+    for (let i = 0; i < total; i += 1) {
+      // `nth(i)` only walks a set the count assertion above already fixed in
+      // place — every check below is keyed on the testid read off the element
+      // itself, never on `i`.
+      const item = items.nth(i);
+      const testId = await item.getAttribute('data-testid');
+      const key = testId?.replace(/^nav-/, '') ?? '';
+      const shouldBeBuilt = builtKeys.has(key);
+      if (shouldBeBuilt) seenBuilt.add(key);
+
+      await expect(item, `nav-${key} data-built should be ${shouldBeBuilt}`)
+        .toHaveAttribute('data-built', String(shouldBeBuilt));
+
+      if (shouldBeBuilt) {
+        const href = await item.getAttribute('href');
+        expect(href, `nav-${key} is built but rendered no href`).not.toBeNull();
+        // Strips a `?script=` query — see Sidebar's `withScript`. This suite
+        // never navigates with one, but a route check should not depend on that
+        // staying true.
+        const route = (href as string).split('?')[0] ?? '';
+        const onDisk = existsSync(path.join(APP_DIR, route, 'page.tsx'));
+        expect(
+          onDisk,
+          `nav-${key} points at "${route}", which has no page.tsx under apps/web/app — `
+            + 'a visible nav item must never be a dead link.',
+        ).toBe(true);
+      } else {
+        await expect(item, `nav-${key} is unbuilt and must carry no href`)
+          .not.toHaveAttribute('href', /./);
+      }
+    }
+
+    // THE OTHER DIRECTION: a key BUILT_ITEM_KEYS names but that never rendered
+    // — a stale entry, a typo against GROUPS — would otherwise pass silently,
+    // since the loop above only visits what the DOM actually produced.
+    expect(
+      [...builtKeys].filter((k) => !seenBuilt.has(k)),
+      'BUILT_ITEM_KEYS names a key that did not render in the nav',
+    ).toEqual([]);
+  });
+});
+
+/**
+ * EVERY ROUTE, SIGNED OUT — a literal list, because a route nothing scans is a
+ * route that can say anything.
+ *
+ * ── THE DISTINCTION THIS EXISTS FOR ──
+ *
+ * An empty page and a refused page look identical, and only one of them is
+ * honest. It is the same distinction as "declined mood" against "not
+ * analysed", which `CLAUDE.md` records as having already been a bug here, and
+ * the same one `unreadable-is-not-empty.spec.ts` holds for a failed read.
+ *
+ * ── WHY IT WAS NEEDED ──
+ *
+ * Auth was written when ten routes existed; there are twenty-three now. Eleven
+ * of them rendered `<DevSignIn />` as their signed-out branch, and `DevSignIn`
+ * RETURNS NULL when the shim is off — so on a real deployment, with no
+ * `DEV_LOGIN=1`, a signed-out visitor to `/budget` or `/settings` got a page
+ * with a heading and nothing underneath it. Not a refusal. Not a form. An
+ * empty screen that looked like a production with no data in it.
+ *
+ * Four print surfaces each carried their own bare `<p>Not signed in.</p>` with
+ * no test id, which is a refusal nothing can scan.
+ *
+ * ── TWO LISTS, BECAUSE THE RIGHT ANSWER DIFFERS ──
+ *
+ * A data screen offers the sign-in form. A PRINT surface refuses and says
+ * where to go instead: a sheet whose purpose is to be printed must not render
+ * a password field, or it ends up on paper.
+ */
+const SIGNED_OUT_OFFERS_FORM = [
+  '/scene', '/costume', '/cast', '/characters', '/measurements',
+  '/measurements/specs', '/summary', '/history', '/dashboard', '/budget',
+  '/vendors', '/moodboards', '/houses', '/settings', '/projects', '/embroidery',
+  '/content',
+];
+
+/*
+ * The two parameterised print routes are included with a placeholder id: signed
+ * out, the page refuses BEFORE it loads anything, so no row needs to exist for
+ * the refusal to be the thing under test. These are the two the session path
+ * was most likely to differ on, and it did — both had an untestable bare
+ * paragraph.
+ */
+const NOWHERE_ID = '11111111-1111-4111-8111-111111111111';
+
+const SIGNED_OUT_REFUSES_IN_PRINT = [
+  '/breakdown/print',
+  '/breakdown/print/character',
+  `/measurements/specs/${NOWHERE_ID}/print`,
+  `/characters/${NOWHERE_ID}/costumes/${NOWHERE_ID}/sheet`,
+];
+
+test.describe('signed out, every route refuses rather than rendering empty', () => {
+  /*
+   * NO `useSession`. This describe block deliberately never seeds a cookie —
+   * the whole point is the state a real visitor arrives in.
+   */
+  for (const route of SIGNED_OUT_OFFERS_FORM) {
+    test(`${route} offers the real sign-in form`, async ({ page }) => {
+      await page.goto(route);
+      /* The shared panel, and the real form inside it — not the dev shim,
+         which renders nothing outside development and is what left eleven of
+         these blank. */
+      await expect(page.getByTestId('no-session'), `${route} has no signed-out panel`)
+        .toBeVisible();
+      await expect(page.getByTestId('sign-in'), `${route} offers no real form`)
+        .toBeVisible();
+    });
+  }
+
+  for (const route of SIGNED_OUT_REFUSES_IN_PRINT) {
+    test(`${route} refuses in print, and offers no password field`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('print-no-session'), `${route} does not refuse`)
+        .toBeVisible();
+      /* A print surface must not host a credential — it would print it. */
+      await expect(page.locator('input[type="password"]'), `${route} renders a password field`)
+        .toHaveCount(0);
+    });
+  }
+
+  /*
+   * The two parameterised DATA screens, same placeholder reasoning. They render
+   * the shared panel rather than refusing, because they are not print surfaces.
+   */
+  for (const route of [
+    `/characters/${NOWHERE_ID}`,
+    `/measurements/specs/${NOWHERE_ID}`,
+  ]) {
+    test(`${route} offers the real sign-in form`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('no-session'), `${route} has no signed-out panel`)
+        .toBeVisible();
+      await expect(page.getByTestId('sign-in'), `${route} offers no real form`)
+        .toBeVisible();
+    });
+  }
+
+  /**
+   * THE GUARD ON THE LIST. Twenty-three `page.tsx` files exist; this block
+   * enumerates eighteen of them plus `/` which redirects, and the four
+   * remaining are parameterised routes covered by name below. A route added
+   * without being added here would be unscanned, so the arithmetic is
+   * asserted rather than left to be noticed.
+   */
+  test('the two lists plus the known exceptions account for every route', async () => {
+    const { readdirSync } = await import('node:fs');
+    const path = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const appDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
+
+    const found: string[] = [];
+    const walk = (dir: string, prefix: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'api') continue;
+        if (entry.isDirectory()) walk(path.join(dir, entry.name), `${prefix}/${entry.name}`);
+        else if (entry.name === 'page.tsx') found.push(prefix === '' ? '/' : prefix);
+      }
+    };
+    walk(appDir, '');
+
+    /*
+     * `/` redirects to /scene and has no session branch of its own. The four
+     * parameterised routes cannot be visited without seeding a row first, so
+     * they are asserted in their own specs — named here so they are accounted
+     * for rather than silently missing.
+     */
+    const EXCEPTIONS = [
+      /* `/` redirects to /scene and has no session branch of its own. */
+      '/',
+      /* Parameterised, and covered above with a placeholder id — the walk
+         yields the literal bracket form, which no `page.goto` ever uses. */
+      '/characters/[id]',
+      '/characters/[id]/costumes/[costumeId]/sheet',
+      '/measurements/specs/[id]',
+      '/measurements/specs/[id]/print',
+    ];
+    const covered = new Set([
+      ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,
+    ]);
+    const unscanned = found.filter((r) => !covered.has(r)).sort();
+    expect(
+      unscanned,
+      'a route exists that nothing in this file scans signed out',
+    ).toEqual([]);
+    expect(found.length, 'no routes were found — the walk is vacuous').toBeGreaterThan(20);
   });
 });

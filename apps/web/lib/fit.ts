@@ -67,6 +67,15 @@ const REGION_WORDS: Record<BodyRegion, readonly string[]> = {
   knee: ['knee'],
   ankle: ['ankle'],
   length: ['length', 'torso'],
+  /* DELIBERATELY EMPTY. Name inference is the legacy path for rows written
+     before 0058 carried a tag, and `chest` already claims the word "bust". A
+     legacy row named "under bust" drives the chest today; giving these words
+     would silently re-map it, and no person has examined that row and found
+     it to be a band. Every row created since 0058 is tagged and never gets
+     here. */
+  height: [],
+  'upper-bust': [],
+  'under-bust': [],
 };
 
 /**

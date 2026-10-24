@@ -119,7 +119,7 @@ export interface BodyMeasurementDef {
 export const BODY_MEASUREMENTS: readonly BodyMeasurementDef[] = [
   {
     id: 'height', displayName: 'Height', kind: 'height',
-    landmarks: [], region: null,
+    landmarks: [], region: 'height',
     minCm: 60, maxCm: 230, standardCm: 168,
   },
   {
@@ -129,7 +129,7 @@ export const BODY_MEASUREMENTS: readonly BodyMeasurementDef[] = [
   },
   {
     id: 'upper-bust', displayName: 'Upper bust', kind: 'circumference',
-    landmarks: ['upper-bust'], region: null,
+    landmarks: ['upper-bust'], region: 'upper-bust',
     minCm: 50, maxCm: 180, standardCm: 86,
   },
   {
@@ -139,7 +139,7 @@ export const BODY_MEASUREMENTS: readonly BodyMeasurementDef[] = [
   },
   {
     id: 'under-bust', displayName: 'Under bust', kind: 'circumference',
-    landmarks: ['under-bust'], region: null,
+    landmarks: ['under-bust'], region: 'under-bust',
     minCm: 45, maxCm: 180, standardCm: 76,
   },
   {

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 900" width="800" height="900"
+     role="img" aria-label="Plain back-facing garment used as a placement guide for embroidery">
+  <!--
+    THE BACK OF THE SAME PLACEMENT GUIDE.
+
+    Drawn for this repository, on the SAME 800x900 grid as garment-front.svg
+    and from the same path, so a placement stored in fractions lands on the
+    same part of the body whichever side is showing. Same palette, same
+    gradients, same stroke weights.
+
+    WHAT ACTUALLY DIFFERS, AND WHY THAT IS ALL THAT DIFFERS.
+
+    The neckline. A back neck sits high and shallow where a front scoops; that
+    is the one thing about a plain garment's back a costume department can
+    count on. Everything else here — shoulder line, sleeves, side seams, hem,
+    drape — is the front's geometry unchanged, because it IS unchanged on a
+    real garment.
+
+    No yoke, no centre-back seam, no zip, no vent. Those exist on some
+    garments and not others, and drawing one would be telling a supervisor
+    something about their costume that nobody here knows. The guide's whole
+    job is size and position; a detail invented to make it look more like a
+    garment would be the confident placeholder this product deletes on sight.
+
+    THE SHADING IS LOAD-BEARING, exactly as on the front: the placement view
+    draws this a second time over the stitches in multiply, so the folds fall
+    ACROSS the embroidery instead of leaving it sitting on top like a sticker.
+  -->
+  <defs>
+    <linearGradient id="body" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#cfc7b8"/>
+      <stop offset="0.18" stop-color="#e6e0d3"/>
+      <stop offset="0.5" stop-color="#efe9dd"/>
+      <stop offset="0.82" stop-color="#e4ded1"/>
+      <stop offset="1" stop-color="#cbc3b4"/>
+    </linearGradient>
+    <linearGradient id="hem" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.10"/>
+    </linearGradient>
+    <!-- Sits a little higher than the front's: across the shoulder blades
+         rather than the chest. -->
+    <radialGradient id="shoulders" cx="0.5" cy="0.30" r="0.45">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="800" height="900" fill="#f6f2ea"/>
+
+  <!-- the garment: the front's outline, with a high back neck -->
+  <path d="M300 96 L232 124 L120 196 L64 300 L150 352 L196 268 L196 800
+           C 196 820 204 828 224 828 L576 828 C 596 828 604 820 604 800
+           L604 268 L650 352 L736 300 L680 196 L568 124 L500 96
+           C 486 118 434 132 400 132 C 366 132 314 118 300 96 Z"
+        fill="url(#body)" stroke="#b9b0a0" stroke-width="2"/>
+  <path d="M300 96 L232 124 L120 196 L64 300 L150 352 L196 268 L196 800
+           C 196 820 204 828 224 828 L576 828 C 596 828 604 820 604 800
+           L604 268 L650 352 L736 300 L680 196 L568 124 L500 96
+           C 486 118 434 132 400 132 C 366 132 314 118 300 96 Z"
+        fill="url(#shoulders)"/>
+
+  <!-- neck rib, following the higher back neckline -->
+  <path d="M300 96 C 316 116 366 130 400 130 C 434 130 484 116 500 96
+           C 484 104 452 112 400 112 C 348 112 316 104 300 96 Z"
+        fill="#ded7c8" stroke="#b9b0a0" stroke-width="2"/>
+
+  <!-- folds: what the multiply pass has to work with -->
+  <g stroke="#a89e8c" fill="none" opacity="0.28">
+    <path d="M258 300 C 268 430 262 560 250 780" stroke-width="3"/>
+    <path d="M542 300 C 532 430 538 560 550 780" stroke-width="3"/>
+    <path d="M330 470 C 344 560 340 660 334 790" stroke-width="2"/>
+    <path d="M470 470 C 456 560 460 660 466 790" stroke-width="2"/>
+    <path d="M206 330 C 240 360 250 420 246 470" stroke-width="2"/>
+    <path d="M594 330 C 560 360 550 420 554 470" stroke-width="2"/>
+  </g>
+
+  <!-- sleeve hems and body hem -->
+  <path d="M64 300 L150 352 L136 388 L50 336 Z" fill="#d9d2c3" stroke="#b9b0a0" stroke-width="2"/>
+  <path d="M736 300 L650 352 L664 388 L750 336 Z" fill="#d9d2c3" stroke="#b9b0a0" stroke-width="2"/>
+  <rect x="196" y="772" width="408" height="56" fill="url(#hem)"/>
+  <path d="M196 780 L604 780" stroke="#b9b0a0" stroke-width="2" fill="none"/>
+</svg>

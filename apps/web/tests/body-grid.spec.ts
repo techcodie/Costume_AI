@@ -123,7 +123,23 @@ test.describe('the real-world measurement grid', () => {
     const pixelBefore = await lineY(page, 4 * 12 * CM_PER_INCH);
     const spacingBefore = Math.abs(await lineY(page, 5 * 12 * CM_PER_INCH) - pixelBefore);
 
-    await page.setViewportSize({ width: 620, height: 1350 });
+    /*
+     * 400 RATHER THAN 620, AND THE NUMBER IS LOAD-BEARING.
+     *
+     * The canvas is limited by the stage's HEIGHT until the window gets narrow
+     * enough for width to become the binding constraint. 620px used to be past
+     * that threshold, because the 272px nav rail came out of the window first
+     * and left 348px of content. Below 900px the shell now stacks and the rail
+     * becomes a strip above the content, so 620px leaves 620px of content —
+     * back on the height-limited side, where the canvas does not change at all
+     * and the poll below reported 90.7px against the 82.7px it wanted.
+     *
+     * The claim under test is unchanged and still proved: a normalised
+     * coordinate is the same real position at any canvas size. Only the number
+     * that means "narrow enough for width to decide" moves, because the layout
+     * that consumed 272px of it did.
+     */
+    await page.setViewportSize({ width: 400, height: 1350 });
     /* NON-VACUITY: the canvas genuinely redrew at a different size, so a foot
        is a different number of pixels than it was. */
     await expect

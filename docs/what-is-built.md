@@ -15,21 +15,55 @@ Labels used throughout, because real titles do not go in this repo
 Every figure below came from a command run against those two. Where a number is
 derived at read time rather than stored, it says so.
 
+**Route count corrected 2026-09-30 on `chore/repo-truth` (`b53f4df`), and
+RE-COUNTED the same day on `integration/all` after nine branches merged.**
+`apps/web/app` now has **21** page routes
+(`find apps/web/app -name 'page.tsx' | wc -l`), and
+`no-model-claims.spec.ts` scans **14** of them (§7). The gap is five: the root
+redirect at `/`, `/characters/[id]`, `/measurements/specs/[id]`,
+`/measurements/specs/[id]/print`, and the costume sheet at
+`/characters/[id]/costumes/[costumeId]/sheet`. `apps/web/components` holds
+**56** files (`ls apps/web/components/*.tsx | wc -l`).
+
+Four branches added pages between those two counts — Dashboard, Budgeting, the
+Tailor Network and Moodboards — which is why a figure written on one branch was
+already wrong on the merged tree. It is recorded here rather than left to be
+rediscovered.
+
+**Every figure in this document measured against the two real scripts — §1
+through §6, §7's account of what happened, and §8 — is unchanged since
+2026-09-06 against `fc2756b` and was NOT re-measured, either by
+`chore/repo-truth` or by this integration pass.** Those figures come from
+SCRIPT-A and SCRIPT-B in `~/costume-scripts/`, outside the repo, which neither
+pass accessed. Read them as "true as of `fc2756b`, not re-verified", not as
+current.
+
 ---
 
 ## 1 · Disabled is a state, not a gap
 
-Seven sidebar items carry no `href` (`apps/web/components/Sidebar.tsx`). They
-render greyed, `aria-disabled`, with a mono `SOON` tag in the slot the prototype
-filled with an invented count:
+**Four** sidebar items carry no `href` (`apps/web/components/Sidebar.tsx`,
+counted from `GROUPS` on `integration/all`, 2026-09-30). They render greyed,
+`aria-disabled`, with a mono `SOON` tag in the slot the prototype filled with
+an invented count:
 
-**Dashboard**, Content Studio, Production Houses, **Budgeting**, Content Types,
-Tailor Network, Moodboards, Settings.
+Content Studio, Production Houses, Content Types, Settings.
 
-Dashboard is the first item in the sidebar — the first thing a user reads, and
-permanently disabled. That is deliberate. `apps/web/README.md` records why the
-prototype's `Projects 12` and `Moodboards 3` were removed: a count is a claim,
-and an invented count is a false one.
+**This paragraph said "Seven" above a list of EIGHT names**, and had done since
+before any of the 2026-09-30 branches — the sentence and its own list
+disagreed, which is what a hand-maintained count does. Four of those eight have
+since been built and enabled, each in the commit that made its route real:
+Dashboard, Budgeting, Tailor Network and Moodboards.
+
+The nav totals are **18 items, 14 built**. Do not copy those two numbers
+anywhere: `Sidebar.tsx` exports `NAV_ITEM_COUNT` and `BUILT_ITEM_KEYS`, derived
+from `GROUPS` on every render, and that file's header no longer carries a prose
+count for exactly this reason — three branches each corrected it to a figure
+true only for themselves and they disagreed at merge time.
+
+`apps/web/README.md` records why the prototype's `Projects 12` and
+`Moodboards 3` were removed: a count is a claim, and an invented count is a
+false one.
 
 **Budgeting joined this list on 2026-09-06.** It previously carried
 `href: '/costume'` — the same route as Costume Workspace directly below it — so
@@ -202,7 +236,9 @@ Generator* — for the whole life of the repo. Nothing caught it, because copy
 typechecks and renders and no test read it.
 
 Fixed 2026-09-06, and `apps/web/tests/no-model-claims.spec.ts` now scans the
-rendered text of all ten reachable routes. Two notes for whoever edits it:
+rendered text of all **14** reachable routes *(re-counted 2026-09-30 on
+`integration/all`, against 21 page routes that exist today — see the
+route-count note at the top of this document)*. Two notes for whoever edits it:
 
 - It pairs a model word with a build verb *and* a parser noun. "A model
   contributed" must keep passing; "AI builds the breakdown" must not.

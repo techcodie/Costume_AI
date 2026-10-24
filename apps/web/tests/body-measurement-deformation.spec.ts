@@ -23,6 +23,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { girthFactors } from '../lib/body-girth';
+
 import { seedOrg, useSession } from './fixtures';
 
 test.use({ viewport: { width: 1400, height: 1400 } });
@@ -203,8 +205,11 @@ test.describe('measurement-driven deformation', () => {
     /* ── BUST 36 -> 38 ── */
     await setInches(page, 'bust', 38);
     let now = await body(page);
-    const bustRatio = (now.measured['bust'] ?? 0) / (start.measured['bust'] ?? 1);
-    expect(bustRatio).toBeGreaterThan(1.04); // the guard: a real change was made
+    const bustCm = { from: start.measured['bust'] ?? -1, to: now.measured['bust'] ?? -1 };
+    expect(bustCm.to / bustCm.from).toBeGreaterThan(1.04); // the guard: a real change was made
+    /* The FRONT widens by the girth model's factor, not by the tape's ratio —
+       part of a bust change is depth. The same function the croquis reads. */
+    const bustRatio = girthFactors('chest', bustCm.from, bustCm.to).width;
     /* The anchor honours the tape exactly; the levels either side move less. */
     expect(hw(now, 'bust') / hw(start, 'bust')).toBeCloseTo(bustRatio, 6);
     for (const level of ['upper-bust', 'under-bust']) {
@@ -221,7 +226,7 @@ test.describe('measurement-driven deformation', () => {
     const beforeWaist = now;
     await setInches(page, 'waist', 34);
     now = await body(page);
-    const waistRatio = (now.measured['waist'] ?? 0) / (beforeWaist.measured['waist'] ?? 1);
+    const waistRatio = girthFactors('waist', beforeWaist.measured['waist'] ?? -1, now.measured['waist'] ?? -1).width;
     expect(hw(now, 'waist') / hw(beforeWaist, 'waist')).toBeCloseTo(waistRatio, 6);
     /* Bust and hip are measured, so they hold; the unmeasured under bust is
        the smooth transition between the waist and the bust. */
@@ -234,7 +239,7 @@ test.describe('measurement-driven deformation', () => {
     const hipMarker = await page.getByTestId('body-point-right-hip').boundingBox();
     await setInches(page, 'hip', 42);
     now = await body(page);
-    const hipRatio = (now.measured['hip'] ?? 0) / (beforeHip.measured['hip'] ?? 1);
+    const hipRatio = girthFactors('hip', beforeHip.measured['hip'] ?? -1, now.measured['hip'] ?? -1).width;
     expect(hw(now, 'left-hip') / hw(beforeHip, 'left-hip')).toBeCloseTo(hipRatio, 6);
     /* The hip landmark itself moved outward on screen. */
     const hipAfter = await page.getByTestId('body-point-right-hip').boundingBox();
@@ -244,7 +249,7 @@ test.describe('measurement-driven deformation', () => {
     const beforeThigh = now;
     await setInches(page, 'thigh', 24);
     now = await body(page);
-    const thighRatio = (now.measured['thigh'] ?? 0) / (beforeThigh.measured['thigh'] ?? 1);
+    const thighRatio = girthFactors('thigh', beforeThigh.measured['thigh'] ?? -1, now.measured['thigh'] ?? -1).width;
     expect(hw(now, 'left-thigh') / hw(beforeThigh, 'left-thigh')).toBeCloseTo(thighRatio, 6);
     const knee = hw(now, 'left-knee') / hw(beforeThigh, 'left-knee');
     expect(knee).toBeGreaterThan(1);
@@ -353,10 +358,11 @@ test.describe('measurement-driven deformation', () => {
     for (const [region, from, to] of [
       ['chest', 36, 38], ['waist', 32, 34], ['hip', 40, 42], ['thigh', 22, 24],
     ] as const) {
-      /* Stored at the product's one decimal of a cm, so the ratio is the
-         stored values' ratio — within a thousandth of the inch ratio. */
+      /* The band widens by the girth model's FRONT factor between the two
+         stored circumferences (one decimal of a cm each), not by the tape's
+         ratio — part of every girth change is depth. */
       await expect.poll(async () => band(await warp(page), region).ratio, { message: region })
-        .toBeCloseTo(to / from, 2);
+        .toBeCloseTo(girthFactors(region, from * IN, to * IN).width, 2);
     }
 
     /* PIXELS. The chest is visibly wider on the photograph... */

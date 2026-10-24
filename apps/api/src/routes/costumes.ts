@@ -22,11 +22,14 @@
  * the user can see and delete. Requiring a key here would be ceremony bought
  * with nothing.
  */
+import { randomUUID } from 'node:crypto';
+
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
-import { storageKeyFor } from '../storage.js';
-import { toCostumeSummary, type CostumeListRow } from './characters.js';
+import { storageKeyFor, type Storage } from '../storage.js';
+import { breakdownKeyOf } from '../breakdown/keys.js';
+import { toCostumeSummary, SELECT_COLUMNS, type CostumeListRow } from './characters.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -64,12 +67,58 @@ const EMBROIDERY_STYLES = ['flat', 'satin', 'puff'] as const;
 const EMBROIDERY_DENSITIES = ['low', 'medium', 'high'] as const;
 const EMBROIDERY_LENGTHS = ['short', 'medium', 'long'] as const;
 const EMBROIDERY_THICKNESSES = ['fine', 'standard', 'heavy'] as const;
+/**
+ * THE GARMENT A DESIGN WAS PREVIEWED ON — a subset of the product's own
+ * `GarmentType` vocabulary, never a new catalogue.
+ *
+ * Upper-body only, because every placement preset above names a place on a
+ * torso: "left chest" on a waistband is not an instruction anybody can act on.
+ * Kept in step with `GARMENT_ASSET_KEYS` in the web client, for the reason the
+ * curve keys and the body regions are — three spellings of one closed set is
+ * two more than this file would like, and the alternative is the API importing
+ * from the web app.
+ */
+const EMBROIDERY_GARMENTS = [
+  'tshirt', 'top', 'blouse', 'jacket', 'dress', 'costume_top',
+] as const;
+
 const EMBROIDERY_PLACEMENTS = [
   'left-chest', 'right-chest', 'centre-chest', 'sleeve', 'back', 'custom',
 ] as const;
 const MAX_THREAD_KEYS = 8;
 
+/**
+ * HOW MANY PLACEMENTS ONE DESIGN MAY HAVE.
+ *
+ * A chest motif, a back panel, two sleeves and a collar is five, and a costume
+ * carrying more embroidered positions than this is not one thing a workshop
+ * quotes as a unit. The cap exists because this is a jsonb blob read in full on
+ * every costume request, not because twelve is a meaningful limit on tailoring.
+ *
+ * NOT the prototype's 190 pins. Those are annotations on a reference image,
+ * which remain unbuilt and have no table.
+ */
+const MAX_PLACEMENTS = 12;
+
+/** A placement id as the client mints it: url-safe, short, and opaque here. */
+const PLACEMENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
 export interface EmbroideryPlacement {
+  /**
+   * A STABLE IDENTITY THAT IS NOT THE ARRAY POSITION.
+   *
+   * Placements are reordered, inserted and removed while somebody works, and
+   * CLAUDE.md records what addressing one by position costs — a test that
+   * seeded one costume and clicked another, and a palette row whose React key
+   * was the word being typed, which unmounted on every keystroke and kept only
+   * the first character.
+   *
+   * Minted by the client because that is where a placement is created, and
+   * stored because a placement is a durable thing: a back panel is still the
+   * same back panel after a reload, and a per-placement figure has to be able
+   * to name which one it belongs to.
+   */
+  id: string;
   preset: (typeof EMBROIDERY_PLACEMENTS)[number];
   /** Fractions of the garment frame, so a placement survives being drawn at
    * any size. Clamped rather than dropped — a design nudged off the edge is a
@@ -100,7 +149,28 @@ export interface EmbroideryDesign {
   removeBackground: boolean;
   /** One thread key per colour the artwork was reduced to, in that order. */
   threadKeys: string[];
-  placement: EmbroideryPlacement;
+  /**
+   * THE SURFACE, not a costume relationship.
+   *
+   * Which garment the design was composed against, so reopening the costume
+   * shows the preview that was approved rather than whichever surface the
+   * studio happens to default to. It does NOT make the garment own the design,
+   * and it does not claim the costume IS this garment — a costume's own
+   * components are free text and say nothing about cut.
+   */
+  garment: (typeof EMBROIDERY_GARMENTS)[number];
+  /**
+   * EVERY PLACE THIS DESIGN IS WORKED, never empty.
+   *
+   * Replaces the single `placement`. A chest motif and a back panel are two
+   * pieces of work on one costume and a workshop prices them separately, so
+   * they cannot be one position with a preset name.
+   *
+   * Always at least one entry: "a design that is worked nowhere" is not a
+   * state the studio can produce, and an empty array would render as a design
+   * that silently appears on no part of the garment.
+   */
+  placements: EmbroideryPlacement[];
 }
 
 export interface CostumeConfig {
@@ -199,9 +269,6 @@ export function normalizeEmbroidery(
 ): EmbroideryDesign | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const input = raw as Record<string, unknown>;
-  const placeIn = (typeof input['placement'] === 'object' && input['placement'] !== null
-    ? input['placement'] : {}) as Record<string, unknown>;
-
   const threadsIn = Array.isArray(input['threadKeys']) ? input['threadKeys'] : [];
 
   return {
@@ -237,19 +304,107 @@ export function normalizeEmbroidery(
       .map((k) => readString(k, 40))
       .filter((k): k is string => k !== null)
       .slice(0, MAX_THREAD_KEYS),
-    placement: {
-      preset: oneOf(placeIn['preset'], EMBROIDERY_PLACEMENTS, 'left-chest'),
-      x: clamped(placeIn['x'], 0, 1, 0.375),
-      y: clamped(placeIn['y'], 0, 1, 0.335),
-      scale: clamped(placeIn['scale'], 0.02, 1, 0.16),
-      rotation: clamped(placeIn['rotation'], -180, 180, 0),
-    },
+    /* Defaulting to the t-shirt is what makes every design saved before this
+       field existed keep rendering on the surface it was drawn against. */
+    garment: oneOf(input['garment'], EMBROIDERY_GARMENTS, 'tshirt'),
+    placements: normalizePlacements(input),
   };
 }
 
-const SELECT_COLUMNS = 'id, name, variation_label, status, scene_id, config';
+/**
+ * ══ ONE PLACEMENT OR MANY, ALWAYS STORED AS MANY ══
+ *
+ * Three inputs arrive here and all three have to produce a non-empty list:
+ *
+ *   `placements`  the current shape
+ *   `placement`   every design saved before this existed, and the only reason
+ *                 this function reads it at all
+ *   neither       a design whose placement was dropped or malformed
+ *
+ * ── WHY THE LEGACY KEY IS READ HERE AND NOT ONLY MIGRATED ──
+ *
+ * 0076 converts the rows that exist. That is a different job from fixing what
+ * WRITES, and CLAUDE.md records the exact trap: migration 0038 cleaned the
+ * vocabulary rows while the seed kept re-creating them, so the database looked
+ * right on every machine anybody checked. Cleaning data and correcting the
+ * write path are two jobs, and doing only the first makes the second
+ * invisible. A page still holding the old shape — a tab open across a
+ * rebuild, which is the state a long demo session reaches — writes `placement`
+ * and is accepted here rather than silently losing where the design goes.
+ *
+ * The stored shape is `placements` ONLY. `placement` is never written back,
+ * because two spellings of one fact agree right up until somebody edits one.
+ */
+function normalizePlacements(input: Record<string, unknown>): EmbroideryPlacement[] {
+  const listed = Array.isArray(input['placements']) ? input['placements'] : null;
+  const legacy = typeof input['placement'] === 'object' && input['placement'] !== null
+    ? [input['placement']]
+    : null;
 
-export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+  /*
+   * A DEFAULT, NOT AN EMPTY LIST. An empty array would read as a design worked
+   * on no part of the garment, which is not a state the studio can produce and
+   * renders as a motif that is silently nowhere. CLAUDE.md's framing: a value
+   * we cannot keep is a recorded state, never a skip.
+   */
+  const source = (listed !== null && listed.length > 0 ? listed : legacy) ?? [{}];
+
+  return source.slice(0, MAX_PLACEMENTS).map((entry, index) => {
+    const at = (typeof entry === 'object' && entry !== null
+      ? entry : {}) as Record<string, unknown>;
+    const sent = readString(at['id'], 64);
+    return {
+      /*
+       * MINTED HERE WHEN ABSENT, which is every placement converted from the
+       * legacy single key. `index` is deliberately NOT the fallback: an id
+       * derived from a position stops being that placement's identity the
+       * moment somebody reorders the list, and would do it silently.
+       */
+      id: sent !== null && PLACEMENT_ID.test(sent) ? sent : `p${index}-${randomUUID()}`,
+      preset: oneOf(at['preset'], EMBROIDERY_PLACEMENTS, 'left-chest'),
+      x: clamped(at['x'], 0, 1, 0.375),
+      y: clamped(at['y'], 0, 1, 0.335),
+      scale: clamped(at['scale'], 0.02, 1, 0.16),
+      rotation: clamped(at['rotation'], -180, 180, 0),
+    };
+  });
+}
+
+/*
+ * A VERSION IS COMPARED FOR EQUALITY AND NOTHING ELSE, so it is read without
+ * the trimming and 200-character truncation `readString` applies to names. A
+ * silently truncated token would compare unequal and be reported to the user
+ * as somebody else's concurrent write, which is a lie about what happened.
+ */
+function readVersion(raw: unknown): string | null {
+  return typeof raw === 'string' && raw !== '' ? raw : null;
+}
+
+/**
+ * A PRESIGNED URL FOR THE ARTWORK, COMPUTED AT READ TIME.
+ *
+ * `sourceKey` is a storage key and the row stores only that, deliberately: a
+ * presigned URL has an expiry and a stored one is a reference with a shelf
+ * life nothing marks. So the URL is minted on every read instead, from the key
+ * the SERVER derived — a caller still cannot name an object, and cannot reach
+ * one outside its own organisation, because the row it comes from is behind
+ * RLS.
+ *
+ * This is the same shape `loadSpecDetail` already uses for the specification
+ * photographs, and it is deliberately NOT part of the stored config: the read
+ * shape carries it, the write shape does not, and `normalizeEmbroidery` keeps
+ * it that way by whitelisting.
+ */
+function artworkUrlFor(config: unknown, storage: Storage): string | null {
+  if (typeof config !== 'object' || config === null) return null;
+  const design = (config as { embroidery?: { sourceKey?: unknown } | null }).embroidery;
+  const key = design?.sourceKey;
+  return typeof key === 'string' && key !== '' ? storage.presignDownload(key).url : null;
+}
+
+export function registerCostumes(
+  app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage,
+): void {
   /** GET /v1/characters/:id/costumes — every look for one character. */
   app.get('/v1/characters/:id/costumes', orgRoute(async ({ tx, request, reply }) => {
     const characterId = (request.params as { id: string }).id;
@@ -262,7 +417,7 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
     if (character[0] === undefined) return reply.code(404).send({ error: 'character not found' });
 
     const rows = await tx<CostumeListRow[]>`
-      select id, name, variation_label, status, scene_id, config
+      select ${tx.unsafe(SELECT_COLUMNS)}
       from costumes where character_id = ${characterId}::uuid
       order by created_at asc, id asc`;
     return { characterId, costumes: rows.map(toCostumeSummary) };
@@ -307,11 +462,11 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
       });
     }
 
-    const sceneId = await resolveSceneId(tx, body['sceneId'], characterId);
-    if (sceneId === 'invalid') {
+    const sceneKey = await resolveSceneKey(tx, body['sceneId'], characterId);
+    if (sceneKey === 'invalid') {
       return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
     }
-    if (sceneId === 'not-found') {
+    if (sceneKey === 'not-found') {
       // The scene exists to somebody, but not to this character or this org.
       // Silently storing null would produce a costume attached to nothing and
       // no explanation for it.
@@ -322,10 +477,10 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
 
     const [row] = await tx<CostumeListRow[]>`
       insert into costumes (
-        org_id, project_id, character_id, scene_id, name, variation_label, status, config
+        org_id, project_id, character_id, scene_key, name, variation_label, status, config
       ) values (
         ${membership.orgId}::uuid, ${found.project_id}::uuid, ${characterId}::uuid,
-        ${sceneId}, ${name}, ${readString(body['variationLabel'], 80)},
+        ${sceneKey}, ${name}, ${readString(body['variationLabel'], 80)},
         ${body['status'] === 'approved' ? 'approved' : 'draft'},
         ${tx.json(normalizeConfig(body['config'], {
           orgId: membership.orgId, projectId: found.project_id,
@@ -342,11 +497,21 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
     if (!UUID.test(costumeId)) return reply.code(400).send({ error: 'costume id must be a uuid' });
 
     const rows = await tx<(CostumeListRow & { character_id: string })[]>`
-      select id, name, variation_label, status, scene_id, config, character_id
+      select ${tx.unsafe(SELECT_COLUMNS)}, character_id
       from costumes where id = ${costumeId}::uuid`;
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'costume not found' });
-    return { ...toCostumeSummary(row), characterId: row.character_id };
+    /*
+     * `artworkUrl` is a SIBLING of the config, not a field inside it. Putting
+     * it in `config.embroidery` would make the shape that comes out differ
+     * from the shape that goes in, and this config is written back WHOLESALE —
+     * so a client echoing what it read would be sending a URL to be stored.
+     */
+    return {
+      ...toCostumeSummary(row),
+      characterId: row.character_id,
+      artworkUrl: artworkUrlFor(row.config, storage),
+    };
   }));
 
   /**
@@ -370,8 +535,12 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
      * the whole point — a caller cannot nominate the project any more than it
      * can nominate the org.
      */
-    const existing = await tx<{ id: string; character_id: string; project_id: string }[]>`
-      select c.id, c.character_id, ch.project_id
+    const existing = await tx<{
+      id: string; character_id: string; project_id: string;
+      config: Record<string, unknown>; version: string;
+    }[]>`
+      select c.id, c.character_id, ch.project_id, c.config,
+             to_char(c.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.USZ') as version
         from costumes c
         join characters ch on ch.id = c.character_id
        where c.id = ${costumeId}::uuid`;
@@ -379,6 +548,59 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
     if (found === undefined) return reply.code(404).send({ error: 'costume not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
+
+    /*
+     * ══ A STALE CONFIG WRITE IS REFUSED, NOT WON ══
+     *
+     * Only for `config`, and the asymmetry is the point. Every other field
+     * here is independently keep-or-replace — sending `status` alone cannot
+     * blank the name, and a test pins that. `config` is one jsonb value, so a
+     * write aimed at ONE key necessarily carries every other key with it, and
+     * a stale copy of those keys silently destroys whatever changed under it.
+     *
+     * The symptom is an ABSENCE: both writes return 200 and the screen shows a
+     * costume quietly missing work somebody did. CLAUDE.md's framing decides
+     * the shape — throw when continuing produces a confident falsehood, count
+     * when it produces a true but partial answer. A dropped config key is the
+     * first: the costume on screen asserts, with no hedge, that there is no
+     * embroidery design.
+     *
+     * So the version is REQUIRED when config is sent rather than optional. An
+     * optional one is honoured by writers that pass it and ignored by writers
+     * that do not, which leaves exactly the hole it was added to close.
+     */
+    if (body['config'] !== undefined) {
+      const sent = readVersion(body['version']);
+      if (sent === null) {
+        return reply.code(400).send({
+          error: 'version is required when config is sent',
+          detail: 'Read the costume first and send back the `version` it returned. '
+            + 'config is replaced wholesale, so a write made from a stale copy would '
+            + 'erase whatever changed in the meantime.',
+        });
+      }
+      if (sent !== found.version) {
+        /*
+         * THE 409 CARRIES WHAT THE CALLER NEEDS TO RECOVER, which is the house
+         * pattern — the cost-ceiling refusals put `spentUsd` and `ceilingUsd`
+         * in the body for the same reason. "It failed" without the facts sends
+         * somebody to the logs for something the response already had.
+         */
+        const mine = (body['config'] ?? {}) as Record<string, unknown>;
+        const theirs = found.config ?? {};
+        const changed = [...new Set([...Object.keys(theirs), ...Object.keys(mine)])]
+          .filter((k) => JSON.stringify(theirs[k]) !== JSON.stringify(mine[k]))
+          .sort();
+        return reply.code(409).send({
+          error: 'the costume changed while you were working',
+          detail: 'Somebody else saved this costume after you opened it. Reload to see '
+            + 'their change, then make yours again.',
+          currentVersion: found.version,
+          sentVersion: sent,
+          changed,
+        });
+      }
+    }
 
     if (body['name'] !== undefined && readString(body['name']) === null) {
       // Present but empty. Distinct from absent, which means "not changing it".
@@ -399,13 +621,13 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
       });
     }
 
-    let sceneId: string | null | 'invalid' | 'not-found' | 'unchanged' = 'unchanged';
+    let sceneKey: string | null | 'invalid' | 'not-found' | 'unchanged' = 'unchanged';
     if (body['sceneId'] !== undefined) {
-      sceneId = await resolveSceneId(tx, body['sceneId'], found.character_id);
-      if (sceneId === 'invalid') {
+      sceneKey = await resolveSceneKey(tx, body['sceneId'], found.character_id);
+      if (sceneKey === 'invalid') {
         return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
       }
-      if (sceneId === 'not-found') {
+      if (sceneKey === 'not-found') {
         return reply.code(400).send({
           error: 'sceneId does not name a scene this character appears in',
         });
@@ -419,7 +641,7 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
           ? tx`variation_label`
           : readString(body['variationLabel'], 80)},
         status = ${body['status'] === undefined ? tx`status` : String(body['status'])},
-        scene_id = ${sceneId === 'unchanged' ? tx`scene_id` : sceneId},
+        scene_key = ${sceneKey === 'unchanged' ? tx`scene_key` : sceneKey},
         config = ${body['config'] === undefined
           ? tx`config`
           : tx.json(normalizeConfig(body['config'], {
@@ -457,7 +679,7 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
  * film, or one this person is not in. RLS scopes the lookup to the org for
  * free, so a scene id from another tenant resolves to nothing.
  */
-async function resolveSceneId(
+async function resolveSceneKey(
   tx: import('../org-context.js').OrgTx,
   raw: unknown,
   characterId: string,
@@ -465,8 +687,28 @@ async function resolveSceneId(
   if (raw === null || raw === '' || raw === undefined) return null;
   if (typeof raw !== 'string' || !UUID.test(raw)) return 'invalid';
 
-  const rows = await tx<{ scene_id: string }[]>`
-    select scene_id from scene_characters
-    where scene_id = ${raw}::uuid and character_id = ${characterId}::uuid`;
-  return rows[0] === undefined ? 'not-found' : raw;
+  /*
+   * RETURNS THE DERIVED KEY, NEVER THE UUID IT WAS HANDED — 0075.
+   *
+   * `raw` is a LOOKUP HANDLE here and nothing else. `scenes` rows are deleted
+   * and re-inserted whole on every re-parse (reparse.ts), so a stored uuid is
+   * a reference with a shelf life and nothing marks its expiry.
+   *
+   * The shape matters as much as the value. 0070's predecessor converted on
+   * the way OUT and wrote the unconverted uuid back into the column beside it,
+   * which is how the second sighting survived the first's repair. Returning
+   * the key means no raw uuid is in scope at either write site to be used by
+   * mistake.
+   *
+   * The appearance check is unchanged: a costume's scene must be one this
+   * character is actually in, which is why the join starts at
+   * `scene_characters`.
+   */
+  const rows = await tx<{ id: string; fingerprint: string }[]>`
+    select s.id, s.fingerprint
+    from scene_characters sc
+    join scenes s on s.id = sc.scene_id
+    where sc.scene_id = ${raw}::uuid and sc.character_id = ${characterId}::uuid`;
+  const found = rows[0];
+  return found === undefined ? 'not-found' : breakdownKeyOf(found);
 }

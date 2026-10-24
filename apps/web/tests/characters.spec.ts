@@ -12,6 +12,7 @@
  * apps/api/test/characters.test.ts, because there is no endpoint that creates
  * a character and a UI test cannot go through one that does not exist.
  */
+import { createHash } from 'node:crypto';
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -21,6 +22,29 @@ interface SeededCast {
   characterId: string;
   secondCharacterId: string;
   sceneId: string;
+}
+
+/**
+ * A FINGERPRINT A PARSER COULD ACTUALLY EMIT — the fifth sighting of this
+ * fixture shape.
+ *
+ * This seeded `fp-<orgId>`, which no parse produces: a fingerprint is
+ * `sha256(...).slice(0, 32)`. It was harmless while nothing constrained the
+ * value, and migration 0075 made it fatal — `costumes.scene_key` is
+ * `p:<fingerprint>` with a CHECK pinning 32 hex, so saving a costume against
+ * this scene was refused with 23514 and the editor kept `costume-unsaved`.
+ *
+ * THE CHECK IS RIGHT AND THE FIXTURE WAS WRONG, which is the same conclusion
+ * `dc40db3` reached for the measurement-specification fixture, `59e765e` for
+ * two web ones, and `8689b19` for `apps/api/test/characters.test.ts`. Fixed by
+ * making the fixture realistic, never by loosening the constraint.
+ *
+ * `slug_fingerprint` beside it is equally synthetic and deliberately left: no
+ * derived key is built from it, so it constrains nothing and changing it would
+ * be churn. Recorded rather than silently tidied.
+ */
+function sceneFingerprint(seed: string): string {
+  return createHash('sha256').update(seed).digest('hex').slice(0, 32);
 }
 
 async function seedCast(org: Seeded): Promise<SeededCast> {
@@ -37,7 +61,7 @@ async function seedCast(org: Seeded): Promise<SeededCast> {
         slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id
       ) values (
         ${org.orgId}::uuid, ${org.projectId}::uuid, ${script?.id ?? ''}::uuid, 0, 1000,
-        ${`fp-${org.orgId}`}, ${`sfp-${org.orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+        ${sceneFingerprint(org.orgId)}, ${`sfp-${org.orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
         ${sql.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
       ) returning id`;
 
@@ -462,4 +486,257 @@ test.describe('costumes', () => {
     await page.getByTestId('save-costume').click();
     await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
   });
+
+  /**
+   * ── A COSTUME THAT CARRIES A DESIGN IS STILL A COSTUME ──
+   *
+   * `sourceKey` is DERIVED server-side and RETURNED on every read, and the
+   * costume route refuses any request that carries one — correctly, because
+   * the key is built from the caller's organisation and is not a client's to
+   * name. The editor, meanwhile, loads a costume and PATCHes the config it
+   * read straight back.
+   *
+   * For a costume that has been through the Embroidery Studio those two facts
+   * collide, and there is no request the editor can make that works:
+   *
+   *   send the config as read  ->  400, "sourceKey no longer accepted"
+   *   omit the embroidery      ->  config is replaced wholesale, design gone
+   *
+   * So renaming a costume, recolouring it, or duplicating it fails from the
+   * moment a design is saved onto it — the one costume in the demo that has
+   * been all the way through the workflow is the one that can no longer be
+   * edited. This asserts the whole round trip: the edit lands, AND the design
+   * is still on it afterwards.
+   */
+  test('a costume carrying an embroidery design can still be renamed, and keeps the design', async ({ page, context }) => {
+    const org = await seedOrg('costume-embroidery-edit');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+    await openEditor(page, characterId);
+
+    /* Seeded through the real API, by the same shape the studio writes: the
+       client sends a digest, the server derives the key from it. */
+    const digest = 'a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801';
+    const costumeId = await page.evaluate(async ({ id, sha }) => {
+      const made = await fetch(`/api/characters/${id}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Field jacket',
+          config: {
+            embroidery: { sourceSha256: sha, sourceName: 'crest.png', style: 'puff' },
+          },
+        }),
+      });
+      const body = await made.json() as { id?: string };
+      return body.id ?? null;
+    }, { id: characterId, sha: digest });
+    expect(costumeId, 'could not seed a costume carrying a design').toBeTruthy();
+
+    async function designOn(id: string): Promise<Record<string, unknown> | null> {
+      return page.evaluate(async (costume) => {
+        const r = await fetch(`/api/costumes/${costume}`);
+        const body = await r.json() as {
+          config?: { embroidery?: Record<string, unknown> | null };
+        };
+        return body.config?.embroidery ?? null;
+      }, id);
+    }
+
+    /* The design really is on it before the edit — otherwise the assertion
+       after the edit would be satisfied by a costume that never had one. */
+    const before = await designOn(costumeId ?? '');
+    expect(before, 'the seed did not attach a design').not.toBeNull();
+    expect(before?.['sourceKey'], 'the server did not derive an artwork key').toBeTruthy();
+
+    await page.reload();
+    await expect(page.getByTestId('costume-item')).toHaveCount(1);
+
+    /* The specification says the design is on it, in the studio's own words —
+       a costume that has been through the workflow used to look identical to
+       one that never had. */
+    const summary = page.getByTestId('preview-embroidery');
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText('crest.png');
+    await expect(summary).toContainText('3D Puff');
+    await expect(summary).toContainText('Left chest');
+
+    await page.getByTestId('costume-name').fill('Field jacket, weathered');
+    await page.getByTestId('save-costume').click();
+
+    /* The save lands: nothing refused, nothing left pending. */
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('costume-item')).toContainText('Field jacket, weathered');
+
+    /* And the design survived the edit, key and settings both. */
+    const after = await designOn(costumeId ?? '');
+    expect(after, 'editing the costume destroyed its embroidery').not.toBeNull();
+    expect(after?.['style']).toBe('puff');
+    expect(after?.['sourceName']).toBe('crest.png');
+    expect(after?.['sourceKey'], 'the artwork key did not survive the edit')
+      .toBe(before?.['sourceKey']);
+
+    /*
+     * DUPLICATING IS THE OTHER WRITE PATH, and it carries the config too —
+     * "duplicate as variation" is a POST with the source costume's config in
+     * the body, so it was refused for exactly the same reason. A variation of
+     * a look keeps the look's design, and the artwork is content-addressed, so
+     * both rows name one stored file rather than a copy of it.
+     */
+    await page.getByTestId('duplicate-costume').click();
+    await expect(page.getByTestId('costume-item')).toHaveCount(2);
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('preview-embroidery')).toContainText('crest.png');
+
+    const both = await page.evaluate(async (id) => {
+      const r = await fetch(`/api/characters/${id}/costumes`);
+      const body = await r.json() as {
+        costumes: { name: string; config?: { embroidery?: { sourceKey?: string } | null } }[];
+      };
+      return body.costumes.map((c) => ({
+        name: c.name, key: c.config?.embroidery?.sourceKey ?? null,
+      }));
+    }, characterId);
+    expect(both, 'the duplicate did not reach the server').toHaveLength(2);
+    /* Matched by identity, not by row order: the copy is the one the editor
+       named, and the list's order is not this test's to assume. */
+    const copy = both.find((c) => c.name.includes('(copy)'));
+    expect(copy, 'no duplicated row came back').toBeDefined();
+    expect(copy?.key, 'the duplicate lost the design').toBe(before?.['sourceKey']);
+  });
+
+  /**
+   * ══ A REFUSAL IS EXPLAINED, NOT QUOTED ══
+   *
+   * The editor put the API's own `error` string on the panel. That string is
+   * written for whoever holds the request and it names request shapes —
+   * `config.embroidery.sourceKey no longer accepted` is the one that actually
+   * reached a screen during this work. A costume supervisor reading it learns
+   * nothing they can act on and learns the name of a field they should never
+   * have to know exists.
+   *
+   * The 400 here is forced by intercepting the route rather than by
+   * constructing a costume the server hates, so the test says what it means:
+   * given a refusal, what does the person see?
+   */
+  test('a refused save explains itself without quoting the server', async ({ page, context }) => {
+    const org = await seedOrg('costume-error-copy');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+    await openEditor(page, characterId);
+
+    await page.getByTestId('new-costume').click();
+    await expect(page.getByTestId('costume-item')).toHaveCount(1);
+    await page.getByTestId('costume-name').fill('Field jacket');
+
+    await page.route('**/api/costumes/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: 'config.embroidery.sourceKey no longer accepted',
+          detail: 'Send config.embroidery.sourceSha256 instead. The storage key is derived '
+            + 'from your organisation and this costume\'s project; it is not yours to name.',
+        }),
+      });
+    });
+
+    await page.getByTestId('save-costume').click();
+    const panel = page.getByTestId('editor-error');
+    await expect(panel).toBeVisible();
+
+    /* It says something a person can act on. */
+    await expect(panel).toContainText('out of date');
+    await expect(panel).toContainText('Reload');
+
+    /* And none of the server's own vocabulary reaches the screen — not from
+       this panel and not from anywhere else on the page. */
+    const visible = await page.locator('body').innerText();
+    for (const leak of [
+      'sourceKey', 'sourceSha256', 'config.embroidery', 'storage key',
+      'organisation and this costume', '{', '}',
+    ]) {
+      expect(visible, `the page is showing "${leak}"`).not.toContain(leak);
+    }
+
+    /* The application is still usable and the work is still there: the name
+       the user typed survived the refusal. */
+    await expect(page.getByTestId('costume-name')).toHaveValue('Field jacket');
+    await expect(page.getByTestId('save-costume')).toBeEnabled();
+
+    /* AND A SUCCESS STILL SUCCEEDS. An error path that swallowed the good
+       one would pass every assertion above. */
+    await page.unroute('**/api/costumes/*');
+    await page.getByTestId('costume-name').fill('Field jacket, weathered');
+    await page.getByTestId('save-costume').click();
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('costume-item')).toContainText('Field jacket, weathered');
+  });
+});
+
+/**
+ * THE CHARACTER'S REFERENCES, ON THE LOOK BEING BUILT.
+ *
+ * A designer fills in a look from a picture, and the picture was two routes
+ * away on /moodboards. The panel reads the character's boards; it holds no
+ * images of its own, which is the distinction this product keeps between a
+ * human upload and a generated render.
+ */
+test.describe('reference images beside the costume editor', () => {
+  test('with no boards it says so, and does not imply the read failed',
+    async ({ page, context }) => {
+      const org = await seedOrg('refs-empty');
+      await useSession(context, org);
+      const { characterId } = await seedCast(org);
+
+      await page.goto(`/characters/${characterId}`);
+      await expect(page.getByTestId('costume-references')).toBeVisible();
+      await expect(page.getByTestId('refs-empty')).toBeVisible();
+      /* THE TWO MUST NOT LOOK ALIKE. An empty board list and a board list that
+         could not be read send a designer to different places, and only one of
+         them is their problem to fix. */
+      await expect(page.getByTestId('refs-failed')).toHaveCount(0);
+      await expect(page.getByTestId('refs-grid')).toHaveCount(0);
+    });
+
+  test('a failed read says the read failed, and never that there are no references',
+    async ({ page, context }) => {
+      const org = await seedOrg('refs-failed');
+      await useSession(context, org);
+      const { characterId } = await seedCast(org);
+
+      await page.route('**/api/moodboards', (route) => route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'the boards could not be read' }),
+      }));
+
+      await page.goto(`/characters/${characterId}`);
+      const failed = page.getByTestId('refs-failed');
+      await expect(failed).toBeVisible();
+      await expect(failed).toContainText('not a statement about');
+      /* The empty state is the thing that must NOT appear: "no references yet"
+         while the request is failing is the page stating, as fact, that the
+         designer has gathered nothing. */
+      await expect(page.getByTestId('refs-empty')).toHaveCount(0);
+    });
+
+  test('it does not claim the references belong to the look on screen',
+    async ({ page, context }) => {
+      const org = await seedOrg('refs-claim');
+      await useSession(context, org);
+      const { characterId } = await seedCast(org);
+
+      await page.goto(`/characters/${characterId}`);
+      /* Nothing here is attached to a costume, and the panel has to say so
+         rather than letting its position next to the editor imply it. */
+      await expect(page.getByTestId('costume-references')).toContainText('REFERENCE');
+      await expect(page.getByTestId('costume-references'))
+        .not.toContainText('attached to this look');
+    });
 });

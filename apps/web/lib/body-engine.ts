@@ -43,53 +43,36 @@ import {
  *
  * A front view shows a WIDTH. A circumference is a loop, and most of it is
  * round the back. So the relationship between them needs a model of the
- * cross-section, and this is it, stated rather than implied:
+ * cross-section, and the product has exactly ONE: `body-girth.ts`. The
+ * section at each level is an ellipse with Ramanujan's perimeter; a change in
+ * the loop is divided between width and depth by a stated anatomical split
+ * (`GIRTH_SPLIT`), and the section always has the measured perimeter.
  *
- *     the section at each level is an ELLIPSE, half-width a and half-depth
- *     b = k·a, where k is fixed per level.
- *
- * Its perimeter is a·F(k), F from Ramanujan's second approximation, so
- *
- *     front width = 2a = 2·C / F(k)
- *
- * — an explicit function from the measurement to the width a front view can
- * show, and never the claim that the width IS the circumference. Holding k
- * fixed means the section keeps its shape as it grows, so the front width
- * scales by exactly the circumference's ratio. That is the SAME assumption
- * `body-warp.ts` makes for the photograph, which is the point: the model and
- * the photo must agree on how much wider 38in is than 36in, or the two
- * renderings of one body disagree.
- *
- * The croquis makes a different, depth-weighted choice (`GIRTH_SPLIT`, in
- * BodySimulationPanel), sending most of a waist change into the belly. That
- * disagreement between surfaces pre-dates this file and is reported rather
- * than silently resolved here.
+ * This file used to hold the section's shape fixed, which is a split nobody
+ * chose (φ = k/(1+k)), and the croquis used the anatomical one — so the model
+ * and the photograph agreed with each other and both disagreed with the
+ * croquis by 0.90 cm at the front of a 36 -> 38in waist. All three now read
+ * the same function. The ellipse helpers are re-exported here so nothing that
+ * imported them from the engine has to move.
  */
+import { frontWidthCm, girthFactors, SECTION_DEPTH as GIRTH_DEPTH, type GirthKey } from './body-girth';
 
-/** Ramanujan II. Accurate to parts per million for any aspect a body has. */
-export function ellipsePerimeter(a: number, b: number): number {
-  const h = ((a - b) / (a + b)) ** 2;
-  return Math.PI * (a + b) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));
-}
-
-/** The perimeter of an ellipse of half-width 1 and half-depth k. Between 4
- * (a flat ribbon, k -> 0) and 2π (a circle, k = 1). */
-export function perimeterFactor(k: number): number {
-  return ellipsePerimeter(1, k);
-}
+export { ellipsePerimeter, perimeterFactor } from './body-ellipse';
 
 /**
- * How deep each girth's section is, as a fraction of its width.
- *
- * The chest, waist, hip and thigh values are the croquis's own `SECTION_ASPECT`
- * — a ribcage is relatively deep, a thigh nearly round — so a section here is
- * the shape the croquis already draws. The upper and under bust have no entry
- * there: both are ribcage levels and take the chest's, the under bust a little
- * shallower because it sits on the lower ribs above the waist.
+ * Which girth-model section each circumference measurement is. The engine's
+ * `bust` is the model's `chest` — one level, two vocabularies, mapped once.
  */
-export const SECTION_DEPTH: Partial<Record<BodyMeasurementId, number>> = {
-  'upper-bust': 0.78, bust: 0.78, 'under-bust': 0.75, waist: 0.72, hip: 0.78, thigh: 0.9,
+const GIRTH_OF: Partial<Record<BodyMeasurementId, GirthKey>> = {
+  'upper-bust': 'upper-bust', bust: 'chest', 'under-bust': 'under-bust',
+  waist: 'waist', hip: 'hip', thigh: 'thigh',
 };
+
+/** How deep each girth's section is, as a fraction of its width — the
+ * model's own table, keyed by measurement. Kept for callers that read it. */
+export const SECTION_DEPTH: Partial<Record<BodyMeasurementId, number>> = Object.fromEntries(
+  (Object.entries(GIRTH_OF) as [BodyMeasurementId, GirthKey][]).map(([id, key]) => [id, GIRTH_DEPTH[key]]),
+);
 
 /**
  * THE FRONT WIDTH A CIRCUMFERENCE PROJECTS TO, in cm. Null for anything that
@@ -97,9 +80,9 @@ export const SECTION_DEPTH: Partial<Record<BodyMeasurementId, number>> = {
  * the category error this module exists to keep out.
  */
 export function projectedFrontWidthCm(id: BodyMeasurementId, circumferenceCm: number): number | null {
-  const k = SECTION_DEPTH[id];
-  if (k === undefined || measurementDef(id).kind !== 'circumference') return null;
-  return (2 * circumferenceCm) / perimeterFactor(k);
+  const key = GIRTH_OF[id];
+  if (key === undefined || measurementDef(id).kind !== 'circumference') return null;
+  return frontWidthCm(key, circumferenceCm);
 }
 
 /* ── Width drivers: which measurement moves which landmarks ──────────────── */
@@ -140,10 +123,9 @@ function usable(v: number | undefined): v is number {
  * MEASUREMENTS -> PARAMETERS. One driver per measured width-bearing value,
  * composed with any Phase 2 shape ratio at the same anchors.
  *
- * The ratio is the measurement against the standard. For a circumference that
- * is also, exactly, the ratio of projected front widths — `k` cancels — which is
- * why the projection above can be explicit without its constant needing to be
- * right to the second decimal for the deformation to be.
+ * The ratio is the measurement against the standard — for a width, directly;
+ * for a circumference, through the girth model, so the landmark widens by
+ * exactly what the front of that section widens by.
  */
 export function widthDrivers(measurements: BodyMeasurements, shape: DeformAmounts): WidthDriver[] {
   const drivers: WidthDriver[] = [];
@@ -151,7 +133,13 @@ export function widthDrivers(measurements: BodyMeasurements, shape: DeformAmount
   for (const [key, spec] of Object.entries(WIDTH) as [BodyMeasurementId, WidthSpec][]) {
     const value = measurements[key];
     const shaped = spec.region !== null ? shape[spec.region] : undefined;
-    const fromMeasure = usable(value) ? value / measurementDef(key).standardCm : 1;
+    /* A girth's ratio is the model's: how much WIDER the section is at this
+       circumference than at the standard body's, not the circumference ratio
+       itself. A width (the shoulder) is its own ratio. */
+    const girth = GIRTH_OF[key];
+    const fromMeasure = !usable(value) ? 1
+      : girth !== undefined ? girthFactors(girth, measurementDef(key).standardCm, value).width
+        : value / measurementDef(key).standardCm;
     const fromShape = usable(shaped) ? shaped : 1;
     if (!usable(value) && !usable(shaped)) continue;
     if (spec.region !== null) claimed.add(spec.region);

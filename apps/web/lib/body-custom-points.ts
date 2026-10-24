@@ -650,13 +650,19 @@ export function describeAttachment(a: Attachment): string {
 
 /* ── Stored form ────────────────────────────────────────────────────────── *
  *
- * NOT WIRED TO STORAGE, and deliberately so. There is no column for this:
- * `measurement_specifications` has none that could hold it, and a
- * specification measurement's anchors are recomputed into its value by the
- * API, so borrowing them would overwrite the measurement. A place to store it
- * is a migration in `packages/db` and a field in `apps/api`, both owned by
- * Ritik. This is the document that column would hold, and the reader that
- * would load it, so the day it exists this is one call on each side.
+ * WIRED TO STORAGE SINCE 0066, and the shape below is unchanged by it. This
+ * used to say there was no column, and that the day one existed the work here
+ * would be one call on each side. That is what happened: the specification now
+ * owns a row per point, `customPointsFrom` reads those rows, and
+ * `parseCustomPoints` — the document reader, kept because a document is still
+ * how a point travels in a test or an export — is now a thin wrapper over the
+ * same entry reader.
+ *
+ * WHAT A ROW PER POINT BUYS, AND WHY IT IS NOT THE DOCUMENT. One document is
+ * one write for the whole list, and a whole-list write is where an edit to one
+ * point erases an edit to another: two markers dragged inside one debounce
+ * window, and the second snapshot discards the first. A row addressed by the
+ * point's own minted id cannot do that.
  */
 
 export const CUSTOM_POINTS_VERSION = 1;
@@ -797,12 +803,59 @@ export function parseCustomPoints(raw: string): ParsedCustomPoints {
   }
   const list = doc['points'];
   if (!Array.isArray(list)) return { points: [], rejected: [{ index: -1, reason: 'no points list' }] };
+  return customPointsFrom(list as readonly unknown[]);
+}
+
+/**
+ * THE SAME READER, over rows rather than a document.
+ *
+ * What the specification hands back is a list of stored points, and every
+ * reason one might not be loadable is the same reason it would not be loadable
+ * out of a document — so this is the identical entry reader, not a second one
+ * that could drift from it. An entry is REFUSED rather than repaired and the
+ * reason is reported, so a point that does not come back is something the
+ * surface can say out loud instead of a silent absence.
+ */
+export function customPointsFrom(rows: readonly unknown[] | undefined): ParsedCustomPoints {
+  /* An API that predates 0066 sends no field at all, and for that deployment
+     "no points" is simply TRUE — the table it would read did not exist. This
+     is not the same as a field that arrived unreadable, which is counted. */
+  if (rows === undefined) return { points: [], rejected: [] };
   const points: CustomPoint[] = [];
   const rejected: { index: number; reason: string }[] = [];
-  list.forEach((entry: unknown, index) => {
+  rows.forEach((entry: unknown, index) => {
     const read = readPoint(entry, points);
     if (typeof read === 'string') rejected.push({ index, reason: read });
     else points.push(read);
   });
   return { points, rejected };
+}
+
+function sameAttachment(a: Attachment, b: Attachment): boolean {
+  if (a.on === 'head') return b.on === 'head' && a.dx === b.dx && a.dy === b.dy;
+  if (a.on === 'body') {
+    return b.on === 'body' && a.from === b.from && a.t === b.t && a.v === b.v;
+  }
+  return b.on === 'limb' && a.side === b.side && a.joint === b.joint && a.u === b.u && a.v === b.v;
+}
+
+/**
+ * WHETHER TWO POINTS ARE THE SAME POINT IN THE SAME STATE — every field, not
+ * an identity check.
+ *
+ * What it is FOR is deciding whether a point needs writing. Spelled out field
+ * by field rather than done by stringifying both, because a key-order
+ * difference between two objects that mean the same thing would make the
+ * surface write on every render, and an added field would be silently excluded
+ * from the comparison the day it was added. Here the type makes that a
+ * compile error.
+ */
+export function sameCustomPoint(a: CustomPoint, b: CustomPoint): boolean {
+  return a.id === b.id
+    && a.label === b.label
+    && a.view === b.view
+    && a.symmetry === b.symmetry
+    && sameAttachment(a.attachment, b.attachment)
+    && a.measurement?.kind === b.measurement?.kind
+    && (a.measurement?.valueCm ?? null) === (b.measurement?.valueCm ?? null);
 }

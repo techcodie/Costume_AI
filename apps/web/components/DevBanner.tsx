@@ -117,7 +117,7 @@ export function DevSignIn(): React.ReactElement | null {
         void fetch('/api/dev-login', { method: 'POST' }).then(() => window.location.reload());
       }}
     >
-      Sign in as the development user
+      Sign in as the development user (no password)
     </button>
   );
 }

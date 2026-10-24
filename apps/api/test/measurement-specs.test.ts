@@ -18,6 +18,8 @@
  * silently overwritten by a recalculation — now including one triggered by
  * dragging a point, which is new in V2.
  */
+import { createHash } from 'node:crypto';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import postgres from 'postgres';
@@ -36,6 +38,24 @@ const ORG_B = 'f1f1f1f1-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 let app: FastifyInstance;
 const ids = { alice: '', bob: '', projectA: '', projectB: '', characterA: '', sceneA: '', sceneB: '' };
+
+/**
+ * A SCENE FINGERPRINT THE PARSER COULD ACTUALLY HAVE EMITTED.
+ *
+ * This fixture used to seed `fp-<orgId>`, which is not a fingerprint — the
+ * parser's is `sha256(...).slice(0, 32)`, 32 lowercase hex characters
+ * (`packages/screenplay-parser/src/scenes.ts`). It did not matter until
+ * migration 0070 moved `measurement_specifications` off the scene ROW UUID and
+ * onto the derived `p:<fingerprint>` key, with a CHECK pinning that shape. The
+ * synthetic value then failed the CHECK, the insert came back 23514 and the
+ * route answered 500.
+ *
+ * Fixed here rather than by loosening the constraint: the column is right and
+ * the fixture was seeding something no parse could produce.
+ */
+function fingerprintFor(orgId: string): string {
+  return createHash('sha256').update(orgId).digest('hex').slice(0, 32);
+}
 
 async function seed(): Promise<void> {
   const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -60,10 +80,12 @@ async function seed(): Promise<void> {
           boundary_rule_id
         ) values (
           ${orgId}, ${project?.id ?? ''}, ${script?.id ?? ''}, 0, 1000,
-          ${`fp-${orgId}`}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+          ${fingerprintFor(orgId)}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
           ${owner.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
         ) returning id`;
-      return { userId: user?.id ?? '', projectId: project?.id ?? '', sceneId: scene?.id ?? '' };
+      return {
+        userId: user?.id ?? '', projectId: project?.id ?? '', sceneId: scene?.id ?? '',
+      };
     };
     const a = await mk(ORG_A, 'Gamma', 'alice-specs@gamma.test');
     const b = await mk(ORG_B, 'Delta', 'bob-specs@delta.test');
@@ -331,7 +353,14 @@ describe('optional context: scene, location, character, section, body kind — n
     });
     expect(response.statusCode).toBe(201);
     const body = JSON.parse(response.body) as SpecDetail;
-    expect(body.sceneId).toBe(ids.sceneA);
+    /*
+     * THE DERIVED KEY, NOT THE ROW UUID. Migration 0070 moved this column onto
+     * `p:<fingerprint>` precisely because a scenes row uuid does not survive a
+     * re-parse. The wire field is still called `sceneId` and now carries a key
+     * — see the integration report; renaming it is a contract change and not
+     * this merge's to make. Pinned to the exact value, not merely non-null.
+     */
+    expect(body.sceneId).toBe(`p:${fingerprintFor(ORG_A)}`);
     expect(body.sceneSlug).toBe('INT. WAR ROOM - NIGHT');
     expect(body.sceneLocation).toBe('WAR ROOM');
     expect(body.locationNote).toBe('Backlot Stage 4');
@@ -562,6 +591,64 @@ describe('pom body-region tagging for the simulation panel', () => {
     });
     expect(response.statusCode).toBe(201);
     expect((JSON.parse(response.body) as PomBody).bodyRegion).toBe(bodyRegion);
+  });
+
+  /*
+   * ── 0068: HEIGHT AND THE BUST BANDS ──
+   *
+   * The same drift as above, one migration later: 0068 widens the CHECK on
+   * four tables, and this route's `BODY_REGIONS` is the copy that must agree.
+   * Each test crosses both — a 201 here AND the row read back from the
+   * database afterwards, because an echo of the request proves neither.
+   */
+  it.each(['height', 'upper-bust', 'under-bust'])('accepts %s, which 0068 added as a place a tape goes, and reads it back', async (bodyRegion) => {
+    const spec = await createSpec();
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion,
+    });
+    expect(created.statusCode).toBe(201);
+    const pomId = (JSON.parse(created.body) as PomBody).id;
+
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const pom = (JSON.parse(read.body) as { poms: PomBody[] }).poms.find((p) => p.id === pomId);
+    expect(pom?.bodyRegion).toBe(bodyRegion);
+
+    /* And on ITS specification only: a sibling has no measurement tagged so. */
+    const other = await createSpec();
+    const sibling = JSON.parse((await asAlice('GET', `/v1/measurement-specifications/${other.id}`)).body) as { poms: PomBody[] };
+    expect(sibling.poms.filter((p) => p.bodyRegion === bodyRegion)).toHaveLength(0);
+  });
+
+  it.each(['height', 'upper-bust', 'under-bust'])('retags an existing measurement to %s', async (bodyRegion) => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 45, 1);
+    const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { bodyRegion });
+    expect(response.statusCode).toBe(200);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect((JSON.parse(read.body) as { poms: PomBody[] }).poms.find((p) => p.id === pom.id)?.bodyRegion).toBe(bodyRegion);
+  });
+
+  it.each(['height', 'upper-bust', 'under-bust'])('files %s in the POM library too', async (bodyRegion) => {
+    const created = await asAlice('POST', '/v1/pom-definitions', { name: `Library ${bodyRegion}`, bodyRegion });
+    expect(created.statusCode).toBe(201);
+    expect((JSON.parse(created.body) as { bodyRegion: string | null }).bodyRegion).toBe(bodyRegion);
+  });
+
+  /** Widening is not loosening: a word outside the list is still a named 400. */
+  it('still refuses a region outside the vocabulary on a measurement', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion: 'stature',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('does not let one org tag a height onto another org\'s specification', async () => {
+    const spec = await createSpec();
+    const response = await asBob('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion: 'height',
+    });
+    expect(response.statusCode).toBe(404);
   });
 
   /*
@@ -1434,6 +1521,803 @@ describe('garment type and fit profile', () => {
   });
 });
 
+/*
+ * ══ BODY LANDMARKS (0067) ══
+ *
+ * Where a designer moved the body's anatomical landmarks. The whole model is
+ * that a landmark nobody moved has NO ROW — so these tests are as much about
+ * what is absent as about what is stored.
+ */
+describe('body landmarks — where a designer put the body', () => {
+  const landmarksOf = (r: { body: string }) =>
+    (JSON.parse(r.body) as { landmarks: Record<string, { x: number; y: number }> }).landmarks;
+
+  const put = (specId: string, key: string, payload: unknown) =>
+    asAlice('PUT', `/v1/measurement-specifications/${specId}/landmarks/${key}`, payload);
+
+  it('a specification nobody has moved comes back with no landmarks at all', async () => {
+    const spec = await createSpec();
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(landmarksOf(read)).toEqual({});
+  });
+
+  it('stores one landmark and leaves every other at its standard position', async () => {
+    const spec = await createSpec();
+    const body = await put(spec.id, 'waist', { x: 0.42, y: 0.51 });
+    expect(body.statusCode).toBe(200);
+    /* ONLY the one that moved. Twenty-one absences are the other half of the
+       claim: nothing was written for landmarks nobody touched. */
+    expect(landmarksOf(body)).toEqual({ waist: { x: 0.42, y: 0.51 } });
+  });
+
+  it('keeps the six decimal places the renderer rounds to', async () => {
+    const spec = await createSpec();
+    const body = await put(spec.id, 'neck', { x: 0.123456, y: 0.654321 });
+    expect(landmarksOf(body)['neck']).toEqual({ x: 0.123456, y: 0.654321 });
+  });
+
+  /** Dragging the axis moves twenty-two landmarks, so two written in
+   * succession must both survive — the reason this is a route per landmark. */
+  it('two landmarks written separately both survive', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'left-hip', { x: 0.38, y: 0.6 });
+    await put(spec.id, 'right-hip', { x: 0.62, y: 0.6 });
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(landmarksOf(read)).toEqual({
+      'left-hip': { x: 0.38, y: 0.6 },
+      'right-hip': { x: 0.62, y: 0.6 },
+    });
+  });
+
+  it('moving the same landmark again replaces it rather than adding a second', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'bust', { x: 0.5, y: 0.3 });
+    const body = await put(spec.id, 'bust', { x: 0.5, y: 0.34 });
+    expect(landmarksOf(body)).toEqual({ bust: { x: 0.5, y: 0.34 } });
+  });
+
+  /**
+   * ══ RESET IS A DELETE ══
+   *
+   * Putting a landmark back to standard REMOVES its row, so that "where the
+   * model puts it" and "deliberately at the default" cannot read the same. The
+   * absence is the reset.
+   */
+  it('resetting one landmark removes it and touches no other', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'waist', { x: 0.42, y: 0.51 });
+    await put(spec.id, 'neck', { x: 0.5, y: 0.09 });
+    const after = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/landmarks/waist`,
+    );
+    expect(after.statusCode).toBe(200);
+    expect(landmarksOf(after)).toEqual({ neck: { x: 0.5, y: 0.09 } });
+  });
+
+  /** Resetting the whole body sends twenty-two deletes and most will have had
+   * nothing stored. A 404 would fail a surface over work correctly absent. */
+  it('resetting a landmark that was never moved succeeds and changes nothing', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'neck', { x: 0.5, y: 0.09 });
+    const after = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/landmarks/left-ankle`,
+    );
+    expect(after.statusCode).toBe(200);
+    expect(landmarksOf(after)).toEqual({ neck: { x: 0.5, y: 0.09 } });
+  });
+
+  it.each([
+    ['a landmark the catalogue has not got', 'left-eyebrow', { x: 0.5, y: 0.5 }],
+    ['a coordinate off the frame', 'waist', { x: 1.4, y: 0.5 }],
+    ['a negative coordinate', 'waist', { x: 0.5, y: -0.1 }],
+    ['a coordinate that is not a number', 'waist', { x: 'half', y: 0.5 }],
+    ['a missing coordinate', 'waist', { x: 0.5 }],
+  ])('refuses %s, and stores nothing', async (_why, key, payload) => {
+    const spec = await createSpec();
+    const response = await put(spec.id, key, payload);
+    expect(response.statusCode).toBe(400);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(landmarksOf(read)).toEqual({});
+  });
+
+  /** Two specifications are two bodies. */
+  it('a landmark on one specification does not reach another', async () => {
+    const one = await createSpec();
+    const two = await createSpec();
+    await put(one.id, 'waist', { x: 0.42, y: 0.51 });
+    await put(two.id, 'waist', { x: 0.58, y: 0.49 });
+    expect(landmarksOf(await asAlice('GET', `/v1/measurement-specifications/${one.id}`)))
+      .toEqual({ waist: { x: 0.42, y: 0.51 } });
+    expect(landmarksOf(await asAlice('GET', `/v1/measurement-specifications/${two.id}`)))
+      .toEqual({ waist: { x: 0.58, y: 0.49 } });
+  });
+
+  /** The org boundary, with a real second organisation. */
+  it('another organisation can neither read nor move these landmarks', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'waist', { x: 0.42, y: 0.51 });
+    expect((await asBob('GET', `/v1/measurement-specifications/${spec.id}`)).statusCode).toBe(404);
+    expect((await asBob(
+      'PUT', `/v1/measurement-specifications/${spec.id}/landmarks/waist`, { x: 0.1, y: 0.1 },
+    )).statusCode).toBe(404);
+    expect((await asBob(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/landmarks/waist`,
+    )).statusCode).toBe(404);
+    expect(landmarksOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)))
+      .toEqual({ waist: { x: 0.42, y: 0.51 } });
+  });
+
+  /** Landmarks, curves and custom points are three kinds of work on one body
+   * and share no storage. */
+  it('landmarks do not disturb the curves or the custom points', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: -0.12 });
+    const withLandmark = await put(spec.id, 'waist', { x: 0.42, y: 0.51 });
+    expect(JSON.parse(withLandmark.body).bodyCurves).toEqual({ 'waist-side': -0.12 });
+
+    const bent = await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend: 0.2 },
+    );
+    expect(landmarksOf(bent)).toEqual({ waist: { x: 0.42, y: 0.51 } });
+  });
+});
+
+/*
+ * ══ THE REFERENCE PERSON (0069) ══
+ *
+ * A picture per view, the marks a designer put on THAT picture, and the face
+ * region kept apart from the body. The picture is stored by its digest and
+ * read back presigned; the marks and the face are addressed by the picture's
+ * ROW, so a replaced picture cannot inherit what was on the old one.
+ */
+describe('the reference person — a picture per view, and what a designer put on it', () => {
+  const SHA_A = 'a'.repeat(64);
+  const SHA_B = 'b'.repeat(64);
+  interface RefMark { x: number | null; y: number; placed: boolean }
+  interface RefFace { cx: number; cy: number; rx: number; ry: number }
+  interface Ref { id: string; imageUrl: string; source: string; face: RefFace | null; marks: Record<string, RefMark> }
+  type Refs = { front: Ref | null; back: Ref | null };
+  const refsOf = (r: { body: string }): Refs => (JSON.parse(r.body) as { references: Refs }).references;
+  const base = (specId: string) => `/v1/measurement-specifications/${specId}/references`;
+  const putImage = (specId: string, view: string, payload: unknown) =>
+    asAlice('PUT', `${base(specId)}/${view}`, payload);
+  const putMark = (specId: string, refId: string, key: string, payload: unknown) =>
+    asAlice('PUT', `${base(specId)}/${refId}/marks/${key}`, payload);
+  const putFace = (specId: string, refId: string, payload: unknown) =>
+    asAlice('PUT', `${base(specId)}/${refId}/face`, payload);
+  /** A front picture on a fresh specification, its row id returned. */
+  const withFront = async (): Promise<{ specId: string; refId: string }> => {
+    const spec = await createSpec();
+    const r = await putImage(spec.id, 'front', { imageSha256: SHA_A });
+    expect(r.statusCode).toBe(200);
+    const front = refsOf(r).front;
+    if (front === null) throw new Error('the front reference was not stored');
+    return { specId: spec.id, refId: front.id };
+  };
+
+  it('a specification with no reference says so for both views', async () => {
+    const spec = await createSpec();
+    expect(refsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)))
+      .toEqual({ front: null, back: null });
+  });
+
+  it('stores a picture by its digest and reads it back presigned, with the label a person gave it', async () => {
+    const spec = await createSpec();
+    const r = await putImage(spec.id, 'front', { imageSha256: SHA_A, source: 'ai-image' });
+    expect(r.statusCode).toBe(200);
+    const refs = refsOf(r);
+    expect(refs.back).toBeNull();
+    /* The URL is minted from the DERIVED key — org, project, digest — so the
+       digest appears in its path and nothing the caller sent does. */
+    expect(refs.front?.imageUrl).toContain(`/${SHA_A}`);
+    expect(refs.front?.imageUrl).toContain(ids.projectA);
+    expect(refs.front?.source).toBe('ai-image');
+    expect(refs.front?.face).toBeNull();
+    expect(refs.front?.marks).toEqual({});
+    /* And a fresh read agrees — the row exists, not just the response. */
+    expect(refsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).front?.id)
+      .toBe(refs.front?.id);
+  });
+
+  it('a picture on the back view sits beside the front one', async () => {
+    const { specId, refId } = await withFront();
+    const r = await putImage(specId, 'back', { imageSha256: SHA_B });
+    const refs = refsOf(r);
+    expect(refs.front?.id).toBe(refId);
+    expect(refs.back?.imageUrl).toContain(`/${SHA_B}`);
+    expect(refs.back?.source).toBe('person');
+  });
+
+  it.each([
+    ['a digest that is not one', 'front', { imageSha256: 'not-a-digest' }],
+    ['no digest at all', 'front', { source: 'person' }],
+    ['a view the reference has not got', 'side', { imageSha256: SHA_A }],
+    ['a label outside the list', 'front', { imageSha256: SHA_A, source: 'scan' }],
+  ])('refuses %s, and stores nothing', async (_why, view, payload) => {
+    const spec = await createSpec();
+    expect((await putImage(spec.id, view, payload)).statusCode).toBe(400);
+    expect(refsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)))
+      .toEqual({ front: null, back: null });
+  });
+
+  it('stores a mark and a level on the picture, and reads them back', async () => {
+    const { specId, refId } = await withFront();
+    await putMark(specId, refId, 'left-shoulder', { x: 0.31, y: 0.22, placed: true });
+    const r = await putMark(specId, refId, 'crown', { y: 0.04, placed: true });
+    expect(r.statusCode).toBe(200);
+    expect(refsOf(r).front?.marks).toEqual({
+      'left-shoulder': { x: 0.31, y: 0.22, placed: true },
+      crown: { x: null, y: 0.04, placed: true },
+    });
+  });
+
+  it('moving the same mark again replaces it rather than adding a second', async () => {
+    const { specId, refId } = await withFront();
+    await putMark(specId, refId, 'waist', { x: 0.5, y: 0.4, placed: true });
+    const r = await putMark(specId, refId, 'waist', { x: 0.5, y: 0.44, placed: true });
+    expect(refsOf(r).front?.marks).toEqual({ waist: { x: 0.5, y: 0.44, placed: true } });
+  });
+
+  /** Dragging the figure by its axis moves a mark without placing it; the
+   * fact is carried, not inferred from the position. */
+  it('keeps "moved but not placed" as a fact of its own', async () => {
+    const { specId, refId } = await withFront();
+    const r = await putMark(specId, refId, 'left-wrist', { x: 0.2, y: 0.5, placed: false });
+    expect(refsOf(r).front?.marks['left-wrist']).toEqual({ x: 0.2, y: 0.5, placed: false });
+  });
+
+  it('resetting one mark removes it and touches no other; an absent mark is not an error', async () => {
+    const { specId, refId } = await withFront();
+    await putMark(specId, refId, 'waist', { x: 0.5, y: 0.4, placed: true });
+    await putMark(specId, refId, 'floor', { y: 0.97, placed: true });
+    const after = await asAlice('DELETE', `${base(specId)}/${refId}/marks/waist`);
+    expect(after.statusCode).toBe(200);
+    expect(refsOf(after).front?.marks).toEqual({ floor: { x: null, y: 0.97, placed: true } });
+    const absent = await asAlice('DELETE', `${base(specId)}/${refId}/marks/left-ankle`);
+    expect(absent.statusCode).toBe(200);
+    expect(refsOf(absent).front?.marks).toEqual({ floor: { x: null, y: 0.97, placed: true } });
+  });
+
+  it.each([
+    ['a mark the vocabulary has not got', 'left-eyebrow', { x: 0.5, y: 0.5, placed: true }],
+    ['a coordinate off the picture', 'waist', { x: 1.4, y: 0.5, placed: true }],
+    ['a coordinate that is not a number', 'waist', { x: 'half', y: 0.5, placed: true }],
+    ['a mark that does not say whether it is placed', 'waist', { x: 0.5, y: 0.5 }],
+    ['a placed that is not true or false', 'waist', { x: 0.5, y: 0.5, placed: 'yes' }],
+    ['a level given an x', 'crown', { x: 0.5, y: 0.05, placed: true }],
+    ['a landmark without an x', 'waist', { y: 0.5, placed: true }],
+  ])('refuses %s, and stores nothing', async (_why, key, payload) => {
+    const { specId, refId } = await withFront();
+    expect((await putMark(specId, refId, key, payload)).statusCode).toBe(400);
+    expect(refsOf(await asAlice('GET', `/v1/measurement-specifications/${specId}`)).front?.marks).toEqual({});
+  });
+
+  it('stores the face, and a reset face follows the marks again', async () => {
+    const { specId, refId } = await withFront();
+    const r = await putFace(specId, refId, { cx: 0.5, cy: 0.12, rx: 0.08, ry: 0.06 });
+    expect(r.statusCode).toBe(200);
+    expect(refsOf(r).front?.face).toEqual({ cx: 0.5, cy: 0.12, rx: 0.08, ry: 0.06 });
+    const reset = await asAlice('DELETE', `${base(specId)}/${refId}/face`);
+    expect(reset.statusCode).toBe(200);
+    expect(refsOf(reset).front?.face).toBeNull();
+    /* A face nobody moved is already where the marks put it. */
+    expect((await asAlice('DELETE', `${base(specId)}/${refId}/face`)).statusCode).toBe(200);
+  });
+
+  it.each([
+    ['a face with no size', { cx: 0.5, cy: 0.12, rx: 0, ry: 0.06 }],
+    ['a face centred off the picture', { cx: 1.2, cy: 0.12, rx: 0.08, ry: 0.06 }],
+    ['a face that is not numbers', { cx: 'middle', cy: 0.12, rx: 0.08, ry: 0.06 }],
+    ['a face given in part', { cx: 0.5, cy: 0.12, rx: 0.08 }],
+  ])('refuses %s, and the face still follows the marks', async (_why, payload) => {
+    const { specId, refId } = await withFront();
+    expect((await putFace(specId, refId, payload)).statusCode).toBe(400);
+    expect(refsOf(await asAlice('GET', `/v1/measurement-specifications/${specId}`)).front?.face).toBeNull();
+  });
+
+  /**
+   * ══ A NEW PICTURE IS A NEW REFERENCE ══
+   *
+   * The marks are places on ONE picture. Replacing the picture replaces the
+   * row, and the marks and the face go with the old one — and a write that
+   * still names the old row is refused rather than landed on the new picture.
+   */
+  it('replacing the picture takes the old marks and face with it', async () => {
+    const { specId, refId } = await withFront();
+    await putMark(specId, refId, 'left-shoulder', { x: 0.31, y: 0.22, placed: true });
+    await putFace(specId, refId, { cx: 0.5, cy: 0.12, rx: 0.08, ry: 0.06 });
+    const replaced = refsOf(await putImage(specId, 'front', { imageSha256: SHA_B }));
+    expect(replaced.front?.id).not.toBe(refId);
+    expect(replaced.front?.imageUrl).toContain(`/${SHA_B}`);
+    expect(replaced.front?.marks).toEqual({});
+    expect(replaced.front?.face).toBeNull();
+  });
+
+  it('a mark written against the replaced picture is refused, not attached to the new one', async () => {
+    const { specId, refId } = await withFront();
+    const fresh = refsOf(await putImage(specId, 'front', { imageSha256: SHA_B })).front;
+    expect((await putMark(specId, refId, 'waist', { x: 0.5, y: 0.4, placed: true })).statusCode).toBe(404);
+    expect((await putFace(specId, refId, { cx: 0.5, cy: 0.12, rx: 0.08, ry: 0.06 })).statusCode).toBe(404);
+    expect(refsOf(await asAlice('GET', `/v1/measurement-specifications/${specId}`)).front)
+      .toEqual({ ...fresh, imageUrl: expect.any(String) });
+    expect(refsOf(await asAlice('GET', `/v1/measurement-specifications/${specId}`)).front?.marks).toEqual({});
+  });
+
+  it('a mark on a picture that was never there is refused', async () => {
+    const spec = await createSpec();
+    expect((await putMark(spec.id, crypto.randomUUID(), 'waist', { x: 0.5, y: 0.4, placed: true })).statusCode).toBe(404);
+  });
+
+  it('removing the picture removes everything on it, and removing an absent one is not an error', async () => {
+    const { specId, refId } = await withFront();
+    await putMark(specId, refId, 'left-shoulder', { x: 0.31, y: 0.22, placed: true });
+    const removed = await asAlice('DELETE', `${base(specId)}/front`);
+    expect(removed.statusCode).toBe(200);
+    expect(refsOf(removed)).toEqual({ front: null, back: null });
+    expect((await asAlice('DELETE', `${base(specId)}/front`)).statusCode).toBe(200);
+    /* And the old row really is gone — a write to it finds nothing. */
+    expect((await putMark(specId, refId, 'waist', { x: 0.5, y: 0.4, placed: true })).statusCode).toBe(404);
+  });
+
+  it('a label can be changed without touching the picture or the marks', async () => {
+    const { specId, refId } = await withFront();
+    await putMark(specId, refId, 'left-shoulder', { x: 0.31, y: 0.22, placed: true });
+    const r = await asAlice('PATCH', `${base(specId)}/front`, { source: 'other' });
+    expect(r.statusCode).toBe(200);
+    expect(refsOf(r).front?.id).toBe(refId);
+    expect(refsOf(r).front?.source).toBe('other');
+    expect(refsOf(r).front?.marks).toEqual({ 'left-shoulder': { x: 0.31, y: 0.22, placed: true } });
+    expect((await asAlice('PATCH', `${base(specId)}/front`, { source: 'scan' })).statusCode).toBe(400);
+    expect((await asAlice('PATCH', `${base(specId)}/back`, { source: 'other' })).statusCode).toBe(404);
+  });
+
+  /** Two specifications are two references. */
+  it('a reference on one specification does not reach another', async () => {
+    const one = await withFront();
+    const two = await createSpec();
+    await putMark(one.specId, one.refId, 'waist', { x: 0.42, y: 0.51, placed: true });
+    expect(refsOf(await asAlice('GET', `/v1/measurement-specifications/${two.id}`)))
+      .toEqual({ front: null, back: null });
+    /* And one specification's row cannot be written through another's URL. */
+    expect((await putMark(two.id, one.refId, 'waist', { x: 0.1, y: 0.1, placed: true })).statusCode).toBe(404);
+  });
+
+  /** The org boundary, with a real second organisation. */
+  it('another organisation can neither read nor touch the reference', async () => {
+    const { specId, refId } = await withFront();
+    await putMark(specId, refId, 'waist', { x: 0.42, y: 0.51, placed: true });
+    expect((await asBob('GET', `/v1/measurement-specifications/${specId}`)).statusCode).toBe(404);
+    expect((await asBob('PUT', `${base(specId)}/front`, { imageSha256: SHA_B })).statusCode).toBe(404);
+    expect((await asBob('PUT', `${base(specId)}/${refId}/marks/waist`, { x: 0.1, y: 0.1, placed: true })).statusCode).toBe(404);
+    expect((await asBob('PUT', `${base(specId)}/${refId}/face`, { cx: 0.5, cy: 0.1, rx: 0.05, ry: 0.05 })).statusCode).toBe(404);
+    expect((await asBob('DELETE', `${base(specId)}/front`)).statusCode).toBe(404);
+    const mine = refsOf(await asAlice('GET', `/v1/measurement-specifications/${specId}`)).front;
+    expect(mine?.id).toBe(refId);
+    expect(mine?.marks).toEqual({ waist: { x: 0.42, y: 0.51, placed: true } });
+  });
+
+  /** The reference describes a PICTURE; the landmarks, curves and custom
+   * points describe the body. Four kinds of work, no shared storage. */
+  it('the reference does not disturb the landmarks or the curves', async () => {
+    const { specId, refId } = await withFront();
+    await asAlice('PUT', `/v1/measurement-specifications/${specId}/landmarks/waist`, { x: 0.42, y: 0.51 });
+    await asAlice('PUT', `/v1/measurement-specifications/${specId}/curves/waist-side`, { bend: -0.12 });
+    const r = JSON.parse((await putMark(specId, refId, 'waist', { x: 0.3, y: 0.6, placed: true })).body) as {
+      landmarks: Record<string, unknown>; bodyCurves: Record<string, number>;
+    };
+    expect(r.landmarks).toEqual({ waist: { x: 0.42, y: 0.51 } });
+    expect(r.bodyCurves).toEqual({ 'waist-side': -0.12 });
+  });
+});
+
+/*
+ * ══ CUSTOM BODY POINTS (0066) ══
+ *
+ * The points a designer adds themselves — "Pocket opening", "Dart apex" —
+ * beside the predefined landmarks. Each one is a row addressed by the id the
+ * browser minted for it, and that addressing is the point of these tests: a
+ * write that touches one must not be able to reach another.
+ */
+describe('custom body points — the points a designer adds themselves', () => {
+  /** A point on the left of the waist, the commonest shape there is. */
+  const WAIST_POINT = {
+    label: 'Pocket opening',
+    view: 'front',
+    symmetry: 'left',
+    attachment: { on: 'body', from: 'waist', t: 0.4, v: -0.7 },
+    measurement: null,
+  };
+  const BUST_POINT = {
+    label: 'Dart apex',
+    view: 'front',
+    symmetry: 'symmetric',
+    attachment: { on: 'body', from: 'bust', t: 0.2, v: -0.55 },
+    measurement: { kind: 'vertical', valueCm: 6.5 },
+  };
+  const KEY_A = 'custom-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const KEY_B = 'custom-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+  interface Stored {
+    id: string; origin: string; label: string; view: string; symmetry: string;
+    attachment: Record<string, unknown>;
+    measurement: { kind: string; valueCm: number | null } | null;
+  }
+  const pointsOf = (r: { body: string }) => (JSON.parse(r.body) as { customPoints: Stored[] }).customPoints;
+
+  const put = (specId: string, key: string, payload: unknown) =>
+    asAlice('PUT', `/v1/measurement-specifications/${specId}/custom-points/${key}`, payload);
+
+  it('a specification nobody has added a point to comes back with an empty list', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(pointsOf(response)).toEqual([]);
+  });
+
+  it('stores a point and gives it back whole, attachment and all', async () => {
+    const spec = await createSpec();
+    const response = await put(spec.id, KEY_A, WAIST_POINT);
+    expect(response.statusCode).toBe(200);
+    expect(pointsOf(response)).toEqual([{
+      id: KEY_A,
+      origin: 'custom',
+      label: 'Pocket opening',
+      view: 'front',
+      symmetry: 'left',
+      attachment: { on: 'body', from: 'waist', t: 0.4, v: -0.7 },
+      measurement: null,
+    }]);
+  });
+
+  /** A kind with no value is a REAL state — "this is a vertical distance and
+   * nobody has taken it yet" — and must not come back as zero. */
+  it('keeps a measurement that has a kind but no value taken yet', async () => {
+    const spec = await createSpec();
+    const response = await put(spec.id, KEY_A, {
+      ...WAIST_POINT, measurement: { kind: 'circumference', valueCm: null },
+    });
+    expect(pointsOf(response)[0]?.measurement).toEqual({ kind: 'circumference', valueCm: null });
+  });
+
+  it('stores a point on a limb and one carried on the head', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, {
+      label: 'Elbow ease', view: 'front', symmetry: 'right',
+      attachment: { on: 'limb', side: 'right', joint: 'elbow', u: 0.6, v: 0.2 },
+      measurement: { kind: 'circumference', valueCm: 28.5 },
+    });
+    const response = await put(spec.id, KEY_B, {
+      label: 'Collar drop', view: 'front', symmetry: 'centre',
+      attachment: { on: 'head', dx: 0, dy: -0.05 },
+      measurement: null,
+    });
+    const stored = pointsOf(response);
+    expect(stored.map((p) => p.label)).toEqual(['Collar drop', 'Elbow ease']);
+    expect(stored.find((p) => p.label === 'Elbow ease')?.attachment)
+      .toEqual({ on: 'limb', side: 'right', joint: 'elbow', u: 0.6, v: 0.2 });
+    expect(stored.find((p) => p.label === 'Collar drop')?.attachment)
+      .toEqual({ on: 'head', dx: 0, dy: -0.05 });
+  });
+
+  /**
+   * THE REASON THIS IS A ROUTE PER POINT. A designer moves one marker at a
+   * time and the browser autosaves as they drag. If a write carried the whole
+   * list, two markers moved inside one debounce window would end with the
+   * second snapshot discarding the first — silently, and only discovered on
+   * the next reload.
+   */
+  it('editing one point leaves every other exactly as it was', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    await put(spec.id, KEY_B, BUST_POINT);
+    const before = pointsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`));
+
+    const after = pointsOf(await put(spec.id, KEY_A, {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'waist', t: 0.9, v: -0.2 },
+    }));
+    expect(after.find((p) => p.id === KEY_A)?.attachment)
+      .toEqual({ on: 'body', from: 'waist', t: 0.9, v: -0.2 });
+    expect(after.find((p) => p.id === KEY_B)).toEqual(before.find((p) => p.id === KEY_B));
+  });
+
+  it('deleting one point leaves every other exactly as it was', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    await put(spec.id, KEY_B, BUST_POINT);
+    const before = pointsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`));
+
+    const response = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_A}`,
+    );
+    expect(response.statusCode).toBe(200);
+    const after = pointsOf(response);
+    expect(after).toHaveLength(1);
+    expect(after[0]).toEqual(before.find((p) => p.id === KEY_B));
+  });
+
+  /** A rename is a rename: the id is minted, never derived from the label, so
+   * the row keeps its identity and its place. */
+  it('renaming a point keeps its id and its place', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const after = pointsOf(await put(spec.id, KEY_A, { ...WAIST_POINT, label: 'Welt opening' }));
+    expect(after).toHaveLength(1);
+    expect(after[0]?.id).toBe(KEY_A);
+    expect(after[0]?.label).toBe('Welt opening');
+    expect(after[0]?.attachment).toEqual({ on: 'body', from: 'waist', t: 0.4, v: -0.7 });
+  });
+
+  /**
+   * DELETING WHAT IS NOT THERE IS NOT AN ERROR. The browser writes what its
+   * dirty set holds, so a point created and removed inside one debounce window
+   * arrives as a delete with no row behind it. A 404 would put the surface
+   * into a failed-save state over work that is correctly absent.
+   */
+  it('removing a point that was never stored succeeds and changes nothing', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const response = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_B}`,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(pointsOf(response).map((p) => p.id)).toEqual([KEY_A]);
+  });
+
+  it('refuses an id the browser did not mint', async () => {
+    const spec = await createSpec();
+    const response = await put(spec.id, 'waist', WAIST_POINT);
+    expect(response.statusCode).toBe(400);
+  });
+
+  /*
+   * EVERY SHAPE BELOW IS ONE THE BROWSER'S READER WOULD REFUSE. Stored, each
+   * would load as nothing and read to a designer as work that vanished — so
+   * each has to come back as a 400 the surface can render as "not stored"
+   * while the point is still on screen.
+   */
+  it.each([
+    ['no name', { ...WAIST_POINT, label: '   ' }],
+    ['a name past the field', { ...WAIST_POINT, label: 'x'.repeat(49) }],
+    ['a view the sketch has not got', { ...WAIST_POINT, view: 'three-quarter' }],
+    ['a symmetry the panel does not offer', { ...WAIST_POINT, symmetry: 'mirrored' }],
+    ['no attachment at all', { ...WAIST_POINT, attachment: null }],
+    ['an attachment of no known shape', { ...WAIST_POINT, attachment: { on: 'torso', t: 1, v: 0 } }],
+    ['a body level the column has not got', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'left-ankle', t: 0.4, v: 0 },
+    }],
+    ['a coordinate that is not a number', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'waist', t: 'half', v: -0.7 },
+    }],
+    ['a coordinate past what the reader takes', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'waist', t: 0.4, v: -140 },
+    }],
+    ['a limb joint that is not one of the six', {
+      ...WAIST_POINT, symmetry: 'left',
+      attachment: { on: 'limb', side: 'left', joint: 'shoulder', u: 0.5, v: 0 },
+    }],
+    ['a left-only point sitting on the right', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'waist', t: 0.4, v: 0.7 },
+    }],
+    ['a centre point off the axis', {
+      ...WAIST_POINT, symmetry: 'centre', attachment: { on: 'body', from: 'waist', t: 0.4, v: -0.3 },
+    }],
+    ['a centre point on a limb', {
+      ...WAIST_POINT, symmetry: 'centre',
+      attachment: { on: 'limb', side: 'left', joint: 'knee', u: 0.5, v: 0 },
+    }],
+    ['a body point below the hips that is off the centre line', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'left-thigh', t: 0.4, v: -0.5 },
+    }],
+    ['a measurement kind that is not one of the six', {
+      ...WAIST_POINT, measurement: { kind: 'girth', valueCm: 30 },
+    }],
+    ['a measurement no body or garment could have', {
+      ...WAIST_POINT, measurement: { kind: 'vertical', valueCm: 0.2 },
+    }],
+  ])('refuses %s, and stores nothing', async (_why, payload) => {
+    const spec = await createSpec();
+    const response = await put(spec.id, KEY_A, payload);
+    expect(response.statusCode).toBe(400);
+    const stored = pointsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`));
+    expect(stored).toEqual([]);
+  });
+
+  /**
+   * A NAME IS UNIQUE ON A VIEW, case-insensitively, because two points called
+   * the same thing are two facts nobody can tell apart when the name is read
+   * out at a fitting — and the reader drops the second, so the second is what
+   * would disappear.
+   */
+  it('refuses a second point with the same name on the same view', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const response = await put(spec.id, KEY_B, { ...WAIST_POINT, label: 'POCKET OPENING' });
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(response.body)).toMatchObject({ error: expect.stringContaining('already has that name') });
+  });
+
+  /** A front pocket and a back pocket are different points. */
+  it('accepts the same name on a different view', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const response = await put(spec.id, KEY_B, { ...WAIST_POINT, view: 'back' });
+    expect(response.statusCode).toBe(200);
+    expect(pointsOf(response)).toHaveLength(2);
+  });
+
+  /** Re-sending a point under its own id is a replacement, not a clash with
+   * itself — which is what every autosave after the first one is. */
+  it('re-sending a point under its own name replaces it', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const response = await put(spec.id, KEY_A, WAIST_POINT);
+    expect(response.statusCode).toBe(200);
+    expect(pointsOf(response)).toHaveLength(1);
+  });
+
+  /** Two specifications are two bodies. A point on one is not on the other,
+   * and the ids being identical must not make them the same row. */
+  it('a point on one specification does not reach another', async () => {
+    const one = await createSpec();
+    const two = await createSpec();
+    await put(one.id, KEY_A, WAIST_POINT);
+    await put(two.id, KEY_A, { ...WAIST_POINT, label: 'Hem rise' });
+    expect(pointsOf(await asAlice('GET', `/v1/measurement-specifications/${one.id}`))
+      .map((p) => p.label)).toEqual(['Pocket opening']);
+    expect(pointsOf(await asAlice('GET', `/v1/measurement-specifications/${two.id}`))
+      .map((p) => p.label)).toEqual(['Hem rise']);
+  });
+
+  /** The org boundary, with a real second organisation rather than a mocked
+   * membership. Bob cannot read Alice's points and cannot write over them. */
+  it('another organisation can neither read nor write these points', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const read = await asBob('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(read.statusCode).toBe(404);
+    const write = await asBob(
+      'PUT', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_A}`, WAIST_POINT,
+    );
+    expect(write.statusCode).toBe(404);
+    const removed = await asBob(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_A}`,
+    );
+    expect(removed.statusCode).toBe(404);
+    expect(pointsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)))
+      .toHaveLength(1);
+  });
+
+  /** Curves and points are different work on one screen and share no storage.
+   * Writing either must leave the other exactly where it was. */
+  it('points and curves do not touch each other', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: -0.12 });
+    const withPoint = await put(spec.id, KEY_A, WAIST_POINT);
+    expect(JSON.parse(withPoint.body).bodyCurves).toEqual({ 'waist-side': -0.12 });
+
+    const bent = await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend: 0.2 },
+    );
+    expect(pointsOf(bent)).toHaveLength(1);
+    const removed = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_A}`,
+    );
+    expect(JSON.parse(removed.body).bodyCurves).toEqual({ 'waist-side': -0.12, 'hip-side': 0.2 });
+  });
+});
+
+describe('body curves — the shaping a designer authors by hand', () => {
+  it('a specification with no saved curves comes back with an empty map', async () => {
+    const spec = await createSpec();
+    const body = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+    ) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({});
+  });
+
+  it('stores one bend and leaves every other curve at its natural shape', async () => {
+    const spec = await createSpec();
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: -0.12 },
+    )).body) as { bodyCurves: Record<string, number> };
+    // ONLY the bent curve. An absent key means the edge's own shape.
+    expect(body.bodyCurves).toEqual({ 'waist-side': -0.12 });
+  });
+
+  /**
+   * The reason this is a PUT per curve rather than a map on the spec PATCH:
+   * a designer bends one edge at a time, and two handles moved in quick
+   * succession must both survive. A merged-object write is where the second
+   * snapshot silently discards the first.
+   */
+  it('two curves written separately both survive', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend: 0.2 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/blade-line`, { bend: -0.08 });
+    const body = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+    ) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({ 'hip-side': 0.2, 'blade-line': -0.08 });
+  });
+
+  it('re-bending the same curve replaces it rather than adding a second', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/bust-side`, { bend: 0.1 });
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/bust-side`, { bend: -0.05 },
+    )).body) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({ 'bust-side': -0.05 });
+  });
+
+  /**
+   * RESET IS A DELETE, and the schema refuses a stored zero so that the two
+   * cannot be confused. Both spellings of "put it back" are accepted, because
+   * dragging a handle to the middle sends a zero and a Reset sends null —
+   * and a person cannot act on a 400 for either.
+   */
+  it('null returns one curve to its natural shape and touches no other', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: -0.12 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend: 0.2 });
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: null },
+    )).body) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({ 'hip-side': 0.2 });
+  });
+
+  it('a zero is the same reset, not a stored flat curve', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/seat-line`, { bend: 0.3 });
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/seat-line`, { bend: 0 },
+    )).body) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({});
+    expect(Object.hasOwn(body.bodyCurves, 'seat-line')).toBe(false);
+  });
+
+  it('refuses a curve the catalogue does not have', async () => {
+    const spec = await createSpec();
+    const response = await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/elbow-line`, { bend: 0.1 },
+    );
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(response.body).error).toContain('curve must be one of');
+  });
+
+  /**
+   * NaN IS NOT IN THIS LIST, AND CANNOT BE. `JSON.stringify({bend: NaN})` is
+   * `{"bend":null}`, so a NaN never arrives as a NaN — it arrives as the reset
+   * signal and is honoured as one. Asserting a 400 for it was asserting
+   * something the wire cannot deliver; the guard against a non-finite number
+   * stays in the route for callers that are not JSON.
+   */
+  it('refuses a bend that is not a fraction of a span', async () => {
+    const spec = await createSpec();
+    for (const bend of [4, -4, 'a lot', true, { bend: 0.1 }]) {
+      const response = await asAlice(
+        'PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend },
+      );
+      expect(response.statusCode, `accepted ${JSON.stringify(bend)}`).toBe(400);
+    }
+  });
+
+  /** Curves belong to ONE specification. A character with two specifications
+   * shapes each of them separately. */
+  it('two specifications keep their own shaping', async () => {
+    const one = await createSpec();
+    const two = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${one.id}/curves/waist-side`, { bend: -0.2 });
+    await asAlice('PUT', `/v1/measurement-specifications/${two.id}/curves/waist-side`, { bend: 0.15 });
+    const a = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${one.id}`)).body,
+    ) as { bodyCurves: Record<string, number> };
+    const b = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${two.id}`)).body,
+    ) as { bodyCurves: Record<string, number> };
+    expect(a.bodyCurves).toEqual({ 'waist-side': -0.2 });
+    expect(b.bodyCurves).toEqual({ 'waist-side': 0.15 });
+  });
+});
+
 describe('per-region ease overrides', () => {
   it('stores an override for one region and leaves the others absent', async () => {
     const spec = await createSpec();
@@ -1479,6 +2363,17 @@ describe('per-region ease overrides', () => {
       (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
     ) as { easeOverrides: Record<string, number> };
     expect(body.easeOverrides).toEqual({ chest: 10, thigh: 7.5 });
+  });
+
+  /** 0068: the allowance route validates against the same widened list. */
+  it.each(['height', 'upper-bust', 'under-bust'])('accepts an allowance on %s, which 0068 added', async (region) => {
+    const spec = await createSpec();
+    const response = await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/${region}`, { easeCm: 2 });
+    expect(response.statusCode).toBe(200);
+    const body = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+    ) as { easeOverrides: Record<string, number> };
+    expect(body.easeOverrides).toEqual({ [region]: 2 });
   });
 
   it('refuses an unknown region and a negative allowance', async () => {
@@ -1659,6 +2554,19 @@ describe('costume garments', () => {
     expect(body.garments[0]?.name).toBe('Base layer');
     expect(body.garments[0]?.garmentType).toBeNull();
     expect(body.garments[0]?.easeOverrides).toEqual({ waist: 3 });
+  });
+
+  /** 0068: the per-garment route validates against the same list, so a
+   * bodice's under-bust allowance is a number the product can keep. */
+  it.each(['height', 'upper-bust', 'under-bust'])('accepts a garment allowance on %s', async (region) => {
+    const spec = await createSpec();
+    const body = await addGarment(spec.id, { name: 'Bodice', garmentType: 'top' });
+    const bodice = body.garments.find((g) => g.name === 'Bodice');
+    const after = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/garments/${bodice?.id}/ease/${region}`, { easeCm: 1.5 },
+    )).body) as SpecWithGarments;
+    expect(after.garments.find((g) => g.id === bodice?.id)?.easeOverrides).toEqual({ [region]: 1.5 });
+    expect(after.easeOverrides).toEqual({});
   });
 
   /** §47 — a shirt's chest and a jacket's chest are two numbers about one
@@ -2197,6 +3105,16 @@ describe('reusable garment identities', () => {
     expect(first.id).not.toBe(second.id);
     const wardrobe = await readIdentities();
     expect(wardrobe.filter((i) => i.name === 'Grey Coat').length).toBeGreaterThanOrEqual(2);
+  });
+
+  /** 0068: a recurring piece's own allowance on the new regions — and, as
+   * everywhere on this route, not from another org. */
+  it.each(['height', 'upper-bust', 'under-bust'])('accepts a piece\'s allowance on %s, and not from another org', async (region) => {
+    const piece = await createIdentity({ name: `Piece ${region}`, garmentType: 'top' });
+    expect((await asAlice('PUT', `/v1/garment-identities/${piece.id}/ease/${region}`,
+      { easeCm: 3 })).statusCode).toBe(200);
+    expect((await asBob('PUT', `/v1/garment-identities/${piece.id}/ease/${region}`,
+      { easeCm: 3 })).statusCode).toBe(404);
   });
 
   /** Validation, so a bad value is a named 400 rather than a raw 500 from a

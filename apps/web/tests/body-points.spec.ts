@@ -282,7 +282,14 @@ test.describe('the anatomical point system', () => {
     }
 
     const drawnBefore = await markerFraction(page, 'right-hip');
-    await page.setViewportSize({ width: 620, height: 1120 });
+    /* 400, not 620: the frame is limited by the stage's HEIGHT until the
+       window is narrow enough for width to bind. 620 used to be past that
+       threshold because the 272px nav rail came out of the window first; below
+       900px the shell now stacks and the rail sits above the content, so 620
+       leaves the frame 620px and it stops changing size at all. The claim —
+       a normalised coordinate is resolution-independent — is unchanged; only
+       the width that means "narrow enough" moves. See globals.css. */
+    await page.setViewportSize({ width: 400, height: 1120 });
     /* NON-VACUITY, and the version that survives sabotage: the frame must
        genuinely be a different SIZE, not merely in a different place. A test
        whose guard is satisfied by re-centring proves nothing about a
@@ -513,15 +520,146 @@ test.describe('the anatomical point system', () => {
     expect(at(await model(page), 'left-hip').x).toBeCloseTo(0.34, 2);
   });
 
-  test('the surface says what it does not do', async ({ page }) => {
+  test('the surface says where the landmarks stand', async ({ page }) => {
     await openPoints(page);
-    /* Nothing persists a landmark in Phase 1. A screen that looks settled and
-       forgets on reload is the failure this product names elsewhere; saying so
-       is the whole of the fix at this stage. */
-    await expect(page.getByTestId('body-point-unsaved')).toBeVisible();
-    await expect(page.getByTestId('body-point-unsaved')).toContainText('not saved yet');
+    /* This used to assert that nothing persisted a landmark, which was true
+       and is no longer. A body nobody has touched is at standard, and the bar
+       says that rather than warning about a loss that cannot happen now. */
+    await expect(page.getByTestId('body-point-save'))
+      .toContainText('Every landmark is at its standard position');
     /* And which left it means, because on a front-on reference the picture's
        left is the subject's right and both conventions are in use. */
     await expect(page.getByTestId('body-point-handedness')).toContainText("subject's own right");
+  });
+
+  /**
+   * ══ THE LANDMARKS ARE STILL THERE TOMORROW — 0067 ══
+   *
+   * Placing a neck, a bust and two hips on a photograph is the work the rest
+   * of this screen is derived FROM, and it was the last of the Body Designer's
+   * three authoring tools that a reload threw away.
+   *
+   * ── ABSENCE IS THE STANDARD POSITION, AND THAT IS WHAT MAKES RESET WORK ──
+   *
+   * A landmark nobody moved has no row. So these tests assert two different
+   * things that look alike: that a moved landmark comes back where it was put,
+   * and that a reset one comes back where the MODEL puts it — which is not the
+   * same as coming back where it was last stored.
+   */
+  test('a moved landmark is still moved after leaving the page', async ({ page }) => {
+    await openPoints(page);
+    const url = page.url();
+    await dragTo(page, 'left-hip', { x: 0.3, y: 0.56 });
+    const moved = at(await model(page), 'left-hip');
+    expect(Math.abs(moved.x - 0.34), 'the drag did not move anything').toBeGreaterThan(0.01);
+    /* Its partner follows by construction, so it is stored too. */
+    const partner = at(await model(page), 'right-hip');
+
+    await expect(page.getByTestId('body-point-save'))
+      .toContainText('stored with this specification', { timeout: 20_000 });
+
+    /* LEAVE ENTIRELY, then come back. */
+    await page.goto('/characters');
+    await page.goto(url);
+    await page.getByTestId('actor-mode-points').click();
+    await expect.poll(async () => (await model(page)).points.length).toBeGreaterThan(0);
+
+    const back = at(await model(page), 'left-hip');
+    expect(back.x, 'the landmark did not survive leaving the page').toBeCloseTo(moved.x, 5);
+    expect(back.y).toBeCloseTo(moved.y, 5);
+    expect(at(await model(page), 'right-hip').x, 'the mirrored partner was not stored')
+      .toBeCloseTo(partner.x, 5);
+  });
+
+  /**
+   * ══ RESET MEANS THE MODEL'S POSITION, NOT THE LAST STORED ONE ══
+   *
+   * Two landmarks moved, one put back. After a full reload the reset one must
+   * be where the model puts it and the other must still be where the designer
+   * put it — which is the whole point of storing only what moved.
+   */
+  test('a reset landmark comes back at standard while the others stay put', async ({ page }) => {
+    await openPoints(page);
+    const url = page.url();
+
+    await dragTo(page, 'left-hip', { x: 0.3, y: 0.56 });
+    const hip = at(await model(page), 'left-hip');
+    await dragTo(page, 'neck', { x: 0.5, y: 0.12 });
+    const neck = at(await model(page), 'neck');
+    await expect(page.getByTestId('body-point-save'))
+      .toContainText('stored with this specification', { timeout: 20_000 });
+
+    /* Reset EVERY landmark, then move one of them again. What must not happen
+       is the reset being stored as a placement at the default. */
+    await page.getByTestId('body-point-reset').click();
+    await expect(page.getByTestId('body-point-save'))
+      .toContainText('Every landmark is at its standard position', { timeout: 20_000 });
+    const standardNeck = at(await model(page), 'neck');
+    expect(standardNeck.y, 'reset did not return the neck to standard')
+      .not.toBeCloseTo(neck.y, 3);
+
+    await dragTo(page, 'left-hip', { x: hip.x, y: hip.y });
+    await expect(page.getByTestId('body-point-save'))
+      .toContainText('stored with this specification', { timeout: 20_000 });
+
+    await page.reload();
+    await page.getByTestId('actor-mode-points').click();
+    await expect.poll(async () => (await model(page)).points.length).toBeGreaterThan(0);
+
+    const after = await model(page);
+    expect(at(after, 'neck').y, 'the reset landmark came back where it had been moved to')
+      .toBeCloseTo(standardNeck.y, 5);
+    expect(at(after, 'left-hip').x, 'the landmark that was moved again did not survive')
+      .toBeCloseTo(hip.x, 3);
+  });
+
+  /**
+   * Two specifications are two bodies.
+   *
+   * HONESTLY: this one passes against the session-only implementation too —
+   * nothing persisting satisfies it just as well as persisting correctly does.
+   * It is kept for what it will catch later, not offered as evidence now. The
+   * three tests around it do fail without persistence.
+   */
+  test('landmarks moved on one specification do not reach another', async ({ page }) => {
+    await openPoints(page);
+    await dragTo(page, 'left-hip', { x: 0.3, y: 0.56 });
+    const moved = at(await model(page), 'left-hip');
+    await expect(page.getByTestId('body-point-save'))
+      .toContainText('stored with this specification', { timeout: 20_000 });
+
+    await openPoints(page);
+    const fresh = at(await model(page), 'left-hip');
+    expect(fresh.x, 'a new specification arrived with another body\'s landmarks')
+      .not.toBeCloseTo(moved.x, 3);
+    await expect(page.getByTestId('body-point-save'))
+      .toContainText('Every landmark is at its standard position');
+  });
+
+  /**
+   * DRAGGING THE AXIS MOVES ALL TWENTY-TWO, and every one of them has to be
+   * written. A save that recorded only the handle the pointer was on would
+   * store the axis and lose the twenty-one landmarks it carried.
+   */
+  test('moving the axis stores every landmark it carried', async ({ page }) => {
+    await openPoints(page);
+    const url = page.url();
+    const before = await model(page);
+    await dragTo(page, 'body-centre', { x: 0.58, y: at(before, 'body-centre').y });
+    const shifted = await model(page);
+    expect(at(shifted, 'body-centre').x, 'the axis did not move').toBeGreaterThan(0.52);
+    await expect(page.getByTestId('body-point-save'))
+      .toContainText('stored with this specification', { timeout: 20_000 });
+
+    await page.goto('/characters');
+    await page.goto(url);
+    await page.getByTestId('actor-mode-points').click();
+    await expect.poll(async () => (await model(page)).points.length).toBeGreaterThan(0);
+
+    const after = await model(page);
+    for (const id of ['body-centre', 'left-hip', 'right-hip', 'neck', 'left-wrist']) {
+      expect(at(after, id).x, `${id} did not travel with the axis`)
+        .toBeCloseTo(at(shifted, id).x, 5);
+    }
   });
 });

@@ -108,7 +108,7 @@ function signingKey(config: StorageConfig, date: string): Buffer {
  */
 export function presign(
   config: StorageConfig,
-  method: 'PUT' | 'GET',
+  method: 'PUT' | 'GET' | 'HEAD' | 'DELETE',
   storageKey: string,
   expiresInSeconds: number,
   now: Date = new Date(),
@@ -122,7 +122,7 @@ export function presign(
 /** The signing itself, on an already-built path. Shared by objects and buckets. */
 function signPath(
   config: StorageConfig,
-  method: 'PUT' | 'GET' | 'HEAD',
+  method: 'PUT' | 'GET' | 'HEAD' | 'DELETE',
   path: string,
   expiresInSeconds: number,
   now: Date,
@@ -220,6 +220,16 @@ export interface Storage {
    * time-limited URLs, and an image somebody paid $0.05 for must not expire).
    */
   put(storageKey: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /**
+   * Remove one object. PROPOSAL, with the script delete route (0078).
+   *
+   * Idempotent: an object that is already gone is the state this call wants,
+   * so a 404 is success and not an error. Anything else is thrown, because
+   * the caller runs this BEFORE deleting the rows that reference the key — a
+   * storage failure must leave the records in place, not strand bytes whose
+   * only pointer was just deleted.
+   */
+  delete(storageKey: string): Promise<void>;
 }
 
 /**
@@ -264,7 +274,17 @@ export function createS3Storage(config: StorageConfig): Storage {
     },
 
     async head(storageKey) {
-      const url = presign(config, 'GET', storageKey, DOWNLOAD_URL_TTL_SECONDS);
+      /*
+       * SIGNED FOR HEAD, NOT GET — SigV4 includes the HTTP method in the
+       * canonical request it signs, so a URL signed for GET and then sent as
+       * an actual HEAD request fails verification: MinIO answers 403
+       * SignatureDoesNotMatch, and this function reads that exactly like a
+       * missing object. Found the first time anything in this codebase
+       * called `head()` against a real server — no caller had before, and no
+       * test exercised it, so a GET/HEAD mismatch that looks identical to
+       * "object not found" had nowhere to be noticed.
+       */
+      const url = presign(config, 'HEAD', storageKey, DOWNLOAD_URL_TTL_SECONDS);
       const response = await fetch(url, { method: 'HEAD' });
       if (!response.ok) return null;
       const length = response.headers.get('content-length');
@@ -288,6 +308,17 @@ export function createS3Storage(config: StorageConfig): Storage {
           + 'generated and paid for; it has not been saved.',
         );
       }
+    },
+
+    async delete(storageKey) {
+      // Signed for DELETE — the method is part of the canonical request (see head()).
+      const url = presign(config, 'DELETE', storageKey, DOWNLOAD_URL_TTL_SECONDS);
+      const response = await fetch(url, { method: 'DELETE' });
+      // S3 answers 204 for a deleted object AND for one that never existed;
+      // MinIO does the same. 404 is kept as success for any implementation
+      // that reports it, since "gone" is the state being asked for.
+      if (response.ok || response.status === 404) return;
+      throw new Error(`could not delete ${storageKey}: HTTP ${response.status}`);
     },
   };
 }

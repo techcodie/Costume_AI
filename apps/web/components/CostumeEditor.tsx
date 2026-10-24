@@ -25,13 +25,18 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import {
-  EMPTY_COSTUME_CONFIG,
+  EMPTY_COSTUME_CONFIG, costumeConfigForWrite,
   type CharacterAppearance, type Costume, type CostumeConfig,
 } from '../lib/api';
 import {
   COLOR_ROLES, COLOR_SWATCHES, COMPONENT_SLOTS, COSTUME_PRESETS,
   FABRIC_OPTIONS, FABRIC_OTHER,
 } from '../lib/costume-options';
+import { describeDesign } from '../lib/embroidery';
+import { CostumeDesignPreview } from './CostumeDesignPreview';
+import { costumeErrorMessage } from '../lib/costume-errors';
+import { CostumeReferences } from './CostumeReferences';
+import { COLOR } from '../lib/tokens';
 
 interface Draft {
   name: string;
@@ -58,17 +63,25 @@ function draftFrom(costume: Costume): Draft {
 }
 
 export function CostumeEditor({
-  characterId, characterName, initial, appearances,
+  characterId, characterName, initial, appearances, linkedCostumeId = null,
 }: {
   characterId: string;
   characterName: string;
   initial: Costume[];
   appearances: CharacterAppearance[];
+  /** The costume a link named (`?costume=`), or null. Honoured only if it
+   * is one of THIS character's; otherwise nothing is selected and the
+   * refusal is said — never the first costume in the list, which is a
+   * costume the link did not name. */
+  linkedCostumeId?: string | null;
 }): React.ReactElement {
   const [costumes, setCostumes] = useState<Costume[]>(initial);
-  const [selectedId, setSelectedId] = useState<string | null>(initial[0]?.id ?? null);
+  const linked = linkedCostumeId === null ? null : initial.find((c) => c.id === linkedCostumeId) ?? null;
+  const linkRefused = linkedCostumeId !== null && linked === null;
+  const opening = linked ?? (linkRefused ? undefined : initial[0]);
+  const [selectedId, setSelectedId] = useState<string | null>(opening?.id ?? null);
   const [draft, setDraft] = useState<Draft | null>(
-    initial[0] === undefined ? null : draftFrom(initial[0]),
+    opening === undefined ? null : draftFrom(opening),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,30 +123,36 @@ export function CostumeEditor({
           name: seed.name,
           variationLabel: seed.variationLabel ?? null,
           sceneId: seed.sceneId ?? null,
-          config: seed.config ?? EMPTY_COSTUME_CONFIG,
+          /* Duplicating sends the source costume's config, so this path
+             carries a design too whenever the original had one. */
+          config: costumeConfigForWrite(seed.config ?? EMPTY_COSTUME_CONFIG),
         }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(typeof body.error === 'string' ? body.error : 'Could not create the costume.');
+        /* The server's own words name request shapes and internal fields;
+           what goes on the panel is what the person can act on. */
+        console.error('costume create refused', body.error);
+        setError(costumeErrorMessage(body.error, 'create'));
         return;
       }
       setCostumes((current) => [...current, body]);
       setSelectedId(body.id);
       setDraft(draftFrom(body));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      console.error('costume create failed', cause);
+      setError(costumeErrorMessage(null, 'create'));
     } finally {
       setBusy(false);
     }
   }, [characterId]);
 
   const save = useCallback(async () => {
-    if (selectedId === null || draft === null) return;
+    if (selected === null || draft === null) return;
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/costumes/${selectedId}`, {
+      const response = await fetch(`/api/costumes/${selected.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -141,22 +160,37 @@ export function CostumeEditor({
           variationLabel: draft.variationLabel === '' ? null : draft.variationLabel,
           status: draft.status,
           sceneId: draft.sceneId,
-          config: draft.config,
+          config: costumeConfigForWrite(draft.config),
+          /*
+           * THE VERSION OF THE ROW THIS DRAFT WAS MADE FROM, not of anything
+           * on screen. `selected` comes out of `costumes` keyed by id and is
+           * replaced by each save's own response, so this is always the token
+           * for the copy the draft diverged from — which is exactly what the
+           * server has to compare.
+           *
+           * The draft deliberately does NOT hold it. A draft is what the
+           * person typed; a version is a fact about the stored row, and
+           * putting it in the draft would make `dirty` fire when another
+           * surface saved something.
+           */
+          version: selected.version,
         }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(typeof body.error === 'string' ? body.error : 'Could not save the costume.');
+        console.error('costume save refused', body.error);
+        setError(costumeErrorMessage(body.error, 'save'));
         return;
       }
       setCostumes((current) => current.map((c) => (c.id === body.id ? body : c)));
       setDraft(draftFrom(body));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      console.error('costume save failed', cause);
+      setError(costumeErrorMessage(null, 'save'));
     } finally {
       setBusy(false);
     }
-  }, [selectedId, draft]);
+  }, [selected, draft]);
 
   const remove = useCallback(async () => {
     if (selectedId === null) return;
@@ -165,7 +199,7 @@ export function CostumeEditor({
     try {
       const response = await fetch(`/api/costumes/${selectedId}`, { method: 'DELETE' });
       if (!response.ok && response.status !== 204) {
-        setError('Could not delete the costume.');
+        setError(costumeErrorMessage(null, 'delete'));
         return;
       }
       const remaining = costumes.filter((c) => c.id !== selectedId);
@@ -174,7 +208,8 @@ export function CostumeEditor({
       setSelectedId(next?.id ?? null);
       setDraft(next === null ? null : draftFrom(next));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      console.error('costume delete failed', cause);
+      setError(costumeErrorMessage(null, 'delete'));
     } finally {
       setBusy(false);
     }
@@ -205,32 +240,47 @@ export function CostumeEditor({
         <div className="editor__error" data-testid="editor-error">{error}</div>
       ) : null}
 
-      <div className="editor__panes">
-        <aside className="editor__list" aria-label="Costumes">
-          {costumes.length === 0 ? (
-            <p className="editor__empty" data-testid="no-costumes">
-              No costumes yet. Start one from scratch, or from a preset below.
-            </p>
-          ) : (
-            costumes.map((costume) => (
-              <button
-                key={costume.id}
-                type="button"
-                className={`editor__item${costume.id === selectedId ? ' is-active' : ''}`}
-                onClick={() => pick(costume)}
-                data-testid="costume-item"
-              >
-                <span className="editor__item-name">{costume.name}</span>
-                {costume.variationLabel !== null ? (
-                  <span className="editor__item-variation">{costume.variationLabel}</span>
-                ) : null}
-                <span className={`editor__item-status is-${costume.status}`}>
-                  {costume.status}
-                </span>
-              </button>
-            ))
-          )}
+      {/*
+        THE LOOKS RUN ACROSS, NOT DOWN.
+        They were a column, which spent a third of the editor's width on a list
+        of names and left the specification and its fields sharing the rest. A
+        look is picked once and then filled in for a long time, so the list is
+        the part that can afford to be a strip. The column it vacated is now
+        the reference panel's.
+      */}
+      {linkRefused ? (
+        <p className="editor__empty" data-testid="costume-link-note">
+          The link named a costume that is not {characterName}’s. Choose one of theirs below.
+        </p>
+      ) : null}
+      {costumes.length === 0 ? (
+        <p className="editor__empty" data-testid="no-costumes">
+          No costumes yet. Start one from scratch, or from a preset below.
+        </p>
+      ) : (
+        <nav className="editor__looks" aria-label="Costumes" data-testid="costume-looks">
+          {costumes.map((costume) => (
+            <button
+              key={costume.id}
+              type="button"
+              className={`editor__item${costume.id === selectedId ? ' is-active' : ''}`}
+              onClick={() => pick(costume)}
+              data-testid="costume-item"
+            >
+              <span className="editor__item-name">{costume.name}</span>
+              {costume.variationLabel !== null ? (
+                <span className="editor__item-variation">{costume.variationLabel}</span>
+              ) : null}
+              <span className={`editor__item-status is-${costume.status}`}>
+                {costume.status}
+              </span>
+            </button>
+          ))}
+        </nav>
+      )}
 
+      <div className="editor__panes">
+        <aside className="editor__list" aria-label="Starting points and references">
           <div className="editor__presets">
             <div className="editor__presets-label">START FROM</div>
             {COSTUME_PRESETS.map((preset) => (
@@ -257,6 +307,11 @@ export function CostumeEditor({
               </button>
             ))}
           </div>
+
+          {/* THE PICTURE THE LOOK IS BEING BUILT FROM, in the space under the
+              presets. Reads the character's boards; holds nothing of its own.
+              See CostumeReferences for why there is no second uploader. */}
+          <CostumeReferences characterId={characterId} characterName={characterName} />
         </aside>
 
         {draft === null ? (
@@ -319,6 +374,77 @@ export function CostumeEditor({
                   {draft.config.accessories.map((item) => (
                     <span key={item} className="preview__accessory">{item}</span>
                   ))}
+                </div>
+              ) : null}
+
+              {/*
+                * THE DESIGN IS PART OF THE SPECIFICATION.
+                *
+                * A design saved in the Embroidery Studio was stored on this
+                * costume and then appeared nowhere on it, so the costume a
+                * supervisor reads gave no sign the work existed. This reads
+                * the design off `config.embroidery` — the same row the studio
+                * wrote, not a second copy — and says what is on the garment in
+                * the studio's own words.
+                *
+                * IT USED TO SAY ONLY THAT, and the reason has expired twice over.
+                * The note here recorded that the artwork could not be drawn
+                * because its bytes lived "under a key with no download route",
+                * which was true when it was written and stopped being true: the
+                * single-costume read mints a presigned `artworkUrl`, which is
+                * what lets the studio reopen a saved design at all.
+                *
+                * So it is drawn in BOTH places, and they are not duplicates.
+                * `CostumeDesignPreview` below renders it with the studio's own
+                * renderer, here, where a designer is editing the costume. The
+                * SHEET is the printable page a supervisor is handed — the whole
+                * costume, garments and measurements together. The words are kept
+                * beside the picture because they are what a person quotes in a
+                * fitting room.
+                */}
+              {/* THE OUTPUT. Everything this editor and the studio put on the
+                  costume, on one printable page — the thing a supervisor is
+                  handed. Per costume, by id, never by position. */}
+              {selectedId !== null ? (
+                <a
+                  className="preview__sheet-link"
+                  data-testid="preview-sheet-link"
+                  href={`/characters/${characterId}/costumes/${selectedId}/sheet`}
+                >
+                  Open the costume sheet →
+                </a>
+              ) : null}
+              {/* NO DESIGN YET: the same door, said as the next step rather
+                  than a description of nothing. Exactly one studio link per
+                  costume, whichever state it is in. */}
+              {draft.config.embroidery === null && selectedId !== null ? (
+                <a
+                  className="preview__embroidery-link"
+                  data-testid="preview-embroidery-link"
+                  href={`/embroidery?character=${characterId}&costume=${selectedId}`}
+                >
+                  Add embroidery in the Embroidery Studio →
+                </a>
+              ) : null}
+              {/* `selectedId` is required, not incidental: the frame reads the
+                  costume by id to reach its presigned artwork. */}
+              {draft.config.embroidery !== null && selectedId !== null ? (
+                <div className="preview__embroidery" data-testid="preview-embroidery">
+                  <span className="preview__embroidery-head">EMBROIDERY</span>
+                  <CostumeDesignPreview
+                    costumeId={selectedId}
+                    design={draft.config.embroidery}
+                  />
+                  <span className="preview__embroidery-body">
+                    {describeDesign(draft.config.embroidery)}
+                  </span>
+                  <a
+                    className="preview__embroidery-link"
+                    data-testid="preview-embroidery-link"
+                    href={`/embroidery?character=${characterId}&costume=${selectedId ?? ''}`}
+                  >
+                    Open in Embroidery Studio
+                  </a>
                 </div>
               ) : null}
             </div>
@@ -398,7 +524,11 @@ export function CostumeEditor({
                         type="color"
                         className="swatch swatch--custom"
                         aria-label={`${role.label}: custom colour`}
-                        value={draft.config.colors[role.key] ?? '#efe9dd'}
+                        /* `<input type="color">` takes a literal hex and
+                           cannot take var(), so this one genuinely has to be
+                           a value rather than a reference — but it does not
+                           have to be a SECOND copy of the paper ground. */
+                        value={draft.config.colors[role.key] ?? COLOR.ground}
                         onChange={(e) => editConfig({
                           colors: { ...draft.config.colors, [role.key]: e.target.value },
                         })}

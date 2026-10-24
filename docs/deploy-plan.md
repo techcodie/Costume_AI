@@ -16,7 +16,7 @@ database, no bucket, no host. There is no URL.
 
 | Item | State |
 |---|---|
-| §1.1 `DEMO_MODE` | **done** — both flags required, truth table pinned by test |
+| §1.1 `DEMO_MODE` | **RETIRED** — superseded by the real login; setting it now throws at boot |
 | §1.4 lazy `.local/` ledger path | **done** — import no longer needs the workspace marker |
 | §1.8 `maxDuration` | **done** — 60s on analyse, looks and images |
 | Open item 1, the cost ceiling | **done** — see that entry; it landed before this note |
@@ -29,7 +29,24 @@ Everything in §2 and §4–§6 is unchanged: provisioning, and it is all still 
 
 ## 1. What has to change in the code
 
-### 1.1 The dev-login shim — a `DEMO_MODE` flag
+### 1.1 The dev-login shim — ~~a `DEMO_MODE` flag~~ RETIRED
+
+> **This section describes a mechanism that no longer exists.** `DEMO_MODE` let
+> the development login shim run under `NODE_ENV=production`, and it was
+> justified by one premise: a hosted demo has to sign in, and the shim was the
+> only login there was.
+>
+> That premise is false now. `POST /v1/auth/login` takes an email and a
+> password, verifies argon2id against `AUTH_EMAIL` and `AUTH_PASSWORD_HASH`,
+> and mints the same token. A hosted demo signs in with that credential like
+> anybody else.
+>
+> `DEMO_MODE` being set is now a **boot failure** on both tiers, not a no-op —
+> a flag that silently stopped working would leave a deployment looking
+> configured for a demo with no way in. The rest of this section is kept for
+> the history of why the hatch existed.
+
+#### Original text
 
 `apps/web/lib/dev-login.ts` today:
 
@@ -296,11 +313,11 @@ method.
 
 | # | Stage | Needed | Stop point |
 |---|---|---|---|
-| 1 | Code changes: `DEMO_MODE`, ceiling wiring, lazy ledger path, `maxDuration`, middleware | — | local verification, then a push so CI runs |
+| 1 | Code changes: the login (`AUTH_*`), ceiling wiring, lazy ledger path, `maxDuration`, middleware | — | local verification, then a push so CI runs |
 | 2 | Database: create, migrate, seed, rotate the app-role password | provider account | connection strings, RLS verified from psql |
 | 3 | Object storage: bucket, keys, CORS | provider account | presign round trip proven with curl |
 | 4 | API host: deploy, environment, health check | account, model API key | `GET /health` green from the internet |
-| 5 | Web host: deploy, environment including `API_BASE_URL`, `DEMO_MODE`, `DEMO_PASSWORD` | account | page loads, password gate works, sign-in works |
+| 5 | Web host: deploy, environment including `API_BASE_URL`, `AUTH_EMAIL`, `AUTH_PASSWORD_HASH`, `AUTH_USER_ID`, `AUTH_ORG_ID`, `AUTH_PROJECT_ID`, `TRUSTED_PROXY_HOPS` | account | page loads, sign-in works, a wrong password is refused |
 | 6 | Load the scripts: upload each, then analyse and looks against the API host directly | the files | real briefs and a real budget on screen |
 | 7 | Walk the demo end to end, then disconnect both Git integrations | — | link handed over with a written list of what does and does not work |
 

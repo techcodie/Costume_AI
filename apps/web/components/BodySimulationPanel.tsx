@@ -134,8 +134,13 @@ import {
 } from '../lib/garment';
 import { bodyByRegion, fitForPom, regionForPom, type FitStatus } from '../lib/fit';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
+import { REGION_LABELS } from '../lib/api';
+import { GIRTH_SPLIT, SECTION_DEPTH, girthFactors, type GirthKey } from '../lib/body-girth';
 
 const BODY_KINDS: readonly SimulationBodyKind[] = ['man', 'woman', 'kid'];
+
+/** How a body kind reads in a sentence about its default build. */
+const BODY_KIND_READING: Record<SimulationBodyKind, string> = { man: 'adult man’s', woman: 'adult woman’s', kid: 'child’s' };
 
 /** Ordinary sizing-chart figures for an "average" adult/child build, in
  * centimetres — NOT measured from any real person or asset. */
@@ -172,7 +177,7 @@ const BASELINES: Record<SimulationBodyKind, Record<SimulationRegion, number>> = 
  * baselines, aspects, girth splits, callout sides, labels — stops compiling
  * until somebody has drawn it. A build error is still the right outcome.
  */
-type SimulationRegion = BodyRegion;
+type SimulationRegion = Exclude<BodyRegion, 'height' | 'upper-bust' | 'under-bust'>;
 
 /**
  * The same answer, as the drawing's own question.
@@ -188,8 +193,17 @@ type SimulationRegion = BodyRegion;
  * silently driving the wrong shape is a wrong body presented as a measured
  * one, whichever direction the substitution runs.
  */
+/* 0068 re-establishes a narrowing here. Height is stature, not a girth, and
+   cannot be a band on a figure; the two bust bands have no warp geometry — the
+   body engine records `region: null` for both. Each is stored, typed, tagged
+   and reported in the table, and moves nothing on the croquis: exactly what
+   the knee and the ankle were before they had geometry. */
+const NOT_DRAWN: ReadonlySet<BodyRegion> = new Set<BodyRegion>(['height', 'upper-bust', 'under-bust']);
+
 function simulationRegionFor(pom: SpecificationPom): SimulationRegion | null {
-  return regionForPom(pom);
+  const region = regionForPom(pom);
+  if (region === null || NOT_DRAWN.has(region)) return null;
+  return region as SimulationRegion;
 }
 
 /** Every region's ratio to MAN'S OWN baseline for that same region — see
@@ -200,106 +214,54 @@ function regionRatio(baseline: Record<SimulationRegion, number>, region: Simulat
 
 const MIN_SCALE = 0.65;
 const MAX_SCALE = 1.6;
-const CIRCUMFERENCE_REGIONS: ReadonlySet<SimulationRegion> = new Set([
-  'neck', 'chest', 'waist', 'hip', 'thigh', 'knee', 'ankle',
-]);
 
 /**
  * ══ CIRCUMFERENCE IS NOT WIDTH, AND IT IS NOT WIDTH-TIMES-A-CONSTANT EITHER ══
  *
  * A tape goes AROUND a body. What it reads is the perimeter of a cross-section
- * that has two axes: how wide the body is side-to-side, and how deep it is
- * front-to-back. A drawing that turns one measured circumference into one
- * number has already thrown away the distinction, and no amount of care
- * further down can put it back.
+ * with two axes — how wide the body is side-to-side, and how deep it is
+ * front-to-back — and a drawing that turns one circumference into one number
+ * has thrown the distinction away.
  *
- * That is what this used to do. `drawingScale` returned a single damped
- * scalar, and the side view multiplied it by a FIXED per-region depth ratio —
- * so a chest gaining 20cm grew exactly as much in profile as in front view,
- * proportionally. The profile was the front view at another aspect, which is
- * the one thing a profile must not be.
+ * The model that divides a girth change between the two axes is
+ * `lib/body-girth.ts`, and it is the SAME model the body engine draws its
+ * landmarks from and the photo projection moves a photograph by. This file
+ * used to carry its own copy — the same depth table, a `GIRTH_SPLIT` that
+ * sent 70% of a waist change into depth, and a linearised perimeter — while
+ * the engine held the section's shape fixed. Two renderings of one body,
+ * 0.90 cm apart at the front of a 36 -> 38in waist. The split lives in one
+ * place now, exact to the measured perimeter, and `body-girth.spec.ts` holds
+ * every surface to it.
  *
- * ── THE MODEL ──
- *
- * Treat the section as an ellipse with half-width `a` and half-depth `b`.
- * For the modest eccentricities a torso actually has, its perimeter is very
- * nearly proportional to `a + b` (Ramanujan's approximation departs from this
- * by under 2% for the axis ratios in `SECTION_ASPECT` below, which is far
- * inside the honesty of the baselines themselves). So a measured circumference
- * ratio `r` is a constraint on the SUM:
- *
- *     a·ka + b·kb  =  (a + b)·r
- *
- * One equation, two unknowns — and the missing information is anatomical, not
- * mathematical. `GIRTH_SPLIT` supplies it: φ is the share of the CHANGE that
- * goes into depth rather than width. Solving,
- *
- *     kb = 1 + (r − 1)·φ·(a + b)/b
- *     ka = 1 + (r − 1)·(1 − φ)·(a + b)/a
- *
- * which satisfies the constraint exactly, and reduces to ka = kb = r when the
- * split matches the baseline proportions — i.e. a body that simply scales.
- *
- * ── WHY THE DAMPING EXPONENT IS GONE ──
- *
- * The old `** 0.72` existed because ALL of a girth change was being pushed
- * into one visible axis, which overstated the front view; the exponent pulled
- * it back by an amount nothing justified. With the change split across two
- * axes there is nothing to compensate for, and the numbers land in the same
- * region anyway: a 20% chest gain now widens the front view by 16% and deepens
- * the profile by 25%, where the old curve widened it by 14% and deepened it by
- * the same 14%. The difference is not the magnitude. It is that the profile
- * now says something the front view does not.
+ * What stays here is the DRAWING: which regions are girths, how the section's
+ * depth is drawn for a region that is not one, and the clamps that keep an
+ * extreme value a body on screen while the number beside it stays unclamped.
  */
+const CIRCUMFERENCE_REGIONS: ReadonlySet<SimulationRegion> = new Set([
+  'neck', 'chest', 'waist', 'hip', 'thigh', 'knee', 'ankle',
+]);
+
+/** The model's own name for each girth region. One table, so the croquis
+ * cannot file a region under one section here and another in the engine. */
+const GIRTH_OF: Partial<Record<SimulationRegion, GirthKey>> = {
+  neck: 'neck', chest: 'chest', waist: 'waist', hip: 'hip', thigh: 'thigh', knee: 'knee', ankle: 'ankle',
+};
 
 /**
  * Baseline half-depth as a fraction of half-width, per region — the SHAPE of
- * each cross-section before any measurement moves it. Schematic constants, not
- * measured data: shoulders are far shallower front-to-back than side-to-side,
- * a ribcage is relatively deep, a thigh is nearly round.
- *
- * This used to be applied as a multiplier to a finished width. It is now an
- * INPUT to the split above — the `b` in `a + b` — which is the difference
- * between a profile that is derived from the front view and one that is
- * derived from the same measurement.
+ * each cross-section before any measurement moves it. For a girth it is the
+ * model's `SECTION_DEPTH`; for a region that is not a girth it is a drawing
+ * constant: shoulders are far shallower front-to-back than side-to-side, and
+ * a length has no section at all.
  */
 const SECTION_ASPECT: Record<SimulationRegion, number> = {
-  neck: 0.86, shoulder: 0.46, chest: 0.78, waist: 0.72, hip: 0.78,
-  sleeve: 1, inseam: 1, thigh: 0.9, length: 1,
-  // A knee is very slightly deeper than it is broad (patella to popliteal
-  // fossa); an ankle more so, because the Achilles sits well behind the
-  // joint while the malleoli pinch it narrow side to side.
-  knee: 1, ankle: 1.05,
+  neck: SECTION_DEPTH.neck, shoulder: 0.46, chest: SECTION_DEPTH.chest, waist: SECTION_DEPTH.waist,
+  hip: SECTION_DEPTH.hip, sleeve: 1, inseam: 1, thigh: SECTION_DEPTH.thigh, length: 1,
+  knee: SECTION_DEPTH.knee, ankle: SECTION_DEPTH.ankle,
 };
 
-/**
- * φ — how much of a girth change lands in DEPTH rather than width.
- *
- * These are anatomy, stated as constants because this product has no measured
- * depth to derive them from, and saying so is better than hiding the guess
- * inside a curve. Each is the direction a body actually changes in:
- *
- *   waist 0.70 — abdominal change is overwhelmingly front-to-back. A waist
- *                that gains 15cm reads as a belly in profile and barely
- *                widens from the front, which is why a fitting needs the
- *                side view at all.
- *   chest 0.55 — ribcage and bust change in both axes, depth a little more.
- *   hip   0.42 — pelvic width is skeletal and gains sit laterally; hips
- *                broaden more than they deepen.
- *   neck  0.50 — near-round, so a change divides evenly.
- *   thigh 0.50 — near-round, same reasoning.
- *
- * A region that is not a girth never reaches this table: shoulder is a
- * point-to-point breadth and sleeve, inseam and length are lengths.
- */
-const GIRTH_SPLIT: Record<SimulationRegion, number> = {
-  neck: 0.5, chest: 0.55, waist: 0.7, hip: 0.42, thigh: 0.5,
-  // Both near-round and both mostly bone, so a change divides evenly —
-  // there is no soft tissue on either to favour one axis the way an abdomen
-  // favours depth.
-  knee: 0.5, ankle: 0.5,
-  shoulder: 0.5, sleeve: 0.5, inseam: 0.5, length: 0.5,
-};
+/** Re-exported for the spec that reads the drawing's split beside the model's. */
+export { GIRTH_SPLIT };
 
 /**
  * ── HOW FAR A LEG MEASUREMENT TRAVELS TO A LANDMARK NOBODY MEASURED ──
@@ -328,6 +290,21 @@ const LEG_FALLOFF: readonly { region: SimulationRegion; from: SimulationRegion; 
   { region: 'ankle', from: 'thigh', share: 0.15 },
 ];
 
+/**
+ * The region an unmeasured knee or ankle is being drawn from, or null.
+ *
+ * Tests the premise `computeScales` inherits on — the source region is
+ * measured — rather than "the drawn figure differs from the baseline", which a
+ * thigh measured exactly at its baseline would fail while the knee is still
+ * following it.
+ */
+function followedFrom(
+  region: SimulationRegion, driven: ReadonlySet<SimulationRegion>,
+): SimulationRegion | null {
+  if (driven.has(region)) return null;
+  return LEG_FALLOFF.find((f) => f.region === region && driven.has(f.from))?.from ?? null;
+}
+
 /** Depth swings further than width by construction, so it gets its own, wider
  * band — narrow enough that a profile stays a body, wide enough that the
  * amplification the split exists to produce is actually visible. */
@@ -339,10 +316,11 @@ const MAX_DEPTH_SCALE = 1.85;
 interface AxisScale { width: number; depth: number }
 
 /**
- * Split one measured ratio across the two axes of a section.
+ * Split one measured change across the two axes of a section, in the model's
+ * own terms: this region's circumference WAS `baselineCm` and IS `valueCm`.
  *
- * A NON-GIRTH region gets the ratio on both axes unchanged. A shoulder breadth
- * or an inseam is already a linear dimension — there is nothing to distribute,
+ * A NON-GIRTH region gets the plain ratio on both axes. A shoulder breadth or
+ * an inseam is already a linear dimension — there is nothing to distribute,
  * and pretending otherwise would be the same category error in the other
  * direction.
  *
@@ -350,18 +328,16 @@ interface AxisScale { width: number; depth: number }
  * deliberately amplifies depth (that is the point), so an extreme waist that
  * is merely wide in front can be several times deeper in profile, and past a
  * point that stops being a body. The clamp is a drawing limit and never
- * touches the number the table and the callout report.
+ * touches the number the table and the callout report. The RAW ratio is
+ * clamped first, as it always was, so the drawing of a 3x waist is the
+ * drawing of a 1.6x waist and says so (`clamped`).
  */
-function axisScales(region: SimulationRegion, raw: number): AxisScale {
+function axisScales(region: SimulationRegion, baselineCm: number, valueCm: number): AxisScale {
+  const raw = valueCm / baselineCm;
   const r = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
-  if (!CIRCUMFERENCE_REGIONS.has(region)) return { width: r, depth: r };
-
-  const a = 1;
-  const b = SECTION_ASPECT[region];
-  const phi = GIRTH_SPLIT[region];
-  const sum = a + b;
-  const width = 1 + (r - 1) * (1 - phi) * (sum / a);
-  const depth = 1 + (r - 1) * phi * (sum / b);
+  const girth = GIRTH_OF[region];
+  if (girth === undefined || !CIRCUMFERENCE_REGIONS.has(region)) return { width: r, depth: r };
+  const { width, depth } = girthFactors(girth, baselineCm, baselineCm * r);
   return {
     width: Math.min(MAX_SCALE, Math.max(MIN_SCALE, width)),
     depth: Math.min(MAX_DEPTH_SCALE, Math.max(MIN_DEPTH_SCALE, depth)),
@@ -444,7 +420,7 @@ function computeScales(
     effectiveCm[region] = avg;
     const clampedRaw = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
     if (clampedRaw !== raw) clamped.add(region);
-    scales[region] = axisScales(region, raw);
+    scales[region] = axisScales(region, baseline[region], avg);
   }
   /**
    * An unmeasured knee or ankle follows the thigh part of the way down — see
@@ -459,7 +435,7 @@ function computeScales(
     const source = raws[from];
     if (source === undefined) continue;
     const inherited = 1 + (source - 1) * share;
-    scales[region] = axisScales(region, inherited);
+    scales[region] = axisScales(region, baseline[region], baseline[region] * inherited);
     effectiveCm[region] = baseline[region] * inherited;
   }
   const regionCounts: Partial<Record<SimulationRegion, number>> = {};
@@ -497,7 +473,7 @@ function garmentScalesFor(
   const out = {} as Record<SimulationRegion, AxisScale>;
   for (const region of Object.keys(baseline) as SimulationRegion[]) {
     const ease = easeCm[region] ?? 0;
-    out[region] = axisScales(region, (effectiveCm[region] + ease) / baseline[region]);
+    out[region] = axisScales(region, baseline[region], effectiveCm[region] + ease);
   }
   return out;
 }
@@ -2136,6 +2112,11 @@ function Silhouette({
           <stop offset="100%" stopColor="var(--surface)" stopOpacity="0" />
         </radialGradient>
         <filter id={shadowId} x="-30%" y="-30%" width="160%" height="160%">
+          {/* NOT A DESIGN TOKEN, and checked: #20160c is in neither
+              lib/tokens.ts nor globals.css. A shadow is an optical effect at
+              28% opacity, not a colour anything is painted in, and the two
+              stops above it DO use var(--surface) — so the file is not
+              reaching for a literal where a token exists. */}
           <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" floodColor="#20160c" floodOpacity=".28" />
         </filter>
       </defs>
@@ -2299,6 +2280,19 @@ const REGION_LABEL: Record<SimulationRegion, string> = {
   sleeve: 'Sleeve', inseam: 'Inseam', thigh: 'Thigh', knee: 'Knee', ankle: 'Ankle',
   length: 'Length',
 };
+
+/**
+ * A fit row names a BodyRegion — any region a garment pattern lists — while
+ * this file's labels cover only the regions it draws. The two agree for
+ * everything drawn EXCEPT that this file says "Sleeve" where the shared table
+ * says "Sleeve / Arm", so the panel's own words are kept for the eleven, and
+ * the shared table is consulted only for a region the panel does not draw.
+ * No pattern lists one of those today, so that branch is unreachable in
+ * practice; it exists so the type is honest rather than cast around.
+ */
+function fitRegionLabel(region: BodyRegion): string {
+  return NOT_DRAWN.has(region) ? REGION_LABELS[region] : REGION_LABEL[region as SimulationRegion];
+}
 
 /**
  * On-figure callouts — one dashed leader line and label per DRIVEN region,
@@ -3533,7 +3527,7 @@ export function BodySimulationPanel({
             data-garment-cm={selectedFit.garmentCm === null ? '' : selectedFit.garmentCm.toFixed(2)}
             data-fit-status={selectedFit.status}
           >
-            <strong>{REGION_LABEL[selectedFit.region]}</strong>
+            <strong>{fitRegionLabel(selectedFit.region)}</strong>
             {selectedFit.status === 'applied' && selectedFit.bodyCm !== null && selectedFit.garmentCm !== null ? (
               <>
                 {' '}{toDisplay(selectedFit.bodyCm, unit, 'length')}{unit} body
@@ -3724,24 +3718,45 @@ export function BodySimulationPanel({
         Measurement-driven fashion croquis, redrawn from this spec&rsquo;s own measurements.
         {view === 'side' ? ' Side depth is an approximate proportion, not a measured dimension.' : ''}
       </p>
+      {/* WHICH BODY THE "DEFAULT" ROWS ARE (§8.5 of the 2026-10-07 handover):
+          the croquis's average build for the chosen kind, not anybody's
+          measurements, and not the measurement engine's standard body — so a
+          reader comparing this screen with the table knows why an unmeasured
+          figure can differ between them. */}
+      <p className="bodysim__disclaimer" data-testid="bodysim-default-source">
+        Default rows are an average {BODY_KIND_READING[kind]} build from ordinary sizing charts — no
+        one&rsquo;s measurements, and not the measurement table&rsquo;s standard body.
+      </p>
 
       <ul className="bodysim__legend" data-testid="bodysim-legend">
-        {REGIONS_TOP_TO_BOTTOM.map((region) => (
-          <li
-            key={region}
-            className={`${driven.has(region) ? 'is-driven' : 'is-default'}${isRegionDimmed(region) ? ' is-dimmed' : ''}${selectedRegion === region ? ' is-selected' : ''}`}
-            data-region={region}
-            data-selected={selectedRegion === region ? 'true' : 'false'}
-          >
-            <span className="bodysim__legend-dot" aria-hidden="true" />
-            <span className="bodysim__legend-label">{REGION_LABEL[region]}</span>
-            <span className="bodysim__legend-value">
-              {driven.has(region) && actualCm[region] !== undefined
-                ? `${toDisplay(actualCm[region], unit, 'length')}${unit}`
-                : 'Default'}
-            </span>
-          </li>
-        ))}
+        {REGIONS_TOP_TO_BOTTOM.map((region) => {
+          /* An unmeasured row prints the figure the DRAWING used, which is the
+             build's own figure except for a knee or ankle following a measured
+             thigh (`LEG_FALLOFF`). That row says what it follows: "Default"
+             there would put the build's name on a number that is not the
+             build's. */
+          const follows = followedFrom(region, driven);
+          const drawn = `${toDisplay(effectiveCm[region], unit, 'length')}${unit}`;
+          return (
+            <li
+              key={region}
+              className={`${driven.has(region) ? 'is-driven' : 'is-default'}${isRegionDimmed(region) ? ' is-dimmed' : ''}${selectedRegion === region ? ' is-selected' : ''}`}
+              data-region={region}
+              data-selected={selectedRegion === region ? 'true' : 'false'}
+              data-drawn-cm={String(effectiveCm[region])}
+            >
+              <span className="bodysim__legend-dot" aria-hidden="true" />
+              <span className="bodysim__legend-label">{REGION_LABEL[region]}</span>
+              <span className="bodysim__legend-value">
+                {driven.has(region) && actualCm[region] !== undefined
+                  ? `${toDisplay(actualCm[region], unit, 'length')}${unit}`
+                  : follows !== null
+                    ? `Follows ${REGION_LABEL[follows].toLowerCase()} · ${drawn}`
+                    : `Default · ${drawn}`}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

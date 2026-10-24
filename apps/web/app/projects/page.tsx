@@ -2,13 +2,21 @@
  * PRODUCTIONS. `GET /v1/projects` has existed since the beginning and no UI
  * ever called it, so the product looked single-production while the API was not.
  *
- * READ-ONLY, and it says so. The session pins ONE project id — creating or
- * switching needs a session model that does not exist yet, and a switcher that
- * silently did nothing would be worse than a list that admits the limit.
+ * CREATE, LIST AND SWITCH. This page was read-only and said so, because the
+ * session pinned one project id and there was no model to hold a selection.
+ * There is one now — the `costume_project` cookie that `readSession()` already
+ * reads on every route — so this is where a production is made and chosen.
+ *
+ * The selection is NOT in the address bar. See `ProductionSwitcher.tsx` and
+ * `app/api/projects/switch/route.ts` for why a `?project=` parameter was the
+ * wrong shape: it would have to be appended to all twenty-three routes and
+ * would be half-honoured the moment one was missed.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
+import { ProductionIdentity } from '../../components/ProductionIdentity';
+import { ProductionSwitcher } from '../../components/ProductionSwitcher';
 import { RenameProduction } from '../../components/RenameProduction';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
@@ -16,13 +24,21 @@ export const dynamic = 'force-dynamic';
 interface ProjectRow {
   id: string;
   title: string;
+  /** What to SHOW: the linked house's name, or the legacy free text. Resolved
+   *  by the API — two views deciding this independently is how one of them
+   *  ends up rendering the stale spelling. */
   productionHouse?: string | null;
+  productionHouseId?: string | null;
+  /** `linked` | `legacy-text` | `none`. Which of the two the name above is. */
+  productionHouseSource?: string;
+  contentType?: string | null;
   createdAt?: string;
 }
 
 export default async function Projects(): Promise<React.ReactElement> {
   const session = await readSession();
   let projects: ProjectRow[] = [];
+  let houses: { id: string; name: string; retired: boolean }[] = [];
   let unreachable = false;
   if (session !== null) {
     try {
@@ -32,76 +48,135 @@ export default async function Projects(): Promise<React.ReactElement> {
       // See lib/proxy.ts `unreadable`.
       projects = result.ok ? result.body.projects ?? [] : [];
       unreachable = unreadable(result);
+      /*
+       * The houses are for the create picker. A FAILED READ HERE IS NOT "no
+       * houses" — it leaves the list empty and the switcher says a production
+       * can be created without one and linked later, which is true either way.
+       * It does not make the whole page unreachable, because listing
+       * productions does not depend on it.
+       */
+      const h = await apiFetch<{ houses?: typeof houses }>(session, '/v1/production-houses');
+      houses = h.ok ? h.body.houses ?? [] : [];
     } catch {
       unreachable = true;
     }
   }
 
   return (
-    <div className="shell">
-      <Sidebar active="projects" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">Produc<em>tions</em></h1>
-          <div className="page-head__crumb">
-            {session === null ? 'NOT SIGNED IN'
+    <PageShell
+      active="projects"
+      title={<>Produc<em>tions</em></>}
+      crumb={session === null ? 'NOT SIGNED IN'
               : unreachable ? 'COULD NOT BE READ'
                 : `${projects.length} in this organisation`}
+    >
+      {session === null ? <NoSession /> : null}
+
+      {unreachable ? (
+        <section className="panel panel--empty" data-testid="api-unreachable">
+          <div className="panel__eyebrow">API UNREACHABLE</div>
+          <h2 className="panel__headline">Productions could not be loaded</h2>
+          <p>Nothing here is cached or invented. Start the API and reload.</p>
+        </section>
+      ) : null}
+
+      {session !== null && !unreachable ? (
+        <section className="panel" data-testid="projects-page">
+          <div className="panel__eyebrow">PRODUCTIONS</div>
+          <h2 className="panel__headline">Every production in this organisation</h2>
+          {/*
+            * THIS PARAGRAPH USED TO SAY CREATING AND SWITCHING WERE
+            * IMPOSSIBLE, and it was true: there was no session model to hold
+            * a selection. There is one now, so the sentence is gone in the
+            * same commit that makes the buttons work. A screen that says a
+            * thing cannot be done while a button does it is worse than
+            * either alone.
+            */}
+          <p className="panel__detail" data-testid="projects-selection-lives-in-the-session">
+            <b>The production marked CURRENT is what the rest of the product shows.</b>{' '}
+            The selection is held in the session, not in the address bar, so every screen
+            honours it without carrying it — and it is per browser rather than per tab,
+            so two tabs cannot sit on two productions.
+          </p>
+          <p className="panel__detail" data-testid="projects-rename-why">
+            The title is the heading on the printed master breakdown and on every
+            per-character plot, so it is worth setting before anything is printed.
+          </p>
+          {/* `table-scroll`, like every other table in this app. Without it this
+              one was the single table in the product with no scrolling
+              ancestor, and at 700px it took the whole document sideways —
+              found by extending no-page-scrolls-sideways.spec.ts from eleven
+              routes at one width to eighteen at four. */}
+          <div className="table-scroll">
+          <table className="summary__places" data-testid="projects-table">
+            <thead>
+              <tr><th>Title</th><th>Production house</th><th>Type</th><th></th></tr>
+            </thead>
+            <tbody>
+              {projects.map((project) => (
+                <tr key={project.id} data-testid="project-row">
+                  <td>{project.title}</td>
+                  <td data-testid="project-house" data-source={project.productionHouseSource}>
+                    {project.productionHouse ?? (
+                      <span className="summary__unset">not set</span>
+                    )}
+                  </td>
+                  {/* THE VOCABULARY'S CONSUMER. Nothing is written that nothing reads. */}
+                  <td data-testid="project-content-type">
+                    {project.contentType ?? (
+                      <span className="summary__unset">not said</span>
+                    )}
+                  </td>
+                  <td>
+                    {project.id === session.projectId ? (
+                      <>
+                        <span className="history__ref" data-testid="project-current">CURRENT</span>
+                        {' '}
+                        <RenameProduction projectId={project.id} title={project.title} />
+                      </>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           </div>
-        </header>
 
-        {session === null ? <DevSignIn /> : null}
+          {/* CREATE AND SWITCH — docs/reachability.md item 4. */}
+          <ProductionSwitcher
+            projects={projects.map((p) => ({
+              id: p.id,
+              title: p.title,
+              productionHouse: p.productionHouse ?? null,
+              productionHouseId: p.productionHouseId ?? null,
+              contentType: p.contentType ?? null,
+            }))}
+            /* From the SESSION, server-side — never "the first project". */
+            currentId={session.projectId}
+            houses={houses}
+          />
 
-        {unreachable ? (
-          <section className="panel panel--empty" data-testid="api-unreachable">
-            <div className="panel__eyebrow">API UNREACHABLE</div>
-            <h2 className="panel__headline">Productions could not be loaded</h2>
-            <p>Nothing here is cached or invented. Start the API and reload.</p>
-          </section>
-        ) : null}
-
-        {session !== null && !unreachable ? (
-          <section className="panel" data-testid="projects-page">
-            <div className="panel__eyebrow">PRODUCTIONS</div>
-            <h2 className="panel__headline">Every production in this organisation</h2>
-            <p className="panel__detail panel__detail--warn" data-testid="projects-read-only">
-              <b>One production, and you can rename it.</b> The session pins a single
-              production, so the rest of the product always shows the one marked CURRENT
-              below. Creating and switching need a session model that does not exist yet —
-              a switcher that silently did nothing would be worse than saying so.
-            </p>
-            <p className="panel__detail" data-testid="projects-rename-why">
-              The title is the heading on the printed master breakdown and on every
-              per-character plot, so it is worth setting before anything is printed.
-            </p>
-            <table className="summary__places" data-testid="projects-table">
-              <thead><tr><th>Title</th><th>Production house</th><th></th></tr></thead>
-              <tbody>
-                {projects.map((project) => (
-                  <tr key={project.id} data-testid="project-row">
-                    <td>{project.title}</td>
-                    <td>
-                      {project.productionHouse ?? (
-                        <span className="summary__unset">not set</span>
-                      )}
-                    </td>
-                    <td>
-                      {project.id === session.projectId ? (
-                        <>
-                          <span className="history__ref" data-testid="project-current">CURRENT</span>
-                          {' '}
-                          <RenameProduction projectId={project.id} title={project.title} />
-                        </>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        ) : null}
-      </main>
-    </div>
+          {/*
+            * WHAT THIS PRODUCTION IS, AND WHO IT IS FOR.
+            *
+            * This is Content Types, built as a SECTION rather than a route —
+            * see components/Sidebar.tsx for why the `content` nav item stays
+            * dark. It is scoped to the production the session pins, which is
+            * the only one the rest of the product shows.
+            */}
+          {projects.filter((p) => p.id === session.projectId).map((project) => (
+            <div key={project.id} data-testid="projects-identity">
+              <h3 className="panel__headline">What this production is</h3>
+              <ProductionIdentity
+                projectId={project.id}
+                contentType={project.contentType ?? null}
+                productionHouseId={project.productionHouseId ?? null}
+                houseSource={project.productionHouseSource ?? 'none'}
+              />
+            </div>
+          ))}
+        </section>
+      ) : null}
+    </PageShell>
   );
 }

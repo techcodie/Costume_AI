@@ -11,20 +11,37 @@
  * it is read in the browser from the file the user drops, so the first
  * embroidered preview appears without a request being made at all.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { EmbroideryStudio } from '../../components/EmbroideryStudio';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
 import type { Character } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
 
-export default async function EmbroideryPage(): Promise<React.ReactElement> {
+/**
+ * ── OPENED ON A COSTUME ──
+ *
+ * `?character=<id>&costume=<id>` opens the studio on that costume, so the
+ * costume editor and the costume sheet can hand a person straight to the
+ * design instead of asking them to choose the same character and costume
+ * again. The ids are read here, as every page reads its search params, and
+ * decided in the studio against the org-scoped cast it is given: an id that
+ * is not in this production's cast, or a costume that is not that
+ * character's, is refused and said — never replaced with a nearby one.
+ */
+export default async function EmbroideryPage(
+  { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> },
+): Promise<React.ReactElement> {
+  const params = await searchParams;
+  const one = (value: string | string[] | undefined): string | null =>
+    (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+  const deepLink = { characterId: one(params['character']), costumeId: one(params['costume']) };
   const session = await readSession();
 
   if (session === null) {
-    return <Shell><DevSignIn /></Shell>;
+    return <Shell><NoSession /></Shell>;
   }
 
   try {
@@ -38,16 +55,16 @@ export default async function EmbroideryPage(): Promise<React.ReactElement> {
       return (
         <Shell>
           <ApiUnreachable what="a production with no cast yet looks the same as one that failed to load." />
-          <EmbroideryStudio characters={[]} />
+          <EmbroideryStudio characters={[]} deepLink={deepLink} />
         </Shell>
       );
     }
-    return <Shell><EmbroideryStudio characters={cast.body.characters} /></Shell>;
+    return <Shell><EmbroideryStudio characters={cast.body.characters} deepLink={deepLink} /></Shell>;
   } catch {
     return (
       <Shell>
         <ApiUnreachable what="a production with no cast yet looks the same as one that failed to load." />
-        <EmbroideryStudio characters={[]} />
+        <EmbroideryStudio characters={[]} deepLink={deepLink} />
       </Shell>
     );
   }
@@ -55,20 +72,12 @@ export default async function EmbroideryPage(): Promise<React.ReactElement> {
 
 function Shell({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
-    <div className="shell">
-      <Sidebar active="embroidery" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Embroidery <em>Studio</em>
-          </h1>
-          <div className="page-head__crumb">
-            ARTWORK · THREAD · PLACEMENT
-          </div>
-        </header>
-        {children}
-      </main>
-    </div>
+    <PageShell
+      active="embroidery"
+      title={<>Embroidery <em>Studio</em></>}
+      crumb={<>ARTWORK · THREAD · PLACEMENT</>}
+    >
+      {children}
+    </PageShell>
   );
 }

@@ -23,6 +23,8 @@
 import { deflateSync } from 'node:zlib';
 
 import { test, expect, type Page } from '@playwright/test';
+
+import { girthFactors, type GirthKey } from '../lib/body-girth';
 import postgres from 'postgres';
 
 import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
@@ -121,6 +123,13 @@ async function seedCharacter(org: Seeded): Promise<string> {
 }
 
 const STORED = { 'shoulder-width': 40, bust: 92, waist: 74, hip: 98 } as const;
+
+/** The band ratio a girth change produces: the model's FRONT factor between
+ * the two circumferences, which is what the engine widens the landmark by
+ * and therefore what the projection reads. Not the circumference ratio. */
+function wf(key: GirthKey, fromCm: number, toCm: number): number {
+  return girthFactors(key, fromCm, toCm).width;
+}
 
 /** Stores the four measurements, uploads the photographs, and RELOADS — so
  * what the page starts from is the saved specification, as it is for anyone
@@ -303,7 +312,7 @@ test.describe('the photograph follows the measurements', () => {
 
     /* CHEST ONLY, 92 -> 110. */
     await setCm(page, 'bust', 110);
-    await expect.poll(() => bodyRatio(page, 'chest')).toBeCloseTo(110 / 92, 3);
+    await expect.poll(() => bodyRatio(page, 'chest')).toBeCloseTo(wf('chest', 92, 110), 3);
     for (const r of ['shoulder', 'waist', 'hip']) {
       expect(await bodyRatio(page, r), `${r} after a chest change`).toBeCloseTo(1, 6);
     }
@@ -334,16 +343,21 @@ test.describe('the photograph follows the measurements', () => {
 
     /* WAIST ONLY, 74 -> 90. */
     await setCm(page, 'waist', 90);
-    await expect.poll(() => bodyRatio(page, 'waist')).toBeCloseTo(90 / 74, 3);
+    await expect.poll(() => bodyRatio(page, 'waist')).toBeCloseTo(wf('waist', 74, 90), 3);
     expect(await bodyRatio(page, 'chest')).toBeCloseTo(1, 6);
     expect(await bodyRatio(page, 'hip')).toBeCloseTo(1, 6);
+    /* The PICTURE widened by what the model says the front widens — the
+       photograph's inked span at the waist row, not only the band's number.
+       At least four fifths of the model's widening has to reach the pixels:
+       the proportional zone ends at CORE half-widths and the fade past it
+       takes the rest, so a row never reads quite the full factor. */
     await expect.poll(() => inkedSpan(page, 'body-photo-projection', waistV))
-      .toBeGreaterThan(2 * TORSO_HALF * 1.1);
+      .toBeGreaterThan(2 * TORSO_HALF * (1 + (wf('waist', STORED.waist, 90) - 1) * 0.8));
     await setCm(page, 'waist', STORED.waist);
 
     /* HIP ONLY, 98 -> 115. */
     await setCm(page, 'hip', 115);
-    await expect.poll(() => bodyRatio(page, 'hip')).toBeCloseTo(115 / 98, 3);
+    await expect.poll(() => bodyRatio(page, 'hip')).toBeCloseTo(wf('hip', 98, 115), 3);
     expect(await bodyRatio(page, 'waist')).toBeCloseTo(1, 6);
     const hipV = (await bodyBands(page)).find((b) => b.region === 'hip')?.y ?? -1;
     expect(hipV).toBeGreaterThan(waistV);
@@ -360,11 +374,83 @@ test.describe('the photograph follows the measurements', () => {
     /* DOWN as well as up: a smaller chest narrows the picture. */
     await setCm(page, 'shoulder-width', STORED['shoulder-width']);
     await setCm(page, 'bust', 80);
-    await expect.poll(() => bodyRatio(page, 'chest')).toBeCloseTo(80 / 92, 3);
+    await expect.poll(() => bodyRatio(page, 'chest')).toBeCloseTo(wf('chest', 92, 80), 3);
     await expect.poll(() => inkedSpan(page, 'body-photo-projection', chestV))
       .toBeLessThan(2 * TORSO_HALF * 0.95);
     expect(await inkedSpan(page, 'body-photo-projection', chestV)).toBeGreaterThan(0);
 
+    expect(errors).toEqual([]);
+  });
+
+  /**
+   * ── BETWEEN THE ANCHORS, THE PHOTOGRAPH FOLLOWS THE OUTLINE'S OWN LANDMARKS ──
+   *
+   * The test above reads the chest, waist and hip ROWS — the three rows a
+   * measurement is named after, where the photograph always matched. The
+   * outline does not stop there: a bust change widens the upper and under
+   * bust too, and with all three +10% the outline was 10% wider at both while
+   * the photograph was 5% and 6%. Nothing read those rows, so it passed.
+   *
+   * Paired by landmark id off `data-body` — never by a remembered height — and
+   * read off the drawn bitmap, on Front and on Back.
+   */
+  test('with bust, waist and hip all +10%, the photograph widens with the outline between the anchors too', async ({ page, context }) => {
+    test.setTimeout(150_000);
+    const errors = watchErrors(page);
+    const org = await seedOrg('photo-follows-outline');
+    await useSession(context, org);
+    await rig(page, org, ['front', 'back']);
+    await openMeasure(page);
+
+    interface Drawn { halfWidth: Record<string, number>; positions: Record<string, { y: number }> }
+    const drawn = async (): Promise<Drawn> => JSON.parse(
+      (await page.getByTestId('body-point-canvas').getAttribute('data-body')) ?? '{}',
+    ) as Drawn;
+    const LEVELS = ['upper-bust', 'under-bust'] as const;
+
+    /* The Measure card's own "half … · front ≈ …" note stays IN its card. The
+       projection canvas once shared its class name, and every note was laid out
+       over the page's top-left corner instead. */
+    const card = await page.getByTestId('body-measure-bust').boundingBox();
+    const note = await page.getByTestId('body-measure-note-bust').locator('.bodypt__projection').boundingBox();
+    if (card === null || note === null) throw new Error('the bust card or its projection note is not laid out');
+    expect(note.x).toBeGreaterThanOrEqual(card.x - 1);
+    expect(note.y).toBeGreaterThanOrEqual(card.y - 1);
+    expect(note.x + note.width).toBeLessThanOrEqual(card.x + card.width + 1);
+    expect(note.y + note.height).toBeLessThanOrEqual(card.y + card.height + 1);
+
+    for (const view of ['front', 'back'] as const) {
+      await page.getByTestId(`body-view-${view}`).click();
+      await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-photo', view);
+      const before = await drawn();
+      for (const id of LEVELS) expect(before.halfWidth[id] ?? -1, id).toBeGreaterThan(TORSO_HALF);
+
+      await setCm(page, 'bust', 101.2);
+      await setCm(page, 'waist', 81.4);
+      await setCm(page, 'hip', 107.8);
+      await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-projected', 'true');
+      const after = await drawn();
+
+      for (const id of LEVELS) {
+        const ratio = (after.halfWidth[id] ?? -1) / (before.halfWidth[id] ?? 1);
+        expect(ratio, `${view} ${id}: the outline itself widened`).toBeGreaterThan(1.03);
+        const v = after.positions[id]?.y ?? -1;
+        expect(v, id).toBeGreaterThan(0.17);
+        /* The figure's torso sits inside the body's width at these levels, so
+           its span scales by the outline's own ratio there. */
+        await expect.poll(() => inkedSpan(page, 'body-photo-projection', v), `${view} ${id}`)
+          .toBeGreaterThan(2 * TORSO_HALF * ratio - 0.006);
+        expect(await inkedSpan(page, 'body-photo-projection', v), `${view} ${id}`)
+          .toBeLessThan(2 * TORSO_HALF * ratio + 0.006);
+      }
+      /* The head is still the head. */
+      expect(await inkedSpan(page, 'body-photo-projection', HEAD_V)).toBeCloseTo(2 * HEAD_HALF, 2);
+
+      await setCm(page, 'bust', STORED.bust);
+      await setCm(page, 'waist', STORED.waist);
+      await setCm(page, 'hip', STORED.hip);
+      await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-projected', 'false');
+    }
     expect(errors).toEqual([]);
   });
 
@@ -385,7 +471,7 @@ test.describe('the photograph follows the measurements', () => {
     for (const [region, to, from] of [
       ['chest', 110, STORED.bust], ['waist', 90, STORED.waist], ['hip', 115, STORED.hip],
     ] as const) {
-      await expect.poll(() => liveRatio(page, region), { message: region }).toBeCloseTo(to / from, 2);
+      await expect.poll(() => liveRatio(page, region), { message: region }).toBeCloseTo(wf(region, from, to), 2);
     }
     await expect.poll(() => liveRatio(page, 'shoulder')).toBeCloseTo(1, 3);
     /* The picture, not only the model. */
@@ -397,7 +483,9 @@ test.describe('the photograph follows the measurements', () => {
 
     /* The Body tab and Live Body agree about the same edit. */
     await page.getByTestId('actor-mode-points').click();
-    const expected = { chest: 110 / STORED.bust, waist: 90 / STORED.waist, hip: 115 / STORED.hip };
+    const expected = {
+      chest: wf('chest', STORED.bust, 110), waist: wf('waist', STORED.waist, 90), hip: wf('hip', STORED.hip, 115),
+    };
     for (const [region, ratio] of Object.entries(expected)) {
       await expect.poll(() => bodyRatio(page, region), { message: region }).toBeCloseTo(ratio, 3);
     }
@@ -437,7 +525,7 @@ test.describe('the photograph follows the measurements', () => {
     await expect(frame).toHaveAttribute('data-view', 'back');
     await expect(frame).toHaveAttribute('data-photo', 'back');
     /* The same measurement, on the back photograph. */
-    expect(await bodyRatio(page, 'waist')).toBeCloseTo(90 / 74, 3);
+    expect(await bodyRatio(page, 'waist')).toBeCloseTo(wf('waist', 74, 90), 3);
     await expect(frame).toHaveAttribute('data-projected', 'true');
     await expect.poll(() => torsoColour(page).then((px) => near(px, BACK_INK))).toBe(true);
     expect(near(await torsoColour(page), FRONT_INK)).toBe(false);
@@ -452,7 +540,7 @@ test.describe('the photograph follows the measurements', () => {
 
     /* A change made while looking at the back moves the back. */
     await setCm(page, 'hip', 115);
-    await expect.poll(() => bodyRatio(page, 'hip')).toBeCloseTo(115 / 98, 3);
+    await expect.poll(() => bodyRatio(page, 'hip')).toBeCloseTo(wf('hip', 98, 115), 3);
     await setCm(page, 'hip', STORED.hip);
     await setCm(page, 'waist', STORED.waist);
     await expect(frame).toHaveAttribute('data-projected', 'false');
@@ -469,7 +557,7 @@ test.describe('the photograph follows the measurements', () => {
     await page.getByTestId('actor-mode-body').click();
     await page.getByTestId('actor-view-back').click();
     await expect(page.getByTestId('body-simulator')).toHaveAttribute('data-view', 'back');
-    await expect.poll(() => liveRatio(page, 'waist')).toBeCloseTo(90 / 74, 2);
+    await expect.poll(() => liveRatio(page, 'waist')).toBeCloseTo(wf('waist', 74, 90), 2);
     await page.getByTestId('body-sim-mode-split').click();
     await expect(page.getByTestId('body-sim-split')).toBeVisible();
 
@@ -511,7 +599,7 @@ test.describe('the photograph follows the measurements', () => {
     await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-projected', 'false');
     /* ...and a change from it moves the picture, the stand-in here. */
     await setCm(page, 'bust', 110);
-    await expect.poll(() => bodyRatio(page, 'chest')).toBeCloseTo(110 / 92, 3);
+    await expect.poll(() => bodyRatio(page, 'chest')).toBeCloseTo(wf('chest', 92, 110), 3);
     await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-projected', 'true');
     await expect(page.getByTestId('body-photo-projection'))
       .toHaveAttribute('aria-label', /Stand-in figure, front view, projected/);

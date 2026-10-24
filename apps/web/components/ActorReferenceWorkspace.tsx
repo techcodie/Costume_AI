@@ -81,8 +81,11 @@ import {
 } from '../lib/units';
 import { BodyPointCanvas, SHAPE_MAX, SHAPE_MIN, type PointTool } from './BodyPointCanvas';
 import {
-  NO_BENDS, curveName, curvesIn, isBent, type CurveBends, type CurveId,
+  CURVE_IDS, NO_BENDS, curveBendsFrom, curveName, curvesIn, isBent,
+  type CurveBends, type CurveId,
 } from '../lib/body-curves';
+import { useAutosave } from '../lib/use-autosave';
+import { json } from '../lib/http';
 import {
   DEFAULT_FRAME, frameDisplay, frameFromInput, toReal, type ModelFrame,
 } from '../lib/body-grid';
@@ -98,13 +101,15 @@ import {
   type DeformAmounts,
 } from '../lib/body-deform';
 import {
-  DEFAULT_POSITIONS, centreLineX, type BodyPointId, type BodyPointPositions,
+  BODY_POINT_IDS, DEFAULT_POSITIONS, centreLineX, isDefaultPosition, landmarksFrom,
+  type BodyPointId, type BodyPointPositions,
 } from '../lib/body-points';
 import { referenceFromMeasurements, type WarpReference } from '../lib/body-photo';
 import {
   CUSTOM_SYMMETRIES, LABEL_NOTE, MEASUREMENT_KINDS, SYMMETRY_LABEL, attachmentFor, baseFrame,
-  deleteCustomPoint, describeAttachment, labelProblem, markerSides, normaliseLabel,
-  readCustomMeasurement, renameCustomPoint, resolve, sectionOf, setCustomMeasurement, withSymmetry,
+  customPointsFrom, deleteCustomPoint, describeAttachment, labelProblem, markerSides,
+  normaliseLabel, readCustomMeasurement, renameCustomPoint, resolve, sameCustomPoint, sectionOf,
+  setCustomMeasurement, withSymmetry,
   type CustomPoint, type CustomPointDraft, type CustomPointId, type CustomSection,
   type CustomSymmetry,
 } from '../lib/body-custom-points';
@@ -115,11 +120,13 @@ import {
 import { BODY_VIEWS, VIEW_TITLE, landmarkName, type BodyView } from '../lib/body-views';
 import {
   DEFAULT_REFERENCE_MARKS, NOT_FROM_A_PICTURE, PROPOSABLE, READS, REFERENCE_SOURCES, SOURCE_LABEL,
-  markName, planReference, proposeFromReference, referenceProportions,
+  REFERENCE_MARKS, changedReferenceMarks, markName, planReference, proposeFromReference,
+  referenceMarksFrom, referenceProportions, storedReferenceMark,
   type ProposableId, type Proposal, type ReferenceMark, type ReferenceMarks, type ReferenceSource,
 } from '../lib/body-reference';
 import { defaultFaceRegion, type FaceRegion } from '../lib/reference-face';
 import { ReferencePersonCanvas, type ReferenceTool } from './ReferencePersonCanvas';
+import type { SpecificationReference } from '../lib/api';
 import type { PresetWrite } from '../lib/body-types';
 
 /** Every view a photograph is stored for. Back is the same actor from behind:
@@ -137,14 +144,37 @@ type ActorTool = 'select' | 'measure' | 'calibrate';
 
 /** One side's reference person: the picture and everything placed on it. */
 interface ReferenceSlot {
+  /** The stored row this picture is — or null while it is only on screen:
+   * chosen and not yet stored, or a store that failed. The marks and the
+   * face are written against this id, never against the view. */
+  id: string | null;
   image: { url: string; name: string } | null;
   /** The image's natural width over height — null until it has loaded. */
   aspect: number | null;
+  /** What the person says the picture is. */
+  source: ReferenceSource;
   marks: ReferenceMarks;
   /** Null means "where the marks put it"; set once a person moves it. */
   face: FaceRegion | null;
 }
-const EMPTY_REFERENCE: ReferenceSlot = { image: null, aspect: null, marks: DEFAULT_REFERENCE_MARKS, face: null };
+const EMPTY_REFERENCE: ReferenceSlot = {
+  id: null, image: null, aspect: null, source: 'person', marks: DEFAULT_REFERENCE_MARKS, face: null,
+};
+
+/** A slot from what the specification stores for a view: nothing, or a
+ * picture with its label, its marks and its face. The URL is presigned and
+ * short-lived; the aspect is learned when the picture loads, as always. */
+function slotFromStored(stored: SpecificationReference | null): ReferenceSlot {
+  if (stored === null) return EMPTY_REFERENCE;
+  return {
+    id: stored.id,
+    image: { url: stored.imageUrl, name: 'Stored reference' },
+    aspect: null,
+    source: REFERENCE_SOURCES.find((candidate) => candidate === stored.source) ?? 'person',
+    marks: referenceMarksFrom(stored.marks),
+    face: stored.face,
+  };
+}
 
 /**
  * FOUR SURFACES, AND THE DIFFERENCE BETWEEN THEM IS THE POINT.
@@ -289,7 +319,7 @@ const SECTION_LABEL: Record<CustomSection, string> = {
 
 export function ActorReferenceWorkspace({
   spec, unit, locked, selectedPomId, uploadBusy,
-  onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, simulation, bodySimulator,
+  onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, onUploadReference, simulation, bodySimulator,
   standInImageUrl, bodyPoms, onSetBodyValue, photoReference = null, onPhotoReference,
 }: {
   spec: MeasurementSpecificationDetail;
@@ -304,6 +334,10 @@ export function ActorReferenceWorkspace({
    * workspace borrows it rather than growing a second storage client. */
   onUploadPhoto: (view: SketchView, file: File) => Promise<void> | void;
   onRemovePhoto: (view: SketchView) => void;
+  /** A reference picture, by the same presigned path — and then a PUT to the
+   * view's reference row (0069). Rejects on failure; this workspace reports
+   * it beside the picture and keeps the picture on screen. */
+  onUploadReference: (view: BodyView, file: File, source: ReferenceSource) => Promise<void>;
   /**
    * The croquis, as a function of the view this workspace has chosen.
    *
@@ -381,11 +415,15 @@ export function ActorReferenceWorkspace({
    * reference, found the hard way. The workspace outlives the tab, so the
    * points do too.
    *
-   * NOTHING PERSISTS THEM. There is no column for a landmark and Phase 1 does
-   * not add one; a reload starts from the predefined positions, and the surface
-   * says so on its face rather than letting a person find out afterwards.
+   * SAVED, since 0067. Seeded from the specification and written back one
+   * landmark at a time. A landmark nobody moved has NO ROW, so this starts
+   * from the stored overrides laid over `DEFAULT_POSITIONS` rather than from a
+   * full map — which is what lets an untouched landmark follow the model when
+   * the standard positions are revised, while a placed one stays put.
    */
-  const [points, setPoints] = useState<BodyPointPositions>(DEFAULT_POSITIONS);
+  const [points, setPoints] = useState<BodyPointPositions>(
+    () => landmarksFrom(spec.landmarks),
+  );
   const [selectedPoint, setSelectedPoint] = useState<BodyPointId | null>(null);
   /**
    * ── THE SHAPE, HELD BESIDE THE LANDMARKS AND NOT MIXED INTO THEM ──
@@ -419,8 +457,10 @@ export function ActorReferenceWorkspace({
   /**
    * ── TWO PIECES OF MEASUREMENT STATE, AND THEY ARE NOT THE SAME THING ──
    *
-   * `localBody` holds the measurements that have NO stored home — height,
-   * upper bust and under bust, which the region vocabulary cannot carry. The
+   * `localBody` holds the measurements that have NO stored home — since 0068
+   * only leg length, the outer leg from hip to ankle, which is not the inseam
+   * and has no region of its own yet. Height and the bust bands moved into the
+   * region vocabulary and are read from the specification like bust is. The
    * ones that do have a home are not copied here at all: they are read from
    * the specification's own measurements every render, which is what stops the
    * body engine and the measurement table from holding two bodies.
@@ -446,11 +486,26 @@ export function ActorReferenceWorkspace({
    * switch and the workspace does not. What each holds is its ATTACHMENT to
    * the body, never a screen position — see `lib/body-custom-points.ts`.
    *
-   * NOTHING PERSISTS THEM, and the panel says so. Storing them needs a column
-   * the specification does not have, in Ritik's schema; that is reported as a
-   * blocker rather than papered over with a store nobody else can see.
+   * SAVED, since 0066. Seeded from the specification and written back one
+   * point at a time. This note used to say nothing persisted them and that the
+   * column was a blocker; the column exists, so the note is a save state now.
    */
-  const [customPoints, setCustomPoints] = useState<CustomPoint[]>([]);
+  const [customPoints, setCustomPoints] = useState<CustomPoint[]>(
+    () => customPointsFrom(spec.customPoints).points,
+  );
+  /**
+   * WHAT THE SPECIFICATION HELD THAT COULD NOT BE READ BACK.
+   *
+   * `customPointsFrom` REFUSES a malformed point rather than repairing it, and
+   * a point that quietly fails to appear is the exact shape of "my work
+   * vanished". So the count is kept and said on the surface. The rows are left
+   * alone: they are not in the list, so nothing marks them dirty, so nothing
+   * deletes them — a stored point nobody can draw is still recoverable, and
+   * loading is not the moment to decide otherwise.
+   */
+  const [unreadablePoints, setUnreadablePoints] = useState(
+    () => customPointsFrom(spec.customPoints).rejected.length,
+  );
   const [selectedCustom, setSelectedCustom] = useState<CustomPointId | null>(null);
   const [customForm, setCustomForm] = useState<CustomForm>(EMPTY_FORM);
   const [placing, setPlacing] = useState<CustomPointDraft | null>(null);
@@ -488,43 +543,301 @@ export function ActorReferenceWorkspace({
    * touched by a switch.
    */
   const [bodyView, setBodyView] = useState<BodyView>('front');
-  /** The outline's curve bends, one per curve and shared by both sides — and
-   * by both views where the curve is the body's own edge. Session state, like
-   * the landmarks, and said so on the Curves bar. */
-  const [curveBends, setCurveBends] = useState<CurveBends>(NO_BENDS);
+  /**
+   * The outline's curve bends, one per curve and shared by both sides — and by
+   * both views where the curve is the body's own edge.
+   *
+   * SAVED, since 0065. Seeded from the specification and written back one
+   * curve at a time; an absent key is a curve at its natural shape, which is
+   * why this starts from `spec.bodyCurves` rather than merging over defaults.
+   */
+  const [curveBends, setCurveBends] = useState<CurveBends>(
+    () => curveBendsFrom(spec.bodyCurves),
+  );
   const [selectedCurve, setSelectedCurve] = useState<CurveId | null>(null);
+  /**
+   * WHICH CURVES ARE WAITING TO BE WRITTEN.
+   *
+   * A set rather than a value, because `trigger` REPLACES a pending save
+   * outright — bending the waist and then the hip inside one debounce window
+   * would otherwise send the hip and silently drop the waist. The task always
+   * writes whatever is dirty at the moment it runs, so a replaced timer loses
+   * nothing: the set accumulates across every replacement.
+   */
+  const dirtyCurves = useRef<Set<CurveId>>(new Set());
+  const curveSave = useAutosave<MeasurementSpecificationDetail | null>();
+  /** The latest bends, readable from inside a save task without making the
+   * task depend on them and re-arm the debounce on every keystroke. */
+  const curveBendsRef = useRef<CurveBends>(curveBends);
+  useEffect(() => { curveBendsRef.current = curveBends; }, [curveBends]);
+
+  /* A different specification is a different body: take its shaping, not the
+     one on screen. Keyed on the id so re-rendering with the same spec — which
+     happens on every save — cannot stamp on an edit in progress. */
+  const specId = spec.id;
+  useEffect(() => {
+    setCurveBends(curveBendsFrom(spec.bodyCurves));
+    dirtyCurves.current = new Set();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps -- by id, see above */
+  }, [specId]);
 
   /**
-   * ── A REFERENCE PERSON (PHASE 9) — HELD HERE, AND ONLY FOR THE SESSION ──
+   * Write every curve that is waiting, one PUT each.
+   *
+   * Per curve because that is how the row is addressed: a save that touches
+   * the waist cannot erase the hip, and the server returns the whole
+   * specification so the editor's copy stays canonical.
+   */
+  const flushCurves = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    const keys = [...dirtyCurves.current];
+    dirtyCurves.current = new Set();
+    let latest: MeasurementSpecificationDetail | null = null;
+    for (const key of keys) {
+      const bend = curveBendsRef.current[key] ?? 0;
+      latest = await json<MeasurementSpecificationDetail>(
+        `/api/measurement-specs/${specId}/curves/${encodeURIComponent(key)}`,
+        { method: 'PUT', body: JSON.stringify({ bend: bend === 0 ? null : bend }) },
+      );
+    }
+    return latest;
+  }, [specId]);
+
+  /**
+   * ── WHICH LANDMARKS ARE WAITING TO BE WRITTEN ──
+   *
+   * A set, and here it is not merely prudent — it is unavoidable. `movePoint`
+   * is not a one-landmark operation: dragging a paired point moves its partner,
+   * and dragging the AXIS moves all twenty-two. So the dirty set is filled by
+   * DIFFING the whole map rather than by recording which handle the pointer was
+   * on, because the handle is not the answer.
+   *
+   * It is also what makes `trigger`'s task-replacement safe: the task writes
+   * whatever is dirty at the moment it runs, so a replaced timer loses nothing.
+   */
+  const dirtyLandmarks = useRef<Set<BodyPointId>>(new Set());
+  const landmarkSave = useAutosave<MeasurementSpecificationDetail | null>();
+  const pointsRef = useRef<BodyPointPositions>(points);
+  useEffect(() => { pointsRef.current = points; }, [points]);
+
+  useEffect(() => {
+    setPoints(landmarksFrom(spec.landmarks));
+    setSelectedPoint(null);
+    dirtyLandmarks.current = new Set();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps -- by id, see above */
+  }, [specId]);
+
+  /**
+   * Write every landmark that is waiting: a PUT for one that has been moved,
+   * a DELETE for one that is back where the model puts it.
+   *
+   * THE DELETE IS THE RESET, and it is decided here rather than by a separate
+   * control, so that dragging a landmark home and pressing Reset landmarks
+   * produce the same stored state — which they should, because they are the
+   * same act.
+   */
+  const flushLandmarks = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    const keys = [...dirtyLandmarks.current];
+    dirtyLandmarks.current = new Set();
+    let latest: MeasurementSpecificationDetail | null = null;
+    let refused = 0;
+    for (const key of keys) {
+      const at = pointsRef.current[key];
+      const url = `/api/measurement-specs/${specId}/landmarks/${encodeURIComponent(key)}`;
+      try {
+        latest = isDefaultPosition(key, at)
+          ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
+          : await json<MeasurementSpecificationDetail>(url, {
+            method: 'PUT', body: JSON.stringify({ x: at.x, y: at.y }),
+          });
+      } catch {
+        /* Back in the queue so the next edit carries it, rather than dropping
+           every landmark behind this one in a queue already emptied. */
+        dirtyLandmarks.current.add(key);
+        refused += 1;
+      }
+    }
+    if (refused > 0) {
+      throw new Error(`${String(refused)} of ${String(keys.length)} landmarks did not store`);
+    }
+    return latest;
+  }, [specId]);
+
+  /**
+   * THE ONE WAY THE LANDMARKS CHANGE. Every control writes through here, so no
+   * edit can happen without being recorded — the failure that would look like
+   * saving working everywhere except the one handle somebody forgot.
+   */
+  /** How many landmarks are away from standard — which is exactly how many
+   * rows this specification holds, because absence IS the standard position. */
+  const movedLandmarks = BODY_POINT_IDS
+    .filter((id) => !isDefaultPosition(id, points[id])).length;
+
+  const editLandmarks = useCallback((next: BodyPointPositions) => {
+    setPoints((current) => {
+      for (const id of BODY_POINT_IDS) {
+        const was = current[id];
+        const now = next[id];
+        if (was.x !== now.x || was.y !== now.y) dirtyLandmarks.current.add(id);
+      }
+      pointsRef.current = next;
+      return next;
+    });
+    landmarkSave.trigger(flushLandmarks, (fresh) => { if (fresh !== null) onSpecChanged(fresh); });
+  }, [landmarkSave, flushLandmarks, onSpecChanged]);
+
+  const editCurves = useCallback((next: CurveBends) => {
+    setCurveBends((current) => {
+      for (const id of CURVE_IDS) {
+        if ((current[id] ?? 0) !== (next[id] ?? 0)) dirtyCurves.current.add(id);
+      }
+      curveBendsRef.current = next;
+      return next;
+    });
+    curveSave.trigger(flushCurves, (fresh) => { if (fresh !== null) onSpecChanged(fresh); });
+  }, [curveSave, flushCurves, onSpecChanged]);
+
+  /**
+   * WHICH POINTS ARE WAITING TO BE WRITTEN — the same set the curves keep, for
+   * the same reason: `trigger` REPLACES a pending save outright, so dragging
+   * marker A, then marker B, then A again inside one debounce window would
+   * otherwise send whichever task was installed last and silently drop the
+   * rest. The task writes whatever is dirty AT THE MOMENT IT RUNS, so a
+   * replaced timer loses nothing — the set accumulates across every
+   * replacement, and an id in it is resolved against the current list, not
+   * against whatever it held when the edit happened.
+   */
+  const dirtyPoints = useRef<Set<CustomPointId>>(new Set());
+  const pointSave = useAutosave<MeasurementSpecificationDetail | null>();
+  const customPointsRef = useRef<readonly CustomPoint[]>(customPoints);
+  useEffect(() => { customPointsRef.current = customPoints; }, [customPoints]);
+
+  /* A different specification is a different body. Keyed on the id, so
+     re-rendering with the same spec — which happens after every save — cannot
+     stamp on an edit in progress. */
+  useEffect(() => {
+    const read = customPointsFrom(spec.customPoints);
+    setCustomPoints(read.points);
+    setUnreadablePoints(read.rejected.length);
+    setSelectedCustom(null);
+    dirtyPoints.current = new Set();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps -- by id, see above */
+  }, [specId]);
+
+  /**
+   * Write every point that is waiting: one PUT each, or a DELETE for one that
+   * is no longer in the list.
+   *
+   * Per point because that is how the row is addressed. A save that moves one
+   * marker cannot erase another, and removing one cannot remove its
+   * neighbours — structurally, not by the client being careful. The server
+   * returns the whole specification so the editor's copy stays canonical.
+   *
+   * ── ONE POINT'S FAILURE IS NOT ITS NEIGHBOURS' ──
+   *
+   * Each write is attempted on its own. A loop that let the first rejection
+   * throw would abandon every point after it in the queue, having already
+   * emptied the dirty set — so an unrelated point's move would be gone on the
+   * next reload while the surface reported a single failure. A refused key
+   * goes BACK in the set instead, so the next edit carries it with it, and the
+   * throw at the end is what puts the bar into its failed state: some of this
+   * did not store, and the person is told rather than reassured.
+   */
+  const flushPoints = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    const keys = [...dirtyPoints.current];
+    dirtyPoints.current = new Set();
+    let latest: MeasurementSpecificationDetail | null = null;
+    let refused = 0;
+    for (const key of keys) {
+      const point = customPointsRef.current.find((p) => p.id === key);
+      const url = `/api/measurement-specs/${specId}/custom-points/${encodeURIComponent(key)}`;
+      try {
+        latest = point === undefined
+          ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
+          : await json<MeasurementSpecificationDetail>(url, {
+            method: 'PUT',
+            body: JSON.stringify({
+              label: point.label,
+              view: point.view,
+              symmetry: point.symmetry,
+              attachment: point.attachment,
+              measurement: point.measurement,
+            }),
+          });
+      } catch {
+        dirtyPoints.current.add(key);
+        refused += 1;
+      }
+    }
+    if (refused > 0) throw new Error(`${String(refused)} of ${String(keys.length)} points did not store`);
+    return latest;
+  }, [specId]);
+
+  /**
+   * THE ONE WAY THE LIST CHANGES. Every control writes through here so that
+   * nothing can edit a point without the edit being recorded as dirty — the
+   * failure that would look like a save working everywhere except the one
+   * control somebody forgot.
+   *
+   * A failed write leaves the point on screen and the state 'error'. The
+   * dirty set has already been taken by the task, so the edit is not retried
+   * on its own; moving the point again marks it dirty and tries afresh, which
+   * is what the surface tells the person to do.
+   */
+  const editCustomPoints = useCallback((
+    update: CustomPoint[] | ((current: CustomPoint[]) => CustomPoint[]),
+  ) => {
+    setCustomPoints((current) => {
+      const next = typeof update === 'function' ? update(current) : update;
+      const before = new Map(current.map((p) => [p.id, p]));
+      for (const p of next) {
+        const was = before.get(p.id);
+        if (was === undefined || !sameCustomPoint(was, p)) dirtyPoints.current.add(p.id);
+      }
+      const after = new Set(next.map((p) => p.id));
+      for (const id of before.keys()) if (!after.has(id)) dirtyPoints.current.add(id);
+      customPointsRef.current = next;
+      return next;
+    });
+    pointSave.trigger(flushPoints, (fresh) => { if (fresh !== null) onSpecChanged(fresh); });
+  }, [pointSave, flushPoints, onSpecChanged]);
+
+  /**
+   * ── A REFERENCE PERSON (PHASE 9) — HELD HERE, AND STORED (0069) ──
    *
    * Here for the reason the landmarks are: the canvas unmounts on a tab switch
    * and the workspace does not.
    *
-   * NOTHING PERSISTS ANY OF IT. The image is an object URL in this browser and
-   * is never uploaded: there is no column for a reference image, and putting
-   * one in object storage with no row pointing at it would be a file nobody can
-   * see, find or delete. The marks and the face region have no column either.
-   * The surface says so. What DOES persist is whatever a person applies — and
-   * that persists as measurements, exactly as if they had typed them.
+   * THIS USED TO SAY NOTHING PERSISTED ANY OF IT, and it was true. Now the
+   * picture goes to object storage by the editor's presigned path — only its
+   * digest leaves this browser; the key is derived server-side — and comes
+   * back as a short-lived URL minted on every read. The marks and the face
+   * region are rows on the picture's OWN row, written against its id, so a
+   * write already on the wire when the picture changed finds nothing rather
+   * than the new picture. What a person applies still persists as
+   * measurements, exactly as if they had typed them.
    */
   /* ONE REFERENCE PER SIDE. A front reference and a back reference are two
-     pictures, each with its own marks, aspect and face region — marks placed
-     on one picture mean nothing on the other. The Front/Back choice picks the
-     one on screen; the other is kept, not cleared. */
-  const [refSlots, setRefSlots] = useState<Record<BodyView, ReferenceSlot>>(
-    { front: EMPTY_REFERENCE, back: EMPTY_REFERENCE },
-  );
+     pictures, each with its own marks, aspect, label and face region — marks
+     placed on one picture mean nothing on the other. The Front/Back choice
+     picks the one on screen; the other is kept, not cleared. */
+  const [refSlots, setRefSlots] = useState<Record<BodyView, ReferenceSlot>>(() => ({
+    front: slotFromStored(spec.references.front), back: slotFromStored(spec.references.back),
+  }));
+  const refSlotsRef = useRef<Record<BodyView, ReferenceSlot>>(refSlots);
+  useEffect(() => { refSlotsRef.current = refSlots; }, [refSlots]);
+  /** Change one side — on the ref at once, because a flush may run before
+   * React re-renders, and in state. */
   const patchReference = useCallback((side: BodyView, patch: Partial<ReferenceSlot>): void => {
-    setRefSlots((s) => ({ ...s, [side]: { ...s[side], ...patch } }));
+    refSlotsRef.current = { ...refSlotsRef.current, [side]: { ...refSlotsRef.current[side], ...patch } };
+    setRefSlots((current) => ({ ...current, [side]: { ...current[side], ...patch } }));
   }, []);
   /* Bound to the side on screen AT THIS RENDER, so a picture that finishes
      loading after a switch still reports to the side it belongs to. */
   const refSide = bodyView;
-  const { image: refImage, aspect: refAspect, marks: refMarks, face: refFace } = refSlots[refSide];
-  const setRefMarks = (next: ReferenceMarks): void => { patchReference(refSide, { marks: next }); };
-  const setRefFace = (next: FaceRegion): void => { patchReference(refSide, { face: next }); };
+  const {
+    id: refId, image: refImage, aspect: refAspect, source: refSource, marks: refMarks, face: refFace,
+  } = refSlots[refSide];
   const setRefAspect = (aspect: number): void => { patchReference(refSide, { aspect }); };
-  const [refSource, setRefSource] = useState<ReferenceSource>('person');
   const [refTool, setRefTool] = useState<ReferenceTool>('mark');
   const [refSelected, setRefSelected] = useState<ReferenceMark | null>(null);
   /** Which estimates an Apply would write. All by default; each can be left
@@ -536,13 +849,220 @@ export function ActorReferenceWorkspace({
    * picture it came from is. */
   const [refApplied, setRefApplied] = useState<readonly PresetWrite[] | null>(null);
   const refFileRef = useRef<HTMLInputElement | null>(null);
+
+  /*
+   * ── WRITING THE REFERENCE ──
+   *
+   * Three autosave instances, one per kind of work, so a face that fails to
+   * store cannot clear a mark that is waiting, and the reverse. Each side has
+   * its own dirty set; a flush drains whatever is dirty for a side that HAS a
+   * row and leaves the rest for when it does — a mark placed while the
+   * picture is still being stored is written the moment its row arrives.
+   */
+  const dirtyRefMarks = useRef<Record<BodyView, Set<ReferenceMark>>>({ front: new Set(), back: new Set() });
+  const dirtyRefFace = useRef<Record<BodyView, boolean>>({ front: false, back: false });
+  const refMarkSave = useAutosave<MeasurementSpecificationDetail | null>();
+  const refFaceSave = useAutosave<MeasurementSpecificationDetail | null>();
+  const refImageSave = useAutosave<MeasurementSpecificationDetail | null>();
+  /** What the picture's own store was last asked to do, so a failure can say
+   * which act it was. */
+  const refImageAct = useRef<'label' | 'remove'>('label');
+  /** The picture's upload: on its way, failed, or neither. Per side. */
+  const [refUpload, setRefUpload] = useState<
+    Record<BodyView, { state: 'idle' | 'storing' | 'error'; message: string | null }>
+  >({ front: { state: 'idle', message: null }, back: { state: 'idle', message: null } });
+  /**
+   * A picture chosen on screen is waiting for its row. `previousId` is the
+   * row the store had when it was chosen — the one being replaced, or none —
+   * so the arrival of a DIFFERENT row is recognised as this picture's, and
+   * the old row, still in the store until the replacement lands, is not.
+   */
+  const awaitingRow = useRef<Record<BodyView, { previousId: string | null } | null>>({ front: null, back: null });
+  const onSpecFresh = useCallback((fresh: MeasurementSpecificationDetail | null): void => {
+    if (fresh !== null) onSpecChanged(fresh);
+  }, [onSpecChanged]);
+
+  const flushRefMarks = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    let latest: MeasurementSpecificationDetail | null = null;
+    let refused = 0;
+    let attempted = 0;
+    for (const side of BODY_VIEWS) {
+      const slot = refSlotsRef.current[side];
+      const keys = [...dirtyRefMarks.current[side]];
+      /* No row yet — the picture is still being stored, or was not. The marks
+         stay dirty and are written when the row arrives. */
+      if (keys.length === 0 || slot.id === null) continue;
+      dirtyRefMarks.current[side] = new Set();
+      for (const key of keys) {
+        const stored = storedReferenceMark(slot.marks, key);
+        const url = `/api/measurement-specs/${specId}/references/${slot.id}/marks/${encodeURIComponent(key)}`;
+        attempted += 1;
+        try {
+          latest = stored === null
+            ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
+            : await json<MeasurementSpecificationDetail>(url, { method: 'PUT', body: JSON.stringify(stored) });
+        } catch {
+          /* Back in the queue so the next edit carries it, rather than dropping
+             every mark behind this one in a queue already emptied. */
+          dirtyRefMarks.current[side].add(key);
+          refused += 1;
+        }
+      }
+    }
+    if (refused > 0) throw new Error(`${String(refused)} of ${String(attempted)} marks did not store`);
+    return latest;
+  }, [specId]);
+  const flushRefFace = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    let latest: MeasurementSpecificationDetail | null = null;
+    let refused = 0;
+    for (const side of BODY_VIEWS) {
+      const slot = refSlotsRef.current[side];
+      if (!dirtyRefFace.current[side] || slot.id === null) continue;
+      dirtyRefFace.current[side] = false;
+      const url = `/api/measurement-specs/${specId}/references/${slot.id}/face`;
+      try {
+        latest = slot.face === null
+          ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
+          : await json<MeasurementSpecificationDetail>(url, { method: 'PUT', body: JSON.stringify(slot.face) });
+      } catch {
+        dirtyRefFace.current[side] = true;
+        refused += 1;
+      }
+    }
+    if (refused > 0) throw new Error('the face region did not store');
+    return latest;
+  }, [specId]);
+  const triggerMarkSave = refMarkSave.trigger;
+  const triggerFaceSave = refFaceSave.trigger;
+  const triggerImageNow = refImageSave.triggerNow;
+  /** THE ONE WAY THE MARKS CHANGE: every control writes through here, so no
+   * edit can happen without being recorded — the same rule the landmarks
+   * keep. What changed is decided in STORED form, so a pair moved together
+   * is two marks and a mark dragged home is a delete. */
+  const setRefMarks = useCallback((next: ReferenceMarks): void => {
+    const side = refSide;
+    for (const key of changedReferenceMarks(refSlotsRef.current[side].marks, next)) {
+      dirtyRefMarks.current[side].add(key);
+    }
+    patchReference(side, { marks: next });
+    triggerMarkSave(flushRefMarks, onSpecFresh);
+  }, [refSide, patchReference, triggerMarkSave, flushRefMarks, onSpecFresh]);
+  /** Null puts the face back where the marks put it — a discrete act, sent
+   * at once; a drag is debounced like every other drag. */
+  const setRefFace = useCallback((next: FaceRegion | null): void => {
+    const side = refSide;
+    dirtyRefFace.current[side] = true;
+    patchReference(side, { face: next });
+    if (next === null) refFaceSave.triggerNow(flushRefFace, onSpecFresh);
+    else triggerFaceSave(flushRefFace, onSpecFresh);
+  }, [refSide, patchReference, refFaceSave, triggerFaceSave, flushRefFace, onSpecFresh]);
+  /** The label is a fact about the picture and is stored with it — at once,
+   * since a select is a discrete act. A picture with no row yet carries its
+   * label up with the upload instead. */
+  const setRefSource = useCallback((next: ReferenceSource): void => {
+    const side = refSide;
+    const slot = refSlotsRef.current[side];
+    patchReference(side, { source: next });
+    if (slot.id === null) return;
+    refImageAct.current = 'label';
+    triggerImageNow(
+      () => json<MeasurementSpecificationDetail>(`/api/measurement-specs/${specId}/references/${side}`, {
+        method: 'PATCH', body: JSON.stringify({ source: next }),
+      }),
+      onSpecFresh,
+    );
+  }, [refSide, patchReference, triggerImageNow, specId, onSpecFresh]);
+  /**
+   * FOLLOW THE STORE BY IDENTITY, NOT BY URL. The presigned URL changes on
+   * every read of the specification, and reloading the picture each time a
+   * landmark stores would flash it. So a slot is re-read from the store only
+   * when its ROW changes: the row a chosen picture was waiting for is adopted
+   * (the picture on screen stays; its marks and face are written now); any
+   * other change — another specification, a picture replaced or removed
+   * elsewhere, a removal confirmed — replaces the slot with what is stored.
+   */
+  const storedFront = spec.references.front;
+  const storedBack = spec.references.back;
+  useEffect(() => {
+    let next = refSlotsRef.current;
+    const adopted: BodyView[] = [];
+    for (const [side, stored] of [['front', storedFront], ['back', storedBack]] as const) {
+      const slot = next[side];
+      const waiting = awaitingRow.current[side];
+      if (waiting !== null) {
+        if (stored === null || stored.id === waiting.previousId) continue;
+        awaitingRow.current[side] = null;
+        next = { ...next, [side]: { ...slot, id: stored.id } };
+        adopted.push(side);
+        continue;
+      }
+      if ((stored?.id ?? null) === slot.id) continue;
+      next = { ...next, [side]: slotFromStored(stored) };
+    }
+    if (next !== refSlotsRef.current) {
+      refSlotsRef.current = next;
+      setRefSlots(next);
+    }
+    for (const side of adopted) {
+      const stored = side === 'front' ? storedFront : storedBack;
+      const label = next[side].source;
+      if (stored !== null && stored.source !== label) {
+        refImageAct.current = 'label';
+        triggerImageNow(
+          () => json<MeasurementSpecificationDetail>(`/api/measurement-specs/${specId}/references/${side}`, {
+            method: 'PATCH', body: JSON.stringify({ source: label }),
+          }),
+          onSpecFresh,
+        );
+      }
+      if (dirtyRefMarks.current[side].size > 0) triggerMarkSave(flushRefMarks, onSpecFresh);
+      if (dirtyRefFace.current[side]) triggerFaceSave(flushRefFace, onSpecFresh);
+    }
+  }, [
+    storedFront, storedBack, specId, triggerImageNow, triggerMarkSave, triggerFaceSave,
+    flushRefMarks, flushRefFace, onSpecFresh,
+  ]);
+  /** A stored picture whose URL expired while the tab sat elsewhere: mint a
+   * fresh one by re-reading the specification — once per row, so a picture
+   * that is genuinely gone cannot loop. */
+  const refreshedRow = useRef<Record<BodyView, string | null>>({ front: null, back: null });
+  const refreshReferenceImage = useCallback((side: BodyView): void => {
+    const slot = refSlotsRef.current[side];
+    if (slot.id === null || refreshedRow.current[side] === slot.id) return;
+    refreshedRow.current[side] = slot.id;
+    void json<MeasurementSpecificationDetail>(`/api/measurement-specs/${specId}`).then((fresh) => {
+      const stored = fresh.references[side];
+      if (stored !== null && stored.id === slot.id) {
+        patchReference(side, { image: { url: stored.imageUrl, name: 'Stored reference' } });
+      }
+      onSpecChanged(fresh);
+    }).catch(() => { /* the picture stays broken on screen, and its line says so */ });
+  }, [specId, patchReference, onSpecChanged]);
+  /** Send the chosen file up and, on failure, say so beside the picture —
+   * which stays on screen for the session, marks and all. */
+  const storeReferenceImage = useCallback((side: BodyView, file: File): void => {
+    setRefUpload((u) => ({ ...u, [side]: { state: 'storing', message: null } }));
+    onUploadReference(side, file, refSlotsRef.current[side].source).then(
+      () => { setRefUpload((u) => ({ ...u, [side]: { state: 'idle', message: null } })); },
+      (cause: unknown) => {
+        setRefUpload((u) => ({
+          ...u, [side]: { state: 'error', message: cause instanceof Error ? cause.message : String(cause) },
+        }));
+      },
+    );
+  }, [onUploadReference]);
   /* An object URL holds the file's bytes until it is revoked. Revoked when it
      is replaced and when the workspace goes, so a reference cleared from the
-     screen is also cleared from memory. */
+     screen is also cleared from memory. A stored picture's URL is not an
+     object URL and there is nothing to revoke. */
   const frontRefUrl = refSlots.front.image?.url ?? null;
   const backRefUrl = refSlots.back.image?.url ?? null;
-  useEffect(() => () => { if (frontRefUrl !== null) URL.revokeObjectURL(frontRefUrl); }, [frontRefUrl]);
-  useEffect(() => () => { if (backRefUrl !== null) URL.revokeObjectURL(backRefUrl); }, [backRefUrl]);
+  useEffect(() => () => {
+    if (frontRefUrl !== null && frontRefUrl.startsWith('blob:')) URL.revokeObjectURL(frontRefUrl);
+  }, [frontRefUrl]);
+  useEffect(() => () => {
+    if (backRefUrl !== null && backRefUrl.startsWith('blob:')) URL.revokeObjectURL(backRefUrl);
+  }, [backRefUrl]);
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -1033,11 +1553,40 @@ export function ActorReferenceWorkspace({
    * another, so they go with it — as does the face, and the note about what
    * the last Apply wrote. The MEASUREMENTS stay: they are the body's now. */
   const setReferenceImage = (next: { url: string; name: string } | null): void => {
-    patchReference(refSide, { image: next, aspect: null, marks: DEFAULT_REFERENCE_MARKS, face: null });
+    const side = refSide;
+    const current = refSlotsRef.current[side];
+    /* Whatever was waiting to be written was about the OLD picture. */
+    dirtyRefMarks.current[side] = new Set();
+    dirtyRefFace.current[side] = false;
+    if (next === null) {
+      /* The id is KEPT on the emptied slot until the store confirms: the
+         store's read of this specification names the old row until the
+         DELETE lands, and a slot without the id would be refilled from it. */
+      awaitingRow.current[side] = null;
+      patchReference(side, { ...EMPTY_REFERENCE, id: current.id, source: current.source });
+      setRefUpload((u) => ({ ...u, [side]: { state: 'idle', message: null } }));
+      if (current.id !== null) {
+        refImageAct.current = 'remove';
+        triggerImageNow(
+          () => json<MeasurementSpecificationDetail>(
+            `/api/measurement-specs/${specId}/references/${side}`, { method: 'DELETE' },
+          ),
+          onSpecFresh,
+        );
+      }
+    } else {
+      awaitingRow.current[side] = { previousId: current.id };
+      patchReference(side, { id: null, image: next, aspect: null, marks: DEFAULT_REFERENCE_MARKS, face: null });
+    }
     setRefSelected(null);
     setRefPending(false);
     setRefApplied(null);
   };
+  /** What the bar reports about the reference: how many marks would be
+   * stored, and what the excluded region is called on this side. */
+  const refStoredMarks = REFERENCE_MARKS.filter((m) => storedReferenceMark(refMarks, m) !== null).length;
+  const refUploadState = refUpload[refSide];
+  const refFaceWord = refSide === 'back' ? 'Head region' : 'Face region';
   /* Overwriting a value saved on the specification is asked about first; a
      value held only for the session is not worth a question. */
   const chooseBodyType = (id: BodyTypeId): void => {
@@ -1107,7 +1656,20 @@ export function ActorReferenceWorkspace({
                 setInvalid({ id: def.id, why: read.validity });
               }
             }}
-            onBlur={() => { setTyping(null); setInvalid(null); }}
+            /*
+             * A REFUSED VALUE STAYS ON SCREEN UNTIL THE NEXT EDIT. This used
+             * to clear both the typed text and the refusal on blur, so a
+             * person who typed 920, read nothing, and tabbed away saw the
+             * field snap back to the stored value with no trace that
+             * anything had been refused — a typo silently reverted is better
+             * than one silently stored, and worse than one explained. A valid
+             * or empty field still clears its draft on blur, as before.
+             */
+            onBlur={() => {
+              if (invalid !== null && invalid.id === def.id) return;
+              setTyping(null);
+              setInvalid(null);
+            }}
           />
           <span className="bodypt__unit" data-testid={`body-measure-unit-${def.id}`}>
             {gridUnit}
@@ -1417,7 +1979,7 @@ export function ActorReferenceWorkspace({
           <button
             type="button" className="actorws__seg" data-testid="body-point-reset"
             disabled={locked}
-            onClick={() => { setPoints(DEFAULT_POSITIONS); setSelectedPoint(null); }}
+            onClick={() => { editLandmarks(DEFAULT_POSITIONS); setSelectedPoint(null); }}
           >
             Reset landmarks
           </button>
@@ -1445,10 +2007,26 @@ export function ActorReferenceWorkspace({
             settled and forgets on reload is the failure this product names
             elsewhere, and a note costs nothing.
           */}
-          <span className="actorws__note-row" data-testid="body-point-unsaved">
-            <span className="actorws__pill">
-              Landmarks are not saved yet — a reload returns them to the standard positions.
-            </span>
+          {/*
+            WAS A WARNING, IS NOW A STATE. This said landmarks were not saved
+            and that a reload returned them to standard. Both were true and
+            neither is any longer. What replaces it reports rather than
+            reassures: a person needs to know their placements are safe BEFORE
+            they close the tab, and needs to know when they are not.
+
+            NO STATE'S WORDING MAY CONTAIN ANOTHER'S — "Unsaved" holds the word
+            "saved", and that once let an assertion pass while a write was
+            still in flight. The stored state says "stored" and no other state
+            spells it the same way round.
+          */}
+          <span className="actorws__hint" data-testid="body-point-save">
+            {landmarkSave.state === 'saving' ? 'Storing the landmarks…'
+              : landmarkSave.state === 'error'
+                ? 'The landmarks did not store. They are still on screen — move one to try again.'
+                : landmarkSave.state === 'dirty' ? 'Landmarks not yet stored.'
+                  : movedLandmarks > 0
+                    ? `${String(movedLandmarks)} landmark${movedLandmarks === 1 ? '' : 's'} stored with this specification.`
+                    : 'Every landmark is at its standard position.'}
           </span>
         </div>
       ) : null}
@@ -1521,7 +2099,7 @@ export function ActorReferenceWorkspace({
           <button
             type="button" className="actorws__seg" data-testid="body-curve-reset"
             disabled={locked || !isBent(curveBends)}
-            onClick={() => { setCurveBends(NO_BENDS); }}
+            onClick={() => { editCurves(NO_BENDS); }}
           >
             Reset curves
           </button>
@@ -1530,8 +2108,26 @@ export function ActorReferenceWorkspace({
             use the arrow keys. The measurements still set where the body is and
             how wide.
           </span>
-          <span className="actorws__warn" data-testid="body-curve-unsaved">
-            Curves are not saved yet — a reload returns them to their natural shape.
+          {/*
+            WAS A WARNING, IS NOW A STATE. The sentence here used to say curves
+            were not saved, which was true and is no longer. What replaces it
+            is not a reassurance but a report: a person needs to know their
+            shaping is safe BEFORE they close the tab, and needs to know when
+            it is not.
+          */}
+          <span className="actorws__hint" data-testid="body-curve-save">
+            {/*
+              NO STATE'S WORDING MAY CONTAIN ANOTHER'S. "Unsaved changes" holds
+              the word "saved", and a test looking for it passed while a save
+              was still pending — which is the same way a person skims a
+              status line. The stored state says "stored".
+            */}
+            {curveSave.state === 'saving' ? 'Storing the shaping…'
+              : curveSave.state === 'error'
+                ? 'The shaping did not store. It is still on screen — move a handle to try again.'
+                : curveSave.state === 'dirty' ? 'Shaping not yet stored.'
+                  : isBent(curveBends) ? 'Shaping stored with this specification.'
+                    : 'Every edge is at its natural shape.'}
           </span>
         </div>
       ) : null}
@@ -1779,13 +2375,48 @@ export function ActorReferenceWorkspace({
             A custom point&apos;s measurement is recorded with it and does not reshape the
             body — only the measurements under Measure do.
           </span>
-          {/* SAID ON THE SURFACE, not discovered after a reload. */}
-          <span className="actorws__note-row" data-testid="custom-point-unsaved">
-            <span className="actorws__pill">
-              Custom points are not saved yet — a reload removes them. The specification
-              has nowhere to store them so far.
-            </span>
+          {/*
+            WAS A WARNING, IS NOW A STATE. This said custom points were not
+            saved and that the specification had nowhere to put them. Both were
+            true and neither is any longer. What replaces it is not a
+            reassurance but a report: a person needs to know their points are
+            safe BEFORE they close the tab, and needs to know when they are not.
+
+            NO STATE'S WORDING MAY CONTAIN ANOTHER'S — "Unsaved changes" holds
+            the word "saved", and a test looking for it once passed while a
+            save was still in flight, which is also how a person skims a status
+            line. The stored state says "stored" and no other state spells that
+            word the same way round.
+          */}
+          <span className="actorws__hint" data-testid="custom-point-save">
+            {pointSave.state === 'saving' ? 'Storing the points…'
+              : pointSave.state === 'error'
+                ? 'The points did not store. They are still on screen — move one to try again.'
+                : pointSave.state === 'dirty' ? 'Points not yet stored.'
+                  : visibleCustom.length > 0 ? 'Points stored with this specification.'
+                    : customPoints.length > 0
+                      /* THE LIST BELOW IS ONE VIEW'S; THIS BAR IS THE WHOLE
+                         SPECIFICATION'S. Deleting the last point on the Front
+                         used to leave "Points stored" over an empty list,
+                         which is true of the specification and reads as a
+                         deletion that did not take. Say which. */
+                      ? 'Points stored with this specification — none on this view.'
+                      : 'No points on this body yet.'}
           </span>
+          {/*
+            A POINT THAT WAS STORED AND CANNOT BE READ BACK IS NOT AN ABSENCE.
+            The reader refuses a malformed point rather than repairing it — a
+            coordinate moved to 0 is a point in the corner of the frame, and
+            nobody can tell that from one somebody put there. So the count is
+            said rather than swallowed, and the rows are left where they are.
+          */}
+          {unreadablePoints > 0 ? (
+            <span className="actorws__warn" data-testid="custom-point-unreadable">
+              {unreadablePoints === 1
+                ? 'One stored point could not be read back and is not on screen. It has not been removed.'
+                : `${String(unreadablePoints)} stored points could not be read back and are not on screen. They have not been removed.`}
+            </span>
+          ) : null}
           <ul className="bodypt__custom-list" data-testid="custom-point-list">
             {visibleCustom.map((p) => {
               const nameProblem = renaming !== null && renaming.id === p.id
@@ -1814,7 +2445,7 @@ export function ActorReferenceWorkspace({
                         const raw = e.target.value;
                         setRenaming({ id: p.id, raw });
                         const renamed = renameCustomPoint(customPoints, p.id, raw);
-                        if (renamed.problem === null) setCustomPoints(renamed.points);
+                        if (renamed.problem === null) editCustomPoints(renamed.points);
                       }}
                       onBlur={() => setRenaming(null)}
                     />
@@ -1830,7 +2461,7 @@ export function ActorReferenceWorkspace({
                         const next = CUSTOM_SYMMETRIES.find((s) => s === e.target.value);
                         if (next === undefined) return;
                         const placed = baseFrame(points);
-                        setCustomPoints((cs) => cs.map((q) => (q.id === p.id ? withSymmetry(q, placed, next) : q)));
+                        editCustomPoints((cs) => cs.map((q) => (q.id === p.id ? withSymmetry(q, placed, next) : q)));
                       }}
                     >
                       {CUSTOM_SYMMETRIES.map((s) => <option key={s} value={s}>{SYMMETRY_LABEL[s]}</option>)}
@@ -1845,7 +2476,7 @@ export function ActorReferenceWorkspace({
                       disabled={locked}
                       onChange={(e) => {
                         const kind = MEASUREMENT_KINDS.find((k) => k === e.target.value);
-                        setCustomPoints((cs) => setCustomMeasurement(
+                        editCustomPoints((cs) => setCustomMeasurement(
                           cs, p.id, kind === undefined ? null : { kind, valueCm: m?.valueCm ?? null },
                         ));
                       }}
@@ -1874,7 +2505,7 @@ export function ActorReferenceWorkspace({
                           const read = readCustomMeasurement(raw, gridUnit);
                           if (read.validity === 'ok' || read.validity === 'empty') {
                             setCustomInvalid(null);
-                            setCustomPoints((cs) => setCustomMeasurement(cs, p.id, { kind: m.kind, valueCm: read.value }));
+                            editCustomPoints((cs) => setCustomMeasurement(cs, p.id, { kind: m.kind, valueCm: read.value }));
                           } else {
                             setCustomInvalid({ id: p.id, why: read.validity });
                           }
@@ -1894,7 +2525,7 @@ export function ActorReferenceWorkspace({
                     aria-label={`Delete ${p.label}`}
                     disabled={locked}
                     onClick={() => {
-                      setCustomPoints((cs) => deleteCustomPoint(cs, p.id));
+                      editCustomPoints((cs) => deleteCustomPoint(cs, p.id));
                       if (selectedCustom === p.id) setSelectedCustom(null);
                     }}
                   >
@@ -1935,7 +2566,10 @@ export function ActorReferenceWorkspace({
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
-              if (file !== undefined) setReferenceImage({ url: URL.createObjectURL(file), name: file.name });
+              if (file === undefined) return;
+              const side = refSide;
+              setReferenceImage({ url: URL.createObjectURL(file), name: file.name });
+              storeReferenceImage(side, file);
             }}
           />
           <button
@@ -1983,22 +2617,72 @@ export function ActorReferenceWorkspace({
           </div>
           <button
             type="button" className="actorws__seg" data-testid="reference-reset-marks"
-            disabled={refImage === null || refMarks.placed.length === 0}
+            disabled={refImage === null || refStoredMarks === 0}
             onClick={() => { setRefMarks(DEFAULT_REFERENCE_MARKS); setRefSelected(null); }}
           >
             Reset marks
+          </button>
+          <button
+            type="button" className="actorws__seg" data-testid="reference-reset-face"
+            disabled={refImage === null || refFace === null}
+            onClick={() => { setRefFace(null); }}
+          >
+            Reset {refSide === 'back' ? 'head' : 'face'}
           </button>
           <span className="actorws__hint bodypt__readout-line" data-testid="reference-honesty">
             Nothing on this page analyses the image. You move each mark onto the reference, and
             proportions are read only from marks you have moved.
           </span>
-          <span className="actorws__note-row" data-testid="reference-unsaved">
-            <span className="actorws__pill">
-              The reference, its marks and its face region are not saved — a reload clears them.
-              Estimates you apply become measurements, saved wherever this specification has a place
-              for them.
+          {/*
+            WAS A WARNING, IS NOW THREE STATES. This said the reference, its
+            marks and its face region were not saved and that a reload cleared
+            them. All true, none any longer. What replaces it reports rather
+            than reassures — one line per kind of work, because the picture,
+            the marks and the face are stored separately and can fail
+            separately, and a person needs to know WHICH is safe before they
+            close the tab.
+
+            NO STATE'S WORDING MAY CONTAIN ANOTHER'S: the stored state says
+            "stored with this specification" and no other state spells it so.
+          */}
+          {refImage !== null || refImageSave.state === 'error' ? (
+            <span className="actorws__hint" data-testid="reference-image-save">
+              {refUploadState.state === 'storing' ? 'Storing the reference picture…'
+                : refUploadState.state === 'error'
+                  ? `The reference picture did not store${refUploadState.message === null ? '' : ` — ${refUploadState.message}`}. `
+                    + 'It is still on screen — choose it again to try again.'
+                  : refImageSave.state === 'error'
+                    ? (refImageAct.current === 'remove'
+                      ? 'The reference picture could not be removed — it is still kept. Reload to see it.'
+                      : 'The picture’s label did not store. Choose the label again to try again.')
+                    : refId !== null ? 'Reference picture stored with this specification.'
+                      : 'Reference picture not yet stored.'}
             </span>
-          </span>
+          ) : null}
+          {refImage !== null ? (
+            <span className="actorws__hint" data-testid="reference-mark-save">
+              {refId === null && (refStoredMarks > 0 || refMarkSave.state === 'dirty')
+                ? 'Marks wait for the picture.'
+                : refMarkSave.state === 'saving' ? 'Storing the marks…'
+                  : refMarkSave.state === 'error'
+                    ? 'The marks did not store. They are still on screen — move one to try again.'
+                    : refMarkSave.state === 'dirty' ? 'Marks not yet stored.'
+                      : refStoredMarks > 0
+                        ? `${String(refStoredMarks)} mark${refStoredMarks === 1 ? '' : 's'} stored with this specification.`
+                        : 'Every mark is at its starting place.'}
+            </span>
+          ) : null}
+          {refImage !== null ? (
+            <span className="actorws__hint" data-testid="reference-face-save">
+              {refId === null && refFace !== null ? `${refFaceWord} waits for the picture.`
+                : refFaceSave.state === 'saving' ? `Storing the ${refFaceWord.toLowerCase()}…`
+                  : refFaceSave.state === 'error'
+                    ? `The ${refFaceWord.toLowerCase()} did not store. It is still on screen — move it to try again.`
+                    : refFaceSave.state === 'dirty' ? `${refFaceWord} not yet stored.`
+                      : refFace !== null ? `${refFaceWord} stored with this specification.`
+                        : `${refFaceWord} follows the marks.`}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -2106,7 +2790,7 @@ export function ActorReferenceWorkspace({
             backImageUrl={spec.backImageUrl}
             viewLabel={VIEW_TITLE[bodyView]}
             positions={points}
-            onChange={setPoints}
+            onChange={editLandmarks}
             selectedId={selectedPoint}
             onSelect={selectLandmark}
             readOnly={locked}
@@ -2122,7 +2806,7 @@ export function ActorReferenceWorkspace({
             photoReference={photoReference}
             view={bodyView}
             customPoints={customPoints}
-            onCustomPoints={setCustomPoints}
+            onCustomPoints={editCustomPoints}
             selectedCustomId={selectedCustom}
             onSelectCustom={selectCustom}
             placing={placing}
@@ -2132,7 +2816,7 @@ export function ActorReferenceWorkspace({
               setCustomForm(EMPTY_FORM);
             }}
             curveBends={curveBends}
-            onCurveBends={setCurveBends}
+            onCurveBends={editCurves}
             selectedCurve={selectedCurve}
             onSelectCurve={setSelectedCurve}
           />
@@ -2153,6 +2837,7 @@ export function ActorReferenceWorkspace({
             data-testid="reference-workspace"
             data-loaded={refImage !== null}
             data-aspect={refAspect ?? ''}
+            data-reference-id={refId ?? ''}
           >
             <section className="bodyref__col" aria-label="Reference">
               <h4 className="bodyref__eyebrow" data-testid="reference-side" data-side={refSide}>
@@ -2190,6 +2875,7 @@ export function ActorReferenceWorkspace({
                   readOnly={false}
                   onAspect={setRefAspect}
                   faceLabel={refSide === 'back' ? 'Head' : 'Face'}
+                  onImageError={() => { refreshReferenceImage(refSide); }}
                 />
               )}
               <p className="bodyref__caption" data-testid="reference-caption">
@@ -2208,7 +2894,7 @@ export function ActorReferenceWorkspace({
                 backImageUrl={spec.backImageUrl}
                 viewLabel={VIEW_TITLE[bodyView]}
                 positions={points}
-                onChange={setPoints}
+                onChange={editLandmarks}
                 selectedId={null}
                 onSelect={() => {}}
                 readOnly
@@ -2224,7 +2910,7 @@ export function ActorReferenceWorkspace({
                 photoReference={photoReference}
                 view={bodyView}
                 customPoints={customPoints}
-                onCustomPoints={setCustomPoints}
+                onCustomPoints={editCustomPoints}
                 selectedCustomId={null}
                 onSelectCustom={() => {}}
                 placing={null}

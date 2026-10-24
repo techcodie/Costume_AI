@@ -14,6 +14,7 @@
  * character — the parser does, on upload. It is seeded as the owner, which is
  * what the parse would have written.
  */
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import postgres from 'postgres';
@@ -66,7 +67,7 @@ async function seed(): Promise<void> {
           boundary_rule_id
         ) values (
           ${orgId}, ${project?.id ?? ''}, ${script?.id ?? ''}, 0, 1000,
-          ${`fp-${orgId}`}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+          ${sceneFingerprint(orgId)}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
           ${owner.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
         ) returning id`;
       return {
@@ -142,6 +143,24 @@ const asAlice = (m: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, p?
   call(ids.alice, ORG_A, m, url, p);
 const asBob = (m: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, p?: unknown) =>
   call(ids.bob, ORG_B, m, url, p);
+
+/**
+ * A FINGERPRINT A PARSER COULD ACTUALLY EMIT.
+ *
+ * This fixture seeded `fp-<orgId>`, which no parse produces: a fingerprint is
+ * `sha256(...).slice(0, 32)`. It went unnoticed while nothing constrained the
+ * value, and 0075 made it visible — `costumes.scene_key` is `p:<fingerprint>`
+ * with a CHECK pinning 32 hex, so a costume linked to this scene was refused
+ * with 23514 and the route answered 500.
+ *
+ * The CHECK is right and the fixture was wrong, which is the same conclusion
+ * `dc40db3` reached for the measurement-specification fixture and `59e765e`
+ * for the web ones. Fixed by making the fixture realistic, never by loosening
+ * the constraint.
+ */
+function sceneFingerprint(seed: string): string {
+  return createHash('sha256').update(seed).digest('hex').slice(0, 32);
+}
 
 describe('the roster', () => {
   it('lists a project cast, leads first', async () => {
@@ -341,8 +360,13 @@ describe('costumes', () => {
     expect(statusOnly.json().name).toBe('Field Dress');
     expect(statusOnly.json().config.colors.primary).toBe('#553311');
 
-    // config replaces: clearing a colour has to be expressible.
+    // config replaces: clearing a colour has to be expressible. THAT is why a
+    // merging PATCH was not the answer to the lost update below — a merge
+    // cannot express a deletion by omission, and this assertion is what it
+    // would have cost.
+    const beforeConfig = await asAlice('GET', `/v1/costumes/${id}`);
     const configPatch = await asAlice('PATCH', `/v1/costumes/${id}`, {
+      version: beforeConfig.json().version,
       config: { colors: { secondary: '#aabbcc' }, accessories: [] },
     });
     expect(configPatch.json().config.colors.primary).toBeNull();
@@ -432,6 +456,9 @@ describe('the embroidery artwork key is derived, never accepted', () => {
     });
     expect(ok.statusCode).toBe(201);
     const onUpdate = await asAlice('PATCH', `/v1/costumes/${ok.json().id}`, {
+      /* A current version, so the refusal under test is the sourceKey one and
+         not the concurrency precondition in front of it. */
+      version: ok.json().version,
       config: { embroidery: named },
     });
     expect(onUpdate.statusCode, onUpdate.body).toBe(400);
@@ -508,5 +535,155 @@ describe('config normalisation', () => {
       const config = normalizeConfig({ embroidery: { sourceSha256: bad } }, SCOPE);
       expect(config.embroidery?.sourceKey, `accepted ${JSON.stringify(bad)}`).toBeNull();
     }
+  });
+});
+
+/**
+ * ══ TWO PEOPLE, ONE COSTUME, AND THE WORK THAT DISAPPEARS ══
+ *
+ * `PATCH /v1/costumes/:id` replaces `config` wholesale. That is deliberate and
+ * is tested above — "clearing a colour has to be expressible", and a merging
+ * PATCH could not express a deletion by omission.
+ *
+ * The cost is a read-modify-write over a shared blob, and TWO SURFACES ALREADY
+ * DO IT. `EmbroideryStudio` reads the costume back before writing so it does
+ * not erase the colours, and its comment says so. `CostumeEditor` builds its
+ * payload from the costume it loaded, and `costumeConfigForWrite` re-sends the
+ * EMBROIDERY key along with everything else. So both clients transmit the
+ * whole config, each from its own load-time snapshot.
+ *
+ * When they overlap, one silently drops the other's work and THE SYMPTOM IS AN
+ * ABSENCE — nothing errors, and the screen shows a costume that is simply
+ * missing something somebody did. This repo has been bitten four times by that
+ * shape in the scene-key defects and records it as the dangerous kind.
+ *
+ * These tests interleave the two writers. The first was written BEFORE the fix
+ * and asserted the erasure, so the defect was demonstrated rather than
+ * described; it now asserts the refusal, and the erasure it recorded is in the
+ * history beside this comment. They are the regression now.
+ */
+describe('two writers over one costume', () => {
+  it('a stale config write is refused, and says what changed under it', async () => {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+      name: 'Parade Coat',
+      config: { colors: { primary: '#553311' }, accessories: ['Belt'] },
+    });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().id;
+
+    /* ── A reads. The costume editor loads its draft here. ── */
+    const readA = await asAlice('GET', `/v1/costumes/${id}`);
+    expect(readA.statusCode).toBe(200);
+    const configA = readA.json().config;
+
+    /* ── B reads the same costume, then saves an embroidery design. ── */
+    const readB = await asAlice('GET', `/v1/costumes/${id}`);
+    expect(readB.statusCode).toBe(200);
+    const wroteB = await asAlice('PATCH', `/v1/costumes/${id}`, {
+      version: readB.json().version,
+      config: {
+        ...readB.json().config,
+        embroidery: {
+          sourceSha256: null,
+          sourceName: null,
+          style: 'satin',
+          density: 'medium',
+          stitchLength: 'medium',
+          thickness: 'standard',
+          simplify: 1,
+          removeBackground: true,
+          threadKeys: [],
+          garment: 'tshirt',
+          placement: { preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0 },
+        },
+      },
+    });
+    expect(wroteB.statusCode).toBe(200);
+    expect(wroteB.json().config.embroidery, 'B’s design did not save').not.toBeNull();
+
+    /* ── A writes, from the copy it read BEFORE B saved. ── */
+    const wroteA = await asAlice('PATCH', `/v1/costumes/${id}`, {
+      version: readA.json().version,
+      config: { ...configA, colors: { primary: '#114422' } },
+    });
+
+    /*
+     * WHAT BECAME IMPOSSIBLE, which is how a race fix is verified — not by
+     * what became fast. Before the fix this returned 200 and B's design was
+     * gone from the row with nothing saying so.
+     */
+    expect(wroteA.statusCode, 'a stale config write was allowed').toBe(409);
+    expect(wroteA.json().error).toMatch(/changed while you were working/);
+
+    /* The refusal carries what the caller needs to recover, the way the
+       cost-ceiling 409s carry spentUsd and ceilingUsd. */
+    expect(wroteA.json().currentVersion, 'no current version to recover from').toBeTruthy();
+    expect(wroteA.json().currentVersion).not.toBe(readA.json().version);
+    expect(wroteA.json().changed, 'the refusal did not say what changed')
+      .toContain('embroidery');
+
+    /* ── And nothing was written. ── */
+    const after = await asAlice('GET', `/v1/costumes/${id}`);
+    expect(after.json().config.embroidery, 'the design was erased anyway').not.toBeNull();
+    expect(after.json().config.colors.primary, 'the refused write landed anyway')
+      .toBe('#553311');
+  });
+
+  it('a write carrying the current version succeeds, so the refusal is not a wall', async () => {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+      name: 'Greatcoat', config: { colors: { primary: '#553311' } },
+    });
+    const id = created.json().id;
+
+    const read = await asAlice('GET', `/v1/costumes/${id}`);
+    const first = await asAlice('PATCH', `/v1/costumes/${id}`, {
+      version: read.json().version,
+      config: { colors: { primary: '#114422' } },
+    });
+    expect(first.statusCode).toBe(200);
+
+    /* The version MOVES on a write, or a second stale write would be let
+       through — the token has to be invalidated by the thing it guards. */
+    expect(first.json().version, 'the version did not move').not.toBe(read.json().version);
+
+    const again = await asAlice('PATCH', `/v1/costumes/${id}`, {
+      version: first.json().version,
+      config: { colors: { primary: '#aabbcc' } },
+    });
+    expect(again.statusCode).toBe(200);
+    expect(again.json().config.colors.primary).toBe('#aabbcc');
+  });
+
+  it('a config write with no version is refused, naming what to send', async () => {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+      name: 'Cloak', config: { colors: { primary: '#553311' } },
+    });
+    const id = created.json().id;
+
+    /* OPTIONAL WOULD NOT CLOSE THE HOLE. A version honoured by writers that
+       send it and ignored by writers that do not leaves exactly the gap it
+       was added for, so its absence is a 400 rather than a silent pass. */
+    const response = await asAlice('PATCH', `/v1/costumes/${id}`, {
+      config: { colors: { primary: '#114422' } },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toMatch(/version is required/);
+    expect(response.json().detail, 'the refusal did not say how to recover')
+      .toMatch(/Read the costume first/);
+  });
+
+  it('fields other than config still patch without a version', async () => {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+      name: 'Tunic', config: { colors: { primary: '#553311' } },
+    });
+    const id = created.json().id;
+
+    /* THE ASYMMETRY IS THE POINT. Every other field is independently
+       keep-or-replace, so a write aimed at one cannot carry a stale copy of
+       another. Only the blob has that property. */
+    const response = await asAlice('PATCH', `/v1/costumes/${id}`, { status: 'approved' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().status).toBe('approved');
+    expect(response.json().config.colors.primary).toBe('#553311');
   });
 });

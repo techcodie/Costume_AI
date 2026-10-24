@@ -24,6 +24,8 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { girthFactors } from '../lib/body-girth';
+
 import { seedOrg, useSession } from './fixtures';
 
 test.use({ viewport: { width: 1400, height: 1400 } });
@@ -166,10 +168,25 @@ async function addPoint(page: Page, opts: {
   await page.getByTestId('custom-point-add').click();
   await expect(page.getByTestId('custom-point-placing')).toBeVisible();
   const where = await onScreen(page, opts.at);
-  await page.mouse.click(where.x, where.y);
+  /*
+   * The placement is a WRITE, and the test waits for the write's round trip
+   * rather than for the words that follow it. A fifteen-second wait on the
+   * hint once took eighty-four seconds to fail on a stalled host, with the
+   * PUT still in flight — the words were true ("not yet stored"), and the
+   * assertion could not say whether the save path or the machine was the
+   * problem. Waiting on the response says which.
+   */
+  await Promise.all([storedRoundTrip(page), page.mouse.click(where.x, where.y)]);
   await expect(page.getByTestId('custom-point-placing')).toHaveCount(0);
   await expect.poll(async () => (await pointsModel(page)).custom.some((c) => c.label === opts.label)).toBe(true);
   return entry(await pointsModel(page), opts.label);
+}
+
+/** The next PUT of a custom point coming back — the server's answer, whatever
+ * it is. The test that provokes a refusal reads the status itself. */
+function storedRoundTrip(page: Page): Promise<void> {
+  return page.waitForResponse((r) => r.url().includes('/custom-points/')
+    && r.request().method() === 'PUT', { timeout: 30_000 }).then(() => undefined);
 }
 
 function markerOf(page: Page, id: string, side: string): Locator {
@@ -295,10 +312,13 @@ test.describe('custom body points — the surface', () => {
     const drawnBefore = await markerFraction(page, e.id, 'left');
     const frameBefore = await page.getByTestId('body-point-frame').boundingBox();
     if (frameBefore === null) throw new Error('no frame');
-    /* Narrow enough that the frame is limited by WIDTH. At 900px it is still
-       limited by the stage's height and keeps its size, which the guard below
-       caught — the same reason the Phase 1 resize test uses 620. */
-    await page.setViewportSize({ width: 620, height: 1400 });
+    /* Narrow enough that the frame is limited by WIDTH rather than by the
+       stage's height. 620 used to clear that threshold because the 272px nav
+       rail came out of the window before the content saw it; below 900px the
+       shell stacks and the rail sits above the content, so 620 now leaves the
+       frame 620px and it stops changing size at all. 400 puts width back in
+       charge. Same reason, same new number, as the Phase 1 resize test. */
+    await page.setViewportSize({ width: 400, height: 1400 });
     /* Non-vacuity: the frame really is a different size now. */
     await expect.poll(async () => (await page.getByTestId('body-point-frame').boundingBox())?.width ?? frameBefore.width)
       .toBeLessThan(frameBefore.width - 20);
@@ -370,7 +390,7 @@ test.describe('custom body points — the surface', () => {
       expect(Math.abs(d.y - want.y)).toBeLessThan(1e-9);
     }
     /* At the waist, that is the waist's own growth. */
-    expect(hw(b34, 'waist') / hw(b32, 'waist')).toBeCloseTo(86.4 / 81.3, 6);
+    expect(hw(b34, 'waist') / hw(b32, 'waist')).toBeCloseTo(girthFactors('waist', 81.3, 86.4).width, 6);
     expect((c - d34.x) / (c - d32.x)).toBeCloseTo(hw(b34, 'waist') / hw(b32, 'waist'), 2);
     expect(b34.customSymmetric).toBe(true);
 
@@ -422,14 +442,13 @@ test.describe('custom body points — the surface', () => {
     expect(realAfter.offsetCm / realBefore.offsetCm).toBeCloseTo(50 / 40, 6);
     expect(entry(await pointsModel(page), 'Pocket opening').placed).toEqual(e.placed);
 
-    /* NOT SAVED, and the surface says so — asserted true by reloading. When a
-       column exists to store them, this test and that note change together. */
+    /* SAVED, and the surface says so. This assertion used to be the opposite —
+       the note read "not saved yet" and the reload below asserted an EMPTY
+       list, which is what the old implementation really did. The reload test
+       proper is in the persistence block at the foot of this file. */
     await page.getByTestId('body-point-tool-custom').click();
-    await expect(page.getByTestId('custom-point-unsaved')).toContainText('not saved yet');
-    await page.reload();
-    await page.getByTestId('actor-mode-points').click();
-    await expect.poll(async () => (await pointsModel(page)).points.length).toBeGreaterThan(0);
-    expect((await pointsModel(page)).custom).toEqual([]);
+    await expect(page.getByTestId('custom-point-save'))
+      .toContainText('Points stored', { timeout: 15_000 });
   });
 
   test('bad names and bad measurements are refused and never make a point', async ({ page }) => {
@@ -461,5 +480,430 @@ test.describe('custom body points — the surface', () => {
     await value.fill('-2');
     await expect(page.getByTestId(`custom-point-value-error-${e.id}`)).toBeVisible();
     expect(entry(await pointsModel(page), 'Collar drop').measurement).toEqual({ kind: 'vertical', valueCm: 7.6 });
+  });
+});
+
+/**
+ * ══ THE POINTS ARE STILL THERE TOMORROW — 0066 ══
+ *
+ * Everything above this line was true before the points were stored anywhere:
+ * they survived a tab switch and a frame change because the workspace outlived
+ * the canvas. None of it survived a reload, and the test that used to sit at
+ * the foot of the block above asserted exactly that — `custom` came back `[]`.
+ *
+ * So these tests are the inverse of a green assertion this file already made,
+ * which is as direct a demonstration of the old behaviour as the history can
+ * give: the same page, the same reload, the opposite expectation.
+ *
+ * WHAT IS ASSERTED IS THE MODEL, NOT A SCREENSHOT. A marker that merely looks
+ * restored is what a wrongly-rehydrated attachment would also produce.
+ */
+
+/** Back to the custom-point panel after a reload, with the body drawn. */
+async function reopenCustom(page: Page): Promise<void> {
+  await page.getByTestId('actor-mode-points').click();
+  await expect(page.getByTestId('body-point-canvas')).toBeVisible();
+  await expect.poll(async () => (await pointsModel(page)).points.length).toBeGreaterThan(0);
+  await page.getByTestId('body-point-tool-custom').click();
+  await expect(page.getByTestId('custom-point-bar')).toBeVisible();
+}
+
+const STORED = 'Points stored';
+
+/** The same point, allowing for a coordinate that has been through the
+ * database's nine decimal places and back. */
+function expectSamePlace(after: CustomEntry, before: CustomEntry): void {
+  expect(after.id).toBe(before.id);
+  expect(after.label).toBe(before.label);
+  expect(after.view).toBe(before.view);
+  expect(after.symmetry).toBe(before.symmetry);
+  expect(after.section).toBe(before.section);
+  expect(after.attachment.on).toBe(before.attachment.on);
+  expect(after.attachment.from).toBe(before.attachment.from);
+  expect(after.attachment.t ?? 0).toBeCloseTo(before.attachment.t ?? 0, 6);
+  expect(after.attachment.v ?? 0).toBeCloseTo(before.attachment.v ?? 0, 6);
+  expect(after.attachedTo).toEqual(before.attachedTo);
+  expect(after.measurement).toEqual(before.measurement);
+}
+
+test.describe('custom body points — still there after the tab is closed', () => {
+  test.beforeEach(async ({ context }) => {
+    await useSession(context, await seedOrg('body-custom-save'));
+  });
+
+  /**
+   * THE REQUIREMENT, STATED LITERALLY: place a point, reload the application,
+   * find the same point in the same anatomical place with the same name and
+   * the same measurement.
+   */
+  test('a point placed, named and measured is all three after a reload', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const before = await addPoint(page, {
+      label: 'Pocket opening', symmetry: 'left', kind: 'vertical', value: '6',
+      at: { x: c - 0.7 * hw(b0, 'waist'), y: pos(b0, 'waist').y },
+    });
+    expect(before.measurement).toEqual({ kind: 'vertical', valueCm: 15.2 });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await page.reload();
+    await reopenCustom(page);
+
+    const after = await pointsModel(page);
+    expect(after.custom, 'the point did not survive the reload').toHaveLength(1);
+    expectSamePlace(entry(after, 'Pocket opening'), before);
+    /* And it is DRAWN there, not merely held: a restored point nothing renders
+       is the same loss with an extra step. */
+    const f = await markerFraction(page, before.id, 'left');
+    const p = placedSide(entry(after, 'Pocket opening'), 'left');
+    expect(Math.abs(f.x - p.x)).toBeLessThan(PIXEL);
+    expect(Math.abs(f.y - p.y)).toBeLessThan(PIXEL);
+  });
+
+  /** A symmetric point stores ONE attachment and mirrors the other marker, so
+   * a reload that restored two rows would draw a fourth marker on a pair. */
+  test('a symmetric point comes back as one point with two markers', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const before = await addPoint(page, {
+      label: 'Dart apex', symmetry: 'symmetric', at: { x: c - 0.5 * hw(b0, 'bust'), y: pos(b0, 'bust').y },
+    });
+    expect(before.placed.map((p) => p.side)).toEqual(['left', 'right']);
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await page.reload();
+    await reopenCustom(page);
+
+    const after = await pointsModel(page);
+    expect(after.custom, 'a mirrored marker came back as a second point').toHaveLength(1);
+    const e = entry(after, 'Dart apex');
+    expect(e.symmetry).toBe('symmetric');
+    expect(e.placed.map((p) => p.side)).toEqual(['left', 'right']);
+    expect(after.customSymmetric, 'the pair is no longer a mirror of itself').toBe(true);
+    expect(placedSide(e, 'right').x - c).toBeCloseTo(c - placedSide(e, 'left').x, 6);
+    await expect(page.getByTestId(`custom-point-row-${e.id}`)).toHaveCount(1);
+  });
+
+  /** Every edit the panel offers, made after the first save and checked after
+   * the second: the row is replaced, not accumulated. */
+  test('a moved, renamed, re-measured point keeps every edit across a reload', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const e = await addPoint(page, {
+      label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y },
+    });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED);
+
+    await dragMarker(page, e.id, 'left', { x: c - 0.14, y: pos(b0, 'bust').y });
+    const label = page.getByTestId(`custom-point-label-${e.id}`);
+    await label.fill('Welt opening');
+    await label.blur();
+    await page.getByTestId(`custom-point-kind-${e.id}`).selectOption('circumference');
+    const value = page.getByTestId(`custom-point-value-${e.id}`);
+    await value.fill('9');
+    /* The last edit's own round trip, then the words. */
+    await Promise.all([storedRoundTrip(page), value.blur()]);
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED);
+    const before = entry(await pointsModel(page), 'Welt opening');
+    expect(before.measurement?.kind).toBe('circumference');
+
+    await page.reload();
+    await reopenCustom(page);
+
+    const after = await pointsModel(page);
+    expect(after.custom).toHaveLength(1);
+    /* The id is minted, never derived from the name, so a rename is a rename
+       rather than a delete and an insert. */
+    expect(entry(after, 'Welt opening').id).toBe(e.id);
+    expectSamePlace(entry(after, 'Welt opening'), before);
+  });
+
+  /**
+   * DELETING ONE POINT DELETES ONE POINT — and it stays deleted. Absence in
+   * the browser is not absence in the database, which is the whole failure
+   * this test exists for.
+   */
+  test('a deleted point stays deleted, and its neighbour stays put', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const a = await addPoint(page, { label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y } });
+    const b = await addPoint(page, { label: 'Dart apex', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'bust').y } });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await page.getByTestId(`custom-point-delete-${a.id}`).click();
+    await expect(page.getByTestId(`custom-point-row-${a.id}`)).toHaveCount(0);
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await page.reload();
+    await reopenCustom(page);
+
+    const after = await pointsModel(page);
+    expect(after.custom, 'the deleted point came back').toHaveLength(1);
+    expectSamePlace(entry(after, 'Dart apex'), b);
+    await expect(page.getByTestId(`custom-point-row-${a.id}`)).toHaveCount(0);
+  });
+
+  /**
+   * A point carries the view it was placed on. Front stays front, back stays
+   * back, and neither shows the other's — before OR after a reload, because a
+   * stored `view` that was ignored on load would put a back pocket on a chest.
+   */
+  test('a front point and a back point stay on their own sides across a reload', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    await addPoint(page, { label: 'Front pocket', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y } });
+
+    await page.getByTestId('body-view-back').click();
+    await expect(page.getByTestId('body-view-back')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('body-point-tool-custom').click();
+    expect((await pointsModel(page)).custom.map((p) => p.label)).toEqual([]);
+    await addPoint(page, { label: 'Yoke seam', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'bust').y } });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await page.reload();
+    await reopenCustom(page);
+
+    /* Front first: the back point must not be here. */
+    expect((await pointsModel(page)).custom.map((p) => p.label)).toEqual(['Front pocket']);
+    expect(entry(await pointsModel(page), 'Front pocket').view).toBe('front');
+
+    await page.getByTestId('body-view-back').click();
+    await expect(page.getByTestId('body-view-back')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('body-point-tool-custom').click();
+    expect((await pointsModel(page)).custom.map((p) => p.label)).toEqual(['Yoke seam']);
+    expect(entry(await pointsModel(page), 'Yoke seam').view).toBe('back');
+  });
+
+  /**
+   * THE LIST IS ONE VIEW'S; THE SAVE BAR IS THE WHOLE SPECIFICATION'S.
+   *
+   * Deleting the last point on the Front left "Points stored" sitting over an
+   * empty list — true of the specification, and it reads as a deletion that
+   * did not take. Found by looking at the screen rather than by a failing
+   * assertion, which is the only way this kind of thing is found.
+   */
+  test('the save bar says when the stored points are on another view', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const bar = page.getByTestId('custom-point-save');
+    await expect(bar).toContainText('No points on this body yet');
+
+    const front = await addPoint(page, { label: 'Front pocket', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y } });
+    await expect(bar).toContainText('Points stored with this specification.', { timeout: 15_000 });
+
+    await page.getByTestId('body-view-back').click();
+    await page.getByTestId('body-point-tool-custom').click();
+    await addPoint(page, { label: 'Yoke seam', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'bust').y } });
+    await expect(bar).toContainText('Points stored with this specification.', { timeout: 15_000 });
+
+    /* Back to the Front and delete its only point: the specification still
+       holds one, and the bar has to say which fact it is reporting. */
+    await page.getByTestId('body-view-front').click();
+    await page.getByTestId('body-point-tool-custom').click();
+    await page.getByTestId(`custom-point-delete-${front.id}`).click();
+    await expect(bar).toContainText('none on this view', { timeout: 15_000 });
+    expect((await pointsModel(page)).custom).toEqual([]);
+
+    /* And it is not the empty-body state, which would be false here. */
+    await expect(bar).not.toContainText('No points on this body yet');
+  });
+
+  /**
+   * TWO EDITS INSIDE ONE DEBOUNCE WINDOW MUST BOTH SURVIVE.
+   *
+   * `useAutosave.trigger` REPLACES a pending task outright — the earlier save
+   * is cancelled, not delayed, and no amount of waiting recovers it. So a save
+   * that captured "the point that changed" would write the second edit and
+   * silently drop the first. The dirty SET is what makes that impossible: the
+   * task writes whatever is waiting at the moment it runs.
+   *
+   * The two edits are discrete controls with nothing awaited between them, and
+   * the elapsed time is MEASURED — if it exceeded the debounce, the two writes
+   * were never in one window and this test checked nothing, so it fails saying
+   * so rather than passing vacuously.
+   */
+  test('two points edited in one debounce window both survive a reload', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const a = await addPoint(page, { label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y } });
+    const b = await addPoint(page, { label: 'Dart apex', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'bust').y } });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    const started = Date.now();
+    await page.getByTestId(`custom-point-symmetry-${a.id}`).selectOption('centre');
+    await page.getByTestId(`custom-point-delete-${b.id}`).click();
+    const elapsed = Date.now() - started;
+
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+    await page.reload();
+    await reopenCustom(page);
+
+    const after = await pointsModel(page);
+    expect(
+      elapsed,
+      `the two edits took ${String(elapsed)}ms — longer than the 700ms debounce, so they `
+      + 'were never in one window and this test checked nothing',
+    ).toBeLessThan(700);
+    expect(after.custom, 'the delete did not survive').toHaveLength(1);
+    expect(
+      entry(after, 'Pocket opening').symmetry,
+      'the earlier of two edits in one debounce window was dropped',
+    ).toBe('centre');
+  });
+
+  /**
+   * Two specifications are two bodies. A character can have several, and a
+   * point on one must not appear on another — the row is keyed on the
+   * specification, and this is what that key is for.
+   */
+  test('a point on one specification does not appear on another', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    await addPoint(page, { label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y } });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await openCustom(page);
+    expect(
+      (await pointsModel(page)).custom,
+      'a new specification arrived carrying another one\'s points',
+    ).toEqual([]);
+    await expect(page.getByTestId('custom-point-save')).toContainText('No points on this body yet');
+  });
+
+  /**
+   * NAVIGATING AWAY AND COMING BACK is the ordinary way a designer leaves this
+   * screen — they go and look at the character, then return. It exercises a
+   * different path from a reload: the workspace unmounts and the specification
+   * is fetched again.
+   */
+  test('the points are there after walking away to another page and back', async ({ page }) => {
+    await openCustom(page);
+    const url = page.url();
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const before = await addPoint(page, {
+      label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y },
+    });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await page.goto('/characters');
+    await expect(page).toHaveURL(/\/characters/);
+    await page.goto(url);
+    await reopenCustom(page);
+
+    const after = await pointsModel(page);
+    expect(after.custom, 'the points did not survive leaving the page').toHaveLength(1);
+    expectSamePlace(entry(after, 'Pocket opening'), before);
+  });
+
+  /**
+   * A REFUSED SAVE SAYS SO, AND KEEPS THE WORK ON SCREEN.
+   *
+   * The failure mode this forbids is a surface that reports success it has not
+   * been told about: a person who reads "stored" and closes the tab has lost
+   * the point. The message also has to say the point is still there, because
+   * somebody who believes it is gone will redo it.
+   */
+  test('a save the server refuses is reported, and the point stays on screen', async ({ page }) => {
+    await openCustom(page);
+    await page.route('**/api/measurement-specs/*/custom-points/**', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"nope"}' }));
+
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const e = await addPoint(page, { label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y } });
+
+    const bar = page.getByTestId('custom-point-save');
+    await expect(bar).toContainText('did not store', { timeout: 15_000 });
+    await expect(bar).not.toContainText(STORED);
+    /* Still on screen, and still drawn — the message says so and it has to be
+       true. */
+    expect((await pointsModel(page)).custom).toHaveLength(1);
+    await expect(markerOf(page, e.id, 'left')).toHaveCount(1);
+    await expect(page.getByTestId(`custom-point-row-${e.id}`)).toHaveCount(1);
+  });
+
+  /**
+   * ONE POINT'S FAILURE IS NOT ITS NEIGHBOUR'S.
+   *
+   * The writes are a queue, and a loop that let the first rejection throw
+   * would abandon every point behind it in that queue having already emptied
+   * the dirty set — so an unrelated point's edit would be gone on the next
+   * reload while the bar reported one failure. Only the refused point's own
+   * route is broken here, so the assertion is precisely that: B landed, A did
+   * not, and the surface says something did not store.
+   */
+  test('a point the server refuses does not take its neighbour down with it', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const a = await addPoint(page, { label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y } });
+    const b = await addPoint(page, { label: 'Dart apex', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'bust').y } });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await page.route(`**/custom-points/${a.id}`, (route) =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"nope"}' }));
+
+    await page.getByTestId(`custom-point-symmetry-${a.id}`).selectOption('centre');
+    await page.getByTestId(`custom-point-symmetry-${b.id}`).selectOption('centre');
+    await expect(page.getByTestId('custom-point-save')).toContainText('did not store', { timeout: 15_000 });
+
+    await page.unroute(`**/custom-points/${a.id}`);
+    await page.reload();
+    await reopenCustom(page);
+
+    const after = await pointsModel(page);
+    expect(after.custom, 'a refused write lost a point entirely').toHaveLength(2);
+    expect(
+      entry(after, 'Dart apex').symmetry,
+      "the refused point's neighbour was dropped from the same queue",
+    ).toBe('centre');
+    /* And the refused one is unchanged in the database, which is correct —
+       the surface said so rather than claiming it landed. */
+    expect(entry(after, 'Pocket opening').symmetry).toBe('left');
+  });
+
+  /**
+   * CURVES AND POINTS ARE DIFFERENT WORK AND SHARE NO STORAGE. 0065 and 0066
+   * are separate tables addressed by separate routes, and this asserts a
+   * designer can use both on one body without either erasing the other.
+   */
+  test('bending a curve and placing a point leave each other alone', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const before = await addPoint(page, {
+      label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y },
+    });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await page.getByTestId('body-point-tool-curve').click();
+    const handle = page.getByTestId('body-curve-bust-side-left');
+    const box = await handle.boundingBox();
+    if (box === null) throw new Error('no curve handle');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 12, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.getByTestId('body-curve-save')).toContainText('Shaping stored', { timeout: 15_000 });
+
+    await page.reload();
+    await reopenCustom(page);
+
+    const after = await pointsModel(page);
+    expect(after.custom, 'bending a curve lost the point').toHaveLength(1);
+    expectSamePlace(entry(after, 'Pocket opening'), before);
+    /* A point is not a curve handle: the custom tool draws markers and no
+       curve handle, and nothing in the list refers to a curve. */
+    await expect(page.locator('[data-curve-id]')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="custom-point-row-"]')).toHaveCount(1);
   });
 });

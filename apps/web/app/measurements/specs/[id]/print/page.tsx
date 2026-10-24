@@ -3,7 +3,9 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { utcDate } from '../../../../../lib/format';
-import { apiFetch, readSession } from '../../../../../lib/proxy';
+import { apiFetch, readSession, unreadable } from '../../../../../lib/proxy';
+import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../components/SamplePrintNote';
+import { productionHouseOf } from '../../../../../lib/production-house';
 import { toDisplay, unitLabel } from '../../../../../lib/units';
 import { BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS } from '../../../../../lib/api';
 import type { MeasurementSpecificationDetail } from '../../../../../lib/api';
@@ -13,6 +15,7 @@ import {
   BODY_MEASUREMENTS, KIND_LABEL, bindMeasurements, type Binding,
 } from '../../../../../lib/body-measurements';
 import { PrintButtonClient } from './PrintButtonClient';
+import { ApiUnreachable, NoSessionPrint } from '../../../../../components/StatePanels';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,41 +67,6 @@ function buildDocumentTitle(
   return `CostumeAI_${safeFileSegment(spec.name)}_${suffix}`;
 }
 
-type Session = NonNullable<Awaited<ReturnType<typeof readSession>>>;
-
-interface ProjectPage {
-  projects: { id: string; productionHouse: string | null }[];
-  nextCursor: string | null;
-}
-
-/** A backstop against a cursor that never ends, far above any real number of
- * projects in one production house's account. */
-const PROJECT_PAGES_MAX = 50;
-
-/**
- * THE PRODUCTION HOUSE THIS SPECIFICATION'S PROJECT NAMES, or null.
- *
- * `projects.production_house` is the product's own field for it — the one the
- * Projects page shows. Found BY THE PROJECT'S ID, page by page, never by where
- * it sits in a list: a list somebody else sorts is a list whose first row is
- * somebody else's project the day the order changes.
- */
-async function productionHouseOf(session: Session, projectId: string): Promise<string | null> {
-  let cursor: string | null = null;
-  for (let i = 0; i < PROJECT_PAGES_MAX; i += 1) {
-    const query: string = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`;
-    const result = await apiFetch<ProjectPage>(session, `/v1/projects${query}`);
-    if (!result.ok) return null;
-    const found = result.body.projects.find((p) => p.id === projectId);
-    if (found !== undefined) {
-      const name = found.productionHouse?.trim() ?? '';
-      return name === '' ? null : name;
-    }
-    if (result.body.nextCursor === null) return null;
-    cursor = result.body.nextCursor;
-  }
-  return null;
-}
 
 /** One consistent shape regardless of whether a session exists — every
  * field is independently nullable rather than the shape itself varying, so
@@ -111,14 +79,14 @@ async function productionHouseOf(session: Session, projectId: string): Promise<s
 const loadPrintData = cache(async (id: string): Promise<{
   session: Awaited<ReturnType<typeof readSession>>;
   detailResult: Awaited<ReturnType<typeof apiFetch<MeasurementSpecificationDetail>>> | null;
-  orgResult: Awaited<ReturnType<typeof apiFetch<{ name: string }>>> | null;
+  orgResult: Awaited<ReturnType<typeof apiFetch<CurrentOrg>>> | null;
   projectHouse: string | null;
 }> => {
   const session = await readSession();
   if (session === null) return { session: null, detailResult: null, orgResult: null, projectHouse: null };
   const [detailResult, orgResult] = await Promise.all([
     apiFetch<MeasurementSpecificationDetail>(session, `/v1/measurement-specifications/${id}`),
-    apiFetch<{ name: string }>(session, '/v1/orgs/current'),
+    apiFetch<CurrentOrg>(session, '/v1/orgs/current'),
   ]);
   const projectHouse = detailResult.ok ? await productionHouseOf(session, detailResult.body.projectId) : null;
   return { session, detailResult, orgResult, projectHouse };
@@ -169,10 +137,36 @@ export default async function PrintableSpecPage(
   const { id } = await params;
   const { session, detailResult, orgResult, projectHouse } = await loadPrintData(id);
   if (session === null || detailResult === null || orgResult === null) {
-    return <main className="print-sheet"><p>Not signed in.</p></main>;
+    return <NoSessionPrint what="this measurement sheet" />;
   }
   if (detailResult.status === 404) notFound();
-  if (!detailResult.ok) return <main className="print-sheet"><p>Could not load this specification.</p></main>;
+  /*
+   * EVERY OTHER FAILURE IS A PANEL, LIKE EVERY OTHER STATE ON THIS SURFACE.
+   * It used to be one bare sentence (docs/body-production-2026-10-07.md §8.5).
+   * A server that is down gets the same panel the workspace shows; any other
+   * refusal says what the server answered and gives the way back.
+   */
+  if (!detailResult.ok) {
+    return (
+      <main className="print-sheet" data-testid="spec-print-unavailable">
+        {unreadable(detailResult) ? (
+          <ApiUnreachable what="a blank sheet here would look exactly like a specification with nothing measured." />
+        ) : (
+          <section className="panel panel--error">
+            <div className="panel__eyebrow">SHEET NOT AVAILABLE</div>
+            <h2 className="panel__headline">This measurement sheet could not be loaded</h2>
+            <p className="panel__detail" data-testid="spec-print-unavailable-reason">
+              The server answered {detailResult.status} for this specification. Open the sheet again from
+              its fitting workspace.
+            </p>
+            <a className="link link--back" href="/measurements/specs" data-testid="spec-print-unavailable-back">
+              ← Specifications
+            </a>
+          </section>
+        )}
+      </main>
+    );
+  }
 
   const spec = detailResult.body;
   /*
@@ -183,6 +177,9 @@ export default async function PrintableSpecPage(
   const orgName = orgResult.ok && orgResult.body.name.trim() !== '' ? orgResult.body.name : null;
   const house = projectHouse ?? orgName;
   const houseSource = projectHouse !== null ? 'project' : orgName !== null ? 'org' : 'none';
+  // orgs.source (0077): the printed sheet says when the whole org is sample data.
+  // A missing session or a failed fetch is not a demo.
+  const demoOrg = orgResult !== null && isDemoOrg(orgResult);
   const unit = spec.preferredUnit;
   const characterTable = spec.characterId !== null && spec.sizeLabels.length === 1;
   const who = spec.characterName ?? 'this character';
@@ -275,6 +272,7 @@ export default async function PrintableSpecPage(
         <div className="print-sheet__org" data-testid="print-production-house" data-source={houseSource}>
           {house ?? '—'}
         </div>
+        <SamplePrintNote demo={demoOrg} />
         <h1 className="print-sheet__title">{spec.name}</h1>
         {/*
           ── WHOSE NUMBERS THESE ARE, SAID FIRST ──
@@ -337,8 +335,12 @@ export default async function PrintableSpecPage(
             other record so the printed page cannot be read as 7 September in
             one office and 9 July in another.
           */}
-          <dt>Date</dt>
-          <dd>{utcDate(new Date().toISOString())}</dd>
+          {/* The moment this SHEET WAS RENDERED — not a fitting date, which is
+              the pencil line at the bottom. Two dates with one label is how
+              a sheet printed on Tuesday reads as a fitting that happened on
+              Tuesday. */}
+          <dt>Printed</dt>
+          <dd className="print-sheet__figure" data-testid="print-printed">{utcDate(new Date().toISOString())}</dd>
         </dl>
       </header>
 
@@ -385,7 +387,7 @@ export default async function PrintableSpecPage(
               ))
             )}
             {characterTable ? null : <th>Grade</th>}
-            <th>Tolerance</th>
+            <th>Tolerance (±, as set)</th>
             <th>Notes</th>
           </tr>
         </thead>
@@ -421,7 +423,7 @@ export default async function PrintableSpecPage(
                 ))
               )}
               {characterTable ? null : (
-                <td data-testid={`print-grade-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}>
+                <td className="print-sheet__figure" data-testid={`print-grade-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}>
                   {pom.gradeIncrementCm === null
                     ? '—'
                     : `${toDisplay(pom.gradeIncrementCm, unit, 'length')}${unit} per size`}
@@ -433,12 +435,55 @@ export default async function PrintableSpecPage(
                 added to anything — `fitForPom` does not read this field at all,
                 which is why the promise costs nothing to keep.
               */}
-              <td>{pom.toleranceCm === null ? '—' : `±${toDisplay(pom.toleranceCm, unit, 'length')}${unit}`}</td>
+              <td className="print-sheet__figure" data-testid={`print-tolerance-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`} data-source={pom.toleranceCm === null ? 'unset' : 'person'}>
+                {pom.toleranceCm === null ? '—' : `±${toDisplay(pom.toleranceCm, unit, 'length')}${unit}`}
+              </td>
               <td>{pom.notes ?? '—'}</td>
             </tr>
           ))}
         </tbody>
       </table>
+
+      {/*
+        ── WHERE EVERY FIGURE COMES FROM, ON THE PAPER ──
+
+        A cutter works to the tolerance and cuts to the garment figure. A
+        number with no stated origin is the EXAMPLE RATES situation in
+        centimetres: plausible, printed, and nobody's. So the sheet says, per
+        column, whether a figure was entered by a person, is a configured
+        default, or was derived — and what a dash means in each. Nothing on
+        this sheet is a product default presented as a measurement: tolerance
+        and grade have NO default (an unset one prints as a dash, never ±0),
+        and an ease is a configured default for a garment type and fit that
+        the garment block names as such.
+      */}
+      <dl className="print-sheet__provenance" data-testid="print-provenance">
+        <dt>Body values</dt>
+        <dd>
+          Entered per measurement by whoever built this specification.
+          {characterTable
+            ? ' One value per measurement: this person’s own.'
+            : ` A size other than the base is the base plus the grade per step; a value set by hand in one size is printed as it was set.`}
+        </dd>
+        {characterTable ? null : (
+          <>
+            <dt>Grade</dt>
+            <dd>Set per measurement by a person. A dash is ungraded: every size reads the base value. No default is applied.</dd>
+          </>
+        )}
+        <dt>Tolerance</dt>
+        <dd>
+          Set per measurement by a person, in the unit of this sheet. A dash means none was set — never ±0, and never
+          a product default: this product has no default tolerance to apply.
+        </dd>
+        <dt>Ease</dt>
+        <dd>
+          A configured default for the garment’s type and fit — stated as a default, not as a standard — unless marked
+          <strong> †</strong> (set on the garment itself) or <strong>*</strong> (set for this costume only).
+        </dd>
+        <dt>Garment</dt>
+        <dd>Derived: body + ease, exact, rounded only where it is printed. Never typed.</dd>
+      </dl>
 
       {/*
         ── THE BODY MODEL THE NUMBERS DRIVE ──
@@ -477,7 +522,7 @@ export default async function PrintableSpecPage(
                 >
                   <td>{def.displayName}</td>
                   <td>{KIND_LABEL[def.kind]}</td>
-                  <td className="print-sheet__value">
+                  <td className="print-sheet__value print-sheet__figure">
                     {onPaper ? orDash(toDisplay(b.valueCm, unit, 'length')) : '—'}
                   </td>
                   <td>{bindingText(b)}</td>
@@ -486,9 +531,16 @@ export default async function PrintableSpecPage(
             })}
           </tbody>
         </table>
+        {/*
+          THIS USED TO SAY NONE OF IT WAS STORED, and it was true. Custom body
+          points (0066) and the reference image with its marks (0069) are
+          stored now; they stay off the sheet because they are authoring
+          marks, not measurements — a different reason, and the one printed.
+        */}
         <p className="print-sheet__note" data-testid="print-body-not-stored">
-          Not on this sheet, because none of it is stored: custom body points, a reference image and
-          its marks, and any measurement the fitting workspace holds for the session only.
+          Not on this sheet: custom body points and the reference image with its marks — kept with
+          the specification, but authoring marks rather than measurements — and any measurement the
+          fitting workspace holds for the session only, which is not stored.
         </p>
       </section>
 
@@ -584,9 +636,9 @@ export default async function PrintableSpecPage(
                       data-fit-status={fit.status}
                     >
                       <td>{pom.pomName ?? '—'}</td>
-                      <td>{toDisplay(fit.bodyCm, unit, 'length')}</td>
-                      <td>{easeText(fit)}</td>
-                      <td className="print-sheet__garment">
+                      <td className="print-sheet__figure">{toDisplay(fit.bodyCm, unit, 'length')}</td>
+                      <td className="print-sheet__figure">{easeText(fit)}</td>
+                      <td className="print-sheet__garment print-sheet__figure">
                         {derived(fit.garmentCm, fit.status === 'applied')}
                       </td>
                     </tr>

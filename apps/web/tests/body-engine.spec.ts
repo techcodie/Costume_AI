@@ -23,12 +23,20 @@ import {
 } from '../lib/body-engine';
 import { DEFAULT_POSITIONS, symmetryHolds, type BodyPointId } from '../lib/body-points';
 import { measurementDef, type BodyMeasurements } from '../lib/body-measurements';
+import { girthFactors, type GirthKey } from '../lib/body-girth';
 
 const IN = 2.54;
 const base = DEFAULT_POSITIONS;
 
 function engine(m: BodyMeasurements): EngineBody {
   return bodyFromMeasurements(base, m, {});
+}
+
+/** How much wider the girth model says a section's FRONT is between two
+ * circumferences — the ratio a landmark honours. Not the circumference ratio:
+ * part of every girth change goes into depth (lib/body-girth.ts). */
+function wf(key: GirthKey, fromCm: number, toCm: number): number {
+  return girthFactors(key, fromCm, toCm).width;
 }
 
 /** Width at a landmark, against what the same landmark has on an unmeasured
@@ -86,32 +94,37 @@ test.describe('the body engine', () => {
     expect(w).toBeLessThan(c / 2);
     expect(w).toBeGreaterThan(c / (2 * Math.PI) * 2 * 0.99);
 
-    /* The section keeps its shape, so the front width scales by exactly the
-       circumference's ratio — the same assumption the photo projection makes. */
+    /* The front widens by what the girth model says — LESS than the
+       circumference's ratio, because part of the change goes into depth. The
+       same function the croquis and the photo projection read. */
     const w2 = projectedFrontWidthCm('bust', 38 * IN) ?? 0;
-    expect(w2 / w).toBeCloseTo(38 / 36, 12);
+    expect(w2 / w).toBeCloseTo(wf('chest', 36 * IN, 38 * IN), 12);
+    expect(w2 / w).toBeLessThan(38 / 36);
+    expect(w2 / w).toBeGreaterThan(1);
 
     /* A stature has no front width. */
     expect(projectedFrontWidthCm('height', 170)).toBeNull();
     expect(projectedFrontWidthCm('shoulder-width', 40)).toBeNull();
   });
 
-  test('bust 36 -> 38in widens the bust by exactly its ratio, the neighbours by less, the legs not at all', () => {
+  test('bust 36 -> 38in widens the bust by exactly the model\'s front factor, the neighbours by less, the legs not at all', () => {
     const at36 = engine({ bust: 36 * IN });
     const at38 = engine({ bust: 38 * IN });
+    const factor = wf('chest', 36 * IN, 38 * IN);
 
-    /* MEASUREMENT -> PARAMETER. */
+    /* MEASUREMENT -> PARAMETER: the driver is the model's width factor against
+       the STANDARD body, so two drivers compose as two steps of one curve. */
     const driver = at38.drivers.find((d) => d.id === 'bust');
-    expect(driver?.ratio).toBeCloseTo((38 * IN) / measurementDef('bust').standardCm, 12);
+    expect(driver?.ratio).toBeCloseTo(wf('chest', measurementDef('bust').standardCm, 38 * IN), 12);
 
-    /* PARAMETER -> POINT -> DEFORMATION. The anchor honours the tape exactly. */
-    expect(widthRatio(at38, at36, 'bust')).toBeCloseTo(38 / 36, 9);
+    /* PARAMETER -> POINT -> DEFORMATION. The anchor honours the model exactly. */
+    expect(widthRatio(at38, at36, 'bust')).toBeCloseTo(factor, 9);
     const upper = widthRatio(at38, at36, 'upper-bust');
     const under = widthRatio(at38, at36, 'under-bust');
     expect(upper).toBeGreaterThan(1);
-    expect(upper).toBeLessThan(38 / 36);
+    expect(upper).toBeLessThan(factor);
     expect(under).toBeGreaterThan(1);
-    expect(under).toBeLessThan(38 / 36);
+    expect(under).toBeLessThan(factor);
 
     /* Not a whole-torso scale: the hip does not move at all. */
     expect(widthRatio(at38, at36, 'left-hip')).toBe(1);
@@ -131,7 +144,7 @@ test.describe('the body engine', () => {
     const before = engine({ 'upper-bust': std('upper-bust'), bust: 36 * IN, 'under-bust': std('under-bust') });
     const after = engine({ 'upper-bust': std('upper-bust'), bust: 38 * IN, 'under-bust': std('under-bust') });
 
-    expect(widthRatio(after, before, 'bust')).toBeCloseTo(38 / 36, 9);
+    expect(widthRatio(after, before, 'bust')).toBeCloseTo(wf('chest', 36 * IN, 38 * IN), 9);
     expect(widthRatio(after, before, 'upper-bust')).toBe(1);
     expect(widthRatio(after, before, 'under-bust')).toBe(1);
 
@@ -140,7 +153,7 @@ test.describe('the body engine', () => {
     const under = engine({ 'under-bust': 30 * IN });
     const none = engine({});
     expect(widthRatio(under, none, 'under-bust'))
-      .toBeCloseTo((30 * IN) / std('under-bust'), 9);
+      .toBeCloseTo(wf('under-bust', std('under-bust'), 30 * IN), 9);
     expect(Math.abs(widthRatio(under, none, 'bust') - 1))
       .toBeLessThan(Math.abs(widthRatio(under, none, 'under-bust') - 1));
   });
@@ -148,11 +161,12 @@ test.describe('the body engine', () => {
   test('waist 32 -> 34in reaches toward the bust and the hip, and stops', () => {
     const a = engine({ waist: 32 * IN });
     const b = engine({ waist: 34 * IN });
-    expect(widthRatio(b, a, 'waist')).toBeCloseTo(34 / 32, 9);
+    const factor = wf('waist', 32 * IN, 34 * IN);
+    expect(widthRatio(b, a, 'waist')).toBeCloseTo(factor, 9);
     const under = widthRatio(b, a, 'under-bust');
     const hip = widthRatio(b, a, 'left-hip');
     expect(under).toBeGreaterThan(1);
-    expect(under).toBeLessThan(34 / 32);
+    expect(under).toBeLessThan(factor);
     expect(hip).toBeGreaterThan(1);
     expect(hip).toBeLessThan(under);
     for (const id of LEGS) expect(b.positions[id], id).toEqual(a.positions[id]);
@@ -162,11 +176,12 @@ test.describe('the body engine', () => {
   test('hip 40 -> 42in carries the upper thigh and leaves the bust alone', () => {
     const a = engine({ hip: 40 * IN });
     const b = engine({ hip: 42 * IN });
-    expect(widthRatio(b, a, 'left-hip')).toBeCloseTo(42 / 40, 9);
-    expect(widthRatio(b, a, 'right-hip')).toBeCloseTo(42 / 40, 9);
+    const factor = wf('hip', 40 * IN, 42 * IN);
+    expect(widthRatio(b, a, 'left-hip')).toBeCloseTo(factor, 9);
+    expect(widthRatio(b, a, 'right-hip')).toBeCloseTo(factor, 9);
     const thigh = widthRatio(b, a, 'left-thigh');
     expect(thigh).toBeGreaterThan(1);
-    expect(thigh).toBeLessThan(42 / 40);
+    expect(thigh).toBeLessThan(factor);
     expect(widthRatio(b, a, 'bust')).toBe(1);
     expect(b.positions['left-ankle']).toEqual(a.positions['left-ankle']);
     expect(symmetryHolds(b.positions)).toBe(true);
@@ -175,10 +190,11 @@ test.describe('the body engine', () => {
   test('thigh 22 -> 24in is smooth into the knee and never reaches the ankle', () => {
     const a = engine({ thigh: 22 * IN });
     const b = engine({ thigh: 24 * IN });
-    expect(widthRatio(b, a, 'left-thigh')).toBeCloseTo(24 / 22, 9);
+    const factor = wf('thigh', 22 * IN, 24 * IN);
+    expect(widthRatio(b, a, 'left-thigh')).toBeCloseTo(factor, 9);
     const knee = widthRatio(b, a, 'left-knee');
     expect(knee).toBeGreaterThan(1);
-    expect(knee).toBeLessThan(24 / 22);
+    expect(knee).toBeLessThan(factor);
     expect(widthRatio(b, a, 'left-ankle')).toBe(1);
     expect(widthRatio(b, a, 'waist')).toBe(1);
     expect(symmetryHolds(b.positions)).toBe(true);

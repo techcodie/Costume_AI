@@ -18,42 +18,60 @@
  *   4. The UI says so, in the interface, permanently.
  *   5. A test asserts it is absent from a production build.
  *
- * ── DEMO_MODE, THE ONE DELIBERATE ESCAPE HATCH ──
+ * ── THERE IS NO ESCAPE HATCH ANY MORE ──
  *
- * A hosted demo has to sign in, and rule 2 makes that impossible: the shim is
- * the only login there is, and production refuses to start with it enabled.
- * DEMO_MODE is the documented way through — see docs/deploy-plan.md §1.1.
+ * There used to be one. `DEMO_MODE=1` alongside `DEV_LOGIN=1` let the shim run
+ * under NODE_ENV=production, and it was justified by a premise that was true
+ * when it was written: a hosted demo has to sign in, and the shim is the only
+ * login there is.
  *
- * It takes TWO variables, and that is the entire design. DEV_LOGIN alone in
- * production still throws. DEMO_MODE alone does nothing at all — it is not a
- * switch that turns anything on, it only widens where DEV_LOGIN may apply.
- * Nobody reaches an open login by setting one variable, which is what makes
- * this different from simply deleting the guard.
+ * There is a real login now — `POST /v1/auth/login`, one credential, argon2id,
+ * `AUTH_EMAIL` and `AUTH_PASSWORD_HASH`. That falsifies the premise, and what
+ * is left of DEMO_MODE is a documented way to run a passwordless login in
+ * production. So it is gone, and `DEMO_MODE` being SET now throws at boot
+ * rather than being ignored: a flag that silently stops working leaves a
+ * deployment looking configured for a demo with no way in.
  *
- * What it does NOT do, and must never do: it does not weaken RLS, does not
- * bypass the API's JWT verification, and does not invent a user. The token it
- * mints is for the SEEDED user and is signed with the same JWT_SECRET the API
- * verifies against. A demo sees exactly the org the seed created and nothing
- * else, because org scoping is enforced in the database, not here.
+ * A demo signs in with the credential, like anybody else.
  */
 import { createHmac } from 'node:crypto';
 
-/**
- * The escape hatch, read in one place.
- *
- * Deliberately not exported: DEMO_MODE is meaningless on its own and reading
- * it anywhere else would invite a check that treats it as sufficient.
- */
-const demoMode = (env: NodeJS.ProcessEnv): boolean => env['DEMO_MODE'] === '1';
-
 export const DEV_LOGIN_ENABLED =
-  process.env['DEV_LOGIN'] === '1'
-  && (process.env['NODE_ENV'] !== 'production' || demoMode(process.env));
+  process.env['DEV_LOGIN'] === '1' && process.env['NODE_ENV'] !== 'production';
 
-/** The exact condition that must never reach production, named once. */
+/**
+ * The exact condition that must never reach production, named once.
+ *
+ * No second variable widens it any more. `DEV_LOGIN` under production is a
+ * misconfiguration full stop — there is nothing it can be paired with that
+ * makes it acceptable.
+ */
 export function devLoginMisconfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env['DEV_LOGIN'] === '1' && env['NODE_ENV'] === 'production' && !demoMode(env);
+  return env['DEV_LOGIN'] === '1' && env['NODE_ENV'] === 'production';
 }
+
+/**
+ * DEMO_MODE is retired. Set, it is a boot failure rather than a no-op.
+ *
+ * Separate from `devLoginMisconfigured` on purpose: this fires whether or not
+ * DEV_LOGIN is also set, because the message somebody needs is "this flag no
+ * longer exists and here is what replaced it", not "your shim is misconfigured".
+ */
+export function demoModeRetired(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env['DEMO_MODE'] !== undefined;
+}
+
+export const DEMO_MODE_RETIRED_MESSAGE =
+  'DEMO_MODE is set and no longer exists.\n\n'
+  + '  It was the documented escape hatch that let the development login shim run\n'
+  + '  under NODE_ENV=production, and it existed only because there was no real\n'
+  + '  login. There is one now: POST /v1/auth/login, configured with AUTH_EMAIL and\n'
+  + '  AUTH_PASSWORD_HASH. A hosted demo signs in with that credential like anybody\n'
+  + '  else.\n\n'
+  + '  Refusing to start rather than ignoring the variable is deliberate. A flag that\n'
+  + '  silently stopped working would leave a deployment that looks configured for a\n'
+  + '  demo and has no way in.\n\n'
+  + '  Unset DEMO_MODE.';
 
 export const MISCONFIGURED_MESSAGE =
   'DEV_LOGIN is set while NODE_ENV=production.\n\n' +
@@ -63,9 +81,8 @@ export const MISCONFIGURED_MESSAGE =
   '  Refusing to start is deliberate: a warning would be ignored, and a silent no-op\n' +
   '  would leave a production deploy looking healthy while its login did nothing.\n\n' +
   '  Unset DEV_LOGIN.\n\n' +
-  '  If this IS the intended hosted demo, set DEMO_MODE=1 alongside it — the\n' +
-  '  deliberate, documented escape hatch (docs/deploy-plan.md §1.1). Two variables,\n' +
-  '  never one, so a demo is always something somebody asked for on purpose.';
+  '  There is no flag that makes this acceptable. A hosted demo signs in through\n' +
+  '  POST /v1/auth/login with the configured credential, the same as anybody else.';
 
 /*
  * mintDevToken lives in lib/dev-token.ts, NOT here.

@@ -15,6 +15,8 @@
  * zoom level the canvas currently uses, which matters here specifically
  * because zoom changes that ratio on purpose (see the "zoom" describe block).
  */
+import { createHash } from 'node:crypto';
+
 import postgres from 'postgres';
 import { expect, test, type Page, type Response } from '@playwright/test';
 
@@ -29,6 +31,27 @@ const GRID_HEIGHT = 56;
  * characters.spec.ts's own `seedCast` uses; duplicated rather than
  * imported, matching this codebase's existing convention of each spec file
  * seeding its own fixtures independently. */
+/**
+ * A SCENE FINGERPRINT THE PARSER COULD ACTUALLY HAVE EMITTED.
+ *
+ * This fixture seeded `fp-<orgId>`, which is not a fingerprint — the parser's
+ * is `sha256(...).slice(0, 32)`, 32 lowercase hex characters
+ * (`packages/screenplay-parser/src/scenes.ts`). It did not matter until
+ * migration 0070 moved `measurement_specifications` off the scene ROW UUID
+ * onto the derived `p:<fingerprint>` key, with a CHECK pinning that shape and
+ * a read that joins `('p:' || scenes.fingerprint) = scene_key`. A synthetic
+ * value cannot satisfy either, so the spec's scene link resolved to no scene
+ * and the picker rendered its clear button with no slug beside it.
+ *
+ * The same fixture flaw was found and fixed in `apps/api/test/`
+ * (`dc40db3`); this is the web half of it. Fixed here rather than by
+ * loosening the constraint or the join: the column is right and the fixture
+ * was seeding something no parse could produce.
+ */
+function sceneFingerprint(seed: string): string {
+  return createHash('sha256').update(seed).digest('hex').slice(0, 32);
+}
+
 async function seedSceneAndCharacter(org: Seeded): Promise<{ sceneId: string; sceneSlug: string; characterId: string }> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
   try {
@@ -44,7 +67,7 @@ async function seedSceneAndCharacter(org: Seeded): Promise<{ sceneId: string; sc
         slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id
       ) values (
         ${org.orgId}::uuid, ${org.projectId}::uuid, ${script?.id ?? ''}::uuid, 0, 1000,
-        ${`fp-${org.orgId}`}, ${`sfp-${org.orgId}`}, 0, ${slug},
+        ${sceneFingerprint(org.orgId)}, ${`sfp-${org.orgId}`}, 0, ${slug},
         ${sql.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
       ) returning id`;
     const [character] = await sql<{ id: string }[]>`
@@ -77,6 +100,22 @@ async function createSpecification(page: Page, name: string): Promise<void> {
     page.waitForURL(/\/measurements\/specs\/[0-9a-f-]+$/),
     page.getByTestId('create-spec').click(),
   ]);
+}
+
+/**
+ * Wait until every header save has FINISHED, read off the header's own badge,
+ * which says Saved only when no header field is unsent or in flight.
+ *
+ * A state, not a sleep. These tests used to wait a fixed 2s and reload, which
+ * stands in for "the saves are done" only while the host keeps time: one
+ * stalled run took 29s to come back from that 2s, the debounce fired just as
+ * late, and the reload read the server 51ms after the name's PATCH left — a
+ * red that looked like a lost edit and was a reload racing a save on the wire.
+ * Waiting for the state cannot let a defect through either: a save the code
+ * never sends is not sent however long anybody waits.
+ */
+async function headerSaved(page: Page): Promise<void> {
+  await expect(page.getByTestId('spec-header-save')).toHaveText('Saved', { timeout: 60_000 });
 }
 
 /** A click at a GRID position on the named panel, converted through that
@@ -189,6 +228,67 @@ test.describe('the specifications list', () => {
     const card = page.getByTestId('spec-card').filter({ hasText: 'Trench Coat' });
     await expect(card).toContainText('Jackets & Coats');
   });
+
+  /*
+   * A REFUSED CREATE AND AN EMPTY LIST ARE DIFFERENT THINGS.
+   *
+   * The refusal rendered correctly and carried no test id, so nothing could
+   * see it — the same state every failure panel on this page's neighbours was
+   * in before `unreadable-is-not-empty.spec.ts` was written. It is additive
+   * rather than a replacement: the list is still legitimately empty, so
+   * `empty-specs` stays, and the refusal appears beside it.
+   */
+  test('a refused create says it was refused, and the empty list still says it is empty',
+    async ({ page, context }) => {
+      const org = await seedOrg('specs-create-refused');
+      await useSession(context, org);
+
+      await page.route('**/api/measurement-specs', async (route) => {
+        if (route.request().method() !== 'POST') { await route.continue(); return; }
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'the specification could not be created' }),
+        });
+      });
+
+      await page.goto('/measurements/specs');
+
+      /* NON-VACUITY, and it is the whole reason this is two assertions rather
+         than one: the refusal marker must be ABSENT before the refused create,
+         or a page that always rendered it would pass below. */
+      await expect(page.getByTestId('empty-specs')).toBeVisible();
+      await expect(page.getByTestId('spec-create-error')).toHaveCount(0);
+
+      await page.getByTestId('new-spec').click();
+      await page.getByTestId('spec-name-input').fill('Trench Coat');
+      await page.getByTestId('create-spec').click();
+
+      /* THE SERVER'S OWN WORDS, never a phrasing invented here. */
+      await expect(page.getByTestId('spec-create-error'))
+        .toContainText('the specification could not be created');
+
+      /* AND IT DID NOT SUCCEED. A successful create pushes to the new
+         specification's route, so still being on the list is the assertion
+         that nothing was made. */
+      await expect(page).toHaveURL(/\/measurements\/specs$/);
+
+      /* THE FORM STAYS OPEN, which is why `empty-specs` is correctly absent
+         here: it renders on `specs.length === 0 && !showForm`. An earlier
+         version of this test asserted the empty panel was visible at this
+         point and failed against a correct page — the same
+         matching-on-behaviour-never-verified trap as inventing a test id.
+         Staying open is the right behaviour: you retry from the form you
+         are standing in. */
+      await expect(page.getByTestId('new-spec-form')).toBeVisible();
+
+      /* CLOSING IT BRINGS THE EMPTY STATE BACK, and that is the assertion
+         that the refusal created nothing — a list that had gained a row would
+         render `spec-cards` instead. */
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await expect(page.getByTestId('empty-specs')).toBeVisible();
+      await expect(page.getByTestId('spec-card')).toHaveCount(0);
+    });
 });
 
 test.describe('one workspace: three views at once', () => {
@@ -717,9 +817,12 @@ test.describe('stretching from the middle handle', () => {
     await createSpecification(page, 'Bomber Jacket');
     await measureOnCanvas(page); // A(2,2)–B(12,2): center (7,2), 100cm
 
-    // Drag the middle handle to grid (13,2) — 6 units from the fixed center
-    // along the original (horizontal) axis. New half-length 6 units each
-    // side: start (1,2), end (13,2) — 12 units = 120cm.
+    // Drag the middle handle from the centre (7,2) to grid (13,2): 6 units of
+    // travel toward B along the original (horizontal) axis. The half-length
+    // grows by that travel, 5 -> 11, and is held inside the grid at 7 — the
+    // centre is 7 units from the left edge — so start (0,2), end (14,2):
+    // 14 units = 140cm. (It used to set the half TO the cursor's distance from
+    // the centre; see the collapse test below for why that was wrong.)
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
       dragHandle(page, 'front', 'measurement-middle-A-B', 13, 2),
@@ -741,6 +844,122 @@ test.describe('stretching from the middle handle', () => {
     await expect(page.getByTestId('base-AB')).toHaveValue(String(patched.baseValueCm));
     // The endpoints moved symmetrically — neither marker stayed where it was.
     await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
+  });
+
+  /**
+   * A NUDGE CHANGES A LONG LINE BY THE NUDGE — NOT TO IT.
+   *
+   * The defect (docs/body-production-2026-10-07.md §8.5): the stretch set each
+   * half TO the cursor's distance from the centre, and the handle sits AT the
+   * centre, so a small move on a long line collapsed it — 40px on a 160cm line
+   * committed 52cm. Here a 160cm line is nudged one square toward B. Under the
+   * old rule that is a 20cm line; now both ends move out one square, 180cm.
+   * Then two squares toward A shortens it by four squares' worth, 140cm.
+   *
+   * Bands, not exact figures, for the reason the test above gives: the
+   * pointer's landing is rounded to whole CSS pixels. The bands are far apart
+   * enough to tell the two rules apart beyond any rounding.
+   */
+  test('a small nudge on the middle handle of a long line changes it by the nudge, not to it', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('stretch-nudge');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 'front', 2, 18); // A(2,2)–B(18,2): centre (10,2), 160cm
+    await expect(page.getByTestId('base-AB')).toHaveValue('160');
+
+    const [longer] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 11, 2), // one square toward B
+    ]);
+    const grown = await longer.json() as { baseValueCm: number; startX: number; endX: number };
+    expect(grown.baseValueCm, 'a one-square nudge collapsed the line').toBeGreaterThan(170);
+    expect(grown.baseValueCm).toBeLessThan(190);
+    expect(grown.startX).toBeLessThan(2);
+    expect(grown.endX).toBeGreaterThan(18);
+    await expect(page.getByTestId('base-AB')).toHaveValue(String(grown.baseValueCm));
+
+    const [shorter] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 8, 2), // two squares toward A
+    ]);
+    const shrunk = await shorter.json() as { baseValueCm: number };
+    expect(shrunk.baseValueCm).toBeGreaterThan(130);
+    expect(shrunk.baseValueCm).toBeLessThan(150);
+  });
+
+  test('pushing the middle handle far past A shortens to one step, never collapsing or flipping the line', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('stretch-floor');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // A(2,2)–B(12,2), 100cm
+
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 0, 2), // 7 squares toward A: more than the half-length
+    ]);
+    const floored = await response.json() as { baseValueCm: number; startX: number; endX: number };
+    // A stays left of B (no flip), and a line remains (no point): the floor is
+    // one grid step each side of the fixed centre.
+    expect(floored.startX).toBeLessThan(floored.endX);
+    expect(floored.baseValueCm).toBeGreaterThan(0);
+    expect(floored.baseValueCm).toBeLessThan(10);
+  });
+
+  /**
+   * A PRESS AND RELEASE ON ONE SPOT IS A SELECTION, NOT A MEASUREMENT EDIT.
+   *
+   * The defect this pins was total and silent. `startDrag` seeded the drag
+   * preview by projecting the POINTERDOWN position, and `endDrag` committed
+   * whatever the preview held. For the middle handle the grab point IS the
+   * midpoint, so the projection `t` came out zero, both endpoints collapsed
+   * onto the centre, and the collapse was PATCHed: a single click on the
+   * handle of a 100cm measurement stored 0cm. Measured in a browser before
+   * the fix — (2,2)–(12,2) value 100 became (7,2)–(7,2) value 0.
+   *
+   * It is asserted on the SERVER's count of writes as well as on the value,
+   * because "the number came back" and "nothing was written" are different
+   * claims and only the second one rules out a silent round trip that
+   * happened to land on the same figure.
+   *
+   * Both handle kinds, because they failed differently: the middle handle
+   * annihilated the measurement, the endpoint markers nudged one end by up to
+   * a rounding step — quieter, and worse for being plausible.
+   */
+  test('clicking a handle selects it and writes nothing — only a real drag edits the measurement', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('click-is-not-a-drag');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // A(2,2)–B(12,2), 100cm
+
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
+
+    let patches = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('/poms/') && r.method() === 'PATCH') patches += 1;
+    });
+
+    await page.getByTestId('measurement-middle-A-B').click();
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
+
+    await page.locator('[data-testid="sketch-measurement-A-B"] .measurement-marker')
+      .first().click({ force: true });
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
+
+    expect(patches, 'a click on a handle wrote to the server').toBe(0);
+
+    // And the drag itself still works, from the same untouched geometry.
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 13, 2),
+    ]);
+    const patched = await response.json() as { baseValueCm: number };
+    expect(patched.baseValueCm).toBeGreaterThan(110);
   });
 
   test('an override survives a middle-handle stretch, the same as it survives a drag or a grade change', async ({
@@ -2033,7 +2252,7 @@ test.describe('the printable production sheet', () => {
        and Grade carries each measurement's increment — a size chart is a
        graded table, and a tailor needs to see how it was graded. */
     await expect(table.locator('thead th')).toHaveText(
-      ['Point of Measure', 'Points', 'Type', 'XS', 'S', 'M (base)', 'L', 'XL', 'Grade', 'Tolerance', 'Notes'],
+      ['Point of Measure', 'Points', 'Type', 'XS', 'S', 'M (base)', 'L', 'XL', 'Grade', 'Tolerance (±, as set)', 'Notes'],
     );
     await expect(printPage.getByTestId('print-grade-AB')).toHaveText('4cm per size');
     await expect(printPage.getByTestId('print-sheet-kind')).toHaveAttribute('data-kind', 'size-chart');
@@ -2151,8 +2370,8 @@ test.describe('the printable production sheet', () => {
     await page.getByTestId('spec-editor-name').fill('Renamed Spec');
     await page.getByTestId('spec-editor-location').fill('Stage 4');
 
-    // Let every debounce settle, then ask the server what it actually holds.
-    await page.waitForTimeout(2_000);
+    // Let every save settle, then ask the server what it actually holds.
+    await headerSaved(page);
     await page.reload();
     await expect(page.getByTestId('spec-editor-name')).toBeVisible();
 
@@ -2202,9 +2421,9 @@ test.describe('the printable production sheet', () => {
      * amount of waiting recovers it.
      *
      * After the fix the discrete control has its own instance and does not
-     * queue, so both survive. The test waits for everything to settle and then
-     * asks the SERVER, so it is bounded by nothing but the debounce it
-     * deliberately waits out.
+     * queue, so both survive. The test waits for every header save to finish
+     * and then asks the SERVER — see `headerSaved` for why that wait is a
+     * state and not a sleep.
      */
     const org = await seedOrg('discrete-survives-typing');
     await useSession(context, org);
@@ -2215,8 +2434,8 @@ test.describe('the printable production sheet', () => {
     await page.getByTestId('section-bottom').click();
     await page.getByTestId('spec-editor-name').fill('Renamed Spec');
 
-    // Let every debounce elapse, then read back what was actually stored.
-    await page.waitForTimeout(2_000);
+    // Let every save finish, then read back what was actually stored.
+    await headerSaved(page);
     await page.reload();
     await expect(page.getByTestId('spec-editor-name')).toBeVisible();
 
@@ -2262,7 +2481,7 @@ test.describe('the printable production sheet', () => {
     // No costume has been chosen on this specification, so there is no
     // allowance to state — with the value column named for what it is: the
     // actor's body, and Type saying what kind of quantity each value is.
-    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Tolerance', 'Notes']);
+    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Tolerance (±, as set)', 'Notes']);
     await expect(printPage.getByTestId('print-sheet-kind')).toHaveAttribute('data-kind', 'character');
     await expect(table).toContainText('A–B');
     await expect(table).toContainText('Chest');

@@ -28,8 +28,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { renderStitchedLayer } from './EmbroideryCanvas';
 import type { Placement, StitchPlan } from '../lib/embroidery';
+import {
+  DEFAULT_GARMENT, garmentSrc, type GarmentAssetKey, type GarmentSide,
+} from '../lib/garment-assets';
 
-export const GARMENT_SRC = '/embroidery/garment-front.svg';
+/**
+ * WHICH SIDE OF THE GARMENT THE GUIDE SHOWS, and WHICH GARMENT.
+ *
+ * A placement is a production instruction, not decoration. Showing a motif on
+ * the front while the saved instruction says "back" tells a costume
+ * department something untrue about the garment they are about to make, so
+ * the preset and the picture read from the same fact.
+ *
+ * The side type and the surface catalogue both live in `lib/garment-assets`
+ * now — a component is the wrong place for a vocabulary the API and the tests
+ * also have to agree with. Re-exported here so the existing importers keep
+ * working unchanged.
+ */
+export type { GarmentSide } from '../lib/garment-assets';
 
 /**
  * Paint one composed frame — garment, shadow, stitches, garment again.
@@ -91,12 +107,42 @@ export function composeOnGarment(
 
 export interface EmbroideryPlacementProps {
   plan: StitchPlan | null;
+  /**
+   * THE PLACEMENT BEING EDITED. The marquee is drawn on this one and only this
+   * one, because a selection that covered every placement would give the
+   * handles nothing to act on.
+   */
   placement: Placement;
+  /**
+   * EVERY PLACEMENT ON THIS SIDE, drawn in order. Defaults to the selected one
+   * alone, so a caller that has not got a list behaves exactly as it did when
+   * a design could only be worked in one place.
+   *
+   * `placement` is expected to be one of these. It is not asserted, because a
+   * caller mid-update can legitimately hold a selection whose placement has
+   * just been removed; the picture then shows the list and the marquee shows
+   * the stale selection for one render, which is harmless and self-correcting.
+   */
+  placements?: Placement[];
   /** Dragging on the garment moves the design, which is how anybody expects a
    * placement to work — the numeric controls stay in step because they read
    * the same state. */
   onMove?: (x: number, y: number) => void;
+  /**
+   * THE DRAG IS OVER.
+   *
+   * Exists so the studio's undo stack can treat one drag as one step. A time
+   * window would have made that true on a fast machine and false on a loaded
+   * one; a pointer release is a fact about what the user did.
+   */
+  onMoveEnd?: () => void;
   onGarmentReady?: (img: HTMLImageElement | null) => void;
+  /** Which side of the garment to draw. Defaults to the front, which is what
+   * every placement except `back` sits on. */
+  side?: GarmentSide;
+  /** WHICH garment to draw it on. Defaults to the committed t-shirt, so every
+   * caller that has not chosen a surface behaves exactly as it did before. */
+  garment?: GarmentAssetKey;
 }
 
 /**
@@ -139,8 +185,10 @@ function Marquee({ plan, placement, fit }: {
 }
 
 export function EmbroideryPlacementView({
-  plan, placement, onMove, onGarmentReady,
+  plan, placement, placements, onMove, onMoveEnd, onGarmentReady,
+  side = 'front', garment: garmentKey = DEFAULT_GARMENT,
 }: EmbroideryPlacementProps): React.ReactElement {
+  const drawn = placements ?? [placement];
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [garment, setGarment] = useState<HTMLImageElement | null>(null);
@@ -152,9 +200,9 @@ export function EmbroideryPlacementView({
     let live = true;
     img.onload = () => { if (live) setGarment(img); };
     img.onerror = () => { if (live) setGarment(null); };
-    img.src = GARMENT_SRC;
+    img.src = garmentSrc(garmentKey, side);
     return () => { live = false; };
-  }, []);
+  }, [side, garmentKey]);
 
   useEffect(() => { onGarmentReady?.(garment); }, [garment, onGarmentReady]);
 
@@ -189,13 +237,24 @@ export function EmbroideryPlacementView({
     };
   }, [garment, box]);
 
+  /* Flattened so the effect below re-draws when any placement's numbers move.
+     The array itself is a fresh object every render of the studio, so
+     depending on it directly would redraw on every keystroke elsewhere. */
+  const drawnKey = drawn
+    .map((pl) => `${pl.id}:${pl.preset}:${pl.x}:${pl.y}:${pl.scale}:${pl.rotation}`)
+    .join('|');
+
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (canvas === null || garment === null) return;
     const ctx = canvas.getContext('2d');
     if (ctx === null) return;
-    composeOnGarment(ctx, garment, plan, placement, canvas.width, canvas.height);
-  }, [garment, plan, placement]);
+    /* Every placement onto the one surface, in list order. `composeOnGarment`
+       still draws exactly one — the loop is here so that function keeps
+       knowing "how" and not "how many". */
+    for (const pl of drawn) composeOnGarment(ctx, garment, plan, pl, canvas.width, canvas.height);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [garment, plan, drawnKey]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -250,6 +309,9 @@ export function EmbroideryPlacementView({
             onPointerUp={(e) => {
               setDragging(false);
               e.currentTarget.releasePointerCapture(e.pointerId);
+              /* Only when a drag was actually in progress. A bare click that
+                 moved nothing must not close a gesture it never opened. */
+              if (dragging) onMoveEnd?.();
             }}
             onPointerCancel={() => setDragging(false)}
           />

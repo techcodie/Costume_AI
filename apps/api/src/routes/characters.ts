@@ -227,7 +227,7 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
                arm_length_cm, thigh_cm, shoe_size, preferred_unit, notes, updated_at
         from character_measurements where character_id = ${characterId}::uuid`,
       tx<CostumeListRow[]>`
-        select id, name, variation_label, status, scene_id, config
+        select ${tx.unsafe(SELECT_COLUMNS)}
         from costumes where character_id = ${characterId}::uuid
         order by created_at asc, id asc`,
       /**
@@ -367,6 +367,29 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
   }));
 }
 
+/*
+ * `scene_key as scene_id` — 0075. The WIRE SHAPE IS UNTOUCHED: clients still
+ * receive `sceneId`, and it now carries a derived key rather than a row uuid
+ * that a re-parse empties. Same decision 0070 made for measurement
+ * specifications, aliased the same way so the two cannot drift.
+ *
+ * AND `updated_at` RIDES ALONG AS `version`, which is the whole concurrency
+ * mechanism.
+ *
+ * `config` is replaced wholesale on PATCH — deliberately, because clearing a
+ * key has to be expressible and a merging write cannot express a deletion by
+ * omission. The cost is a read-modify-write over a shared blob, and two
+ * surfaces already do it: the embroidery studio reads the costume back before
+ * writing, and the costume editor rebuilds its payload from the copy it
+ * loaded. Both transmit every key.
+ *
+ * So a writer has to be able to say WHAT IT READ. The row already carries
+ * `updated_at`; naming it `version` on the wire says what it is for, because a
+ * timestamp invites arithmetic and this is an opaque token to be handed back.
+ */
+export const SELECT_COLUMNS = "id, name, variation_label, status, scene_key as scene_id, config, "
+  + "to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.USZ') as version";
+
 export interface CostumeListRow {
   id: string;
   name: string;
@@ -374,6 +397,7 @@ export interface CostumeListRow {
   status: string;
   scene_id: string | null;
   config: unknown;
+  version: string;
 }
 
 interface AppearanceRow {
@@ -394,5 +418,6 @@ export function toCostumeSummary(row: CostumeListRow) {
     status: row.status,
     sceneId: row.scene_id,
     config: row.config ?? {},
+    version: row.version,
   };
 }

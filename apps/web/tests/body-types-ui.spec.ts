@@ -9,6 +9,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { girthFactors } from '../lib/body-girth';
+
 import { seedOrg, useSession } from './fixtures';
 import { BODY_TYPES, bodyTypePreset, type BodyTypeId } from '../lib/body-types';
 
@@ -267,8 +269,9 @@ test.describe('body type presets — the surface', () => {
       await expect(page.getByTestId('body-measure-input-height')).toHaveValue(String(t.measurements.height));
       /* And the BODY: each measured level is exactly its measurement against
          the standard, through the existing engine. */
-      for (const [level, id, standard] of [['bust', 'bust', 91.5], ['waist', 'waist', 74], ['under-bust', 'under-bust', 76]] as const) {
-        expect(hw(b, level) / ref(b, level), `${t.id} ${level}`).toBeCloseTo(t.measurements[id] / standard, 6);
+      for (const [level, id, key, standard] of [['bust', 'bust', 'chest', 91.5], ['waist', 'waist', 'waist', 74], ['under-bust', 'under-bust', 'under-bust', 76]] as const) {
+        /* The girth model's FRONT factor against the standard, not the tape's ratio. */
+        expect(hw(b, level) / ref(b, level), `${t.id} ${level}`).toBeCloseTo(girthFactors(key, standard, t.measurements[id]).width, 6);
       }
       expect(b.symmetric, t.id).toBe(true);
       bodies.add(JSON.stringify(b.halfWidth));
@@ -376,7 +379,7 @@ test.describe('body type presets — the surface', () => {
 
     expect(b38.measured['upper-bust']).toBe(88);
     expect(b38.measured['under-bust']).toBe(76);
-    expect(hw(b38, 'bust') / hw(b36, 'bust')).toBeCloseTo((b38.measured['bust'] ?? 0) / (b36.measured['bust'] ?? 1), 6);
+    expect(hw(b38, 'bust') / hw(b36, 'bust')).toBeCloseTo(girthFactors('chest', b36.measured['bust'] ?? -1, b38.measured['bust'] ?? -1).width, 6);
     expect(hw(b38, 'bust')).toBeGreaterThan(hw(b36, 'bust') + 0.001);
     expect(hw(b38, 'upper-bust')).toBe(hw(b36, 'upper-bust'));
     expect(hw(b38, 'under-bust')).toBe(hw(b36, 'under-bust'));
@@ -450,7 +453,7 @@ test.describe('body type presets — the surface', () => {
     for (const [region, id, to] of [['chest', 'bust', 99], ['waist', 'waist', 71], ['hip', 'hip', 106], ['thigh', 'thigh', 61]] as const) {
       const from = saved[id];
       if (from === undefined) throw new Error(`no saved ${id}`);
-      await expect.poll(async () => band(await warp(page), region).ratio, { message: region }).toBeCloseTo(to / from, 2);
+      await expect.poll(async () => band(await warp(page), region).ratio, { message: region }).toBeCloseTo(girthFactors(region, from, to).width, 2);
     }
     expect(Math.abs(await drawnWidth(page, 0.11, 200) - faceBefore)).toBeLessThanOrEqual(1);
     expect(Math.abs(await drawnWidth(page, 0.92, 200) - feetBefore)).toBeLessThanOrEqual(1);

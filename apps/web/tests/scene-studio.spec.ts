@@ -20,7 +20,7 @@ import {
 } from './fixtures';
 // Pure function, imported for the DEMO_MODE truth table below. It takes its
 // environment as an argument, so no server is involved.
-import { devLoginMisconfigured } from '../lib/dev-login';
+import { demoModeRetired, devLoginMisconfigured } from '../lib/dev-login';
 
 /**
  * The real flow: pick a file, and everything else follows from the app.
@@ -465,7 +465,21 @@ test.describe('navigation', () => {
     // recording that the tripwire fired a second time and worked: the route
     // and the nav item landed together, so the review this number exists to
     // force was "does /embroidery render", and it does.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(18);
+    //
+    // NINETEEN since Content Types (/content), and TWENTY since Movie Merch
+    // and Marketplace. The tripwire fired a fourth time and the review it
+    // forced was the right one: those last two point NOWHERE on purpose.
+    // techcodie asked for both as their own sidebar items; neither has a
+    // route, a table or an order path, so both landed disabled with a SOON
+    // tag and are asserted that way below.
+    //
+    // AND THIS COUNT STAYS A LITERAL, deliberately, where the icon test's
+    // did not. That one used 18 as incidental non-vacuity and now reads
+    // NAV_ITEM_COUNT, because a number nobody needs to review is a number two
+    // contributors will edit differently. This one is a TRIPWIRE: its whole
+    // job is to go red when the rail changes so somebody looks. Deriving it
+    // would make it pass silently, which is the opposite of why it is here.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(20);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
@@ -482,11 +496,35 @@ test.describe('navigation', () => {
     await expect(embroidery).toHaveAttribute('data-built', 'true');
     await expect(embroidery).toHaveAttribute('href', '/embroidery');
 
-    const moodboard = page.getByTestId('nav-moodboard');
-    await expect(moodboard).toHaveAttribute('aria-disabled', 'true');
-    await expect(moodboard).toHaveAttribute('data-built', 'false');
-    await expect(moodboard).not.toHaveAttribute('href', /./);
-    await expect(moodboard).toContainText('SOON');
+    /*
+     * REPOINTED AT A KEY THAT IS STILL DARK. This named `nav-moodboard`, which
+     * `web/moodboards` has since built and enabled — so the assertion was
+     * claiming an item is unbuilt when it is on the screen and clickable.
+     *
+     * The claim being made is "an unbuilt item is honest about being unbuilt",
+     * not "Moodboards specifically is unbuilt", so it now names one that
+     * genuinely is. Read from GROUPS on the merged tree, the items with no
+     * href are content-studio, houses, content and settings.
+     */
+    const unbuilt = page.getByTestId('nav-content-studio');
+    await expect(unbuilt).toHaveAttribute('aria-disabled', 'true');
+    await expect(unbuilt).toHaveAttribute('data-built', 'false');
+    await expect(unbuilt).not.toHaveAttribute('href', /./);
+    await expect(unbuilt).toContainText('SOON');
+
+    /*
+     * THE TWO THE COUNT ABOVE JUST CAUGHT. Asserted here so the review is a
+     * test rather than a memory: if either is ever given an href without a
+     * route behind it, this fails.
+     */
+    for (const key of ['merch', 'marketplace']) {
+      const item = page.getByTestId(`nav-${key}`);
+      await expect(item, `nav-${key} should be visible`).toBeVisible();
+      await expect(item).toHaveAttribute('aria-disabled', 'true');
+      await expect(item).toHaveAttribute('data-built', 'false');
+      await expect(item).not.toHaveAttribute('href', /./);
+      await expect(item).toContainText('SOON');
+    }
 
     // The invented counts are gone. A number beside a disabled item reads as
     // real data behind a locked door.
@@ -562,10 +600,29 @@ test.describe('navigation', () => {
 });
 
 test.describe('without a session', () => {
-  test('says authentication is not built rather than faking a login', async ({ page }) => {
+  /**
+   * ── THIS ASSERTION INVERTED, AND THE OLD ONE FAILING IS WHY ──
+   *
+   * It used to pin the words "authentication is not built", which were true and
+   * were the point: rather than fake a login, the screen said there wasn't one.
+   *
+   * There is one now, so the sentence became false — and this test went red
+   * against the new sign-in form, which is exactly what a copy assertion is
+   * for. It is the inverse that matters now: the screen must OFFER the login
+   * rather than describe its absence.
+   *
+   * `sign-in.spec.ts` drives the form; this only pins what a signed-out
+   * visitor to Scene Studio is shown, because that page had its own inline
+   * copy of the panel and the shared component did not reach it.
+   */
+  test('offers the real sign-in form rather than describing its absence', async ({ page }) => {
     await page.goto('/scene');
     await expect(page.getByTestId('no-session')).toBeVisible();
-    await expect(page.getByTestId('no-session')).toContainText(/not built/i);
+    await expect(page.getByTestId('sign-in')).toBeVisible();
+    await expect(page.getByTestId('sign-in-email')).toBeVisible();
+    await expect(page.getByTestId('sign-in-password')).toBeVisible();
+    // The sentence that stopped being true must not come back.
+    await expect(page.getByTestId('no-session')).not.toContainText(/not built/i);
   });
 });
 
@@ -596,48 +653,50 @@ test.describe('the development login shim cannot ship', () => {
   });
 
   /**
-   * DEMO_MODE IS AN AND, NOT AN OR — the whole safety property of the escape
-   * hatch, asserted as a truth table rather than by example.
+   * ── DEMO_MODE IS RETIRED, AND SETTING IT IS A BOOT FAILURE ──
    *
-   * The hazard being pinned: somebody sets DEMO_MODE on a real deployment,
-   * reasoning that it is "just a display flag", and it silently becomes an open
-   * login. It cannot — DEMO_MODE alone is inert, and the row below says so.
+   * This used to assert a truth table: DEMO_MODE=1 alongside DEV_LOGIN=1 was
+   * the documented way to run the shim under NODE_ENV=production, and the
+   * property pinned was that it took BOTH variables so nobody reached an open
+   * login by setting one.
    *
-   * A pure-function test rather than a second server: `devLoginMisconfigured`
-   * takes its environment as an argument precisely so the boot decision can be
-   * examined without booting. The e2e cases above already cover the live
-   * production path; this covers the combinations a running server cannot be in
-   * two of at once.
+   * That escape hatch existed for one reason, stated in its own comment: a
+   * hosted demo has to sign in, and the shim was the only login there was.
+   * There is a real one now — POST /v1/auth/login, one credential, argon2id —
+   * so the premise is false and what remained was a documented passwordless
+   * login in production.
+   *
+   * So the assertion inverts. DEV_LOGIN under production is a misconfiguration
+   * full stop, with no second variable that widens it, and DEMO_MODE being SET
+   * AT ALL is its own boot failure. Throwing rather than ignoring is the
+   * point: a flag that silently stops working leaves a deployment that looks
+   * configured for a demo and has no way in.
    */
-  test('DEMO_MODE alone changes nothing — it takes both variables', async () => {
+  test('DEMO_MODE is retired — set at all, it refuses to boot', async () => {
     const prod = { NODE_ENV: 'production' } as NodeJS.ProcessEnv;
 
-    // The row that matters: DEMO_MODE set, DEV_LOGIN absent. Inert.
+    // THE ROW THAT CHANGED. This used to be `false`, and that was the hatch.
     expect(
-      devLoginMisconfigured({ ...prod, DEMO_MODE: '1' }),
-      'DEMO_MODE alone must not be a misconfiguration — there is nothing to gate',
-    ).toBe(false);
+      demoModeRetired({ ...prod, DEMO_MODE: '1' }),
+      'a retired flag must fail loudly, not be ignored',
+    ).toBe(true);
+    expect(demoModeRetired({ ...prod, DEMO_MODE: '0' }), 'any value at all').toBe(true);
+    expect(demoModeRetired(prod), 'absent is the only acceptable state').toBe(false);
 
-    // ...and inert means inert: it must not have enabled anything either.
-    // Nothing is gated, so nothing can have been opened.
-    expect(devLoginMisconfigured({ ...prod })).toBe(false);
-
-    // DEV_LOGIN alone in production still refuses to boot. Unchanged behaviour.
+    // DEV_LOGIN under production still refuses, and NOTHING widens it now.
     expect(
       devLoginMisconfigured({ ...prod, DEV_LOGIN: '1' }),
-      'production + DEV_LOGIN without DEMO_MODE must still throw at boot',
+      'production + DEV_LOGIN must throw at boot',
     ).toBe(true);
-
-    // Both together: the deliberate, documented demo. Boots.
     expect(
       devLoginMisconfigured({ ...prod, DEV_LOGIN: '1', DEMO_MODE: '1' }),
-      'the documented two-variable demo must be allowed to start',
-    ).toBe(false);
+      'there is no longer a flag that makes the shim acceptable in production',
+    ).toBe(true);
 
-    // Outside production the flag is irrelevant either way.
+    // Outside production the shim is fine; DEMO_MODE is still retired there.
     const dev = { NODE_ENV: 'development', DEV_LOGIN: '1' } as NodeJS.ProcessEnv;
     expect(devLoginMisconfigured(dev)).toBe(false);
-    expect(devLoginMisconfigured({ ...dev, DEMO_MODE: '1' })).toBe(false);
+    expect(demoModeRetired({ ...dev, DEMO_MODE: '1' })).toBe(true);
   });
 });
 

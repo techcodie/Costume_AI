@@ -17,6 +17,8 @@
  *   · Draft and Final are the specification's own status, carried as they are;
  *   · it prints: controls hidden, rows kept whole, the header repeated.
  */
+import { createHash } from 'node:crypto';
+
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +35,27 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 56;
 
+/**
+ * A SCENE FINGERPRINT THE PARSER COULD ACTUALLY HAVE EMITTED.
+ *
+ * This fixture seeded `fp-<orgId>`, which is not a fingerprint — the parser's
+ * is `sha256(...).slice(0, 32)`, 32 lowercase hex characters
+ * (`packages/screenplay-parser/src/scenes.ts`). It did not matter until
+ * migration 0070 moved `measurement_specifications` off the scene ROW UUID
+ * onto the derived `p:<fingerprint>` key, with a CHECK pinning that shape and
+ * a read that joins `('p:' || scenes.fingerprint) = scene_key`. A synthetic
+ * value cannot satisfy either, so the spec's scene link resolved to no scene
+ * and the picker rendered its clear button with no slug beside it.
+ *
+ * The same fixture flaw was found and fixed in `apps/api/test/`
+ * (`dc40db3`); this is the web half of it. Fixed here rather than by
+ * loosening the constraint or the join: the column is right and the fixture
+ * was seeding something no parse could produce.
+ */
+function sceneFingerprint(seed: string): string {
+  return createHash('sha256').update(seed).digest('hex').slice(0, 32);
+}
+
 async function seedSceneAndCharacter(org: Seeded): Promise<{ sceneId: string; characterId: string }> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
   try {
@@ -47,7 +70,7 @@ async function seedSceneAndCharacter(org: Seeded): Promise<{ sceneId: string; ch
         slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id
       ) values (
         ${org.orgId}::uuid, ${org.projectId}::uuid, ${script?.id ?? ''}::uuid, 0, 1000,
-        ${`fp-${org.orgId}`}, ${`sfp-${org.orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+        ${sceneFingerprint(org.orgId)}, ${`sfp-${org.orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
         ${sql.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
       ) returning id`;
     const [character] = await sql<{ id: string }[]>`
@@ -188,9 +211,11 @@ test.describe('the production measurement sheet', () => {
 
     const table = page.getByTestId('print-table');
     await expect(table.locator('thead th'))
-      .toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Tolerance', 'Notes']);
+      .toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Tolerance (±, as set)', 'Notes']);
     const row = page.getByTestId('print-pom-AB');
     await expect(row.locator('td')).toHaveText(['Chest', 'A–B', 'Point-to-point', '100', '±0.5cm', 'Ease over the ribs']);
+    /* The tolerance a cutter works to says it was a person's: set, not defaulted. */
+    await expect(page.getByTestId('print-tolerance-AB')).toHaveAttribute('data-source', 'person');
     /* One person, one column: no size is printed, no grade, no base. */
     await expect(table.locator('thead')).not.toContainText('XS');
     await expect(page.getByTestId('print-base-size')).toHaveCount(0);
@@ -203,6 +228,22 @@ test.describe('the production measurement sheet', () => {
       await expect(page.getByTestId(`${field}-none`), field).toHaveText('—');
     }
     await expectRowsMatchServer(page, id, 1);
+  });
+
+  /**
+   * THE ONE STATE ON THIS SURFACE THAT WAS NOT A PANEL (§8.5): any failure
+   * other than a 404 printed one bare sentence. Not an id at all is the
+   * reliable way to reach it — the API refuses that with a 400 rather than
+   * calling it missing.
+   */
+  test('a sheet the server refuses is a panel that says so, never a bare sentence', async ({ page, context }) => {
+    const org = await seedOrg('production-refused');
+    await useSession(context, org);
+    await page.goto('/measurements/specs/not-a-specification/print');
+    await expect(page.getByTestId('spec-print-unavailable')).toBeVisible();
+    await expect(page.getByTestId('spec-print-unavailable-reason')).toContainText('The server answered 400');
+    await expect(page.getByTestId('spec-print-unavailable-back')).toHaveAttribute('href', '/measurements/specs');
+    await expect(page.getByText('Could not load this specification.')).toHaveCount(0);
   });
 
   test('a size chart says it is generic — no size column is a person — and marks the base size and the grade', async ({ page, context }) => {
@@ -287,7 +328,8 @@ test.describe('the production measurement sheet', () => {
     await expect(bust).toHaveValue('100');
     await Promise.all([page.waitForResponse(pomPatch), bust.fill('96.5')]);
     await bust.blur();
-    /* Height has no stored home: the workspace holds it for the session. */
+    /* Height is a place a tape goes (0068), but nothing in this table is tagged
+       so: the workspace holds the typed value for the session only. */
     const height = page.getByTestId('body-measure-input-height');
     await height.fill('170');
     await height.blur();
@@ -299,9 +341,9 @@ test.describe('the production measurement sheet', () => {
     await expect(page.getByTestId('print-body-bust')).toHaveAttribute('data-body-cm', '96.50');
     await expect(page.getByTestId('print-body-bust')).toContainText('From “Chest”');
     /* The session height is NOT on paper as a value — and the sheet says why. */
-    await expect(page.getByTestId('print-body-height')).toHaveAttribute('data-state', 'unstored');
+    await expect(page.getByTestId('print-body-height')).toHaveAttribute('data-state', 'unmeasured');
     await expect(page.getByTestId('print-body-height')).toHaveAttribute('data-body-cm', '');
-    await expect(page.getByTestId('print-body-height')).toContainText('Not stored');
+    await expect(page.getByTestId('print-body-height')).toContainText('Not measured');
     await expect(page.getByTestId('print-body-height')).not.toContainText('170');
     await expect(page.getByTestId('print-body-waist')).toHaveAttribute('data-state', 'unmeasured');
     await expect(page.getByTestId('print-body-not-stored')).toContainText('reference image');
@@ -363,6 +405,46 @@ test.describe('the production measurement sheet', () => {
     await expect(page.getByTestId('print-status')).toHaveText('FINALIZED');
   });
 
+  test('every figure is set in the mono face, the sheet says where each column comes from, and an unset tolerance is a dash that says so', async ({ page, context }) => {
+    const org = await seedOrg('production-provenance');
+    await useSession(context, org);
+    const id = await createSpecification(page, 'Provenance');
+    await measureOnCanvas(page);
+    await nameMeasurement(page, 'AB', 'Chest');
+    await openSheet(page, id);
+
+    /* Where each column comes from, on the paper. A size chart has five
+       entries (body, grade, tolerance, ease, garment); the count comes first
+       so an empty list cannot pass the text checks below vacuously. */
+    const provenance = page.getByTestId('print-provenance');
+    await expect(provenance.locator('dt')).toHaveCount(5);
+    await expect(provenance).toContainText('no default tolerance');
+    await expect(provenance).toContainText('A dash is ungraded');
+    await expect(provenance).toContainText('not as a standard');
+    await expect(provenance).toContainText('Derived: body + ease');
+
+    /* Nobody set a tolerance or a grade: dashes, and the tolerance cell says
+       it is unset rather than reading as a product default. */
+    await expect(page.getByTestId('print-tolerance-AB')).toHaveText('—');
+    await expect(page.getByTestId('print-tolerance-AB')).toHaveAttribute('data-source', 'unset');
+    await expect(page.getByTestId('print-grade-AB')).toHaveText('—');
+
+    /* EVERY FIGURE IN MONO: the value cells, the grade and tolerance cells,
+       the body-model values and the printed date all render in the mono
+       face. Checked as the computed font, not the class. */
+    const figures = page.locator('.print-sheet__value, .print-sheet__figure');
+    const count = await figures.count();
+    expect(count).toBeGreaterThan(8);
+    for (let i = 0; i < count; i += 1) {
+      await expect(figures.nth(i)).toHaveCSS('font-family', /JetBrains Mono/);
+    }
+    /* The header date is the moment of printing, labelled as such — never a
+       fitting date, which is the pencil line at the bottom. */
+    await expect(page.getByTestId('print-printed')).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(page.locator('.print-sheet__meta')).toContainText('Printed');
+    await expect(page.locator('.print-sheet__meta dt')).not.toHaveText([/^Date$/]);
+  });
+
   test('it prints: the controls hide, rows stay whole, the header repeats, and there is room to write', async ({ page, context }) => {
     const org = await seedOrg('production-print');
     await useSession(context, org);
@@ -395,8 +477,13 @@ test.describe('the production measurement sheet', () => {
   });
 
   test('there is no second measurement source: the sheet fetches the specification, the account and the projects — nothing else', () => {
-    const file = path.join(HERE, '..', 'app', 'measurements', 'specs', '[id]', 'print', 'page.tsx');
-    const source = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    /* The page AND the one helper it reads the production house through:
+       the projects call moved into lib/production-house.ts so a second sheet
+       could share it, and a scan of the page alone would have read that move
+       as the call disappearing. Both files together are the claim. */
+    const strip = (file: string): string => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const source = strip(path.join(HERE, '..', 'app', 'measurements', 'specs', '[id]', 'print', 'page.tsx'))
+      + '\n' + strip(path.join(HERE, '..', 'lib', 'production-house.ts'));
     const paths = [...source.matchAll(/apiFetch<[^>]*>\(\s*session,\s*[`']([^`']+)[`']/g)].map((m) => m[1]);
     expect(paths.sort()).toEqual(['/v1/measurement-specifications/${id}', '/v1/orgs/current', '/v1/projects${query}'].sort());
     expect(source).not.toMatch(/localStorage|sessionStorage|\bfetch\(/);

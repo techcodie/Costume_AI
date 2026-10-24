@@ -17,6 +17,8 @@
  */
 import { expect, test } from '@playwright/test';
 
+import { girthFactors } from '../lib/body-girth';
+
 import { bodyFromMeasurements, type EngineBody } from '../lib/body-engine';
 import { limbRadius, type DeformedBody } from '../lib/body-deform';
 import {
@@ -25,8 +27,9 @@ import {
 import { showMeasurement, type BodyMeasurements } from '../lib/body-measurements';
 import {
   MEASUREMENT_KINDS, addCustomPoint, attach, baseFrame, customMarkers, customSymmetryHolds,
-  deleteCustomPoint, labelProblem, mintCustomPointId, moveCustomPoint, parseCustomPoints,
-  readCustomMeasurement, renameCustomPoint, resolve, sectionOf, serializeCustomPoints,
+  customPointsFrom, deleteCustomPoint, labelProblem, mintCustomPointId, moveCustomPoint,
+  parseCustomPoints, readCustomMeasurement, renameCustomPoint, resolve, sameCustomPoint,
+  sectionOf, serializeCustomPoints,
   setCustomMeasurement, withSymmetry, type CustomMeasurement, type CustomPoint,
   type CustomPointId, type CustomSymmetry, type MarkerSide,
 } from '../lib/body-custom-points';
@@ -133,7 +136,8 @@ test.describe('custom body points — the model', () => {
        half-width on every body, which is where it was put. */
     expect((C - p32.x) / b32.halfWidth['waist']).toBeCloseTo(0.7, 9);
     expect((C - p34.x) / b34.halfWidth['waist']).toBeCloseTo(0.7, 9);
-    expect((C - p34.x) / (C - p32.x)).toBeCloseTo(34 / 32, 9);
+    /* The waist's FRONT widened by the girth model's factor, not the tape's ratio. */
+    expect((C - p34.x) / (C - p32.x)).toBeCloseTo(girthFactors('waist', 32 * IN, 34 * IN).width, 9);
     expect(p34.y).toBeCloseTo(b34.positions['waist'].y, 12);
     /* And the placement is untouched: a measurement moves where the body is
        drawn, never where the point was put on it. */
@@ -443,5 +447,86 @@ test.describe('custom body points — the model', () => {
     expect(addCustomPoint([], placed, mintCustomPointId(), {
       label: 'Nowhere', view: 'front', symmetry: 'left', measurement: null,
     }, { x: Number.POSITIVE_INFINITY, y: 0.2 })).toBeNull();
+  });
+  /*
+   * ── WHAT 0066 ADDED: THE SAME READER, OVER ROWS ──
+   *
+   * The specification hands back a list of stored points rather than a
+   * document, and every reason one might not be loadable is the same reason it
+   * would not be loadable out of a document. So the two must not be two
+   * readers that can drift apart.
+   */
+  test('reading rows and reading a document are the same reader', () => {
+    let list = add([], placed, 'Pocket opening', { x: C - 0.7 * waistHalf, y: waistY }, 'left',
+      { kind: 'vertical', valueCm: 15.2 }).points;
+    list = add(list, placed, 'Crown', { x: C, y: at('neck').y - 0.08 }, 'centre',
+      { kind: 'height', valueCm: null }).points;
+
+    const fromDocument = parseCustomPoints(serializeCustomPoints(list));
+    const fromRows = customPointsFrom(JSON.parse(JSON.stringify(list)) as unknown[]);
+    expect(fromRows).toEqual(fromDocument);
+    expect(fromRows.points).toEqual(list);
+    /* A specification nobody has put a point on is an empty list, not a
+       failure — the state every existing specification is in. */
+    expect(customPointsFrom([])).toEqual({ points: [], rejected: [] });
+  });
+
+  /**
+   * A REFUSED ROW IS COUNTED, NOT SWALLOWED. A point that quietly fails to
+   * appear is the exact shape of "my work vanished", so the surface has to be
+   * able to say how many did not come back — and the good rows beside it must
+   * still load, because throwing the list away over one entry loses the rest.
+   */
+  test('an unreadable row is refused and reported, and its neighbours still load', () => {
+    const good = add([], placed, 'Pocket opening', { x: C - 0.05, y: waistY }, 'left').point;
+    const clone = (over: Record<string, unknown>): Record<string, unknown> => ({
+      ...(JSON.parse(JSON.stringify(good)) as Record<string, unknown>),
+      id: 'custom-rowtest0000000000000000000',
+      label: 'Second point',
+      ...over,
+    });
+    const read = customPointsFrom([
+      JSON.parse(JSON.stringify(good)) as unknown,
+      clone({ attachment: { on: 'body', from: 'waist', t: 0.5, v: 'x' } }),
+    ]);
+    expect(read.points.map((p) => p.label)).toEqual(['Pocket opening']);
+    expect(read.rejected).toHaveLength(1);
+    expect(read.rejected[0]?.index).toBe(1);
+    expect(read.rejected[0]?.reason.length).toBeGreaterThan(0);
+  });
+
+  /**
+   * WHETHER A POINT NEEDS WRITING. The surface marks a point dirty when this
+   * says it changed, so a comparison that missed a field would lose that
+   * field's edits and one that saw a change where there is none would write on
+   * every render.
+   */
+  test('two points compare equal only when every field agrees', () => {
+    const { point } = add([], placed, 'Pocket opening', { x: C - 0.05, y: waistY }, 'left',
+      { kind: 'vertical', valueCm: 15.2 });
+    expect(sameCustomPoint(point, { ...point })).toBe(true);
+    /* A round trip through storage is the same point. */
+    const back = customPointsFrom([JSON.parse(JSON.stringify(point)) as unknown]).points[0];
+    if (back === undefined) throw new Error('the point did not read back');
+    expect(sameCustomPoint(point, back)).toBe(true);
+
+    expect(sameCustomPoint(point, { ...point, label: 'Welt opening' })).toBe(false);
+    expect(sameCustomPoint(point, { ...point, view: 'back' })).toBe(false);
+    expect(sameCustomPoint(point, { ...point, symmetry: 'centre' })).toBe(false);
+    expect(sameCustomPoint(point, { ...point, measurement: null })).toBe(false);
+    expect(sameCustomPoint(point, {
+      ...point, measurement: { kind: 'vertical', valueCm: null },
+    })).toBe(false);
+    expect(sameCustomPoint(point, {
+      ...point, measurement: { kind: 'width', valueCm: 15.2 },
+    })).toBe(false);
+
+    /* A move is a change however small — this is what a drag produces. */
+    const moved = moveCustomPoint(point, placed, 'left', { x: C - 0.06, y: waistY });
+    expect(sameCustomPoint(point, moved)).toBe(false);
+    /* And an attachment of another SHAPE is never the same point. */
+    expect(sameCustomPoint(point, {
+      ...point, symmetry: 'centre', attachment: { on: 'head', dx: 0, dy: -0.05 },
+    })).toBe(false);
   });
 });

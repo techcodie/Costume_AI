@@ -407,6 +407,58 @@ export const DEFAULT_POSITIONS: BodyPointPositions = (() => {
   return out as Record<BodyPointId, Vec2>;
 })();
 
+/**
+ * ── IS THIS LANDMARK WHERE THE MODEL WOULD PUT IT? ──
+ *
+ * The question the storage layer asks before writing: a landmark at its
+ * standard position has NO ROW, so that "nobody moved this" and "somebody
+ * deliberately put it back" cannot read the same the day the standard
+ * positions are revised. One follows the revision; the other must not.
+ *
+ * Exact equality is right here and an epsilon would be wrong. Both sides are
+ * rounded to six places by `movePoint` and by `DEFAULT_POSITIONS` alike, so a
+ * landmark returned to standard is bit-identical — and a tolerance would
+ * quietly discard a placement somebody made a thousandth away from default,
+ * which is a placement.
+ */
+export function isDefaultPosition(id: BodyPointId, at: Vec2): boolean {
+  const home = DEFAULT_POSITIONS[id];
+  return at.x === home.x && at.y === home.y;
+}
+
+/**
+ * ── THE STORED LANDMARKS, OVER THE STANDARD ONES ──
+ *
+ * Every landmark the specification has a row for replaces its default; every
+ * landmark it does not keeps the default. That is the whole load rule, and it
+ * is why an absent row is not a missing value — it is an answer.
+ *
+ * REFUSES rather than repairs. A coordinate that is not a usable number is
+ * dropped back to its standard position rather than clamped to the edge of the
+ * frame: a landmark drawn in the corner is indistinguishable from one somebody
+ * put there, and the standard position is at least a position the model itself
+ * chose.
+ */
+export function landmarksFrom(
+  saved: Record<string, { x: number; y: number }> | undefined,
+): BodyPointPositions {
+  if (saved === undefined) return DEFAULT_POSITIONS;
+  const out: Record<BodyPointId, Vec2> = { ...DEFAULT_POSITIONS };
+  let moved = false;
+  for (const id of BODY_POINT_IDS) {
+    const at = saved[id];
+    if (at === undefined) continue;
+    if (typeof at.x !== 'number' || typeof at.y !== 'number') continue;
+    if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) continue;
+    if (at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1) continue;
+    out[id] = { x: round(at.x), y: round(at.y) };
+    moved = true;
+  }
+  /* Nothing stored, or nothing usable: hand back the shared constant rather
+     than a copy, so an untouched body is referentially the default. */
+  return moved ? out : DEFAULT_POSITIONS;
+}
+
 /** WHERE THE AXIS IS RIGHT NOW. Read from `body-centre` rather than held
  * beside it, so there is no second copy to fall out of step. */
 export function centreLineX(positions: BodyPointPositions): number {

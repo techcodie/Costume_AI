@@ -45,6 +45,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScriptBook } from './ScriptBook';
 import { GarmentImagePanel, type GarmentImage } from './GarmentImages';
 import { CostumeRecord } from './CostumeRecord';
+// PROPOSAL — wardrobe spend. docs/wardrobe-spend.md.
+import { SpendLedger } from './SpendLedger';
+// PROPOSAL — the tailor network. Migration 0072.
+import { VendorAssignment } from './VendorAssignment';
 import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
 
 /**
@@ -575,6 +579,30 @@ export function CostumeDetail({
           )}
         </>
       )}
+
+      {/*
+        WHAT IT ACTUALLY COST, beneath what it should cost. A designer knows a
+        cost while looking at the costume, which is why entry lives here rather
+        than on a screen of its own — condition-state.md §10 is what happens
+        when a table ships with no way in.
+      */}
+      <SpendLedger
+        scriptId={scriptId}
+        changeKey={costume.changeKey}
+        character={costume.character}
+      />
+
+      {/*
+        WHO IS MAKING IT, beneath what it is. A designer assigns a tailor while
+        looking at the costume; doing it from the directory would mean picking a
+        costume out of a list by character name, and a character is not an
+        identity here — two costumes for one character are two changes.
+      */}
+      <VendorAssignment
+        scriptId={scriptId}
+        changeKey={costume.changeKey}
+        character={costume.character}
+      />
 
     </section>
   );

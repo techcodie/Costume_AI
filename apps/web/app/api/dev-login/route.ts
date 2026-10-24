@@ -19,14 +19,22 @@ export async function POST(): Promise<Response> {
   if (!DEV_LOGIN_ENABLED) {
     return NextResponse.json({ error: 'not found' }, { status: 404 });
   }
-  const userId = process.env['DEV_USER_ID'];
-  const orgId = process.env['DEV_ORG_ID'];
-  const projectId = process.env['DEV_PROJECT_ID'];
+  /*
+   * THE SAME THREE THE REAL LOGIN USES.
+   *
+   * One identity source, two ways to prove you are allowed to have it. When
+   * these were DEV_-prefixed the production login would have needed variables
+   * spelled DEV_, which is the kind of thing somebody tidies away; and two
+   * sources for one identity is two things that can disagree.
+   */
+  const userId = process.env['AUTH_USER_ID'];
+  const orgId = process.env['AUTH_ORG_ID'];
+  const projectId = process.env['AUTH_PROJECT_ID'];
   const secret = process.env['JWT_SECRET'];
   if (!userId || !orgId || !projectId || !secret) {
     return NextResponse.json({
       error: 'the development shim is enabled but not configured',
-      detail: 'DEV_USER_ID, DEV_ORG_ID, DEV_PROJECT_ID and JWT_SECRET must all be set. ' +
+      detail: 'AUTH_USER_ID, AUTH_ORG_ID, AUTH_PROJECT_ID and JWT_SECRET must all be set. ' +
         '`pnpm dev` sets them; running `next dev` alone does not.',
     }, { status: 500 });
   }

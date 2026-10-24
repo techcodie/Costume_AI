@@ -65,6 +65,7 @@ import {
   BODY_POINT_IDS, DEFAULT_POSITIONS, bodyPoint, movePoint, partnerOf,
   type BodyPointId, type BodyPointPositions, type Vec2,
 } from './body-points';
+import type { StoredReferenceMark } from './api';
 import { planMeasurement, type PresetWrite } from './body-types';
 
 /* ── What the person says the image is ─────────────────────────────────── */
@@ -186,6 +187,61 @@ export function markName(mark: ReferenceMark): string {
   if (mark === 'crown') return 'Top of head';
   if (mark === 'floor') return 'Floor';
   return bodyPoint(mark).displayName;
+}
+
+/* ── The stored form ───────────────────────────────────────────────────── */
+
+/**
+ * THE MARKS, FROM WHAT IS STORED. Only marks somebody moved or placed have a
+ * row; everything else is at its starting place, unplaced — the same rule
+ * `landmarksFrom` applies to the body's own landmarks. A level's row has no
+ * x, because a level is a height and nothing else.
+ */
+export function referenceMarksFrom(stored: Readonly<Record<string, StoredReferenceMark>>): ReferenceMarks {
+  const points: Record<BodyPointId, Vec2> = { ...DEFAULT_POSITIONS };
+  let { crownY, floorY } = DEFAULT_REFERENCE_MARKS;
+  const placed = new Set<ReferenceMark>();
+  for (const mark of REFERENCE_MARKS) {
+    const row = stored[mark];
+    if (row === undefined) continue;
+    if (mark === 'crown') crownY = row.y;
+    else if (mark === 'floor') floorY = row.y;
+    else if (row.x !== null) points[mark] = { x: row.x, y: row.y };
+    if (row.placed) placed.add(mark);
+  }
+  return { points, crownY, floorY, placed: REFERENCE_MARKS.filter((m) => placed.has(m)) };
+}
+
+/**
+ * THE ROW A MARK WOULD BE STORED AS — or null when there is nothing to store:
+ * at its starting place and unplaced. Null is the DELETE, which is how a
+ * reset and a drag back home produce the same stored state.
+ *
+ * `placed` is carried, not inferred: the axis drag moves a mark without
+ * placing it, and a moved-but-unplaced mark is still never read.
+ */
+export function storedReferenceMark(marks: ReferenceMarks, mark: ReferenceMark): StoredReferenceMark | null {
+  const placed = marks.placed.includes(mark);
+  if (mark === 'crown' || mark === 'floor') {
+    const y = mark === 'crown' ? marks.crownY : marks.floorY;
+    const start = mark === 'crown' ? DEFAULT_REFERENCE_MARKS.crownY : DEFAULT_REFERENCE_MARKS.floorY;
+    return y === start && !placed ? null : { x: null, y, placed };
+  }
+  const at = marks.points[mark];
+  const start = DEFAULT_POSITIONS[mark];
+  return at.x === start.x && at.y === start.y && !placed ? null : { x: at.x, y: at.y, placed };
+}
+
+function sameStored(a: StoredReferenceMark | null, b: StoredReferenceMark | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.x === b.x && a.y === b.y && a.placed === b.placed;
+}
+
+/** Which marks read differently in stored form between two states — what a
+ * write has to carry. A pair moved together is two of them. */
+export function changedReferenceMarks(before: ReferenceMarks, after: ReferenceMarks): ReferenceMark[] {
+  if (before === after) return [];
+  return REFERENCE_MARKS.filter((m) => !sameStored(storedReferenceMark(before, m), storedReferenceMark(after, m)));
 }
 
 /* ── Proportions ───────────────────────────────────────────────────────── */

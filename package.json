@@ -13,10 +13,13 @@
     "corpus": "pnpm --filter @costume/screenplay-parser run corpus",
     "corpus:lint": "pnpm --filter @costume/screenplay-parser run corpus:lint",
     "corpus:mutate": "pnpm --filter @costume/screenplay-parser run corpus:mutate",
+    "auth:hash": "tsx scripts/auth-hash.mts",
     "dev": "tsx scripts/dev.mts",
+    "stop": "tsx scripts/stop.mts",
     "smoke": "tsx scripts/smoke.mts",
     "normalise-items": "tsx scripts/normalise-items.mts",
     "rebuild-scene-keys": "tsx scripts/rebuild-scene-keys.mts",
+    "seed:demo": "tsx scripts/seed-demo.mts",
     "seed": "tsx -e \"import('./scripts/seed.mts').then(m=>m.seed(process.env.DATABASE_URL??'postgres://costume:costume@localhost:'+(process.env.POSTGRES_PORT??'5432')+'/costume')).then(r=>console.log(r))\"",
     "moods": "tsx scripts/moods.mts",
     "label-moods": "tsx scripts/label-moods.mts",
@@ -24,14 +27,17 @@
     "test:no-empty-tasks": "tsx scripts/no-empty-tasks.mts"
   },
   "devDependencies": {
-    "@types/node": "^22",
-    "turbo": "^2.1",
-    "tsx": "^4.19",
-    "typescript": "^5.6",
-    "vitest": "^2.1",
-    "@costume/db": "workspace:*",
     "@costume/api": "workspace:*",
+    "@costume/db": "workspace:*",
+    "@costume/llm": "workspace:*",
+    "@types/node": "^22",
     "postgres": "^3.4.7",
-    "@costume/llm": "workspace:*"
+    "tsx": "^4.19",
+    "turbo": "^2.1",
+    "typescript": "^5.6",
+    "vitest": "^2.1"
+  },
+  "dependencies": {
+    "hash-wasm": "4.12.0"
   }
 }

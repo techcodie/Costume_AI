@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      hash-wasm:
+        specifier: 4.12.0
+        version: 4.12.0
     devDependencies:
       '@costume/api':
         specifier: workspace:*
@@ -53,6 +57,9 @@ importers:
       fastify:
         specifier: ^5.2.0
         version: 5.12.0
+      hash-wasm:
+        specifier: 4.12.0
+        version: 4.12.0
       postgres:
         specifier: ^3.4.7
         version: 3.4.9
@@ -1542,6 +1549,9 @@ packages:
   get-tsconfig@4.14.2:
     resolution: {integrity: sha512-XpwZALwwl/BaKTAyC6+c5T8y6kCg2jk+XGqOVrKIQmW49pNypYLMRjCUXqa28tQgJlhS2RlzP7sc+Rx7W6qsfw==}
 
+  hash-wasm@4.12.0:
+    resolution: {integrity: sha512-+/2B2rYLb48I/evdOIhP+K/DD2ca2fgBjp6O+GBEnCDk2e4rpeXIK8GvIyRPjTezgmWn9gmKwkQjjx6BtqDHVQ==}
+
   inherits@2.0.4:
     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
 
@@ -2917,6 +2927,8 @@ snapshots:
   get-tsconfig@4.14.2:
     dependencies:
       resolve-pkg-maps: 1.0.0
+
+  hash-wasm@4.12.0: {}
 
   inherits@2.0.4: {}
 

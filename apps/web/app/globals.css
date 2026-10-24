@@ -7,6 +7,91 @@
  * design language is a thing you can change rather than a thing you repeat.
  */
 
+/**
+ * ══ THE CLASS PREFIX REGISTRY ══
+ *
+ * The families below grew over a dozen sessions, each appending to the end of
+ * this file, none of them able to see the others. (There is no tally in this
+ * sentence on purpose — see the note on counts further down.) This block is the list, and
+ * `tests/class-prefixes-are-registered.spec.ts` enforces it: a class whose
+ * family is not named below fails that test, in either direction — an
+ * unregistered family used anywhere, or a registered one nothing uses.
+ *
+ * A FAMILY IS THE FIRST HYPHEN-SEPARATED SEGMENT of a BEM block, so
+ * `page-head__title` is the `page` family and `print-sheet__table` is `print`.
+ * That is the unit a new component actually invents, which is what this guards.
+ *
+ * NO COUNTS LIVE HERE, deliberately. `scripts/no-skips.mts` used to hold an
+ * expected test count per package; two contributors edited it, and the
+ * arithmetically correct merged value was a number neither side wrote. A list
+ * cannot conflict that way — adding a family adds one token to both the file
+ * and the registry, and there is nothing for two people to compute
+ * differently. The same argument retires the rule-count column this block was
+ * first drafted with: a tally in prose beside the thing it counts is a second
+ * spelling of one fact, and it goes stale on the first edit.
+ *
+ * ── THREE OF THESE ARE UTILITIES, NOT SURFACES ──
+ *
+ * `no` is `.no-print`, `visually` is `.visually-hidden`, `popover` is a
+ * positioning helper. They look like component families and are not; they are
+ * registered because the guard enumerates what exists rather than what somebody
+ * thinks ought to exist.
+ *
+ * ── TWO PAIRS ARE ONE SUBJECT NAMED TWICE ──
+ *
+ * `budget` / `budgeting` — INVESTIGATED AND NOT MERGED. They look like one
+ * subject named twice and they are two surfaces whose names share a stem:
+ * `budget` is the money vocabulary shared by BudgetPanel, CostumeDetail and
+ * CostumeRecord across three pages; `budgeting` belongs to BudgetingPage
+ * alone. Four selectors collide and NOT ONE of the four pairs is equivalent,
+ * so a rename would be a restyle:
+ *
+ *   .budgeting            margin-top only        -> .budget wraps it in a
+ *                                                   card: padding, surface,
+ *                                                   border
+ *   .budgeting__figure    its own box            -> .budget__figure has only
+ *                                                   dt/dd rules, so the boxes
+ *                                                   would vanish
+ *   .budgeting__table     min-width: max-content -> .budget__table has none,
+ *                                                   and that declaration is
+ *                                                   what makes the table
+ *                                                   scroll inside its own
+ *                                                   container instead of
+ *                                                   squashing. Merging it
+ *                                                   risks the one hard rule:
+ *                                                   no page scrolls sideways
+ *   .budgeting__scroll    overflow-x only        -> .budget__scroll also sets
+ *                                                   max-width: 100%
+ *
+ * So both stay, and this note is here so the next reader does not spend the
+ * afternoon finding that out again.
+ *
+ * `analyse` / `analyze` — the same word in two spellings, both inside
+ * SceneStudio.tsx: `analyze-bar` beside `analyse-progress` and
+ * `analyse-outcome`. REPORTED AND LEFT. Scene Studio is Ritik's surface, so
+ * the rename is his call, not a solo one — see docs/ui-completion-plan.md.
+ *
+ * @prefix accessory    actorws      add          analyse      analyze      appearances
+ * @prefix asource      asprinted    bd           bodyphoto    bodypt       bodyref
+ * @prefix bodysim      book         brief        budget       budgeting    button
+ * @prefix canvas       cast         cfg          character    chip         continuity
+ * @prefix control      costars      costume      dash         demo         design       dev
+ * @prefix drafts
+ * @prefix editor       emb          factblock    factrow      field        flag
+ * @prefix garment      generator    glossary     grid         guide        history
+ * @prefix link
+ * @prefix main         measure      measurement  meta         moodboards   nav
+ * @prefix no           page         palette      panel        phx          picker
+ * @prefix pid          place        places       pom          popover      preview
+ * @prefix print        profile      project      prompt       psw          ql
+ * @prefix rates        record       roster       save         scene        script
+ * @prefix section      sheet        shell        size         sizes        spec
+ * @prefix spend        stage        stages       stale        story        strip
+ * @prefix summary      swatch       table        tagbar       tags         toolbar
+ * @prefix unit         vasg         vendir       visually     warning      workspace
+ * @prefix wspend
+ */
+
 :root {
   /* colour */
   --ground: #efe9dd;
@@ -238,6 +323,27 @@ html, body {
   border: 1px solid var(--rule-soft); box-shadow: none;
 }
 .button--ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+/*
+ * A LINK WEARING `.button` IS STILL AN INLINE BOX.
+ *
+ * `.button` sets a height and horizontal padding and no `display`. A <button>
+ * has a UA default that centres its content in a box, so it looks right; an
+ * <a> defaults to `display: inline`, where the height does nothing, vertical
+ * centring does nothing, and the UA underline survives. "Generate Printable"
+ * on the specification editor is the one anchor in the product carrying this
+ * class — it opens the production sheet in a new tab, so it has to be a link —
+ * and it sat in a row of four controls rendering as bare underlined text
+ * beside three bordered buttons.
+ *
+ * Scoped to `a` deliberately: every real <button> already lays out correctly
+ * and must not move. This only gives an anchor the box its class already
+ * claims it has.
+ */
+a.button {
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
 
 .field { display: flex; flex-direction: column; gap: var(--space-sm); }
 .field__label {
@@ -495,7 +601,104 @@ html, body {
   font-family: var(--font-mono); font-size: var(--size-meta);
   color: #8a6a2f; font-variant-numeric: tabular-nums;
 }
-.dev-banner__server code { font-family: inherit; font-weight: 600; }
+.dev-banner__server code {
+  font-family: inherit; font-weight: 600;
+  /* A 40-character branch name in an unbreakable monospace run was the last
+     thing pushing a narrow window sideways — 93px of it at 390px, on every
+     page, because this banner is on every page of a demo build. Monospace is
+     kept (the SHA is meant to be compared against `git log`); only the refusal
+     to wrap is given up. */
+  overflow-wrap: anywhere;
+}
+
+/*
+ * ── BELOW 900px THE SHELL STACKS. THIS IS DEGRADATION, NOT A MOBILE BUILD. ──
+ *
+ * THE NUMBER WAS 860 AND MOVED, so here is why, because the old one was
+ * derived rather than guessed: the rail is `--nav-width: 272px`, a third of
+ * the window is 816px, and 272/860 is 31.6% — "where the rail costs more than
+ * a third of the window". At 900 it is 30.2%, which is the same rule.
+ *
+ * Moving it REMOVED A BAND rather than widening a tolerance. Between 861 and
+ * 900 the rail had not yet collapsed, so a full 272px column sat beside 589 to
+ * 628px of content — and that band is exactly what three separate `900px`
+ * content queries elsewhere in this file were written to work around. One
+ * breakpoint collapses the rail and those grids together and the awkward forty
+ * pixels stop existing.
+ *
+ * It is also the safe direction: at 900 the content column goes from 628px to
+ * the full 900. More room, never less, which is the only direction that cannot
+ * introduce the sideways scroll `no-page-scrolls-sideways.spec.ts` asserts at
+ * precisely that width.
+ *
+ * `narrow-window.spec.ts` holds this value as `const BREAKPOINT`, so it
+ * followed in one edit instead of needing its assertions rewritten.
+ *
+ * This is a desktop tool: a 272px fixed rail beside 40×56 measurement canvases,
+ * a three-panel technical sketch and an ease table. Nobody fits a costume on a
+ * phone, and pretending otherwise would mean a second navigation to keep true.
+ *
+ * But "not the target" is not the same as "unusable", and unusable is what it
+ * was. The rail is `flex: 0 0 272px` inside a flex ROW, so at 390px it took 272
+ * of the 390 and left the entire application 118px wide — measured, on every
+ * page — and every page then scrolled sideways by 381px. That is not a degraded
+ * experience, it is a broken one, and a teacher or a producer who opens the
+ * link on a phone sees it before they see anything else.
+ *
+ * So at narrow widths the rail stops being a column and becomes a strip: the
+ * shell stacks, the nav sits above the content at full width, and its items lay
+ * out in one horizontally-scrollable row. The group headings go — they organise
+ * a tall list and only cost space in a short one — and the wordmark shrinks.
+ * Content gets the full width, which is the point.
+ *
+ * Contained on purpose: everything is inside this one query, so the desktop
+ * layout is byte-for-byte what it was, and there is no JavaScript, no drawer
+ * and no second nav component to keep in step with the real one.
+ */
+@media (max-width: 900px) {
+  .shell { flex-direction: column; }
+  .nav {
+    /* `align-self: flex-start` is what makes the rail stick on desktop. In a
+       stacked (column) shell it means the OPPOSITE — shrink-to-fit on the cross
+       axis — so the nav sized itself to the full width of its one-row item
+       list, 3471px, and took the document sideways with it. Stretch is what a
+       full-width strip needs. */
+    align-self: stretch;
+    width: auto; max-width: 100%; flex: 0 0 auto;
+    /* RELATIVE, NOT STATIC. Un-sticking it is the whole intent here, and
+       `static` does that — but it also stops the nav being a containing block,
+       and `.nav::after` is absolutely positioned against it. Static sent that
+       3px accent edge off to the initial containing block, where it rendered
+       as a red-to-black bar lying across the measurements form a page further
+       down. `relative` un-sticks it and keeps the edge attached. */
+    position: relative; height: auto;
+    box-shadow: 0 10px 30px -22px rgba(60, 44, 24, .55);
+  }
+  /* The accent edge was the rail's right-hand side; stacked, it is the seam
+     underneath, so it turns through ninety degrees rather than disappearing. */
+  .nav::after {
+    top: auto; right: 0; left: 0; bottom: 0; width: auto; height: 3px;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent-hover) 28%, #2c241b 78%);
+  }
+  .nav__head { padding: var(--space-lg) var(--space-xl) var(--space-md); }
+  .nav__wordmark { font-size: 19px; }
+  .nav__groups {
+    flex: 0 0 auto; display: flex; flex-direction: row; gap: var(--space-md);
+    /* min-width:0 is what lets the row actually overflow rather than pushing
+       its parent wider — a flex item's automatic minimum is its content. */
+    min-width: 0;
+    overflow-x: auto; overflow-y: hidden;
+    padding: 0 var(--space-lg) var(--space-lg);
+  }
+  .nav__group { display: flex; gap: var(--space-xs); margin-bottom: 0; flex: 0 0 auto; }
+  .nav__group-label { display: none; }
+  .nav__item { white-space: nowrap; }
+  /* The pipeline note is ambient status, not navigation. In a 272px column it
+     is three tidy lines; in a 390px strip it wrapped to nine and made the nav
+     480px tall — half a phone screen of chrome before any content. */
+  .nav__status { display: none; }
+  .main { padding: var(--space-xl) var(--space-lg); }
+}
 
 /* ── scene detail panel ─────────────────────────────────────────────────
  * Where the prototype's video plate was. The script itself is the primary
@@ -539,7 +742,7 @@ html, body {
   display: grid; grid-template-columns: minmax(0, 1fr) 320px;
   gap: var(--space-3xl); margin-top: var(--space-xl); align-items: start;
 }
-@media (max-width: 1100px) { .panel-scene__grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1280px) { .panel-scene__grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* The three type treatments from the prototype's hover overlay, reused. They
    are how a screenplay reads on paper, which is why the distinction is legible
@@ -909,12 +1112,40 @@ html, body {
 }
 /* Three panes on a designer's screen, stacked on anything narrow. The centre
    pane is the specification; it is never an illustration. */
+/*
+ * THE LOOKS, ACROSS THE TOP.
+ *
+ * A horizontal strip rather than a column: a look is chosen once and then
+ * filled in for a long time, so the list is the part that can afford the
+ * narrow dimension, and the width it gives back goes to the specification and
+ * its fields.
+ *
+ * It scrolls ITSELF. A production with a dozen looks must not push the
+ * document sideways, which is the one hard rule here — see
+ * no-page-scrolls-sideways.spec.ts. `min-width: 0` is the half that makes it
+ * work: a flex item's automatic minimum is its content, so without it the
+ * strip widens to fit every card instead of overflowing inside its own box.
+ */
+.editor__looks {
+  display: flex; gap: var(--space-md); align-items: stretch;
+  min-width: 0; overflow-x: auto; padding-bottom: var(--space-sm);
+  margin-bottom: var(--space-xl);
+}
+.editor__looks .editor__item { flex: 0 0 auto; min-width: 150px; max-width: 230px; }
+/* Stacked, the strip becomes a column again — at this width there is no
+   horizontal room to spend and a side-scrolling row is harder to read than
+   a short list. */
+@media (max-width: 700px) {
+  .editor__looks { flex-direction: column; overflow-x: visible; }
+  .editor__looks .editor__item { max-width: none; }
+}
+
 .editor__panes {
   display: grid; gap: var(--space-xl);
   grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.2fr) minmax(280px, 1.4fr);
   align-items: start;
 }
-@media (max-width: 1180px) { .editor__panes { grid-template-columns: 1fr; } }
+@media (max-width: 1280px) { .editor__panes { grid-template-columns: 1fr; } }
 
 .editor__list { display: flex; flex-direction: column; gap: var(--space-sm); }
 .editor__empty {
@@ -992,6 +1223,49 @@ html, body {
   border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp); padding: 2px 6px;
 }
 
+/* The design on this costume. Same rule and rhythm as the accessories block
+   above it, so it reads as one more line of the specification rather than a
+   panel borrowed from another screen. */
+.preview__embroidery {
+  display: flex; flex-direction: column; gap: var(--space-xs);
+  margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--rule);
+}
+.preview__embroidery-head {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary);
+}
+.preview__embroidery-body {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-body);
+  overflow-wrap: anywhere;
+}
+.preview__embroidery-link {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent);
+  align-self: flex-start;
+}
+.preview__embroidery-link:hover { color: var(--accent-hover); }
+
+/* ── THE SAVED DESIGN, DRAWN ─────────────────────────────────────────────
+   The frame sits inside the embroidery block on the costume file. It is the
+   studio's own composed picture at the studio's own aspect (640×720), so the
+   canvas is width-constrained and lets height follow rather than being given
+   a box to distort into. `max-width: 100%` keeps it inside the specification
+   column at every width the responsive guard checks — the column is already
+   `min-width: 0`, so the picture shrinks instead of taking the page sideways.
+*/
+.design-frame { margin: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+.design-frame__canvas {
+  display: block; width: 100%; max-width: 100%; height: auto;
+  border: 1px solid var(--rule); background: var(--paper);
+}
+.design-frame__caption {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); line-height: 1.5;
+}
+.design-frame__note {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-body); margin: 0; overflow-wrap: anywhere;
+}
+
 .editor__controls { display: flex; flex-direction: column; gap: var(--space-lg); }
 .control-group { border-top: 1px solid var(--rule); padding-top: var(--space-lg); }
 .control-group__label {
@@ -1059,7 +1333,25 @@ html, body {
 /* Its own scroll container: a wide table must never make the PAGE scroll
    sideways. */
 .table-wrap { overflow-x: auto; margin-top: var(--space-lg); }
+/*
+ * POSITIONED, SO ITS SCREEN-READER TEXT STAYS INSIDE THE SCROLLER.
+ *
+ * The Edit column's header is a `.visually-hidden` span — `position: absolute`,
+ * as that pattern has to be. `.table-wrap` clips the table's overflow, but an
+ * absolutely positioned descendant is clipped only if its CONTAINING BLOCK is
+ * inside the scroller, and `.table-wrap` is not positioned, so the span's block
+ * was the page. At any viewport narrower than the table it landed outside the
+ * wrapper, 1px wide and 39px past the edge, and took the whole document
+ * sideways with it. Measured at 900px: scrollWidth 939 against 900, one
+ * element ending at exactly 939 — this span.
+ *
+ * Positioning the TABLE, not the wrapper: `.guide-popover` is also absolutely
+ * positioned and the spec editor renders one near its own `.table-wrap`, so
+ * making every wrapper a containing block could move or clip a working dialog.
+ * This table has nothing positioned inside it but the span.
+ */
 .sizes {
+  position: relative;
   width: 100%; border-collapse: collapse; background: var(--surface);
   border: 1px solid var(--rule); border-radius: var(--radius);
 }
@@ -1821,6 +2113,61 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__value { font-variant-numeric: tabular-nums; }
 .print-sheet__base { font-weight: 700; }
 .print-sheet__block { margin-top: var(--space-xl); }
+/* ── the costume sheet: the same document, with colour and a picture on it ── */
+.print-sheet__facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-sm) var(--space-lg);
+  margin: 0; font-size: var(--size-meta);
+}
+.print-sheet__facts dt { color: var(--ink-tertiary); font-weight: 600; }
+.print-sheet__facts dd { margin: 0; }
+.print-sheet__unset { color: var(--ink-tertiary); font-style: italic; }
+.print-sheet__chips { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin: 0; padding: 0; list-style: none; }
+.print-sheet__chip {
+  display: inline-flex; align-items: center; gap: var(--space-xs);
+  font-size: var(--size-meta); border: 1px solid var(--rule); padding: 2px var(--space-sm);
+}
+.print-sheet__chip-colour {
+  display: inline-block; width: 14px; height: 14px; border: 1px solid var(--rule-strong);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.print-sheet__chip-colour.is-empty { background: repeating-linear-gradient(45deg, var(--rule) 0 2px, transparent 2px 5px); }
+.print-sheet__chip-hex { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.print-sheet__embroidery { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.print-sheet__composed { display: flex; flex-direction: column; gap: var(--space-sm); }
+.print-sheet__workflow td:first-child { font-weight: 600; white-space: nowrap; }
+.print-sheet__workflow tr[data-state="missing"] td:nth-child(2),
+.print-sheet__workflow tr[data-state="undescribed"] td:nth-child(2),
+.print-sheet__workflow tr[data-state="no-specification"] td:nth-child(2),
+.print-sheet__workflow tr[data-state="unreadable"] td:nth-child(2) { color: var(--ink-tertiary); font-style: italic; }
+.print-sheet__composition { margin: 0; }
+.print-sheet__composition-image {
+  display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: #fff;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.print-sheet__composition figcaption { margin-top: var(--space-xs); }
+.print-sheet__artwork {
+  display: block; width: 96px; height: auto;
+  border: 1px solid var(--rule); background: #fff; padding: var(--space-xs);
+}
+
+/* ── THE DESIGN COLUMN: how it sits, then the file it came from ───────────
+   Stacked inside the existing 220px column rather than widening the grid —
+   the grid is `minmax(0, 220px) minmax(0, 1fr)` and changing what that means
+   would move the facts on every sheet, which is not this change's to do.
+   The frame keeps the studio's 8:9 aspect and shrinks with the column.
+*/
+.print-sheet__design { display: flex; flex-direction: column; gap: var(--space-md); }
+.print-sheet__design-frame, .print-sheet__artwork-figure { margin: 0; }
+.print-sheet__design-caption {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); line-height: 1.5; margin-top: var(--space-xs);
+}
+/* The supplied file is the secondary picture here, so it reads smaller than
+   the frame above it rather than competing with it. */
+.print-sheet__artwork-figure .print-sheet__artwork { max-width: 150px; }
+.print-sheet__links { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: var(--space-md) 0 0; padding: 0; list-style: none; font-size: var(--size-meta); }
+@media (max-width: 700px) { .print-sheet__embroidery { grid-template-columns: 1fr; } }
+.preview__sheet-link, .emb__sheet-link { display: inline-block; margin-top: var(--space-sm); font-size: var(--size-meta); font-weight: 600; }
 .print-sheet__lines { display: flex; flex-direction: column; }
 .print-sheet__lines span { display: block; height: 2.4em; border-bottom: 1px solid var(--rule); }
 .print-sheet__sign {
@@ -1956,6 +2303,19 @@ th.spec-table__base-col { background: var(--rule-strong); }
    * do. */
   .bd__table tr { break-inside: avoid; page-break-inside: avoid; }
   .bd__table thead { display: table-header-group; }
+  /*
+   * A SCROLLING CONTAINER CLIPS ON PAPER. `.table-scroll` is how every table
+   * in this product avoids taking the document sideways on a narrow screen —
+   * but `overflow-x: auto` has no meaning in print, and what it does instead
+   * is cut the table off at the container's width. A breakdown that silently
+   * loses its right-hand columns is worse than one that scrolls.
+   *
+   * Added when no-page-scrolls-sideways.spec.ts was extended to the print
+   * routes and found `.bd__table` had no scroller: the fix for the screen
+   * would have introduced a defect on paper, which is the only place this
+   * document matters.
+   */
+  .table-scroll, .budget__scroll { overflow: visible; max-width: none; }
   .bd__caveats, .bd__legend { break-inside: avoid; }
 }
 
@@ -2189,7 +2549,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
 
 .bodysim__legend {
   list-style: none; margin: 0; padding: var(--space-md) 0 0; border-top: 1px solid var(--rule-soft);
-  display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px var(--space-md);
+  /* Two columns while every row fits on one line, one column when it would
+     not. 33ch holds the longest row — "Ankle", then "Follows thigh · 22.68in" —
+     so a phone stacks the rows instead of breaking most of the values. */
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 33ch), 1fr)); gap: 2px var(--space-md);
   font-family: var(--font-mono); font-size: var(--size-micro);
 }
 .bodysim__legend li {
@@ -2201,7 +2564,9 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: transparent; border: 1.4px solid var(--rule-strong);
 }
 .bodysim__legend .bodysim__legend-label { color: var(--ink-body); flex: 1; }
-.bodysim__legend .bodysim__legend-value { color: var(--ink-tertiary); white-space: nowrap; }
+/* Free to wrap at its spaces — never inside a figure, which holds none — so a
+   value longer than the column allows breaks rather than widening the grid. */
+.bodysim__legend .bodysim__legend-value { color: var(--ink-tertiary); text-align: right; }
 .bodysim__legend li.is-driven .bodysim__legend-dot { background: var(--accent); border-color: var(--accent); }
 .bodysim__legend li.is-driven .bodysim__legend-value { color: var(--accent); font-weight: 600; }
 .bodysim__legend li.is-dimmed { opacity: .55; }
@@ -2474,14 +2839,38 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .measurement-line { cursor: pointer; }
 .measurement-line__stroke { stroke: var(--ink-tertiary); stroke-width: .18; }
 .measurement-line.is-selected .measurement-line__stroke { stroke: var(--accent); stroke-width: .26; }
+/*
+ * A HALO, BECAUSE THE CAPTION SITS OVER THE PHOTOGRAPH.
+ *
+ * captionPlacement() puts it outboard of the line, which takes it off the
+ * paper grid and onto the reference image. A stroke in the ground colour
+ * painted UNDER the glyphs is the cheapest legible plate — no second element
+ * to keep positioned, and it holds over a dark garment and a light backdrop
+ * alike. `paint-order` is what makes it a halo rather than an outline; without
+ * it the stroke is drawn over the letterforms and thickens them into mush.
+ *
+ * `pointer-events: none` is not decoration. A caption is a readout, never a
+ * target: it must not swallow a click meant for the line it describes, and on
+ * a surface whose other furniture is draggable measurement handles it must not
+ * put its own painted box into the hit test at all.
+ *
+ * The A/B markers take the same halo for the same reason — their letters were
+ * already over the photograph and are smaller than the caption — but they stay
+ * hittable, because dragging them is the point.
+ */
 .measurement-line__label {
   font-family: var(--font-mono); font-size: 1.3px; fill: var(--ink-body);
+  paint-order: stroke fill;
+  stroke: var(--ground); stroke-width: .65; stroke-linejoin: round;
+  pointer-events: none;
 }
 .measurement-line.is-selected .measurement-line__label { fill: var(--accent); font-weight: 600; }
 
 .measurement-marker circle { fill: var(--surface); stroke: var(--ink-tertiary); stroke-width: .12; }
 .measurement-marker text {
   font-family: var(--font-mono); font-size: 1.6px; font-weight: 600; fill: var(--ink); text-anchor: middle;
+  paint-order: stroke fill;
+  stroke: var(--ground); stroke-width: .7; stroke-linejoin: round;
 }
 .measurement-line.is-selected .measurement-marker circle { stroke: var(--accent); }
 .measurement-marker.is-pending circle { fill: var(--accent); stroke: var(--accent); }
@@ -3098,6 +3487,99 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .budget__garment-support { font-family: var(--font-mono); color: var(--ink-tertiary); }
 /* A maybe must not read like a line item. */
 .budget__garments li[data-contingent="true"] { color: var(--ink-tertiary); font-style: italic; }
+
+/*
+ * THE CONTROLS ROW ON THE COSTUME DETAIL.
+ *
+ * `costume-detail__controls` was in CostumeDetail.tsx with NO RULE ANYWHERE —
+ * the whole `costume-detail` family was unstyled, so a div announcing itself
+ * as a controls row laid its button out in default block flow. Found by the
+ * prefix guard added in this commit, on its first run, which is the argument
+ * for the guard: a class that styles nothing is indistinguishable in the
+ * markup from one that does, and only one of them is true.
+ *
+ * Implemented rather than deleted, because the div's grouping is real — Join
+ * to previous is one of several span operations — and `panel__actions` would
+ * have been the alternative, which means extending a family 37 files render.
+ * Shaped after `.spec-form__actions`, the established form here.
+ */
+.costume-detail__controls { display: flex; gap: var(--space-md); margin-top: var(--space-lg); }
+
+/* ── content types: the vocabulary beside who uses it ── */
+.cfg__key { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.cfg__flag { font-family: var(--font-mono); font-size: var(--size-meta); }
+.cfg__flag[data-enabled="false"] { color: var(--ink-tertiary); font-style: italic; }
+.cfg__none { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary); font-style: italic; }
+.cfg__using { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.cfg__using li { font-size: var(--size-body); }
+
+/* ── the character's references, beside the look being built ── */
+.editor__refs { margin-top: var(--space-xl); border-top: 1px dashed var(--rule); padding-top: var(--space-lg); }
+.editor__refs-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); margin-bottom: var(--space-md);
+}
+.editor__refs-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md);
+}
+.editor__ref { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
+.editor__ref-img {
+  width: 100%; aspect-ratio: 3 / 4; object-fit: cover;
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--inset);
+}
+.editor__ref-missing {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  width: 100%; aspect-ratio: 3 / 4; border: 1px dashed var(--rule); border-radius: var(--radius);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  padding: var(--space-sm);
+}
+.editor__ref-meta {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); overflow-wrap: anywhere;
+}
+.editor__refs-note { font-size: var(--size-meta); color: var(--ink-muted); margin: var(--space-md) 0 0; }
+
+/* ── the measurement glossary: a vocabulary read back ── */
+.glossary { margin-top: var(--space-3xl); border-top: 1px solid var(--rule); padding-top: var(--space-2xl); }
+.glossary__head { margin-bottom: var(--space-xl); }
+.glossary__title { font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink); }
+.glossary__why { font-size: var(--size-body-lg); color: var(--ink-muted); margin: var(--space-sm) 0 0; max-width: 62ch; line-height: 1.6; }
+.glossary__group { margin-bottom: var(--space-2xl); }
+.glossary__group-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--rule); margin-bottom: var(--space-lg);
+}
+.glossary__list { margin: 0; display: grid; gap: var(--space-lg); }
+.glossary__entry { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2.4fr); gap: var(--space-lg); align-items: baseline; }
+.glossary__term { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); font-weight: 600; color: var(--ink); font-size: var(--size-body-lg); }
+.glossary__code { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); font-weight: 400; }
+.glossary__region { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); font-weight: 400; }
+.glossary__def { margin: 0; font-size: var(--size-body-lg); color: var(--ink-body); line-height: 1.6; }
+.glossary__undescribed { color: var(--ink-tertiary); font-style: italic; }
+.glossary__note { font-size: var(--size-meta); color: var(--ink-muted); margin: var(--space-lg) 0 0; }
+.glossary__failed {
+  font-size: var(--size-meta); color: var(--ink-body);
+  border-left: 2px solid var(--accent); padding-left: var(--space-md);
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm);
+}
+@media (max-width: 700px) { .glossary__entry { grid-template-columns: 1fr; gap: var(--space-xs); } }
+
+/* ── co-stars: who shares a scene, derived at read time ── */
+.costars { margin: var(--space-2xl) 0; padding: var(--space-xl); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); }
+.costars__title { font-family: var(--font-serif); font-size: var(--size-h4); margin: 0 0 var(--space-lg); color: var(--ink); }
+.costars__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); max-width: 44ch; }
+.costars__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-lg); padding: var(--space-xs) 0; border-bottom: 1px dotted var(--rule); }
+.costars__name { font-size: var(--size-body-lg); color: var(--ink); }
+.costars__count { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary); white-space: nowrap; }
+.costars__note { font-size: var(--size-meta); color: var(--ink-muted); margin: var(--space-lg) 0 0; max-width: 62ch; line-height: 1.6; }
+.editor__refs-failed {
+  font-size: var(--size-meta); color: var(--ink-body);
+  border-left: 2px solid var(--accent); padding-left: var(--space-md);
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm);
+}
+@media (max-width: 900px) { .editor__refs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .budget__garment-maybe { font-family: var(--font-mono); color: var(--warn-ink); }
 .budget__unstable {
   margin-left: var(--space-sm); padding: 1px 5px; border-radius: var(--radius-sharp);
@@ -3256,7 +3738,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   1250px because that is where the measured 1150px table stops fitting beside
   the nav and the page padding — derived from the layout, not picked.
 */
-@media (max-width: 1250px) {
+@media (max-width: 1280px) {
   .places { display: block; }
   .places:focus { outline: none; }
   .places__grid {
@@ -3413,7 +3895,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: var(--space-xl); align-items: start;
 }
-@media (max-width: 1100px) { .history__columns { grid-template-columns: 1fr; } }
+@media (max-width: 1280px) { .history__columns { grid-template-columns: 1fr; } }
 
 .history__list { list-style: none; margin: var(--space-lg) 0 0; padding: 0; }
 
@@ -3703,7 +4185,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-xl); align-items: start;
 }
-@media (max-width: 720px) { .garment__plate { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .garment__plate { grid-template-columns: minmax(0, 1fr); } }
 .garment__asked { min-width: 0; }
 /* Machine-generated, so monospace, per the token file's own rule: if the
    parser or the extraction produced it, it is mono. */
@@ -4352,6 +4834,29 @@ th.spec-table__base-col { background: var(--rule-strong); }
 /* Narrow: two, then one. Both keep the cell well above the 240px floor. */
 /* At 1100 the 3-column cell is ~234px, under the 240px floor — so two columns
    take over above it rather than below, keeping every band clear of the floor. */
+/*
+ * ── 1180 IS NOT A BREAKPOINT, AND IT IS THE ONE EXCEPTION TO THE FOUR ──
+ *
+ * The breakpoint consolidation moved this to 1280 with everything else, and
+ * composed-grid.spec.ts refused it:
+ *
+ *     widening 1280 -> 1440 shrank the cell from 412px to 324px
+ *
+ * which is correct and is the invariant that test exists for. Its own comment
+ * says why: "Adding a column ALWAYS shrinks every cell at the point it is
+ * added ... only a fixed column count does, which is what the CSS now uses
+ * across 1280-1440." A column-count boundary AT 1280 puts the step inside the
+ * range that must not have one.
+ *
+ * And it cannot move down to 900 either, because the comment above is
+ * arithmetic rather than taste: three columns below ~1180 put the cell under
+ * the 240px floor, and a watch fills 95% of its frame.
+ *
+ * So this value is pinned from BOTH sides — by a floor below and by a
+ * monotonic range above — which makes it a computed constant that happens to
+ * be spelled as a media query, not a breakpoint anybody chose. It is
+ * allow-listed by name in breakpoints-are-the-chosen-four.spec.ts.
+ */
 @media (max-width: 1180px) { .grid__cells { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .grid__cells { grid-template-columns: 1fr; } }
 /* Wide: a fourth column, at the width where four still beat the floor. */
@@ -4770,6 +5275,11 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
 }
 .emb__field-note { font-size: 9px; line-height: 1.45; color: var(--ink-tertiary); }
+/* The one note here that carries a way out — see the "no costumes" gate in
+   EmbroideryStudio. The accent rather than the browser's blue, which is the
+   one link colour this product does not use anywhere. */
+.emb__field-note a { color: var(--accent); }
+.emb__field-note a:hover { color: var(--accent-hover); }
 .emb__range { width: 100%; accent-color: var(--accent); margin: 0; display: block; }
 .emb__range:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .emb__select {
@@ -4799,6 +5309,72 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .emb__style-name { font-size: 12px; font-weight: 600; color: var(--ink); }
 .emb__style.is-active .emb__style-name { color: var(--accent); }
 .emb__style-note { font-size: 9px; color: var(--ink-tertiary); line-height: 1.4; }
+
+/* ── GARMENT ASSETS ──
+
+   IMAGE-FIRST, because the thing being chosen is a shape. A row of names
+   would make a designer read "Blouse" and guess at the neckline, which is
+   exactly the judgement the picture exists to make for them.
+
+   Two columns, because the rail is 232px and the garments are taller than
+   they are wide — one column wastes half the rail and three makes every
+   garment too small to tell a crew neck from a V. */
+.emb__garments {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 6px;
+  /* AUTO-FILL, NOT A FIXED TWO.
+     The rail is 232px on a wide screen and the FULL WIDTH below 900px, where
+     a two-column grid produced garment cards 354px across — one row of the
+     library filling the viewport and pushing every other step off the page.
+     A minimum card width lets the same grid be two columns in the rail and
+     one row of six when the rail spans the page. */
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+}
+.emb__garment {
+  display: grid; gap: 3px; width: 100%; cursor: pointer; padding: 5px 5px 6px;
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 2px;
+  text-align: center; transition: border-color .12s ease, background .12s ease;
+}
+.emb__garment:hover { border-color: var(--rule-faint); background: var(--surface); }
+.emb__garment.is-active { border-color: var(--accent); background: var(--surface); }
+.emb__garment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The art is drawn on its own ground, so the card does not need a second one.
+   `contain` rather than `cover`: a cropped garment is a different garment. */
+.emb__garment-art {
+  display: block; width: 100%; aspect-ratio: 8 / 9; object-fit: contain;
+  border-radius: 1px; background: var(--ground);
+}
+.emb__garment-name {
+  font-size: 9px; font-weight: 600; line-height: 1.25; color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.emb__garment.is-active .emb__garment-name { color: var(--accent); }
+/* The limitation, stated on the surface rather than discovered by looking for
+   a garment that is not there. */
+.emb__garment-scope { font-style: italic; }
+
+/* ── THE REFINE RAIL ──
+
+   Everything here is real and none of it is hidden; it is SUBORDINATE. The
+   five numbered steps are the work, and these are how the stitching is
+   worked once the work is decided. Collapsing them behind a disclosure was
+   the other option and it would have put thirty assertions across twenty-three
+   tests behind a click, which is a worse trade than a quieter panel. */
+.emb__block--refine {
+  gap: 4px; background: var(--inset); border-style: dashed;
+}
+.emb__refine-head {
+  margin: 0; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.emb__refine-note { margin: 0; font-size: 9px; line-height: 1.45; color: var(--ink-tertiary); }
+/* A sub-heading in the refine rail: the same eyebrow, without a numeral,
+   because these are not steps in the sequence. */
+.emb__sub {
+  margin: 0; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-secondary);
+}
+.emb__eyebrow--stage { color: var(--ink-tertiary); }
 
 /* ── THE CANVAS ── */
 /* MIN-WIDTH 0 ALL THE WAY DOWN. A grid or flex item's automatic minimum is
@@ -4990,6 +5566,46 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .emb__field.is-idle { opacity: .45; }
 .emb__range:disabled { cursor: default; }
 .emb__preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── every place one design is worked ─────────────────────────────────────
+   A list, not a set of tabs: each row is a separate piece of work a workshop
+   hoops and prices on its own, and the row carries its own stitch figure. The
+   figure is labelled on EVERY row — a marker applied to some rows and not
+   others teaches the reader that unmarked means something else. */
+.emb__places { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 3px; }
+.emb__place {
+  display: flex; align-items: stretch; gap: 0;
+  border: 1px solid var(--rule); border-radius: 2px; background: var(--inset);
+}
+.emb__place.is-active { border-color: var(--accent); }
+.emb__place-pick {
+  flex: 1; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  padding: 5px 8px; cursor: pointer; text-align: left;
+  background: none; border: 0; color: var(--ink-secondary);
+}
+.emb__place-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.emb__place.is-active .emb__place-pick { color: var(--ink); }
+.emb__place-where {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .03em;
+  text-transform: uppercase;
+}
+.emb__place-side {
+  font-size: 9px; font-style: italic; color: var(--ink-tertiary);
+}
+/* The count and its qualifier are one phrase and must not be parted by a
+   wrap: a figure that wraps away from "preview stitches" reads as a stitch
+   count, which is the one thing it is not. */
+.emb__place-count {
+  margin-left: auto; font-size: 10px; color: var(--ink-tertiary); white-space: nowrap;
+}
+.emb__place-drop {
+  padding: 0 8px; cursor: pointer; font-size: 14px; line-height: 1;
+  background: none; border: 0; border-left: 1px solid var(--rule);
+  color: var(--ink-tertiary);
+}
+.emb__place-drop:disabled { cursor: default; opacity: .3; }
+.emb__place-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.emb__place-tools { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 /* A colour the design is made of that is NOT being worked — the ground, when
    background removal is on. Kept in the list and labelled, because a row that
    simply disappeared would read as the studio having lost it. */
@@ -5313,8 +5929,11 @@ th.spec-table__base-col { background: var(--rule-strong); }
   pointer-events: none; user-select: none;
 }
 /* The picture under the body, redrawn to the current measurements. Laid over
-   the picture it stands for, in the same box, so the frame keeps its size. */
-.bodypt__projection {
+   the picture it stands for, in the same box, so the frame keeps its size.
+   Its own class: `.bodypt__projection` is the Measure panel's "half … · front ≈
+   … (projected)" note, and sharing the name pulled every one of those notes out
+   of its card and stacked them over the page's top-left corner. */
+.bodypt__photo-projection {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   pointer-events: none;
@@ -5579,3 +6198,1005 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__table td { vertical-align: top; }
 .print-sheet [data-testid="print-body-model"] tr[data-state="unstored"] td,
 .print-sheet [data-testid="print-body-model"] tr[data-state="unmeasured"] td { color: var(--ink-tertiary); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   WARDROBE SPEND — the ledger on the costume detail, and the Budgeting page.
+
+   PROPOSAL. docs/wardrobe-spend.md, migration 0071.
+
+   APPENDED AS A BLOCK rather than woven into the rules above: an unmerged
+   39-commit branch exists in this file, and an appended block merges cleanly
+   where an edited rule conflicts.
+
+   Every value is a token. Machine-generated figures — amounts, dates, counts,
+   references — are mono; prose is sans; the editorial line is serif. A refusal
+   is never distinguished by colour alone: it carries its own words too.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.wspend {
+  margin-top: var(--space-3xl); padding-top: var(--space-xl);
+  border-top: 1px solid var(--rule-soft);
+}
+.wspend__title {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-md);
+}
+/* Said once, and in mono so it reads as a statement of record, not as chrome. */
+.wspend__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: 0 0 var(--space-lg); line-height: 1.5;
+}
+.wspend__note, .wspend__empty {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg); line-height: 1.55;
+}
+.wspend__total {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg);
+}
+.wspend__amount {
+  font-family: var(--font-mono); font-size: var(--size-ledger); font-weight: 600;
+  color: var(--ink);
+}
+.wspend__count { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+
+/* WIDE CONTENT SCROLLS INSIDE ITS OWN CONTAINER. The page body never scrolls
+   sideways — no-page-scrolls-sideways.spec.ts holds every page to this. */
+.wspend__scroll { overflow-x: auto; margin-bottom: var(--space-lg); }
+.wspend__table { border-collapse: collapse; width: 100%; min-width: max-content; }
+.wspend__table th {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+  text-align: left; padding: var(--space-sm) var(--space-lg) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); white-space: nowrap;
+}
+.wspend__table td {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  padding: var(--space-sm) var(--space-lg) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); vertical-align: top;
+}
+.wspend__table tr:last-child td { border-bottom: 0; }
+.wspend__cell-mono { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
+.wspend__cell-who { font-family: var(--font-mono); color: var(--ink-tertiary); }
+/* A corrected or withdrawn entry stays visible and legible — it is still a fact
+   about what was believed and when. Marked, never hidden. */
+.wspend__table tr[data-current="false"] .wspend__cell-mono { color: var(--ink-tertiary); }
+.wspend__superseded, .wspend__voided {
+  display: inline-block; margin-left: var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  text-transform: uppercase; letter-spacing: .4px; color: var(--warn-ink);
+}
+
+.wspend__form { margin-top: var(--space-lg); }
+.wspend__fields {
+  display: grid; gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin-bottom: var(--space-lg);
+}
+.wspend__field { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.wspend__field > span {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.wspend__input {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+}
+.wspend__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ONE REMEDY AND ONE ACTION, the ParseErrorPanel shape. Marked on the edge as
+   well as in the words, so it does not depend on colour alone. */
+.wspend__error {
+  border-left: 3px solid var(--accent); background: var(--warn-bg);
+  border-radius: var(--radius); padding: var(--space-lg);
+  margin: 0 0 var(--space-lg);
+}
+.wspend__error-head {
+  display: block; font-family: var(--font-mono); font-size: var(--size-meta);
+  font-weight: 600; color: var(--warn-ink);
+}
+.wspend__error-why {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-body); margin: var(--space-sm) 0 var(--space-md); line-height: 1.55;
+}
+
+/* ── Budgeting (/budget) — estimate against invoiced ─────────────────────────
+   Part of the wardrobe-spend proposal. Appended for the same merge reason as
+   the block above. Every value is a token; figures are mono, prose is sans. */
+
+.budgeting { margin-top: var(--space-xl); }
+
+.budgeting__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink-tertiary); margin: 0 0 var(--space-xl);
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
+  line-height: 1.5;
+}
+/* Example rates are a caveat on every figure below, so it reads before them. */
+.budgeting__example {
+  font-family: var(--font-sans); font-size: var(--size-meta);
+  background: var(--warn-bg); color: var(--ink-body);
+  border-left: 3px solid var(--accent); border-radius: var(--radius);
+  padding: var(--space-lg); margin: 0 0 var(--space-xl); line-height: 1.55;
+}
+
+.budgeting__refusal {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent); border-radius: var(--radius);
+  padding: var(--space-xl); margin: 0 0 var(--space-xl);
+}
+.budgeting__refusal-head {
+  font-family: var(--font-mono); font-size: var(--size-body-lg); font-weight: 600;
+  letter-spacing: .4px; color: var(--accent); display: block;
+}
+.budgeting__refusal-why {
+  font-family: var(--font-sans); font-size: var(--size-body); color: var(--ink-body);
+  margin: var(--space-md) 0 0; line-height: 1.55;
+}
+
+.budgeting__figures {
+  display: grid; gap: var(--space-xl); margin: 0 0 var(--space-xl);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.budgeting__figure {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-lg); min-width: 0;
+}
+.budgeting__figure dt {
+  font-family: var(--font-sans); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .5px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin-bottom: var(--space-sm);
+}
+.budgeting__figure dd { margin: 0; }
+.budgeting__amount {
+  font-family: var(--font-mono); font-size: var(--size-h3); font-weight: 600;
+  color: var(--ink); line-height: 1.1;
+}
+.budgeting__of { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary); }
+.budgeting__num { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+
+.budgeting__orphans {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  background: var(--warn-bg); border-radius: var(--radius);
+  padding: var(--space-lg); margin: 0 0 var(--space-xl); line-height: 1.55;
+}
+
+.budgeting__panel {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl); margin-bottom: var(--space-xl);
+}
+.budgeting__panel-label {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-lg);
+}
+.budgeting__note {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0; line-height: 1.55;
+}
+
+/* Wide content scrolls inside its own container; the body never scrolls. */
+.budgeting__scroll { overflow-x: auto; }
+.budgeting__table { border-collapse: collapse; width: 100%; min-width: max-content; }
+.budgeting__table th {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+  text-align: left; padding: var(--space-sm) var(--space-xl) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); white-space: nowrap;
+}
+.budgeting__table td {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  padding: var(--space-md) var(--space-xl) var(--space-md) 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.budgeting__table tr:last-child td { border-bottom: 0; }
+.budgeting__cell-num { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
+/* "not invoiced" and "not costed" are absences, not zeros. They read as gaps. */
+.budgeting__unset { font-family: var(--font-mono); color: var(--ink-tertiary); }
+
+.budgeting__basis {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: 0; line-height: 1.5;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TAILOR NETWORK — the vendor directory (/vendors) and the assignment control
+   on the costume detail.
+
+   PROPOSAL. Migration 0072.
+
+   APPENDED AS A BLOCK rather than woven into the rules above: an unmerged
+   39-commit branch exists in this file and a parallel session is appending to
+   it too, and an appended block merges cleanly where an edited rule conflicts.
+
+   PREFIXED `vendir__` / `vasg__`, checked against the existing sheet before
+   choosing: a previous branch shipped a collision where one component's
+   `.spend` rules overrode another's on three pages and getByTestId was
+   ambiguous.
+
+   Every value is a token. Counts, kinds and dates are mono; prose is sans.
+   A standing is never distinguished by colour alone — it always carries the
+   name of whoever asserted it.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.vendir { margin-top: var(--space-xl); }
+
+.vendir__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink-tertiary); margin: 0 0 var(--space-xl);
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
+  line-height: 1.5;
+}
+.vendir__note {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg);
+}
+.vendir__count {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg);
+}
+.vendir__num { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+
+/* Wide content scrolls inside its own container; the page body never scrolls
+   sideways — no-page-scrolls-sideways.spec.ts holds every page to this. */
+.vendir__scroll { overflow-x: auto; margin-bottom: var(--space-xl); }
+.vendir__table { border-collapse: collapse; width: 100%; min-width: max-content; }
+.vendir__table th {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+  text-align: left; padding: var(--space-sm) var(--space-xl) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); white-space: nowrap;
+}
+.vendir__table td {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  padding: var(--space-md) var(--space-xl) var(--space-md) 0;
+  border-bottom: 1px solid var(--rule-soft); vertical-align: top;
+}
+.vendir__table tr:last-child td { border-bottom: 0; }
+.vendir__cell-mono { font-family: var(--font-mono); color: var(--ink); }
+/* A retired workshop stays legible: it is still who made something. */
+.vendir__table tr[data-retired="true"] td { color: var(--ink-tertiary); }
+.vendir__retired, .vendir__phone, .vendir__attribution {
+  display: block; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin-top: var(--space-xs);
+}
+.vendir__retired { color: var(--warn-ink); text-transform: uppercase; letter-spacing: .4px; }
+/* "nobody has said" is an ABSENCE, and reads as one — never as a grade. */
+.vendir__unsaid { font-family: var(--font-mono); color: var(--rule-faint); }
+
+.vendir__form {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl); margin-top: var(--space-xl);
+}
+.vendir__form-title {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-lg);
+}
+.vendir__fields {
+  display: grid; gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin-bottom: var(--space-lg);
+}
+.vendir__field { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.vendir__field > span {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.vendir__input {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+}
+.vendir__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ONE REMEDY AND ONE ACTION, the ParseErrorPanel shape. Marked on the edge as
+   well as in the words, so it does not depend on colour alone. */
+.vendir__error, .vasg__error {
+  border-left: 3px solid var(--accent); background: var(--warn-bg);
+  border-radius: var(--radius); padding: var(--space-lg); margin: 0 0 var(--space-lg);
+}
+.vendir__error-head, .vasg__error-head {
+  display: block; font-family: var(--font-mono); font-size: var(--size-meta);
+  font-weight: 600; color: var(--warn-ink);
+}
+.vendir__error-why, .vasg__error-why {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-body); margin: var(--space-sm) 0 var(--space-md); line-height: 1.55;
+}
+
+/* ── the assignment control, on the costume detail ── */
+
+.vasg {
+  margin-top: var(--space-3xl); padding-top: var(--space-xl);
+  border-top: 1px solid var(--rule-soft);
+}
+.vasg__title {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-md);
+}
+.vasg__note {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg); line-height: 1.55;
+}
+.vasg__list { list-style: none; margin: 0 0 var(--space-lg); padding: 0; }
+.vasg__row {
+  display: grid; grid-template-columns: 1fr max-content max-content;
+  gap: var(--space-lg); align-items: baseline;
+  padding: var(--space-sm) 0; border-bottom: 1px solid var(--rule-soft);
+}
+.vasg__row:last-child { border-bottom: 0; }
+.vasg__name { font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink); }
+.vasg__role {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .4px;
+}
+.vasg__fields { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: flex-end; }
+.vasg__select {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+}
+
+/* ── Moodboards — named collections of human-uploaded reference images ──
+ *
+ * Every value below is a token. `.moodboards__board-name` is the one visual
+ * departure worth flagging: serif, because a board's name is editorial voice
+ * a person typed, the same reasoning that puts scene titles in serif and
+ * leaves every parser-derived count in mono elsewhere on this page.
+ */
+.moodboards { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+.moodboards__create {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.moodboards__create-row { display: flex; align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
+
+.moodboards__orphan-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--warn-bg); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius);
+}
+
+.moodboards__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
+}
+
+.moodboards__board {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.moodboards__board-head { display: flex; flex-direction: column; gap: var(--space-xs); }
+.moodboards__board-name {
+  font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink);
+  border: none; border-bottom: 1px solid transparent; background: transparent; padding: 0;
+  width: 100%;
+}
+.moodboards__board-name:hover, .moodboards__board-name:focus {
+  border-bottom-color: var(--rule-soft); outline: none;
+}
+.moodboards__subject {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+.moodboards__subject.is-orphaned { color: var(--warn-ink); }
+
+.moodboards__images { display: flex; flex-direction: column; gap: var(--space-sm); }
+.moodboards__no-images {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+.moodboards__image-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.moodboards__image-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-sm);
+}
+.moodboards__image {
+  position: relative; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--rule-soft); background: var(--inset);
+}
+.moodboards__image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.moodboards__image-missing {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: var(--space-xs);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--warn-bg);
+}
+.moodboards__image-remove {
+  /* Sharp-cornered, matching this UI's own rule against a rounded look —
+     see lib/tokens.ts's SPACE section. */
+  position: absolute; top: var(--space-xs); right: var(--space-xs);
+  width: 20px; height: 20px; border-radius: var(--radius); border: none;
+  background: rgba(28, 24, 20, .55); color: var(--on-accent); cursor: pointer;
+  font-family: var(--font-sans); line-height: 1;
+}
+.moodboards__image-remove:hover { background: var(--accent); }
+
+.moodboards__upload-error {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DASHBOARD  (/dashboard)
+
+   APPENDED AS A BLOCK, not woven into the rules above. Another branch is 39
+   commits ahead in this file; an appended block merges cleanly where an edited
+   rule conflicts.
+
+   Every value here is a token. The two states a tile can be in — a publishable
+   figure and a refusal — are deliberately NOT distinguished by colour alone:
+   the refusal carries its own headline text ("CANNOT DETERMINE."), because a
+   reader who cannot separate the accent red from the body ink must still be
+   able to tell a number from the absence of one.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.dash { margin-top: var(--space-xl); }
+
+/* Said once, at the top, and in mono so it reads as a statement of record
+   rather than as chrome. */
+.dash__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+  margin: 0 0 var(--space-xl); padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+/* auto-fit rather than a fixed column count: the page must not scroll sideways
+   at any width, and a tile is allowed to become full-width instead. */
+.dash__grid {
+  display: grid; gap: var(--space-xl);
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.dash-tile {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl);
+  min-width: 0; /* a grid item defaults to min-content and would push the row wide */
+}
+/* A refused tile is marked on its edge as well as in its words. */
+.dash-tile[data-state="refused"] { border-left: 3px solid var(--accent); }
+
+.dash-tile__label {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-lg);
+}
+
+/* ── a publishable figure ── */
+
+.dash-figure__value {
+  font-family: var(--font-mono); font-size: var(--size-h2); font-weight: 600;
+  color: var(--ink); line-height: 1.1;
+}
+/* THE PROVENANCE LINE. Directly beneath the number, never floated away from
+   it — the whole rule this page implements is that the two are read together. */
+.dash-figure__provenance {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-muted); margin: var(--space-sm) 0 0;
+}
+.dash-figure__note {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: var(--space-md) 0 0; line-height: 1.5;
+}
+
+/* ── a refusal ── */
+
+.dash-refusal__head {
+  font-family: var(--font-mono); font-size: var(--size-body-lg); font-weight: 600;
+  letter-spacing: .4px; color: var(--accent); display: block;
+}
+.dash-refusal__why {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: var(--space-md) 0 0; line-height: 1.55;
+}
+/* Machine-generated values stay mono even inside editorial prose, so a reader
+   can tell a measurement from a sentence at a glance. */
+.dash-num { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+
+/* ── panels: stages and the activity feed ── */
+
+.dash-panel {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl); margin-top: var(--space-xl);
+}
+.dash-panel__label {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-lg);
+}
+.dash-panel__note {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: var(--space-lg) 0 0; line-height: 1.5;
+}
+.dash-panel__warn {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-radius: var(--radius); padding: var(--space-md) var(--space-lg);
+  margin: 0 0 var(--space-lg); line-height: 1.5;
+}
+
+.dash-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
+.dash-stages__item {
+  display: grid; grid-template-columns: max-content 1fr max-content;
+  gap: var(--space-lg); align-items: baseline;
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
+}
+.dash-stages__item:last-child { border-bottom: 0; padding-bottom: 0; }
+.dash-stages__mark { font-family: var(--font-mono); color: var(--rule-faint); }
+.dash-stages__item[data-done="true"] .dash-stages__mark { color: var(--accent); }
+.dash-stages__label { font-family: var(--font-sans); font-size: var(--size-body); color: var(--ink-body); }
+/* The stage the API suggests next. Weighted, not coloured alone. */
+.dash-stages__item[data-suggested="true"] .dash-stages__label { font-weight: 600; color: var(--ink); }
+.dash-stages__detail {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); text-align: right;
+}
+
+/* WIDE CONTENT SCROLLS INSIDE ITS OWN CONTAINER. The page body never scrolls
+   sideways — `no-page-scrolls-sideways.spec.ts` holds every page to this. */
+.dash-scroll { overflow-x: auto; }
+
+.dash-feed { list-style: none; margin: 0; padding: 0; min-width: max-content; }
+.dash-feed__row {
+  display: grid; grid-template-columns: max-content max-content 1fr max-content;
+  gap: var(--space-lg); align-items: baseline;
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  padding: var(--space-sm) 0; border-bottom: 1px solid var(--rule-soft);
+}
+.dash-feed__row:last-child { border-bottom: 0; }
+.dash-feed__at { color: var(--ink-tertiary); }
+.dash-feed__kind { color: var(--ink); font-weight: 600; }
+.dash-feed__who { color: var(--ink-tertiary); overflow-wrap: anywhere; }
+/* An undone operation is still in the log and still true; it simply no longer
+   applies. Struck rather than hidden. */
+.dash-feed__row[data-undone="true"] .dash-feed__kind {
+  text-decoration: line-through; color: var(--ink-tertiary); font-weight: 400;
+}
+.dash-feed__undone {
+  font-size: var(--size-micro); color: var(--warn-ink);
+  text-transform: uppercase; letter-spacing: .4px;
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * PRODUCTION HOUSES — `phx-`. PROPOSAL, migration 0074.
+ *
+ * APPENDED AT THE END ON PURPOSE. Several branches add to this file and an
+ * appended block merges cleanly where an edited rule does not; a splice that
+ * cut inside an existing rule rode through nine green typecheck runs on this
+ * tree before a build caught it, because CSS is not typechecked.
+ *
+ * Every value below is a token from `lib/tokens.ts` via var(). `--size-h4` and
+ * `--radius-pill` do NOT exist in this product and were checked for before
+ * anything here was written — this UI is sharp-cornered (`--radius`, 2px), not
+ * rounded SaaS.
+ * ─────────────────────────────────────────────────────────────────────────── */
+.phx {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.phx__count {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+
+.phx__note {
+  margin: 0;
+  font-size: var(--size-body);
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.phx__note--warn {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-radius: var(--radius);
+}
+
+.phx__empty {
+  padding: var(--space-lg);
+  background: var(--panel);
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.phx__empty-head,
+.phx__dupes-head,
+.phx__error-head {
+  font-family: var(--font-serif);
+  font-size: var(--size-h3);
+  color: var(--ink);
+}
+
+/* Wide content scrolls INSIDE its own container; the page never scrolls
+   sideways — `no-page-scrolls-sideways.spec.ts` asserts this at every width. */
+.phx__table-wrap {
+  overflow-x: auto;
+}
+
+.phx__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-body);
+}
+
+.phx__table th {
+  text-align: left;
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+  font-weight: 400;
+}
+
+.phx__table td {
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--rule-faint);
+  color: var(--ink-body);
+  vertical-align: baseline;
+}
+
+/* A count is machine-generated, so it is set in mono — the same rule the
+   ledger and the summary figures follow. */
+.phx__table td[data-testid='phx-projects'] {
+  font-family: var(--font-mono);
+  font-size: var(--size-meta);
+  color: var(--ink-secondary);
+}
+
+.phx__actions-head,
+.phx__actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.phx__dupes,
+.phx__retired {
+  padding: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.phx__dupe-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.phx__dupe {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--rule-faint);
+  color: var(--ink-body);
+}
+
+/* The REASON the rule suspects a pair, shown rather than asserted. */
+.phx__dupe-why {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+.phx__add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--rule-faint);
+}
+
+.phx__label {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+  display: block;
+  margin-bottom: var(--space-xs);
+}
+
+.phx__input {
+  font-family: var(--font-sans);
+  font-size: var(--size-body);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.phx__input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.phx__error {
+  padding: var(--space-md);
+  background: var(--warn-bg);
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.phx__error-why {
+  margin: 0;
+  font-size: var(--size-body);
+  line-height: 1.55;
+  color: var(--warn-ink);
+}
+
+/* PRODUCTION IDENTITY — `pid-`, the Content Types section of /projects. 0074. */
+.pid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+  padding-top: var(--space-sm);
+}
+
+.pid__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.pid__select {
+  font-family: var(--font-sans);
+  font-size: var(--size-body);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  max-width: 100%;
+}
+
+.pid__select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pid__why {
+  margin: 0;
+  font-size: var(--size-meta);
+  line-height: 1.5;
+  color: var(--ink-tertiary);
+}
+
+.pid__why--warn {
+  color: var(--warn-ink);
+}
+
+.pid__note {
+  margin: 0;
+  font-size: var(--size-body);
+  color: var(--ink-secondary);
+}
+
+/* SETTINGS — `cfg-`. PROPOSAL. Appended, like every block above it. */
+.cfg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  max-width: 44rem;
+}
+
+.cfg__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--rule-faint);
+}
+
+.cfg__block--action {
+  border-bottom: none;
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--rule);
+}
+
+.cfg__label {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+
+.cfg__value {
+  font-family: var(--font-serif);
+  font-size: var(--size-h3);
+  color: var(--ink);
+}
+
+/* Machine-generated values are set in mono, as everywhere else here. */
+.cfg__value--mono,
+.cfg__mono {
+  font-family: var(--font-mono);
+  font-size: var(--size-meta);
+  color: var(--ink-secondary);
+}
+
+.cfg__why {
+  margin: 0;
+  font-size: var(--size-meta);
+  line-height: 1.5;
+  color: var(--ink-tertiary);
+}
+
+.cfg__warn {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-radius: var(--radius);
+  font-size: var(--size-meta);
+  line-height: 1.5;
+}
+
+.cfg__row {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cfg__saved {
+  margin: 0;
+  font-size: var(--size-meta);
+  color: var(--good-ink);
+}
+
+.cfg__note {
+  margin: 0;
+  font-size: var(--size-body);
+  color: var(--ink-secondary);
+}
+
+/* PRODUCTION SWITCHER — `psw-`. PROPOSAL, reachability.md item 4. Appended at
+   the end, where a block merges cleanly and an edited rule does not. */
+.psw { display: flex; flex-direction: column; gap: var(--space-md); }
+
+.psw__count {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+
+.psw__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+
+.psw__row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--rule-faint);
+}
+
+.psw__title { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); }
+.psw__house { font-size: var(--size-meta); color: var(--ink-tertiary); flex: 1 1 auto; }
+
+.psw__current {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.psw__add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--rule);
+}
+
+.psw__field { display: flex; flex-direction: column; gap: var(--space-xs); flex: 1 1 14rem; min-width: 0; }
+
+/* ── .demo-banner · the SAMPLE DATA bar, sibling of .dev-banner ─────────────
+   Rendered by components/DemoBanner.tsx on every page of an org whose
+   orgs.source is 'demo' (migration 0077), i.e. one scripts/seed-demo.mts has
+   filled. Same shape and weight as .dev-banner so the two read as one family
+   of "this is not the finished product" notices; a cooler stripe so they are
+   told apart at a glance when both show at once, which on a dev machine they
+   will. Every colour not a literal here is a token; the stripe and ink are
+   literals for the same reason .dev-banner's are — a warning that borrows the
+   body palette stops reading as a warning. Prefix grepped before use: no
+   `.demo-` rule existed. */
+.demo-banner {
+  display: flex; gap: var(--space-lg); align-items: baseline;
+  background: repeating-linear-gradient(
+    -45deg, #e3e9f0, #e3e9f0 10px, #d8e1ea 10px, #d8e1ea 20px);
+  border: 1px solid #8ea4b8; border-left: 4px solid #2b5c86;
+  border-radius: var(--radius); padding: var(--space-lg) var(--space-xl);
+  margin-bottom: var(--space-xl);
+}
+.demo-banner b {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .8px;
+  color: #1f4668; white-space: nowrap;
+}
+.demo-banner span { font-size: var(--size-meta); line-height: 1.6; color: #2e4a63; max-width: 80ch; }
+.demo-banner__org {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: #4a6680;
+}
+.demo-banner__org code { font-family: inherit; font-weight: 600; overflow-wrap: anywhere; }
+
+/* ── .print-sheet__sample · SAMPLE DATA on the printed surfaces ─────────────
+   Rendered by components/SamplePrintNote.tsx on the four print/sheet routes,
+   which mount no PageShell and therefore no .demo-banner. Server-rendered so
+   it is in the printed bytes. Quiet — a sheet is read, not alarmed — but
+   bordered so it survives a monochrome print. Prefix grepped: no
+   `.print-sheet__sample` existed. */
+.print-sheet__sample {
+  font-family: var(--font-mono); font-size: var(--size-meta); line-height: 1.5;
+  color: #1f4668; border: 1px solid #8ea4b8; border-left: 4px solid #2b5c86;
+  border-radius: var(--radius); padding: var(--space-xs) var(--space-sm);
+  margin: var(--space-xs) 0 var(--space-sm);
+}
+.print-sheet__sample b { letter-spacing: .8px; }
+
+/* ── the measurement sheet: every figure in the mono face, and where it came from ──
+   Appended (web/body-production-october). Every figure on the printed sheet is a
+   machine-generated value — a stored measurement, a graded size, a derived garment
+   figure, a tolerance as set — and the mono face is what says so on this surface
+   (`--font-mono`, lib/tokens.ts `FONT.mono`). The size-chart cells already carried
+   `.print-sheet__value`; `.print-sheet__figure` marks the rest (grade, tolerance,
+   body-model values, the fit tables, the printed date). The provenance list sits
+   under the size chart and reads like the meta list above it. Prefix `print`,
+   already registered. Grepped first: no `.print-sheet__figure` or
+   `.print-sheet__provenance` existed. */
+.print-sheet__value, .print-sheet__garment, .print-sheet__figure {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+}
+.print-sheet__provenance {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-xs) var(--space-lg);
+  margin: var(--space-md) 0 0; font-size: var(--size-meta); line-height: 1.45; color: var(--ink-body);
+}
+.print-sheet__provenance dt { color: var(--ink-tertiary); font-weight: 600; }
+.print-sheet__provenance dd { margin: 0; }
+
+/* ── the sketch's handles are keyboard-operable, and say so when focused ──
+   Appended (web/body-production-october). The A/B markers and the middle
+   handle take focus (tabIndex) and move on the arrow keys; a focused handle
+   is drawn with the accent stroke, the same cue `.actorws__marker:focus-visible`
+   gives the body workspace's markers. Only `:focus-visible`, so a mouse press
+   does not paint the ring. Prefix `measurement`, already registered. */
+.measurement-marker:focus-visible { outline: none; }
+.measurement-marker:focus-visible circle { stroke: var(--accent); stroke-width: .3; }
+.measurement-middle-handle:focus-visible { outline: none; stroke: var(--accent); stroke-width: .3; opacity: 1; }

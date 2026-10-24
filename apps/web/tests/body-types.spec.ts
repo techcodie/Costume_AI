@@ -10,6 +10,8 @@
  */
 import { expect, test } from '@playwright/test';
 
+import { girthFactors } from '../lib/body-girth';
+
 import { bodyFromMeasurements, type EngineBody } from '../lib/body-engine';
 import { DEFAULT_POSITIONS, symmetryHolds, type BodyPointId } from '../lib/body-points';
 import {
@@ -117,12 +119,15 @@ test.describe('body type presets — the model', () => {
       /* The stature and legs drawn are the preset's own. */
       expect(b.vertical.heightCm, t.id).toBeCloseTo(t.measurements.height, 9);
       expect(b.vertical.legCm, t.id).toBeCloseTo(t.measurements['leg-length'], 9);
-      /* DRIVEN BY THE MEASUREMENTS: each measured level's width is exactly its
-         measurement against the standard — a preset with a geometry of its own
-         would not be. */
-      for (const [level, id] of [['bust', 'bust'], ['waist', 'waist'], ['upper-bust', 'upper-bust'], ['under-bust', 'under-bust']] as const) {
+      /* DRIVEN BY THE MEASUREMENTS: each measured level's width is exactly
+         what the girth model says its measurement's FRONT is against the
+         standard — a preset with a geometry of its own would not be. */
+      for (const [level, id, key] of [
+        ['bust', 'bust', 'chest'], ['waist', 'waist', 'waist'],
+        ['upper-bust', 'upper-bust', 'upper-bust'], ['under-bust', 'under-bust', 'under-bust'],
+      ] as const) {
         expect(b.halfWidth[level] / reference.halfWidth[level], `${t.id} ${level}`)
-          .toBeCloseTo(t.measurements[id] / measurementDef(id).standardCm, 9);
+          .toBeCloseTo(girthFactors(key, measurementDef(id).standardCm, t.measurements[id]).width, 9);
       }
     }
   });
@@ -174,7 +179,7 @@ test.describe('body type presets — the model', () => {
   test('on a preset body the three bust levels stay separate, and bust 36 -> 38 is exact', () => {
     const b36 = engine({ ...m('curvy'), bust: 36 * IN });
     const b38 = engine({ ...m('curvy'), bust: 38 * IN });
-    expect(b38.halfWidth['bust'] / b36.halfWidth['bust']).toBeCloseTo(38 / 36, 9);
+    expect(b38.halfWidth['bust'] / b36.halfWidth['bust']).toBeCloseTo(girthFactors('chest', 36 * IN, 38 * IN).width, 9);
     expect(b38.halfWidth['upper-bust']).toBeCloseTo(b36.halfWidth['upper-bust'], 12);
     expect(b38.halfWidth['under-bust']).toBeCloseTo(b36.halfWidth['under-bust'], 12);
     /* The hips and legs are out of the bust's reach on a preset body too. */

@@ -5,8 +5,8 @@
  * scenes from the REAL API, and hands them to the client component. There is no
  * fixture, no fallback list, no dev seed. If the API is down the page says so.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
-import { Sidebar } from '../../components/Sidebar';
+import { NoSession } from '../../components/StatePanels';
+import { PageShell } from '../../components/PageShell';
 import { SceneStudio } from '../../components/SceneStudio';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Scene, Script } from '../../lib/api';
@@ -94,51 +94,37 @@ export default async function ScenePage(
   const { script, scenes, drafts, unreachable } = await loadCurrent(requested);
 
   return (
-    <div className="shell">
-      <Sidebar active="scene" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Scene Studio <em>Costume Breakdown</em>
-          </h1>
-          <div className="page-head__crumb">
-            {script?.filename ?? 'no script loaded'}
+    <PageShell
+      active="scene"
+      title={<>Scene Studio <em>Costume Breakdown</em></>}
+      crumb={script?.filename ?? 'no script loaded'}
+    >
+      {/*
+        THE SHARED PANEL, not a copy. This page had its own inline version —
+        same testid, same class names, different words — and when the login
+        was built the shared one changed and this one did not. It went on
+        saying "Authentication is not built yet" underneath a working login,
+        which is the two-spellings-of-one-fact problem this repo keeps
+        paying for, and the new sign-in test found it by loading the page a
+        human loads.
+      */}
+      {session === null ? (
+        <NoSession />
+      ) : unreachable ? (
+        <section className="panel panel--error" data-testid="api-unreachable">
+          <div className="panel__eyebrow">
+            <span className="panel__eyebrow-mark" aria-hidden="true">⊘</span> API UNREACHABLE
           </div>
-        </header>
-
-        {session === null ? (
-          <section className="panel panel--session" data-testid="no-session">
-            <div className="panel__eyebrow">NOT SIGNED IN</div>
-            <h2 className="panel__headline">Authentication is not built yet</h2>
-            <p className="panel__detail">
-              The API verifies a token it does not yet issue — there is no login page and no
-              token endpoint. Rather than fake one, this screen says so. A stub login that
-              handed a token to anyone would look identical in every screenshot and would
-              quietly become the real one.
-            </p>
-            <p className="panel__detail panel__detail--soft">
-              In development, <code>pnpm dev</code> enables a login shim that signs you in as a
-              seeded user. It refuses to start under <code>NODE_ENV=production</code>.
-            </p>
-            <DevSignIn />
-          </section>
-        ) : unreachable ? (
-          <section className="panel panel--error" data-testid="api-unreachable">
-            <div className="panel__eyebrow">
-              <span className="panel__eyebrow-mark" aria-hidden="true">⊘</span> API UNREACHABLE
-            </div>
-            <h2 className="panel__headline">Cannot reach the breakdown service</h2>
-            <p className="panel__primary">Start the API, then reload</p>
-            <p className="panel__detail">
-              Nothing is shown rather than an empty list, because an empty contact sheet looks
-              exactly like a project with no scenes in it.
-            </p>
-          </section>
-        ) : (
-          <SceneStudio initialScript={script} initialScenes={scenes} initialDrafts={drafts} />
-        )}
-      </main>
-    </div>
+          <h2 className="panel__headline">Cannot reach the breakdown service</h2>
+          <p className="panel__primary">Start the API, then reload</p>
+          <p className="panel__detail">
+            Nothing is shown rather than an empty list, because an empty contact sheet looks
+            exactly like a project with no scenes in it.
+          </p>
+        </section>
+      ) : (
+        <SceneStudio initialScript={script} initialScenes={scenes} initialDrafts={drafts} />
+      )}
+    </PageShell>
   );
 }

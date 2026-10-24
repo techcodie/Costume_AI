@@ -47,8 +47,23 @@ import {
 } from '../lib/body-warp';
 import { type SketchView, REGION_LABELS, type SpecificationPom } from '../lib/api';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
+import { COLOR } from '../lib/tokens';
 
 type ViewMode = 'original' | 'simulation' | 'split';
+
+/**
+ * What each comparison mode is CALLED, in one place.
+ *
+ * The split view's own badge used to read "SIMULATION" while the control
+ * directly beneath it called the same state "Changed" — both on screen at
+ * once, naming one thing twice. "Simulation" is the internal key, and it is
+ * already spoken for elsewhere: the workspace mode called `simulation` is
+ * labelled "Fitting". So the key never reaches a reader, and the two places
+ * that name a mode read the same row.
+ */
+const VIEW_MODE_LABEL: Record<ViewMode, string> = {
+  original: 'Original', simulation: 'Changed', split: 'Split',
+};
 
 /* The strip counts the redraw is built from live beside `drawWarped` in
    lib/body-warp.ts, which the Body tab's projection calls too. */
@@ -332,9 +347,26 @@ export function ActorBodySimulator({
     if (ctx === null) return;
     ctx.clearRect(0, 0, w, h);
 
-    const accent = token('--accent', '#b03a26');
-    const ink = token('--ink', '#241f1c');
-    const surface = token('--surface', '#ffffff');
+    /*
+     * ── THE FALLBACKS DISAGREED WITH THE TOKENS THEY STOOD IN FOR ──
+     *
+     * They were written as literals and drifted: #b03a26 against --accent's
+     * real #b93c26, #241f1c against --ink's #1c1814, and #ffffff against
+     * --surface's #faf7f0. The last one is the one that matters — white is
+     * specifically what this design refuses, and tokens.ts calls --ground
+     * "warm paper, not white".
+     *
+     * Not a dead path, either: `token()` returns its fallback whenever
+     * `window` is undefined, so a server render drew with all three.
+     *
+     * The comment above `token()` already says using the token "rather than
+     * repeating a hex is what keeps this drawing part of the same design
+     * system". Taking the fallback from COLOR is that sentence made true —
+     * one source, and no second spelling to drift.
+     */
+    const accent = token('--accent', COLOR.accent);
+    const ink = token('--ink', COLOR.ink);
+    const surface = token('--surface', COLOR.surface);
 
     ctx.save();
     /* In split, the guides belong to the PROJECTION side only. Annotating the
@@ -459,7 +491,8 @@ export function ActorBodySimulator({
     ctx.textBaseline = 'top';
     const pad = 9 * dpr;
     for (const [text, align, at] of [
-      ['ORIGINAL', 'left', pad], ['SIMULATION', 'right', w - pad],
+      [VIEW_MODE_LABEL.original.toUpperCase(), 'left', pad],
+      [VIEW_MODE_LABEL.simulation.toUpperCase(), 'right', w - pad],
     ] as const) {
       const tw = ctx.measureText(text).width;
       const bx = align === 'left' ? at : at - tw;
@@ -630,7 +663,7 @@ export function ActorBodySimulator({
                     data-testid={`body-sim-mode-${m}`}
                     onClick={() => setMode(m)}
                   >
-                    {m === 'original' ? 'Original' : m === 'simulation' ? 'Changed' : 'Split'}
+                    {VIEW_MODE_LABEL[m]}
                   </button>
                 ))}
               </div>

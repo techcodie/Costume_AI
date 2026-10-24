@@ -4,8 +4,8 @@
  *
  * Same shape as every other page here: server component, real API, no fixture.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
-import { Sidebar } from '../../components/Sidebar';
+import { NoSession } from '../../components/StatePanels';
+import { PageShell } from '../../components/PageShell';
 import { CastPage, MoodPage, type CastMember, type MoodSummary } from '../../components/CastPage';
 import { DraftNav } from '../../components/DraftNav';
 import type { Draft } from '../../components/DraftPicker';
@@ -69,45 +69,38 @@ export default async function Cast(
     await load(wanted);
 
   return (
-    <div className="shell">
-      {/*
+    <PageShell
+      /*
         `cast`, not `characters`. This page is Cast & Mood; passing the
         neighbouring key meant Cast & Mood could never highlight and clicking it
         lit the item above instead.
-      */}
-      <Sidebar active="cast" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">Cast <em>&amp; Mood</em></h1>
-          <div className="page-head__crumb">
-            {filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
-          </div>
-        </header>
+      */
+      active="cast"
+      title={<>Cast <em>&amp; Mood</em></>}
+      crumb={filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
+    >
+      {session === null ? <NoSession /> : null}
 
-        {session === null ? <DevSignIn /> : null}
+      {unreachable ? (
+        <section className="panel panel--empty" data-testid="api-unreachable">
+          <div className="panel__eyebrow">API UNREACHABLE</div>
+          <h2 className="panel__headline">The cast could not be loaded</h2>
+          <p>Nothing here is cached or invented. Start the API and reload.</p>
+        </section>
+      ) : null}
 
-        {unreachable ? (
-          <section className="panel panel--empty" data-testid="api-unreachable">
-            <div className="panel__eyebrow">API UNREACHABLE</div>
-            <h2 className="panel__headline">The cast could not be loaded</h2>
-            <p>Nothing here is cached or invented. Start the API and reload.</p>
-          </section>
-        ) : null}
+      {session !== null && !unreachable && !hasScript ? (
+        <section className="panel panel--empty">
+          <div className="panel__eyebrow">NO SCRIPT YET</div>
+          <h2 className="panel__headline">Upload a script to see the cast</h2>
+          <p>The roster comes from character cues in the screenplay.</p>
+        </section>
+      ) : null}
 
-        {session !== null && !unreachable && !hasScript ? (
-          <section className="panel panel--empty">
-            <div className="panel__eyebrow">NO SCRIPT YET</div>
-            <h2 className="panel__headline">Upload a script to see the cast</h2>
-            <p>The roster comes from character cues in the screenplay.</p>
-          </section>
-        ) : null}
+      {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
 
-        {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
-
-        {hasScript ? <CastPage cast={cast} editable={editable} /> : null}
-        {moods !== null ? <MoodPage moods={moods} /> : null}
-      </main>
-    </div>
+      {hasScript ? <CastPage cast={cast} editable={editable} /> : null}
+      {moods !== null ? <MoodPage moods={moods} /> : null}
+    </PageShell>
   );
 }
