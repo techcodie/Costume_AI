@@ -297,8 +297,11 @@ test.describe('custom body points — the surface', () => {
     if (frameBefore === null) throw new Error('no frame');
     /* Narrow enough that the frame is limited by WIDTH. At 900px it is still
        limited by the stage's height and keeps its size, which the guard below
-       caught — the same reason the Phase 1 resize test uses 620. */
-    await page.setViewportSize({ width: 620, height: 1400 });
+       caught. And 480 rather than 620: below 640px the sidebar collapses to a
+       56px icon rail (d2c31a3), so a 620px window leaves a 508px column — wider
+       than the frame's cap — and the frame did not shrink there either. At 480
+       it must, with the rail or with the full sidebar. */
+    await page.setViewportSize({ width: 480, height: 1400 });
     /* Non-vacuity: the frame really is a different size now. */
     await expect.poll(async () => (await page.getByTestId('body-point-frame').boundingBox())?.width ?? frameBefore.width)
       .toBeLessThan(frameBefore.width - 20);

@@ -282,7 +282,13 @@ test.describe('the anatomical point system', () => {
     }
 
     const drawnBefore = await markerFraction(page, 'right-hip');
-    await page.setViewportSize({ width: 620, height: 1120 });
+    /* 480, NOT 620. Below 640px the sidebar collapses to a 56px icon rail
+       (d2c31a3), which leaves a 620px window a 508px content column — wider
+       than the frame's own cap — so at 620 the frame kept its size and the
+       guard below failed on correct behaviour. At 480 the column is 368px with
+       the rail, and narrower still with the full sidebar: the frame has to
+       shrink under either layout. */
+    await page.setViewportSize({ width: 480, height: 1120 });
     /* NON-VACUITY, and the version that survives sabotage: the frame must
        genuinely be a different SIZE, not merely in a different place. A test
        whose guard is satisfied by re-centring proves nothing about a

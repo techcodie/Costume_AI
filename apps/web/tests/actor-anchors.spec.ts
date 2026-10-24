@@ -309,8 +309,10 @@ test.describe('actor anchors persist and project', () => {
 
     // Narrow enough that the frame's own 34rem cap stops being what decides
     // its width — otherwise the viewport changes and the image does not, and
-    // the assertions below would pass without exercising anything.
-    await page.setViewportSize({ width: 620, height: 1000 });
+    // the assertions below would pass without exercising anything. 480, not
+    // 620: below 640px the sidebar collapses to a 56px icon rail (d2c31a3),
+    // and a 620px window then still leaves the image its full width.
+    await page.setViewportSize({ width: 480, height: 1000 });
     await expect(page.getByTestId('actor-image')).toBeVisible();
     await expect
       .poll(async () => (await imageBox(page)).width, { message: 'the resize must change the image box' })

@@ -123,7 +123,10 @@ test.describe('the real-world measurement grid', () => {
     const pixelBefore = await lineY(page, 4 * 12 * CM_PER_INCH);
     const spacingBefore = Math.abs(await lineY(page, 5 * 12 * CM_PER_INCH) - pixelBefore);
 
-    await page.setViewportSize({ width: 620, height: 1350 });
+    /* 480, not 620: below 640px the sidebar is a 56px icon rail (d2c31a3), and a
+       620px window then leaves the canvas room to stay the size it was. 480
+       forces a smaller canvas with the rail or with the full sidebar. */
+    await page.setViewportSize({ width: 480, height: 1350 });
     /* NON-VACUITY: the canvas genuinely redrew at a different size, so a foot
        is a different number of pixels than it was. */
     await expect
