@@ -15,7 +15,7 @@ import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
 import { readMoodboardConfig } from '../src/moodboards/config.js';
-import { editGarmentImage, type GeneratedImage } from '../src/images/provider.js';
+import { editGarmentImage, ImageRefused, type GeneratedImage } from '../src/images/provider.js';
 import { fakeGarmentImage } from '../src/images/fake-image.js';
 import type { EditImageFn } from '../src/routes/moodboard-edits.js';
 import { createS3Storage, storageKeyFor } from '../src/storage.js';
@@ -322,6 +322,15 @@ describe('providers that fail', () => {
     const none = await server({ editImage: async () => null });
     const res = await edit(none, img, 'none');
     expect(res.statusCode).toBe(502);
+    expect(await editRows(img)).toHaveLength(0);
+  });
+  it('refused by the safety system: 422 image_refused with a reason, nothing stored', async () => {
+    const img = await image();
+    await pin(app, img, 'Logo', 'Swap the logo');
+    const refusing = await server({ editImage: async () => { throw new ImageRefused(); } });
+    const res = await edit(refusing, img, 'refused');
+    expect(res.statusCode, res.body).toBe(422);
+    expect(res.json()).toMatchObject({ error: 'image_refused' });
     expect(await editRows(img)).toHaveLength(0);
   });
 });

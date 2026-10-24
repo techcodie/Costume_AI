@@ -22,7 +22,7 @@ import {
   assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling, IMAGE_MODEL,
   imageStorageKey, promptFor, SCRIPT_IMAGE_CEILING_USD,
 } from '../images/garment-image.js';
-import { editGarmentImage, generateGarmentImage } from '../images/provider.js';
+import { editGarmentImage, generateGarmentImage, ImageRefused } from '../images/provider.js';
 import { swatchPng } from '../images/swatch.js';
 import { pathForGarment, pathForPlate, withoutColour } from '../images/render-path.js';
 import { findGarment, garmentsOf, promptSubject } from '../images/garments.js';
@@ -1322,7 +1322,7 @@ export function registerScripts(
       ? await generateGarmentImage(prompt)
       : await editGarmentImage(prompt, {
         bytes: swatch, filename: 'swatch.png', contentType: 'image/png',
-      });
+      }).catch((error: unknown) => { if (error instanceof ImageRefused) return null; throw error; });
     if (image === null) {
       return reply.code(502).send({
         error: 'image_provider_failed',

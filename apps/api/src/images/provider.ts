@@ -53,6 +53,14 @@ export class ImageProviderUnavailable extends Error {
   }
 }
 
+/** The provider's safety system refused the request (OpenAI `moderation_blocked`); no picture, nothing to retry as-is. */
+export class ImageRefused extends Error {
+  constructor() {
+    super('The image provider refused this request.');
+    this.name = 'ImageRefused';
+  }
+}
+
 /**
  * IMAGE_API_KEY first, so images can be metered on their own key.
  *
@@ -125,12 +133,13 @@ export async function editGarmentImage(
   const body = await response.json() as {
     data?: { b64_json?: string }[];
     usage?: { input_tokens?: number; output_tokens?: number };
-    error?: { message?: string };
+    error?: { message?: string; code?: string };
   };
 
   const inputTokens = body.usage?.input_tokens ?? 0;
   const outputTokens = body.usage?.output_tokens ?? 0;
   const encoded = body.data?.[0]?.b64_json;
+  if (body.error?.code === 'moderation_blocked') throw new ImageRefused();
   if (!response.ok || encoded === undefined) return null;
 
   return {

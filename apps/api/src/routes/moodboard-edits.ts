@@ -36,7 +36,7 @@ import type { OrgTx } from '../org-context.js';
 import { fakeImagesInstalled } from '../images/fake-image.js';
 import { IMAGE_MODEL, IMAGE_QUALITY, IMAGE_SIZE } from '../images/garment-image.js';
 import {
-  editGarmentImage, ImageProviderUnavailable, type GeneratedImage,
+  editGarmentImage, ImageProviderUnavailable, ImageRefused, type GeneratedImage,
 } from '../images/provider.js';
 import type { MoodboardConfig } from '../moodboards/config.js';
 import { quoteEdit } from '../moodboards/edit-estimate.js';
@@ -316,7 +316,15 @@ export function registerMoodboardEdits(
         if (error instanceof ImageProviderUnavailable && done.length === 0) {
           return reply.code(503).send({ error: 'image_provider_unavailable', detail: error.message });
         }
-        throw error;
+        if (error instanceof ImageRefused && done.length === 0) {
+          return reply.code(422).send({
+            error: 'image_refused',
+            detail: "The AI's safety system refused this picture, often because it shows a brand's characters or logos. "
+              + 'Nothing was stored. Try a different picture, or change the pins.',
+          });
+        }
+        if (!(error instanceof ImageRefused)) throw error;
+        result = null;
       }
       const size = result === null ? null : pngSize(result.bytes);
       if (result === null || size === null) {
