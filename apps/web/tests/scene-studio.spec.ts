@@ -473,13 +473,18 @@ test.describe('navigation', () => {
     // route, a table or an order path, so both landed disabled with a SOON
     // tag and are asserted that way below.
     //
+    // TWENTY-ONE since Design Requests (/design-requests), which arrived
+    // with the moodboards branch in the same merge that made Movie Merch a
+    // route (/merchandise). Merch moved from the dark pair below to built
+    // rather than changing the count; Design Requests is the one new item.
+    //
     // AND THIS COUNT STAYS A LITERAL, deliberately, where the icon test's
     // did not. That one used 18 as incidental non-vacuity and now reads
     // NAV_ITEM_COUNT, because a number nobody needs to review is a number two
     // contributors will edit differently. This one is a TRIPWIRE: its whole
     // job is to go red when the rail changes so somebody looks. Deriving it
     // would make it pass silently, which is the opposite of why it is here.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(20);
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(21);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
@@ -513,18 +518,21 @@ test.describe('navigation', () => {
     await expect(unbuilt).toContainText('SOON');
 
     /*
-     * THE TWO THE COUNT ABOVE JUST CAUGHT. Asserted here so the review is a
-     * test rather than a memory: if either is ever given an href without a
-     * route behind it, this fails.
+     * THE ONE OF THE COUNT'S PAIR THAT IS STILL DARK. Asserted here so the
+     * review is a test rather than a memory: if Marketplace is ever given an
+     * href without a route behind it, this fails. Movie Merch was the other,
+     * until `/merchandise` was built — so it is asserted built, at its route.
      */
-    for (const key of ['merch', 'marketplace']) {
-      const item = page.getByTestId(`nav-${key}`);
-      await expect(item, `nav-${key} should be visible`).toBeVisible();
-      await expect(item).toHaveAttribute('aria-disabled', 'true');
-      await expect(item).toHaveAttribute('data-built', 'false');
-      await expect(item).not.toHaveAttribute('href', /./);
-      await expect(item).toContainText('SOON');
-    }
+    const marketplace = page.getByTestId('nav-marketplace');
+    await expect(marketplace, 'nav-marketplace should be visible').toBeVisible();
+    await expect(marketplace).toHaveAttribute('aria-disabled', 'true');
+    await expect(marketplace).toHaveAttribute('data-built', 'false');
+    await expect(marketplace).not.toHaveAttribute('href', /./);
+    await expect(marketplace).toContainText('SOON');
+
+    const merchandise = page.getByTestId('nav-merchandise');
+    await expect(merchandise).toHaveAttribute('data-built', 'true');
+    await expect(merchandise).toHaveAttribute('href', '/merchandise');
 
     // The invented counts are gone. A number beside a disabled item reads as
     // real data behind a locked door.
@@ -596,6 +604,74 @@ test.describe('navigation', () => {
       Math.abs(await top() - before),
       'the sidebar moved with the page while reaching the last item',
     ).toBeLessThanOrEqual(1);
+  });
+});
+
+/**
+ * THE DEV BANNER WRAPS RATHER THAN FORCING THE PAGE WIDE — PHASE 24.
+ *
+ * `.dev-banner` is a `display: flex` row with no `flex-wrap`, rendered on
+ * EVERY page the shim is live on. At 640px and below its three children
+ * (the bold label, the explanation, "serving <sha> on <branch> · started
+ * ...") could not fit on one line and would not wrap either, so the ROW's
+ * own intrinsic width — not any one page's own content — set the floor
+ * `document.documentElement.scrollWidth` could never go below. That is
+ * what made it a UNIVERSAL overflow, identical to the pixel on five
+ * unrelated pages at once (merchandise, moodboards, scene, costume,
+ * characters), each previously reported as overflowing "below ~768px"
+ * when the shared banner was in fact the dominant cause down to 640px.
+ *
+ * Fixed with `flex-wrap: wrap` on `.dev-banner` alone — the row now
+ * breaks onto additional lines instead of refusing to shrink. Narrower
+ * than 640px still overflows on most pages (the Sidebar's own fixed
+ * width plus a page's own minimum content width — a different, smaller,
+ * scattered issue, deliberately not addressed here; see the Phase 24
+ * checkpoint).
+ */
+test.describe('the dev banner at narrow widths', () => {
+  test('wraps instead of forcing the page wider than the viewport', async ({ page, context }) => {
+    const org = await seedOrg('dev-banner-overflow');
+    await useSession(context, org);
+    /*
+     * THE E2E HARNESS SIGNS IN VIA COOKIE INJECTION, NOT THE SHIM.
+     *
+     * `useSession` sets the session cookies directly, same as every other
+     * test in this file — this suite never sets `DEV_LOGIN=1` on the server,
+     * so `GET /api/dev-login` 404s here exactly as it does in production,
+     * and the banner `useDevShim()` reads never renders it. The bug being
+     * pinned is pure CSS layout on `.dev-banner` and has nothing to do with
+     * whether the real shim is configured, so the one request the banner
+     * depends on is faked directly — the same response shape the real route
+     * returns when the shim IS live — rather than standing up a second,
+     * differently-configured server just for this test.
+     */
+    await page.route('**/api/dev-login', (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          enabled: true,
+          server: { sha: 'testsha1', branch: 'web/moodboards', startedAt: new Date().toISOString() },
+        }),
+      });
+    });
+    await page.goto('/scene');
+    await expect(page.getByTestId('dev-banner')).toBeVisible();
+
+    for (const width of [768, 640]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflow = await page.evaluate(() => (
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      ));
+      expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+
+    // The banner's own content is still all present and readable — wrapping
+    // onto more lines is not the same as something being clipped or hidden.
+    await expect(page.getByTestId('dev-banner')).toContainText('DEVELOPMENT LOGIN');
+    await expect(page.getByTestId('dev-banner-server')).toBeVisible();
+    await expect(page.getByTestId('dev-banner-sha')).toBeVisible();
   });
 });
 

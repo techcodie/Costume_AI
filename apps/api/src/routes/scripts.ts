@@ -8,7 +8,7 @@
  * with nothing slow to put in it.
  */
 import { createHash } from 'node:crypto';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 
 import type { OrgRouteWrapper } from '../app.js';
@@ -181,6 +181,54 @@ async function remember(
     insert into idempotency_keys (org_id, key, request_hash, status_code, response)
     values (${orgId}::uuid, ${key}, ${requestHash}, ${statusCode}, ${tx.json(response as never)})
     on conflict (org_id, key) do nothing`;
+}
+
+/**
+ * PROJECT-SCOPED (Phase 22), NOT ONLY ORG-SCOPED. Before this phase, every
+ * route below resolving a script (or, for `GET /v1/images/:id`, a
+ * standalone `costume_images` row) by id alone trusted RLS's ORG boundary
+ * only — the identical gap Phase 10/18/19/20/21 already closed on every
+ * other route file in this codebase, found by this session's own full
+ * audit (see the Phase 21/22 checkpoints). Nine of these routes are
+ * writes — including `POST .../operations` (permanently corrupts another
+ * project's breakdown edit log) and two that spend real money
+ * (`POST .../analyse`, `POST .../looks`) — and Scene Studio's entire read
+ * surface (cast, moods, palette, budget, summary, tags, stages, history,
+ * breakdown-export...) was readable cross-project. `projectId` is a
+ * REQUIRED query parameter, the identical shape used throughout this
+ * session: none of these URLs carry a project id, and there is no
+ * `Membership.projectId` either. Filtered directly into each row fetch,
+ * so a project mismatch reads IDENTICALLY to "does not exist." Every
+ * nested reference inside a script (`costumeKey`, `sceneId`, scene
+ * identity) is already resolved by joining through `script_id`, so fixing
+ * the script's own resolution closes those automatically — confirmed by
+ * this session's own audit before any line was changed, not assumed.
+ */
+function requireProjectId(request: FastifyRequest): string | null {
+  const query = request.query as { projectId?: string };
+  if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) return null;
+  return query.projectId;
+}
+
+/** A script, scoped to the project the caller named. */
+async function resolveScriptInProject(
+  tx: OrgTx, scriptId: string, projectId: string,
+): Promise<{ id: string; project_id: string } | null> {
+  const rows = await tx<{ id: string; project_id: string }[]>`
+    select id, project_id from scripts where id = ${scriptId}::uuid and project_id = ${projectId}::uuid`;
+  return rows[0] ?? null;
+}
+
+/** A `costume_images` row, scoped to the project the caller named — a
+ * second, independent resource from `scripts` (see the row's own insert
+ * in `POST /v1/scripts/:id/images`, which already derives `project_id`
+ * from the script, so the column exists on every row). */
+async function resolveImageInProject(
+  tx: OrgTx, imageId: string, projectId: string,
+): Promise<{ storage_key: string } | null> {
+  const rows = await tx<{ storage_key: string }[]>`
+    select storage_key from costume_images where id = ${imageId}::uuid and project_id = ${projectId}::uuid`;
+  return rows[0] ?? null;
 }
 
 export function registerScripts(
@@ -416,9 +464,14 @@ export function registerScripts(
   }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
     const rows = await tx<{ id: string; project_id: string; storage_key: string | null }[]>`
-      select id, project_id, storage_key from scripts where id = ${scriptId}::uuid`;
+      select id, project_id, storage_key from scripts
+      where id = ${scriptId}::uuid and project_id = ${projectId}::uuid`;
     const script = rows[0];
     // 404, not 403 — another org's script does not exist to this caller.
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
@@ -600,11 +653,15 @@ export function registerScripts(
   app.get('/v1/scripts/:id', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
     const rows = await tx<ScriptRow[]>`
       select id, project_id, filename, status, source_format, parser_version,
              page_count, scene_count, truncated, parse_profile, warnings, error
-      from scripts where id = ${scriptId}::uuid`;
+      from scripts where id = ${scriptId}::uuid and project_id = ${projectId}::uuid`;
     const script = rows[0];
     // 404, not 403. Another org's script does not exist as far as this caller
     // is concerned, and saying "forbidden" would confirm the id is real.
@@ -683,8 +740,12 @@ export function registerScripts(
   }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
     const [script] = await tx<{ storage_key: string | null }[]>`
-      select storage_key from scripts where id = ${scriptId}::uuid`;
+      select storage_key from scripts where id = ${scriptId}::uuid and project_id = ${projectId}::uuid`;
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
     if (script.storage_key === null || script.storage_key === '') {
       return reply.code(409).send({
@@ -749,6 +810,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/images/prompt', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const query = request.query as { costumeKey?: string; item?: string; stateName?: string };
     if (typeof query.item !== 'string' || query.item.trim() === '') {
       return reply.code(400).send({ error: 'item is required' });
@@ -806,9 +874,12 @@ export function registerScripts(
   }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ project_id: string }[]>`
-      select project_id from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const script = await resolveScriptInProject(tx, scriptId, projectId);
+    if (script === null) return reply.code(404).send({ error: 'script not found' });
 
     const body = (request.body ?? {}) as {
       costumeKey?: unknown; item?: unknown; prompt?: unknown; scope?: unknown;
@@ -1358,9 +1429,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/cast', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ project_id: string }[]>`
-      select project_id from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     const { scenes } = await loadBreakdown(tx, scriptId);
     const roster = rosterFrom(scenes);
@@ -1380,7 +1455,7 @@ export function registerScripts(
              array_agg(distinct a.source) filter (where a.source is not null) as sources
       from characters c
       left join character_aliases a on a.character_id = c.id
-      where c.project_id = ${script.project_id}::uuid
+      where c.project_id = ${projectId}::uuid
       group by c.id`;
     const byNormalized = new Map(evidence.map((r) => [r.normalized.trim().toUpperCase(), r]));
 
@@ -1445,8 +1520,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/moods', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
     const [script] = await tx<{ id: string; scene_count: number | null }[]>`
-      select id, scene_count from scripts where id = ${scriptId}::uuid`;
+      select id, scene_count from scripts
+      where id = ${scriptId}::uuid and project_id = ${projectId}::uuid`;
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
 
     const rows = await tx<{ mood_tag: string | null; declined: boolean; n: string }[]>`
@@ -1488,10 +1568,13 @@ export function registerScripts(
   app.get('/v1/images/:id', orgRoute(async ({ tx, request, reply }) => {
     const imageId = (request.params as { id: string }).id;
     if (!UUID.test(imageId)) return reply.code(400).send({ error: 'image id must be a uuid' });
-    const [row] = await tx<{ storage_key: string }[]>`
-      select storage_key from costume_images where id = ${imageId}::uuid`;
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const row = await resolveImageInProject(tx, imageId, projectId);
     // 404 rather than 403 — another org's image does not exist to this caller.
-    if (row === undefined) return reply.code(404).send({ error: 'image not found' });
+    if (row === null) return reply.code(404).send({ error: 'image not found' });
 
     try {
       const bytes = await storage.get(row.storage_key);
@@ -1530,6 +1613,13 @@ export function registerScripts(
   app.put('/v1/scripts/:id/choices', orgRoute(async ({ tx, request, reply, membership }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const body = (request.body ?? {}) as {
       costumeKey?: unknown; item?: unknown; chosen?: unknown;
     };
@@ -1642,9 +1732,12 @@ export function registerScripts(
   app.get('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply, membership }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ project_id: string }[]>`
-      select project_id::text from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const script = await resolveScriptInProject(tx, scriptId, projectId);
+    if (script === null) return reply.code(404).send({ error: 'script not found' });
 
     const looks = await tx<{ items: { item: string }[] }[]>`
       select items from costume_looks where script_id = ${scriptId}::uuid and is_current`;
@@ -1736,9 +1829,12 @@ export function registerScripts(
   app.put('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply, membership }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ project_id: string }[]>`
-      select project_id::text from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const script = await resolveScriptInProject(tx, scriptId, projectId);
+    if (script === null) return reply.code(404).send({ error: 'script not found' });
 
     const body = (request.body ?? {}) as { name?: unknown; colours?: unknown };
     if (typeof body.name !== 'string' || body.name.trim() === '') {
@@ -1796,6 +1892,13 @@ export function registerScripts(
   app.put('/v1/scripts/:id/states', orgRoute(async ({ tx, request, reply, membership }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const body = (request.body ?? {}) as {
       costumeKey?: unknown; item?: unknown; stateName?: unknown;
       multiples?: unknown; note?: unknown;
@@ -1865,6 +1968,13 @@ export function registerScripts(
   app.delete('/v1/scripts/:id/states', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const q = request.query as { costumeKey?: string; item?: string; stateName?: string };
     if (typeof q.costumeKey !== 'string' || typeof q.item !== 'string'
       || typeof q.stateName !== 'string') {
@@ -1887,6 +1997,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/images', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const rows = await tx<{
       id: string; costume_key: string; item: string | null; prompt: string;
       prompt_source: string; scope: string; garment_count: number | null;
@@ -2065,6 +2182,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/history', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const history = await historyFor(tx, scriptId);
     if (history === null) return reply.code(404).send({ error: 'script not found' });
     return history;
@@ -2088,6 +2212,10 @@ export function registerScripts(
   app.get('/v1/scripts/:id/scenes', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
     const query = request.query as { cursor?: string; limit?: string };
     const limit = Math.min(
@@ -2101,11 +2229,12 @@ export function registerScripts(
       if (cursor === null) return reply.code(400).send({ error: 'malformed cursor' });
     }
 
-    // 404 before listing: a script in another org does not exist to this
-    // caller, and an empty scene list would be the wrong answer to that.
-    const script = await tx<{ id: string }[]>`
-      select id from scripts where id = ${scriptId}::uuid`;
-    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+    // 404 before listing: a script in another org or project does not exist
+    // to this caller, and an empty scene list would be the wrong answer to
+    // that.
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     /**
      * THE WHOLE SCRIPT IS LOADED, THE LOG IS APPLIED, AND THE RESULT IS
@@ -2280,9 +2409,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/operations', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const script = await tx<{ id: string }[]>`
-      select id from scripts where id = ${scriptId}::uuid`;
-    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     return { scriptId, operations: await readLog(tx, scriptId) };
   }));
 
@@ -2314,9 +2447,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/story-day', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ id: string }[]>`
-      select id from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     const breakdown = await loadBreakdown(tx, scriptId);
     const log = await readLog(tx, scriptId);
@@ -2335,9 +2472,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/continuity', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ id: string }[]>`
-      select id from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     const breakdown = await loadBreakdown(tx, scriptId);
     const log = await readLog(tx, scriptId);
@@ -2398,11 +2539,15 @@ export function registerScripts(
   app.get('/v1/scripts/:id/breakdown-export', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
     const [script] = await tx<{
       id: string; filename: string | null; parser_version: string | null; project_id: string;
     }[]>`
       select id, filename, parser_version, project_id
-      from scripts where id = ${scriptId}::uuid`;
+      from scripts where id = ${scriptId}::uuid and project_id = ${projectId}::uuid`;
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
 
     const [project] = await tx<{ title: string | null }[]>`
@@ -2432,6 +2577,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/operations/preview', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const rows = await tx<SceneRow[]>`
       select ${sceneColumns(tx)}
       from scenes s where script_id = ${scriptId}::uuid
@@ -2508,11 +2660,13 @@ export function registerScripts(
   app.post('/v1/scripts/:id/operations', orgRoute(async ({ tx, membership, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-
-    const script = await tx<{ id: string; project_id: string }[]>`
-      select id, project_id from scripts where id = ${scriptId}::uuid`;
-    const scriptRow = script[0];
-    if (scriptRow === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     const input = request.body as { kind?: unknown; sceneIds?: unknown; undoes?: unknown } | null;
     if (input === null || typeof input !== 'object') {
@@ -2944,7 +3098,7 @@ export function registerScripts(
       tx,
       {
         orgId: membership.orgId,
-        projectId: scriptRow.project_id,
+        projectId,
         scriptId,
         userId: membership.userId,
       },
@@ -2971,9 +3125,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/looks', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ id: string }[]>`
-      select id from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     const providerName = defaultProviderName();
     const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
@@ -2994,9 +3152,13 @@ export function registerScripts(
   }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ id: string }[]>`
-      select id from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     const providerName = defaultProviderName();
     if (providerName === 'fake') {
@@ -3139,6 +3301,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/tags', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const { scenes, log } = await loadBreakdown(tx, scriptId);
     const byScene = tagsByScene(log, scenes);
     return {
@@ -3157,6 +3326,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/tags/propagate', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const q = request.query as { category?: string; text?: string };
     if (typeof q.category !== 'string' || typeof q.text !== 'string' || q.text.trim() === '') {
       return reply.code(400).send({ error: 'category and text are required' });
@@ -3204,9 +3380,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/stages', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ id: string; project_id: string }[]>`
-      select id, project_id from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     /*
      * ── `analyses` COUNTS SCENES, NOT ROWS ──
@@ -3244,7 +3424,7 @@ export function registerScripts(
           where script_id = ${scriptId}::uuid and is_current)::text as analyses,
         (select count(*) from palette_colours pc
            join palettes p on p.id = pc.palette_id
-          where p.project_id = ${script.project_id}::uuid)::text as palette_colours,
+          where p.project_id = ${projectId}::uuid)::text as palette_colours,
         (select count(*) from costume_looks
           where script_id = ${scriptId}::uuid and is_current)::text as looks_stored,
         (select count(*) from garment_choices
@@ -3374,9 +3554,12 @@ export function registerScripts(
   app.get('/v1/scripts/:id/summary', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ id: string; project_id: string }[]>`
-      select id, project_id from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const script = await resolveScriptInProject(tx, scriptId, projectId);
+    if (script === null) return reply.code(404).send({ error: 'script not found' });
 
     const summary = await summaryFor(tx, { scriptId, projectId: script.project_id });
     if (summary === null) return reply.code(404).send({ error: 'script not found' });
@@ -3398,9 +3581,12 @@ export function registerScripts(
   app.get('/v1/scripts/:id/budget', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const [script] = await tx<{ id: string; project_id: string }[]>`
-      select id, project_id from scripts where id = ${scriptId}::uuid`;
-    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const script = await resolveScriptInProject(tx, scriptId, projectId);
+    if (script === null) return reply.code(404).send({ error: 'script not found' });
 
     // ONE breakdown per request. This used to load a second one purely to
     // label the split control, which doubled the scan on every scene load.
@@ -3789,9 +3975,13 @@ export function registerScripts(
   app.get('/v1/scripts/:id/analyse/estimate', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const script = await tx<{ id: string }[]>`
-      select id from scripts where id = ${scriptId}::uuid`;
-    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     const q = request.query as { scope?: string; scene?: string };
     const scope: AnalysisScope =
@@ -3840,10 +4030,14 @@ export function registerScripts(
   app.post('/v1/scripts/:id/analyse', orgRoute(async ({ tx, request, reply, recordUsage }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
-    const script = await tx<{ id: string }[]>`
-      select id from scripts where id = ${scriptId}::uuid`;
-    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
 
     /*
      * `missing` by default, and `all` only when asked for by name.
@@ -3903,10 +4097,28 @@ export function registerScripts(
     }
   }));
 
-  /** GET /v1/scripts/:id/analyse — poll. In-memory, so null after a restart. */
-  app.get('/v1/scripts/:id/analyse', orgRoute(async ({ request, reply }) => {
+  /**
+   * GET /v1/scripts/:id/analyse — poll. In-memory, so null after a restart.
+   *
+   * ORG-SCOPED (Phase 21), PROJECT-SCOPED (Phase 22). Phase 21 closed the
+   * route's own org-RLS bypass (`jobFor(scriptId)` is a bare lookup in a
+   * process-wide in-memory `Map`, so it previously answered for ANY script
+   * id in the whole process with NO authorization whatsoever) by adding a
+   * real `tx` query before `jobFor`, identical to the sibling
+   * `POST .../analyse` handler. This phase closes the remaining
+   * project-scoping gap the same way every other route in this file was
+   * closed — `resolveScriptInProject`, not a second bespoke query.
+   */
+  app.get('/v1/scripts/:id/analyse', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
     const job = jobFor(scriptId);
     if (job === null) return reply.code(404).send({ error: 'no job for this script' });
     return { job };

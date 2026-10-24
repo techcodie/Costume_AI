@@ -1336,17 +1336,74 @@ export interface SceneSummary {
  * 0073 for the full reasoning.
  */
 
+/** The eight-value closed vocabulary 0079 adds, shared with Movie Merch's own
+ * print-source picker — a reference categorised 'merchandise' reads as that
+ * on both sides of the link. */
+export const MOODBOARD_IMAGE_CATEGORIES = [
+  'costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other',
+] as const;
+export type MoodboardImageCategory = (typeof MOODBOARD_IMAGE_CATEGORIES)[number];
+
+/**
+ * Title case for a reader; the wire value stays the lower-case vocabulary
+ * word everywhere else — one spelling stored, one spelling computed for
+ * display, never two independently typed.
+ *
+ * Phase 46: lives HERE, not in `MoodboardsWorkspace.tsx` (a `'use client'`
+ * module), because it used to — and a server component (`app/students/
+ * library/page.tsx`) importing a plain object export across that boundary
+ * silently resolved to `undefined` at render time: no build error, no
+ * crash, just every category card's own title rendering as empty text,
+ * confirmed by a real browser screenshot showing eight blank-titled cards
+ * reading only "none yet". `lib/api.ts` has no `'use client'` directive, so
+ * both the client workspace and any server component can import this
+ * value the same, ordinary way `MOODBOARD_IMAGE_CATEGORIES` itself
+ * already was.
+ */
+export const MOODBOARD_IMAGE_CATEGORY_LABEL: Record<MoodboardImageCategory, string> = {
+  costume: 'Costume', fabric: 'Fabric', color: 'Color', print: 'Print',
+  embroidery: 'Embroidery', silhouette: 'Silhouette', merchandise: 'Merchandise', other: 'Other',
+};
+
+/** The ten-value closed vocabulary 0081 adds — WHAT one marked point on a
+ * reference is about. Deliberately separate from `MOODBOARD_IMAGE_CATEGORIES`
+ * above: that classifies the WHOLE image, this classifies ONE point on it. */
+export const ANNOTATION_TYPES = [
+  'garment', 'silhouette', 'neckline', 'sleeve', 'fabric',
+  'print', 'embroidery', 'color', 'detail', 'other',
+] as const;
+export type AnnotationType = (typeof ANNOTATION_TYPES)[number];
+
+/** A marked point on one reference image — WHAT (type/label), WHERE (x, y,
+ * normalised 0-1 to the image, never a raw pixel coordinate so a marker
+ * stays attached when the image is resized), and WHAT SHOULD HAPPEN
+ * (comment, required). */
+export interface MoodboardImageAnnotation {
+  id: string;
+  moodboardImageId: string;
+  type: AnnotationType;
+  label: string;
+  comment: string;
+  x: number;
+  y: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface MoodboardImage {
   id: string;
   contentHash: string;
   byteSize: number;
   mediaType: string;
+  category: MoodboardImageCategory;
+  note: string | null;
   createdAt: string;
   /** A storage object confirmed present at read time — never assumed from
    * the row existing. A missing object renders as a named state, never a
    * broken <img>. */
   available: boolean;
   url: string | null;
+  annotations: MoodboardImageAnnotation[];
 }
 
 interface MoodboardBase {
@@ -1383,6 +1440,49 @@ export interface MoodboardListResponse {
   moodboards: Moodboard[];
   orphanedCount: number;
 }
+
+/**
+ * A STUDY BOARD (packages/db 0085) — the Students workspace's own moodboard.
+ *
+ * About a question a student is researching, not a script row, so it carries
+ * no character, script or costume key. Its pins are the same `MoodboardImage`
+ * rows a production board holds, reached through the same image and
+ * annotation routes. The four study fields belong to a study board only.
+ * The Designer's `MoodboardListResponse` never contains one.
+ */
+export interface StudyBoard {
+  id: string;
+  name: string;
+  /** What the board is for, in the student's own words. NULL until written. */
+  brief: string | null;
+  /** Mood words, at most `STUDY_BOARD_LIMITS.keywords`. Empty, never null. */
+  keywords: string[];
+  /** Lowercase `#rrggbb`, picked from the pins' own pixels or by hand. */
+  palette: string[];
+  /** The student's credits for the images. NULL until written. */
+  sources: string | null;
+  createdAt: string;
+  updatedAt: string;
+  images: MoodboardImage[];
+  imagesTotal: number;
+  imagesAvailable: number;
+}
+
+export interface StudyBoardListResponse {
+  projectId: string;
+  studyBoards: StudyBoard[];
+}
+
+/** The same numbers 0085's CHECKs and study-boards.ts enforce, so the form can
+ * say a limit before the server has to refuse it. */
+export const STUDY_BOARD_LIMITS = {
+  name: 120,
+  brief: 1000,
+  sources: 2000,
+  keywords: 12,
+  keyword: 32,
+  palette: 12,
+} as const;
 
 /**
  * The one-page production summary. EVERY FIGURE IS A COUNT.
@@ -1499,4 +1599,308 @@ export interface SceneTag {
   propagated: boolean;
   /** The log entry that applied it. */
   seq: number;
+}
+
+/**
+ * Movie Merchandise — see packages/db migration 0080 and
+ * apps/api/src/routes/merchandise.ts. No provider, no model, no cost column
+ * anywhere here: a collection, a product and a design are production
+ * bookkeeping, not model output.
+ */
+
+export interface MerchandiseCollection {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MerchandiseCollectionListResponse {
+  projectId: string;
+  collections: (MerchandiseCollection & { productCount: number })[];
+}
+
+export interface MerchandiseProduct {
+  id: string;
+  collectionId: string;
+  productType: string;
+  name: string;
+  packSize: number;
+  createdAt: string;
+}
+
+export interface MerchandiseProductListResponse {
+  collection: MerchandiseCollection;
+  products: MerchandiseProduct[];
+}
+
+export interface MerchandiseProductDetail {
+  product: MerchandiseProduct;
+  collection: MerchandiseCollection;
+  project: { id: string; title: string } | null;
+}
+
+export type MerchView = 'front' | 'back';
+
+/** The same closed placement vocabulary Embroidery Studio and this
+ * product's print/embroidery placement controls both use. */
+export const MERCH_PLACEMENT_PRESETS = [
+  'left-chest', 'right-chest', 'centre-chest', 'sleeve', 'back', 'custom',
+] as const;
+export type MerchPlacementPreset = (typeof MERCH_PLACEMENT_PRESETS)[number];
+
+export interface MerchPrintPlacement {
+  preset: MerchPlacementPreset;
+  x: number; y: number; scale: number; rotation: number;
+}
+
+export const EMBROIDERY_STYLES = ['flat', 'satin', 'puff'] as const;
+export const EMBROIDERY_DENSITIES = ['low', 'medium', 'high'] as const;
+export const EMBROIDERY_STITCH_LENGTHS = ['short', 'medium', 'long'] as const;
+export const EMBROIDERY_THICKNESSES = ['fine', 'standard', 'heavy'] as const;
+
+export interface MerchEmbroideryPlacement {
+  preset: MerchPlacementPreset;
+  x: number; y: number; scale: number; rotation: number;
+}
+
+/** What the server actually stored for one view's embroidery — never a raw
+ * storage key, only the digest (`sourceSha256`) a later edit can resend to
+ * keep the SAME artwork without re-uploading it. */
+export interface MerchEmbroideryDesign {
+  sourceSha256: string | null;
+  sourceName: string | null;
+  style: (typeof EMBROIDERY_STYLES)[number];
+  density: (typeof EMBROIDERY_DENSITIES)[number];
+  stitchLength: (typeof EMBROIDERY_STITCH_LENGTHS)[number];
+  thickness: (typeof EMBROIDERY_THICKNESSES)[number];
+  simplify: number;
+  removeBackground: boolean;
+  threadKeys: string[];
+  placement: MerchEmbroideryPlacement;
+}
+
+/** One view's embroidery, resolved — `available`/`sourceUrl` reflect a
+ * real storage check at read time, not an assumption. `null` when this
+ * view never had embroidery settings saved at all (distinct from settings
+ * saved with no artwork yet, which is `design.sourceSha256 === null`). */
+export interface MerchResolvedEmbroidery {
+  design: MerchEmbroideryDesign;
+  available: boolean;
+  sourceUrl: string | null;
+}
+
+/** A moodboard-image or generated-concept print source, resolved — only
+ * ever non-null for the concept case (the moodboard case is resolved
+ * client-side against the project's already-loaded moodboards, unchanged
+ * since 0082). `orphaned` is true if the concept row itself was deleted. */
+export interface MerchResolvedConceptPrintSource {
+  kind: 'design_request_concept'; available: boolean; url: string | null; orphaned: boolean;
+  /** The Design Request that produced this concept — lets the UI link
+   * back to `/design-requests/[id]`, which already shows the full
+   * provenance (reference, annotations, requested changes, concept
+   * history) rather than duplicating any of it here. `null` only once the
+   * concept itself has been deleted (`orphaned: true`) — nothing on this
+   * design names which request produced it once that row is gone. */
+  designRequestId: string | null;
+}
+
+/** One garment region's OWN print assignment, for ONE view — Phase 25
+ * (moodboard only), extended to generated-concept sources in Phase 26, the
+ * SAME two kinds the top-level print source already has. A moodboard-kind
+ * entry is resolved client-side against the project's already-loaded
+ * moodboards, unchanged since Phase 25; a concept-kind entry's `concept`
+ * is resolved SERVER-SIDE, the identical shape `printSource`/
+ * `backPrintSource` already carry at the top level. */
+export interface MerchRegionPrint {
+  kind: 'moodboard_image' | 'design_request_concept';
+  moodboardImageId: string | null;
+  conceptId: string | null;
+  /** Non-null only when `kind` is `'design_request_concept'`. */
+  concept: MerchResolvedConceptPrintSource | null;
+  placement: MerchPrintPlacement;
+}
+
+/** Per-region, PER-VIEW print assignments, keyed by a region
+ * `GARMENT_REGIONS` names for this product type — independent of the
+ * top-level `print` field above (the whole-garment print) and independent
+ * of `regionColors` (which is not view-scoped; this is). Empty for a design
+ * saved before this field existed, identical to "no region has its own
+ * print". */
+export type MerchRegionPrintMap = Record<MerchView, Record<string, MerchRegionPrint>>;
+
+export interface MerchandiseDesign {
+  id: string;
+  productId: string;
+  name: string;
+  garmentColorHex: string;
+  /** The FRONT view's print source — named without a `front` prefix
+   * because it predates the back view having one of its own; see the
+   * migration's own header. */
+  printSourceMoodboardImageId: string | null;
+  printSourceDesignRequestConceptId: string | null;
+  printSource: MerchResolvedConceptPrintSource | null;
+  /** True whenever a print source WAS chosen for this view (either kind)
+   * and its target row no longer resolves — a deleted moodboard image
+   * reports this too, not only a deleted concept (whose own `printSource.
+   * orphaned` already covered it). "Collect, do not apply": never
+   * silently reset to "no print chosen". */
+  printSourceOrphaned: boolean;
+  backPrintSourceMoodboardImageId: string | null;
+  backPrintSourceDesignRequestConceptId: string | null;
+  backPrintSource: MerchResolvedConceptPrintSource | null;
+  backPrintSourceOrphaned: boolean;
+  /** The view last being edited when this design was saved — a UI
+   * convenience, not a constraint on which view can be customised. */
+  view: MerchView;
+  /** Garment silhouette length — RECORDED, never rendered as a different
+   * garment shape; no template draws a sleeveless/long-sleeve variant yet.
+   * See `MerchandiseCustomizer.tsx`'s own honest note on this control. */
+  sleeve: 'Short' | 'Long' | 'Sleeveless' | 'Raglan';
+  /** True only for a design saved before independent front/back embroidery
+   * existed, whose `embroideryApplied` flag was true — the artwork itself
+   * was never persisted back then and cannot be recovered; this says a
+   * fact about history without inventing the artwork. */
+  legacyEmbroideryApplied: boolean;
+  print: Record<MerchView, MerchPrintPlacement>;
+  embroidery: Record<MerchView, MerchResolvedEmbroidery | null>;
+  /** Per-region garment-colour overrides, keyed by a region
+   * `apps/web/lib/merch-garments.ts`'s `GARMENT_REGIONS` names for this
+   * product type (e.g. `{ collar: '#1b1b1b' }`) — applies to both views,
+   * same as `garmentColorHex`. Empty for a design saved before this field
+   * existed, which reads identically to "no region overridden". */
+  regionColors: Record<string, string>;
+  regionPrint: MerchRegionPrintMap;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MerchandiseDesignListResponse {
+  product: MerchandiseProduct;
+  designs: MerchandiseDesign[];
+}
+
+/**
+ * A themed bundle (Phase 11) — a named grouping of several DIFFERENT
+ * products within one collection. See migration 0084's own header: NOT
+ * `packSize` (N identical units of ONE product) and not a replacement
+ * for it. Membership is a PRODUCT, not a design — see
+ * `MerchandiseBundleItem.design`'s own comment for why.
+ */
+export interface MerchandiseBundle {
+  id: string;
+  collectionId: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MerchandiseBundleSummary extends MerchandiseBundle {
+  itemCount: number;
+}
+
+export interface MerchandiseBundleItem {
+  /** The membership row's own id — used nowhere except internally; removal
+   * and reordering both address a member by `productId`, never by this. */
+  itemId: string;
+  productId: string;
+  productName: string;
+  productType: string;
+  packSize: number;
+  /** Display order only, Phase 9's own convention extended here — never a
+   * quantity. See migration 0084's own header. */
+  position: number;
+  /** The product's most recently updated saved design, "where available" —
+   * `null` is a real, legitimate, honestly-reported state: a product can
+   * be bundled before it has ever been customised. Never fabricated. */
+  design: { id: string; name: string; garmentColorHex: string } | null;
+}
+
+export interface MerchandiseBundleDetail extends MerchandiseBundle {
+  items: MerchandiseBundleItem[];
+}
+
+export interface MerchandiseBundleListResponse {
+  collection: MerchandiseCollection;
+  bundles: MerchandiseBundleSummary[];
+}
+
+/**
+ * Reference -> Annotation -> Design Request -> (optional) Generated Concept.
+ * See packages/db migration 0081 and apps/api/src/routes/design-requests.ts.
+ */
+
+export const DESIGN_REQUEST_TARGET_KINDS = ['unset', 'merchandise', 'costume'] as const;
+export type DesignRequestTargetKind = (typeof DESIGN_REQUEST_TARGET_KINDS)[number];
+
+export interface DesignRequestReference {
+  id: string;
+  moodboardId: string;
+  moodboardName: string;
+  mediaType: string;
+  available: boolean;
+  url: string | null;
+}
+
+export interface DesignRequestAnnotation {
+  id: string;
+  type: AnnotationType;
+  label: string;
+  comment: string;
+  x: number;
+  y: number;
+}
+
+export interface DesignRequestConcept {
+  id: string;
+  width: number;
+  height: number;
+  provider: string;
+  model: string;
+  prompt: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  createdAt: string;
+  available: boolean;
+  url: string | null;
+}
+
+export interface DesignRequest {
+  id: string;
+  projectId: string;
+  /** Null when the request has no reference, or its reference was deleted —
+   * the two cases are not distinguished (see the API route's own comment on
+   * why a flag claiming to mean the second would mean the first just as
+   * often). The UI treats both as "no reference to show". */
+  reference: DesignRequestReference | null;
+  requestedChanges: string;
+  annotations: DesignRequestAnnotation[];
+  targetKind: DesignRequestTargetKind;
+  targetMerchandiseProductId: string | null;
+  targetMerchandiseProductName: string | null;
+  /** The product's own collection — needed to link straight to its
+   * customiser (`/merchandise/[collectionId]/products/[productId]`) when
+   * handing a concept forward as a print source. Null whenever the product
+   * id itself is. */
+  targetMerchandiseCollectionId: string | null;
+  targetScriptId: string | null;
+  targetCostumeKey: string | null;
+  /** True for a 'merchandise' target whose product was deleted, or a
+   * 'costume' target whose costumeKey no longer resolves against the
+   * script's current breakdown — reported, never silently dropped or
+   * re-keyed, the same way a moodboard costume board reports an unresolved
+   * costume_key. */
+  targetOrphaned: boolean;
+  concepts: DesignRequestConcept[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DesignRequestListResponse {
+  projectId: string;
+  designRequests: DesignRequest[];
 }

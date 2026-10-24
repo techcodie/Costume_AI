@@ -99,7 +99,7 @@ interface CastRow {
 
 async function castOf(scriptId: string): Promise<CastRow[]> {
   const response = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/cast`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/cast?projectId=${projectId}`, headers: auth(),
   });
   expect(response.statusCode, response.body).toBe(200);
   return (response.json() as { cast: CastRow[] }).cast;
@@ -107,7 +107,7 @@ async function castOf(scriptId: string): Promise<CastRow[]> {
 
 async function speakingInSummary(scriptId: string): Promise<number> {
   const response = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/summary`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/summary?projectId=${projectId}`, headers: auth(),
   });
   expect(response.statusCode, response.body).toBe(200);
   return (response.json() as { summary: { cast: { speaking: number } } }).summary.cast.speaking;

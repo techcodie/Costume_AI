@@ -78,8 +78,8 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
     };
   }
   const [character, costume, org] = await Promise.all([
-    apiFetch<CharacterDetail>(session, `/v1/characters/${characterId}`),
-    apiFetch<CostumeRead>(session, `/v1/costumes/${costumeId}`),
+    apiFetch<CharacterDetail>(session, `/v1/characters/${characterId}?projectId=${session.projectId}`),
+    apiFetch<CostumeRead>(session, `/v1/costumes/${costumeId}?projectId=${session.projectId}`),
     apiFetch<CurrentOrg>(session, '/v1/orgs/current'),
   ]);
   const orgName = org.ok && org.body.name.trim() !== '' ? org.body.name : null;
@@ -99,7 +99,7 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
   const linked = specs === null ? [] : specs.filter((s) => s.characterId === character.body.id);
   const details = await Promise.all(linked.map((s) =>
     apiFetch<{ references: { front: { id: string } | null; back: { id: string } | null } }>(
-      session, `/v1/measurement-specifications/${s.id}`,
+      session, `/v1/measurement-specifications/${s.id}?projectId=${character.body.projectId}`,
     )));
   const facts: SpecFacts[] = linked.map((s, i) => {
     const detail = details[i];

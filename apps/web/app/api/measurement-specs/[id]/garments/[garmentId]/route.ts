@@ -13,7 +13,7 @@ export async function PATCH(
   const body = await request.json();
   const result = await apiFetch<unknown>(
     session,
-    `/v1/measurement-specifications/${id}/garments/${garmentId}`,
+    `/v1/measurement-specifications/${id}/garments/${garmentId}?projectId=${session.projectId}`,
     { method: 'PATCH', body: JSON.stringify(body) },
   );
   return NextResponse.json(result.body, { status: result.status });
@@ -33,7 +33,7 @@ export async function DELETE(
   const { id, garmentId } = await context.params;
   const result = await apiFetch<unknown>(
     session,
-    `/v1/measurement-specifications/${id}/garments/${garmentId}`,
+    `/v1/measurement-specifications/${id}/garments/${garmentId}?projectId=${session.projectId}`,
     { method: 'DELETE' },
   );
   return NextResponse.json(result.body, { status: result.status });

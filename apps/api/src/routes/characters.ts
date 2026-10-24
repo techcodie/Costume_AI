@@ -15,7 +15,7 @@
  * Paginating it would be machinery with nothing to page through, and a client
  * that has to loop to build a roster it renders as one grid.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
@@ -168,6 +168,34 @@ function toRosterEntry(row: RosterRow) {
   };
 }
 
+/**
+ * PROJECT-SCOPED (Phase 21), NOT ONLY ORG-SCOPED. Before this phase,
+ * `GET /v1/characters/:id`, `GET /v1/characters/:id/measurements` and
+ * `PUT /v1/characters/:id/measurements` all resolved a character by id
+ * alone, trusting RLS's org boundary only — the identical gap Phase
+ * 10/18/19/20 already closed on sibling files. The register (Phase 20)
+ * described this as read-only exposure; auditing each route individually
+ * this phase found `PUT .../measurements` is a genuine cross-project
+ * WRITE too — it already reads `found.project_id` off the unscoped
+ * character row to populate the insert, but never checks the CALLER is
+ * actually in that project, so it can overwrite another project's
+ * character's measurement profile outright.
+ */
+function requireProjectId(request: FastifyRequest): string | null {
+  const query = request.query as { projectId?: string };
+  if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) return null;
+  return query.projectId;
+}
+
+/** A character, scoped to the project the caller named. */
+async function resolveCharacterInProject(
+  tx: OrgTx, characterId: string, projectId: string,
+): Promise<{ id: string; project_id: string } | null> {
+  const rows = await tx<{ id: string; project_id: string }[]>`
+    select id, project_id from characters where id = ${characterId}::uuid and project_id = ${projectId}::uuid`;
+  return rows[0] ?? null;
+}
+
 export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   /**
    * GET /v1/projects/:id/characters — the whole cast.
@@ -211,12 +239,16 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (!UUID.test(characterId)) {
       return reply.code(400).send({ error: 'character id must be a uuid' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
     const rows = await tx<(RosterRow & { project_id: string; project_title: string })[]>`
       select ${rosterColumns(tx)}, c.project_id, p.title as project_title
       from characters c
       join projects p on p.id = c.project_id
-      where c.id = ${characterId}::uuid`;
+      where c.id = ${characterId}::uuid and c.project_id = ${projectId}::uuid`;
     const character = rows[0];
     if (character === undefined) return reply.code(404).send({ error: 'character not found' });
 
@@ -269,10 +301,13 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (!UUID.test(characterId)) {
       return reply.code(400).send({ error: 'character id must be a uuid' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
-    const character = await tx<{ id: string }[]>`
-      select id from characters where id = ${characterId}::uuid`;
-    if (character[0] === undefined) return reply.code(404).send({ error: 'character not found' });
+    const character = await resolveCharacterInProject(tx, characterId, projectId);
+    if (character === null) return reply.code(404).send({ error: 'character not found' });
 
     const rows = await tx<MeasurementRow[]>`
       select character_id, height_cm, weight_kg, body_type, chest_cm, waist_cm,
@@ -301,11 +336,13 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (!UUID.test(characterId)) {
       return reply.code(400).send({ error: 'character id must be a uuid' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
-    const character = await tx<{ id: string; project_id: string }[]>`
-      select id, project_id from characters where id = ${characterId}::uuid`;
-    const found = character[0];
-    if (found === undefined) return reply.code(404).send({ error: 'character not found' });
+    const found = await resolveCharacterInProject(tx, characterId, projectId);
+    if (found === null) return reply.code(404).send({ error: 'character not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
 

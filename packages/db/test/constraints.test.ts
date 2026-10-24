@@ -4043,6 +4043,140 @@ describe('moodboards: a board attaches to a character or a costume, never neithe
   });
 });
 
+/**
+ * 0085 — THE STUDENTS WORKSPACE'S OWN BOARD.
+ *
+ * Two families of refusal, and both matter. A study board must not borrow a
+ * production subject (that would make it show up as a character's board), and
+ * a production board must not carry study fields (that would make the two
+ * kinds of board quietly one kind). The array checks are proved against the
+ * exact rows `array_to_string` would otherwise wave through: a NULL element,
+ * and one element posing as two lines.
+ */
+describe('moodboards: a study board (0085) has no production subject, and only it carries study fields', () => {
+  const VALID_COSTUME_KEY = `c:VIKTORIA:p:${'c'.repeat(32)}`;
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      subject_kind: 'study', character_id: null, script_id: null, costume_key: null,
+      name: 'Bengal 1920s — silhouettes', brief: null, sources: null,
+      keywords: [] as (string | null)[], palette: [] as (string | null)[],
+      ...over,
+    };
+    return sql`
+      insert into moodboards
+        (org_id, project_id, subject_kind, character_id, script_id, costume_key, name,
+         brief, sources, keywords, palette, created_by)
+      values (${ORG}, ${projectId}, ${row.subject_kind as string},
+              ${row.character_id as string | null}, ${row.script_id as string | null},
+              ${row.costume_key as string | null}, ${row.name as string},
+              ${row.brief as string | null}, ${row.sources as string | null},
+              ${sql.array(row.keywords as (string | null)[])},
+              ${sql.array(row.palette as (string | null)[])}, ${userId}::uuid)`;
+  };
+
+  it('accepts a bare study board — no subject columns, no study fields yet', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a full study board at every limit', async () => {
+    await expect(insert({
+      brief: 'b'.repeat(1000),
+      sources: 's'.repeat(2000),
+      keywords: Array.from({ length: 12 }, (_, i) => `${String(i).padStart(2, '0')}${'k'.repeat(30)}`),
+      palette: Array.from({ length: 12 }, (_, i) => `#${i.toString(16).padStart(6, '0')}`),
+    })()).resolves.toBeDefined();
+  });
+
+  it('a production board still defaults to no keywords and no palette', async () => {
+    const [row] = await sql<{ keywords: string[]; palette: string[] }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}, 'Defaults', ${userId}::uuid)
+      returning keywords, palette`;
+    expect(row?.keywords).toEqual([]);
+    expect(row?.palette).toEqual([]);
+  });
+
+  it('rejects a study board that borrows a character', async () => {
+    await expectCheckViolation('moodboards_subject_matches_kind', insert({ character_id: characterId }));
+  });
+
+  it('rejects a study board that borrows a costume', async () => {
+    await expectCheckViolation('moodboards_subject_matches_kind', insert({
+      script_id: scriptId, costume_key: VALID_COSTUME_KEY,
+    }));
+  });
+
+  it('rejects a brief on a character board', async () => {
+    await expectCheckViolation('moodboards_brief_shape', insert({
+      subject_kind: 'character', character_id: characterId, brief: 'Why this board exists',
+    }));
+  });
+
+  it('rejects a blank brief and an over-long one', async () => {
+    await expectCheckViolation('moodboards_brief_shape', insert({ brief: '   ' }));
+    await expectCheckViolation('moodboards_brief_shape', insert({ brief: 'b'.repeat(1001) }));
+  });
+
+  it('rejects sources on a costume board, and blank sources anywhere', async () => {
+    await expectCheckViolation('moodboards_sources_shape', insert({
+      subject_kind: 'costume', script_id: scriptId, costume_key: VALID_COSTUME_KEY, sources: 'A museum',
+    }));
+    await expectCheckViolation('moodboards_sources_shape', insert({ sources: '  ' }));
+    await expectCheckViolation('moodboards_sources_shape', insert({ sources: 's'.repeat(2001) }));
+  });
+
+  it('rejects keywords on a character board', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({
+      subject_kind: 'character', character_id: characterId, keywords: ['opulent'],
+    }));
+  });
+
+  it('rejects a thirteenth keyword', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({
+      keywords: Array.from({ length: 13 }, (_, i) => `word${i}`),
+    }));
+  });
+
+  /** THE ROW `array_to_string` WOULD WAVE THROUGH: it skips NULL elements. */
+  it('rejects a NULL keyword', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['faded', null] }));
+  });
+
+  it('rejects an empty, padded or over-long keyword', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['faded', ''] }));
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: [' faded'] }));
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['faded '] }));
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['k'.repeat(33)] }));
+  });
+
+  /** ONE ELEMENT POSING AS TWO LINES: each half would pass the per-line regex. */
+  it('rejects a keyword containing a newline', async () => {
+    await expectCheckViolation('moodboards_keywords_shape', insert({ keywords: ['faded\nopulent'] }));
+  });
+
+  it('rejects a palette on a costume board', async () => {
+    await expectCheckViolation('moodboards_palette_shape', insert({
+      subject_kind: 'costume', script_id: scriptId, costume_key: VALID_COSTUME_KEY, palette: ['#aa3322'],
+    }));
+  });
+
+  it('rejects a colour that is not lowercase #rrggbb', async () => {
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#AA3322'] }));
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['red'] }));
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#aa33'] }));
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#aa3322', ''] }));
+  });
+
+  it('rejects a NULL colour, a thirteenth colour, and two colours in one element', async () => {
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#aa3322', null] }));
+    await expectCheckViolation('moodboards_palette_shape', insert({
+      palette: Array.from({ length: 13 }, (_, i) => `#${i.toString(16).padStart(6, '0')}`),
+    }));
+    await expectCheckViolation('moodboards_palette_shape', insert({ palette: ['#aa3322\n#bb4433'] }));
+  });
+});
+
 describe('moodboard_images: derived key, observed size, closed media types', () => {
   let boardId = '';
   beforeAll(async () => {
@@ -4061,14 +4195,26 @@ describe('moodboard_images: derived key, observed size, closed media types', () 
   const key = (): string => `orgs/${ORG}/projects/${projectId}/${HASH}`;
 
   const insert = (over: Record<string, unknown> = {}) => () => {
-    const row = {
+    const row: {
+      storage_key: string; content_hash: string; byte_size: number; media_type: string;
+      category: string | undefined; note: string | null | undefined;
+    } = {
       storage_key: key(), content_hash: HASH, byte_size: 40_000, media_type: 'image/jpeg',
+      category: undefined, note: undefined,
       ...over,
     };
     return sql`
-      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-      values (${ORG}, ${boardId}::uuid, ${row.storage_key as string}, ${row.content_hash as string},
-              ${row.byte_size as number}, ${row.media_type as string}, ${userId}::uuid)`;
+      insert into moodboard_images (
+        org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by
+        ${row.category === undefined ? sql`` : sql`, category`}
+        ${row.note === undefined ? sql`` : sql`, note`}
+      )
+      values (
+        ${ORG}, ${boardId}::uuid, ${row.storage_key}, ${row.content_hash},
+        ${row.byte_size}, ${row.media_type}, ${userId}::uuid
+        ${row.category === undefined ? sql`` : sql`, ${row.category}`}
+        ${row.note === undefined ? sql`` : sql`, ${row.note}`}
+      )`;
   };
 
   it('accepts a well-formed image row', async () => {
@@ -4118,6 +4264,885 @@ describe('moodboard_images: derived key, observed size, closed media types', () 
       insert({ media_type: 'video/mp4' }));
     await expectCheckViolation('moodboard_images_media_type_valid',
       insert({ media_type: 'image/svg+xml' }));
+  });
+
+  // 0079
+  it('defaults an unspecified category to other, not to NULL', async () => {
+    const hash = '1'.repeat(64);
+    const [row] = await sql<{ category: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${boardId}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning category`;
+    expect(row?.category).toBe('other');
+  });
+
+  it('rejects a category outside the eight-value vocabulary', async () => {
+    const hash = '3'.repeat(64);
+    await expectCheckViolation('moodboard_images_category_valid', insert({
+      category: 'mood', content_hash: hash, storage_key: `orgs/${ORG}/projects/${projectId}/${hash}`,
+    }));
+  });
+
+  it('rejects an empty-string note — NULL means "nothing written", not this', async () => {
+    const hash = '4'.repeat(64);
+    await expectCheckViolation('moodboard_images_note_shape', insert({
+      note: '', content_hash: hash, storage_key: `orgs/${ORG}/projects/${projectId}/${hash}`,
+    }));
+  });
+
+  it('rejects a note over 500 characters', async () => {
+    const hash = '5'.repeat(64);
+    await expectCheckViolation('moodboard_images_note_shape', insert({
+      note: 'x'.repeat(501), content_hash: hash, storage_key: `orgs/${ORG}/projects/${projectId}/${hash}`,
+    }));
+  });
+
+  it('accepts a NULL note', async () => {
+    const hash = '2'.repeat(64);
+    await expect(insert({
+      note: null, content_hash: hash, storage_key: `orgs/${ORG}/projects/${projectId}/${hash}`,
+    })()).resolves.toBeDefined();
+  });
+});
+
+describe('merchandise_collections: named, project-scoped', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { name: 'Launch Collection', description: null as string | null, ...over };
+    return sql`
+      insert into merchandise_collections (org_id, project_id, name, description, created_by)
+      values (${ORG}, ${projectId}::uuid, ${row.name as string}, ${row.description as string | null},
+              ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed collection', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('rejects a blank name', async () => {
+    await expectCheckViolation('merchandise_collections_name_present', insert({ name: '   ' }));
+  });
+
+  it('rejects a description over 2000 characters', async () => {
+    await expectCheckViolation('merchandise_collections_description_shape',
+      insert({ description: 'x'.repeat(2001) }));
+  });
+
+  it('accepts a NULL description', async () => {
+    await expect(insert({ description: null })()).resolves.toBeDefined();
+  });
+});
+
+describe('merchandise_products: a closed five-type catalogue, a sane pack size', () => {
+  let collectionId = '';
+  beforeAll(async () => {
+    const rows = await sql<{ id: string }[]>`
+      insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Product rig', ${userId}::uuid)
+      returning id`;
+    collectionId = rows[0]?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { product_type: 'tshirt', name: 'Classic Tee', pack_size: 1, ...over };
+    return sql`
+      insert into merchandise_products (org_id, collection_id, product_type, name, pack_size, created_by)
+      values (${ORG}, ${collectionId}::uuid, ${row.product_type as string}, ${row.name as string},
+              ${row.pack_size as number}, ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed product', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('rejects a product type outside the five-value catalogue', async () => {
+    await expectCheckViolation('merchandise_products_type_valid', insert({ product_type: 'cap' }));
+  });
+
+  it('rejects a blank name', async () => {
+    await expectCheckViolation('merchandise_products_name_present', insert({ name: '' }));
+  });
+
+  it('rejects a zero pack size — a pack of nothing is not a product', async () => {
+    await expectCheckViolation('merchandise_products_pack_size_positive', insert({ pack_size: 0 }));
+  });
+
+  it('rejects a pack size over 24', async () => {
+    await expectCheckViolation('merchandise_products_pack_size_positive', insert({ pack_size: 25 }));
+  });
+
+  it('defaults an unspecified pack size to 1', async () => {
+    const [row] = await sql<{ pack_size: number }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'hoodie', 'Default pack', ${userId}::uuid)
+      returning pack_size`;
+    expect(row?.pack_size).toBe(1);
+  });
+});
+
+describe('merchandise_bundles: named, collection-scoped (0084)', () => {
+  let collectionId = '';
+  beforeAll(async () => {
+    const rows = await sql<{ id: string }[]>`
+      insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Bundle rig', ${userId}::uuid)
+      returning id`;
+    collectionId = rows[0]?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { name: 'Launch Pack', description: null as string | null, ...over };
+    return sql`
+      insert into merchandise_bundles (org_id, collection_id, name, description, created_by)
+      values (${ORG}, ${collectionId}::uuid, ${row.name as string}, ${row.description}, ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed bundle, with a null description', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a bundle with a real description', async () => {
+    await expect(insert({ description: 'The three launch-weekend items.' })()).resolves.toBeDefined();
+  });
+
+  it('rejects a blank name', async () => {
+    await expectCheckViolation('merchandise_bundles_name_present', insert({ name: '' }));
+  });
+
+  it('rejects a name over 120 characters', async () => {
+    await expectCheckViolation('merchandise_bundles_name_present', insert({ name: 'x'.repeat(121) }));
+  });
+
+  it('rejects a description over 2000 characters', async () => {
+    await expectCheckViolation('merchandise_bundles_description_shape', insert({ description: 'x'.repeat(2001) }));
+  });
+
+  it('cascades to its own items, never to the member products, when the bundle is deleted', async () => {
+    const [bundle] = await sql<{ id: string }[]>`
+      insert into merchandise_bundles (org_id, collection_id, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'Disposable bundle', ${userId}::uuid) returning id`;
+    const [product] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'tshirt', 'Bundle member tee', ${userId}::uuid) returning id`;
+    await sql`
+      insert into merchandise_bundle_items (org_id, bundle_id, product_id, position)
+      values (${ORG}, ${bundle?.id ?? null}::uuid, ${product?.id ?? null}::uuid, 0)`;
+
+    await sql`delete from merchandise_bundles where id = ${bundle?.id ?? null}::uuid`;
+
+    const [items] = await sql<{ n: number }[]>`
+      select count(*)::int as n from merchandise_bundle_items where bundle_id = ${bundle?.id ?? null}::uuid`;
+    expect(items?.n).toBe(0);
+    const [stillProduct] = await sql<{ n: number }[]>`
+      select count(*)::int as n from merchandise_products where id = ${product?.id ?? null}::uuid`;
+    expect(stillProduct?.n).toBe(1);
+  });
+});
+
+describe('merchandise_bundle_items: a product in a bundle, never duplicated, never a quantity', () => {
+  let collectionId = '';
+  let bundleId = '';
+  let productId = '';
+  beforeAll(async () => {
+    const [collection] = await sql<{ id: string }[]>`
+      insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Bundle item rig', ${userId}::uuid) returning id`;
+    collectionId = collection?.id ?? '';
+    const [bundle] = await sql<{ id: string }[]>`
+      insert into merchandise_bundles (org_id, collection_id, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'Item rig bundle', ${userId}::uuid) returning id`;
+    bundleId = bundle?.id ?? '';
+    const [product] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'hoodie', 'Item rig hoodie', ${userId}::uuid) returning id`;
+    productId = product?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { bundle_id: bundleId, product_id: productId, position: 0, ...over };
+    return sql`
+      insert into merchandise_bundle_items (org_id, bundle_id, product_id, position)
+      values (${ORG}, ${row.bundle_id as string}::uuid, ${row.product_id as string}::uuid, ${row.position as number})`;
+  };
+
+  it('accepts a well-formed membership row', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('rejects a negative position — display order only, never a quantity', async () => {
+    await expectCheckViolation('merchandise_bundle_items_position_non_negative', insert({ position: -1 }));
+  });
+
+  it('refuses the SAME product twice in the SAME bundle', async () => {
+    const [freshProduct] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'tshirt', 'Fresh for the duplicate test', ${userId}::uuid)
+      returning id`;
+    const freshProductId = freshProduct?.id ?? '';
+    await insert({ product_id: freshProductId })();
+    await expect(insert({ product_id: freshProductId })()).rejects.toMatchObject({ code: '23505' });
+  });
+
+  it('allows the SAME product in a DIFFERENT bundle — the uniqueness is per-bundle, not global', async () => {
+    const [freshProduct] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'tshirt', 'Fresh for the cross-bundle test', ${userId}::uuid)
+      returning id`;
+    const freshProductId = freshProduct?.id ?? '';
+    await insert({ product_id: freshProductId })();
+    const [otherBundle] = await sql<{ id: string }[]>`
+      insert into merchandise_bundles (org_id, collection_id, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'A second bundle, same product', ${userId}::uuid) returning id`;
+    await expect(insert({ bundle_id: otherBundle?.id ?? '', product_id: freshProductId })()).resolves.toBeDefined();
+  });
+
+  it('removes only ITS OWN membership row, never the product itself, when the product is deleted', async () => {
+    const [product] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'bag', 'Disposable bundle member', ${userId}::uuid) returning id`;
+    await insert({ product_id: product?.id ?? '' })();
+
+    // No DELETE route exists for a product today (see merchandise.ts's own
+    // route list) — this proves the CONSTRAINT's own honest answer, the
+    // same discipline every other "what happens if this is ever deleted"
+    // test in this file already follows for a row nothing can delete yet.
+    await sql`delete from merchandise_products where id = ${product?.id ?? null}::uuid`;
+
+    const [items] = await sql<{ n: number }[]>`
+      select count(*)::int as n from merchandise_bundle_items where product_id = ${product?.id ?? null}::uuid`;
+    expect(items?.n).toBe(0);
+    const [stillBundle] = await sql<{ n: number }[]>`
+      select count(*)::int as n from merchandise_bundles where id = ${bundleId}::uuid`;
+    expect(stillBundle?.n).toBe(1);
+  });
+});
+
+describe('merchandise_designs: a derived print-source FK, a bounded colour, an object config', () => {
+  let productId = '';
+  let imageId = '';
+  let conceptId = '';
+  beforeAll(async () => {
+    const [collection] = await sql<{ id: string }[]>`
+      insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Design rig', ${userId}::uuid)
+      returning id`;
+    const [product] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collection?.id ?? null}::uuid, 'tshirt', 'Design rig tee', ${userId}::uuid)
+      returning id`;
+    productId = product?.id ?? '';
+
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'character', ${characterId}::uuid, 'Design rig board', ${userId}::uuid)
+      returning id`;
+    const hash = 'a'.repeat(64);
+    const [image] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    imageId = image?.id ?? '';
+
+    const [request] = await sql<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
+      values (${ORG}, ${projectId}::uuid, ${image?.id ?? null}::uuid, ${userId}::uuid)
+      returning id`;
+    const conceptHash = 'd4'.repeat(32);
+    const [concept] = await sql<{ id: string }[]>`
+      insert into design_request_concepts
+        (org_id, design_request_id, storage_key, width, height, provider, model, prompt, created_by)
+      values (${ORG}, ${request?.id ?? null}::uuid, ${`orgs/${ORG}/design-requests/${request?.id}/${conceptHash}.png`},
+              1024, 1024, 'openai', 'gpt-image-2', 'A design rig concept.', ${userId}::uuid)
+      returning id`;
+    conceptId = concept?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row: {
+      name: string; garment_color_hex: string; print_source_kind: string | null;
+      print_source_moodboard_image_id: string | null; print_source_design_request_concept_id: string | null;
+      back_print_source_kind: string | null;
+      back_print_source_moodboard_image_id: string | null;
+      back_print_source_design_request_concept_id: string | null;
+      config: unknown;
+    } = {
+      name: 'First pass', garment_color_hex: '#1c1814',
+      print_source_kind: null, print_source_moodboard_image_id: null, print_source_design_request_concept_id: null,
+      back_print_source_kind: null, back_print_source_moodboard_image_id: null,
+      back_print_source_design_request_concept_id: null,
+      config: {},
+      ...over,
+    };
+    return sql`
+      insert into merchandise_designs
+        (org_id, product_id, name, garment_color_hex, print_source_kind,
+         print_source_moodboard_image_id, print_source_design_request_concept_id,
+         back_print_source_kind, back_print_source_moodboard_image_id,
+         back_print_source_design_request_concept_id, config, created_by)
+      values (${ORG}, ${productId}::uuid, ${row.name}, ${row.garment_color_hex}, ${row.print_source_kind},
+              ${row.print_source_moodboard_image_id}, ${row.print_source_design_request_concept_id},
+              ${row.back_print_source_kind}, ${row.back_print_source_moodboard_image_id},
+              ${row.back_print_source_design_request_concept_id},
+              ${sql.json(row.config as never)}, ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed design with no print source', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a design naming a real moodboard image as its print source', async () => {
+    await expect(insert({
+      print_source_kind: 'moodboard_image', print_source_moodboard_image_id: imageId,
+    })()).resolves.toBeDefined();
+  });
+
+  it('accepts a design naming a real generated concept as its print source (0082)', async () => {
+    await expect(insert({
+      print_source_kind: 'design_request_concept', print_source_design_request_concept_id: conceptId,
+    })()).resolves.toBeDefined();
+  });
+
+  it('rejects an unrecognised print source kind', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_kind_valid',
+      insert({ print_source_kind: 'uploaded_file' }));
+  });
+
+  it('rejects a moodboard-kind row that also carries a concept id', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_matches_kind', insert({
+      print_source_kind: 'moodboard_image',
+      print_source_moodboard_image_id: imageId,
+      print_source_design_request_concept_id: conceptId,
+    }));
+  });
+
+  it('rejects a concept-kind row that also carries a moodboard image id', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_matches_kind', insert({
+      print_source_kind: 'design_request_concept',
+      print_source_moodboard_image_id: imageId,
+      print_source_design_request_concept_id: conceptId,
+    }));
+  });
+
+  it('rejects a kind-less row that still carries a moodboard image id', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_matches_kind',
+      insert({ print_source_moodboard_image_id: imageId }));
+  });
+
+  it('rejects a kind-less row that still carries a concept id', async () => {
+    await expectCheckViolation('merchandise_designs_print_source_matches_kind',
+      insert({ print_source_design_request_concept_id: conceptId }));
+  });
+
+  it('rejects a blank name', async () => {
+    await expectCheckViolation('merchandise_designs_name_present', insert({ name: ' ' }));
+  });
+
+  it('rejects a malformed colour', async () => {
+    await expectCheckViolation('merchandise_designs_color_shape', insert({ garment_color_hex: 'oxblood' }));
+    await expectCheckViolation('merchandise_designs_color_shape', insert({ garment_color_hex: '#fff' }));
+  });
+
+  it('rejects a config that is not a json object', async () => {
+    await expectCheckViolation('merchandise_designs_config_is_object', insert({ config: [] }));
+    await expectCheckViolation('merchandise_designs_config_is_object', insert({ config: 'print' }));
+  });
+
+  it('defaults an unspecified config to an empty object, never NULL', async () => {
+    const [row] = await sql<{ config: Record<string, unknown> }[]>`
+      insert into merchandise_designs (org_id, product_id, name, created_by)
+      values (${ORG}, ${productId}::uuid, 'Default config', ${userId}::uuid)
+      returning config`;
+    expect(row?.config).toEqual({});
+  });
+
+  /**
+   * THE LINK SURVIVES THE REFERENCE IT POINTED TO BEING DELETED.
+   *
+   * Not a restrict, not a cascade: deleting the moodboard image a design once
+   * printed from must neither block that delete nor take the design down with
+   * it. This is the one assertion that proves `ON DELETE SET NULL` is wired,
+   * not merely declared in the migration's prose.
+   */
+  it('keeps the design when its print-source image is deleted, with the reference cleared', async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'character', ${characterId}::uuid, 'Deleted-source rig', ${userId}::uuid)
+      returning id`;
+    const hash = 'b'.repeat(64);
+    const [image] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    const [design] = await sql<{ id: string }[]>`
+      insert into merchandise_designs (org_id, product_id, name, print_source_kind, print_source_moodboard_image_id, created_by)
+      values (${ORG}, ${productId}::uuid, 'Soon-orphaned print', 'moodboard_image', ${image?.id ?? null}::uuid, ${userId}::uuid)
+      returning id`;
+
+    await sql`delete from moodboard_images where id = ${image?.id ?? null}::uuid`;
+
+    const [after] = await sql<{ print_source_kind: string | null; print_source_moodboard_image_id: string | null }[]>`
+      select print_source_kind, print_source_moodboard_image_id from merchandise_designs where id = ${design?.id ?? null}::uuid`;
+    // THE KIND SURVIVES, NEVER SILENTLY RESET — "collect, do not apply",
+    // same rule `design_requests.targetOrphaned` already follows for its own
+    // merchandise arm (0081).
+    expect(after?.print_source_kind).toBe('moodboard_image');
+    expect(after?.print_source_moodboard_image_id).toBeNull();
+  });
+
+  /** Same shape, for the generated-concept side of the pair (0082) — a
+   * concept can be deleted (it is append-only, not immutable-forever; see
+   * 0081's own GRANT comment), and a design that once printed from it must
+   * survive that exactly the way it survives a deleted moodboard image. */
+  it('keeps the design when its print-source concept is deleted, with the reference cleared', async () => {
+    const [request] = await sql<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
+      values (${ORG}, ${projectId}::uuid, ${imageId}::uuid, ${userId}::uuid)
+      returning id`;
+    const conceptHash = 'e5'.repeat(32);
+    const [concept] = await sql<{ id: string }[]>`
+      insert into design_request_concepts
+        (org_id, design_request_id, storage_key, width, height, provider, model, prompt, created_by)
+      values (${ORG}, ${request?.id ?? null}::uuid, ${`orgs/${ORG}/design-requests/${request?.id}/${conceptHash}.png`},
+              1024, 1024, 'openai', 'gpt-image-2', 'A soon-deleted concept.', ${userId}::uuid)
+      returning id`;
+    const [design] = await sql<{ id: string }[]>`
+      insert into merchandise_designs
+        (org_id, product_id, name, print_source_kind, print_source_design_request_concept_id, created_by)
+      values (${ORG}, ${productId}::uuid, 'Soon-orphaned concept print', 'design_request_concept',
+              ${concept?.id ?? null}::uuid, ${userId}::uuid)
+      returning id`;
+
+    await sql`delete from design_request_concepts where id = ${concept?.id ?? null}::uuid`;
+
+    const [after] = await sql<{
+      print_source_kind: string | null; print_source_design_request_concept_id: string | null;
+    }[]>`
+      select print_source_kind, print_source_design_request_concept_id
+      from merchandise_designs where id = ${design?.id ?? null}::uuid`;
+    expect(after?.print_source_kind).toBe('design_request_concept');
+    expect(after?.print_source_design_request_concept_id).toBeNull();
+  });
+
+  /**
+   * THE BACK VIEW'S PRINT SOURCE (0083) — the identical discriminated pair,
+   * independent of the front's. A design can print a different image on
+   * each side; neither column set constrains the other.
+   */
+  it('accepts independent front and back print sources on the same design', async () => {
+    await expect(insert({
+      print_source_kind: 'moodboard_image', print_source_moodboard_image_id: imageId,
+      back_print_source_kind: 'design_request_concept', back_print_source_design_request_concept_id: conceptId,
+    })()).resolves.toBeDefined();
+  });
+
+  it('accepts a back print source with no front one set', async () => {
+    await expect(insert({
+      back_print_source_kind: 'moodboard_image', back_print_source_moodboard_image_id: imageId,
+    })()).resolves.toBeDefined();
+  });
+
+  it('rejects an unrecognised back print source kind', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_kind_valid',
+      insert({ back_print_source_kind: 'uploaded_file' }));
+  });
+
+  it('rejects a back moodboard-kind row that also carries a back concept id', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_matches_kind', insert({
+      back_print_source_kind: 'moodboard_image',
+      back_print_source_moodboard_image_id: imageId,
+      back_print_source_design_request_concept_id: conceptId,
+    }));
+  });
+
+  it('rejects a back concept-kind row that also carries a back moodboard image id', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_matches_kind', insert({
+      back_print_source_kind: 'design_request_concept',
+      back_print_source_moodboard_image_id: imageId,
+      back_print_source_design_request_concept_id: conceptId,
+    }));
+  });
+
+  it('rejects a kind-less back row that still carries a back moodboard image id', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_matches_kind',
+      insert({ back_print_source_moodboard_image_id: imageId }));
+  });
+
+  it('rejects a kind-less back row that still carries a back concept id', async () => {
+    await expectCheckViolation('merchandise_designs_back_print_source_matches_kind',
+      insert({ back_print_source_design_request_concept_id: conceptId }));
+  });
+
+  it('keeps the design when its BACK print-source image is deleted, with the reference cleared and the front untouched', async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'character', ${characterId}::uuid, 'Back-source rig', ${userId}::uuid)
+      returning id`;
+    const frontHash = 'f6'.repeat(32);
+    const backHash = 'c7'.repeat(32);
+    const [frontImage] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${frontHash}`}, ${frontHash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    const [backImage] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${backHash}`}, ${backHash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    const [design] = await sql<{ id: string }[]>`
+      insert into merchandise_designs
+        (org_id, product_id, name, print_source_kind, print_source_moodboard_image_id,
+         back_print_source_kind, back_print_source_moodboard_image_id, created_by)
+      values (${ORG}, ${productId}::uuid, 'Front survives, back orphans', 'moodboard_image', ${frontImage?.id ?? null}::uuid,
+              'moodboard_image', ${backImage?.id ?? null}::uuid, ${userId}::uuid)
+      returning id`;
+
+    await sql`delete from moodboard_images where id = ${backImage?.id ?? null}::uuid`;
+
+    const [after] = await sql<{
+      print_source_moodboard_image_id: string | null;
+      back_print_source_kind: string | null; back_print_source_moodboard_image_id: string | null;
+    }[]>`
+      select print_source_moodboard_image_id, back_print_source_kind, back_print_source_moodboard_image_id
+      from merchandise_designs where id = ${design?.id ?? null}::uuid`;
+    expect(after?.print_source_moodboard_image_id).toBe(frontImage?.id);
+    expect(after?.back_print_source_kind).toBe('moodboard_image');
+    expect(after?.back_print_source_moodboard_image_id).toBeNull();
+  });
+});
+
+describe('moodboard_image_annotations: a point, a closed vocabulary, a required instruction', () => {
+  let imageId = '';
+  beforeAll(async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'character', ${characterId}::uuid, 'Annotation rig', ${userId}::uuid)
+      returning id`;
+    const hash = '7'.repeat(64);
+    const [image] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    imageId = image?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      type: 'neckline', label: 'Neckline', comment: 'Convert this into a round neckline.',
+      x: 0.5, y: 0.2, ...over,
+    };
+    return sql`
+      insert into moodboard_image_annotations (org_id, moodboard_image_id, type, label, comment, x, y, created_by)
+      values (${ORG}, ${imageId}::uuid, ${row.type as string}, ${row.label as string}, ${row.comment as string},
+              ${row.x as number}, ${row.y as number}, ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed annotation', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('rejects a type outside the ten-value vocabulary', async () => {
+    await expectCheckViolation('moodboard_image_annotations_type_valid', insert({ type: 'mood' }));
+  });
+
+  it('rejects a blank label', async () => {
+    await expectCheckViolation('moodboard_image_annotations_label_present', insert({ label: '   ' }));
+  });
+
+  it('rejects a blank comment — a marker with no instruction is not a complete annotation', async () => {
+    await expectCheckViolation('moodboard_image_annotations_comment_present', insert({ comment: '' }));
+  });
+
+  it('rejects a comment over 1000 characters', async () => {
+    await expectCheckViolation('moodboard_image_annotations_comment_present', insert({ comment: 'x'.repeat(1001) }));
+  });
+
+  it('rejects coordinates outside 0..1', async () => {
+    await expectCheckViolation('moodboard_image_annotations_x_in_range', insert({ x: -0.01 }));
+    await expectCheckViolation('moodboard_image_annotations_x_in_range', insert({ x: 1.01 }));
+    await expectCheckViolation('moodboard_image_annotations_y_in_range', insert({ y: -0.01 }));
+    await expectCheckViolation('moodboard_image_annotations_y_in_range', insert({ y: 1.01 }));
+  });
+
+  it('accepts the boundary values 0 and 1', async () => {
+    await expect(insert({ x: 0, y: 0 })()).resolves.toBeDefined();
+    await expect(insert({ x: 1, y: 1 })()).resolves.toBeDefined();
+  });
+});
+
+describe('design_requests: a discriminated target, the same shape moodboards already uses', () => {
+  let imageId = '';
+  let collectionId = '';
+  let productId = '';
+  beforeAll(async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'character', ${characterId}::uuid, 'Design request rig', ${userId}::uuid)
+      returning id`;
+    const hash = '8'.repeat(64);
+    const [image] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    imageId = image?.id ?? '';
+
+    const [collection] = await sql<{ id: string }[]>`
+      insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Design request rig', ${userId}::uuid)
+      returning id`;
+    collectionId = collection?.id ?? '';
+    const [product] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${collectionId}::uuid, 'tshirt', 'Design request rig tee', ${userId}::uuid)
+      returning id`;
+    productId = product?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      moodboard_image_id: imageId as string | null,
+      requested_changes: 'Use a round neckline and reduce the embroidery density.',
+      target_kind: 'unset', target_merchandise_product_id: null as string | null,
+      target_script_id: null as string | null, target_costume_key: null as string | null,
+      ...over,
+    };
+    return sql`
+      insert into design_requests
+        (org_id, project_id, moodboard_image_id, requested_changes, target_kind,
+         target_merchandise_product_id, target_script_id, target_costume_key, created_by)
+      values (${ORG}, ${projectId}::uuid, ${row.moodboard_image_id}, ${row.requested_changes as string},
+              ${row.target_kind as string}, ${row.target_merchandise_product_id},
+              ${row.target_script_id}, ${row.target_costume_key}, ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed unset-target request', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a merchandise-target request', async () => {
+    await expect(insert({ target_kind: 'merchandise', target_merchandise_product_id: productId })()).resolves.toBeDefined();
+  });
+
+  it('accepts a costume-target request', async () => {
+    const costumeKey = `c:ANNOTATOR:p:${'d'.repeat(32)}`;
+    await expect(insert({
+      target_kind: 'costume', target_script_id: scriptId, target_costume_key: costumeKey,
+    })()).resolves.toBeDefined();
+  });
+
+  it('rejects a target kind outside the three-value vocabulary', async () => {
+    await expectCheckViolation('design_requests_target_kind_valid', insert({ target_kind: 'costume_plot' }));
+  });
+
+  // NOT a rejection case, deliberately: a 'merchandise' request with no
+  // product id is exactly the ORPHANED shape `target_merchandise_product_id`'s
+  // own `ON DELETE SET NULL` produces once the targeted product is deleted —
+  // see `design_requests_target_matches_kind`'s own comment. Demanding a
+  // product id here would make that delete fail. Covered by the "orphans a
+  // merchandise target" test below, via the real delete path rather than a
+  // row inserted directly in this shape.
+  it('accepts a merchandise target with no product id — the orphaned shape, reachable by a real delete, not refused', async () => {
+    await expect(insert({ target_kind: 'merchandise' })()).resolves.toBeDefined();
+  });
+
+  it('rejects an unset target that still names a product', async () => {
+    await expectCheckViolation('design_requests_target_matches_kind',
+      insert({ target_kind: 'unset', target_merchandise_product_id: productId }));
+  });
+
+  it('rejects a costume target missing either half of the pair', async () => {
+    await expectCheckViolation('design_requests_target_matches_kind',
+      insert({ target_kind: 'costume', target_script_id: scriptId }));
+    await expectCheckViolation('design_requests_target_matches_kind',
+      insert({ target_kind: 'costume', target_costume_key: `c:X:p:${'e'.repeat(32)}` }));
+  });
+
+  it('rejects a costume target naming both a product and a costume key', async () => {
+    await expectCheckViolation('design_requests_target_matches_kind', insert({
+      target_kind: 'costume', target_script_id: scriptId,
+      target_costume_key: `c:X:p:${'f'.repeat(32)}`, target_merchandise_product_id: productId,
+    }));
+  });
+
+  it('rejects a malformed costume key — a span-extent hash or a scene row uuid, the two shapes that have destroyed records in this schema before', async () => {
+    await expectCheckViolation('design_requests_costume_key_shape', insert({
+      target_kind: 'costume', target_script_id: scriptId,
+      target_costume_key: '11111111-2222-3333-4444-555555555555',
+    }));
+  });
+
+  it('rejects requested_changes over 4000 characters', async () => {
+    await expectCheckViolation('design_requests_requested_changes_shape',
+      insert({ requested_changes: 'x'.repeat(4001) }));
+  });
+
+  it('defaults an unspecified requested_changes to empty, and target_kind to unset', async () => {
+    const [row] = await sql<{ requested_changes: string; target_kind: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
+      values (${ORG}, ${projectId}::uuid, ${imageId}::uuid, ${userId}::uuid)
+      returning requested_changes, target_kind`;
+    expect(row?.requested_changes).toBe('');
+    expect(row?.target_kind).toBe('unset');
+  });
+
+  it('keeps the request when its reference image is deleted, with the reference cleared', async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'character', ${characterId}::uuid, 'Deleted-reference rig', ${userId}::uuid)
+      returning id`;
+    const hash = '9'.repeat(64);
+    const [image] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    const [request] = await sql<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
+      values (${ORG}, ${projectId}::uuid, ${image?.id ?? null}::uuid, ${userId}::uuid)
+      returning id`;
+
+    await sql`delete from moodboard_images where id = ${image?.id ?? null}::uuid`;
+
+    const [after] = await sql<{ moodboard_image_id: string | null }[]>`
+      select moodboard_image_id from design_requests where id = ${request?.id ?? null}::uuid`;
+    expect(after?.moodboard_image_id).toBeNull();
+  });
+
+  it('ORPHANS a merchandise target when its product is deleted — the kind survives, never dropped or re-keyed', async () => {
+    const [disposableCollection] = await sql<{ id: string }[]>`
+      insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Disposable rig', ${userId}::uuid)
+      returning id`;
+    const [disposableProduct] = await sql<{ id: string }[]>`
+      insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${ORG}, ${disposableCollection?.id ?? null}::uuid, 'bag', 'Disposable bag', ${userId}::uuid)
+      returning id`;
+    const [request] = await sql<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, target_kind, target_merchandise_product_id, created_by)
+      values (${ORG}, ${projectId}::uuid, ${imageId}::uuid, 'merchandise', ${disposableProduct?.id ?? null}::uuid, ${userId}::uuid)
+      returning id`;
+
+    // THE DELETE ITSELF MUST SUCCEED — proof the SET NULL it triggers does
+    // not then fail the row's own CHECK (the exact mistake the migration's
+    // comment on this constraint describes and this test exists to pin).
+    await expect(
+      sql`delete from merchandise_products where id = ${disposableProduct?.id ?? null}::uuid`,
+    ).resolves.toBeDefined();
+
+    const [after] = await sql<{ target_kind: string; target_merchandise_product_id: string | null }[]>`
+      select target_kind, target_merchandise_product_id from design_requests where id = ${request?.id ?? null}::uuid`;
+    // NEVER DROPPED, NEVER RE-KEYED: `target_kind` still says 'merchandise' —
+    // this is an ORPHANED target, a fact for the API to report, not a reason
+    // to silently fall back to 'unset'.
+    expect(after?.target_kind).toBe('merchandise');
+    expect(after?.target_merchandise_product_id).toBeNull();
+  });
+});
+
+describe('design_request_annotations: a join, scoped and cascading', () => {
+  it('links a request to an annotation, and both sides cascade on delete', async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'character', ${characterId}::uuid, 'Join rig', ${userId}::uuid)
+      returning id`;
+    const hash = 'a1'.repeat(32);
+    const [image] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    const [annotation] = await sql<{ id: string }[]>`
+      insert into moodboard_image_annotations (org_id, moodboard_image_id, type, label, comment, x, y, created_by)
+      values (${ORG}, ${image?.id ?? null}::uuid, 'sleeve', 'Sleeve', 'Use this sleeve shape.', 0.3, 0.4, ${userId}::uuid)
+      returning id`;
+    const [request] = await sql<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
+      values (${ORG}, ${projectId}::uuid, ${image?.id ?? null}::uuid, ${userId}::uuid)
+      returning id`;
+
+    await sql`
+      insert into design_request_annotations (org_id, design_request_id, annotation_id)
+      values (${ORG}, ${request?.id ?? null}::uuid, ${annotation?.id ?? null}::uuid)`;
+
+    const [linked] = await sql<{ n: number }[]>`
+      select count(*)::int as n from design_request_annotations where design_request_id = ${request?.id ?? null}::uuid`;
+    expect(linked?.n).toBe(1);
+
+    await sql`delete from moodboard_image_annotations where id = ${annotation?.id ?? null}::uuid`;
+    const [afterAnnotationDelete] = await sql<{ n: number }[]>`
+      select count(*)::int as n from design_request_annotations where design_request_id = ${request?.id ?? null}::uuid`;
+    expect(afterAnnotationDelete?.n).toBe(0);
+  });
+});
+
+describe('design_request_concepts: append-only, a bounded cost, positive dimensions', () => {
+  let requestId = '';
+  beforeAll(async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'character', ${characterId}::uuid, 'Concept rig', ${userId}::uuid)
+      returning id`;
+    const hash = 'b2'.repeat(32);
+    const [image] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? null}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning id`;
+    const [request] = await sql<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, moodboard_image_id, created_by)
+      values (${ORG}, ${projectId}::uuid, ${image?.id ?? null}::uuid, ${userId}::uuid)
+      returning id`;
+    requestId = request?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      storage_key: `orgs/${ORG}/design-requests/${requestId}/${'c3'.repeat(32)}.png`,
+      width: 1024, height: 1024, provider: 'openai', model: 'gpt-image-2',
+      prompt: 'A round neckline, reduced embroidery density.',
+      input_tokens: 42, output_tokens: 196, cost_usd: 0.006, ...over,
+    };
+    return sql`
+      insert into design_request_concepts
+        (org_id, design_request_id, storage_key, width, height, provider, model, prompt,
+         input_tokens, output_tokens, cost_usd, created_by)
+      values (${ORG}, ${requestId}::uuid, ${row.storage_key as string}, ${row.width as number},
+              ${row.height as number}, ${row.provider as string}, ${row.model as string}, ${row.prompt as string},
+              ${row.input_tokens as number}, ${row.output_tokens as number}, ${row.cost_usd as number | null},
+              ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed concept', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a NULL cost — unknown, never assumed zero', async () => {
+    await expect(insert({ cost_usd: null })()).resolves.toBeDefined();
+  });
+
+  it('rejects non-positive dimensions', async () => {
+    await expectCheckViolation('design_request_concepts_dimensions_positive', insert({ width: 0 }));
+    await expectCheckViolation('design_request_concepts_dimensions_positive', insert({ height: -1 }));
+  });
+
+  it('rejects a blank prompt', async () => {
+    await expectCheckViolation('design_request_concepts_prompt_present', insert({ prompt: '   ' }));
+  });
+
+  it('rejects a negative cost', async () => {
+    await expectCheckViolation('design_request_concepts_cost_non_negative', insert({ cost_usd: -0.01 }));
+  });
+
+  it('two attempts for the same request are both kept — append-only, never an overwrite', async () => {
+    await insert()();
+    await insert()();
+    const [row] = await sql<{ n: number }[]>`
+      select count(*)::int as n from design_request_concepts where design_request_id = ${requestId}::uuid`;
+    expect(row?.n).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -4443,6 +5468,54 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['content_types', 'key', 'content_types_key_shape'],
     ['content_types', 'sort', 'content_types_sort_positive'],
     ['content_types', 'label', 'content_types_label_present'],
+    // 0079: NOT NULL with a default, so the bare `in (...)` is total.
+    // `note` is deliberately absent — nullable on purpose, and its own CHECK
+    // puts `is null` first rather than depending on a NOT NULL that is not there.
+    ['moodboard_images', 'category', 'moodboard_images_category_valid'],
+    // 0080: all three NOT NULL with a default or always supplied, so each
+    // bare comparison is total. `print_source_moodboard_image_id` is
+    // deliberately absent — nullable by design (the row this exists to
+    // tolerate, once its source image is deleted), and there is no CHECK on
+    // it to be unsound in the first place.
+    ['merchandise_products', 'product_type', 'merchandise_products_type_valid'],
+    ['merchandise_designs', 'garment_color_hex', 'merchandise_designs_color_shape'],
+    ['merchandise_designs', 'config', 'merchandise_designs_config_is_object'],
+    // 0081: all NOT NULL (or NOT NULL with a default), so each bare
+    // comparison is total. `target_matches_kind` and `costume_key_shape`
+    // are deliberately absent — the first is total by construction (every
+    // leaf is `target_kind = ...` or `is null`/`is not null`), the second
+    // puts `is null` first because an unset/merchandise request carries no
+    // costume key. `cost_usd` is likewise absent — nullable by design,
+    // tolerated explicitly by its own `is null or` arm.
+    ['moodboard_image_annotations', 'type', 'moodboard_image_annotations_type_valid'],
+    ['moodboard_image_annotations', 'label', 'moodboard_image_annotations_label_present'],
+    ['moodboard_image_annotations', 'comment', 'moodboard_image_annotations_comment_present'],
+    ['moodboard_image_annotations', 'x', 'moodboard_image_annotations_x_in_range'],
+    ['moodboard_image_annotations', 'y', 'moodboard_image_annotations_y_in_range'],
+    ['design_requests', 'target_kind', 'design_requests_target_kind_valid'],
+    ['design_requests', 'requested_changes', 'design_requests_requested_changes_shape'],
+    ['design_request_concepts', 'width', 'design_request_concepts_dimensions_positive'],
+    ['design_request_concepts', 'prompt', 'design_request_concepts_prompt_present'],
+    // 0082: both new checks are deliberately absent. `print_source_kind_valid`
+    // puts `is null or ...` first because `print_source_kind` IS nullable
+    // (unlike `design_requests.target_kind` above, which has a NOT NULL
+    // default) — "no print chosen" is a real, common state. `print_source_
+    // matches_kind` is total by construction, the same shape
+    // `target_matches_kind` already is: every leaf is `kind = ...` or
+    // `is null`.
+    // 0084: both bare comparisons, sound only because `name`/`position` are
+    // NOT NULL. `merchandise_bundles_description_shape` is deliberately
+    // absent — nullable by design, tolerated explicitly by its own
+    // `is null or` arm, the same shape `merchandise_collections_
+    // description_shape` already uses one table over.
+    ['merchandise_bundles', 'name', 'merchandise_bundles_name_present'],
+    ['merchandise_bundle_items', 'position', 'merchandise_bundle_items_position_non_negative'],
+    // 0085: `cardinality(...) = 0` is a bare comparison, sound only because
+    // both arrays are NOT NULL — `cardinality(NULL)` is NULL and would admit
+    // anything. `brief` and `sources` are deliberately absent: nullable on
+    // purpose, each with its own `is null or` arm first.
+    ['moodboards', 'keywords', 'moodboards_keywords_shape'],
+    ['moodboards', 'palette', 'moodboards_palette_shape'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -5195,6 +6268,166 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'specification_calibrations_known_positive',
       'specification_calibrations_in_range',
       'specification_calibrations_points_distinct',
+      /*
+       * 0079, both audited.
+       *
+       * `moodboard_images_category_valid` — `category` is NOT NULL with a
+       *   default ('other'), so `in (...)` is never UNKNOWN.
+       * `moodboard_images_note_shape` — `note` IS nullable (most images carry
+       *   none) and the `is null` arm is first and total, same shape
+       *   `moodboards_costume_key_shape` already uses.
+       */
+      'moodboard_images_category_valid',
+      'moodboard_images_note_shape',
+      /*
+       * 0080, all eight audited.
+       *
+       * `merchandise_collections_name_present`, `merchandise_products_name_
+       *   present`, `merchandise_designs_name_present` — all three `name`
+       *   columns are NOT NULL, so `length(btrim(...))` cannot return NULL.
+       * `merchandise_collections_description_shape` — `description` IS
+       *   nullable (most collections carry none) and the `is null` arm is
+       *   first and total.
+       * `merchandise_products_type_valid` — `product_type` is NOT NULL, so
+       *   `in (...)` is never UNKNOWN.
+       * `merchandise_products_pack_size_positive` — `pack_size` is NOT NULL
+       *   with a default of 1, so both comparisons are total.
+       * `merchandise_designs_color_shape` — `garment_color_hex` is NOT NULL
+       *   with a default, so the regex is never applied to NULL.
+       * `merchandise_designs_config_is_object` — `config` is NOT NULL with a
+       *   default of `'{}'::jsonb`, so `jsonb_typeof` is never applied to SQL
+       *   NULL (a JSON null literal stored in the column would still type as
+       *   'null' and fail the comparison honestly, which is the refusal this
+       *   constraint exists to produce).
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'merchandise_collections_name_present',
+      'merchandise_collections_description_shape',
+      'merchandise_products_type_valid',
+      'merchandise_products_name_present',
+      'merchandise_products_pack_size_positive',
+      'merchandise_designs_name_present',
+      'merchandise_designs_color_shape',
+      'merchandise_designs_config_is_object',
+      /*
+       * 0082, both audited.
+       *
+       * `merchandise_designs_print_source_kind_valid` — `print_source_kind`
+       *   IS nullable (no print chosen is a real state), so the CHECK puts
+       *   `is null or ...` first rather than depending on a NOT NULL that
+       *   is not there.
+       *
+       * `merchandise_designs_print_source_matches_kind` — total by
+       *   construction, the same shape `design_requests_target_matches_kind`
+       *   already is: every leaf is `kind = 'x'` or `is null`, never a bare
+       *   comparison against a column that could go UNKNOWN. Tested above
+       *   both for rejection (wrong id set for the kind, or a kind-less row
+       *   still carrying an id) and for the orphan shape it must still
+       *   admit — a kind surviving its own id's `ON DELETE SET NULL`,
+       *   exactly the regression 0081 already found on the sibling table.
+       */
+      'merchandise_designs_print_source_kind_valid',
+      'merchandise_designs_print_source_matches_kind',
+      /*
+       * 0083, both audited — the identical shape as 0082's pair above, for
+       * the back view's print source. Independent of the front: tested
+       * both for cross-contamination between the two kind/id triples and
+       * for the orphan-on-delete shape, with the front untouched by a
+       * back-only deletion.
+       */
+      'merchandise_designs_back_print_source_kind_valid',
+      'merchandise_designs_back_print_source_matches_kind',
+      /*
+       * 0081, all twelve audited.
+       *
+       * `moodboard_image_annotations_type_valid`, `..._label_present`,
+       *   `..._comment_present`, `..._x_in_range`, `..._y_in_range` — `type`,
+       *   `label`, `comment`, `x` and `y` are all NOT NULL, so every bare
+       *   comparison (the `in (...)`, the `length(btrim(...))` pair, and the
+       *   range checks) is total.
+       * `design_requests_target_kind_valid` — `target_kind` is NOT NULL with
+       *   a default, so `in (...)` is never UNKNOWN.
+       * `design_requests_target_matches_kind` — TOTAL BY CONSTRUCTION, the
+       *   same shape `moodboards_subject_matches_kind` (0073) already uses:
+       *   every leaf is `target_kind = ...` (NOT NULL) or `is null`/
+       *   `is not null` (always total regardless of the tested column's
+       *   nullability), extended to a third arm rather than reinvented.
+       * `design_requests_costume_key_shape` — `target_costume_key` IS
+       *   nullable (null on an unset/merchandise request) and the `is null`
+       *   arm is first and total.
+       * `design_requests_requested_changes_shape` — `requested_changes` is
+       *   NOT NULL with a default of `''`, so `length(...)` is never NULL.
+       * `design_request_concepts_dimensions_positive`,
+       *   `..._prompt_present` — `width`/`height`/`prompt` are all NOT
+       *   NULL, so both comparisons are total.
+       * `design_request_concepts_cost_non_negative` — `cost_usd` IS
+       *   nullable (unknown cost, never assumed zero) and the `is null` arm
+       *   is first and total, the same shape `costume_images_cost_non_
+       *   negative` already uses one table over.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'moodboard_image_annotations_type_valid',
+      'moodboard_image_annotations_label_present',
+      'moodboard_image_annotations_comment_present',
+      'moodboard_image_annotations_x_in_range',
+      'moodboard_image_annotations_y_in_range',
+      'design_requests_target_kind_valid',
+      'design_requests_target_matches_kind',
+      'design_requests_costume_key_shape',
+      'design_requests_requested_changes_shape',
+      'design_request_concepts_dimensions_positive',
+      'design_request_concepts_prompt_present',
+      'design_request_concepts_cost_non_negative',
+
+      /*
+       * 0084 — merchandise_bundles, merchandise_bundle_items.
+       *
+       * `merchandise_bundles_name_present` — `name` is NOT NULL, so
+       *   `length(btrim(...))` cannot return NULL, same shape every other
+       *   `..._name_present` constraint in this file already uses.
+       * `merchandise_bundles_description_shape` — `description` IS
+       *   nullable (most bundles carry none) and the `is null` arm is
+       *   first and total, same shape `merchandise_collections_
+       *   description_shape` already uses one table over.
+       * `merchandise_bundle_items_position_non_negative` — `position` is
+       *   NOT NULL with a default, so the bare `>= 0` comparison is
+       *   total.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'merchandise_bundles_name_present',
+      'merchandise_bundles_description_shape',
+      'merchandise_bundle_items_position_non_negative',
+
+      /*
+       * 0085 — study boards. Two re-audited, four new.
+       *
+       * `moodboards_subject_kind_valid` and `moodboards_subject_matches_kind`
+       *   were REPLACED to admit 'study' and re-audited: the shape is
+       *   unchanged — a bare `in (...)` over a NOT NULL column, and a third
+       *   arm whose every leaf is `subject_kind = ...` or `is null`.
+       * `moodboards_brief_shape`, `moodboards_sources_shape` — both columns
+       *   ARE nullable and the `is null` arm is first and total; the other
+       *   arm reads only NOT NULL columns once the value is known present.
+       * `moodboards_keywords_shape`, `moodboards_palette_shape` — both
+       *   arrays are NOT NULL (pinned in LOAD_BEARING above), so
+       *   `cardinality` is never NULL; a NULL ELEMENT, which
+       *   `array_to_string` would silently skip, is refused by
+       *   `array_position(..., NULL) is null` before any regex reads the
+       *   joined string.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'moodboards_brief_shape',
+      'moodboards_sources_shape',
+      'moodboards_keywords_shape',
+      'moodboards_palette_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

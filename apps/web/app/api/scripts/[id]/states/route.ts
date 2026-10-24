@@ -18,7 +18,7 @@ export async function PUT(
   const session = await readSession();
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
   const { id } = await context.params;
-  const result = await apiFetch<unknown>(session, `/v1/scripts/${id}/states`, {
+  const result = await apiFetch<unknown>(session, `/v1/scripts/${id}/states?projectId=${session.projectId}`, {
     method: 'PUT',
     body: JSON.stringify(await request.json()),
     headers: { 'content-type': 'application/json' },
@@ -41,9 +41,10 @@ export async function DELETE(
   const session = await readSession();
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
   const { id } = await context.params;
-  const query = new URL(request.url).searchParams.toString();
+  const query = new URL(request.url).searchParams;
+  query.set('projectId', session.projectId);
   const result = await apiFetch<unknown>(
-    session, `/v1/scripts/${id}/states${query === '' ? '' : `?${query}`}`,
+    session, `/v1/scripts/${id}/states?${query.toString()}`,
     { method: 'DELETE' },
   );
   return NextResponse.json(result.body, { status: result.status });

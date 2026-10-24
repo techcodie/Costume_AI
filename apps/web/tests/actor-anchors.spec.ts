@@ -317,6 +317,8 @@ test.describe('actor anchors persist and project', () => {
     // at 620 the frame is back above its cap and the image does not change at
     // all, which is exactly what the comment above is guarding against. 400
     // puts the content back under the cap, so the window decides again.
+    // Below 640px the stacked nav also drops to icons only (d2c31a3), which
+    // leaves the content the full width, so 400 still decides.
     await page.setViewportSize({ width: 400, height: 1000 });
     await expect(page.getByTestId('actor-image')).toBeVisible();
     await expect

@@ -66,8 +66,10 @@ async function loadCurrent(requested: string | null): Promise<{
       return { script: null, scenes: [], drafts, unreachable: false };
     }
     const [script, scenes] = await Promise.all([
-      apiFetch<Script>(session, `/v1/scripts/${chosen.id}`),
-      apiFetch<{ scenes: Scene[] }>(session, `/v1/scripts/${chosen.id}/scenes?limit=500`),
+      apiFetch<Script>(session, `/v1/scripts/${chosen.id}?projectId=${session.projectId}`),
+      apiFetch<{ scenes: Scene[] }>(
+        session, `/v1/scripts/${chosen.id}/scenes?limit=500&projectId=${session.projectId}`,
+      ),
     ]);
     return {
       script: script.ok ? script.body : null,

@@ -317,7 +317,9 @@ test.describe('custom body points — the surface', () => {
        rail came out of the window before the content saw it; below 900px the
        shell stacks and the rail sits above the content, so 620 now leaves the
        frame 620px and it stops changing size at all. 400 puts width back in
-       charge. Same reason, same new number, as the Phase 1 resize test. */
+       charge. Same reason, same new number, as the Phase 1 resize test.
+       Below 640px the stacked nav also drops to icons only (d2c31a3), which
+       leaves the content the full width, so 400 still decides. */
     await page.setViewportSize({ width: 400, height: 1400 });
     /* Non-vacuity: the frame really is a different size now. */
     await expect.poll(async () => (await page.getByTestId('body-point-frame').boundingBox())?.width ?? frameBefore.width)

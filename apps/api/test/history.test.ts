@@ -109,7 +109,7 @@ afterAll(async () => { await app?.close(); });
 
 const history = async () => {
   const response = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/history`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/history?projectId=${projectId}`, headers: auth(),
   });
   expect(response.statusCode, response.body).toBe(200);
   return response.json() as {
@@ -128,12 +128,12 @@ const history = async () => {
 describe('a re-parse says what it would do, before it does it', () => {
   it('previews the diff and writes nothing', async () => {
     const before = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/history`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/history?projectId=${projectId}`, headers: auth(),
     });
     const entriesBefore = (before.json() as { entries: unknown[] }).entries.length;
 
     const preview = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/reparse/preview`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/reparse/preview?projectId=${projectId}`, headers: auth(),
     });
     expect(preview.statusCode, preview.body).toBe(200);
     const body = preview.json() as {
@@ -163,7 +163,7 @@ describe('a re-parse says what it would do, before it does it', () => {
     // AND IT WROTE NOTHING. The history is the sensitive record — a preview
     // that appended a parse event would be a preview that happened.
     const after = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/history`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/history?projectId=${projectId}`, headers: auth(),
     });
     expect((after.json() as { entries: unknown[] }).entries).toHaveLength(entriesBefore);
   });
@@ -196,7 +196,7 @@ describe('a breakdown records what was done to it', () => {
     const parsedAt = before.entries.find((e) => e.source === 'parse')!;
 
     const reparsed = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(), payload: {},
     });
     expect(reparsed.statusCode, reparsed.body).toBe(200);
 
@@ -216,20 +216,20 @@ describe('a breakdown records what was done to it', () => {
 
   it('an edit and its undo are BOTH entries — nothing is removed', async () => {
     const scenes = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500&projectId=${projectId}`, headers: auth(),
     });
     const list = (scenes.json().scenes as { id: string }[]);
     expect(list.length, 'need two adjacent scenes to merge').toBeGreaterThan(1);
 
     const merge = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
       payload: { kind: 'merge', sceneIds: [list[0]!.id, list[1]!.id] },
     });
     expect(merge.statusCode, merge.body).toBe(201);
     const mergeSeq = (merge.json().operation as { seq: number }).seq;
 
     const undo = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
       payload: { kind: 'undo', undoes: mergeSeq },
     });
     expect(undo.statusCode, undo.body).toBe(201);
@@ -270,7 +270,7 @@ describe('a breakdown records what was done to it', () => {
                   values (${otherOrg}, ${u?.id ?? ''}::uuid, 'designer')`;
       const response = await app.inject({
         method: 'GET',
-        url: `/v1/scripts/${scriptId}/history`,
+        url: `/v1/scripts/${scriptId}/history?projectId=${projectId}`,
         headers: {
           authorization: `Bearer ${app.jwt.sign({ sub: u?.id ?? '' })}`,
           'x-org-id': otherOrg,
@@ -303,7 +303,7 @@ describe('a breakdown records what was done to it', () => {
     }
 
     const response = await app.inject({
-      method: 'GET', url: `/v1/scripts/${legacyId}/history`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${legacyId}/history?projectId=${projectId}`, headers: auth(),
     });
     expect(response.statusCode, response.body).toBe(200);
     const body = response.json() as { parseHistoryComplete: boolean; entries: unknown[] };

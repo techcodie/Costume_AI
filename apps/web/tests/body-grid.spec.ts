@@ -138,6 +138,9 @@ test.describe('the real-world measurement grid', () => {
      * coordinate is the same real position at any canvas size. Only the number
      * that means "narrow enough for width to decide" moves, because the layout
      * that consumed 272px of it did.
+     *
+     * Below 640px the stacked nav also drops to icons only (d2c31a3), which
+     * leaves the content the full width, so 400 still decides.
      */
     await page.setViewportSize({ width: 400, height: 1350 });
     /* NON-VACUITY: the canvas genuinely redrew at a different size, so a foot

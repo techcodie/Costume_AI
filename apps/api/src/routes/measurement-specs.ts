@@ -13,7 +13,7 @@
  * than recomputing inline. One place decides what a cell should read; this
  * file only decides WHEN that place needs to run.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
@@ -77,6 +77,53 @@ function readOptionalNumber(
 function readView(raw: unknown): SketchView | 'invalid' {
   if (raw === undefined) return 'front';
   return typeof raw === 'string' && (VIEWS as readonly string[]).includes(raw) ? (raw as SketchView) : 'invalid';
+}
+
+/**
+ * ══ PROJECT SCOPING, THE SAME PATTERN AS characters.ts AND scripts.ts ══
+ *
+ * Every route below takes a specification id, a garment id, a POM id or a
+ * garment-identity id from the URL — never a project id — and there is no
+ * `Membership.projectId` on a session to fall back on. RLS stops another
+ * ORGANISATION's row being reached; it does nothing about another PROJECT in
+ * the SAME org, because every one of these tables carries `org_id` and RLS is
+ * written against that column alone.
+ *
+ * So a caller who is a legitimate member of this org, but of a DIFFERENT
+ * production within it, could read, edit, re-grade, or permanently delete
+ * another production's garment measurement spec, its POMs, its calibration
+ * photographs, or its garment identities — just by supplying that
+ * production's own ids, which are not secrets and appear in ordinary URLs and
+ * API responses throughout the app.
+ *
+ * The fix is the one already used for characters, moodboards, merchandise and
+ * scripts: a REQUIRED `projectId` query parameter, checked directly against
+ * the resource's own `project_id` in SQL. A mismatch reads IDENTICALLY to "not
+ * found" — never a different status or message that would leak the row's
+ * existence in another project.
+ */
+function requireProjectId(request: FastifyRequest): string | null {
+  const query = request.query as { projectId?: string };
+  if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) return null;
+  return query.projectId;
+}
+
+async function resolveSpecificationInProject(
+  tx: OrgTx, specId: string, projectId: string,
+): Promise<{ id: string; project_id: string } | null> {
+  const rows = await tx<{ id: string; project_id: string }[]>`
+    select id, project_id from measurement_specifications
+    where id = ${specId}::uuid and project_id = ${projectId}::uuid`;
+  return rows[0] ?? null;
+}
+
+async function resolveGarmentIdentityInProject(
+  tx: OrgTx, identityId: string, projectId: string,
+): Promise<{ id: string } | null> {
+  const rows = await tx<{ id: string }[]>`
+    select id from garment_identities
+    where id = ${identityId}::uuid and project_id = ${projectId}::uuid`;
+  return rows[0] ?? null;
 }
 
 /**
@@ -787,6 +834,13 @@ export function registerMeasurementSpecs(
   app.get('/v1/measurement-specifications/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveSpecificationInProject(tx, id, projectId)) === null) {
+      return reply.code(404).send({ error: 'specification not found' });
+    }
     const detail = await loadSpecDetail(tx, id, storage);
     if (detail === null) return reply.code(404).send({ error: 'specification not found' });
     return detail;
@@ -801,12 +855,16 @@ export function registerMeasurementSpecs(
   app.patch('/v1/measurement-specifications/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
 
     const existing = await tx<{
       id: string; project_id: string; size_labels: string[]; base_size_label: string;
     }[]>`
       select id, project_id, size_labels, base_size_label
-      from measurement_specifications where id = ${id}::uuid`;
+      from measurement_specifications where id = ${id}::uuid and project_id = ${projectId}::uuid`;
     const found = existing[0];
     if (found === undefined) return reply.code(404).send({ error: 'specification not found' });
 
@@ -1017,8 +1075,14 @@ export function registerMeasurementSpecs(
   app.delete('/v1/measurement-specifications/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
     const rows = await tx<{ id: string }[]>`
-      delete from measurement_specifications where id = ${id}::uuid returning id`;
+      delete from measurement_specifications
+      where id = ${id}::uuid and project_id = ${projectId}::uuid
+      returning id`;
     if (rows[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
     return reply.code(204).send(undefined);
   }));
@@ -1103,9 +1167,13 @@ export function registerMeasurementSpecs(
   app.patch('/v1/garment-identities/:identityId', orgRoute(async ({ tx, request, reply }) => {
     const { identityId } = request.params as { identityId: string };
     if (!UUID.test(identityId)) return reply.code(400).send({ error: 'identity id must be a uuid' });
-    const found = await tx<{ id: string }[]>`
-      select id from garment_identities where id = ${identityId}::uuid`;
-    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveGarmentIdentityInProject(tx, identityId, projectId)) === null) {
+      return reply.code(404).send({ error: 'garment not found' });
+    }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
 
@@ -1174,9 +1242,13 @@ export function registerMeasurementSpecs(
     if (!(BODY_REGIONS as readonly string[]).includes(region)) {
       return reply.code(400).send({ error: `region must be one of ${BODY_REGIONS.join(', ')}` });
     }
-    const found = await tx<{ id: string }[]>`
-      select id from garment_identities where id = ${identityId}::uuid`;
-    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveGarmentIdentityInProject(tx, identityId, projectId)) === null) {
+      return reply.code(404).send({ error: 'garment not found' });
+    }
 
     const raw = ((request.body ?? {}) as Record<string, unknown>)['easeCm'];
     if (raw === null) {
@@ -1211,9 +1283,13 @@ export function registerMeasurementSpecs(
   app.delete('/v1/garment-identities/:identityId', orgRoute(async ({ tx, request, reply }) => {
     const { identityId } = request.params as { identityId: string };
     if (!UUID.test(identityId)) return reply.code(400).send({ error: 'identity id must be a uuid' });
-    const found = await tx<{ id: string }[]>`
-      select id from garment_identities where id = ${identityId}::uuid`;
-    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveGarmentIdentityInProject(tx, identityId, projectId)) === null) {
+      return reply.code(404).send({ error: 'garment not found' });
+    }
 
     const loaded = await loadIdentities(tx, [identityId]);
     const usage = loaded.get(identityId)?.usage ?? [];
@@ -1320,9 +1396,13 @@ export function registerMeasurementSpecs(
   }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
-    const found = await tx<{ id: string }[]>`
-      select id from measurement_specifications where id = ${id}::uuid`;
-    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveSpecificationInProject(tx, id, projectId)) === null) {
+      return reply.code(404).send({ error: 'specification not found' });
+    }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
 
@@ -1386,6 +1466,13 @@ export function registerMeasurementSpecs(
     const { id, garmentId } = request.params as { id: string; garmentId: string };
     if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
     if (!UUID.test(garmentId)) return reply.code(400).send({ error: 'garment id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveSpecificationInProject(tx, id, projectId)) === null) {
+      return reply.code(404).send({ error: 'specification not found' });
+    }
     const found = await tx<{ id: string }[]>`
       select id from specification_garments
       where id = ${garmentId}::uuid and specification_id = ${id}::uuid`;
@@ -1534,6 +1621,13 @@ export function registerMeasurementSpecs(
     const { id, garmentId } = request.params as { id: string; garmentId: string };
     if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
     if (!UUID.test(garmentId)) return reply.code(400).send({ error: 'garment id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveSpecificationInProject(tx, id, projectId)) === null) {
+      return reply.code(404).send({ error: 'specification not found' });
+    }
     /*
      * The garment and its allowances, and nothing else. The FK cascade takes
      * the overrides; the POMs, the calibrations, the character, the scene and
@@ -1566,6 +1660,13 @@ export function registerMeasurementSpecs(
     if (!UUID.test(garmentId)) return reply.code(400).send({ error: 'garment id must be a uuid' });
     if (!(BODY_REGIONS as readonly string[]).includes(region)) {
       return reply.code(400).send({ error: `region must be one of ${BODY_REGIONS.join(', ')}` });
+    }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveSpecificationInProject(tx, id, projectId)) === null) {
+      return reply.code(404).send({ error: 'specification not found' });
     }
     const found = await tx<{ id: string }[]>`
       select id from specification_garments
@@ -1619,9 +1720,13 @@ export function registerMeasurementSpecs(
     if (!(BODY_REGIONS as readonly string[]).includes(region)) {
       return reply.code(400).send({ error: `region must be one of ${BODY_REGIONS.join(', ')}` });
     }
-    const found = await tx<{ id: string }[]>`
-      select id from measurement_specifications where id = ${id}::uuid`;
-    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveSpecificationInProject(tx, id, projectId)) === null) {
+      return reply.code(404).send({ error: 'specification not found' });
+    }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
     const raw = body['easeCm'];
@@ -2122,11 +2227,16 @@ export function registerMeasurementSpecs(
     if (!UUID.test(specificationId)) {
       return reply.code(400).send({ error: 'specification id must be a uuid' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
     const spec = await tx<{
       id: string; size_labels: string[]; base_size_label: string; sketch_scale_cm_per_unit: string;
     }[]>`
       select id, size_labels, base_size_label, sketch_scale_cm_per_unit
-      from measurement_specifications where id = ${specificationId}::uuid`;
+      from measurement_specifications
+      where id = ${specificationId}::uuid and project_id = ${projectId}::uuid`;
     const found = spec[0];
     if (found === undefined) return reply.code(404).send({ error: 'specification not found' });
 
@@ -2273,6 +2383,10 @@ export function registerMeasurementSpecs(
       if (!UUID.test(specId) || !UUID.test(pomId)) {
         return reply.code(400).send({ error: 'ids must be uuids' });
       }
+      const projectId = requireProjectId(request);
+      if (projectId === null) {
+        return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+      }
 
       const rows = await tx<{
         id: string; base_value_cm: string; grade_increment_cm: string | null;
@@ -2283,7 +2397,8 @@ export function registerMeasurementSpecs(
                s.size_labels, s.base_size_label, s.sketch_scale_cm_per_unit
         from specification_poms p
         join measurement_specifications s on s.id = p.specification_id
-        where p.id = ${pomId}::uuid and p.specification_id = ${specId}::uuid`;
+        where p.id = ${pomId}::uuid and p.specification_id = ${specId}::uuid
+          and s.project_id = ${projectId}::uuid`;
       const found = rows[0];
       if (found === undefined) return reply.code(404).send({ error: 'specification pom not found' });
 
@@ -2509,6 +2624,13 @@ export function registerMeasurementSpecs(
       if (!UUID.test(specId) || !UUID.test(pomId)) {
         return reply.code(400).send({ error: 'ids must be uuids' });
       }
+      const projectId = requireProjectId(request);
+      if (projectId === null) {
+        return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+      }
+      if ((await resolveSpecificationInProject(tx, specId, projectId)) === null) {
+        return reply.code(404).send({ error: 'specification not found' });
+      }
       const rows = await tx<{ id: string }[]>`
         delete from specification_poms
         where id = ${pomId}::uuid and specification_id = ${specId}::uuid
@@ -2542,9 +2664,14 @@ export function registerMeasurementSpecs(
       if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
       const view = readView(rawView);
       if (view === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
+      const projectId = requireProjectId(request);
+      if (projectId === null) {
+        return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+      }
 
       const spec = await tx<{ id: string; size_labels: string[]; base_size_label: string }[]>`
-        select id, size_labels, base_size_label from measurement_specifications where id = ${id}::uuid`;
+        select id, size_labels, base_size_label from measurement_specifications
+        where id = ${id}::uuid and project_id = ${projectId}::uuid`;
       const found = spec[0];
       if (found === undefined) return reply.code(404).send({ error: 'specification not found' });
 
@@ -2630,6 +2757,13 @@ export function registerMeasurementSpecs(
       if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
       const view = readView(rawView);
       if (view === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
+      const projectId = requireProjectId(request);
+      if (projectId === null) {
+        return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+      }
+      if ((await resolveSpecificationInProject(tx, id, projectId)) === null) {
+        return reply.code(404).send({ error: 'specification not found' });
+      }
       const rows = await tx<{ id: string }[]>`
         delete from specification_calibrations
         where specification_id = ${id}::uuid and view = ${view} returning id`;
@@ -2654,6 +2788,10 @@ export function registerMeasurementSpecs(
       if (!UUID.test(specId) || !UUID.test(pomId)) {
         return reply.code(400).send({ error: 'ids must be uuids' });
       }
+      const projectId = requireProjectId(request);
+      if (projectId === null) {
+        return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+      }
 
       const rows = await tx<{
         id: string; base_value_cm: string; grade_increment_cm: string | null;
@@ -2662,7 +2800,8 @@ export function registerMeasurementSpecs(
         select p.id, p.base_value_cm, p.grade_increment_cm, s.size_labels, s.base_size_label
         from specification_poms p
         join measurement_specifications s on s.id = p.specification_id
-        where p.id = ${pomId}::uuid and p.specification_id = ${specId}::uuid`;
+        where p.id = ${pomId}::uuid and p.specification_id = ${specId}::uuid
+          and s.project_id = ${projectId}::uuid`;
       const found = rows[0];
       if (found === undefined) return reply.code(404).send({ error: 'specification pom not found' });
       if (!found.size_labels.includes(sizeLabel)) {

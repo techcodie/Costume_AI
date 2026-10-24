@@ -230,6 +230,27 @@ html, body {
   font-family: var(--font-mono); font-weight: 500; font-size: var(--size-meta);
   color: var(--nav-meta); letter-spacing: .7px;
 }
+
+/* Phase 41: Designer/Students, a navigation choice, not a permissions
+   boundary -- see WorkspaceSwitcher.tsx's own header. Same visual
+   language as the nav it sits inside (mono label type, the nav's own
+   rule colour for the inactive/idle state, --accent for the selected
+   one), not a second colour system. */
+.workspace-switcher {
+  display: flex; gap: 2px; margin-top: var(--space-lg);
+  background: var(--nav-rule); border-radius: var(--radius); padding: 2px;
+}
+.workspace-switcher__option {
+  flex: 1; text-align: center; padding: var(--space-xs) var(--space-sm);
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .4px;
+  color: var(--nav-meta); text-decoration: none; border-radius: calc(var(--radius) - 2px);
+  transition: all .16s ease;
+}
+.workspace-switcher__option:hover { color: var(--nav-text); }
+.workspace-switcher__option.is-active {
+  background: var(--accent); color: var(--on-accent); font-weight: 600;
+}
+
 .nav__groups { flex: 1; overflow-y: auto; padding: var(--space-md) var(--space-lg) var(--space-lg); }
 .nav__group { margin-bottom: var(--space-xl); }
 .nav__group-label {
@@ -270,6 +291,47 @@ html, body {
 .nav__status-dot { width: 5px; height: 5px; border-radius: 50%; background: #d9543c; }
 .nav__status-body { font-size: var(--size-meta); color: var(--nav-meta-dim); line-height: 1.65; }
 .nav__status-body b { color: var(--nav-meta); font-weight: 600; }
+
+/*
+ * ICON RAIL BELOW 640px (Phase 27).
+ *
+ * The fixed 272px `.nav` was taking roughly 40% of a 600px viewport — flagged
+ * in Phase 23's responsive pass and deferred every phase since. The reason it
+ * kept getting deferred is real: `.nav` is a shared surface, and a structural
+ * change (a toggle, a drawer, new markup) is exactly the kind of edit this
+ * file asks to be said out loud first.
+ *
+ * This is additive CSS only — no TSX, no props, no behaviour change. It works
+ * because `Sidebar.tsx` already renders each item's label as its own `<span>`
+ * sibling of `.nav__icon`, for every item in every state (built, active,
+ * disabled) — so hiding "every span that is not the icon" collapses the rail
+ * without touching the component. Nothing becomes unreachable: the icon
+ * keeps its full padding as the click/tap target, `aria-label`/`aria-disabled`
+ * are unchanged, and the item's accessible name is still its icon's text content
+ * plus the (now visually hidden, still present) label span.
+ */
+@media (max-width: 640px) {
+  .nav { width: 56px; flex-basis: 56px; }
+  .nav__head { padding: var(--space-lg) var(--space-sm); }
+  .nav__wordmark { display: none; }
+  .nav__rule-row { display: none; }
+  /* `group.label` renders as a bare text node, not a span (see Sidebar.tsx) —
+     nothing short of hiding the whole row reaches it with CSS alone. */
+  .nav__group-label { display: none; }
+  .nav__item { justify-content: center; padding: var(--space-md) var(--space-sm); gap: 0; }
+  .nav__item > span:not(.nav__icon) { display: none; }
+  .nav__status { display: none; }
+  /* Phase 41: the WorkspaceSwitcher's own two text labels ("Designer",
+     "Students") have no icon-only form, and were never reached by the
+     `.nav__item` rule above since the switcher isn't built from nav items —
+     a real 320px screenshot showed them overflowing the 56px rail by 13px.
+     Same treatment as .nav__wordmark/.nav__rule-row just above: hidden at
+     this breakpoint, not squeezed. Switching workspaces is still reachable
+     from within the Students/Designer page itself at this width (both
+     Sidebar.tsx and StudentNav.tsx render it at the top of `.nav__head`,
+     which stays in the DOM, just visually hidden here). */
+  .workspace-switcher { display: none; }
+}
 
 /* ── page header ────────────────────────────────────────────────────────── */
 
@@ -582,7 +644,7 @@ a.button {
  * Loud on purpose. Every other guard around the shim is invisible in a
  * screenshot, and a stub that looks like the real thing is what becomes it. */
 .dev-banner {
-  display: flex; gap: var(--space-lg); align-items: baseline;
+  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: baseline;
   background: repeating-linear-gradient(
     -45deg, #f6e3c9, #f6e3c9 10px, #f2dcbe 10px, #f2dcbe 20px);
   border: 1px solid #c9a468; border-left: 4px solid #a06a12;
@@ -4747,6 +4809,19 @@ th.spec-table__base-col { background: var(--rule-strong); }
   color: var(--ink-tertiary);
 }
 
+/* Phase 29: `.stage__suggested`'s `white-space: nowrap` is there so the
+   "— suggested" badge doesn't break mid-phrase on a normal-width line next
+   to its stage label — correct there, but at a narrow viewport one stage
+   item (label + badge) can be wider than the screen on its own, which
+   `.stages__list`'s own `flex-wrap` cannot fix since it wraps between
+   items, not within one. Letting the badge wrap below ~480px keeps every
+   stage on screen without touching the "flat row of state, not a stepper"
+   layout above. */
+@media (max-width: 480px) {
+  .stage { flex-wrap: wrap; }
+  .stage__suggested { white-space: normal; }
+}
+
 /* ── THE COMPOSED GRID ──
 
    One cell per garment, ordered by the layer enum. Composed here rather than
@@ -5203,7 +5278,17 @@ th.spec-table__base-col { background: var(--rule-strong); }
 @media (max-width: 1280px) {
   .emb__layout { grid-template-columns: 216px minmax(0, 1fr); }
 }
-@media (max-width: 900px) { .emb__layout { grid-template-columns: minmax(0, 1fr); } }
+/* Phase 29: below 900px the three columns stack in DOM order, which put the
+   preview (the picture this whole screen is FOR, per the comment on
+   .emb__layout above) after a full screen's worth of settings panels — four
+   panels of scrolling before a mobile user ever saw their own artwork. A
+   grid `order` pulls the centre column first; it is presentational only,
+   changes nothing above 900px, and the two rails keep their own relative
+   order below it. */
+@media (max-width: 900px) {
+  .emb__layout { grid-template-columns: minmax(0, 1fr); }
+  .emb__centre { order: -1; }
+}
 
 .emb__rail { display: grid; gap: var(--space-md); align-content: start; }
 .emb__block {
@@ -6561,8 +6646,19 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--warn-bg); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius);
 }
 
+/* Phase 45: ?category= deep-linking. Same row layout
+   .students-assignment-filters already uses; the pills themselves are the
+   existing .button.button--ghost(.is-active) classes, not a new style. */
+.moodboards__category-filters { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-lg); }
+
+/* `auto-fit`, not `auto-fill` (Phase 27): with few boards, `auto-fill` still
+   reserves empty tracks for however many 260px columns the row could hold,
+   so two real cards sat pinned to the left at minimum width with most of the
+   page blank beside them — the "unused page width" the visual audit flagged.
+   `auto-fit` collapses the empty tracks so existing cards take the 1fr share
+   instead; once enough boards exist to fill a row, both behave identically. */
 .moodboards__grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-lg);
 }
 
 .moodboards__board {
@@ -7200,3 +7296,918 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .measurement-marker:focus-visible { outline: none; }
 .measurement-marker:focus-visible circle { stroke: var(--accent); stroke-width: .3; }
 .measurement-middle-handle:focus-visible { outline: none; stroke: var(--accent); stroke-width: .3; opacity: 1; }
+/* An image card is now a <button> (keyboard- and click-selectable), so the
+   browser's own button chrome is reset back to how the div it replaces
+   looked. */
+.moodboards__image {
+  display: block; width: 100%; padding: 0; border-radius: var(--radius);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.moodboards__image:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.moodboards__image-category {
+  position: absolute; left: var(--space-xs); bottom: var(--space-xs);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .4px; text-transform: uppercase;
+  color: var(--on-accent); background: rgba(28, 24, 20, .62);
+  padding: 2px var(--space-xs); border-radius: var(--radius);
+}
+
+.moodboards__detail {
+  position: fixed; top: 0; right: 0; height: 100vh; width: min(360px, 100vw);
+  background: var(--surface); border-left: 1px solid var(--rule-soft);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+  overflow-y: auto; z-index: 20; box-shadow: -8px 0 24px rgba(0, 0, 0, .08);
+}
+.moodboards__detail-head { display: flex; align-items: center; justify-content: space-between; }
+.moodboards__detail-eyebrow {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+.moodboards__detail-close {
+  width: 24px; height: 24px; border-radius: var(--radius); border: 1px solid var(--rule-soft);
+  background: var(--inset); cursor: pointer; font-family: var(--font-sans); line-height: 1;
+}
+.moodboards__detail-image {
+  position: relative; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--rule-soft); background: var(--inset);
+}
+.moodboards__detail-image.is-annotating { cursor: crosshair; }
+.moodboards__detail-image img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.moodboards__detail-board {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-secondary);
+}
+.moodboards__detail-note { min-height: 80px; resize: vertical; }
+
+/* ── Reference -> Annotation -> Design Request ──────────────────────────── */
+
+.moodboards__detail-annotate-toggle { display: flex; align-items: center; gap: var(--space-sm); }
+.moodboards__detail-annotate-toggle .button.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.moodboards__detail-annotate-hint {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+
+.moodboards__annotation-marker {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); border: 2px solid var(--on-accent);
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 700;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35); padding: 0;
+}
+.moodboards__annotation-marker.is-selected {
+  background: var(--on-accent); color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.moodboards__annotation-marker.is-pending {
+  background: var(--good-ink); cursor: default; pointer-events: none;
+}
+
+.moodboards__annotation-form {
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+}
+.moodboards__annotation-form-actions { display: flex; gap: var(--space-sm); }
+
+.moodboards__annotations-empty {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+
+.moodboards__annotation-list {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm);
+}
+.moodboards__annotation-item {
+  border: 1px solid var(--rule-soft); border-radius: var(--radius); padding: var(--space-sm) var(--space-md);
+  background: var(--surface);
+}
+.moodboards__annotation-item.is-selected { border-color: var(--accent); }
+.moodboards__annotation-item-head { display: flex; align-items: center; gap: var(--space-sm); }
+.moodboards__annotation-item-number {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--rule-soft);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.moodboards__annotation-item-label { font-family: var(--font-sans); font-weight: 600; font-size: var(--size-body); }
+.moodboards__annotation-item-type {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px; margin-left: auto;
+}
+.moodboards__annotation-item-comment {
+  font-size: var(--size-meta); color: var(--ink-body); margin: var(--space-xs) 0 var(--space-sm);
+}
+.moodboards__annotation-item-actions { display: flex; gap: var(--space-sm); }
+
+.moodboards__design-request-form {
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.moodboards__design-request-checkbox {
+  display: flex; align-items: center; gap: var(--space-sm); font-size: var(--size-meta); color: var(--ink-body);
+}
+
+/* ── Design Requests index (Phase 9) ─────────────────────────────────────── */
+
+.design-requests { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+.design-requests__filters {
+  display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap;
+}
+.design-requests__generated-toggle {
+  display: flex; align-items: center; gap: var(--space-sm); font-size: var(--size-meta); color: var(--ink-body);
+  margin-left: var(--space-md);
+}
+
+.design-requests__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
+}
+.design-requests__card {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+  text-decoration: none; color: inherit;
+}
+.design-requests__card:hover { border-color: var(--accent); }
+/* Phase 28: the most recent generated concept (what this request actually
+   produced), or the reference it started from — real image content, never
+   a decorative placeholder when a request genuinely has neither yet. */
+.design-requests__card-thumb {
+  position: relative; display: block; aspect-ratio: 4 / 3; border-radius: var(--radius);
+  overflow: hidden; background: var(--inset); margin: calc(var(--space-lg) * -1) calc(var(--space-lg) * -1) 0;
+}
+.design-requests__card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.design-requests__card-thumb-tag {
+  position: absolute; left: var(--space-xs); bottom: var(--space-xs);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .4px; text-transform: uppercase;
+  color: var(--on-accent); background: rgba(28, 24, 20, .62);
+  padding: 2px var(--space-xs); border-radius: var(--radius);
+}
+.design-requests__card-changes {
+  font-size: var(--size-body); color: var(--ink); margin: 0; line-height: 1.5;
+}
+.design-requests__card-meta { font-size: var(--size-meta); color: var(--ink-body); }
+.design-requests__card-unset { color: var(--ink-tertiary); font-style: italic; }
+.design-requests__card-footer { margin-top: auto; padding-top: var(--space-sm); }
+.design-requests__card-status {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px;
+}
+.design-requests__card-status.is-generated { color: var(--accent); }
+
+/* ── Movie Merchandise ──────────────────────────────────────────────────── */
+
+.merchandise, .merchandise-catalogue { display: flex; flex-direction: column; gap: var(--space-xl); }
+.merchandise__designs-link { font-size: var(--size-meta); margin: calc(var(--space-lg) * -1) 0 0; }
+
+.merchandise__create {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.merchandise__create-row { display: flex; align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
+
+/* `auto-fill`, deliberately kept (Phase 31) -- `auto-fit` was tried here
+   first, following the pattern Phase 27 used for .moodboards__grid, and
+   reverted after a real screenshot showed why it does not apply: a product
+   card's content is a centred thumbnail, a name and one button -- none of
+   it benefits from extra width -- so stretching the card to fill a bare row
+   just moved the blank space from BESIDE the card to INSIDE it, left-aligned
+   and more conspicuous than before. Moodboards' board cards earned auto-fit
+   because their own image sub-grid genuinely uses the extra width; a
+   thumbnail-style card, which is exactly the pattern Placeit's own gallery
+   uses (a wall of fixed-size tiles, not stretched ones), does not. */
+.merchandise__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-lg);
+}
+
+.merchandise__card {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+  text-decoration: none; color: inherit;
+}
+.merchandise__card:hover { border-color: var(--accent); }
+.merchandise__card-title { font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink); margin: 0; }
+.merchandise__card-description { font-size: var(--size-body); color: var(--ink-body); margin: 0; }
+.merchandise__card-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px;
+}
+
+/* ── Garment thumbnail (Phase 27) ─────────────────────────────────────────
+ * A real `merchGarmentSvg` render, shared by every card that represents a
+ * product or a saved design — see components/GarmentThumbnail.tsx's own
+ * header for why this replaced a flat colour dot and a generic emoji.
+ * `--inset` rather than `--surface` for the plate behind it: the same
+ * reasoning as an input field sitting BELOW its card, and it fixes a real
+ * contrast gap too — a light or white garment on the card's own near-white
+ * surface was difficult to read; the inset plate is reliably darker than
+ * `--surface` so the garment's own edge is visible at every colour. */
+.garment-thumb {
+  display: block; width: 100%; aspect-ratio: 640 / 760;
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  overflow: hidden;
+}
+.garment-thumb svg { width: 100%; height: 100%; display: block; }
+
+/* `MerchandiseDesignThumbnail` (Phase 49): the flat `.garment-thumb` SVG
+ * stays the layout basis and the first paint; a same-sized canvas is
+ * absolutely positioned over it and revealed only once a real print has
+ * been composited onto it — see that component's own header for why. */
+.garment-thumb-overlay { position: relative; display: block; width: 100%; }
+.garment-thumb-overlay__canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border-radius: var(--radius);
+}
+
+/* ── Saved Merchandise Designs index (Phase 9) ───────────────────────────── */
+
+.merch-designs { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+/* `auto-fill`, deliberately kept (Phase 31) -- same reasoning as
+   `.merchandise__grid` above: a saved-design card's own content (a centred
+   thumbnail, a title, a path, a row of tags) does not use extra width, so
+   `auto-fit` would stretch a sparse row's lone card into the same kind of
+   conspicuous dead space a direct screenshot caught on the product grid.
+   With enough designs to fill a row (5, in this worktree's own seed data)
+   `auto-fill` already looks exactly like a premium, evenly-tiled gallery --
+   confirmed by a real screenshot, not assumed. */
+.merch-designs__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-lg);
+}
+.merch-designs__card {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+  text-decoration: none; color: inherit;
+}
+.merch-designs__card:hover { border-color: var(--accent); }
+.merch-designs__card-thumb { max-width: 150px; margin: 0 auto; }
+.merch-designs__card-head { display: flex; align-items: center; gap: var(--space-sm); }
+.merch-designs__card-title { font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink); margin: 0; }
+.merch-designs__card-path { font-size: var(--size-meta); color: var(--ink-body); margin: 0; }
+.merch-designs__card-tags { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.merch-designs__tag {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px; background: var(--inset);
+  border-radius: var(--radius-sm, 3px); padding: 2px var(--space-sm);
+}
+
+.merchandise-catalogue__description { font-size: var(--size-body-lg); color: var(--ink-body); max-width: 62ch; }
+
+.merchandise-product-card {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); align-items: flex-start;
+}
+.merchandise-product-card__thumb { max-width: 120px; }
+.merchandise-product-card__name { font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink); }
+.merchandise-product-card__type {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px; margin: 0;
+}
+
+/* ── Themed Bundles (Phase 11) ───────────────────────────────────────────── */
+
+.merch-bundles { display: flex; flex-direction: column; gap: var(--space-xl); margin-top: var(--space-2xl); }
+
+.merch-bundles__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-lg);
+}
+.merch-bundles__card {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+  text-decoration: none; color: inherit;
+}
+.merch-bundles__card:hover { border-color: var(--accent); }
+.merch-bundles__card-title { font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink); margin: 0; }
+.merch-bundles__card-description { font-size: var(--size-body); color: var(--ink-body); margin: 0; }
+.merch-bundles__card-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px;
+}
+
+.merch-bundle-detail { display: flex; flex-direction: column; gap: var(--space-xl); }
+.merch-bundle-detail__meta {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md); align-items: flex-start;
+}
+
+.merch-bundle-detail__members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+.merch-bundle-detail__member {
+  display: flex; align-items: center; gap: var(--space-md);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-md) var(--space-lg);
+}
+.merch-bundle-detail__member-order { display: flex; flex-direction: column; gap: 2px; }
+.merch-bundle-detail__member-link {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-md);
+  text-decoration: none; color: inherit;
+}
+.merch-bundle-detail__member-link:hover .merch-bundle-detail__member-name { color: var(--accent); }
+.merch-bundle-detail__member-swatch {
+  width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--rule-soft); flex-shrink: 0;
+}
+.merch-bundle-detail__member-icon { font-size: 24px; line-height: 1; flex-shrink: 0; }
+.merch-bundle-detail__member-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.merch-bundle-detail__member-name {
+  font-family: var(--font-sans); font-weight: 600; font-size: var(--size-body); color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.merch-bundle-detail__member-meta { font-size: var(--size-meta); color: var(--ink-tertiary); }
+.merch-bundle-detail__all-added { font-size: var(--size-body); color: var(--ink-tertiary); margin: 0; }
+.merch-bundle-detail__danger {
+  display: flex; flex-direction: column; gap: var(--space-sm); align-items: flex-start;
+  border-top: 1px solid var(--rule-soft); padding-top: var(--space-lg); margin-top: var(--space-md);
+}
+.merch-bundle-detail__danger-note { font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0; }
+
+/* ── the customiser ── */
+
+/* THE PREVIEW IS THE PRODUCT (Phase 27). 1.1fr/0.9fr read as roughly equal
+   weight, and a control column that is taller AND visually louder than the
+   garment next to it is the wrong hierarchy for the one thing this whole
+   workspace exists to show. Widened in the preview's favour; the controls
+   column still has a sane minimum so its own inputs never crush together. */
+.merch-customizer__layout {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 0.75fr); gap: var(--space-xl);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .merch-customizer__layout { grid-template-columns: 1fr; }
+}
+
+.merch-customizer__preview {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md); align-items: center;
+  /* THE PREVIEW IS THE PRODUCT, STILL (Phase 27's own words) -- but the
+     controls column is a stack of six cards and routinely runs much
+     taller than the preview's own content, confirmed by a real full-page
+     screenshot: at 1440px the controls end roughly 460px below the
+     preview card, leaving the garment -- the one thing this workspace
+     exists to show -- scrolled out of view while a user is still working
+     through the lower control panels. Sticky, same convention
+     `.editor__preview` already uses, so the garment stays in view while
+     scrolling a long control column rather than a static layout leaving
+     it behind. Scoped to the two-column breakpoint only (see the
+     `max-width: 900px` override below, which turns this off along with
+     the grid column collapse -- a sticky element with nothing beside it
+     to scroll past is not useful, and would pin the garment above
+     content a one-column mobile layout needs room to reach). */
+  position: sticky; top: var(--space-xl);
+}
+@media (max-width: 900px) {
+  .merch-customizer__preview { position: static; }
+}
+.merch-customizer__view-toggle { display: flex; gap: var(--space-sm); align-self: flex-start; }
+.merch-customizer__view-tab {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .4px; text-transform: uppercase;
+  padding: var(--space-xs) var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--inset); color: var(--ink-tertiary); cursor: pointer;
+}
+.merch-customizer__view-tab.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+.merch-customizer__frame {
+  position: relative; width: 100%; max-width: 540px; aspect-ratio: 640 / 760;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius); background: var(--inset);
+  overflow: hidden;
+}
+/* A light or white garment sat almost flush against this frame's own
+   background at every colour before this — the one moment a designer most
+   needs the silhouette to read clearly. A fixed background colour can't
+   fix that (the garment's OWN colour is the whole point), so the edge is
+   separated with a soft shadow instead, regardless of what colour sits
+   inside it. Export is untouched: this is a CSS filter on the live
+   `<canvas>` element only, never part of the pixels `exportMerchandise`
+   draws to the downloaded PNG. */
+.merch-customizer__canvas {
+  display: block; filter: drop-shadow(0 3px 14px rgba(28, 24, 20, .16));
+}
+.merch-customizer__loading {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: var(--size-body); color: var(--ink-tertiary);
+}
+/* THE LIVE-PREVIEW SILHOUETTE CLIP (Phase 17). `inset: 0` makes this
+   wrapper exactly the frame's own box — the same coordinate space the
+   canvas fills via its own 100%/100% sizing — and it is never rotated or
+   translated, unlike the print `<img>` inside it. `mask-size: 100% 100%`
+   stretches the garment SVG's own 640x760 viewBox to that box exactly the
+   way `ctx.drawImage(garment, 0, 0, w, h)` already stretches the SAME
+   image to the canvas, so the two surfaces cannot disagree about where the
+   garment's edge is. `pointer-events: none` matches the print overlay's
+   own existing rule: the frame element underneath still owns dragging. */
+.merch-customizer__print-mask {
+  position: absolute; inset: 0; pointer-events: none;
+  mask-size: 100% 100%; -webkit-mask-size: 100% 100%;
+  mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat;
+  mask-position: 0 0; -webkit-mask-position: 0 0;
+}
+.merch-customizer__print-overlay {
+  position: absolute; transform: translate(-50%, -50%); max-width: 90%; max-height: 90%;
+  object-fit: contain; pointer-events: none; mix-blend-mode: multiply;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .18));
+}
+/* WHICH PRINT DRAGGING CURRENTLY MOVES (Phase 26) — an understandable
+   indication on the overlay itself, not only on the "Move: ..." button
+   elsewhere on the page. `mix-blend-mode: multiply` on the overlay already
+   makes a plain CSS `outline`/`border` blend away, so this is a drop-shadow
+   ring instead, stacked with the overlay's own existing shadow. */
+.merch-customizer__print-overlay.is-drag-target {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .18)) drop-shadow(0 0 0 2px var(--accent));
+}
+.merch-customizer__print-unavailable {
+  position: absolute; bottom: var(--space-sm); left: var(--space-sm); right: var(--space-sm);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-xs) var(--space-sm); margin: 0;
+}
+.merch-customizer__caption { font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0; }
+.merch-customizer__caption--muted { opacity: .75; line-height: 1.5; }
+.merch-customizer__export-row { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
+
+/* Prepare-for-sale panel (Phase 50) */
+.merch-customizer__listing-preview {
+  width: 100%; max-width: 280px; aspect-ratio: 640 / 760; object-fit: contain;
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+}
+.merch-customizer__price-row { display: flex; gap: var(--space-md); flex-wrap: wrap; }
+.merch-customizer__price-row .field { flex: 1 1 140px; }
+
+.merch-customizer__controls { display: flex; flex-direction: column; gap: var(--space-xl); }
+.merch-customizer__group {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+}
+.merch-customizer__group-title {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px; text-transform: uppercase;
+  color: var(--ink-tertiary); margin: 0;
+}
+.merch-customizer__hint { font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0; }
+.merch-customizer__provenance-link {
+  font-size: var(--size-meta); color: var(--accent); text-decoration: underline; align-self: flex-start;
+}
+.merch-customizer__provenance-note {
+  font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0;
+}
+.merch-customizer__provenance-note a { color: var(--accent); text-decoration: underline; }
+
+.merch-customizer__swatch-row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
+.merch-customizer__swatch {
+  width: 24px; height: 24px; border-radius: var(--radius); border: 1px solid var(--rule-soft); cursor: pointer;
+}
+.merch-customizer__swatch.is-active { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Phase 31 (Placeit benchmark, "selected colour states obvious"): the custom
+   -colour `<input type="color">` sat in this same row with no styling of its
+   own, so it rendered as raw native browser chrome next to a tidy set of
+   square swatches — easy to misread as a stray control rather than "pick any
+   colour". Sized and bordered to match its siblings, with a small "+" so its
+   purpose reads without a label taking up a row of its own. */
+.merch-customizer__swatch-custom {
+  width: 24px; height: 24px; padding: 0; border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  cursor: pointer; position: relative;
+}
+.merch-customizer__swatch-custom::-webkit-color-swatch-wrapper { padding: 0; }
+.merch-customizer__swatch-custom::-webkit-color-swatch { border: none; border-radius: calc(var(--radius) - 1px); }
+.merch-customizer__swatch-custom::after {
+  /* A fixed dark chip behind the mark, not a text-shadow on it — the input's
+     OWN fill is whatever colour is currently picked, which a shadow alone
+     cannot stay legible against at every hue (it washed out against this
+     swatch's own default white/"Bone" starting colour, caught by a real
+     screenshot rather than assumed from the rule alone). */
+  content: '+'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 14px; height: 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-sans); font-size: 11px; line-height: 1; font-weight: 700; color: #fff;
+  background: rgba(28, 24, 20, .55); pointer-events: none;
+}
+
+.merch-customizer__placement-presets { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+
+/* COLOUR AND PRINT, ONE VISUAL UNIT (Phase 27) — see the component's own
+   comment above the wrapper. Each clustered group keeps its own padding
+   but loses its own border/radius/background, so the OUTER cluster reads
+   as a single bordered panel with one internal divider, not two cards
+   stacked with a gap between them. */
+.merch-customizer__part-cluster {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.merch-customizer__group--clustered {
+  background: transparent; border: none; border-radius: 0;
+}
+.merch-customizer__group--clustered + .merch-customizer__group--clustered {
+  border-top: 1px solid var(--rule-soft);
+}
+
+/* WHICH PART THE PRINT CONTROLS BELOW ARE ALSO POINTED AT — the same
+   `regionPrintTarget` value, surfaced here too so picking a part in
+   either control highlights it in both. A left accent bar plus a tinted
+   background, not colour alone, so the state reads even without colour
+   vision. */
+.merch-customizer__region-row {
+  display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+  padding: var(--space-xs) var(--space-sm); margin: 0 calc(var(--space-sm) * -1);
+  border-radius: var(--radius); border-left: 2px solid transparent;
+}
+.merch-customizer__region-row.is-active {
+  background: var(--inset); border-left-color: var(--accent);
+}
+.field--inline { display: flex; align-items: center; gap: var(--space-sm); }
+.field--inline .field__label { margin: 0; }
+
+.merch-customizer__success { color: var(--good-ink); font-size: var(--size-meta); margin: 0; }
+
+.merch-customizer__design-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+/* Phase 40: at 320px, the row's two children (the load button, and the
+   confirm/cancel pair that replaces the single Delete button) no longer
+   both fit on one line -- without wrap, the ROW itself (and so the whole
+   page) overflowed horizontally by 43px, confirmed with a real narrow
+   -viewport screenshot. `flex-wrap` lets the confirm/cancel pair drop to
+   its own line instead, the same pattern `.merch-customizer__secondary
+   -actions` already uses just below. 390px and wider were never
+   affected -- both children already fit there. */
+.merch-customizer__design-row { display: flex; align-items: center; gap: var(--space-sm); justify-content: space-between; flex-wrap: wrap; }
+.merch-customizer__design-swatch {
+  display: inline-block; width: 12px; height: 12px; border-radius: var(--radius); margin-right: var(--space-sm);
+  border: 1px solid var(--rule-soft); vertical-align: middle;
+}
+.merch-customizer__confirm-delete { display: flex; gap: var(--space-xs); }
+.merch-customizer__secondary-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.merch-customizer__dirty {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink); margin: 0;
+}
+.merch-customizer__saved-indicator {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--good-ink); margin: 0;
+}
+.merch-customizer__drag-target { display: flex; gap: var(--space-sm); }
+
+/* ── Design Request page ────────────────────────────────────────────────── */
+
+.design-request__layout {
+  display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(280px, 1.1fr); gap: var(--space-xl);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .design-request__layout { grid-template-columns: 1fr; }
+}
+.design-request__reference, .design-request__controls {
+  display: flex; flex-direction: column; gap: var(--space-lg);
+}
+.design-request__concepts {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-md);
+}
+.design-request__concept {
+  margin: 0; border: 1px solid var(--rule-soft); border-radius: var(--radius); overflow: hidden; background: var(--inset);
+}
+.design-request__concept img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.design-request__concept figcaption {
+  padding: var(--space-xs) var(--space-sm); font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+.design-request__use-as-print {
+  display: block; margin: 0 var(--space-sm) var(--space-sm); font-size: var(--size-micro); text-align: center;
+}
+
+/* ── the students workspace (Phase 41) ── */
+
+.students-assignment-filters { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
+.students-assignment-filter__count { color: var(--ink-tertiary); }
+
+.students-start-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md);
+}
+/* A real, measured overflow at 320px (13px, confirmed by reading each grid
+   item's own getBoundingClientRect rather than guessed from the grid rule
+   alone): the icon rail (56px) plus .main's own padding (2 x
+   --space-3xl, 56px) leaves 208px of content width at this viewport, 12px
+   short of the grid's own 220px column minimum. A single column fits any
+   width down to 0 and is the ordinary, readable fallback for a 4-card
+   grid this narrow anyway. */
+@media (max-width: 420px) {
+  .students-start-grid { grid-template-columns: 1fr; }
+}
+.students-start-option {
+  display: flex; flex-direction: column; gap: var(--space-xs); position: relative;
+  padding: var(--space-lg); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); text-decoration: none; color: inherit; transition: border-color .16s ease;
+}
+a.students-start-option:hover { border-color: var(--accent); }
+.students-start-option.is-disabled { opacity: .6; cursor: not-allowed; }
+.students-start-option__title {
+  font-family: var(--font-sans); font-weight: 600; font-size: var(--size-body-lg); color: var(--ink);
+}
+.students-start-option__detail { font-size: var(--size-meta); color: var(--ink-tertiary); line-height: 1.5; }
+.students-start-option .nav__soon { align-self: flex-start; }
+
+/* ── the students library & glossary (Phase 43) ──
+   Same card-grid visual language as .students-start-grid above, kept as its
+   own named class rather than reused: every card here is a real, always
+   -enabled link to an existing tool, a different claim from "start
+   something new"'s mix of one real and three SOON options. */
+.students-library-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md);
+  margin-bottom: var(--space-xl);
+}
+@media (max-width: 420px) {
+  .students-library-grid { grid-template-columns: 1fr; }
+}
+.students-library-card {
+  display: flex; flex-direction: column; gap: var(--space-xs);
+  padding: var(--space-lg); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); text-decoration: none; color: inherit; transition: border-color .16s ease;
+}
+.students-library-card:hover { border-color: var(--accent); }
+.students-library-card__title {
+  font-family: var(--font-sans); font-weight: 600; font-size: var(--size-body-lg); color: var(--ink);
+}
+.students-library-card__count { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--accent); }
+.students-library-card__detail { font-size: var(--size-meta); color: var(--ink-tertiary); line-height: 1.5; min-height: 1.5em; }
+
+.students-glossary-list { display: flex; flex-direction: column; gap: 0; margin: var(--space-lg) 0 0; }
+.students-glossary-term { padding: var(--space-md) 0; border-bottom: 1px solid var(--rule-faint); }
+.students-glossary-term dt { font-family: var(--font-sans); font-weight: 600; color: var(--ink); margin-bottom: var(--space-xs); }
+.students-glossary-term dd {
+  font-size: var(--size-body-lg); color: var(--ink-body); line-height: 1.6; margin: 0; max-width: 62ch;
+}
+
+/* ── study boards: the Students workspace's own moodboard (0085) ──
+   The prototype's student board (sw-moodboard) is a strip of boards over a
+   Pinterest-style masonry of pins. This is that layout in this product's own
+   language — paper, ink, mono labels, 2px corners — rather than the
+   prototype's purple gradients and 14px radii, which nothing else here uses. */
+/* A LINK THAT LOOKS LIKE A BUTTON. `.button` was written for <button>, which is
+   a block-ish box; on an inline <a> its height does not apply and the label
+   underlines, so the "button" rendered as a thin underlined bar. */
+.students-button-link {
+  display: inline-flex; align-items: center; justify-content: center; align-self: flex-start;
+  text-decoration: none;
+}
+
+.student-moodboards { display: flex; flex-direction: column; gap: var(--space-lg); }
+.student-moodboards__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+.student-moodboards__search { flex: 1 1 260px; display: flex; min-width: 0; }
+.student-moodboards__error {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); margin: 0;
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--warn-ink);
+  background: var(--warn-bg); border-left: 3px solid var(--warn-ink); padding: var(--space-md) var(--space-lg);
+}
+.student-moodboards__status {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-meta); color: var(--good-ink);
+  background: var(--good-bg); border-left: 3px solid var(--good-ink); padding: var(--space-md) var(--space-lg);
+}
+
+.student-board-create {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.student-board-create .sheet-bar { margin-top: 0; }
+.student-board-create__row { display: flex; flex-wrap: wrap; gap: var(--space-lg); }
+.student-board-create__row > .field { flex: 1 1 240px; }
+.student-board-create__actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+
+/* The strip scrolls sideways INSIDE itself — never the page. */
+.student-moodboards__strip {
+  list-style: none; margin: 0; padding: 0 0 var(--space-md);
+  display: flex; gap: var(--space-md); overflow-x: auto;
+}
+.student-moodboards__strip > li { display: flex; }
+.student-board-tile {
+  width: 168px; flex: 0 0 168px; display: flex; flex-direction: column; gap: var(--space-xs);
+  padding: var(--space-sm); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); cursor: pointer; text-align: left; font: inherit; color: inherit;
+}
+.student-board-tile:hover { border-color: var(--accent); }
+.student-board-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.student-board-tile.is-selected { border: 2px solid var(--accent); padding: calc(var(--space-sm) - 1px); }
+.student-board-tile__cover {
+  display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px;
+  height: 96px; background: var(--inset); border-radius: var(--radius-sharp); overflow: hidden;
+}
+.student-board-tile__cover img { width: 100%; height: 100%; min-height: 0; object-fit: cover; display: block; }
+.student-board-tile__cover img:first-child { grid-row: 1 / -1; }
+.student-board-tile__cover img:only-child { grid-column: 1 / -1; }
+.student-board-tile__empty {
+  grid-column: 1 / -1; grid-row: 1 / -1; display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.student-board-tile__name {
+  font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.student-board-tile__count { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.student-board-tile--new { border-style: dashed; align-items: center; justify-content: center; min-height: 140px; }
+.student-board-tile__plus { font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink-tertiary); }
+
+.student-board {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-xl); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.student-board .sheet-bar { margin: var(--space-md) 0 0; }
+.student-board__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+/* Serif, because a board's name is the student's own voice — the same reason
+   .moodboards__board-name is serif on the Designer's boards. */
+.student-board__name {
+  flex: 1 1 240px; min-width: 0; font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink);
+  border: none; border-bottom: 1px solid transparent; background: transparent; padding: var(--space-xs) 0;
+}
+.student-board__name:hover, .student-board__name:focus { border-bottom-color: var(--rule-soft); outline: none; }
+.student-board__actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.student-board__confirm {
+  display: flex; flex-direction: column; gap: var(--space-sm);
+  background: var(--warn-bg); border: 1px solid rgba(143, 53, 32, .28); border-left: 3px solid var(--warn-ink);
+  border-radius: var(--radius); padding: var(--space-md) var(--space-lg);
+}
+.student-board__confirm-text { margin: 0; font-size: var(--size-body); line-height: 1.5; color: var(--warn-ink); }
+.student-board__confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+
+.student-board__study { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: var(--space-lg); }
+.student-board__field { min-width: 0; }
+.student-board__textarea { min-height: 84px; resize: vertical; line-height: 1.5; }
+.student-board__save-state { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-tertiary); }
+.student-board__chips, .student-board__swatches {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm);
+}
+.student-board__chips-empty { font-size: var(--size-meta); color: var(--ink-tertiary); }
+.student-chip {
+  display: inline-flex; align-items: center; gap: var(--space-xs); max-width: 100%;
+  padding: 2px var(--space-xs) 2px var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--inset); font-size: var(--size-meta); color: var(--ink); overflow-wrap: anywhere;
+}
+.student-chip__remove {
+  width: 20px; height: 20px; flex: 0 0 20px; border: none; border-radius: var(--radius); background: transparent;
+  color: var(--ink-tertiary); cursor: pointer; font-family: var(--font-sans); line-height: 1;
+}
+.student-chip__remove:hover, .student-chip__remove:focus-visible { background: var(--warn-bg); color: var(--warn-ink); }
+.student-board__inline-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: var(--space-sm); }
+.student-board__inline-add .field__input { flex: 1 1 160px; }
+.student-swatch {
+  display: inline-flex; align-items: center; gap: var(--space-sm);
+  padding: 2px var(--space-xs) 2px 2px; border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface);
+}
+.student-swatch__chip {
+  width: 22px; height: 22px; flex: 0 0 22px; border-radius: var(--radius-sharp); border: 1px solid rgba(28, 24, 20, .2);
+  print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+.student-swatch__hex { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-body); }
+.student-board__colour-input {
+  width: 40px; height: 30px; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--inset);
+}
+
+.student-board__add-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md); }
+.student-board__hint { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.student-board__uploading { margin: 0; font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary); }
+.student-board__missing-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--warn-bg); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius);
+}
+
+/* The drop zone is the pin area itself, and it says so when a file is over it. */
+.student-board__pins {
+  border: 1px dashed transparent; border-radius: var(--radius); padding: var(--space-xs);
+  transition: border-color .12s ease, background .12s ease;
+}
+.student-board__pins.is-drop-target { border-color: var(--accent); background: var(--warn-bg); }
+.student-board__no-pins {
+  margin: 0; padding: var(--space-2xl); text-align: center; font-size: var(--size-body); color: var(--ink-tertiary);
+  border: 1px dashed var(--rule-soft); border-radius: var(--radius); background: var(--inset);
+}
+
+/* Masonry by columns: every pin keeps its own proportions. */
+.student-board__masonry { list-style: none; margin: 0; padding: 0; columns: 4 200px; column-gap: var(--space-md); }
+.student-board__masonry-item { break-inside: avoid; margin-bottom: var(--space-md); }
+.student-pin {
+  display: flex; flex-direction: column; width: 100%; padding: 0; text-align: left; overflow: hidden;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius); background: var(--surface);
+  cursor: pointer; font: inherit; color: inherit;
+}
+.student-pin:hover { border-color: var(--accent); }
+.student-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.student-pin__img { display: block; width: 100%; height: auto; background: var(--inset); }
+.student-pin__missing {
+  display: flex; align-items: center; justify-content: center; min-height: 120px;
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink); background: var(--warn-bg);
+}
+.student-pin__meta { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); }
+.student-pin__category {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px; text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+.student-pin__marks { margin-left: auto; font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent); }
+.student-pin__note {
+  padding: 0 var(--space-md) var(--space-md); font-size: var(--size-meta); line-height: 1.45; color: var(--ink-body);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* ── the study view: one pin, large, and the tools it is studied with ── */
+.study-viewer__backdrop {
+  position: fixed; inset: 0; z-index: 30; overflow-y: auto;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: var(--space-2xl) var(--space-lg); background: rgba(28, 24, 20, .55);
+}
+.study-viewer {
+  width: min(1120px, 100%); display: flex; flex-direction: column; outline: none;
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .25);
+}
+.study-viewer__head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md);
+  padding: var(--space-lg) var(--space-xl); border-bottom: 1px solid var(--rule);
+}
+.study-viewer__title { margin: 0; font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink); }
+.study-viewer__board { margin: var(--space-xs) 0 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.study-viewer__close {
+  width: 30px; height: 30px; flex: 0 0 30px; border-radius: var(--radius); border: 1px solid var(--rule-soft);
+  background: var(--inset); cursor: pointer; font-family: var(--font-sans); font-size: var(--size-title); line-height: 1;
+}
+.study-viewer__body {
+  display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-xl); padding: var(--space-xl);
+}
+.study-viewer__stage-column { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
+.study-viewer__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.study-viewer__hint { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.study-viewer__stage-frame {
+  display: flex; align-items: flex-start; justify-content: center; padding: var(--space-md);
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+}
+/* EXACTLY THE IMAGE'S BOX — see StudyPinViewer's header. */
+.study-viewer__stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; touch-action: none; }
+.study-viewer__stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.study-viewer__stage.is-mark, .study-viewer__stage.is-crop { cursor: crosshair; }
+.study-viewer__stage.is-crop { overflow: hidden; }
+.study-viewer__stage .moodboards__annotation-marker { line-height: 1; }
+.study-viewer__image {
+  display: block; max-width: 100%; max-height: 62vh; width: auto; height: auto; user-select: none;
+}
+/* Once the picture's proportions are known the stage carries them (inline,
+   computed from the image itself), and the picture fills the stage exactly —
+   a small reference is scaled up to be studied, a large one down to fit. */
+.study-viewer__stage.is-sized { display: block; }
+.study-viewer__stage.is-sized .study-viewer__image { width: 100%; height: 100%; max-height: none; }
+.study-viewer__crop-rect {
+  position: absolute; pointer-events: none; border: 2px solid var(--accent);
+  background: rgba(185, 60, 38, .12); box-shadow: 0 0 0 9999px rgba(28, 24, 20, .35);
+}
+.study-viewer__missing { width: 100%; min-height: 240px; }
+.study-viewer__form {
+  display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-lg);
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+}
+.study-viewer__form-row { display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.study-viewer__form-row > .field { flex: 1 1 160px; }
+.study-viewer__form-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.study-viewer__panel { display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; }
+.study-viewer__note { min-height: 96px; resize: vertical; line-height: 1.5; }
+.study-viewer__section {
+  display: flex; flex-direction: column; gap: var(--space-sm); padding-top: var(--space-md); border-top: 1px solid var(--rule);
+}
+.study-viewer__section-title {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-meta); font-weight: 700;
+  letter-spacing: .7px; text-transform: uppercase; color: var(--ink);
+}
+.study-viewer__empty { margin: 0; font-size: var(--size-meta); line-height: 1.5; color: var(--ink-tertiary); }
+.study-viewer__swatches { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+.study-viewer__swatches .student-swatch { justify-content: space-between; }
+
+@media (max-width: 900px) {
+  .study-viewer__body { grid-template-columns: minmax(0, 1fr); }
+  .study-viewer__backdrop { padding: var(--space-md) var(--space-sm); }
+}
+@media (max-width: 520px) {
+  .student-board { padding: var(--space-md); }
+  .student-board__masonry { columns: 2 120px; }
+}
+
+/* ── a study board, printed: one page to hand in ── */
+.study-sheet__brief {
+  margin: 0 0 var(--space-md); max-width: 70ch; white-space: pre-wrap;
+  font-size: var(--size-body-lg); line-height: 1.6; color: var(--ink-body);
+}
+.study-sheet__unset { font-style: italic; color: var(--ink-tertiary); }
+.study-sheet__keywords { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.study-sheet__keywords li {
+  border: 1px solid var(--rule); border-radius: var(--radius); padding: 2px var(--space-md); font-size: var(--size-meta);
+}
+.study-sheet__section { margin-top: var(--space-2xl); }
+.study-sheet__palette { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.study-sheet__palette li { display: flex; flex-direction: column; align-items: center; gap: var(--space-xs); }
+.study-sheet__colour {
+  width: 56px; height: 56px; border: 1px solid var(--rule-strong);
+  print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+.study-sheet__hex { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-body); }
+.study-sheet__pins { list-style: none; margin: 0; padding: 0; columns: 2 260px; column-gap: var(--space-lg); }
+.study-sheet__pin { break-inside: avoid; page-break-inside: avoid; margin: 0 0 var(--space-lg); }
+.study-sheet__figure { margin: 0; }
+.study-sheet__frame { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+.study-sheet__frame img { display: block; max-width: 100%; height: auto; }
+.study-sheet__frame .moodboards__annotation-marker {
+  line-height: 1; cursor: default; print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+.study-sheet__missing { display: flex; width: 100%; min-height: 120px; }
+.study-sheet__caption { margin-top: var(--space-xs); font-size: var(--size-meta); line-height: 1.5; color: var(--ink-body); }
+.study-sheet__category {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px; text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+.study-sheet__marks { margin: var(--space-xs) 0 0; padding-left: var(--space-xl); }
+.study-sheet__sources { margin: 0; white-space: pre-wrap; line-height: 1.6; font-size: var(--size-body); }
+
+@media print {
+  /* The palette stays on one page; the pins may run across several, so only
+     each PIN is kept whole (above), never the whole section. */
+  .study-sheet__palette { break-inside: avoid; page-break-inside: avoid; }
+  .study-sheet__frame .moodboards__annotation-marker { box-shadow: none; }
+}

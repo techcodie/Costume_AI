@@ -485,7 +485,9 @@ test.describe('the production measurement sheet', () => {
     const source = strip(path.join(HERE, '..', 'app', 'measurements', 'specs', '[id]', 'print', 'page.tsx'))
       + '\n' + strip(path.join(HERE, '..', 'lib', 'production-house.ts'));
     const paths = [...source.matchAll(/apiFetch<[^>]*>\(\s*session,\s*[`']([^`']+)[`']/g)].map((m) => m[1]);
-    expect(paths.sort()).toEqual(['/v1/measurement-specifications/${id}', '/v1/orgs/current', '/v1/projects${query}'].sort());
+    expect(paths.sort()).toEqual(
+      ['/v1/measurement-specifications/${id}?projectId=${session.projectId}', '/v1/orgs/current', '/v1/projects${query}'].sort(),
+    );
     expect(source).not.toMatch(/localStorage|sessionStorage|\bfetch\(/);
     /* The body section is the workspace's own binding, not a re-derivation. */
     expect(source).toMatch(/bindMeasurements\(spec\.poms, spec\.baseSizeLabel, \{\}\)/);

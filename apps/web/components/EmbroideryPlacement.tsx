@@ -27,7 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { renderStitchedLayer } from './EmbroideryCanvas';
-import type { Placement, StitchPlan } from '../lib/embroidery';
+import type { Placement, PlacementGeometry, StitchPlan } from '../lib/embroidery';
 import {
   DEFAULT_GARMENT, garmentSrc, type GarmentAssetKey, type GarmentSide,
 } from '../lib/garment-assets';
@@ -58,7 +58,7 @@ export function composeOnGarment(
   ctx: CanvasRenderingContext2D,
   garment: HTMLImageElement,
   plan: StitchPlan | null,
-  placement: Placement,
+  placement: PlacementGeometry,
   w: number,
   h: number,
 ): void {
@@ -74,35 +74,141 @@ export function composeOnGarment(
   const cx = w * placement.x;
   const cy = h * placement.y;
 
+  /* RESTRUCTURED, PHASE 54 -- the design (shadow, stitches, and the
+     cloth-light pass below) is now built on its own blank `layer` canvas,
+     composited onto `ctx` once at the end. `ctx` already carries the
+     finished, untouched garment (drawn above); nothing below ever draws
+     into it directly, so garment colour and every region override stay
+     byte-identical to before this design existed -- the separate layer
+     alone is not what makes that true, though; see the mask below for the
+     part that actually does.
+
+     A FIRST VERSION OF THIS COMMENT CLAIMED `multiply` against a fully
+     transparent destination produces a transparent result, so a separate
+     blank layer alone would keep the multiply-shadow pass scoped to the
+     design's own footprint. THAT IS WRONG, and it shipped briefly before
+     being caught by this file's own regression test: measured directly
+     (`ctx.globalCompositeOperation = 'multiply'` at alpha 0.3 over an
+     EMPTY destination), the result is `rgba(126,126,126,77)`, not
+     transparent -- the canvas spec's separable-blend-mode maths still
+     produces a visible, if faint, result from an empty backdrop. Print's
+     own fix (`composePrintOnGarment`) was never actually protected by
+     "transparent produces nothing" either; it happened to be invisible
+     there only because that faint wash composites the garment back onto
+     an export that already shows the SAME garment underneath, so a
+     low-alpha self-blend reads as noise. A hoodie's hood-colour override
+     is a DIFFERENT colour from the body right next to it, so the same
+     faint, blurred wash reads as a measurable colour shift there instead
+     -- exactly the regression this file's own test caught a second time.
+
+     THE ACTUAL FIX: capture the design's own shape (shadow + stitches,
+     before the multiply pass touches anything) as a mask, run the multiply
+     -shadow pass as before, then `destination-in` against that mask to
+     discard whatever the multiply pass painted OUTSIDE the design's own
+     footprint -- the faint wash included. This is a real clip, not an
+     incidental one; the design's own shape is also the ONLY footprint the
+     multiply pass needs, so nothing of intent is lost by removing
+     everything else it unintentionally painted. */
+  const layer = document.createElement('canvas');
+  layer.width = w;
+  layer.height = h;
+  const lctx = layer.getContext('2d');
+  if (lctx === null) return;
+
   /* Stitched ONCE, drawn twice. The shadow and the work are the same pixels
      at different offsets, so building the layer per pass would be doing the
      expensive half of the job for a blur nobody looks at directly. */
-  const layer = renderStitchedLayer(plan, scale);
+  const stitched = renderStitchedLayer(plan, scale);
   const paint = (): void => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((placement.rotation * Math.PI) / 180);
-    ctx.drawImage(layer, -layer.width / 2, -layer.height / 2);
-    ctx.restore();
+    lctx.save();
+    lctx.translate(cx, cy);
+    lctx.rotate((placement.rotation * Math.PI) / 180);
+    lctx.drawImage(stitched, -stitched.width / 2, -stitched.height / 2);
+    lctx.restore();
   };
 
   /* 2 · the work has thickness, so it throws a shadow onto the cloth */
-  ctx.save();
-  ctx.globalAlpha = 0.4;
-  ctx.filter = 'blur(3px)';
-  ctx.translate(2.5, 3);
+  lctx.save();
+  lctx.globalAlpha = 0.4;
+  lctx.filter = 'blur(3px)';
+  lctx.translate(2.5, 3);
   paint();
-  ctx.restore();
+  lctx.restore();
 
   /* 3 · the stitches */
   paint();
 
-  /* 4 · THE CLOTH'S LIGHT, BACK OVER THE TOP */
-  ctx.save();
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.globalAlpha = 0.34;
-  ctx.drawImage(garment, 0, 0, w, h);
-  ctx.restore();
+  /* THE MASK -- a snapshot of the design's own shape (shadow + stitches)
+     taken NOW, before the multiply pass below paints anything else onto
+     `layer`. This is what the final `destination-in` clips back to. */
+  const mask = document.createElement('canvas');
+  mask.width = w;
+  mask.height = h;
+  const mctx = mask.getContext('2d');
+  if (mctx === null) return;
+  mctx.drawImage(layer, 0, 0);
+
+  /* 4 · THE CLOTH'S LIGHT, BACK OVER THE TOP -- LUMINANCE ONLY, NEVER HUE.
+     A straight multiply of the full-colour garment tints every thread
+     toward the GARMENT'S OWN colour, not just its shading: measured on a
+     real red garment photo, a white thread read back as rgb(211,156,156)
+     -- a 55-point gap between the red channel and green/blue, a visible
+     pink cast on what the artwork actually asked for as white. The same
+     measurement on a near-neutral black garment showed no such gap (every
+     channel moved together), which is why this went unnoticed there: the
+     defect is specifically proportional to how SATURATED the garment's own
+     colour is, invisible on white or black and worst on a strongly
+     saturated colour.
+     `grayscale(1)` desaturates the re-applied copy before the multiply, so
+     folds/shadows/highlights still cross the design (the whole reason this
+     pass exists) while the garment's own HUE never reaches the thread.
+     Verified: the same white-thread sample on the same red garment now
+     reads rgb(170,168,162) -- channels within 8 of each other, the near
+     -neutral shift the black garment already showed, not a colour shift.
+
+     SOFTENED, PHASE 54 -- the real-photo ghosting `composePrintOnGarment`
+     found and fixed in Phase 53 reproduces here too, confirmed directly: a
+     real embroidery pipeline (the actual `sampleArtwork`/`dominantColours`/
+     `buildRegions`/`buildPlan`/`renderStitchedLayer` functions, not a
+     stand-in) run against all five Phase 53 benchmark photos showed the
+     same garment text/logos ghosting through the stitched design, with
+     genuine stitch texture on top of the ghost. Same fix, now safe because
+     of the restructuring above: a blur on this re-applied copy, scaled
+     with `w` the same way `target` above already scales with it. */
+  lctx.save();
+  lctx.globalCompositeOperation = 'multiply';
+  lctx.globalAlpha = 0.34;
+  lctx.filter = `grayscale(1) blur(${w * 0.02}px)`;
+  lctx.drawImage(garment, 0, 0, w, h);
+  lctx.restore();
+
+  /* THE CLIP -- discards whatever the multiply pass just painted outside
+     the design's own footprint (the measured, non-zero wash over an empty
+     backdrop described above), keeping only the shape `mask` captured
+     before that pass ran. This is the step that actually makes the
+     multiply-shadow pass local -- not the separate `layer` by itself. */
+  lctx.save();
+  lctx.globalCompositeOperation = 'destination-in';
+  lctx.drawImage(mask, 0, 0);
+  lctx.restore();
+
+  /* THE SILHOUETTE CLIP -- `composePrintOnGarment` (MerchandiseCustomizer.tsx)
+     has had this since Phase 16/17; this function never did, which is
+     exactly why a design dragged past a real photographed garment's own
+     edge used to land on the photo's own background (documented as a known
+     v1 gap in every Phase 56 checkpoint, closed here). Discards anything
+     that spilled past wherever the garment image is actually opaque --
+     the illustration's own transparent corners for the flat guide, the
+     real silhouette for a photographed garment whose background has been
+     alpha-matted out (`docs/embroidery-garment-photo-licenses.md`). A
+     DIFFERENT, still-necessary constraint from the footprint clip above —
+     neither substitutes for the other. */
+  lctx.save();
+  lctx.globalCompositeOperation = 'destination-in';
+  lctx.drawImage(garment, 0, 0, w, h);
+  lctx.restore();
+
+  ctx.drawImage(layer, 0, 0);
 }
 
 export interface EmbroideryPlacementProps {
@@ -143,6 +249,12 @@ export interface EmbroideryPlacementProps {
   /** WHICH garment to draw it on. Defaults to the committed t-shirt, so every
    * caller that has not chosen a surface behaves exactly as it did before. */
   garment?: GarmentAssetKey;
+  /** A real photographed garment to draw INSTEAD of the generated surface —
+   * the studio's t-shirt photos, which are front views. Any image URL works:
+   * `composeOnGarment` treats its `garment` as whatever image was loaded,
+   * never as the generated drawing specifically. Absent, `garment`/`side`
+   * decide what is drawn, exactly as before. */
+  photoSrc?: string;
 }
 
 /**
@@ -186,7 +298,7 @@ function Marquee({ plan, placement, fit }: {
 
 export function EmbroideryPlacementView({
   plan, placement, placements, onMove, onMoveEnd, onGarmentReady,
-  side = 'front', garment: garmentKey = DEFAULT_GARMENT,
+  side = 'front', garment: garmentKey = DEFAULT_GARMENT, photoSrc,
 }: EmbroideryPlacementProps): React.ReactElement {
   const drawn = placements ?? [placement];
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -200,9 +312,9 @@ export function EmbroideryPlacementView({
     let live = true;
     img.onload = () => { if (live) setGarment(img); };
     img.onerror = () => { if (live) setGarment(null); };
-    img.src = garmentSrc(garmentKey, side);
+    img.src = photoSrc ?? garmentSrc(garmentKey, side);
     return () => { live = false; };
-  }, [side, garmentKey]);
+  }, [side, garmentKey, photoSrc]);
 
   useEffect(() => { onGarmentReady?.(garment); }, [garment, onGarmentReady]);
 

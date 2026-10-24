@@ -21,7 +21,7 @@ export async function PUT(
   const body = await request.json();
   const result = await apiFetch<unknown>(
     session,
-    `/v1/garment-identities/${identityId}/ease/${encodeURIComponent(region)}`,
+    `/v1/garment-identities/${identityId}/ease/${encodeURIComponent(region)}?projectId=${session.projectId}`,
     { method: 'PUT', body: JSON.stringify(body) },
   );
   return NextResponse.json(result.body, { status: result.status });

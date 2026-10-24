@@ -95,6 +95,10 @@ const ROUTES = [
   '/characters', '/measurements', '/projects', '/dashboard', '/budget',
   '/vendors', '/moodboards', '/houses', '/settings', '/content',
   '/breakdown/print', '/breakdown/print/character',
+  // Phase 9 — the two new project-wide index pages.
+  '/design-requests', '/merchandise/designs',
+  // 0085 — the Students workspace's own study boards.
+  '/students/moodboards',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {

@@ -100,20 +100,39 @@ services:
   # signing untested until deploy, which is where signature bugs are most
   # expensive.
   minio:
-  # PULLED FROM QUAY, NOT DOCKER HUB.
+  # PHASE 24 — PULLED FROM AN UNOFFICIAL GHCR MIRROR, NOT QUAY, NOT DOCKER HUB.
   #
-  # MinIO removed `minio/minio` from Docker Hub. The pull now fails with
-  # "pull access denied ... repository does not exist or may require
-  # 'docker login'", which reads like a credentials problem and is not one —
-  # the repository is gone. quay.io is where MinIO publishes.
+  # Both prior registries are dead ends, and permanently rather than
+  # transiently. Docker Hub removed `minio/minio` first (see the history this
+  # comment replaces). The move to quay.io that followed stopped working too:
+  # quay's anonymous token endpoint still returns a 200 and a well-formed JWT
+  # for `repository:minio/minio:pull`, but the token's own `access` grant is
+  # `"actions":[]` — empty — so every pull 401s regardless of tag, reproduced
+  # directly against `quay.io/v2/auth` rather than assumed from the Docker
+  # CLI's own error text. And MinIO's own `dl.min.io` binary releases are
+  # GONE too, not just the images: every platform path now returns HTTP 410
+  # with "The open-source MinIO Server, MinIO Client (mc) and MinIO KES
+  # projects are archived and no longer maintained. MinIO does not provide
+  # product support, security updates, or security advisories for them."
+  # That is MinIO Inc.'s own words, as of this phase. There is no official
+  # distribution left to pin a tag against — the fix available to Phase
+  # 21-23 (find the surviving official host, point at it) does not exist
+  # anymore.
   #
-  # THE TAG IS UNCHANGED, and that was checked rather than assumed: the quay
-  # API reports RELEASE.2024-10-13T13-34-11Z present, multi-arch, all six child
-  # manifests available, digest sha256:9535594a…, and an anonymous
-  # `docker pull` of it succeeds. A release tag that had not carried over would
-  # have meant picking a different one, which is a change of version rather
-  # than a change of registry.
-    image: quay.io/minio/minio:RELEASE.2024-10-13T13-34-11Z
+  # So this is a DELIBERATE, DOCUMENTED TRUST DECISION, not a quiet tag swap.
+  # `intikhab49/minio-from-source` republishes MinIO's own AGPLv3-licensed
+  # source, built, not merely re-hosted — `docker run --entrypoint minio ...
+  # --version` prints a real commit-id and reports go1.27.1/linux/arm64, `mc`
+  # is bundled and the entrypoint/cmd shape is unchanged from the official
+  # image, and the CORS/health-check behaviour this file depends on were both
+  # smoke-tested directly against this exact digest before it was pinned
+  # here. It is still a THIRD PARTY rebuilding an archived project, not MinIO
+  # Inc. — acceptable for LOCAL DEVELOPMENT, where this container never holds
+  # anything but disposable fixture data behind localhost, and NOT a
+  # statement about what production should run. Pinned by digest, not only
+  # tag, because an unofficial mirror's tag immutability is a courtesy, not a
+  # registry guarantee.
+    image: ghcr.io/intikhab49/minio-from-source:RELEASE.2025-10-15T17-29-55Z@sha256:2f8b766596654949c4222fc363067aa6def1aa73fde382870f84e098ea12eb86
     container_name: costume-minio-${COMPOSE_PROJECT_NAME:-costume}
     restart: unless-stopped
     command: [ 'server', '/data', '--console-address', ':9001' ]

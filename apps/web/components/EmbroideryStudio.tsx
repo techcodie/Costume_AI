@@ -68,6 +68,44 @@ const MAX_BYTES = 12 * 1024 * 1024;
 type View = 'design' | 'garment';
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
+/**
+ * REAL PHOTOGRAPHED GARMENTS, PHASE 56 — alongside the generated t-shirt
+ * guide (a placement GUIDE only, see its own caption text below),
+ * two real, licensed t-shirt photographs (full source/licence record in
+ * `docs/embroidery-garment-photo-licenses.md`), sourced one-per-colour
+ * rather than one photo meant to be recoloured — which is what let this
+ * succeed where the earlier, stricter photographic-garment effort
+ * (`docs/photographic-garment-asset-brief.md`) stayed blocked: that one
+ * needed a single photo with enough directional-lighting range to survive
+ * being recoloured into every colour, and clean, freely-licensed
+ * photography meeting that bar proved very hard to find. A photo that only
+ * ever needs to look right in its OWN, already-correct colour has no such
+ * requirement.
+ * Composited through the SAME `composeOnGarment` the illustration already
+ * uses — proven ghost-free and wash-free against real photos in Phases
+ * 53-55 — so adding a real photo here needed no change to the compositor
+ * itself, only a way to point at a different image.
+ *
+ * RE-SOURCED: the original white/black pair (both casual flat-lay/hanger
+ * shots, one with strong directional window-light shadows) read as
+ * amateur next to a true studio mockup. Both replaced with clean,
+ * evenly-lit, plain-background studio photography — full source/licence
+ * record, including why BLACK specifically was dropped rather than
+ * replaced (nothing freely-licensed at this quality bar turned up after
+ * checking three stock libraries), in
+ * `docs/embroidery-garment-photo-licenses.md`.
+ *
+ * OFFERED ON THE T-SHIRT'S FRONT ONLY. Both photos are front views of a tee,
+ * so on any other garment, or on the back, the generated surface is what
+ * is drawn and the choice is not shown — a photo of the wrong garment would
+ * be a picture of something this costume is not.
+ */
+type GarmentChoice = 'illustration' | 'white-tee' | 'grey-tee';
+const GARMENT_CHOICES: { key: GarmentChoice; label: string; src: string | null }[] = [
+  { key: 'illustration', label: 'Illustration guide', src: null },
+  { key: 'white-tee', label: 'White tee (real photo)', src: '/embroidery/garment-photo-white-tee.png' },
+  { key: 'grey-tee', label: 'Grey tee (real photo)', src: '/embroidery/garment-photo-grey-tee.png' },
+];
 const DENSITIES: { key: Density; label: string }[] = [
   { key: 'low', label: 'Low' }, { key: 'medium', label: 'Medium' }, { key: 'high', label: 'High' },
 ];
@@ -277,6 +315,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
    */
   /* The list, the two stacks and the open gesture are ONE reducer — see
      `reducePlacements` below for why that is not an implementation detail. */
+  const [garmentChoice, setGarmentChoice] = useState<GarmentChoice>('illustration');
   const [garmentImage, setGarmentImage] = useState<HTMLImageElement | null>(null);
   /**
    * WHICH SIDE THE GUIDE SHOWS. Chosen by the preset, and deliberately NOT
@@ -294,6 +333,11 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
    * a costume's own components are free text and say nothing about cut.
    */
   const [garment, setGarment] = useState<GarmentAssetKey>(DEFAULT_GARMENT);
+  /* A photograph only where one exists: the tee's front. See GARMENT_CHOICES. */
+  const photoApplies = garment === 'tshirt' && garmentSide === 'front';
+  const photoSrc = photoApplies
+    ? GARMENT_CHOICES.find((g) => g.key === garmentChoice)?.src ?? undefined
+    : undefined;
   const [dropping, setDropping] = useState(false);
   const [zoom, setZoom] = useState(1);
 
@@ -864,7 +908,9 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
    * a second implementation, at four times the preview's size.
    */
   const exportPng = useCallback(() => {
-    if (plan === null) return;
+    // Guards the action itself, not only the button that triggers it — the
+    // button's own `disabled` can be out of step with a programmatic click.
+    if (plan === null || plan.stitches.length === 0) return;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (ctx === null) return;
@@ -914,7 +960,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
    * than when the costume was selected.
    */
   const saveDesign = useCallback(async () => {
-    if (costumeId === '' || plan === null) return;
+    if (costumeId === '' || plan === null || plan.stitches.length === 0) return;
     setSave('saving');
     setSaveNote(null);
     try {
@@ -1006,6 +1052,24 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
   }, [costumeId, plan, file, settings, placements, garment]);
 
   const ready = image !== null && plan !== null;
+  /**
+   * A PLAN CAN EXIST AND STILL BE NOTHING — `ready` alone does not say so.
+   *
+   * Background removal (`settings.removeBackground`, default on) flood-fills
+   * any region matching the artwork's own border colour away; for artwork
+   * that is one flat colour throughout, that is the ENTIRE image, and
+   * `buildPlan` still returns a real, non-null `StitchPlan` — just one with
+   * zero stitches. The plan's own `unworked` counter (see its definition in
+   * `lib/embroidery.ts`) does not catch this either: `unworked` counts
+   * pieces that got no stitches OUT OF the pieces `shapeField` found, and an
+   * entirely-removed region has ZERO pieces, so `unworked` reads `0 of 0` —
+   * satisfied, not because nothing was dropped, but because nothing was
+   * there to check. `ready` was the one condition every action in this file
+   * gated on, so Export produced a blank, successfully-downloading PNG and
+   * Save persisted a design that shows nothing when reopened — both
+   * reporting success for an embroidery nobody will ever see.
+   */
+  const hasStitches = plan !== null && plan.stitches.length > 0;
 
   /**
    * WHICH PALETTE COLOURS ACTUALLY ENDED UP AS STITCHES.
@@ -1462,7 +1526,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               type="button"
               className="emb__primary emb__primary--block"
               data-testid="emb-save"
-              disabled={!ready || costumeId === '' || save === 'saving'}
+              disabled={!ready || !hasStitches || costumeId === '' || save === 'saving'}
               onClick={() => { void saveDesign(); }}
             >
               {save === 'saving' ? 'Saving…' : 'Save design'}
@@ -1535,6 +1599,20 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                   onClick={() => setView('garment')}
                 >On the costume</button>
               </div>
+              {view === 'garment' && photoApplies ? (
+                <div className="actorws__group" role="group" aria-label="Garment photo" data-testid="emb-photo-choices">
+                  {GARMENT_CHOICES.map((g) => (
+                    <button
+                      key={g.key}
+                      type="button"
+                      className={`actorws__seg${garmentChoice === g.key ? ' is-active' : ''}`}
+                      aria-pressed={garmentChoice === g.key}
+                      data-testid={`emb-photo-${g.key}`}
+                      onClick={() => setGarmentChoice(g.key)}
+                    >{g.label}</button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -1569,6 +1647,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 onMove={(x, y) => nudge({ x, y }, `drag:${placement.id}`)}
                 onMoveEnd={endGesture}
                 onGarmentReady={setGarmentImage}
+                photoSrc={photoSrc}
               />
             )}
           </div>
@@ -1580,7 +1659,9 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 ? mode === 'split'
                   ? 'Drag the divider to compare the artwork with the embroidery.'
                   : 'Adjust the style and stitch settings on the left; the preview follows.'
-                : 'Drag the design to move it. The garment is a plain guide for size and position — not this costume’s own pattern.'}
+                : photoSrc !== undefined
+                  ? 'Drag the design to move it. This is a real photographed garment — shown here for placement only; the choice itself is not yet saved as part of this costume’s own record.'
+                  : 'Drag the design to move it. The garment is a plain guide for size and position — not this costume’s own pattern.'}
           </p>
 
           {/* ── WHAT WAS DECIDED, AND THE WAY OUT ── */}
@@ -1627,6 +1708,21 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 </li>
               </ul>
             )}
+            {/* A PLAN EXISTS BUT NOTHING WAS LAID — the fact above already
+             * says "0 stitches" honestly, but a bare number sitting among
+             * three ordinary facts does not read as a problem, and gives no
+             * way out. This names the likely cause (background removal ran
+             * over everything) and the real control that can fix it
+             * (the "Flat background" choice, always reachable, never gated
+             * on `ready`). */}
+            {summary !== null && summary.stitches === 0 ? (
+              <p className="emb__warn" data-testid="emb-empty-plan">
+                Nothing will actually be stitched from this artwork — likely
+                the whole image was lifted away as background. Try &quot;Keep&quot;
+                under Flat background, or different artwork. Export and Save
+                are off until something is worked.
+              </p>
+            ) : null}
             <span className="emb__bottom-tools">
               <button
                 type="button" className="emb__ghost" data-testid="emb-reset"
@@ -1634,7 +1730,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               >Reset</button>
               <button
                 type="button" className="emb__primary" data-testid="emb-export"
-                onClick={exportPng} disabled={!ready}
+                onClick={exportPng} disabled={!ready || !hasStitches}
               >Export Preview PNG</button>
             </span>
           </div>

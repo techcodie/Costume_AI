@@ -81,7 +81,9 @@ async function load(wanted: string | undefined): Promise<{
       return { data: null, unreachable: false, noSession: false, noScript: true };
     }
     const [result, org] = await Promise.all([
-      apiFetch<BreakdownExport>(session, `/v1/scripts/${chosen.id}/breakdown-export`),
+      apiFetch<BreakdownExport>(
+        session, `/v1/scripts/${chosen.id}/breakdown-export?projectId=${session.projectId}`,
+      ),
       // orgs.source (0077): the printed breakdown says when the whole org is sample data.
       apiFetch<CurrentOrg>(session, '/v1/orgs/current'),
     ]);

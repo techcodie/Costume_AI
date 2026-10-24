@@ -30,7 +30,7 @@ export default async function MeasurementSpecPage(
   let missing = false;
   try {
     const result = await apiFetch<MeasurementSpecificationDetail>(
-      session, `/v1/measurement-specifications/${id}`,
+      session, `/v1/measurement-specifications/${id}?projectId=${session.projectId}`,
     );
     /*
      * DECIDED HERE, THROWN BELOW. `notFound()` works by throwing, and this

@@ -224,6 +224,15 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       // Enabled in the SAME commit that makes the route real — never before.
       { key: 'moodboard', icon: '⌘', name: 'Moodboards', href: '/moodboards' },
+      /*
+       * Phase 9 (P3 from the workflow audit): the project-wide INDEX, not
+       * the per-request detail page — that one is still reached only from a
+       * reference's own detail panel, the same as a costume detail page is
+       * reached from the costume list rather than the nav (see that page's
+       * own header). Placed right after Moodboards: a request always
+       * originates from a reference on this same list.
+       */
+      { key: 'design-requests', icon: '✎', name: 'Design Requests', href: '/design-requests' },
       { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
       // Enabled in the SAME commit that makes the route real — never before.
       { key: 'breakdown', icon: '▩', name: 'Breakdown Export', href: '/breakdown/print' },
@@ -270,15 +279,23 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
    * concern still applies to them. Two disabled items is a direction; six
    * again would be the thing that reasoning was written against.
    *
-   * THEY ARE DISABLED ON PURPOSE, not pending. Neither has a table behind it
-   * — no products, no orders, no listings, no sellers, no payments — and the
-   * prototype's prices (₹349 to ₹24,500) are invented. An item becomes a link
-   * in the commit that makes its route real, never before.
+   * BOTH WERE DISABLED ON PURPOSE, not pending: neither had a table behind it,
+   * and the prototype's prices (₹349 to ₹24,500) are invented. An item becomes
+   * a link in the commit that makes its route real, never before.
+   *
+   * ── MOVIE MERCH IS NOW A ROUTE ──
+   *
+   * `/merchandise` arrived with the moodboards branch (0080–0084: products,
+   * print sources and bundles, reusing the garment compositor and moodboard
+   * references as print sources), so it is enabled here in the merge that
+   * brought the route. Its key is `merchandise`, the one its pages pass as
+   * `active`. Marketplace still has no listings, sellers or payments, and
+   * stays dark.
    */
   {
     label: 'COMMERCE',
     items: [
-      { key: 'merch', icon: '◫', name: 'Movie Merch' },
+      { key: 'merchandise', icon: '◫', name: 'Movie Merch', href: '/merchandise' },
       { key: 'marketplace', icon: '◇', name: 'Marketplace' },
     ],
   },

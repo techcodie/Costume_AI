@@ -73,7 +73,7 @@ interface Snapshot {
 
 async function budgetSnapshot(): Promise<Snapshot> {
   const response = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/budget?projectId=${projectId}`, headers: auth(),
   });
   expect(response.statusCode, response.body).toBe(200);
   const body = response.json() as {
@@ -173,7 +173,7 @@ beforeAll(async () => {
    * two still agree after a re-parse.
    */
   const first = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/budget?projectId=${projectId}`, headers: auth(),
   });
   expect(first.statusCode, first.body).toBe(200);
   const initial = (first.json() as {
@@ -232,7 +232,7 @@ describe('costume identity survives a re-parse', () => {
     expect(before.items, 'nothing attached before, so nothing can be lost').toBeGreaterThan(0);
 
     const reparse = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(), payload: {},
     });
     expect(reparse.statusCode, reparse.body).toBe(200);
     const matched = reparse.json().matched as { byFingerprint: number; unmatched: number };
@@ -293,27 +293,27 @@ describe('costume identity survives a re-parse', () => {
    */
   it('holds `every entry in the log was replayed` — the response says so', async () => {
     const scenes = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=5`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=5&projectId=${projectId}`, headers: auth(),
     });
     expect(scenes.statusCode, scenes.body).toBe(200);
     const list = (scenes.json() as { scenes: { id: string }[] }).scenes;
     expect(list.length, 'need two adjacent scenes to merge').toBeGreaterThanOrEqual(2);
 
     const merge = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
       payload: { kind: 'merge', sceneIds: [list[0]?.id, list[1]?.id] },
     });
     expect(merge.statusCode, merge.body).toBeLessThan(300);
 
     const before = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
     });
     const logged = (before.json() as { operations: unknown[] }).operations.length;
     expect(logged, 'the log must hold the merge, or the claim is vacuous here')
       .toBeGreaterThan(0);
 
     const reparse = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(), payload: {},
     });
     expect(reparse.statusCode, reparse.body).toBe(200);
     const body = reparse.json() as {
@@ -328,7 +328,7 @@ describe('costume identity survives a re-parse', () => {
     ).toEqual([]);
 
     const after = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(),
     });
     expect(
       (after.json() as { operations: unknown[] }).operations.length,
@@ -343,7 +343,7 @@ describe('costume identity survives a re-parse', () => {
      * the form a director's own merge depends on.
      */
     const before = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500&projectId=${projectId}`, headers: auth(),
     });
     const merged = (before.json() as { scenes: { id: string; isMerged: boolean }[] })
       .scenes.filter((s) => s.isMerged).map((s) => s.id);
@@ -352,12 +352,12 @@ describe('costume identity survives a re-parse', () => {
       .toBe(true);
 
     const reparse = await app.inject({
-      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: auth(), payload: {},
     });
     expect(reparse.statusCode, reparse.body).toBe(200);
 
     const after = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500&projectId=${projectId}`, headers: auth(),
     });
     expect(
       (after.json() as { scenes: { id: string; isMerged: boolean }[] })

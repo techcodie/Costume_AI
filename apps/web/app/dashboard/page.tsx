@@ -102,10 +102,10 @@ async function load(wanted: string | undefined): Promise<Loaded> {
 
     const base = `/v1/scripts/${current.id}`;
     const [storyDay, continuity, stages, history, spend] = await Promise.all([
-      apiFetch<StoryDayResponse>(session, `${base}/story-day`),
-      apiFetch<ContinuityResponse>(session, `${base}/continuity`),
-      apiFetch<StagesResponse>(session, `${base}/stages`),
-      apiFetch<HistoryResponse>(session, `${base}/history`),
+      apiFetch<StoryDayResponse>(session, `${base}/story-day?projectId=${session.projectId}`),
+      apiFetch<ContinuityResponse>(session, `${base}/continuity?projectId=${session.projectId}`),
+      apiFetch<StagesResponse>(session, `${base}/stages?projectId=${session.projectId}`),
+      apiFetch<HistoryResponse>(session, `${base}/history?projectId=${session.projectId}`),
       apiFetch<SpendResponse>(session, '/v1/spend'),
     ]);
 

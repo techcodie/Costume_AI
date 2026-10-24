@@ -10,9 +10,9 @@ export async function POST(
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
   const { id } = await context.params;
   const body = await request.json();
-  const result = await apiFetch<unknown>(session, `/v1/measurement-specifications/${id}/poms`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
+  const result = await apiFetch<unknown>(
+    session, `/v1/measurement-specifications/${id}/poms?projectId=${session.projectId}`,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
   return NextResponse.json(result.body, { status: result.status });
 }

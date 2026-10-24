@@ -2580,6 +2580,10 @@ export const costumeVendorAssignments = pgTable('costume_vendor_assignments', {
  * for why each path is shaped the way it is, in particular why `costumeKey`
  * is `changeKey()`'s `c:<character>:<p|m|a>:<hash>` and never a scenes row
  * uuid — that defect has been found four times in this schema.
+ *
+ * A THIRD SUBJECT, 'study' (0085): the Students workspace's own board, about a
+ * question rather than a script row, so it sets NONE of those three columns.
+ * Only a study board may carry `brief`, `keywords`, `palette` or `sources`.
  */
 export const moodboards = pgTable('moodboards', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -2600,6 +2604,16 @@ export const moodboards = pgTable('moodboards', {
    */
   costumeKey: text('costume_key'),
   name: text('name').notNull(),
+  /** Study boards only (0085): what the board is for, in the student's words. */
+  brief: text('brief'),
+  /** Study boards only (0085): mood words, at most 12. `'{}'` on every other
+   * board — "no keywords" has one spelling, never NULL. */
+  keywords: text('keywords').array().notNull().default(sql`'{}'::text[]`),
+  /** Study boards only (0085): the board's colours as lowercase `#rrggbb`,
+   * at most 12, picked from the pins' own pixels or chosen by hand. */
+  palette: text('palette').array().notNull().default(sql`'{}'::text[]`),
+  /** Study boards only (0085): the student's credits for the images. */
+  sources: text('sources'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -2608,7 +2622,7 @@ export const moodboards = pgTable('moodboards', {
   index('moodboards_project_idx').on(t.projectId),
   index('moodboards_character_idx').on(t.characterId),
   index('moodboards_script_idx').on(t.scriptId),
-  check('moodboards_subject_kind_valid', sql`${t.subjectKind} in ('character','costume')`),
+  check('moodboards_subject_kind_valid', sql`${t.subjectKind} in ('character','costume','study')`),
   /** TOTAL BY CONSTRUCTION: `subjectKind` is NOT NULL, and `is null`/
    * `is not null` never themselves evaluate to UNKNOWN — every leaf is TRUE
    * or FALSE, so no "is null or" arm is needed for this one to be sound. */
@@ -2616,13 +2630,37 @@ export const moodboards = pgTable('moodboards', {
     (${t.subjectKind} = 'character' and ${t.characterId} is not null
       and ${t.scriptId} is null and ${t.costumeKey} is null)
     or (${t.subjectKind} = 'costume' and ${t.characterId} is null
-      and ${t.scriptId} is not null and ${t.costumeKey} is not null)`),
+      and ${t.scriptId} is not null and ${t.costumeKey} is not null)
+    or (${t.subjectKind} = 'study' and ${t.characterId} is null
+      and ${t.scriptId} is null and ${t.costumeKey} is null)`),
   /** NULL first: a character board has no costume key, and that is not the
    * row this exists to refuse. */
   check('moodboards_costume_key_shape',
     sql`${t.costumeKey} is null or ${t.costumeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
   check('moodboards_name_present',
     sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  /** NULL first, then only on a study board — see 0085's header. */
+  check('moodboards_brief_shape', sql`${t.brief} is null
+    or (${t.subjectKind} = 'study' and length(btrim(${t.brief})) > 0 and length(${t.brief}) <= 1000)`),
+  check('moodboards_sources_shape', sql`${t.sources} is null
+    or (${t.subjectKind} = 'study' and length(btrim(${t.sources})) > 0 and length(${t.sources}) <= 2000)`),
+  /** NULL elements are refused BEFORE the per-line regexes, because
+   * `array_to_string` skips them — the 0032/0055 shape. */
+  check('moodboards_keywords_shape', sql`cardinality(${t.keywords}) = 0 or (
+    ${t.subjectKind} = 'study'
+    and cardinality(${t.keywords}) <= 12
+    and array_position(${t.keywords}, NULL) is null
+    and array_to_string(${t.keywords}, '') !~ '[[:cntrl:]]'
+    and array_to_string(${t.keywords}, chr(10)) !~ '(?n)^$'
+    and array_to_string(${t.keywords}, chr(10)) !~ '(?n)^[[:blank:]]'
+    and array_to_string(${t.keywords}, chr(10)) !~ '(?n)[[:blank:]]$'
+    and array_to_string(${t.keywords}, chr(10)) !~ '(?n)^.{33}')`),
+  check('moodboards_palette_shape', sql`cardinality(${t.palette}) = 0 or (
+    ${t.subjectKind} = 'study'
+    and cardinality(${t.palette}) <= 12
+    and array_position(${t.palette}, NULL) is null
+    and array_to_string(${t.palette}, '') !~ '[[:cntrl:]]'
+    and array_to_string(${t.palette}, chr(10)) !~ '(?n)^(?!#[0-9a-f]{6}$)')`),
 ]);
 
 /**
@@ -2635,6 +2673,14 @@ export const moodboards = pgTable('moodboards', {
  * against a closed raster-image vocabulary: nothing else can be stored
  * through this path.
  */
+/** The closed vocabulary 0079 adds `category` against — the same groups the
+ * reference grid organises by, shared with Movie Merch's own 'merchandise'
+ * category so a reference pulled into that workflow reads as that on both
+ * sides of the link. */
+export const MOODBOARD_IMAGE_CATEGORIES = [
+  'costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other',
+] as const;
+
 export const moodboardImages = pgTable('moodboard_images', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
@@ -2643,11 +2689,18 @@ export const moodboardImages = pgTable('moodboard_images', {
   contentHash: text('content_hash').notNull(),
   byteSize: integer('byte_size').notNull(),
   mediaType: text('media_type').notNull(),
+  /** 0079. NOT NULL with a default — every image has a category from the
+   * moment this landed, never a fourth "unset" state beside 'other'. */
+  category: text('category').notNull().default('other'),
+  /** 0079. Nullable: NULL means nothing was written, never an empty string
+   * pretending to be a note. */
+  note: text('note'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [
   index('moodboard_images_org_idx').on(t.orgId),
   index('moodboard_images_board_idx').on(t.moodboardId),
+  index('moodboard_images_category_idx').on(t.moodboardId, t.category),
   uniqueIndex('moodboard_images_board_key_unique').on(t.moodboardId, t.storageKey),
   check('moodboard_images_content_hash_shape', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
   check('moodboard_images_storage_key_shape',
@@ -2660,6 +2713,375 @@ export const moodboardImages = pgTable('moodboard_images', {
   check('moodboard_images_byte_size_sane', sql`${t.byteSize} > 0 and ${t.byteSize} <= 26214400`),
   check('moodboard_images_media_type_valid',
     sql`${t.mediaType} in ('image/png','image/jpeg','image/webp','image/gif')`),
+  check('moodboard_images_category_valid', sql`${t.category} in (
+    'costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other'
+  )`),
+  /** NULL first: most images carry no note, and that is not the row this
+   * exists to refuse. */
+  check('moodboard_images_note_shape',
+    sql`${t.note} is null or (length(btrim(${t.note})) > 0 and length(${t.note}) <= 500)`),
+]);
+
+/**
+ * Movie Merchandise (0080) — a project's catalogue, grouped into collections.
+ * See the migration's own header for the full scope reasoning; it is not
+ * repeated here. packages/db is Ritik's; this is a proposal, same discipline
+ * 0073 recorded for the tables above.
+ */
+export const merchandiseCollections = pgTable('merchandise_collections', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('merchandise_collections_org_idx').on(t.orgId),
+  index('merchandise_collections_project_idx').on(t.projectId),
+  check('merchandise_collections_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  check('merchandise_collections_description_shape',
+    sql`${t.description} is null or length(${t.description}) <= 2000`),
+]);
+
+/** The five product types the brief named — closed, so a web-layer lookup
+ * (icon, template garment) can never miss a case silently. */
+export const MERCHANDISE_PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const;
+
+export const merchandiseProducts = pgTable('merchandise_products', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  collectionId: uuid('collection_id').notNull().references(() => merchandiseCollections.id, { onDelete: 'cascade' }),
+  productType: text('product_type').notNull(),
+  name: text('name').notNull(),
+  /** 1 is a catalogue entry on its own; >1 is "pack of N". */
+  packSize: integer('pack_size').notNull().default(1),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('merchandise_products_org_idx').on(t.orgId),
+  index('merchandise_products_collection_idx').on(t.collectionId),
+  check('merchandise_products_type_valid',
+    sql`${t.productType} in ('tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag')`),
+  check('merchandise_products_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  check('merchandise_products_pack_size_positive', sql`${t.packSize} > 0 and ${t.packSize} <= 24`),
+]);
+
+/**
+ * A NAMED GROUPING OF SEVERAL DIFFERENT PRODUCTS (0084) — "Movie X Fan
+ * Pack" = {the T-shirt, the hoodie, the tote}. NOT `packSize` (N identical
+ * units of ONE product) and not a replacement for it; see the migration's
+ * own header for the full distinction and why membership is a PRODUCT, not
+ * a design. Scoped to exactly one collection — `collectionId` is NOT
+ * NULL — matching the brief's own example and the collection-per-movie
+ * convention every other merchandise table already follows.
+ */
+export const merchandiseBundles = pgTable('merchandise_bundles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  collectionId: uuid('collection_id').notNull().references(() => merchandiseCollections.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('merchandise_bundles_org_idx').on(t.orgId),
+  index('merchandise_bundles_collection_idx').on(t.collectionId),
+  check('merchandise_bundles_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  check('merchandise_bundles_description_shape',
+    sql`${t.description} is null or length(${t.description}) <= 2000`),
+]);
+
+/**
+ * One product's membership in one bundle (0084). `position` is UI display
+ * order ONLY, assigned and reordered by the API (append = current max + 1)
+ * — never a quantity, never a client-supplied index into anything already
+ * stored. The cross-table rule "this product's own collection must match
+ * the bundle's" cannot be a CHECK (a constraint cannot read another
+ * table) and is enforced at the API write path instead, the same
+ * discipline `designRequestAnnotations` already follows for its own
+ * cross-table invariant.
+ */
+export const merchandiseBundleItems = pgTable('merchandise_bundle_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  bundleId: uuid('bundle_id').notNull().references(() => merchandiseBundles.id, { onDelete: 'cascade' }),
+  /** CASCADE: see the migration's own header on why this is the honest
+   * answer even though no route can delete a product today. */
+  productId: uuid('product_id').notNull().references(() => merchandiseProducts.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull().default(0),
+  createdAt,
+}, (t) => [
+  uniqueIndex('merchandise_bundle_items_bundle_product_unique').on(t.bundleId, t.productId),
+  index('merchandise_bundle_items_org_idx').on(t.orgId),
+  index('merchandise_bundle_items_bundle_idx').on(t.bundleId),
+  index('merchandise_bundle_items_product_idx').on(t.productId),
+  check('merchandise_bundle_items_position_non_negative', sql`${t.position} >= 0`),
+]);
+
+/** Discriminates a design's print source — a moodboard reference, or (0082)
+ * a generated Design Request concept. The same shape `moodboards.subjectKind`
+ * and `designRequests.targetKind` already use; see 0082's own header for why
+ * neither id column below is required NOT NULL given its kind. */
+export const MERCHANDISE_PRINT_SOURCE_KINDS = ['moodboard_image', 'design_request_concept'] as const;
+
+/**
+ * One saved customisation of one product. `printSourceMoodboardImageId` and
+ * (0082) `printSourceDesignRequestConceptId` are real FKs to stable-or-append-
+ * only rows — NOT the scenes-row-uuid mistake, see the migration headers:
+ * neither a moodboard image nor a design request concept is regenerated out
+ * from under this reference, so `ON DELETE SET NULL` is the honest statement
+ * of what can actually happen to either.
+ */
+/**
+ * One saved customisation of one product. `printSourceKind`/`printSource
+ * MoodboardImageId`/`printSourceDesignRequestConceptId` are the FRONT
+ * view's print source — named without a `front` prefix because they
+ * predate the back view having one of its own (0083) and renaming them
+ * would break every existing row and caller for zero behavioural gain.
+ * `backPrintSource*` (0083) is the identical shape for the back view.
+ * Embroidery (both views) stays inside `config` — see 0083's own header on
+ * why that split is deliberate, not an oversight.
+ */
+export const merchandiseDesigns = pgTable('merchandise_designs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull().references(() => merchandiseProducts.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  garmentColorHex: text('garment_color_hex').notNull().default('#f6f2ea'),
+  printSourceKind: text('print_source_kind'),
+  printSourceMoodboardImageId: uuid('print_source_moodboard_image_id')
+    .references(() => moodboardImages.id, { onDelete: 'set null' }),
+  printSourceDesignRequestConceptId: uuid('print_source_design_request_concept_id')
+    .references(() => designRequestConcepts.id, { onDelete: 'set null' }),
+  backPrintSourceKind: text('back_print_source_kind'),
+  backPrintSourceMoodboardImageId: uuid('back_print_source_moodboard_image_id')
+    .references(() => moodboardImages.id, { onDelete: 'set null' }),
+  backPrintSourceDesignRequestConceptId: uuid('back_print_source_design_request_concept_id')
+    .references(() => designRequestConcepts.id, { onDelete: 'set null' }),
+  /** View, sleeve note, per-view print placement, per-view embroidery
+   * (settings + a server-derived artwork storage key, never client-named —
+   * see `normalizeEmbroidery` in `apps/api/routes/costumes.ts`, reused
+   * rather than reimplemented). An object, nothing more enforced at the
+   * database layer — the same trade `costumes.config` makes. */
+  config: jsonb('config').notNull().default(sql`'{}'::jsonb`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('merchandise_designs_org_idx').on(t.orgId),
+  index('merchandise_designs_product_idx').on(t.productId),
+  index('merchandise_designs_print_source_idx').on(t.printSourceMoodboardImageId),
+  index('merchandise_designs_print_source_concept_idx').on(t.printSourceDesignRequestConceptId),
+  index('merchandise_designs_back_print_source_image_idx').on(t.backPrintSourceMoodboardImageId),
+  index('merchandise_designs_back_print_source_concept_idx').on(t.backPrintSourceDesignRequestConceptId),
+  check('merchandise_designs_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+  check('merchandise_designs_color_shape', sql`${t.garmentColorHex} ~ '^#[0-9a-f]{6}$'`),
+  check('merchandise_designs_config_is_object', sql`jsonb_typeof(${t.config}) = 'object'`),
+  check('merchandise_designs_print_source_kind_valid',
+    sql`${t.printSourceKind} is null or ${t.printSourceKind} in ('moodboard_image', 'design_request_concept')`),
+  // See 0082's header: neither id column is required NOT NULL given its own
+  // kind — an ON DELETE SET NULL FK must not fail the DELETE it exists to
+  // survive. Each arm forbids only the OTHER source's column being set.
+  // `print_source_kind IS NOT NULL` is repeated in each kind-comparison arm
+  // ON PURPOSE — unlike `target_kind` in 0081, this column IS nullable, so
+  // a bare `= 'moodboard_image'` against a NULL kind would be UNKNOWN, not
+  // FALSE, and let a NULL-kind row with a dangling id straight through. A
+  // first version without the explicit `is not null` did exactly that.
+  check('merchandise_designs_print_source_matches_kind', sql`(
+    ${t.printSourceKind} is null
+    and ${t.printSourceMoodboardImageId} is null
+    and ${t.printSourceDesignRequestConceptId} is null
+  ) or (
+    ${t.printSourceKind} is not null and ${t.printSourceKind} = 'moodboard_image'
+    and ${t.printSourceDesignRequestConceptId} is null
+  ) or (
+    ${t.printSourceKind} is not null and ${t.printSourceKind} = 'design_request_concept'
+    and ${t.printSourceMoodboardImageId} is null
+  )`),
+  // 0083: the identical shape, for the back view.
+  check('merchandise_designs_back_print_source_kind_valid',
+    sql`${t.backPrintSourceKind} is null or ${t.backPrintSourceKind} in ('moodboard_image', 'design_request_concept')`),
+  check('merchandise_designs_back_print_source_matches_kind', sql`(
+    ${t.backPrintSourceKind} is null
+    and ${t.backPrintSourceMoodboardImageId} is null
+    and ${t.backPrintSourceDesignRequestConceptId} is null
+  ) or (
+    ${t.backPrintSourceKind} is not null and ${t.backPrintSourceKind} = 'moodboard_image'
+    and ${t.backPrintSourceDesignRequestConceptId} is null
+  ) or (
+    ${t.backPrintSourceKind} is not null and ${t.backPrintSourceKind} = 'design_request_concept'
+    and ${t.backPrintSourceMoodboardImageId} is null
+  )`),
+]);
+
+/**
+ * Reference -> Annotation -> Design Request -> (optional) Generated Concept
+ * (0081). See the migration's own header for the full reasoning; it is not
+ * repeated here. packages/db is Ritik's; this is a proposal, same
+ * discipline 0073/0080 already recorded for themselves.
+ */
+
+/** The ten-value closed vocabulary the brief names, shared with nothing
+ * else — a deliberately small, practical set, not the image's own
+ * category vocabulary (0079), which classifies the WHOLE reference rather
+ * than one marked point on it. */
+export const ANNOTATION_TYPES = [
+  'garment', 'silhouette', 'neckline', 'sleeve', 'fabric',
+  'print', 'embroidery', 'color', 'detail', 'other',
+] as const;
+
+/** A marked point on one reference image. Normalised (x, y) — see
+ * `specification_poms.anchor_ax`/`anchor_ay`'s own comment for the same
+ * convention, reused rather than reinvented: (0,0) top-left, (1,1)
+ * bottom-right, no viewport quantity stored. One point, not a span — the
+ * brief asks for a click/tap marker, a different question from a
+ * two-corner measurement region. */
+export const moodboardImageAnnotations = pgTable('moodboard_image_annotations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').notNull()
+    .references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
+  label: text('label').notNull(),
+  /** The instruction. Required — a marker with no comment says WHERE
+   * without WHAT SHOULD HAPPEN, which this feature does not consider a
+   * complete annotation. */
+  comment: text('comment').notNull(),
+  x: numeric('x', { precision: 7, scale: 6 }).notNull(),
+  y: numeric('y', { precision: 7, scale: 6 }).notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('moodboard_image_annotations_org_idx').on(t.orgId),
+  index('moodboard_image_annotations_image_idx').on(t.moodboardImageId),
+  check('moodboard_image_annotations_type_valid', sql`${t.type} in (
+    'garment', 'silhouette', 'neckline', 'sleeve', 'fabric',
+    'print', 'embroidery', 'color', 'detail', 'other'
+  )`),
+  check('moodboard_image_annotations_label_present',
+    sql`length(btrim(${t.label})) > 0 and length(${t.label}) <= 120`),
+  check('moodboard_image_annotations_comment_present',
+    sql`length(btrim(${t.comment})) > 0 and length(${t.comment}) <= 1000`),
+  check('moodboard_image_annotations_x_in_range', sql`${t.x} >= 0 and ${t.x} <= 1`),
+  check('moodboard_image_annotations_y_in_range', sql`${t.y} >= 0 and ${t.y} <= 1`),
+]);
+
+export const DESIGN_REQUEST_TARGET_KINDS = ['unset', 'merchandise', 'costume'] as const;
+
+/**
+ * The structured, user-editable request a designer builds from a reference
+ * and (optionally) its annotations. `requestedChanges` is free text, seeded
+ * from annotations client-side and then independently owned by this row —
+ * editing or deleting an annotation afterward must not retroactively
+ * rewrite what was asked for.
+ *
+ * The target is the SAME discriminated pair `moodboards` (0073) already
+ * uses for its costume path — `targetScriptId` + `targetCostumeKey`, never
+ * a `characters.id` alongside it, because the character is already encoded
+ * inside `changeKey()`'s own shape.
+ *
+ * No `status` column: whether a request has a generated concept is read
+ * from `designRequestConcepts`, never stored as a second field that could
+ * drift from the table it would be summarising.
+ */
+export const designRequests = pgTable('design_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** SET NULL, not cascade — a request is real work and must survive its
+   * reference being deleted. */
+  moodboardImageId: uuid('moodboard_image_id').references(() => moodboardImages.id, { onDelete: 'set null' }),
+  requestedChanges: text('requested_changes').notNull().default(''),
+  targetKind: text('target_kind').notNull().default('unset'),
+  targetMerchandiseProductId: uuid('target_merchandise_product_id')
+    .references(() => merchandiseProducts.id, { onDelete: 'set null' }),
+  targetScriptId: uuid('target_script_id').references(() => scripts.id, { onDelete: 'restrict' }),
+  targetCostumeKey: text('target_costume_key'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('design_requests_org_idx').on(t.orgId),
+  index('design_requests_project_idx').on(t.projectId),
+  index('design_requests_image_idx').on(t.moodboardImageId),
+  index('design_requests_target_product_idx').on(t.targetMerchandiseProductId),
+  check('design_requests_target_kind_valid', sql`${t.targetKind} in ('unset', 'merchandise', 'costume')`),
+  /** TOTAL BY CONSTRUCTION: `targetKind` is NOT NULL, so every arm is TRUE
+   * or FALSE — the same shape `moodboards_subject_matches_kind` uses,
+   * extended to a third arm rather than reinvented.
+   *
+   * THE MERCHANDISE ARM DOES NOT REQUIRE `targetMerchandiseProductId is not
+   * null`: that column has a live `ON DELETE SET NULL` FK, and demanding it
+   * be set would make deleting the targeted product fail the DELETE itself
+   * (SET NULL would violate this row's own CHECK). Shape is a write-time
+   * concern; whether a 'merchandise' target still resolves is read-time —
+   * an orphaned target (product_id gone NULL) is reported by the API, the
+   * same way moodboards already reports an unresolved costume board. */
+  check('design_requests_target_matches_kind', sql`
+    (${t.targetKind} = 'unset' and ${t.targetMerchandiseProductId} is null
+      and ${t.targetScriptId} is null and ${t.targetCostumeKey} is null)
+    or (${t.targetKind} = 'merchandise'
+      and ${t.targetScriptId} is null and ${t.targetCostumeKey} is null)
+    or (${t.targetKind} = 'costume' and ${t.targetMerchandiseProductId} is null
+      and ${t.targetScriptId} is not null and ${t.targetCostumeKey} is not null)`),
+  /** NULL first: an unset/merchandise request carries no costume key. */
+  check('design_requests_costume_key_shape',
+    sql`${t.targetCostumeKey} is null or ${t.targetCostumeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  check('design_requests_requested_changes_shape', sql`length(${t.requestedChanges}) <= 4000`),
+]);
+
+/** Which annotations informed a request — a real join table with real
+ * foreign keys, not a uuid[] column. The cross-table invariant "this
+ * annotation belongs to the same image the request targets" cannot be a
+ * CHECK (a constraint cannot read another table) and is enforced where the
+ * link is created instead. */
+export const designRequestAnnotations = pgTable('design_request_annotations', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  designRequestId: uuid('design_request_id').notNull().references(() => designRequests.id, { onDelete: 'cascade' }),
+  annotationId: uuid('annotation_id').notNull()
+    .references(() => moodboardImageAnnotations.id, { onDelete: 'cascade' }),
+  createdAt,
+}, (t) => [
+  primaryKey({ columns: [t.designRequestId, t.annotationId] }),
+  index('design_request_annotations_org_idx').on(t.orgId),
+  index('design_request_annotations_annotation_idx').on(t.annotationId),
+]);
+
+/** Every generated attempt for a request — APPEND-ONLY, same reason and
+ * same shape `costumeImages` already uses: an image is what the provider
+ * actually returned, so editing the record would be editing evidence.
+ * Regeneration is a new row, never an overwrite. */
+export const designRequestConcepts = pgTable('design_request_concepts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  designRequestId: uuid('design_request_id').notNull().references(() => designRequests.id, { onDelete: 'cascade' }),
+  storageKey: text('storage_key').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  prompt: text('prompt').notNull(),
+  inputTokens: integer('input_tokens'),
+  outputTokens: integer('output_tokens'),
+  costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('design_request_concepts_org_idx').on(t.orgId),
+  index('design_request_concepts_request_idx').on(t.designRequestId),
+  check('design_request_concepts_dimensions_positive', sql`${t.width} > 0 and ${t.height} > 0`),
+  check('design_request_concepts_prompt_present', sql`length(btrim(${t.prompt})) > 0`),
+  /** NULL first: cost is unknown, never assumed zero — same shape
+   * `costume_images_cost_non_negative` already uses. */
+  check('design_request_concepts_cost_non_negative', sql`${t.costUsd} is null or ${t.costUsd} >= 0`),
 ]);
 
 export const ALL_TABLES = [

@@ -36,7 +36,7 @@
  * orphans.ts's "collect, do not apply", applied to a second kind of stale
  * reference.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
@@ -49,6 +49,64 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/i;
 const COSTUME_KEY = /^c:[^:]+:(p|m|a):[0-9a-z]+$/;
 const MAX_NAME = 120;
+const MAX_NOTE = 500;
+
+/** The closed vocabulary `moodboard_images_category_valid` enforces too
+ * (0079) — checked here first so a bad request gets a 400 with a reason
+ * rather than a bare 500 from the database. 'merchandise' is shared with
+ * Movie Merch's own print-source picker: a reference categorised that way
+ * reads as the same thing on both sides of the link. */
+const CATEGORIES = [
+  'costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other',
+] as const;
+type Category = (typeof CATEGORIES)[number];
+
+function readCategory(raw: unknown): Category | 'invalid' {
+  if (raw === undefined) return 'other';
+  if (typeof raw !== 'string' || !(CATEGORIES as readonly string[]).includes(raw)) return 'invalid';
+  return raw as Category;
+}
+
+/** `null` means "clear the note"; `undefined` means "not mentioned, leave
+ * whatever is there alone" — a PATCH distinguishes the two, a POST (where
+ * nothing is "already there") treats both the same. */
+function readNote(raw: unknown): string | null | 'invalid' {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') return 'invalid';
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed.length > MAX_NOTE) return 'invalid';
+  return trimmed;
+}
+
+/** The ten-value closed vocabulary `moodboard_image_annotations_type_valid`
+ * (0081) enforces too — WHAT the marker is about. A small, practical set
+ * named by the brief, deliberately separate from `CATEGORIES` above: that
+ * vocabulary classifies the WHOLE reference image, this one classifies ONE
+ * marked point on it — a different question, not a smaller version of the
+ * same one. */
+const ANNOTATION_TYPES = [
+  'garment', 'silhouette', 'neckline', 'sleeve', 'fabric',
+  'print', 'embroidery', 'color', 'detail', 'other',
+] as const;
+type AnnotationType = (typeof ANNOTATION_TYPES)[number];
+const MAX_LABEL = 120;
+const MAX_COMMENT = 1000;
+
+function readAnnotationType(raw: unknown): AnnotationType | 'invalid' {
+  if (typeof raw !== 'string' || !(ANNOTATION_TYPES as readonly string[]).includes(raw)) return 'invalid';
+  return raw as AnnotationType;
+}
+
+/** Normalised to the image: 0 is the left/top edge, 1 the right/bottom —
+ * the same convention `specification_poms.anchor_ax`/`anchor_ay` already
+ * documents. Rejects non-finite input explicitly rather than letting NaN or
+ * Infinity reach a numeric(7,6) column and surface as an opaque 500. */
+function readPoint(rawX: unknown, rawY: unknown): { x: number; y: number } | 'invalid' {
+  if (typeof rawX !== 'number' || typeof rawY !== 'number') return 'invalid';
+  if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) return 'invalid';
+  if (rawX < 0 || rawX > 1 || rawY < 0 || rawY > 1) return 'invalid';
+  return { x: rawX, y: rawY };
+}
 /** Matches `moodboard_images_byte_size_sane` exactly — one number, not two
  * that can drift. Checked here too so an oversized file gets a clean 400
  * naming the reason, rather than surfacing as a raw constraint violation. */
@@ -93,7 +151,31 @@ interface BoardRow {
 
 interface ImageRow {
   id: string; storage_key: string; content_hash: string; byte_size: number;
-  media_type: string; created_at: Date | string;
+  media_type: string; category: string; note: string | null; created_at: Date | string;
+}
+
+interface AnnotationRow {
+  id: string; moodboard_image_id: string; type: string; label: string; comment: string;
+  x: string; y: string; created_at: Date | string; updated_at: Date | string;
+}
+
+function toAnnotationShape(row: AnnotationRow): {
+  id: string; moodboardImageId: string; type: string; label: string; comment: string;
+  x: number; y: number; createdAt: string; updatedAt: string;
+} {
+  return {
+    id: row.id,
+    moodboardImageId: row.moodboard_image_id,
+    type: row.type,
+    label: row.label,
+    comment: row.comment,
+    // numeric(7,6) comes back as a string from postgres.js — cast once, here,
+    // so every caller gets a real number rather than re-deriving this.
+    x: Number(row.x),
+    y: Number(row.y),
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
 }
 
 function toIso(value: Date | string): string {
@@ -104,13 +186,32 @@ function toIso(value: Date | string): string {
  * Every image on a board, WITH AVAILABILITY — a row whose object is missing
  * from storage is a real state, reported as one, never a broken <img> the
  * caller discovers by trying to render it.
+ *
+ * Exported for study-boards.ts (0085): a study board's pins are the same
+ * rows, so they are read by the same function, never a second copy of it.
  */
-async function loadImages(
+export async function loadImages(
   tx: OrgTx, storage: Storage, boardId: string,
 ): Promise<{ images: unknown[]; imagesTotal: number; imagesAvailable: number }> {
   const rows = await tx<ImageRow[]>`
-    select id, storage_key, content_hash, byte_size, media_type, created_at
+    select id, storage_key, content_hash, byte_size, media_type, category, note, created_at
     from moodboard_images where moodboard_id = ${boardId}::uuid order by created_at asc, id asc`;
+
+  // ONE QUERY FOR EVERY IMAGE ON THIS BOARD, not one per image — the same
+  // N+1 avoidance `changeKeysByScript` already applies one level up.
+  const imageIds = rows.map((r) => r.id);
+  const annotationRows = imageIds.length === 0 ? [] : await tx<AnnotationRow[]>`
+    select id, moodboard_image_id, type, label, comment, x, y, created_at, updated_at
+    from moodboard_image_annotations where moodboard_image_id = any(${imageIds}::uuid[])
+    order by created_at asc, id asc`;
+  const annotationsByImage = new Map<string, ReturnType<typeof toAnnotationShape>[]>();
+  for (const row of annotationRows) {
+    const shaped = toAnnotationShape(row);
+    const list = annotationsByImage.get(row.moodboard_image_id);
+    if (list === undefined) annotationsByImage.set(row.moodboard_image_id, [shaped]);
+    else list.push(shaped);
+  }
+
   let imagesAvailable = 0;
   const images = await Promise.all(rows.map(async (row) => {
     const head = await storage.head(row.storage_key);
@@ -121,9 +222,12 @@ async function loadImages(
       contentHash: row.content_hash,
       byteSize: row.byte_size,
       mediaType: row.media_type,
+      category: row.category,
+      note: row.note,
       createdAt: toIso(row.created_at),
       available,
       url: available ? storage.presignDownload(row.storage_key).url : null,
+      annotations: annotationsByImage.get(row.id) ?? [],
     };
   }));
   return { images, imagesTotal: rows.length, imagesAvailable };
@@ -144,6 +248,39 @@ function toBoardShape(row: BoardRow): {
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   };
+}
+
+/**
+ * PROJECT-SCOPED (Phase 20), NOT ONLY ORG-SCOPED. Before this phase, every
+ * image/annotation route below resolved its parent board by id alone,
+ * trusting RLS's ORG boundary only — the identical gap Phase 10/18/19
+ * already found and closed on `design-requests.ts`, `merchandise.ts`'s
+ * saved designs, and `costumes.ts`. `DELETE .../images/:imageId` cascades
+ * its own annotations (0081's `ON DELETE CASCADE`) — real, irreversible
+ * data loss across a project boundary — and `POST .../images`/`POST
+ * .../annotations` let a caller inject a reference image or an annotation
+ * onto ANOTHER project's board. `projectId` is a REQUIRED query
+ * parameter, the identical shape used throughout this session: none of
+ * these URLs carry a project id, and there is no `Membership.projectId`
+ * either. Filtered directly into the board's own lookup, so a project
+ * mismatch reads IDENTICALLY to "does not exist" — the existing
+ * (imageId, boardId) and (annotationId, imageId, boardId) consistency
+ * checks below are UNCHANGED, since those already correctly reject a
+ * mismatched pair; this only narrows WHICH board is reachable at all.
+ */
+function requireProjectId(request: FastifyRequest): string | null {
+  const query = request.query as { projectId?: string };
+  if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) return null;
+  return query.projectId;
+}
+
+/** A moodboard, scoped to the project the caller named. */
+async function resolveBoardInProject(
+  tx: OrgTx, boardId: string, projectId: string,
+): Promise<{ id: string; project_id: string } | null> {
+  const rows = await tx<{ id: string; project_id: string }[]>`
+    select id, project_id from moodboards where id = ${boardId}::uuid and project_id = ${projectId}::uuid`;
+  return rows[0] ?? null;
 }
 
 export function registerMoodboards(
@@ -219,10 +356,24 @@ export function registerMoodboards(
     return reply.code(201).send(toBoardShape(row));
   }));
 
-  /* ── rename ── */
+  /**
+   * ── rename ──
+   * PROJECT-SCOPED (Phase 21), NOT ONLY ORG-SCOPED. Before this phase, this
+   * route resolved the board by id alone, trusting RLS's org boundary only
+   * — the identical gap Phase 20 already closed on this file's own
+   * image/annotation routes, left open here (flagged P1, cosmetic write
+   * only, in the Phase 20 register). Reuses the SAME `resolveBoardInProject`
+   * helper Phase 20 introduced, rather than a second one.
+   */
   app.patch('/v1/moodboards/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'moodboard id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const found = await resolveBoardInProject(tx, id, projectId);
+    if (found === null) return reply.code(404).send({ error: 'moodboard not found' });
     const body = (request.body ?? {}) as Record<string, unknown>;
     const name = readString(body['name']);
     if (name === null) return reply.code(400).send({ error: 'name is required' });
@@ -243,10 +394,16 @@ export function registerMoodboards(
     const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
     if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
 
+    // STUDY BOARDS (0085) ARE NOT LISTED HERE. They belong to the Students
+    // workspace and have their own list (study-boards.ts). Left in, a study
+    // board would fall through to the costume branch below and be reported as
+    // an orphaned costume: a confident falsehood about a board that never
+    // named a costume at all.
     const boards = await tx<BoardRow[]>`
       select id, project_id, subject_kind, character_id, script_id, costume_key, name,
              created_at, updated_at
-      from moodboards where project_id = ${projectId}::uuid
+      from moodboards
+      where project_id = ${projectId}::uuid and subject_kind in ('character', 'costume')
       order by updated_at desc, id desc`;
 
     const characterIds = [...new Set(boards.map((b) => b.character_id).filter((v): v is string => v !== null))];
@@ -293,10 +450,12 @@ export function registerMoodboards(
   app.post('/v1/moodboards/:id/images', orgRoute(async ({ tx, membership, request, reply }) => {
     const boardId = (request.params as { id: string }).id;
     if (!UUID.test(boardId)) return reply.code(400).send({ error: 'moodboard id must be a uuid' });
-    const board = await tx<{ id: string; project_id: string }[]>`
-      select id, project_id from moodboards where id = ${boardId}::uuid`;
-    const found = board[0];
-    if (found === undefined) return reply.code(404).send({ error: 'moodboard not found' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const found = await resolveBoardInProject(tx, boardId, projectId);
+    if (found === null) return reply.code(404).send({ error: 'moodboard not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
     if (typeof body['sha256'] !== 'string' || !SHA256.test(body['sha256'])) {
@@ -309,10 +468,18 @@ export function registerMoodboards(
         error: `mediaType must be one of ${MEDIA_TYPES.join(', ')}`,
       });
     }
+    const category = readCategory(body['category']);
+    if (category === 'invalid') {
+      return reply.code(400).send({ error: `category must be one of ${CATEGORIES.join(', ')}` });
+    }
+    const note = readNote(body['note']);
+    if (note === 'invalid') {
+      return reply.code(400).send({ error: `note must be 1-${MAX_NOTE} characters, or omitted` });
+    }
     // UNKNOWN FIELDS ARE REFUSED. `storageKey` in particular: a caller that
     // still sends one gets told the field is gone rather than being silently
     // ignored, so a stale client does not believe it named the object.
-    const KNOWN = new Set(['sha256', 'mediaType', 'filename']);
+    const KNOWN = new Set(['sha256', 'mediaType', 'filename', 'category', 'note']);
     const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
     if (unknown.length > 0) {
       return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
@@ -336,20 +503,82 @@ export function registerMoodboards(
     }
 
     const [row] = await tx<ImageRow[]>`
-      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      insert into moodboard_images
+        (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, category, note, created_by)
       values (${membership.orgId}::uuid, ${boardId}::uuid, ${storageKey}, ${sha256},
-              ${head.size}, ${mediaType}, ${membership.userId}::uuid)
+              ${head.size}, ${mediaType}, ${category}, ${note}, ${membership.userId}::uuid)
       on conflict (moodboard_id, storage_key) do update set moodboard_id = excluded.moodboard_id
-      returning id, storage_key, content_hash, byte_size, media_type, created_at`;
+      returning id, storage_key, content_hash, byte_size, media_type, category, note, created_at`;
     if (row === undefined) throw new Error('moodboard image insert returned no row');
     return reply.code(201).send({
       id: row.id,
       contentHash: row.content_hash,
       byteSize: row.byte_size,
       mediaType: row.media_type,
+      category: row.category,
+      note: row.note,
       createdAt: toIso(row.created_at),
       available: true,
       url: storage.presignDownload(row.storage_key).url,
+    });
+  }));
+
+  /* ── recategorise / annotate an image ── */
+  app.patch('/v1/moodboards/:id/images/:imageId', orgRoute(async ({ tx, request, reply }) => {
+    const { id: boardId, imageId } = request.params as { id: string; imageId: string };
+    if (!UUID.test(boardId) || !UUID.test(imageId)) {
+      return reply.code(400).send({ error: 'ids must be uuids' });
+    }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const board = await resolveBoardInProject(tx, boardId, projectId);
+    if (board === null) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const KNOWN = new Set(['category', 'note']);
+    const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
+    if (unknown.length > 0) {
+      return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
+    }
+    if (body['category'] === undefined && body['note'] === undefined) {
+      return reply.code(400).send({ error: 'send category, note, or both' });
+    }
+
+    const category = body['category'] === undefined ? undefined : readCategory(body['category']);
+    if (category === 'invalid') {
+      return reply.code(400).send({ error: `category must be one of ${CATEGORIES.join(', ')}` });
+    }
+    // Here, UNLIKE the upload route, `null` is a real request — "clear the
+    // note" — not merely "not mentioned". readNote cannot tell those apart
+    // (both the absent case and the "clear it" case read as `null`), which is
+    // exactly right for this route: the two are the same instruction here.
+    const note = body['note'] === undefined ? undefined : readNote(body['note']);
+    if (note === 'invalid') {
+      return reply.code(400).send({ error: `note must be 1-${MAX_NOTE} characters, or null to clear it` });
+    }
+
+    const [row] = await tx<ImageRow[]>`
+      update moodboard_images set
+        category = coalesce(${category ?? null}, category),
+        note = case when ${body['note'] !== undefined} then ${note ?? null} else note end
+      where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid
+      returning id, storage_key, content_hash, byte_size, media_type, category, note, created_at`;
+    if (row === undefined) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
+    const head = await storage.head(row.storage_key);
+    const available = head !== null;
+    return reply.code(200).send({
+      id: row.id,
+      contentHash: row.content_hash,
+      byteSize: row.byte_size,
+      mediaType: row.media_type,
+      category: row.category,
+      note: row.note,
+      createdAt: toIso(row.created_at),
+      available,
+      url: available ? storage.presignDownload(row.storage_key).url : null,
     });
   }));
 
@@ -359,10 +588,167 @@ export function registerMoodboards(
     if (!UUID.test(boardId) || !UUID.test(imageId)) {
       return reply.code(400).send({ error: 'ids must be uuids' });
     }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const board = await resolveBoardInProject(tx, boardId, projectId);
+    if (board === null) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
     const deleted = await tx<{ id: string }[]>`
       delete from moodboard_images where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid
       returning id`;
     if (deleted[0] === undefined) return reply.code(404).send({ error: 'image not found on this moodboard' });
     return reply.code(204).send(undefined);
   }));
+
+  /*
+   * ── ANNOTATIONS: a marked point on one reference image ──
+   *
+   * See packages/db migration 0081. WHAT (type), WHERE (x, y, normalised to
+   * the image) and WHAT SHOULD HAPPEN (comment) — all three required, none
+   * inferred. `(id, imageId)` is resolved via a join back to the board in
+   * every route below, the same trust boundary the image routes above
+   * already draw: an annotation is reached through ITS OWN board and image,
+   * never by id alone, so a request naming the wrong board 404s instead of
+   * reading or writing across one.
+   */
+
+  app.post('/v1/moodboards/:id/images/:imageId/annotations', orgRoute(async ({ tx, membership, request, reply }) => {
+    const { id: boardId, imageId } = request.params as { id: string; imageId: string };
+    if (!UUID.test(boardId) || !UUID.test(imageId)) {
+      return reply.code(400).send({ error: 'ids must be uuids' });
+    }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const board = await resolveBoardInProject(tx, boardId, projectId);
+    if (board === null) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
+    const image = await tx<{ id: string }[]>`
+      select id from moodboard_images where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid`;
+    if (image[0] === undefined) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const type = readAnnotationType(body['type']);
+    if (type === 'invalid') {
+      return reply.code(400).send({ error: `type must be one of ${ANNOTATION_TYPES.join(', ')}` });
+    }
+    const label = readString(body['label'], MAX_LABEL);
+    if (label === null) return reply.code(400).send({ error: 'label is required' });
+    const comment = readString(body['comment'], MAX_COMMENT);
+    if (comment === null) {
+      return reply.code(400).send({
+        error: `comment is required — an annotation with no instruction says WHERE without saying `
+          + `WHAT SHOULD HAPPEN (max ${MAX_COMMENT} characters)`,
+      });
+    }
+    const point = readPoint(body['x'], body['y']);
+    if (point === 'invalid') return reply.code(400).send({ error: 'x and y must each be a number from 0 to 1' });
+
+    const KNOWN = new Set(['type', 'label', 'comment', 'x', 'y']);
+    const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
+    if (unknown.length > 0) {
+      return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
+    }
+
+    const [row] = await tx<AnnotationRow[]>`
+      insert into moodboard_image_annotations (org_id, moodboard_image_id, type, label, comment, x, y, created_by)
+      values (${membership.orgId}::uuid, ${imageId}::uuid, ${type}, ${label}, ${comment},
+              ${point.x}, ${point.y}, ${membership.userId}::uuid)
+      returning id, moodboard_image_id, type, label, comment, x, y, created_at, updated_at`;
+    if (row === undefined) throw new Error('annotation insert returned no row');
+    return reply.code(201).send(toAnnotationShape(row));
+  }));
+
+  app.patch(
+    '/v1/moodboards/:id/images/:imageId/annotations/:annotationId',
+    orgRoute(async ({ tx, request, reply }) => {
+      const { id: boardId, imageId, annotationId } = request.params as {
+        id: string; imageId: string; annotationId: string;
+      };
+      if (!UUID.test(boardId) || !UUID.test(imageId) || !UUID.test(annotationId)) {
+        return reply.code(400).send({ error: 'ids must be uuids' });
+      }
+      const projectId = requireProjectId(request);
+      if (projectId === null) {
+        return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+      }
+      const board = await resolveBoardInProject(tx, boardId, projectId);
+      if (board === null) return reply.code(404).send({ error: 'annotation not found on this image' });
+
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const KNOWN = new Set(['type', 'label', 'comment', 'x', 'y']);
+      const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
+      if (unknown.length > 0) {
+        return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
+      }
+      if (unknown.length === 0 && Object.keys(body).length === 0) {
+        return reply.code(400).send({ error: 'send at least one field to update' });
+      }
+
+      const type = body['type'] === undefined ? undefined : readAnnotationType(body['type']);
+      if (type === 'invalid') {
+        return reply.code(400).send({ error: `type must be one of ${ANNOTATION_TYPES.join(', ')}` });
+      }
+      const label = body['label'] === undefined ? undefined : readString(body['label'], MAX_LABEL);
+      if (body['label'] !== undefined && label === null) {
+        return reply.code(400).send({ error: 'label must not be blank' });
+      }
+      const comment = body['comment'] === undefined ? undefined : readString(body['comment'], MAX_COMMENT);
+      if (body['comment'] !== undefined && comment === null) {
+        return reply.code(400).send({ error: 'comment must not be blank' });
+      }
+      // x and y travel together or not at all — a point moved on only one
+      // axis by a stale client would silently teleport along the other.
+      const xProvided = body['x'] !== undefined;
+      const yProvided = body['y'] !== undefined;
+      if (xProvided !== yProvided) {
+        return reply.code(400).send({ error: 'x and y must be sent together' });
+      }
+      const point = xProvided ? readPoint(body['x'], body['y']) : null;
+      if (point === 'invalid') return reply.code(400).send({ error: 'x and y must each be a number from 0 to 1' });
+
+      const [row] = await tx<AnnotationRow[]>`
+        update moodboard_image_annotations set
+          type = coalesce(${type ?? null}, type),
+          label = coalesce(${label ?? null}, label),
+          comment = coalesce(${comment ?? null}, comment),
+          x = coalesce(${point?.x ?? null}, x),
+          y = coalesce(${point?.y ?? null}, y),
+          updated_at = now()
+        where id = ${annotationId}::uuid and moodboard_image_id = ${imageId}::uuid
+          and moodboard_image_id in (select id from moodboard_images where moodboard_id = ${boardId}::uuid)
+        returning id, moodboard_image_id, type, label, comment, x, y, created_at, updated_at`;
+      if (row === undefined) return reply.code(404).send({ error: 'annotation not found on this image' });
+      return reply.code(200).send(toAnnotationShape(row));
+    }),
+  );
+
+  app.delete(
+    '/v1/moodboards/:id/images/:imageId/annotations/:annotationId',
+    orgRoute(async ({ tx, request, reply }) => {
+      const { id: boardId, imageId, annotationId } = request.params as {
+        id: string; imageId: string; annotationId: string;
+      };
+      if (!UUID.test(boardId) || !UUID.test(imageId) || !UUID.test(annotationId)) {
+        return reply.code(400).send({ error: 'ids must be uuids' });
+      }
+      const projectId = requireProjectId(request);
+      if (projectId === null) {
+        return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+      }
+      const board = await resolveBoardInProject(tx, boardId, projectId);
+      if (board === null) return reply.code(404).send({ error: 'annotation not found on this image' });
+
+      const deleted = await tx<{ id: string }[]>`
+        delete from moodboard_image_annotations
+        where id = ${annotationId}::uuid and moodboard_image_id = ${imageId}::uuid
+          and moodboard_image_id in (select id from moodboard_images where moodboard_id = ${boardId}::uuid)
+        returning id`;
+      if (deleted[0] === undefined) return reply.code(404).send({ error: 'annotation not found on this image' });
+      return reply.code(204).send(undefined);
+    }),
+  );
 }

@@ -44,7 +44,7 @@ export async function GET(
   const scene = q.get('scene') ?? '';
   const result = await apiFetch<unknown>(
     session,
-    `/v1/scripts/${id}/analyse/estimate?scope=${encodeURIComponent(scope)}`
+    `/v1/scripts/${id}/analyse/estimate?projectId=${session.projectId}&scope=${encodeURIComponent(scope)}`
     + (scene === '' ? '' : `&scene=${encodeURIComponent(scene)}`),
   );
   return NextResponse.json(result.body, { status: result.status });
@@ -63,7 +63,7 @@ export async function POST(
   const scene = q.get('scene') ?? '';
   const result = await apiFetch<unknown>(
     session,
-    `/v1/scripts/${id}/analyse?scope=${encodeURIComponent(scope)}`
+    `/v1/scripts/${id}/analyse?projectId=${session.projectId}&scope=${encodeURIComponent(scope)}`
     + (scene === '' ? '' : `&scene=${encodeURIComponent(scene)}`),
     { method: 'POST' },
   );

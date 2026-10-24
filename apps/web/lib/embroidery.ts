@@ -1060,8 +1060,26 @@ export const PLACEMENT_PRESETS: { key: PlacementPreset; label: string; x: number
  * removes one of them. The call site mints its own.
  */
 export function defaultPlacement(): Placement {
-  return { id: newPlacementId(), preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0 };
+  return { id: newPlacementId(), ...DEFAULT_PLACEMENT };
 }
+
+/**
+ * A PLACEMENT'S GEOMETRY, WITHOUT AN IDENTITY.
+ *
+ * The costume studio works a LIST of placements, so each one carries an `id`.
+ * Merchandise works one placement per view and has no list to key: its
+ * customizer, its stored config and the compositor's drawing need the geometry
+ * alone. A type without `id` keeps the studio's rule (never mint an identity
+ * from a position) where it applies, instead of forcing a meaningless id onto a
+ * surface with nothing to tell apart.
+ */
+export type PlacementGeometry = Omit<Placement, 'id'>;
+
+/** Where a design opens — the one spelling of the default position, which
+ * `defaultPlacement` adds a fresh id to. */
+export const DEFAULT_PLACEMENT: PlacementGeometry = {
+  preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0,
+};
 
 /**
  * The stitch styles, with the names a costume department uses for them.
@@ -1142,4 +1160,11 @@ export function describePlacements(placements: { preset: PlacementPreset }[]): s
 export function presetPlacement(preset: PlacementPreset, id: string): Placement {
   const found = PLACEMENT_PRESETS.find((p) => p.key === preset) ?? PLACEMENT_PRESETS[0]!;
   return { id, preset, x: found.x, y: found.y, scale: found.scale, rotation: 0 };
+}
+
+/** A preset's geometry, for a single-placement surface — read through
+ * `presetPlacement`, so a preset's position has one definition. */
+export function presetGeometry(preset: PlacementPreset): PlacementGeometry {
+  const { x, y, scale, rotation } = presetPlacement(preset, '');
+  return { preset, x, y, scale, rotation };
 }

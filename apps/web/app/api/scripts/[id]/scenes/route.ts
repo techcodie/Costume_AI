@@ -16,6 +16,7 @@ export async function GET(
     const value = incoming.get(key);
     if (value !== null) query.set(key, value);
   }
+  query.set('projectId', session.projectId);
   const result = await apiFetch<unknown>(session, `/v1/scripts/${id}/scenes?${query.toString()}`);
   return NextResponse.json(result.body, { status: result.status });
 }

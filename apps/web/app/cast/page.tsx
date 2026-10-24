@@ -41,8 +41,8 @@ async function load(wanted: string | undefined): Promise<{
 
     const [castResult, moodResult] = await Promise.all([
       apiFetch<{ cast: CastMember[]; editable: boolean }>(
-        session, `/v1/scripts/${newest.id}/cast`),
-      apiFetch<MoodSummary>(session, `/v1/scripts/${newest.id}/moods`),
+        session, `/v1/scripts/${newest.id}/cast?projectId=${session.projectId}`),
+      apiFetch<MoodSummary>(session, `/v1/scripts/${newest.id}/moods?projectId=${session.projectId}`),
     ]);
     return {
       cast: castResult.ok ? castResult.body.cast : [],

@@ -32,7 +32,8 @@ test.describe('what a person can now reach', () => {
       ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],
       ['costume', '/costume'], ['cast', '/cast'], ['characters', '/characters'],
       ['projects', '/projects'], ['breakdown', '/breakdown/print'],
-      ['moodboard', '/moodboards'],
+      ['moodboard', '/moodboards'], ['merchandise', '/merchandise'],
+      ['design-requests', '/design-requests'],
       ['houses', '/houses'], ['settings', '/settings'],
     ] as const) {
       const item = page.getByTestId(`nav-${key}`);
@@ -51,13 +52,14 @@ test.describe('what a person can now reach', () => {
      * refuse, so there will never be a commit that enables it and this
      * assertion will never need repointing again.
      *
-     * `merch` and `marketplace` join it, and for a different reason again.
-     * They were ADDED to the rail disabled rather than cut from it: techcodie
-     * asked for both as their own items, and `CLAUDE.md` says an item flips to
-     * enabled in the same commit that makes its route real. Neither has a
-     * table behind it — no products, no orders, no listings, no sellers — so
-     * until one does, this is what keeps them honest. If somebody gives either
-     * an href without building the route, this is what notices.
+     * `marketplace` joins it, and for a different reason again. It was ADDED
+     * to the rail disabled rather than cut from it: techcodie asked for it as
+     * its own item, and `CLAUDE.md` says an item flips to enabled in the same
+     * commit that makes its route real. It has no table behind it — no
+     * listings, no sellers, no payments — so until it does, this is what keeps
+     * it honest. If somebody gives it an href without building the route, this
+     * is what notices. Movie Merch stood here beside it until `/merchandise`
+     * was built; it is in the list above now, under its route's key.
      *
      * `content` USED TO BE ASSERTED HERE TOO, on the reasoning that Content
      * Types is a vocabulary built as a section of /projects rather than a
@@ -73,7 +75,7 @@ test.describe('what a person can now reach', () => {
      * that the page exists, which is the caveat being honoured rather than
      * dropped.
      */
-    for (const key of ['content-studio', 'merch', 'marketplace'] as const) {
+    for (const key of ['content-studio', 'marketplace'] as const) {
       const soon = page.getByTestId(`nav-${key}`);
       await expect(soon, `nav-${key} should still be dark`)
         .toHaveAttribute('data-built', 'false');

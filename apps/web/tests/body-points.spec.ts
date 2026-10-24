@@ -288,7 +288,9 @@ test.describe('the anatomical point system', () => {
        900px the shell now stacks and the rail sits above the content, so 620
        leaves the frame 620px and it stops changing size at all. The claim —
        a normalised coordinate is resolution-independent — is unchanged; only
-       the width that means "narrow enough" moves. See globals.css. */
+       the width that means "narrow enough" moves. See globals.css.
+       Below 640px the stacked nav also drops to icons only (d2c31a3), which
+       leaves the content the full width, so 400 still decides. */
     await page.setViewportSize({ width: 400, height: 1120 });
     /* NON-VACUITY, and the version that survives sabotage: the frame must
        genuinely be a different SIZE, not merely in a different place. A test

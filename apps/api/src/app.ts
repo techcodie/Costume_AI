@@ -30,6 +30,8 @@ import { registerCostumes } from './routes/costumes.js';
 // PROPOSAL — the tailor network. Migration 0072.
 import { registerVendors } from './routes/vendors.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
+import { registerDesignRequests } from './routes/design-requests.js';
+import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
 import { registerProductionHouses } from './routes/production-houses.js';
 import { registerProjects } from './routes/projects.js';
@@ -37,6 +39,7 @@ import { ParseFailure, registerScripts, renderParseFailure } from './routes/scri
 import { registerScriptDelete } from './routes/script-delete.js';
 import { registerSettings } from './routes/settings.js';
 import { registerSpend } from './routes/spend.js';
+import { registerStudyBoards } from './routes/study-boards.js';
 import {
   createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
 } from './storage.js';
@@ -506,6 +509,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
+  registerStudyBoards(app, orgRoute, storage);
+  registerMerchandise(app, orgRoute, storage);
+  registerDesignRequests(app, orgRoute, storage);
 
   return app;
 }

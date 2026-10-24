@@ -50,6 +50,24 @@ async function designBytes(page: Page): Promise<Buffer> {
   return Buffer.from(base64, 'base64');
 }
 
+/** ONE FLAT COLOUR, EDGE TO EDGE — nothing in it differs from its own
+ * border. `removeBorderRegion` (background removal, on by default) floods
+ * inward from the border and removes anything that matches it, so an image
+ * like this loses its entire area: the border colour IS the whole image. */
+async function uniformBytes(page: Page, hex: string): Promise<Buffer> {
+  const base64 = await page.evaluate((h) => {
+    const c = document.createElement('canvas');
+    c.width = 200;
+    c.height = 200;
+    const g = c.getContext('2d');
+    if (g === null) return '';
+    g.fillStyle = h;
+    g.fillRect(0, 0, 200, 200);
+    return c.toDataURL('image/png').split(',')[1] ?? '';
+  }, hex);
+  return Buffer.from(base64, 'base64');
+}
+
 interface Plan {
   threads: string[];
   stitches: number;
@@ -361,6 +379,81 @@ test.describe('the embroidery studio', () => {
 
     await page.getByTestId('emb-background-remove').click();
     await expect.poll(async () => (await plan(page)).stitches).toBe(removed);
+  });
+
+  /**
+   * ── THE DEGENERATE CASE BACKGROUND REMOVAL DOES NOT WARN ABOUT ──
+   *
+   * The test above removes a GROUND the artwork also has real content on. A
+   * perfectly uniform image has no "real content" at all: its border colour
+   * IS the whole image, so `removeBorderRegion` floods it away entirely.
+   * `plan` still comes back non-null (so `ready` is true) with ZERO
+   * stitches — and the plan's own `unworked` guarantee does not catch this
+   * either, because an entirely-removed region has zero PIECES, so
+   * `unworked` reads 0 of 0: satisfied by having nothing to check, not by
+   * everything having worked. Proves the fix: an honest message appears,
+   * Export and Save are off while nothing is worked, and switching
+   * background removal off (the one control that can fix it, never gated
+   * on `ready`) recovers a real, exportable, saveable design.
+   */
+  test('a plan with zero stitches is reported honestly, and recovering from it actually works', async ({ page }) => {
+    const org = seeded;
+    const characterId = await seedCharacter(org);
+    const costumeId = await page.evaluate(async (id) => {
+      const made = await fetch(`/api/characters/${id}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Empty-plan rig' }),
+      });
+      const body = await made.json() as { id?: string };
+      return body.id ?? null;
+    }, characterId);
+    expect(costumeId, 'could not seed a costume to save onto').toBeTruthy();
+
+    await page.reload();
+    await page.getByTestId('emb-file').setInputFiles({
+      name: 'flat.png', mimeType: 'image/png', buffer: await uniformBytes(page, '#5a8f3c'),
+    });
+    await expect(page.getByTestId('emb-canvas')).toBeVisible();
+    await expect.poll(async () => (await plan(page)).stitches).toBe(0);
+
+    // THE HONEST MESSAGE, naming the likely cause and the real way out.
+    await expect(page.getByTestId('emb-empty-plan')).toBeVisible();
+    await expect(page.getByTestId('emb-empty-plan')).toContainText('Nothing will actually be stitched');
+    // THE SUMMARY STILL SHOWS THE FACT — "0 stitches" is a real number,
+    // not hidden, only now explained.
+    await expect(page.getByTestId('emb-summary')).toContainText('0');
+    await expect(page.getByTestId('emb-summary')).toContainText('stitches');
+
+    // NEITHER ACTION IS OFFERED for an embroidery nobody will ever see.
+    await expect(page.getByTestId('emb-export')).toBeDisabled();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId ?? '');
+    await expect(page.getByTestId('emb-save')).toBeDisabled();
+
+    // THE REAL WAY OUT, which stayed reachable the whole time: it is not
+    // gated on `ready`.
+    await page.getByTestId('emb-background-keep').click();
+    await expect.poll(async () => (await plan(page)).stitches).toBeGreaterThan(0);
+    await expect(page.getByTestId('emb-empty-plan')).toHaveCount(0);
+    await expect(page.getByTestId('emb-export')).toBeEnabled();
+    await expect(page.getByTestId('emb-save')).toBeEnabled();
+
+    // AND THE RECOVERY IS REAL, not just a re-enabled button: a genuine
+    // export and a genuine save both go through.
+    const download = page.waitForEvent('download');
+    await page.getByTestId('emb-export').click();
+    const file = await download;
+    expect(file.suggestedFilename().endsWith('.png')).toBe(true);
+
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+    const stored = await page.evaluate(async (id) => {
+      const r = await fetch(`/api/costumes/${id}`);
+      const body = await r.json() as { config?: { embroidery?: Record<string, unknown> | null } };
+      return body.config?.embroidery ?? null;
+    }, costumeId ?? '');
+    expect(stored, 'the recovered design must actually reach the costume').not.toBeNull();
   });
 
   /** Simplify must reduce detail without destroying the design — and the
@@ -1212,6 +1305,89 @@ test.describe('the embroidery studio', () => {
     }, `data:image/png;base64,${(await import('node:fs')).readFileSync(path).toString('base64')}`);
 
     expect(accent, 'the selection box was drawn into the export').toBeLessThan(20);
+  });
+
+  /**
+   * REAL PHOTOGRAPHED GARMENTS (Phase 56, re-sourced after the first pair
+   * read as amateur -- clean studio photography now, full source/licence
+   * record including why black was dropped rather than replaced in
+   * `docs/embroidery-garment-photo-licenses.md`) — the "On the costume"
+   * view's garment is no longer always the flat illustration. A picker
+   * offers two real, licensed t-shirt photographs alongside it on the
+   * t-shirt's front (the studio's opening garment and side); switching
+   * between them must actually change what `composeOnGarment` draws onto
+   * `emb-garment-canvas`, and the embroidery itself must still be present
+   * on every one of them -- the same compositor, not a second rendering
+   * path, so this is checking the WIRING (does the right image reach the
+   * canvas), not re-proving the compositor itself (already covered
+   * directly, with real photos, by Phases 53-55's own tests).
+   */
+  test('the garment picker switches between the illustration and two real photographed garments', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('embroidery-garment-photos');
+    await useSession(context, org);
+    await openStudio(page);
+    await upload(page);
+
+    await page.getByTestId('emb-view-garment').click();
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+    await expect(page.getByTestId('emb-photo-illustration')).toHaveAttribute('aria-pressed', 'true');
+
+    // Lower-centre of the canvas -- well outside the embroidery itself
+    // (placed at the default left-chest position, upper-left) and, sampled
+    // directly against both real photos before writing this assertion
+    // (not guessed): white reads rgb(225,225,225), grey reads
+    // rgb(104,119,116) at this exact point.
+    const fabricColour = async (): Promise<[number, number, number]> => page.getByTestId('emb-garment-canvas').evaluate((c) => {
+      if (!(c instanceof HTMLCanvasElement)) return [-1, -1, -1];
+      const g = c.getContext('2d');
+      if (g === null) return [-1, -1, -1];
+      const d = g.getImageData(Math.round(c.width * 0.5), Math.round(c.height * 0.7), 1, 1).data;
+      return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0];
+    });
+
+    await page.getByTestId('emb-photo-white-tee').click();
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId('emb-photo-white-tee')).toHaveAttribute('aria-pressed', 'true');
+    const white = await fabricColour();
+    expect(white[0], `the white photo's own fabric must read as a light colour (got rgb ${white.join(',')})`).toBeGreaterThan(180);
+
+    await page.getByTestId('emb-photo-grey-tee').click();
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId('emb-photo-grey-tee')).toHaveAttribute('aria-pressed', 'true');
+    const grey = await fabricColour();
+    expect(grey[0], `the grey photo's own fabric must read darker than the white one's (white was ${white[0]}, grey was ${grey[0]})`)
+      .toBeLessThan(white[0] - 60);
+
+    // THE HONESTY LABEL -- a real photo must say so, and must say this
+    // choice is not yet saved; the illustration's own caption must not
+    // make either claim.
+    await expect(page.getByText(/real photographed garment/i)).toBeVisible();
+    await expect(page.getByText(/not yet saved as part of this costume/i)).toBeVisible();
+
+    await page.getByTestId('emb-photo-illustration').click();
+    await page.waitForTimeout(300);
+    await expect(page.getByText(/plain guide for size and position/i)).toBeVisible();
+
+    // AND THE EMBROIDERY ITSELF SURVIVES EVERY SWITCH -- sampled on
+    // `emb-garment-canvas` directly (not `plan()`'s own `emb-canvas`,
+    // which only exists in the DESIGN view this test never returns to):
+    // the badge's own centre (its gold inner circle -- confirmed by
+    // reading it back directly before writing this assertion: rgb
+    // 216,177,77, not guessed) must still read as a clearly non-neutral
+    // colour after switching garments, which plain garment fabric never
+    // is.
+    const atBadgeCentre = await page.getByTestId('emb-garment-canvas').evaluate((c) => {
+      if (!(c instanceof HTMLCanvasElement)) return [-1, -1, -1];
+      const g = c.getContext('2d');
+      if (g === null) return [-1, -1, -1];
+      const d = g.getImageData(Math.round(c.width * 0.375), Math.round(c.height * 0.335), 1, 1).data;
+      return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0];
+    });
+    const spread = Math.max(...atBadgeCentre) - Math.min(...atBadgeCentre);
+    expect(spread, `the embroidered badge must still be worked at its own placement after switching garments (got rgb ${atBadgeCentre.join(',')})`)
+      .toBeGreaterThan(50);
   });
 
   /**

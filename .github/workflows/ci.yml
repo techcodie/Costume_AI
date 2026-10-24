@@ -117,14 +117,25 @@ jobs:
       # signature defensible, and it is not a thing to discover at deploy.
       - name: Start MinIO
         run: |
-          # quay.io, not Docker Hub: MinIO removed `minio/minio` from Hub and
-          # the pull fails with "pull access denied", which looks like a
-          # credentials fault and is a missing repository. Same tag, verified
-          # present on quay before this was changed. See docker-compose.yml.
+          # PHASE 24 — quay.io is ALSO dead now, not just Docker Hub.
+          #
+          # MinIO's own open-source server, client and KES projects are
+          # archived: `dl.min.io`'s binary releases return HTTP 410 ("archived
+          # and no longer maintained"), and quay.io's anonymous pull token for
+          # `minio/minio` comes back with an empty `actions` grant on every
+          # tag — reproduced directly against the registry API, not assumed
+          # from a Docker error string. There is no surviving official host.
+          # See docker-compose.yml's own comment for the full evidence and the
+          # identical decision made there for local dev.
+          #
+          # Same unofficial-but-verified mirror, same digest pin: this step
+          # never mounts a volume, so the root-vs-non-root ownership issue
+          # that needed a `chown` for the LOCAL persistent volume does not
+          # apply here — a CI container's `/data` is always fresh.
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=costume \
             -e MINIO_ROOT_PASSWORD=costume-secret \
-            quay.io/minio/minio:RELEASE.2024-10-13T13-34-11Z server /data
+            ghcr.io/intikhab49/minio-from-source:RELEASE.2025-10-15T17-29-55Z@sha256:2f8b766596654949c4222fc363067aa6def1aa73fde382870f84e098ea12eb86 server /data
           # Wait for readiness rather than sleeping. A fixed sleep is either too
           # short on a loaded runner or wasted time on a fast one, and the
           # failure mode of "too short" is an intermittent red build.

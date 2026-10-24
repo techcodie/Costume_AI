@@ -161,7 +161,7 @@ describe('the ceiling is ONE sum across both scopes', () => {
     await seedImages('c:delta', 13, 0.06, 'costume');   // $0.78  -> $1.56 total
 
     const r = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),
       payload: { costumeKey: 'c:delta', scope: 'costume' },
     });
     expect(r.statusCode, r.body).toBe(409);
@@ -176,7 +176,7 @@ describe('the ceiling is ONE sum across both scopes', () => {
   it('a garment request on the same costume is refused by the same total', async () => {
     // Same costume, other scope. A per-scope sum would let this through.
     const r = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),
       payload: { costumeKey: 'c:delta', item: 'quilted jacket' },
     });
     expect(r.statusCode, r.body).toBe(409);
@@ -192,7 +192,7 @@ describe('an edited prompt', () => {
    * is covered by the spend path, not here.
    */
   const post = (body: Record<string, unknown>) => app.inject({
-    method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(), payload: body,
+    method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(), payload: body,
   });
 
   it('refuses an empty prompt rather than treating it as "use the generated one"',
@@ -299,7 +299,7 @@ describe('the prompt', () => {
 describe('the route refuses before it spends', () => {
   it('refuses a garment that is not in the stored look', async () => {
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),
       payload: { costumeKey: 'c:alpha', item: 'a garment nobody extracted' },
     });
     expect(response.statusCode, response.body).toBe(400);
@@ -320,7 +320,7 @@ describe('the route refuses before it spends', () => {
     const before = await owner<{ n: string }[]>`
       select count(*)::text as n from costume_images where costume_key = 'c:beta'`;
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),
       payload: {
         costumeKey: 'c:beta', item: 'canvas work jacket', stateName: 'bloodied',
       },
@@ -334,7 +334,7 @@ describe('the route refuses before it spends', () => {
 
   it('refuses a state on a costume plate, which has no single one', async () => {
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),
       payload: { costumeKey: 'c:beta', scope: 'costume', stateName: 'bloodied' },
     });
     expect(response.statusCode, response.body).toBe(400);
@@ -349,7 +349,7 @@ describe('the route refuses before it spends', () => {
   it('refuses with 409 once the COSTUME ceiling is reached, and names the figures', async () => {
     await seedImages('c:alpha', 30, 0.0532);
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),
       payload: { costumeKey: 'c:alpha', item: 'wool overcoat' },
     });
     expect(response.statusCode, response.body).toBe(409);
@@ -371,7 +371,7 @@ describe('the route refuses before it spends', () => {
     // Asked on a costume with NO images of its own, so only the script ceiling
     // can be what refuses this.
     const response = await app.inject({
-      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),
       payload: { costumeKey: 'c:beta', item: 'canvas work jacket' },
     });
     expect(response.statusCode, response.body).toBe(409);
@@ -382,7 +382,7 @@ describe('the route refuses before it spends', () => {
 describe('what has been generated', () => {
   it('lists images with the prompt beside each, and states the ceilings', async () => {
     const response = await app.inject({
-      method: 'GET', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      method: 'GET', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),
     });
     expect(response.statusCode, response.body).toBe(200);
     const body = response.json() as {

@@ -96,7 +96,7 @@ interface GarmentView {
 
 async function budgetGarments(): Promise<GarmentView[]> {
   const response = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/budget?projectId=${projectId}`, headers: auth(),
   });
   expect(response.statusCode, response.body).toBe(200);
   const body = response.json() as { costumes: { id: string; garments: GarmentView[] }[] };
@@ -147,7 +147,7 @@ beforeAll(async () => {
   // A look on EVERY costume, against the keys the API itself reports, so
   // nothing here recomputes a costume key.
   const budget = await app.inject({
-    method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(),
+    method: 'GET', url: `/v1/scripts/${scriptId}/budget?projectId=${projectId}`, headers: auth(),
   });
   const costumes = (budget.json() as {
     costumes: { id: string; changeKey: string; character: string; sceneRowIds: string[] }[];
@@ -197,7 +197,7 @@ describe('the API keeps the two sets apart', () => {
      * SAME garment both, and the check is scoped to it.
      */
     await app.inject({
-      method: 'PUT', url: `/v1/scripts/${scriptId}/choices`, headers: auth(),
+      method: 'PUT', url: `/v1/scripts/${scriptId}/choices?projectId=${projectId}`, headers: auth(),
       payload: {
         costumeKey, item: UNSPECIFIED_ITEM,
         chosen: [{ kind: 'colour', word: 'cream' }],
@@ -206,7 +206,7 @@ describe('the API keeps the two sets apart', () => {
     // The garment that specifies burgundy ALSO gets a chosen material, so a
     // merged field on it would hold one word from each set.
     await app.inject({
-      method: 'PUT', url: `/v1/scripts/${scriptId}/choices`, headers: auth(),
+      method: 'PUT', url: `/v1/scripts/${scriptId}/choices?projectId=${projectId}`, headers: auth(),
       payload: {
         costumeKey, item: SPECIFIED_ITEM,
         chosen: [{ kind: 'material', word: 'wool' }],
@@ -333,7 +333,7 @@ describe('the PROMPT keeps the two sets apart', () => {
 describe('the vocabulary is controlled', () => {
   it('refuses a chosen word that is not in the vocabulary', async () => {
     const response = await app.inject({
-      method: 'PUT', url: `/v1/scripts/${scriptId}/choices`, headers: auth(),
+      method: 'PUT', url: `/v1/scripts/${scriptId}/choices?projectId=${projectId}`, headers: auth(),
       payload: {
         costumeKey, item: UNSPECIFIED_ITEM,
         chosen: [{ kind: 'colour', word: 'oxblood' }],
@@ -355,7 +355,7 @@ describe('the vocabulary is controlled', () => {
       values (${ORG}, 'oxblood', 'colour', ${userId}::uuid, 'designer')`;
 
     const response = await app.inject({
-      method: 'PUT', url: `/v1/scripts/${scriptId}/choices`, headers: auth(),
+      method: 'PUT', url: `/v1/scripts/${scriptId}/choices?projectId=${projectId}`, headers: auth(),
       payload: {
         costumeKey, item: UNSPECIFIED_ITEM,
         chosen: [{ kind: 'colour', word: 'oxblood' }],
@@ -373,7 +373,7 @@ describe('the vocabulary is controlled', () => {
 
   it('refuses two values for one kind', async () => {
     const response = await app.inject({
-      method: 'PUT', url: `/v1/scripts/${scriptId}/choices`, headers: auth(),
+      method: 'PUT', url: `/v1/scripts/${scriptId}/choices?projectId=${projectId}`, headers: auth(),
       payload: {
         costumeKey, item: UNSPECIFIED_ITEM,
         chosen: [
