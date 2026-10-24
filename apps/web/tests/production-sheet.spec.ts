@@ -230,6 +230,22 @@ test.describe('the production measurement sheet', () => {
     await expectRowsMatchServer(page, id, 1);
   });
 
+  /**
+   * THE ONE STATE ON THIS SURFACE THAT WAS NOT A PANEL (§8.5): any failure
+   * other than a 404 printed one bare sentence. Not an id at all is the
+   * reliable way to reach it — the API refuses that with a 400 rather than
+   * calling it missing.
+   */
+  test('a sheet the server refuses is a panel that says so, never a bare sentence', async ({ page, context }) => {
+    const org = await seedOrg('production-refused');
+    await useSession(context, org);
+    await page.goto('/measurements/specs/not-a-specification/print');
+    await expect(page.getByTestId('spec-print-unavailable')).toBeVisible();
+    await expect(page.getByTestId('spec-print-unavailable-reason')).toContainText('The server answered 400');
+    await expect(page.getByTestId('spec-print-unavailable-back')).toHaveAttribute('href', '/measurements/specs');
+    await expect(page.getByText('Could not load this specification.')).toHaveCount(0);
+  });
+
   test('a size chart says it is generic — no size column is a person — and marks the base size and the grade', async ({ page, context }) => {
     const org = await seedOrg('production-size-chart');
     await useSession(context, org);

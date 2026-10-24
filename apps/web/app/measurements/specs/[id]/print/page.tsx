@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { utcDate } from '../../../../../lib/format';
-import { apiFetch, readSession } from '../../../../../lib/proxy';
+import { apiFetch, readSession, unreadable } from '../../../../../lib/proxy';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../components/SamplePrintNote';
 import { productionHouseOf } from '../../../../../lib/production-house';
 import { toDisplay, unitLabel } from '../../../../../lib/units';
@@ -15,7 +15,7 @@ import {
   BODY_MEASUREMENTS, KIND_LABEL, bindMeasurements, type Binding,
 } from '../../../../../lib/body-measurements';
 import { PrintButtonClient } from './PrintButtonClient';
-import { NoSessionPrint } from '../../../../../components/StatePanels';
+import { ApiUnreachable, NoSessionPrint } from '../../../../../components/StatePanels';
 
 export const dynamic = 'force-dynamic';
 
@@ -140,7 +140,33 @@ export default async function PrintableSpecPage(
     return <NoSessionPrint what="this measurement sheet" />;
   }
   if (detailResult.status === 404) notFound();
-  if (!detailResult.ok) return <main className="print-sheet"><p>Could not load this specification.</p></main>;
+  /*
+   * EVERY OTHER FAILURE IS A PANEL, LIKE EVERY OTHER STATE ON THIS SURFACE.
+   * It used to be one bare sentence (docs/body-production-2026-10-07.md §8.5).
+   * A server that is down gets the same panel the workspace shows; any other
+   * refusal says what the server answered and gives the way back.
+   */
+  if (!detailResult.ok) {
+    return (
+      <main className="print-sheet" data-testid="spec-print-unavailable">
+        {unreadable(detailResult) ? (
+          <ApiUnreachable what="a blank sheet here would look exactly like a specification with nothing measured." />
+        ) : (
+          <section className="panel panel--error">
+            <div className="panel__eyebrow">SHEET NOT AVAILABLE</div>
+            <h2 className="panel__headline">This measurement sheet could not be loaded</h2>
+            <p className="panel__detail" data-testid="spec-print-unavailable-reason">
+              The server answered {detailResult.status} for this specification. Open the sheet again from
+              its fitting workspace.
+            </p>
+            <a className="link link--back" href="/measurements/specs" data-testid="spec-print-unavailable-back">
+              ← Specifications
+            </a>
+          </section>
+        )}
+      </main>
+    );
+  }
 
   const spec = detailResult.body;
   /*
