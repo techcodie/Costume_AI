@@ -272,14 +272,17 @@ function withLiveEdits(
   });
 }
 
-function StatusBadge({ state }: { state: SaveState }): React.ReactElement | null {
+function StatusBadge({ state, testId }: { state: SaveState; testId?: string }): React.ReactElement | null {
   if (state === 'idle') return null;
   const label = state === 'dirty' ? 'Unsaved changes'
     : state === 'saving' ? 'Saving…'
       : state === 'saved' ? 'Saved'
         : 'Save failed';
   return (
-    <span className={`measure__status${state === 'error' ? ' is-bad' : state === 'saved' ? ' is-good' : ''}`}>
+    <span
+      className={`measure__status${state === 'error' ? ' is-bad' : state === 'saved' ? ' is-good' : ''}`}
+      data-testid={testId}
+    >
       {label}
     </span>
   );
@@ -1892,7 +1895,7 @@ export function MeasurementSpecEditor({
               saveHeaderNow({ preferredUnit: nextUnit });
             }}
           />
-          <StatusBadge state={headerState} />
+          <StatusBadge state={headerState} testId="spec-header-save" />
         </div>
 
         <div className="meta-bar spec-editor__context">

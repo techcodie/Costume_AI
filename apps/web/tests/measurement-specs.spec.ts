@@ -102,6 +102,22 @@ async function createSpecification(page: Page, name: string): Promise<void> {
   ]);
 }
 
+/**
+ * Wait until every header save has FINISHED, read off the header's own badge,
+ * which says Saved only when no header field is unsent or in flight.
+ *
+ * A state, not a sleep. These tests used to wait a fixed 2s and reload, which
+ * stands in for "the saves are done" only while the host keeps time: one
+ * stalled run took 29s to come back from that 2s, the debounce fired just as
+ * late, and the reload read the server 51ms after the name's PATCH left — a
+ * red that looked like a lost edit and was a reload racing a save on the wire.
+ * Waiting for the state cannot let a defect through either: a save the code
+ * never sends is not sent however long anybody waits.
+ */
+async function headerSaved(page: Page): Promise<void> {
+  await expect(page.getByTestId('spec-header-save')).toHaveText('Saved', { timeout: 60_000 });
+}
+
 /** A click at a GRID position on the named panel, converted through that
  * panel's OWN current rendered size — correct at any zoom level, because it
  * is computed at click time rather than assuming a fixed pixels-per-unit. */
@@ -2354,8 +2370,8 @@ test.describe('the printable production sheet', () => {
     await page.getByTestId('spec-editor-name').fill('Renamed Spec');
     await page.getByTestId('spec-editor-location').fill('Stage 4');
 
-    // Let every debounce settle, then ask the server what it actually holds.
-    await page.waitForTimeout(2_000);
+    // Let every save settle, then ask the server what it actually holds.
+    await headerSaved(page);
     await page.reload();
     await expect(page.getByTestId('spec-editor-name')).toBeVisible();
 
@@ -2405,9 +2421,9 @@ test.describe('the printable production sheet', () => {
      * amount of waiting recovers it.
      *
      * After the fix the discrete control has its own instance and does not
-     * queue, so both survive. The test waits for everything to settle and then
-     * asks the SERVER, so it is bounded by nothing but the debounce it
-     * deliberately waits out.
+     * queue, so both survive. The test waits for every header save to finish
+     * and then asks the SERVER — see `headerSaved` for why that wait is a
+     * state and not a sleep.
      */
     const org = await seedOrg('discrete-survives-typing');
     await useSession(context, org);
@@ -2418,8 +2434,8 @@ test.describe('the printable production sheet', () => {
     await page.getByTestId('section-bottom').click();
     await page.getByTestId('spec-editor-name').fill('Renamed Spec');
 
-    // Let every debounce elapse, then read back what was actually stored.
-    await page.waitForTimeout(2_000);
+    // Let every save finish, then read back what was actually stored.
+    await headerSaved(page);
     await page.reload();
     await expect(page.getByTestId('spec-editor-name')).toBeVisible();
 
