@@ -795,10 +795,13 @@ test.describe('one actor workspace — Photo and Simulation are two views of one
     await expect(page.getByTestId('actor-empty')).toBeVisible();
     await uploadReference(page, 'side');
     await calibrate(page, '60');
-    await markMeasurement(page, 'chest', { x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 });
+    // A chest a body actually has. This used to mark 0.2 of the image — a 20cm
+    // chest, which no body has — so the test only ever reached the girth
+    // model's floor, and said nothing about it (the 2026-10-07 handover, §8.5).
+    await markMeasurement(page, 'chest', { x: 0.1, y: 0.5 }, { x: 0.9, y: 0.5 });
 
-    // The side's own scale: 0.2 of the image where 0.6 is 60cm, so 20cm.
-    await expect.poll(() => labelCm(page, 'CD')).toBeCloseTo(20, 0);
+    // The side's own scale: 0.8 of the image where 0.6 is 60cm, so 80cm.
+    await expect.poll(() => labelCm(page, 'CD')).toBeCloseTo(80, 0);
     await expect(page.getByTestId('actor-point-AB-a')).toHaveCount(0);
 
     await page.getByTestId('actor-view-front').click();
