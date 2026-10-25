@@ -15,6 +15,7 @@
 import { NoSession } from '../../components/StatePanels';
 import { ProductionIdentity } from '../../components/ProductionIdentity';
 import { ProductionSwitcher } from '../../components/ProductionSwitcher';
+import { ProductionScripts, type ProductionScript } from '../../components/ProductionScripts';
 import { RenameProduction } from '../../components/RenameProduction';
 import { PageShell } from '../../components/PageShell';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -39,6 +40,8 @@ export default async function Projects(): Promise<React.ReactElement> {
   const session = await readSession();
   let projects: ProjectRow[] = [];
   let houses: { id: string; name: string; retired: boolean }[] = [];
+  /** Null when the read FAILED — never "this production has no scripts". */
+  let scripts: ProductionScript[] | null = null;
   let unreachable = false;
   if (session !== null) {
     try {
@@ -57,6 +60,10 @@ export default async function Projects(): Promise<React.ReactElement> {
        */
       const h = await apiFetch<{ houses?: typeof houses }>(session, '/v1/production-houses');
       houses = h.ok ? h.body.houses ?? [] : [];
+      const s = await apiFetch<{ scripts?: ProductionScript[] }>(
+        session, `/v1/projects/${session.projectId}/scripts`,
+      );
+      scripts = s.ok ? s.body.scripts ?? [] : null;
     } catch {
       unreachable = true;
     }
@@ -175,6 +182,19 @@ export default async function Projects(): Promise<React.ReactElement> {
               />
             </div>
           ))}
+
+          {/* THE CURRENT PRODUCTION'S SCRIPTS, and the one way one leaves it. */}
+          <div data-testid="prod-scripts">
+            <h3 className="panel__headline">Scripts in this production</h3>
+            {scripts === null ? (
+              <p className="panel__detail" data-testid="prod-scripts-unread">
+                The scripts could not be read, so none are listed. That is a failed request, not a
+                production without scripts.
+              </p>
+            ) : (
+              <ProductionScripts scripts={scripts} />
+            )}
+          </div>
         </section>
       ) : null}
     </PageShell>
