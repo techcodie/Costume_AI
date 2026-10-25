@@ -360,6 +360,13 @@ export default async function MasterBreakdownPrint(
                     </span>
                   ) : null}
                   {scene.omitted ? <span className="bd__from">OMITTED</span> : null}
+                  {/* On screen only: one scene's costumes, vendors and estimates,
+                      on a sheet of their own. */}
+                  <Link
+                    className="no-print bd__sheet-link"
+                    href={`/breakdown/print/scene?script=${data.scriptId}&scene=${encodeURIComponent(scene.key)}`}
+                    data-testid="bd-scene-sheet-link"
+                  >scene sheet</Link>
                 </th>
                 <td>{scene.intExt ?? <span className="bd__unset">—</span>}</td>
                 <td className="bd__location">
