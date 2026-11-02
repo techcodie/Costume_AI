@@ -231,7 +231,8 @@ can plan from.
 
 | route | |
 |---|---|
-| `/scene` | Scene Studio — the contact sheet, the `cards` tab only |
+| `/scene` | Scene Studio — the contact sheet, the `cards` tab only, and the sheet narrowed to one character |
+| `/scene/character` | Character scripts — one character's scenes with their lines marked, or only their lines with the line that cues each; printable as their sides. **No design section**: the nearest thing drawn is the scene hover pop-up, which colours the cues in a script excerpt. Every line is the parser's, and the page says it cannot list scenes where the character is present but silent |
 | `/summary` | Production Summary — counts, with a fenced model-derived block |
 | `/costume` | Costume Workspace — palette, spans, wardrobe estimate, §5 questions |
 | `/characters`, `/characters/[id]` | cast roster |
