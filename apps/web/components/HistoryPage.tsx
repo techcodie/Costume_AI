@@ -69,6 +69,10 @@ const LABEL: Record<string, string> = {
   costume_join: 'Costume joined',
   tag: 'Tagged',
   untag: 'Tag removed',
+  /* In the words the story-day question offered, so an answer reads back as given. */
+  story_day_examined: 'Story day: same night',
+  story_day_start: 'Story day: a new day starts',
+  story_day_continue: 'Story day: the same day',
   parse: 'Parsed',
   reparse: 'Re-parsed',
 };
