@@ -28,6 +28,7 @@ import {
   type ElementCategory, type LookEstimate, type Scene, type SceneTag,
   type Script,
 } from '../lib/api';
+import { SceneListingFailed, fetchAllScenes } from '../lib/scene-listing';
 import { ParseErrorPanel } from './ParseErrorPanel';
 import { formatRate } from '@costume/screenplay-parser/rate';
 import { StoryDayHeader } from './StoryDayHeader';
@@ -484,11 +485,21 @@ export function SceneStudio({
      * handle it does not reach the line after it. See docs/parser-design.md §3.
      */
     let detailResponse: Response;
-    let listResponse: Response;
+    let listed: Scene[] | SceneListingFailed;
     try {
-      [detailResponse, listResponse] = await Promise.all([
+      [detailResponse, listed] = await Promise.all([
         fetch(`/api/scripts/${scriptId}`),
-        fetch(`/api/scripts/${scriptId}/scenes?limit=500`),
+        /*
+         * EVERY PAGE, not `limit=500` in one request. The API caps a page at
+         * 200, so a longer script reloaded as its first 200 scenes and the
+         * count above the sheet agreed with the truncation. A refused page is
+         * caught here as a VALUE so it reaches the same panel a refused detail
+         * read does; a request that never completed still throws.
+         */
+        fetchAllScenes(scriptId).catch((error: unknown) => {
+          if (error instanceof SceneListingFailed) return error;
+          throw error;
+        }),
       ]);
     } catch (error) {
       // The request never completed. Distinct from a refusal, and the message
@@ -497,16 +508,13 @@ export function SceneStudio({
         `This script could not be reloaded: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-    if (!detailResponse.ok || !listResponse.ok) {
-      const bad = detailResponse.ok ? listResponse : detailResponse;
-      const body = (await bad.json().catch(() => ({}))) as {
-        error?: unknown; message?: unknown;
-      };
+    const refuse = (status: number, raw: unknown): never => {
+      const body = (raw ?? {}) as { error?: unknown; message?: unknown };
       const message = typeof body.message === 'string'
         ? body.message
-        : `Could not load this script (${bad.status}).`;
+        : `Could not load this script (${status}).`;
       setFailure({
-        status: bad.status,
+        status,
         code: typeof body.error === 'string' ? body.error : 'LOAD_FAILED',
         message,
         retryable: true,
@@ -516,11 +524,15 @@ export function SceneStudio({
       // whole operation; the throw covers every caller that had more to do
       // afterwards and would otherwise have carried on.
       throw new LoadFailed(message, true);
+    };
+    if (!detailResponse.ok) {
+      return refuse(detailResponse.status, await detailResponse.json().catch(() => ({})));
     }
-    const [detail, list] = await Promise.all([detailResponse.json(), listResponse.json()]);
+    if (listed instanceof SceneListingFailed) return refuse(listed.status, listed.body);
+    const detail = await detailResponse.json();
     setScript(detail);
-    setScenes(list.scenes ?? []);
-    setSelectedId(list.scenes?.[0]?.id ?? null);
+    setScenes(listed);
+    setSelectedId(listed[0]?.id ?? null);
   }, []);
 
   /**

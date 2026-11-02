@@ -9,6 +9,8 @@ import { NoSession } from '../../components/StatePanels';
 import { PageShell } from '../../components/PageShell';
 import { SceneStudio } from '../../components/SceneStudio';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
+import { SceneListingFailed } from '../../lib/scene-listing';
+import { loadAllScenes } from '../../lib/scenes';
 import type { Scene, Script } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -65,19 +67,30 @@ async function loadCurrent(requested: string | null): Promise<{
     if (chosen === undefined) {
       return { script: null, scenes: [], drafts, unreachable: false };
     }
-    const [script, scenes] = await Promise.all([
+    const [script, listing] = await Promise.all([
       apiFetch<Script>(session, `/v1/scripts/${chosen.id}?projectId=${session.projectId}`),
-      apiFetch<{ scenes: Scene[] }>(
-        session, `/v1/scripts/${chosen.id}/scenes?limit=500&projectId=${session.projectId}`,
+      /*
+       * EVERY PAGE OF THE LISTING. This was one request for `limit=500`, which
+       * the API caps at 200 — so a longer script rendered its first 200 scenes
+       * as the whole breakdown. See lib/scene-listing.ts.
+       */
+      loadAllScenes(session, chosen.id).then(
+        (scenes) => ({ ok: true as const, status: 200, scenes }),
+        (error: unknown) => {
+          if (error instanceof SceneListingFailed) {
+            return { ok: false as const, status: error.status, scenes: [] as Scene[] };
+          }
+          throw error;
+        },
       ),
     ]);
     return {
       script: script.ok ? script.body : null,
-      scenes: scenes.ok ? (scenes.body.scenes ?? []) : [],
+      scenes: listing.scenes,
       drafts,
       // The detail and scene reads can fail independently of the list. An
       // empty contact sheet from a 500 is the same falsehood one level in.
-      unreachable: unreadable(script) || unreadable(scenes),
+      unreachable: unreadable(script) || unreadable(listing),
     };
   } catch {
     // Reachability is a STATE. Returning an empty list here would render an
