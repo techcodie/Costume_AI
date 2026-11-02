@@ -33,6 +33,7 @@ import { charactersOf } from '../lib/character-script';
 import { cueIdentity } from '@costume/screenplay-parser/speech';
 import { CastFilter } from './CastFilter';
 import { ParseErrorPanel } from './ParseErrorPanel';
+import { announceScript } from './ScriptCrumb';
 import { formatRate } from '@costume/screenplay-parser/rate';
 import { StoryDayHeader } from './StoryDayHeader';
 import { StoryDayCorrectionBar, type StoryDaySceneState } from './StoryDayCorrectionBar';
@@ -219,6 +220,10 @@ export function SceneStudio({
    */
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
+
+  /* THE HEADER NAMES WHAT IS ON SCREEN. It was rendered by the server before
+     any upload or draft switch, so it is told — see ScriptCrumb.tsx. */
+  useEffect(() => { announceScript(script?.filename ?? null); }, [script]);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 

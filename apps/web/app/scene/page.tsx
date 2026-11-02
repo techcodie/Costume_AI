@@ -8,6 +8,7 @@
 import { NoSession } from '../../components/StatePanels';
 import { PageShell } from '../../components/PageShell';
 import { SceneStudio } from '../../components/SceneStudio';
+import { ScriptCrumb } from '../../components/ScriptCrumb';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { SceneListingFailed } from '../../lib/scene-listing';
 import { loadAllScenes } from '../../lib/scenes';
@@ -117,7 +118,9 @@ export default async function ScenePage(
     <PageShell
       active="scene"
       title={<>Scene Studio <em>Costume Breakdown</em></>}
-      crumb={script?.filename ?? 'no script loaded'}
+      /* Follows the studio: an upload or a draft switch happens after this
+         page rendered, and the header must name what is on screen. */
+      crumb={<ScriptCrumb initial={script?.filename ?? null} none="no script loaded" />}
     >
       {/*
         THE SHARED PANEL, not a copy. This page had its own inline version —
