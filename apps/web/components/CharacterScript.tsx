@@ -31,7 +31,7 @@ import type { BodyElement, Scene } from '../lib/api';
 import { formatEighths, formatPages, formatTimeOfDay, sceneOriginLabel } from '../lib/format';
 import { HeadingFraction } from '../lib/breakdown-export';
 import {
-  charactersOf, cueScript, runsOf, scenesFor,
+  charactersOf, cueScript, runsOf, sceneLabel, scenesFor,
   type CharacterScene, type CostumeFacts, type ScriptCharacter, type ScriptLine,
 } from '../lib/character-script';
 
@@ -49,19 +49,9 @@ const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
 
 type View = 'full' | 'lines';
 
-/**
- * A scene's number, as printed — or OUR count, marked as ours.
- *
- * One function for every place a scene is named on this page: the heading, the
- * jump list and the facts. A `#` on one and not the other would teach a reader
- * that an unmarked number is the production's, and a spec script prints none.
- */
-function sceneLabel(scene: Scene): { text: string; ours: boolean } {
-  return scene.displayNumber !== null
-    ? { text: scene.displayNumber, ours: false }
-    : { text: `#${scene.index + 1}`, ours: true };
-}
-
+/* A scene is named through `sceneLabel` (lib/character-script) everywhere on
+   this page — the heading, the jump list and the facts — so a `#` cannot be on
+   one and missing from another. */
 function SceneNumber({ scene }: { scene: Scene }): React.ReactElement {
   const label = sceneLabel(scene);
   return (
@@ -386,7 +376,9 @@ export function CharacterScript({
                   <dd data-testid="sides-line-count">{selected.lines}</dd>
                 </div>
                 <div>
-                  <dt>Costume changes</dt>
+                  {/* "Costumes", the costume flow's word for the same count: there,
+                      "changes" means the ones that follow the first. */}
+                  <dt>Costumes</dt>
                   <dd
                     data-testid="sides-changes"
                     data-state={changes === null ? 'unread' : changes === 0 ? 'none' : 'counted'}

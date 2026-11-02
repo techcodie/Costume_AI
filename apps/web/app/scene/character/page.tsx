@@ -16,6 +16,7 @@ import { CharacterScript } from '../../../components/CharacterScript';
 import type { CastMember } from '../../../components/CastPage';
 import { DraftNav } from '../../../components/DraftNav';
 import type { Draft } from '../../../components/DraftPicker';
+import { SceneStudioTabs } from '../../../components/SceneStudioTabs';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
 import { SceneListingFailed } from '../../../lib/scene-listing';
 import { loadAllScenes } from '../../../lib/scenes';
@@ -162,11 +163,7 @@ export default async function CharacterScriptPage(
         </section>
       ) : (
         <>
-          <nav className="sides__back no-print">
-            <a className="link" href={`/scene?script=${encodeURIComponent(chosen.id)}`} data-testid="sides-back">
-              ← Scene Studio
-            </a>
-          </nav>
+          <SceneStudioTabs active="scripts" scriptId={chosen.id} />
           {/* The draft picker is a control, not part of the part: it stays off paper. */}
           {drafts.length > 0 ? (
             <div className="no-print"><DraftNav drafts={drafts} currentId={chosen.id} /></div>

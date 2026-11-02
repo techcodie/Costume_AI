@@ -33,6 +33,7 @@ import { charactersOf } from '../lib/character-script';
 import { cueIdentity } from '@costume/screenplay-parser/speech';
 import { CastFilter } from './CastFilter';
 import { ParseErrorPanel } from './ParseErrorPanel';
+import { SceneStudioTabs } from './SceneStudioTabs';
 import { announceScript } from './ScriptCrumb';
 import { formatRate } from '@costume/screenplay-parser/rate';
 import { StoryDayHeader } from './StoryDayHeader';
@@ -1024,6 +1025,11 @@ export function SceneStudio({
       data-hydrated={hydrated ? 'true' : 'false'}
       data-phase={phase}
     >
+      {/* The three views of this draft. Only once there is a draft to view. */}
+      {phase === 'ready' && script !== null ? (
+        <SceneStudioTabs active="sheet" scriptId={script.id} character={narrowedTo?.key ?? null} />
+      ) : null}
+
       <section className="generator" data-testid="generator">
         {phase === 'uploading' || phase === 'parsing' ? (
           <div className="generator__progress" aria-hidden="true" />

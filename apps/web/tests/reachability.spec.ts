@@ -350,6 +350,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/students', '/students/glossary', '/students/library', '/students/moodboards',
   // Scene Studio's character scripts: one character's scenes and lines.
   '/scene/character',
+  // Scene Studio's costume flow: every character across every scene.
+  '/scene/flow',
 ];
 
 /*

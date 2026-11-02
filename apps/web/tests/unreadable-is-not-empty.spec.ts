@@ -127,6 +127,7 @@ const PAGES: readonly Unreadable[] = [
   /* A failed read must not become "no script yet" — that would tell a
      designer their uploaded scripts are gone. */
   { route: '/scene/character', marker: 'api-unreachable', empty: 'sides-no-script' },
+  { route: '/scene/flow', marker: 'api-unreachable', empty: 'flow-no-script' },
 ] as const;
 
 /**

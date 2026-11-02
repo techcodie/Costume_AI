@@ -82,6 +82,20 @@ export function runsOf<T>(
   return runs;
 }
 
+/**
+ * A scene's number, as printed — or OUR count, marked as ours.
+ *
+ * One function for every place a scene is named on the character pages: a
+ * heading, a jump list, a chart column. A `#` on one and not the other would
+ * teach a reader that an unmarked number is the production's, and a spec
+ * script prints none.
+ */
+export function sceneLabel(scene: Scene): { text: string; ours: boolean } {
+  return scene.displayNumber !== null
+    ? { text: scene.displayNumber, ours: false }
+    : { text: `#${scene.index + 1}`, ours: true };
+}
+
 /** The scene's lines with the parser's attribution beside each. */
 export function scriptLines(scene: Scene): ScriptLine[] {
   const speakers = attributeSpeech(scene.bodyElements);
@@ -153,6 +167,35 @@ export function charactersOf(scenes: readonly Scene[]): ScriptCharacter[] {
   return [...byKey.values()]
     .sort((a, b) => b.sceneIds.length - a.sceneIds.length || b.lines - a.lines || a.first - b.first)
     .map(({ first: _first, ...character }) => character);
+}
+
+/** One person's part in one scene. */
+export interface Appearance {
+  /** As printed, extensions removed. */
+  name: string;
+  /** False when every cue of theirs here is (V.O.) — heard, not seen. */
+  present: boolean;
+  /** Their dialogue lines here, by the parser's rule. */
+  dialogue: number;
+}
+
+/**
+ * Everybody with a cue in one scene, keyed by roster key — the same cast and
+ * the same line rule `scenesFor` reads, computed once per scene rather than
+ * once per scene per person.
+ */
+export function appearancesIn(scene: Scene): Map<string, Appearance> {
+  const lines = scriptLines(scene);
+  const out = new Map<string, Appearance>();
+  for (const [key, who] of castOf(scene, lines)) {
+    out.set(key, { name: who.name, present: who.present, dialogue: 0 });
+  }
+  for (const line of lines) {
+    if (line.element.type !== 'dialogue' || line.speaker === null) continue;
+    const entry = out.get(line.speaker);
+    if (entry !== undefined) entry.dialogue += 1;
+  }
+  return out;
 }
 
 /** The character's scenes, in document order, each with its lines and who else speaks. */
