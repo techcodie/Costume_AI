@@ -21,7 +21,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { attributeSpeech, cueIdentity, type SpeechLine } from '../src/speech.js';
+import { attributeSpeech, cueIdentity, cueName, type SpeechLine } from '../src/speech.js';
 import { loadFixtures, runFixture } from './corpus-runner.js';
 
 /** The filter `apps/api/src/persist.ts` applies before storing `body_elements`. */
@@ -96,6 +96,11 @@ describe('the rule, on lines a reader can check by eye', () => {
     expect(cueIdentity("VESNA (V.O.) (CONT'D)")).toBe('VESNA');
     expect(cueIdentity('DR. VESNA')).toBe(cueIdentity('DR VESNA'));
     expect(cueIdentity('(V.O.)')).toBeNull();
+  });
+
+  it('names a cue as printed, extensions dropped and nothing else changed', () => {
+    expect(cueName("DR. VESNA (V.O.) (CONT'D)")).toBe('DR. VESNA');
+    expect(cueName('(V.O.)')).toBe('');
   });
 
   it('ends a speech at a slugline, and credits a nameless cue to nobody', () => {

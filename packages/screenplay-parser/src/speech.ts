@@ -27,6 +27,16 @@ export interface SpeechLine {
 }
 
 /**
+ * A cue's name as printed, extensions removed: `VESNA (V.O.) (CONT'D)` ->
+ * `VESNA`. What a reader calls the character, where `cueIdentity` is what a
+ * lookup matches on. `parseCue`'s own answer, so the two cannot disagree about
+ * where a name ends.
+ */
+export function cueName(cueText: string): string {
+  return parseCue(cueText).cue;
+}
+
+/**
  * The roster identity a printed cue resolves to.
  *
  * `CAPT. VIKTORIA (V.O.) (CONT'D)` -> `CAPT VIKTORIA`. Extensions are not part
