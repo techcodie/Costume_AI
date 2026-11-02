@@ -8438,3 +8438,13 @@ a.students-start-option:hover { border-color: var(--accent); }
   text-decoration: none; border-bottom: 1px solid transparent;
 }
 .cast__script:hover, .cast__script:focus-visible { border-bottom-color: var(--accent); }
+
+/* The card's page, with its page space beside it the way eighths carry
+   theirs: one row, instead of a label that wrapped to two lines. */
+.scene-card__page-source {
+  margin-left: var(--space-sm); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink-tertiary);
+}
+/* OUR count in the panel heading, toned down like the character script's: the
+   accent would claim it is the production's number. */
+.panel-scene__number.is-ours { color: var(--ink-tertiary); }

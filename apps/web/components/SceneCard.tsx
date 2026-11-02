@@ -207,8 +207,23 @@ export function SceneCard({
 
         {pages !== null ? (
           <div className="scene-card__fact">
-            <dt>{pages.printed ? 'Page' : 'Page (physical)'}</dt>
-            <dd data-testid="scene-pages">{pages.text}</dd>
+            <dt>Page</dt>
+            <dd data-testid="scene-pages">
+              {pages.text}
+              {/* WHICH PAGE SPACE, beside the number the way eighths carry their
+                  source. As a label, "Page (physical)" wrapped to two lines in a
+                  40px column; the fact is unchanged — the printed number is
+                  unmarked, our physical index never is. */}
+              {pages.printed ? null : (
+                <span
+                  className="scene-card__page-source"
+                  data-testid="scene-page-space"
+                  title="Physical page: counted from the start of the file. This script prints no page number here."
+                >
+                  phys.
+                </span>
+              )}
+            </dd>
           </div>
         ) : null}
 

@@ -127,7 +127,19 @@ export function ScenePanel({
             <span className="panel-scene__number" data-testid="panel-number">
               {scene.displayNumber ?? <em>no number printed</em>}
             </span>
-          ) : null}
+          ) : (
+            /* THE CARD'S `#N`, so the panel names the scene the card above it
+               does. Toned down and marked as ours — this script numbers
+               nothing, and an accent number would read as the production's. */
+            <span
+              className="panel-scene__number is-ours"
+              data-testid="panel-number"
+              data-from="position"
+              title="Our count — this script prints no scene numbers"
+            >
+              #{scene.index + 1}
+            </span>
+          )}
           <h2 className="panel-scene__slug" data-testid="panel-slug">{scene.slug}</h2>
         </div>
         <div className="panel-scene__flags">
