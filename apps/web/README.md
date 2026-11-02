@@ -25,6 +25,7 @@ which is exactly what happened to this section.
 app/
   page.tsx                  redirect → /scene
   scene/page.tsx            Scene Studio — the page this file is written around
+  scene/character/page.tsx  one character's scenes and lines, printable as sides
   summary/, costume/, characters/, characters/[id]/, cast/,
   measurements/, measurements/specs/, measurements/specs/[id]/,
   measurements/specs/[id]/print/, history/, projects/, embroidery/,
@@ -42,6 +43,11 @@ lib/
   api.ts                    types + fetch helpers for the API, and SESSION_COOKIE
   format.ts                 eighths, page ranges, durations — display formatting
   proxy.ts                  shared logic for the api/ route handlers
+  scene-listing.ts,         EVERY scene of a script. The API caps a page at 200;
+  scenes.ts                  read a script's scenes through these, never with
+                             one `?limit=` request, or a long script is cut short
+  character-script.ts       who is in which scene and whose line is whose, by
+                             the parser's own rule (`@costume/screenplay-parser/speech`)
   dev-login.ts              DEV_LOGIN_ENABLED and the production guard
   dev-token.ts              mints the dev JWT
 ```
