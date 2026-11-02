@@ -106,6 +106,11 @@ export default async function ScenePage(
   const params = await searchParams;
   const raw = params['script'];
   const requested = typeof raw === 'string' && raw !== '' ? raw : null;
+  // Where a link from a character's script lands: their scenes, at one of them.
+  const rawCharacter = params['character'];
+  const character = typeof rawCharacter === 'string' && rawCharacter !== '' ? rawCharacter : null;
+  const rawScene = params['scene'];
+  const sceneId = typeof rawScene === 'string' && rawScene !== '' ? rawScene : null;
   const { script, scenes, drafts, unreachable } = await loadCurrent(requested);
 
   return (
@@ -138,7 +143,13 @@ export default async function ScenePage(
           </p>
         </section>
       ) : (
-        <SceneStudio initialScript={script} initialScenes={scenes} initialDrafts={drafts} />
+        <SceneStudio
+          initialScript={script}
+          initialScenes={scenes}
+          initialDrafts={drafts}
+          initialCharacter={character}
+          initialSceneId={sceneId}
+        />
       )}
     </PageShell>
   );

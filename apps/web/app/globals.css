@@ -8394,3 +8394,45 @@ a.students-start-option:hover { border-color: var(--accent); }
 /* Where the costume changes: the one flag on a scene a costume team is
    reading the part to find, so it carries the accent. */
 .sides__flag--change { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* ── Scene Studio: the contact sheet narrowed to one character ─────────────
+ * CastFilter.tsx. Chips for the leads, a list for everyone else, and the
+ * count of what is now on the sheet beside the name. */
+
+.scene-cast {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md) var(--space-lg);
+  margin: var(--space-lg) 0 var(--space-md);
+}
+.scene-cast__label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .75px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.scene-cast__chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); min-width: 0; }
+.scene-cast__chip {
+  display: inline-flex; align-items: baseline; gap: var(--space-sm);
+  height: 26px; padding: 0 var(--space-md); border: 1px solid var(--rule-strong);
+  border-radius: 13px; background: var(--surface); color: var(--ink-body);
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.scene-cast__chip:not(.is-on):hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.scene-cast__chip.is-on { background: var(--ink-secondary); border-color: var(--ink-secondary); color: var(--on-accent); }
+.scene-cast__chip:disabled, .scene-cast__more:disabled { opacity: .5; cursor: not-allowed; }
+.scene-cast__chip:focus-visible, .scene-cast__more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scene-cast__n { opacity: .75; }
+.scene-cast__more {
+  height: 26px; max-width: 220px; padding: 0 var(--space-md); border: 1px solid var(--rule-strong);
+  border-radius: 13px; background: var(--surface); color: var(--ink-body);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+}
+.scene-cast__more.is-on { border-color: var(--ink-secondary); color: var(--ink); font-weight: 600; }
+.scene-cast__summary { font-size: var(--size-meta); line-height: 1.5; color: var(--ink-body); min-width: 0; }
+.scene-cast__scripts { font-size: var(--size-meta); }
+/* The scene panel's cast rows link to each person's whole script. Under the
+   line count, right-aligned, so the row still reads name first. */
+.cast__script {
+  grid-column: 2; justify-self: end;
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent);
+  text-decoration: none; border-bottom: 1px solid transparent;
+}
+.cast__script:hover, .cast__script:focus-visible { border-bottom-color: var(--accent); }

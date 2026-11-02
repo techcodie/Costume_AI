@@ -29,6 +29,9 @@ import {
   type Script,
 } from '../lib/api';
 import { SceneListingFailed, fetchAllScenes } from '../lib/scene-listing';
+import { charactersOf } from '../lib/character-script';
+import { cueIdentity } from '@costume/screenplay-parser/speech';
+import { CastFilter } from './CastFilter';
 import { ParseErrorPanel } from './ParseErrorPanel';
 import { formatRate } from '@costume/screenplay-parser/rate';
 import { StoryDayHeader } from './StoryDayHeader';
@@ -68,18 +71,36 @@ class LoadFailed extends Error {
 type ReadState = 'idle' | 'loaded' | 'failed';
 
 export function SceneStudio({
-  initialScript, initialScenes, initialDrafts,
+  initialScript, initialScenes, initialDrafts, initialCharacter = null, initialSceneId = null,
 }: {
   initialScript: Script | null;
   initialScenes: Scene[];
   initialDrafts: Draft[];
+  /** `?character=` — narrow the sheet to this roster key on arrival. */
+  initialCharacter?: string | null;
+  /** `?scene=` — open on this scene, BY ID; ignored when this draft has no such scene. */
+  initialSceneId?: string | null;
 }): React.ReactElement {
   const [phase, setPhase] = useState<Phase>(initialScript === null ? 'empty' : 'ready');
   const [script, setScript] = useState<Script | null>(initialScript);
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>(initialDrafts);
-  const [selectedId, setSelectedId] = useState<string | null>(initialScenes[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    (initialSceneId !== null && initialScenes.some((s) => s.id === initialSceneId)
+      ? initialSceneId : null)
+      ?? initialScenes[0]?.id ?? null,
+  );
+
+  /**
+   * THE SHEET, NARROWED TO ONE CHARACTER — a roster key, or null for everyone.
+   *
+   * A link can carry any spelling (`?character=vesna`), so it is read through
+   * the cue rule before it is looked up, the same as a printed cue.
+   */
+  const [castFilter, setCastFilter] = useState<string | null>(
+    initialCharacter === null ? null : cueIdentity(initialCharacter) ?? initialCharacter,
+  );
 
   /**
    * MERGE MODE. Null when the board is in normal mode.
@@ -214,6 +235,45 @@ export function SceneStudio({
   const selectedIndex = selected === null ? -1 : scenes.indexOf(selected);
   const previous = selectedIndex > 0 ? (scenes[selectedIndex - 1] ?? null) : null;
 
+  /*
+   * ── THE CAST, AND THE SHEET NARROWED TO ONE OF THEM ──
+   *
+   * The cast and each person's scenes are the parser's (lib/character-script).
+   * Narrowing is a VIEW: the scenes list itself is never filtered, so the
+   * story day, merging, the counts and `previous` above all still read the
+   * whole script. Only the strip and the arrow keys see the narrowed list.
+   */
+  const cast = useMemo(() => charactersOf(scenes), [scenes]);
+  const narrowedTo = useMemo(
+    () => (castFilter === null ? null : cast.find((c) => c.key === castFilter) ?? null),
+    [cast, castFilter],
+  );
+  const visibleScenes = useMemo(() => {
+    if (narrowedTo === null) return scenes;
+    const ids = new Set(narrowedTo.sceneIds);
+    return scenes.filter((s) => ids.has(s.id));
+  }, [scenes, narrowedTo]);
+  const visibleIndex = selected === null ? -1 : visibleScenes.indexOf(selected);
+
+  /*
+   * THE PANEL FOLLOWS THE SHEET. A selection the narrowed sheet no longer
+   * shows would leave the panel reading a scene the reader cannot see on the
+   * strip above it, so it moves to their first scene instead.
+   */
+  useEffect(() => {
+    if (narrowedTo === null || visibleIndex >= 0) return;
+    setSelectedId(visibleScenes[0]?.id ?? null);
+  }, [narrowedTo, visibleIndex, visibleScenes]);
+
+  /** Narrow (or widen) the sheet, and record it in the URL so it can be sent and reloaded. */
+  const chooseCharacter = useCallback((key: string | null) => {
+    setCastFilter(key);
+    const url = new URL(window.location.href);
+    if (key === null) url.searchParams.delete('character');
+    else url.searchParams.set('character', key);
+    window.history.replaceState(null, '', url.toString());
+  }, []);
+
   /** Does this script number its scenes at all? See SceneCard.showNumbers. */
   const showNumbers = scenes.some((s) => s.displayNumber !== null);
 
@@ -308,7 +368,8 @@ export function SceneStudio({
 
 
   /**
-   * Left and right move between scenes.
+   * Left and right move between scenes — the scenes ON THE SHEET, so a
+   * narrowed sheet steps through that character's scenes only.
    *
    * Ignored while a field has focus, so typing in the password box or the
    * prompt does not jump the selection out from under the cursor.
@@ -318,16 +379,16 @@ export function SceneStudio({
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (scenes.length === 0) return;
+      if (visibleScenes.length === 0) return;
       event.preventDefault();
       const step = event.key === 'ArrowRight' ? 1 : -1;
-      const from = selectedIndex < 0 ? (step === 1 ? -1 : scenes.length) : selectedIndex;
-      const next = Math.min(scenes.length - 1, Math.max(0, from + step));
-      setSelectedId(scenes[next]?.id ?? null);
+      const from = visibleIndex < 0 ? (step === 1 ? -1 : visibleScenes.length) : visibleIndex;
+      const next = Math.min(visibleScenes.length - 1, Math.max(0, from + step));
+      setSelectedId(visibleScenes[next]?.id ?? null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [scenes, selectedIndex]);
+  }, [visibleScenes, visibleIndex]);
 
   /** Clicking a card brings the panel to the reader rather than the reverse. */
   const select = useCallback((scene: Scene) => {
@@ -1183,7 +1244,13 @@ export function SceneStudio({
                   type="button"
                   className="button button--ghost button--sm"
                   data-testid="merge-start"
-                  onClick={() => { setMergeError(null); setMerging([]); }}
+                  onClick={() => {
+                    setMergeError(null);
+                    setMerging([]);
+                    // Adjacency is a property of the WHOLE list. A narrowed
+                    // sheet would offer neighbours that are not neighbours.
+                    if (castFilter !== null) chooseCharacter(null);
+                  }}
                 >
                   Merge Scenes
                 </button>
@@ -1310,8 +1377,19 @@ export function SceneStudio({
 
           <WarningStrip warnings={script.warnings} />
 
+          <CastFilter
+            characters={cast}
+            selectedKey={narrowedTo?.key ?? null}
+            missingKey={castFilter !== null && narrowedTo === null ? castFilter : null}
+            shown={visibleScenes.length}
+            total={scenes.length - addedCount}
+            scriptId={script.id}
+            disabled={merging !== null}
+            onChoose={chooseCharacter}
+          />
+
           <SceneStrip
-            scenes={scenes}
+            scenes={visibleScenes}
             selectedId={selectedId}
             onSelect={select}
             showNumbers={showNumbers}
@@ -1349,6 +1427,7 @@ export function SceneStudio({
                 scene={selected}
                 previous={previous}
                 hasSceneNumbers={showNumbers}
+                highlight={narrowedTo?.key ?? null}
                 onSelectText={setSelection}
                 storyDayBar={(
                   <StoryDayCorrectionBar
