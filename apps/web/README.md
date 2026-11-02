@@ -26,6 +26,7 @@ app/
   page.tsx                  redirect → /scene
   scene/page.tsx            Scene Studio — the page this file is written around
   scene/character/page.tsx  one character's scenes and lines, printable as sides
+  scene/flow/page.tsx       every character across every scene, a costume per cell
   summary/, costume/, characters/, characters/[id]/, cast/,
   measurements/, measurements/specs/, measurements/specs/[id]/,
   measurements/specs/[id]/print/, history/, projects/, embroidery/,
@@ -48,6 +49,10 @@ lib/
                              one `?limit=` request, or a long script is cut short
   character-script.ts       who is in which scene and whose line is whose, by
                              the parser's own rule (`@costume/screenplay-parser/speech`)
+  costume-flow.ts           the costume flow's grid: built from character-script
+                             and the breakdown export, nothing derived anew
+  costume-rules.ts          why a costume starts where it does, in words — one
+                             map for the costume page and the costume flow
   dev-login.ts              DEV_LOGIN_ENABLED and the production guard
   dev-token.ts              mints the dev JWT
 ```
