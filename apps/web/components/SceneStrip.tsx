@@ -80,6 +80,12 @@ export function SceneStrip({
    * Without this, arrowing past the window edge scrolls nothing and the
    * selection appears to vanish — the panel updates but the strip does not
    * follow, which reads as a bug rather than as virtualisation.
+   *
+   * ON THE COUNT, NOT THE ARRAY. Every edit reads the scenes back as a new array,
+   * so depending on the array slid the strip back to the selected card whenever
+   * anything was approved — away from the card just pressed, and from wherever
+   * the designer had scrolled to. A selection that moved, or a list that grew or
+   * shrank (a merge, an add, narrowing to one character), is what it follows.
    */
   useEffect(() => {
     const el = viewport.current;
@@ -92,7 +98,7 @@ export function SceneStrip({
     else if (right > el.scrollLeft + el.clientWidth) {
       el.scrollTo({ left: right - el.clientWidth, behavior: 'smooth' });
     }
-  }, [selectedId, scenes]);
+  }, [selectedId, scenes.length]);
 
   return (
     <div

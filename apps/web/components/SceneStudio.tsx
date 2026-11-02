@@ -238,6 +238,12 @@ export function SceneStudio({
     () => scenes.find((s) => s.id === selectedId) ?? null,
     [scenes, selectedId],
   );
+  /* What `loadScript` needs to keep the selection: it is one stable callback, so
+     it reads these rather than closing over a render's copies. */
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
   const selectedIndex = selected === null ? -1 : scenes.indexOf(selected);
   const previous = selectedIndex > 0 ? (scenes[selectedIndex - 1] ?? null) : null;
 
@@ -599,7 +605,27 @@ export function SceneStudio({
     const detail = await detailResponse.json();
     setScript(detail);
     setScenes(listed);
-    setSelectedId(listed[0]?.id ?? null);
+    /*
+     * THE PANEL STAYS ON THE SCENE BEING WORKED ON.
+     *
+     * Every edit reads the breakdown back through here, and this used to select
+     * the first scene unconditionally. So approving a scene, tagging a word or
+     * answering a story-day question threw the designer back to scene 1 and
+     * hid the very thing they had just changed — the answer to "did a night
+     * pass?" was written and never shown.
+     *
+     * Kept BY IDENTITY, against the list that just arrived. A scene absorbed
+     * into a merge is followed to the merged scene through its fingerprint. Only
+     * a selection this list has no trace of — another draft, a new upload — falls
+     * back to the first scene.
+     */
+    const current = selectedRef.current;
+    const stillHere = listed.some((s) => s.id === current);
+    const was = scenesRef.current.find((s) => s.id === current);
+    const absorbedInto = stillHere || was === undefined
+      ? undefined
+      : listed.find((s) => s.mergedFrom?.some((c) => c.fingerprint === was.fingerprint) === true);
+    setSelectedId(stillHere ? current : absorbedInto?.id ?? listed[0]?.id ?? null);
   }, []);
 
   /**
