@@ -246,9 +246,17 @@ export function CharacterScript({
     window.scrollTo({ top: 0 });
   }, []);
 
-  /* The browser's own Back/Forward within the page restores the choice it records. */
+  /*
+   * The browser's own Back/Forward within the page — a jump to a scene is a
+   * history entry — restores the choice the URL records, read through the same
+   * cue rule as on arrival. Reading it raw would turn `?character=vesna` back
+   * into a name nobody in the draft has.
+   */
   useEffect(() => {
-    const onPop = () => setKey(new URL(window.location.href).searchParams.get('character'));
+    const onPop = () => {
+      const raw = new URL(window.location.href).searchParams.get('character');
+      setKey(raw === null ? null : cueIdentity(raw) ?? raw);
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);

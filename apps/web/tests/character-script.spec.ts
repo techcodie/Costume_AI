@@ -194,6 +194,22 @@ test.describe('character scripts', () => {
     await expect(page.locator('[data-element="dialogue"][data-mine="false"]')).toHaveCount(0);
   });
 
+  test('a hand-typed name finds the character, and Back after a jump keeps them', async ({ page }) => {
+    const [key, scenes] = [...truth.cast].find(([, at]) => at.size > 1) ?? ['', new Map()];
+    // Typed by a person, not copied from a link: lower case, read through the cue rule.
+    await page.goto(`/scene/character?script=${truth.scriptId}&character=${encodeURIComponent(key.toLowerCase())}`);
+    await expect(page.getByTestId('sides-head')).toHaveAttribute('data-key', key);
+
+    // A jump to a scene is a history entry, so Back fires popstate on this page.
+    const [sceneId] = [...(scenes as Map<string, unknown>).keys()].slice(-1);
+    await page.locator(`[data-testid="sides-jump"][data-scene="${sceneId}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`#scene-${sceneId}$`));
+    await page.goBack();
+    await expect(page).not.toHaveURL(/#scene-/);
+    await expect(page.getByTestId('sides-head')).toHaveAttribute('data-key', key);
+    await expect(page.getByTestId('sides-not-in-draft')).toHaveCount(0);
+  });
+
   test('says what it cannot see, and refuses a name the draft does not have', async ({ page }) => {
     const [key] = [...truth.cast.keys()];
     await page.goto(`/scene/character?script=${truth.scriptId}&character=${encodeURIComponent(key ?? '')}`);
