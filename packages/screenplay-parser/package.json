@@ -7,7 +7,8 @@
     ".": "./dist/index.js",
     "./cli": "./dist/cli.js",
     "./story-day": "./dist/story-day.js",
-    "./rate": "./dist/rate.js"
+    "./rate": "./dist/rate.js",
+    "./speech": "./dist/speech.js"
   },
   "bin": {
     "screenplay-parser": "./dist/cli.js"
