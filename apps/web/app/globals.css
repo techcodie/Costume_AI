@@ -816,9 +816,23 @@ a.button {
 /* The three type treatments from the prototype's hover overlay, reused. They
    are how a screenplay reads on paper, which is why the distinction is legible
    without a legend. */
+/*
+ * THE BOX SCROLLS, AND IT SAYS SO. Capped at 620px it cut a long scene off in the
+ * middle of a sentence with nothing to show there was more — overlay scrollbars
+ * stay hidden until somebody scrolls — and a scene that stops short reads as a
+ * parser that lost its ending. So a soft shadow sits at whichever edge has more
+ * text past it, and clears when that edge is reached: `local` pins the two covers
+ * to the content and `scroll` pins the two shadows to the box. No script needed.
+ */
 .panel-scene__script {
-  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  border: 1px solid var(--rule); border-radius: var(--radius);
   padding: var(--space-2xl) var(--space-3xl); max-height: 620px; overflow-y: auto;
+  background:
+    linear-gradient(var(--surface) 40%, transparent) top / 100% 36px no-repeat local,
+    linear-gradient(transparent, var(--surface) 60%) bottom / 100% 36px no-repeat local,
+    linear-gradient(rgba(60, 44, 24, .16), transparent) top / 100% 12px no-repeat scroll,
+    linear-gradient(transparent, rgba(60, 44, 24, .16)) bottom / 100% 12px no-repeat scroll,
+    var(--surface);
 }
 .script__cue {
   font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
@@ -849,6 +863,15 @@ a.button {
   font-size: var(--size-body-lg); line-height: 1.55; color: var(--ink-body);
   margin: var(--space-lg) 0 0; max-width: 66ch;
 }
+/*
+ * A WRAPPED LINE IS NOT A NEW PARAGRAPH. Each printed line is stored as its own
+ * element, with no record of the blank lines between paragraphs, so a margin on
+ * every line split one sentence across three "paragraphs". Consecutive action
+ * lines now sit tight and read as prose; only the line that follows something
+ * else gets the gap. The stored lines carry nothing better to go on — see the
+ * note for the parser in the pull request.
+ */
+.script__action + .script__action { margin-top: 0; }
 .script__transition, .script__shot {
   font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
   color: var(--ink-tertiary); margin: var(--space-lg) 0 0; text-align: right;
