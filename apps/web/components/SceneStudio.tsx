@@ -1040,23 +1040,31 @@ export function SceneStudio({
         <p className="generator__subtitle">{COPY.generatorSubtitle}</p>
 
         <div className="generator__box">
-          <textarea
-            className="generator__textarea"
-            placeholder={COPY.promptPlaceholder}
-            data-testid="prompt"
-            readOnly
-            /* Read-only on purpose: prompt-to-scenes is not built. An enabled
-               box that silently does nothing is the same over-claim as a mood
-               badge with no analysis behind it. */
-          />
-          <div className="generator__actions">
+          {/*
+            Only while there is no script. The box is read-only — prompt-to-
+            scenes is not built — and once a breakdown is on the page, a
+            disabled box above it saying so is the first thing a reader meets
+            and the least useful. The sentence above still says who counts what.
+          */}
+          {script === null ? (
+            <textarea
+              className="generator__textarea"
+              placeholder={COPY.promptPlaceholder}
+              data-testid="prompt"
+              readOnly
+              /* Read-only on purpose: prompt-to-scenes is not built. An enabled
+                 box that silently does nothing is the same over-claim as a mood
+                 badge with no analysis behind it. */
+            />
+          ) : null}
+          <div className={`generator__actions${script === null ? '' : ' is-alone'}`}>
             <button
               type="button"
               className="button button--ghost"
               data-testid="attach"
               onClick={() => fileInput.current?.click()}
             >
-              📄 {COPY.attach}
+              📄 {script === null ? COPY.attach : 'Attach another script'}
             </button>
             <input
               ref={fileInput}

@@ -377,6 +377,8 @@ html, body {
   padding: var(--space-md) var(--space-lg); border-top: 1px solid var(--rule); flex-wrap: wrap;
 }
 .generator__hint { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+/* With a script loaded the read-only box is gone, so the row has nothing to divide itself from. */
+.generator__actions.is-alone { border-top: 0; }
 
 .button {
   height: 34px; padding: 0 var(--space-xl); border: none; border-radius: var(--radius);
