@@ -99,6 +99,8 @@ const ROUTES = [
   '/design-requests', '/merchandise/designs',
   // 0085 — the Students workspace's own study boards.
   '/students/moodboards',
+  // Character scripts: every line on it is the parser's, and it must not say otherwise.
+  '/scene/character',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {

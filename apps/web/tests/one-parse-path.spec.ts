@@ -44,6 +44,10 @@ const ALLOWED = new Set([
   '@costume/screenplay-parser/story-day',
   // Pure: imports nothing at all. The denominator-safe rate formatter.
   '@costume/screenplay-parser/rate',
+  // Pure: reaches characters.ts (one type import) and text-utils.ts (none).
+  // Who speaks each line — the roster's own rule, per line, for the
+  // character scripts. Never the parse itself.
+  '@costume/screenplay-parser/speech',
 ]);
 
 const SKIP_DIRS = new Set(['node_modules', '.next', 'dist', 'test-results', 'playwright-report', '.turbo']);

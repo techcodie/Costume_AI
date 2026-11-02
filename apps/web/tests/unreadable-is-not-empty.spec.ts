@@ -124,6 +124,9 @@ const PAGES: readonly Unreadable[] = [
   /* Reads the vocabulary AND the productions using it; a 500 on either is a
      failed read rather than an empty vocabulary. */
   { route: '/content', marker: 'api-unreachable' },
+  /* A failed read must not become "no script yet" — that would tell a
+     designer their uploaded scripts are gone. */
+  { route: '/scene/character', marker: 'api-unreachable', empty: 'sides-no-script' },
 ] as const;
 
 /**
