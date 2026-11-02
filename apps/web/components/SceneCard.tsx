@@ -208,8 +208,8 @@ export function SceneCard({
         {pages !== null ? (
           <div className="scene-card__fact">
             <dt>Page</dt>
-            <dd data-testid="scene-pages">
-              {pages.text}
+            <dd>
+              <span data-testid="scene-pages">{pages.text}</span>
               {/* WHICH PAGE SPACE, beside the number the way eighths carry their
                   source. As a label, "Page (physical)" wrapped to two lines in a
                   40px column; the fact is unchanged — the printed number is
