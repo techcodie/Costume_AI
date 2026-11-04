@@ -191,13 +191,13 @@ true, and the second is what a reader usually wants to know.
 | Tab id | What it shows | Built? |
 |---|---|---|
 | `cards` | The scene contact sheet | **✓** as the Scene Studio contact sheet (rebuilt — see below) |
-| `table` | Character × garment × vendor × cost grid | **✗ — genuinely unbuilt.** The nearest thing is the costume table on `/costume`, which is per costume rather than a character × garment grid |
+| `table` | Character × garment × vendor × cost grid | **✓ as a route**, `/breakdown/print/scene` — one scene's characters, costumes, garments, assigned vendors and each costume's whole estimate. NO design/fabric/tailoring split (the rate card prices a costume by tier) and no RFQ/Compare (there is no quote workflow) |
 | `budget` | Per-scene budget breakdown | **✓ as a route**, `/budget`, per production |
 | `vendors` | Verified tailors for the scene | **✓ as a route**, `/vendors` — and NOT "verified": nothing in this product checks, rates or vouches for a workshop, which the page says on its face |
 | `sizes-tab` | Cast & sizes for the scene | **✓ as a route**, `/measurements`, per character |
 | `moodboard-tab` | Pinterest-synced references | **✓ as a route**, `/moodboards` — and NOT Pinterest-synced: there is no integration, no API key and no account. Images are human uploads |
 | `timeline` | Shot-by-shot costume flow | **✓ as `/scene/flow`, by SCENE, not by shot.** A script has no shots and no timecodes, so the five photographed shots and their `00:24` stamps are not what was built. What is: one row per speaking character, one column per scene, each cell the costume they wear there (our numbering, the costume plot's own), with where and why each one changes |
-| `report` | Exportable scene costume report | ✗ |
+| `report` | Exportable scene costume report | **✓ as the same route**, printable. NO scene total — a costume is made once and worn across scenes, so the server's per-scene allocation is printed and named as one; the brief appears only where an analysis wrote it, marked as model-written |
 
 ### Other surfaces worth knowing exist
 

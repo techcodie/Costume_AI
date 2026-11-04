@@ -2304,6 +2304,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-size: var(--size-micro); letter-spacing: .6px; text-transform: uppercase;
 }
 .bd__scene { font-family: var(--font-mono); white-space: nowrap; }
+/* The master row's way to its own scene sheet. On screen only — `no-print`. */
+.bd__sheet-link { display: block; margin-top: var(--space-xs); font-family: var(--font-sans); font-size: var(--size-micro); }
 .bd__location, .bd__day, .bd__cast { max-width: 16ch; }
 .bd__costume-cell { max-width: 34ch; }
 .bd__pages { font-family: var(--font-mono); white-space: nowrap; }

@@ -211,3 +211,42 @@ export function garmentParts(garment: ExportGarment): {
     states: garment.states,
   };
 }
+
+/**
+ * EVERY GARMENT, WITH WHO DECIDED EACH ATTRIBUTE — the one rendering of a
+ * costume's garments on paper, shared by the master sheet and the scene sheet
+ * so a garment cannot print one way on one and another way on the other.
+ */
+export function GarmentList({ garments }: { garments: ExportGarment[] }): React.ReactElement {
+  return (
+    <ul className="bd__garments">
+      {garments.map((garment) => {
+        const parts = garmentParts(garment);
+        return (
+          <li key={garment.item} data-testid="bd-garment">
+            <span className="bd__item">{parts.item}</span>
+            {parts.attributes.map((a) => (
+              <span
+                key={`${a.from}-${a.kind}-${a.word}`}
+                className={a.from === 'script' ? 'bd__attr bd__attr--script' : 'bd__attr bd__attr--chosen'}
+                data-testid={a.from === 'script' ? 'bd-attr-script' : 'bd-attr-chosen'}
+                data-from={a.from}
+              >
+                {' '}{a.word}
+                {/* The WORD, not only the typeface. Bold-against-italic
+                    survives one photocopy generation and reliably dies
+                    by the third; this does not degrade. */}
+                <span className="bd__attr-from">({a.from})</span>
+              </span>
+            ))}
+            {parts.states.map((state) => (
+              <span className="bd__attr bd__attr--state" key={state} data-testid="bd-attr-state">
+                {' '}{state}<span className="bd__attr-from">(state)</span>
+              </span>
+            ))}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
