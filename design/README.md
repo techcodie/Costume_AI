@@ -196,7 +196,7 @@ true, and the second is what a reader usually wants to know.
 | `vendors` | Verified tailors for the scene | **✓ as a route**, `/vendors` — and NOT "verified": nothing in this product checks, rates or vouches for a workshop, which the page says on its face |
 | `sizes-tab` | Cast & sizes for the scene | **✓ as a route**, `/measurements`, per character |
 | `moodboard-tab` | Pinterest-synced references | **✓ as a route**, `/moodboards` — and NOT Pinterest-synced: there is no integration, no API key and no account. Images are human uploads |
-| `timeline` | Shot-by-shot costume flow | **✗ — genuinely unbuilt** |
+| `timeline` | Shot-by-shot costume flow | **✓ as `/scene/flow`, by SCENE, not by shot.** A script has no shots and no timecodes, so the five photographed shots and their `00:24` stamps are not what was built. What is: one row per speaking character, one column per scene, each cell the costume they wear there (our numbering, the costume plot's own), with where and why each one changes |
 | `report` | Exportable scene costume report | ✗ |
 
 ### Other surfaces worth knowing exist
@@ -231,7 +231,9 @@ can plan from.
 
 | route | |
 |---|---|
-| `/scene` | Scene Studio — the contact sheet, the `cards` tab only |
+| `/scene` | Scene Studio — the contact sheet (the `cards` tab), the sheet narrowed to one character, and tabs to its two other views below |
+| `/scene/character` | Character scripts — one character's scenes with their lines marked, or only their lines with the line that cues each; printable as their sides. **No design section**: the nearest thing drawn is the scene hover pop-up, which colours the cues in a script excerpt. Every line is the parser's, and the page says it cannot list scenes where the character is present but silent |
+| `/scene/flow` | Costume flow — every speaking character across every scene, a numbered costume in each cell, the story days over the columns, and the changes in script order. **No design section** beyond the `timeline` tab above; reached, with the two views before it, from the tabs at the top of Scene Studio. An empty cell means no cue there, and the page says so |
 | `/summary` | Production Summary — counts, with a fenced model-derived block |
 | `/costume` | Costume Workspace — palette, spans, wardrobe estimate, §5 questions |
 | `/characters`, `/characters/[id]` | cast roster |

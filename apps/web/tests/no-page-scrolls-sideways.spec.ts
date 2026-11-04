@@ -52,7 +52,9 @@ import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 const PAGES = ['/costume', '/cast', '/summary', '/history', '/scene',
   '/dashboard', '/budget', '/vendors', '/moodboards', '/houses', '/settings',
   '/projects', '/characters', '/measurements', '/measurements/specs',
-  '/embroidery', '/content',
+  '/embroidery', '/content', '/scene/character',
+  /* A wide grid by design: it must scroll INSIDE itself, never the page. */
+  '/scene/flow',
   /* The two print surfaces. They are designed for paper and must ALSO not
      scroll sideways on the screen somebody proofreads them on. */
   '/breakdown/print', '/breakdown/print/character'];

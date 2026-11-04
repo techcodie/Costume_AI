@@ -38,9 +38,7 @@ async function loadFixture(page: Page): Promise<void> {
  * Select the scene that carries an open transition, and return its SCENE ID.
  *
  * The id is the handle, never the card's position: recording a correction
- * reloads the breakdown and resets the selection to the first scene, so the
- * caller has to come back to this scene afterwards — and coming back by index
- * is the read this repo bans everywhere.
+ * reloads the breakdown, and the caller checks the panel stayed on THIS scene.
  */
 async function selectTheOpenScene(page: Page): Promise<string> {
   const cards = page.getByTestId('scene-card');
@@ -70,18 +68,16 @@ async function selectTheOpenScene(page: Page): Promise<string> {
 }
 
 /**
- * Come back to a scene BY ITS ID after the breakdown reloaded.
+ * The panel is still on the corrected scene after the breakdown reloaded.
  *
- * Recording an operation re-reads the breakdown and the studio selects the
- * first scene again. That is the studio's behaviour, not a bug this test should
- * work around silently — so the return trip is explicit and by identity.
+ * Recording an operation re-reads the breakdown. The studio used to select the
+ * first scene again at that point, so the answer a designer had just given was
+ * written and never shown; this file used to click back to the scene to see it.
+ * Now the staying is asserted, because it is the behaviour a person relies on.
  */
-async function reselect(page: Page, sceneId: string): Promise<void> {
-  const card = page.locator(`[data-testid="scene-card"][data-scene-id="${sceneId}"]`);
-  await expect(card, 'the corrected scene must still be in the breakdown')
-    .toBeVisible({ timeout: 15_000 });
-  await card.click();
-  await expect(page.getByTestId('scene-panel')).toHaveAttribute('data-scene-id', sceneId);
+async function expectStillOn(page: Page, sceneId: string): Promise<void> {
+  await expect(page.getByTestId('scene-panel'), 'an edit must not move the panel to another scene')
+    .toHaveAttribute('data-scene-id', sceneId);
 }
 
 test.describe('correcting a story day', () => {
@@ -113,9 +109,8 @@ test.describe('correcting a story day', () => {
     await expect(page.getByTestId('story-day-header'))
       .toHaveAttribute('data-regime', 'one-day-settled');
 
-    // And the scene itself shows the answer back. Reached by id, because the
-    // write reloaded the breakdown and the studio reselected the first scene.
-    await reselect(page, sceneId);
+    // And the scene itself shows the answer back, without anybody going to find it.
+    await expectStillOn(page, sceneId);
     await expect(page.getByTestId('story-day-settled'), 'the answer must be shown back')
       .toBeVisible({ timeout: 15_000 });
     await expect(
@@ -168,7 +163,7 @@ test.describe('correcting a story day', () => {
      */
     await expect(page.getByTestId('story-day-header'))
       .toHaveAttribute('data-regime', 'boundaries');
-    await reselect(page, sceneId);
+    await expectStillOn(page, sceneId);
     await expect(page.getByTestId('story-day-chosen')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('story-day-summary')).toHaveText('2 days');
     await expect(
