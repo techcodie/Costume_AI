@@ -11,6 +11,11 @@
  * Everything here comes from what is already stored. Nothing is inferred and
  * nothing is a placeholder.
  */
+import { Fragment } from 'react';
+
+import { attributeSpeech, cueIdentity } from '@costume/screenplay-parser/speech';
+
+import { runsOf } from '../lib/character-script';
 import { MOOD, type MoodTag } from '../lib/tokens';
 import type { BodyElement, Scene } from '../lib/api';
 import { formatEighths, SCENE_KIND_LABEL } from '../lib/format';
@@ -41,7 +46,7 @@ const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
 };
 
 export function ScenePanel({
-  scene, previous, hasSceneNumbers, onSelectText, tagBar, storyDayBar,
+  scene, previous, hasSceneNumbers, onSelectText, tagBar, storyDayBar, highlight = null,
 }: {
   scene: Scene;
   /** The scene before this one in document order — what an inherited time came FROM. */
@@ -70,11 +75,31 @@ export function ScenePanel({
    * already read the scene without knowing.
    */
   storyDayBar?: React.ReactNode;
+  /**
+   * The roster key of the character the studio is narrowed to, or null. Their
+   * lines are marked in the script — by the parser's own attribution, the
+   * same rule the character scripts page uses, so the two cannot disagree.
+   */
+  highlight?: string | null;
 }): React.ReactElement {
   const eighths = formatEighths(scene.eighths);
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
   const present = scene.characters.filter((c) => c.physicallyPresent);
   const voiceOnly = scene.characters.filter((c) => !c.physicallyPresent);
+  /*
+   * WHO SAYS EACH LINE, per the parser's rule. Used twice: to mark the
+   * narrowed-to character's lines, and to count each cast member's dialogue
+   * here — a count the API stores but does not send, and that this rule
+   * reproduces exactly (speech-agrees-with-the-roster.test.ts).
+   */
+  const speakers = attributeSpeech(scene.bodyElements);
+  const linesBy = new Map<string, number>();
+  scene.bodyElements.forEach((element, i) => {
+    const who = speakers[i];
+    if (element.type === 'dialogue' && who !== null && who !== undefined) {
+      linesBy.set(who, (linesBy.get(who) ?? 0) + 1);
+    }
+  });
 
   /**
    * The two page spaces, side by side.
@@ -102,7 +127,19 @@ export function ScenePanel({
             <span className="panel-scene__number" data-testid="panel-number">
               {scene.displayNumber ?? <em>no number printed</em>}
             </span>
-          ) : null}
+          ) : (
+            /* THE CARD'S `#N`, so the panel names the scene the card above it
+               does. Toned down and marked as ours — this script numbers
+               nothing, and an accent number would read as the production's. */
+            <span
+              className="panel-scene__number is-ours"
+              data-testid="panel-number"
+              data-from="position"
+              title="Our count — this script prints no scene numbers"
+            >
+              #{scene.index + 1}
+            </span>
+          )}
           <h2 className="panel-scene__slug" data-testid="panel-slug">{scene.slug}</h2>
         </div>
         <div className="panel-scene__flags">
@@ -153,15 +190,29 @@ export function ScenePanel({
                 : 'This scene has no body text.'}
             </p>
           ) : (
-            scene.bodyElements.map((element, i) => (
-              <p
-                key={`${i}-${element.text.slice(0, 12)}`}
-                className={ELEMENT_CLASS[element.type] ?? 'script__action'}
-                data-element={element.type}
-              >
-                {element.text}
-              </p>
-            ))
+            /*
+             * A narrowed-to character's speeches are marked as BLOCKS — one
+             * per speech, as a part is highlighted on paper — while each line
+             * still says in `data-mine` whether it is theirs. Without a
+             * narrowing there is one run and nothing is wrapped.
+             */
+            runsOf(scene.bodyElements, (_e, i) => highlight !== null && speakers[i] === highlight)
+              .map((run) => {
+                const lines = run.items.map(({ item: element, at: i }) => (
+                  <p
+                    key={`${i}-${element.text.slice(0, 12)}`}
+                    className={ELEMENT_CLASS[element.type] ?? 'script__action'}
+                    data-element={element.type}
+                    {...(highlight === null ? {} : { 'data-mine': run.mine ? 'true' : 'false' })}
+                  >
+                    {element.text}
+                  </p>
+                ));
+                const first = run.items[0]?.at ?? 0;
+                return run.mine
+                  ? <div key={`mine-${first}`} className="script__mine">{lines}</div>
+                  : <Fragment key={`rest-${first}`}>{lines}</Fragment>;
+              })
           )}
           {tagBar}
         </div>
@@ -250,25 +301,42 @@ export function ScenePanel({
               <p className="panel-scene__note">No speaking characters in this scene.</p>
             ) : null}
             <ul className="cast" data-testid="panel-cast">
-              {[...present, ...voiceOnly].map((c) => (
-                <li
-                  key={c.cue}
-                  className={`cast__row${c.physicallyPresent ? '' : ' is-voice'}`}
-                  data-testid={c.physicallyPresent ? 'cast-present' : 'cast-voice'}
-                  data-cue={c.cue}
-                >
-                  <span className="cast__cue">{c.cue}</span>
-                  <span className="cast__ext">
-                    {c.extensions.length > 0 ? c.extensions.map((e) => `(${e})`).join(' ') : ''}
-                  </span>
-                  <span className="cast__state">
-                    {c.physicallyPresent ? 'on camera' : 'heard, not seen'}
-                  </span>
-                  {typeof c.lineCount === 'number' ? (
-                    <span className="cast__lines">{c.lineCount} line{c.lineCount === 1 ? '' : 's'}</span>
-                  ) : null}
-                </li>
-              ))}
+              {[...present, ...voiceOnly].map((c) => {
+                const key = cueIdentity(c.cue);
+                const lines = c.lineCount ?? (key === null ? undefined : linesBy.get(key) ?? 0);
+                return (
+                  <li
+                    key={c.cue}
+                    className={`cast__row${c.physicallyPresent ? '' : ' is-voice'}`}
+                    data-testid={c.physicallyPresent ? 'cast-present' : 'cast-voice'}
+                    data-cue={c.cue}
+                  >
+                    <span className="cast__cue">{c.cue}</span>
+                    <span className="cast__ext">
+                      {c.extensions.length > 0 ? c.extensions.map((e) => `(${e})`).join(' ') : ''}
+                    </span>
+                    <span className="cast__state">
+                      {c.physicallyPresent ? 'on camera' : 'heard, not seen'}
+                    </span>
+                    {typeof lines === 'number' ? (
+                      <span className="cast__lines">{lines} line{lines === 1 ? '' : 's'}</span>
+                    ) : null}
+                    {/* Their whole part, every scene — the next question after
+                        "who is in this one". */}
+                    {key !== null ? (
+                      <a
+                        className="cast__script"
+                        data-testid="cast-script"
+                        data-key={key}
+                        href={`/scene/character?script=${encodeURIComponent(scene.scriptId)}&character=${encodeURIComponent(key)}`}
+                        aria-label={`Read ${c.cue}'s script`}
+                      >
+                        script →
+                      </a>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
             {voiceOnly.length > 0 ? (
               <p className="panel-scene__note" data-testid="panel-voice-note">

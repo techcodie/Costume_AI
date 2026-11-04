@@ -92,7 +92,7 @@ capable:
 | `/measurements` | `0 of 55 measured`; every measurement cell `—`. `character_measurements` has 0 rows |
 | `/costume` | wardrobe estimate marked `read-only — corrections are not built yet`, rates marked `EXAMPLE RATES — not this production's` |
 | `/measurement-specs` | `measurement_specifications` has 0 rows |
-| `/scene` prompt box | `readOnly`, and the placeholder now says prompt-to-scenes is not built |
+| `/scene` prompt box | `readOnly`, and the placeholder says prompt-to-scenes is not built. Shown only until a script is attached: above a breakdown it was the first thing read and the least useful, and the sentence saying who counts what stays |
 
 The pattern is the product's oldest rule: *a stub that looks like the real thing
 is what quietly becomes the real thing.* A screen that accepted corrections and

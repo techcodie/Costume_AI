@@ -87,7 +87,7 @@
  * @prefix pid          place        places       pom          popover      preview
  * @prefix print        profile      project      prompt       psw          ql
  * @prefix rates        record       roster       save         scene        script
- * @prefix section      sheet        shell        size         sizes        spec
+ * @prefix section      sheet        shell        sides        size         sizes        spec
  * @prefix spend        stage        stages       stale        story        strip
  * @prefix student      students     study
  * @prefix summary      swatch       table        tagbar       tags         toolbar
@@ -377,6 +377,8 @@ html, body {
   padding: var(--space-md) var(--space-lg); border-top: 1px solid var(--rule); flex-wrap: wrap;
 }
 .generator__hint { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+/* With a script loaded the read-only box is gone, so the row has nothing to divide itself from. */
+.generator__actions.is-alone { border-top: 0; }
 
 .button {
   height: 34px; padding: 0 var(--space-xl); border: none; border-radius: var(--radius);
@@ -495,6 +497,9 @@ a.button {
   padding: var(--space-lg) var(--space-xl); margin-bottom: var(--space-lg);
 }
 .warning-strip__mark { color: var(--warn-ink); font-size: var(--size-body); line-height: 1.5; }
+/* The delete confirmation on /projects: a reason field and its two buttons. */
+.warning-strip__reason { display: block; width: 100%; min-height: 3.2em; margin: 0 0 var(--space-md); font: inherit; }
+.warning-strip__actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .warning-strip__line { margin: 0 0 var(--space-md); font-size: var(--size-body-lg); line-height: 1.6; color: var(--warn-ink); max-width: 80ch; }
 .warning-strip__line:last-child { margin-bottom: 0; }
 .warning-strip__page { font-family: var(--font-mono); font-size: var(--size-meta); }
@@ -814,9 +819,23 @@ a.button {
 /* The three type treatments from the prototype's hover overlay, reused. They
    are how a screenplay reads on paper, which is why the distinction is legible
    without a legend. */
+/*
+ * THE BOX SCROLLS, AND IT SAYS SO. Capped at 620px it cut a long scene off in the
+ * middle of a sentence with nothing to show there was more — overlay scrollbars
+ * stay hidden until somebody scrolls — and a scene that stops short reads as a
+ * parser that lost its ending. So a soft shadow sits at whichever edge has more
+ * text past it, and clears when that edge is reached: `local` pins the two covers
+ * to the content and `scroll` pins the two shadows to the box. No script needed.
+ */
 .panel-scene__script {
-  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  border: 1px solid var(--rule); border-radius: var(--radius);
   padding: var(--space-2xl) var(--space-3xl); max-height: 620px; overflow-y: auto;
+  background:
+    linear-gradient(var(--surface) 40%, transparent) top / 100% 36px no-repeat local,
+    linear-gradient(transparent, var(--surface) 60%) bottom / 100% 36px no-repeat local,
+    linear-gradient(rgba(60, 44, 24, .16), transparent) top / 100% 12px no-repeat scroll,
+    linear-gradient(transparent, rgba(60, 44, 24, .16)) bottom / 100% 12px no-repeat scroll,
+    var(--surface);
 }
 .script__cue {
   font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
@@ -847,6 +866,15 @@ a.button {
   font-size: var(--size-body-lg); line-height: 1.55; color: var(--ink-body);
   margin: var(--space-lg) 0 0; max-width: 66ch;
 }
+/*
+ * A WRAPPED LINE IS NOT A NEW PARAGRAPH. Each printed line is stored as its own
+ * element, with no record of the blank lines between paragraphs, so a margin on
+ * every line split one sentence across three "paragraphs". Consecutive action
+ * lines now sit tight and read as prose; only the line that follows something
+ * else gets the gap. The stored lines carry nothing better to go on — see the
+ * note for the parser in the pull request.
+ */
+.script__action + .script__action { margin-top: 0; }
 .script__transition, .script__shot {
   font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
   color: var(--ink-tertiary); margin: var(--space-lg) 0 0; text-align: right;
@@ -8209,4 +8237,500 @@ a.students-start-option:hover { border-color: var(--accent); }
      each PIN is kept whole (above), never the whole section. */
   .study-sheet__palette { break-inside: avoid; page-break-inside: avoid; }
   .study-sheet__frame .moodboards__annotation-marker { box-shadow: none; }
+}
+
+/* ── character scripts (/scene/character) ──────────────────────────────────
+ * One character's scenes with their lines marked, beside the cast to pick
+ * from. The script text reuses the scene panel's `.script__*` treatments, so a
+ * line reads the same on both screens; only the marking is new. */
+
+.sides {
+  display: grid; grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--space-3xl); align-items: start; margin-top: var(--space-xl);
+}
+@media (max-width: 900px) { .sides { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); } }
+
+.sides__rail {
+  position: sticky; top: var(--space-xl); max-height: calc(100vh - 2 * var(--space-xl));
+  overflow-y: auto; background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-lg);
+}
+@media (max-width: 900px) { .sides__rail { position: static; max-height: 300px; } }
+.sides__search { display: flex; flex-direction: column; gap: var(--space-sm); }
+.sides__search-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .75px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.sides__search-input {
+  height: 30px; padding: 0 var(--space-md); border: 1px solid var(--rule-strong);
+  border-radius: var(--radius); background: var(--ground); color: var(--ink);
+  font: inherit; font-size: var(--size-body); min-width: 0;
+}
+.sides__search-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sides__rail-count { font-size: var(--size-micro); color: var(--ink-tertiary); margin: var(--space-md) 0; }
+.sides__roster { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sides__who {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: var(--space-md); border: 1px solid transparent; border-radius: var(--radius);
+  background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.sides__who:hover { background: var(--inset); }
+.sides__who:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sides__who.is-selected {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.sides__who-name {
+  font-family: var(--font-mono); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .5px; overflow-wrap: anywhere;
+}
+.sides__who.is-selected .sides__who-name { color: var(--accent); }
+.sides__who-meta { font-size: var(--size-micro); color: var(--ink-tertiary); }
+
+.sides__main { min-width: 0; }
+/* The pick and empty panels line up with the top of the cast list beside them. */
+.sides__main > .panel { margin-top: 0; }
+.sides__head {
+  background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--accent);
+  border-radius: var(--radius); padding: var(--space-2xl) var(--space-3xl);
+}
+.sides__eyebrow {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .75px;
+  color: var(--ink-tertiary);
+}
+.sides__name {
+  font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink);
+  margin: var(--space-sm) 0 var(--space-lg); overflow-wrap: anywhere;
+}
+.sides__facts { display: flex; flex-wrap: wrap; gap: var(--space-lg) var(--space-3xl); margin: 0; }
+.sides__facts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sides__facts dt {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .6px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.sides__facts dd { margin: 0; font-size: var(--size-body); color: var(--ink); overflow-wrap: anywhere; }
+.sides__source {
+  margin-left: var(--space-sm); font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+.sides__note {
+  margin: var(--space-xl) 0 0; padding: var(--space-md) var(--space-lg); background: var(--inset);
+  border-left: 3px solid var(--ink-secondary); border-radius: var(--radius);
+  font-size: var(--size-meta); line-height: 1.55; color: var(--ink-body);
+}
+.sides__toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md) var(--space-xl);
+  margin-top: var(--space-xl);
+}
+.sides__views {
+  display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--radius); overflow: hidden;
+}
+.sides__view {
+  height: 28px; padding: 0 var(--space-lg); border: 0; background: var(--surface);
+  color: var(--ink-body); font: inherit; font-size: var(--size-meta); cursor: pointer;
+}
+.sides__view + .sides__view { border-left: 1px solid var(--rule-strong); }
+.sides__view.is-on { background: var(--ink-secondary); color: var(--on-accent); }
+.sides__view:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sides__index { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-lg); }
+.sides__jump {
+  font-family: var(--font-mono); font-size: var(--size-micro); padding: 2px 7px;
+  border: 1px solid var(--rule); border-radius: var(--radius-sharp); background: var(--ground);
+  color: var(--ink-body); text-decoration: none;
+}
+.sides__jump:hover, .sides__jump:focus-visible { border-color: var(--accent); color: var(--accent); }
+
+.sides__scenes {
+  list-style: none; margin: var(--space-xl) 0 0; padding: 0;
+  display: flex; flex-direction: column; gap: var(--space-xl);
+}
+.sides__scene {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-xl) var(--space-3xl) var(--space-2xl); scroll-margin-top: var(--space-xl);
+}
+@media (max-width: 700px) {
+  .sides__head, .sides__scene { padding-left: var(--space-xl); padding-right: var(--space-xl); }
+}
+.sides__scene-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); }
+.sides__number {
+  font-family: var(--font-mono); font-weight: 700; font-size: var(--size-title);
+  color: var(--accent); font-variant-numeric: tabular-nums;
+}
+/* OUR count, not the production's: the same accent would claim it is printed. */
+.sides__number.is-ours { color: var(--ink-tertiary); }
+.sides__slug {
+  font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink);
+  min-width: 0; overflow-wrap: anywhere;
+}
+.sides__flag {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .6px;
+  padding: 1px 6px; border: 1px solid var(--rule); border-radius: var(--radius-sharp);
+  color: var(--ink-tertiary);
+}
+.sides__scene-meta {
+  display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); margin: var(--space-sm) 0 0;
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+/* A dot between facts, so a dense mono line still reads as separate facts. */
+.sides__scene-meta > span + span::before { content: '·'; margin-right: var(--space-lg); color: var(--rule-faint); }
+.sides__text { margin-top: var(--space-lg); border-top: 1px solid var(--rule); padding-top: var(--space-sm); }
+/* THEIR SPEECH: one wash and one rule in the margin per speech, the way a part
+   is marked on paper with a highlighter — not a stripe per printed line. The
+   lines inside keep their own indents; the block takes the cue's top margin.
+   In the `script` family because it marks script wherever it is read: here,
+   and in Scene Studio's panel when the sheet is narrowed to a character. */
+.script__mine {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  margin-top: var(--space-lg);
+  padding: var(--space-sm) var(--space-md) var(--space-md) var(--space-lg);
+}
+.script__mine > :first-child { margin-top: 0; }
+.sides__speech { margin-top: var(--space-md); }
+.sides__cue-line {
+  margin: var(--space-lg) 0 0; font-size: var(--size-meta); line-height: 1.5;
+  color: var(--ink-tertiary); font-style: italic;
+}
+.sides__cue-from {
+  font-family: var(--font-mono); font-style: normal; letter-spacing: .5px; margin-right: var(--space-sm);
+}
+.sides__gap {
+  margin: var(--space-md) 0 0; text-align: center; letter-spacing: 4px;
+  font-size: var(--size-meta); color: var(--rule-faint);
+}
+.sides__silent { font-size: var(--size-meta); font-style: italic; color: var(--ink-tertiary); margin: var(--space-md) 0 0; }
+
+@media print {
+  /* Their part, on paper: no sidebar, no rail, no controls. The marking prints
+     with background graphics off too — the rule in the margin is a shadow,
+     so the wash is forced on rather than trusted to the print dialog. */
+  html:has(.sides) .nav { display: none; }
+  html:has(.sides), html:has(.sides) body { background: #fff; }
+  html:has(.sides) .main { padding: 0; }
+  .sides { display: block; margin: 0; }
+  .sides__head, .sides__scene { border: 0; padding: 0; background: none; }
+  .sides__scenes { gap: var(--space-2xl); }
+  .sides__scene-head { break-after: avoid; page-break-after: avoid; }
+  .script__mine { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+.sides__open {
+  margin-left: auto; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--accent); text-decoration: none; border-bottom: 1px solid transparent;
+}
+.sides__open:hover, .sides__open:focus-visible { border-bottom-color: var(--accent); }
+/* Where the costume changes: the one flag on a scene a costume team is
+   reading the part to find, so it carries the accent. */
+.sides__flag--change { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* ── Scene Studio: the contact sheet narrowed to one character ─────────────
+ * CastFilter.tsx. Chips for the leads, a list for everyone else, and the
+ * count of what is now on the sheet beside the name. */
+
+.scene-cast {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md) var(--space-lg);
+  margin: var(--space-lg) 0 var(--space-md);
+}
+.scene-cast__label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .75px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.scene-cast__chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); min-width: 0; }
+.scene-cast__chip {
+  display: inline-flex; align-items: baseline; gap: var(--space-sm);
+  height: 26px; padding: 0 var(--space-md); border: 1px solid var(--rule-strong);
+  border-radius: 13px; background: var(--surface); color: var(--ink-body);
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.scene-cast__chip:not(.is-on):hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.scene-cast__chip.is-on { background: var(--ink-secondary); border-color: var(--ink-secondary); color: var(--on-accent); }
+.scene-cast__chip:disabled, .scene-cast__more:disabled { opacity: .5; cursor: not-allowed; }
+.scene-cast__chip:focus-visible, .scene-cast__more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scene-cast__n { opacity: .75; }
+.scene-cast__more {
+  height: 26px; max-width: 220px; padding: 0 var(--space-md); border: 1px solid var(--rule-strong);
+  border-radius: 13px; background: var(--surface); color: var(--ink-body);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+}
+.scene-cast__more.is-on { border-color: var(--ink-secondary); color: var(--ink); font-weight: 600; }
+.scene-cast__summary { font-size: var(--size-meta); line-height: 1.5; color: var(--ink-body); min-width: 0; }
+.scene-cast__scripts { font-size: var(--size-meta); }
+/* The scene panel's cast rows link to each person's whole script. Under the
+   line count, right-aligned, so the row still reads name first. */
+.cast__script {
+  grid-column: 2; justify-self: end;
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent);
+  text-decoration: none; border-bottom: 1px solid transparent;
+}
+.cast__script:hover, .cast__script:focus-visible { border-bottom-color: var(--accent); }
+
+/* ── Scene Studio's three views ─────────────────────────────────────────────
+ * SceneStudioTabs.tsx. Links that look like tabs: the contact sheet, the
+ * character scripts and the costume flow are three pages over one draft. */
+
+.scene-tabs {
+  display: flex; flex-wrap: wrap; margin: 0 0 var(--space-xl);
+  border-bottom: 1px solid var(--rule-strong);
+}
+.scene-tabs__tab {
+  display: inline-flex; align-items: center; gap: var(--space-md);
+  padding: var(--space-md) var(--space-xl); margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-size: var(--size-body); font-weight: 500; color: var(--ink-tertiary); text-decoration: none;
+}
+.scene-tabs__tab:hover { color: var(--ink); }
+.scene-tabs__tab.is-on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.scene-tabs__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.scene-tabs__mark { font-size: var(--size-meta); color: var(--accent); }
+@media (max-width: 700px) { .scene-tabs__tab { padding: var(--space-md) var(--space-lg); } }
+
+/* The card's page, with its page space beside it the way eighths carry
+   theirs: one row, instead of a label that wrapped to two lines. */
+.scene-card__page-source {
+  margin-left: var(--space-sm); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink-tertiary);
+}
+/* OUR count in the panel heading, toned down like the character script's: the
+   accent would claim it is the production's number. */
+.panel-scene__number.is-ours { color: var(--ink-tertiary); }
+
+/* ── costume flow (/scene/flow) ─────────────────────────────────────────────
+ * CostumeFlow.tsx. One row per character, one column per scene, a numbered
+ * chip per costume, and a ribbon in the costume's tone wherever the same
+ * costume carries on. Story days alternate as faint stripes down the grid. */
+
+.costume-flow { margin-top: var(--space-xl); }
+.costume-flow__head {
+  background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--accent);
+  border-radius: var(--radius); padding: var(--space-2xl) var(--space-3xl);
+}
+.costume-flow__eyebrow {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .75px;
+  color: var(--ink-tertiary);
+}
+.costume-flow__title {
+  font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink);
+  margin: var(--space-sm) 0 var(--space-lg);
+}
+.costume-flow__facts { display: flex; flex-wrap: wrap; gap: var(--space-lg) var(--space-3xl); margin: 0; }
+.costume-flow__facts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.costume-flow__facts dt {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .6px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.costume-flow__facts dd { margin: 0; font-size: var(--size-body); color: var(--ink); overflow-wrap: anywhere; }
+.costume-flow__source {
+  margin-left: var(--space-sm); font-family: var(--font-mono); font-size: var(--size-micro);
+  font-weight: 400; color: var(--ink-tertiary); text-transform: none; letter-spacing: 0;
+}
+.costume-flow__note {
+  margin: var(--space-xl) 0 0; padding: var(--space-md) var(--space-lg); background: var(--inset);
+  border-left: 3px solid var(--ink-secondary); border-radius: var(--radius);
+  font-size: var(--size-meta); line-height: 1.55; color: var(--ink-body); max-width: 110ch;
+}
+.costume-flow__legend {
+  list-style: none; margin: var(--space-lg) 0 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: var(--space-md) var(--space-2xl);
+  font-size: var(--size-micro); color: var(--ink-body);
+}
+.costume-flow__legend li { display: inline-flex; align-items: center; gap: var(--space-md); }
+.costume-flow__key-chips { display: inline-flex; gap: 3px; }
+.costume-flow__key-thread {
+  display: inline-block; width: 30px; height: 0;
+  border-top: 2px solid color-mix(in srgb, var(--tone-ink) 55%, transparent);
+}
+.costume-flow__key-light { display: inline-flex; gap: 2px; }
+.costume-flow__key-light i { display: inline-block; width: 14px; height: 8px; border-radius: 1px; }
+
+/* THE COSTUME TONES. Per character, costume 1, 2, 3 … cycle through six
+   fabric-dark inks on their own pale grounds; every ink clears 4.5:1 on its
+   ground, so the number in a chip stays readable. */
+.costume-flow [data-tone] { --tone-fill: var(--inset); --tone-ink: var(--ink-tertiary); }
+.costume-flow [data-tone="1"] { --tone-fill: #f1d9cf; --tone-ink: #9c3420; }
+.costume-flow [data-tone="2"] { --tone-fill: #d9e1ec; --tone-ink: #33557a; }
+.costume-flow [data-tone="3"] { --tone-fill: #e1e6cf; --tone-ink: #4f6227; }
+.costume-flow [data-tone="4"] { --tone-fill: #f2e2bf; --tone-ink: #77520e; }
+.costume-flow [data-tone="5"] { --tone-fill: #e8dbe8; --tone-ink: #6e3f6e; }
+.costume-flow [data-tone="6"] { --tone-fill: #d6e6e2; --tone-ink: #2f6a60; }
+
+/* Scrolls INSIDE itself: a long script is a wide grid, and the page must
+   never scroll sideways (no-page-scrolls-sideways.spec.ts). */
+.costume-flow__scroll {
+  margin-top: var(--space-xl); max-width: 100%; overflow-x: auto;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.costume-flow__grid {
+  --flow-who: 176px;
+  table-layout: fixed; width: 100%; min-width: calc(var(--flow-who) + var(--flow-columns, 1) * 44px);
+  border-collapse: separate; border-spacing: 0;
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-body);
+}
+.costume-flow__col-who { width: var(--flow-who); }
+.costume-flow__corner {
+  position: sticky; left: 0; z-index: 2; background: var(--surface);
+  padding: 0 var(--space-lg); text-align: left; font-weight: 400;
+  border-right: 1px solid var(--rule); color: var(--ink-tertiary);
+  letter-spacing: .6px; text-transform: uppercase;
+}
+.costume-flow__day {
+  height: 40px; padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-md);
+  text-align: left; vertical-align: middle; font-weight: 400; overflow: hidden;
+  border-bottom: 1px solid var(--rule); color: var(--ink);
+}
+.costume-flow__day.is-odd { background: color-mix(in srgb, var(--panel) 55%, transparent); }
+.costume-flow__day.is-narrow { padding-left: var(--space-sm); padding-right: 0; }
+.costume-flow__day-name { display: block; font-weight: 700; letter-spacing: .4px; white-space: nowrap; }
+.costume-flow__day-how { display: block; color: var(--ink-tertiary); line-height: 1.25; }
+.costume-flow__scene { height: 30px; padding: 0; text-align: center; font-weight: 400; }
+.costume-flow__scene.is-odd { background: color-mix(in srgb, var(--panel) 55%, transparent); }
+.costume-flow__scene.is-hot { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.costume-flow__scene-link {
+  display: block; padding: 0 3px; line-height: 30px; font-weight: 700;
+  color: var(--accent); text-decoration: none; font-variant-numeric: tabular-nums;
+}
+.costume-flow__scene-link.is-ours { color: var(--ink-tertiary); }
+/* The number is kept because the schedule references it; there is nothing to dress. */
+.costume-flow__scene-link.is-omitted { color: var(--rule-faint); font-weight: 400; text-decoration: line-through; }
+.costume-flow__scene-link:hover, .costume-flow__scene-link:focus-visible { color: var(--ink); text-decoration: underline; }
+.costume-flow__light { height: 6px; padding: 0; border-bottom: 1px solid var(--rule); }
+.costume-flow__light.is-day, .costume-flow__key-light .is-day { background: #e9c46a; }
+.costume-flow__light.is-twilight, .costume-flow__key-light .is-twilight { background: #c97b5a; }
+.costume-flow__light.is-night, .costume-flow__key-light .is-night { background: #2e3347; }
+.costume-flow__light.is-unknown {
+  background: repeating-linear-gradient(45deg, var(--rule) 0 2px, transparent 2px 5px);
+}
+.costume-flow__lights .costume-flow__corner { font-size: 10px; height: 7px; line-height: 7px; }
+/* A story day starts: a hairline down the whole grid. */
+.costume-flow__day.is-start, .costume-flow__scene.is-start,
+.costume-flow__light.is-start, .costume-flow__cell.is-start { border-left: 1px solid var(--rule-faint); }
+
+.costume-flow__who {
+  position: sticky; left: 0; z-index: 1; background: var(--surface);
+  padding: var(--space-sm) var(--space-lg); font-weight: 400; overflow: hidden;
+  text-align: left; border-right: 1px solid var(--rule);
+  border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+}
+.costume-flow__name {
+  display: block; font-size: var(--size-meta); font-weight: 700; letter-spacing: .4px;
+  color: var(--ink); text-decoration: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.costume-flow__name:hover, .costume-flow__name:focus-visible { color: var(--accent); }
+.costume-flow__who-meta { display: block; font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.costume-flow__row.is-hot > .costume-flow__who { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.costume-flow__row.is-hot .costume-flow__name { color: var(--accent); }
+
+.costume-flow__cell {
+  position: relative; height: 38px; padding: 0; text-align: center; vertical-align: middle;
+  border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+}
+.costume-flow__cell.is-odd { background: color-mix(in srgb, var(--panel) 55%, transparent); }
+/* THE RIBBON: the same costume carrying on, drawn through the scenes between
+   and joined to the chips at either end. It claims nothing about those scenes
+   — the chart says so above it — it only says the costume did not change. */
+.costume-flow__thread {
+  position: absolute; left: 0; right: 0; top: 50%; height: 0;
+  border-top: 2px solid color-mix(in srgb, var(--tone-ink) 50%, transparent);
+}
+.costume-flow__cell.joins-left::before,
+.costume-flow__cell.joins-right::after {
+  content: ''; position: absolute; top: 50%; height: 0;
+  border-top: 2px solid color-mix(in srgb, var(--tone-ink) 50%, transparent);
+}
+.costume-flow__cell.joins-left::before { left: 0; right: 50%; }
+.costume-flow__cell.joins-right::after { left: 50%; right: 0; }
+
+.costume-flow__chip {
+  position: relative; z-index: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 24px; border-radius: 3px;
+  background: var(--tone-fill, var(--inset)); color: var(--tone-ink, var(--ink-tertiary));
+  border: 1px solid color-mix(in srgb, var(--tone-ink, var(--ink-tertiary)) 40%, transparent);
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 700;
+  text-decoration: none; font-variant-numeric: tabular-nums;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+/* A NEW COSTUME STARTS: a solid edge on the side the change comes from. */
+.costume-flow__chip[data-starts="true"] { box-shadow: inset 3px 0 0 var(--tone-ink); padding-left: 2px; }
+a.costume-flow__chip:hover { transform: translateY(-1px); box-shadow: 0 4px 10px -4px rgba(60, 44, 24, .55); }
+a.costume-flow__chip[data-starts="true"]:hover {
+  box-shadow: inset 3px 0 0 var(--tone-ink), 0 4px 10px -4px rgba(60, 44, 24, .55);
+}
+a.costume-flow__chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Heard, not seen: nobody dresses a voice, so the chip is hollow. */
+.costume-flow__chip.is-voice {
+  background: var(--surface); border-style: dashed; border-color: var(--tone-ink, var(--ink-tertiary));
+}
+.costume-flow__chip.is-unknown { color: var(--ink-tertiary); border-style: dotted; }
+.costume-flow__chip.is-static { cursor: default; }
+
+/* The hovered cell, spelled out. Fixed, so the grid's own scroll cannot clip it. */
+.costume-flow__card {
+  position: fixed; z-index: 60; width: 320px; transform: translateX(-50%); pointer-events: none;
+  background: var(--surface); border: 1px solid var(--rule-strong); border-radius: var(--radius);
+  box-shadow: 0 18px 40px -16px rgba(40, 30, 18, .5);
+  padding: var(--space-lg) var(--space-xl); font-size: var(--size-meta); color: var(--ink-body);
+}
+.costume-flow__card.is-above { transform: translate(-50%, -100%); }
+.costume-flow__card-who {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-md);
+  font-family: var(--font-mono); font-weight: 700; letter-spacing: .4px; color: var(--ink);
+}
+.costume-flow__card-costume {
+  padding: 1px 7px; border-radius: 3px; font-size: var(--size-micro); font-weight: 700;
+  background: var(--tone-fill); color: var(--tone-ink); white-space: nowrap;
+}
+.costume-flow__card-scene {
+  margin-top: var(--space-sm); font-family: var(--font-serif); font-size: var(--size-body-lg);
+  color: var(--ink); line-height: 1.3;
+}
+.costume-flow__card-scene b { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--accent); margin-right: var(--space-sm); }
+.costume-flow__card-scene b.is-ours { color: var(--ink-tertiary); }
+.costume-flow__card-meta {
+  display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); margin-top: var(--space-sm);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.costume-flow__card-meta > span + span::before { content: '·'; margin-right: var(--space-md); color: var(--rule-faint); }
+.costume-flow__card-why { margin: var(--space-md) 0 0; line-height: 1.45; }
+.costume-flow__card-why.is-change { color: var(--accent); font-weight: 600; }
+.costume-flow__card-hint {
+  margin-top: var(--space-md); padding-top: var(--space-sm); border-top: 1px dashed var(--rule);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+
+/* The changes, in script order: a wardrobe team's running order. */
+.costume-flow__changes {
+  margin-top: var(--space-2xl); background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl) var(--space-3xl) var(--space-2xl);
+}
+.costume-flow__changes-title {
+  margin: 0 0 var(--space-lg); font-family: var(--font-mono); font-size: var(--size-meta);
+  letter-spacing: .75px; text-transform: uppercase; color: var(--ink);
+}
+.costume-flow__change-list {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+  gap: var(--space-lg) var(--space-2xl);
+}
+.costume-flow__change { border-top: 1px solid var(--rule); padding-top: var(--space-md); min-width: 0; }
+.costume-flow__change-scene { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-md); }
+.costume-flow__change-number {
+  font-family: var(--font-mono); font-weight: 700; font-size: var(--size-meta);
+  color: var(--accent); text-decoration: none;
+}
+.costume-flow__change-number.is-ours { color: var(--ink-tertiary); }
+.costume-flow__change-slug { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.costume-flow__change-who { list-style: none; margin: var(--space-sm) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+.costume-flow__change-who li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); font-size: var(--size-meta); }
+.costume-flow__change-who a { display: inline-flex; align-items: center; gap: var(--space-md); color: var(--ink-body); text-decoration: none; }
+.costume-flow__change-who a b { font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px; color: var(--ink); }
+.costume-flow__change-who a:hover b, .costume-flow__change-who a:focus-visible b { color: var(--accent); }
+.costume-flow__change-who .costume-flow__chip { width: 22px; height: 20px; }
+.costume-flow__change-why { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+
+@media (max-width: 700px) {
+  .costume-flow__head, .costume-flow__changes { padding-left: var(--space-xl); padding-right: var(--space-xl); }
+  .costume-flow__grid { --flow-who: 124px; }
 }

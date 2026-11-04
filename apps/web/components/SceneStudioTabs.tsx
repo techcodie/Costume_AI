@@ -1,0 +1,67 @@
+/**
+ * SCENE STUDIO'S THREE VIEWS OF ONE DRAFT.
+ *
+ * The prototype put eight tabs inside Scene Studio. Four of them became
+ * production-wide pages of their own (budget, tailors, sizes, moodboards — see
+ * design/README.md), one became the printable scene sheet, and three are views
+ * of the same breakdown read three ways:
+ *
+ *   Contact sheet       every scene, one card each, and the scene itself
+ *   Character scripts   one person's scenes and lines
+ *   Costume flow        every person × every scene, with their costumes
+ *
+ * LINKS, NOT CLIENT TABS. Each view is its own page with its own URL, so it
+ * can be sent to someone, reloaded and printed, and the draft travels in
+ * `?script=` the way it does everywhere else in the product.
+ *
+ * No counts on the tabs. The prototype had `Characters 3`; a count here would
+ * be one more number to keep true on three pages, for a fact each page
+ * already states where it can be checked.
+ */
+
+export type SceneStudioView = 'sheet' | 'scripts' | 'flow';
+
+const VIEWS: { key: SceneStudioView; label: string; mark: string; path: string }[] = [
+  { key: 'sheet', label: 'Contact sheet', mark: '▦', path: '/scene' },
+  { key: 'scripts', label: 'Character scripts', mark: '¶', path: '/scene/character' },
+  { key: 'flow', label: 'Costume flow', mark: '▥', path: '/scene/flow' },
+];
+
+export function SceneStudioTabs({
+  active, scriptId, character = null,
+}: {
+  active: SceneStudioView;
+  /** The draft on screen, carried to the other views. Null before any script exists. */
+  scriptId: string | null;
+  /**
+   * The character the sheet is narrowed to. Carried into Character scripts
+   * only — "whose script" is the question that view asks; the other two show
+   * everyone and keep their own narrowing.
+   */
+  character?: string | null;
+}): React.ReactElement {
+  const hrefOf = (view: (typeof VIEWS)[number]): string => {
+    const params = new URLSearchParams();
+    if (scriptId !== null) params.set('script', scriptId);
+    if (view.key === 'scripts' && character !== null) params.set('character', character);
+    const query = params.toString();
+    return query === '' ? view.path : `${view.path}?${query}`;
+  };
+  return (
+    <nav className="scene-tabs no-print" aria-label="Scene Studio views" data-testid="scene-tabs">
+      {VIEWS.map((view) => (
+        <a
+          key={view.key}
+          className={`scene-tabs__tab${view.key === active ? ' is-on' : ''}`}
+          href={hrefOf(view)}
+          aria-current={view.key === active ? 'page' : undefined}
+          data-testid="scene-tab"
+          data-tab={view.key}
+        >
+          <span className="scene-tabs__mark" aria-hidden="true">{view.mark}</span>
+          {view.label}
+        </a>
+      ))}
+    </nav>
+  );
+}

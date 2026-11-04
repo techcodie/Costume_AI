@@ -50,32 +50,11 @@ import { SpendLedger } from './SpendLedger';
 // PROPOSAL — the tailor network. Migration 0072.
 import { VendorAssignment } from './VendorAssignment';
 import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
-
-/**
- * WHY THIS SPAN STARTS HERE — the rule that made it, in words.
- *
- * The strength ordering is the parser's, not a judgement added here:
- * a wardrobe line is the writer saying so, a time break is an inference from
- * a DAY/NIGHT flip, and continuity is the absence of any evidence at all.
+/*
+ * WHY THIS SPAN STARTS HERE — the rule that made it, in words. Shared with
+ * Scene Studio's costume flow, so one boundary is described one way.
  */
-const STARTED_BY: Record<string, { label: string; evidence: string }> = {
-  'costume.split.wardrobe_line.v1': {
-    label: 'The script says the costume changes here',
-    evidence: 'strong',
-  },
-  'costume.split.time_break.v1': {
-    label: 'A new day starts here, so a change is assumed',
-    evidence: 'inferred',
-  },
-  'costume.continuity.v1': {
-    label: 'The first scene this character appears in',
-    evidence: 'none',
-  },
-  'costume.split.user.v1': {
-    label: 'You split the span here',
-    evidence: 'yours',
-  },
-};
+import { startedBy } from '../lib/costume-rules';
 
 function eighths(total: number | null): string {
   if (total === null) return '—';
@@ -215,9 +194,7 @@ export function CostumeDetail({
     : null;
   const estimate = priced?.costumes.find((c) => c.costumeId === costume.id) ?? null;
   const currency = priced?.currency ?? 'INR';
-  const started = STARTED_BY[costume.startedBy] ?? {
-    label: costume.startedBy, evidence: 'unknown',
-  };
+  const started = startedBy(costume.startedBy);
   /*
    * The scene being READ, and the scenes not being read. `openScene` falls
    * back to the start of the span, so the default is unchanged and choosing

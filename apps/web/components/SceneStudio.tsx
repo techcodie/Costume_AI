@@ -28,7 +28,13 @@ import {
   type ElementCategory, type LookEstimate, type Scene, type SceneTag,
   type Script,
 } from '../lib/api';
+import { SceneListingFailed, fetchAllScenes } from '../lib/scene-listing';
+import { charactersOf } from '../lib/character-script';
+import { cueIdentity } from '@costume/screenplay-parser/speech';
+import { CastFilter } from './CastFilter';
 import { ParseErrorPanel } from './ParseErrorPanel';
+import { SceneStudioTabs } from './SceneStudioTabs';
+import { announceScript } from './ScriptCrumb';
 import { formatRate } from '@costume/screenplay-parser/rate';
 import { StoryDayHeader } from './StoryDayHeader';
 import { StoryDayCorrectionBar, type StoryDaySceneState } from './StoryDayCorrectionBar';
@@ -67,18 +73,36 @@ class LoadFailed extends Error {
 type ReadState = 'idle' | 'loaded' | 'failed';
 
 export function SceneStudio({
-  initialScript, initialScenes, initialDrafts,
+  initialScript, initialScenes, initialDrafts, initialCharacter = null, initialSceneId = null,
 }: {
   initialScript: Script | null;
   initialScenes: Scene[];
   initialDrafts: Draft[];
+  /** `?character=` — narrow the sheet to this roster key on arrival. */
+  initialCharacter?: string | null;
+  /** `?scene=` — open on this scene, BY ID; ignored when this draft has no such scene. */
+  initialSceneId?: string | null;
 }): React.ReactElement {
   const [phase, setPhase] = useState<Phase>(initialScript === null ? 'empty' : 'ready');
   const [script, setScript] = useState<Script | null>(initialScript);
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>(initialDrafts);
-  const [selectedId, setSelectedId] = useState<string | null>(initialScenes[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    (initialSceneId !== null && initialScenes.some((s) => s.id === initialSceneId)
+      ? initialSceneId : null)
+      ?? initialScenes[0]?.id ?? null,
+  );
+
+  /**
+   * THE SHEET, NARROWED TO ONE CHARACTER — a roster key, or null for everyone.
+   *
+   * A link can carry any spelling (`?character=vesna`), so it is read through
+   * the cue rule before it is looked up, the same as a printed cue.
+   */
+  const [castFilter, setCastFilter] = useState<string | null>(
+    initialCharacter === null ? null : cueIdentity(initialCharacter) ?? initialCharacter,
+  );
 
   /**
    * MERGE MODE. Null when the board is in normal mode.
@@ -197,6 +221,10 @@ export function SceneStudio({
    */
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
+
+  /* THE HEADER NAMES WHAT IS ON SCREEN. It was rendered by the server before
+     any upload or draft switch, so it is told — see ScriptCrumb.tsx. */
+  useEffect(() => { announceScript(script?.filename ?? null); }, [script]);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -210,8 +238,53 @@ export function SceneStudio({
     () => scenes.find((s) => s.id === selectedId) ?? null,
     [scenes, selectedId],
   );
+  /* What `loadScript` needs to keep the selection: it is one stable callback, so
+     it reads these rather than closing over a render's copies. */
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
   const selectedIndex = selected === null ? -1 : scenes.indexOf(selected);
   const previous = selectedIndex > 0 ? (scenes[selectedIndex - 1] ?? null) : null;
+
+  /*
+   * ── THE CAST, AND THE SHEET NARROWED TO ONE OF THEM ──
+   *
+   * The cast and each person's scenes are the parser's (lib/character-script).
+   * Narrowing is a VIEW: the scenes list itself is never filtered, so the
+   * story day, merging, the counts and `previous` above all still read the
+   * whole script. Only the strip and the arrow keys see the narrowed list.
+   */
+  const cast = useMemo(() => charactersOf(scenes), [scenes]);
+  const narrowedTo = useMemo(
+    () => (castFilter === null ? null : cast.find((c) => c.key === castFilter) ?? null),
+    [cast, castFilter],
+  );
+  const visibleScenes = useMemo(() => {
+    if (narrowedTo === null) return scenes;
+    const ids = new Set(narrowedTo.sceneIds);
+    return scenes.filter((s) => ids.has(s.id));
+  }, [scenes, narrowedTo]);
+  const visibleIndex = selected === null ? -1 : visibleScenes.indexOf(selected);
+
+  /*
+   * THE PANEL FOLLOWS THE SHEET. A selection the narrowed sheet no longer
+   * shows would leave the panel reading a scene the reader cannot see on the
+   * strip above it, so it moves to their first scene instead.
+   */
+  useEffect(() => {
+    if (narrowedTo === null || visibleIndex >= 0) return;
+    setSelectedId(visibleScenes[0]?.id ?? null);
+  }, [narrowedTo, visibleIndex, visibleScenes]);
+
+  /** Narrow (or widen) the sheet, and record it in the URL so it can be sent and reloaded. */
+  const chooseCharacter = useCallback((key: string | null) => {
+    setCastFilter(key);
+    const url = new URL(window.location.href);
+    if (key === null) url.searchParams.delete('character');
+    else url.searchParams.set('character', key);
+    window.history.replaceState(null, '', url.toString());
+  }, []);
 
   /** Does this script number its scenes at all? See SceneCard.showNumbers. */
   const showNumbers = scenes.some((s) => s.displayNumber !== null);
@@ -307,7 +380,8 @@ export function SceneStudio({
 
 
   /**
-   * Left and right move between scenes.
+   * Left and right move between scenes — the scenes ON THE SHEET, so a
+   * narrowed sheet steps through that character's scenes only.
    *
    * Ignored while a field has focus, so typing in the password box or the
    * prompt does not jump the selection out from under the cursor.
@@ -317,16 +391,16 @@ export function SceneStudio({
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (scenes.length === 0) return;
+      if (visibleScenes.length === 0) return;
       event.preventDefault();
       const step = event.key === 'ArrowRight' ? 1 : -1;
-      const from = selectedIndex < 0 ? (step === 1 ? -1 : scenes.length) : selectedIndex;
-      const next = Math.min(scenes.length - 1, Math.max(0, from + step));
-      setSelectedId(scenes[next]?.id ?? null);
+      const from = visibleIndex < 0 ? (step === 1 ? -1 : visibleScenes.length) : visibleIndex;
+      const next = Math.min(visibleScenes.length - 1, Math.max(0, from + step));
+      setSelectedId(visibleScenes[next]?.id ?? null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [scenes, selectedIndex]);
+  }, [visibleScenes, visibleIndex]);
 
   /** Clicking a card brings the panel to the reader rather than the reverse. */
   const select = useCallback((scene: Scene) => {
@@ -484,11 +558,21 @@ export function SceneStudio({
      * handle it does not reach the line after it. See docs/parser-design.md §3.
      */
     let detailResponse: Response;
-    let listResponse: Response;
+    let listed: Scene[] | SceneListingFailed;
     try {
-      [detailResponse, listResponse] = await Promise.all([
+      [detailResponse, listed] = await Promise.all([
         fetch(`/api/scripts/${scriptId}`),
-        fetch(`/api/scripts/${scriptId}/scenes?limit=500`),
+        /*
+         * EVERY PAGE, not `limit=500` in one request. The API caps a page at
+         * 200, so a longer script reloaded as its first 200 scenes and the
+         * count above the sheet agreed with the truncation. A refused page is
+         * caught here as a VALUE so it reaches the same panel a refused detail
+         * read does; a request that never completed still throws.
+         */
+        fetchAllScenes(scriptId).catch((error: unknown) => {
+          if (error instanceof SceneListingFailed) return error;
+          throw error;
+        }),
       ]);
     } catch (error) {
       // The request never completed. Distinct from a refusal, and the message
@@ -497,16 +581,13 @@ export function SceneStudio({
         `This script could not be reloaded: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-    if (!detailResponse.ok || !listResponse.ok) {
-      const bad = detailResponse.ok ? listResponse : detailResponse;
-      const body = (await bad.json().catch(() => ({}))) as {
-        error?: unknown; message?: unknown;
-      };
+    const refuse = (status: number, raw: unknown): never => {
+      const body = (raw ?? {}) as { error?: unknown; message?: unknown };
       const message = typeof body.message === 'string'
         ? body.message
-        : `Could not load this script (${bad.status}).`;
+        : `Could not load this script (${status}).`;
       setFailure({
-        status: bad.status,
+        status,
         code: typeof body.error === 'string' ? body.error : 'LOAD_FAILED',
         message,
         retryable: true,
@@ -516,11 +597,35 @@ export function SceneStudio({
       // whole operation; the throw covers every caller that had more to do
       // afterwards and would otherwise have carried on.
       throw new LoadFailed(message, true);
+    };
+    if (!detailResponse.ok) {
+      return refuse(detailResponse.status, await detailResponse.json().catch(() => ({})));
     }
-    const [detail, list] = await Promise.all([detailResponse.json(), listResponse.json()]);
+    if (listed instanceof SceneListingFailed) return refuse(listed.status, listed.body);
+    const detail = await detailResponse.json();
     setScript(detail);
-    setScenes(list.scenes ?? []);
-    setSelectedId(list.scenes?.[0]?.id ?? null);
+    setScenes(listed);
+    /*
+     * THE PANEL STAYS ON THE SCENE BEING WORKED ON.
+     *
+     * Every edit reads the breakdown back through here, and this used to select
+     * the first scene unconditionally. So approving a scene, tagging a word or
+     * answering a story-day question threw the designer back to scene 1 and
+     * hid the very thing they had just changed — the answer to "did a night
+     * pass?" was written and never shown.
+     *
+     * Kept BY IDENTITY, against the list that just arrived. A scene absorbed
+     * into a merge is followed to the merged scene through its fingerprint. Only
+     * a selection this list has no trace of — another draft, a new upload — falls
+     * back to the first scene.
+     */
+    const current = selectedRef.current;
+    const stillHere = listed.some((s) => s.id === current);
+    const was = scenesRef.current.find((s) => s.id === current);
+    const absorbedInto = stillHere || was === undefined
+      ? undefined
+      : listed.find((s) => s.mergedFrom?.some((c) => c.fingerprint === was.fingerprint) === true);
+    setSelectedId(stillHere ? current : absorbedInto?.id ?? listed[0]?.id ?? null);
   }, []);
 
   /**
@@ -946,6 +1051,11 @@ export function SceneStudio({
       data-hydrated={hydrated ? 'true' : 'false'}
       data-phase={phase}
     >
+      {/* The three views of this draft. Only once there is a draft to view. */}
+      {phase === 'ready' && script !== null ? (
+        <SceneStudioTabs active="sheet" scriptId={script.id} character={narrowedTo?.key ?? null} />
+      ) : null}
+
       <section className="generator" data-testid="generator">
         {phase === 'uploading' || phase === 'parsing' ? (
           <div className="generator__progress" aria-hidden="true" />
@@ -962,23 +1072,31 @@ export function SceneStudio({
         <p className="generator__subtitle">{COPY.generatorSubtitle}</p>
 
         <div className="generator__box">
-          <textarea
-            className="generator__textarea"
-            placeholder={COPY.promptPlaceholder}
-            data-testid="prompt"
-            readOnly
-            /* Read-only on purpose: prompt-to-scenes is not built. An enabled
-               box that silently does nothing is the same over-claim as a mood
-               badge with no analysis behind it. */
-          />
-          <div className="generator__actions">
+          {/*
+            Only while there is no script. The box is read-only — prompt-to-
+            scenes is not built — and once a breakdown is on the page, a
+            disabled box above it saying so is the first thing a reader meets
+            and the least useful. The sentence above still says who counts what.
+          */}
+          {script === null ? (
+            <textarea
+              className="generator__textarea"
+              placeholder={COPY.promptPlaceholder}
+              data-testid="prompt"
+              readOnly
+              /* Read-only on purpose: prompt-to-scenes is not built. An enabled
+                 box that silently does nothing is the same over-claim as a mood
+                 badge with no analysis behind it. */
+            />
+          ) : null}
+          <div className={`generator__actions${script === null ? '' : ' is-alone'}`}>
             <button
               type="button"
               className="button button--ghost"
               data-testid="attach"
               onClick={() => fileInput.current?.click()}
             >
-              📄 {COPY.attach}
+              📄 {script === null ? COPY.attach : 'Attach another script'}
             </button>
             <input
               ref={fileInput}
@@ -1171,7 +1289,13 @@ export function SceneStudio({
                   type="button"
                   className="button button--ghost button--sm"
                   data-testid="merge-start"
-                  onClick={() => { setMergeError(null); setMerging([]); }}
+                  onClick={() => {
+                    setMergeError(null);
+                    setMerging([]);
+                    // Adjacency is a property of the WHOLE list. A narrowed
+                    // sheet would offer neighbours that are not neighbours.
+                    if (castFilter !== null) chooseCharacter(null);
+                  }}
                 >
                   Merge Scenes
                 </button>
@@ -1298,8 +1422,19 @@ export function SceneStudio({
 
           <WarningStrip warnings={script.warnings} />
 
+          <CastFilter
+            characters={cast}
+            selectedKey={narrowedTo?.key ?? null}
+            missingKey={castFilter !== null && narrowedTo === null ? castFilter : null}
+            shown={visibleScenes.length}
+            total={scenes.length - addedCount}
+            scriptId={script.id}
+            disabled={merging !== null}
+            onChoose={chooseCharacter}
+          />
+
           <SceneStrip
-            scenes={scenes}
+            scenes={visibleScenes}
             selectedId={selectedId}
             onSelect={select}
             showNumbers={showNumbers}
@@ -1337,6 +1472,7 @@ export function SceneStudio({
                 scene={selected}
                 previous={previous}
                 hasSceneNumbers={showNumbers}
+                highlight={narrowedTo?.key ?? null}
                 onSelectText={setSelection}
                 storyDayBar={(
                   <StoryDayCorrectionBar
