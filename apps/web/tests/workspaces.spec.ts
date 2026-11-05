@@ -115,7 +115,7 @@ test.describe('scene studio and the costume workspace are separate', () => {
           sibling = sibling.nextElementSibling;
         }
         node = node.parentElement;
-        if (node?.classList.contains('studio')) break;
+        if (node?.getAttribute('data-testid') === 'scene-studio') break;
       }
       return rest;
     });

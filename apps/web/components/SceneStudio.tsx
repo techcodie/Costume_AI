@@ -1045,9 +1045,16 @@ export function SceneStudio({
       and a slow parse all produce the identical failure message, and the suite
       cannot tell you which it met. Publishing the state machine costs one
       attribute and turns the next failure into a sentence.
+
+      THE ROOT CLASS IS `scene-studio`, NOT `studio`. Another branch's
+      full-screen moodboard editor styles `.studio` as `position: fixed;
+      inset: 0`; combined with it, this page covered the sidebar and stopped
+      scrolling, on the deployed site. A bare class name is a claim on every
+      page at once. Tests find the root by its test id, not by a styling hook.
     */
     <div
-      className="studio"
+      className="scene-studio"
+      data-testid="scene-studio"
       data-hydrated={hydrated ? 'true' : 'false'}
       data-phase={phase}
     >
