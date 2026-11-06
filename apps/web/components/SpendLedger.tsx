@@ -273,6 +273,7 @@ export function SpendLedger({ scriptId, changeKey, character }: {
                     <th scope="col">Payee</th>
                     <th scope="col">Reference</th>
                     <th scope="col">Entered by</th>
+                    <th scope="col">Voucher</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -303,6 +304,15 @@ export function SpendLedger({ scriptId, changeKey, character }: {
                             withdrawn
                           </span>
                         ) : null}
+                      </td>
+                      <td>
+                        {/* A printable payment voucher for this entry, found by
+                            its id. A corrected or withdrawn one prints with
+                            that status across it. */}
+                        <a className="link" href={`/budget/voucher/${e.id}?script=${encodeURIComponent(scriptId)}`}
+                          data-testid="wardrobe-voucher">
+                          Print
+                        </a>
                       </td>
                     </tr>
                   ))}

@@ -157,4 +157,47 @@ test.describe('the budget plan', () => {
     await expect(b.costume.getByTestId('budget-line')).toHaveCount(1);
     await expect(page.getByTestId('budget-subtotal')).toHaveText('₹700');
   });
+
+  test('a recorded invoice prints as a voucher, amount in figures and in words', async ({ page, context }) => {
+    const org = await seedOrg('plan-voucher');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+    await uploadScript(page);
+    await setUp(page, { wastage: '0', contingency: '0', tax: '0' });
+
+    // The script and a costume, both read from the page as identities.
+    const href = await page.locator('[data-testid="budget-tab"][data-tab="plan"]').getAttribute('href');
+    const scriptId = new URL(href ?? '', 'http://x').searchParams.get('script');
+    if (scriptId === null) throw new Error('the plan tab carried no script');
+    const { key } = await aCostume(page);
+
+    const recorded = await page.evaluate(async ({ scriptId, key }) => {
+      const r = await fetch(`/api/scripts/${scriptId}/spend`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          changeKey: key, amountMinor: 220000, currency: 'INR', incurredOn: '2026-11-06',
+          payee: 'Kalyani Works', reference: 'INV-2210',
+        }),
+      });
+      const listed = await (await fetch(`/api/scripts/${scriptId}/spend`)).json() as { entries: { id: string; changeKey: string }[] };
+      return { status: r.status, ids: listed.entries.filter((e) => e.changeKey === key).map((e) => e.id) };
+    }, { scriptId, key });
+    expect([200, 201]).toContain(recorded.status);
+    expect(recorded.ids.length, 'the invoice was not in the ledger').toBe(1);
+    const invoiceId = recorded.ids[0] ?? '';
+
+    await page.goto(`/budget/voucher/${invoiceId}?script=${scriptId}`);
+    const voucher = page.getByTestId('voucher');
+    await expect(voucher).toHaveAttribute('data-status', 'current');
+    await expect(page.getByTestId('voucher-amount')).toHaveText('₹2,200');
+    await expect(page.getByTestId('voucher-words')).toHaveText('Rupees Two Thousand Two Hundred only');
+    await expect(page.getByTestId('voucher-payee')).toHaveText('Kalyani Works');
+    await expect(page.getByTestId('voucher-ref')).toHaveText(`VCH-${invoiceId.slice(0, 8).toUpperCase()}`);
+    await expect(page.getByTestId('voucher-stamp')).toHaveCount(0);
+
+    // An id that is not in this script's ledger says so, and prints nothing official.
+    await page.goto(`/budget/voucher/00000000-0000-4000-8000-000000000000?script=${scriptId}`);
+    await expect(page.getByTestId('voucher-unavailable')).toBeVisible();
+    await expect(page.getByTestId('voucher')).toHaveCount(0);
+  });
 });

@@ -7036,6 +7036,55 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .budget-orphans__actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
 .budget-orphans__actions .budget-input { width: 240px; }
 
+/* The payment voucher (/budget/voucher/[id]): one recorded invoice, on paper. */
+.budget-voucher-page {
+  min-height: 100vh; background: var(--ground); padding: var(--space-3xl) var(--space-xl);
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-xl);
+}
+.budget-voucher-actions { width: 100%; max-width: 760px; display: flex; justify-content: space-between; align-items: center; gap: var(--space-lg); }
+.budget-voucher {
+  position: relative; width: 100%; max-width: 760px; background: var(--surface);
+  border: 1px solid var(--rule-strong); border-top: 4px solid var(--accent);
+  padding: var(--space-3xl); display: flex; flex-direction: column; gap: var(--space-2xl);
+}
+.budget-voucher.is-void { border-top-color: var(--ink-tertiary); }
+.budget-voucher__stamp {
+  margin: 0; padding: var(--space-md) var(--space-lg); border: 2px solid var(--warn-ink); color: var(--warn-ink);
+  font-family: var(--font-mono); font-size: var(--size-body); letter-spacing: .6px; text-transform: uppercase;
+}
+.budget-voucher__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-xl); flex-wrap: wrap; }
+.budget-voucher__house { margin: 0; font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink); }
+.budget-voucher__production { margin: var(--space-xs) 0 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.budget-voucher__title-block { text-align: right; }
+.budget-voucher__title {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-body); letter-spacing: 1.4px;
+  text-transform: uppercase; color: var(--accent); font-weight: 600;
+}
+.budget-voucher__refs { margin: var(--space-md) 0 0; display: flex; flex-direction: column; gap: 2px; }
+.budget-voucher__refs div { display: flex; justify-content: flex-end; gap: var(--space-md); }
+.budget-voucher__refs dt { font-size: var(--size-micro); color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .6px; }
+.budget-voucher__refs dd { margin: 0; font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink); }
+.budget-voucher__body { margin: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
+.budget-voucher__row {
+  display: grid; grid-template-columns: 170px 1fr; gap: var(--space-lg);
+  padding: var(--space-md) 0; border-bottom: 1px solid var(--rule);
+}
+.budget-voucher__row dt { font-size: var(--size-meta); color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .5px; }
+.budget-voucher__row dd { margin: 0; font-size: var(--size-body-lg); color: var(--ink); overflow-wrap: anywhere; }
+@media (max-width: 600px) { .budget-voucher__row { grid-template-columns: 1fr; gap: 2px; } .budget-voucher__title-block { text-align: left; } .budget-voucher__refs div { justify-content: flex-start; } }
+.budget-voucher__amount-block { background: var(--inset); padding: var(--space-lg) var(--space-xl); border-left: 3px solid var(--ink); }
+.budget-voucher__amount { margin: 0; font-family: var(--font-mono); font-size: var(--size-h2); color: var(--ink); }
+.budget-voucher__words { margin: var(--space-xs) 0 0; font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink-body); font-style: italic; }
+.budget-voucher__provenance { margin: 0; font-size: var(--size-micro); color: var(--ink-tertiary); line-height: 1.5; }
+.budget-voucher__signatures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2xl); padding-top: var(--space-2xl); }
+@media (max-width: 600px) { .budget-voucher__signatures { grid-template-columns: 1fr; } }
+.budget-voucher__signature { display: flex; flex-direction: column; gap: var(--space-sm); font-size: var(--size-micro); color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .5px; }
+.budget-voucher__line { display: block; height: 32px; border-bottom: 1px solid var(--ink); }
+@media print {
+  .budget-voucher-page { background: none; padding: 0; min-height: 0; }
+  .budget-voucher { border: 1px solid #000; border-top: 4px solid #000; max-width: none; }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    TAILOR NETWORK — the vendor directory (/vendors) and the assignment control
    on the costume detail.
