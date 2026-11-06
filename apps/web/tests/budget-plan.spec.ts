@@ -41,11 +41,14 @@ async function aCostume(page: Page, notKey?: string): Promise<{ key: string; cos
   return { key, costume: page.locator(`[data-testid="budget-costume"][data-change-key="${key}"]`) };
 }
 
+/** A line starts from its category's quick-add button, as a person would add it. */
 async function addLine(page: Page, costume: Locator, line: {
   category: string; description: string; quantity: string; unit: string; rate: string;
 }): Promise<void> {
+  await costume.locator(`[data-testid="budget-quick-add"][data-category="${line.category}"]`).click();
   const form = costume.getByTestId('budget-add-line');
-  await form.getByTestId('budget-add-category').selectOption(line.category);
+  await expect(form.getByTestId('budget-add-category')).toHaveValue(line.category);
+  await expect(form.getByTestId('budget-add-description')).toBeFocused();
   await form.getByTestId('budget-add-description').pressSequentially(line.description);
   await expect(form.getByTestId('budget-add-description')).toHaveValue(line.description);
   await form.getByTestId('budget-add-quantity').fill(line.quantity);
@@ -126,11 +129,15 @@ test.describe('the budget plan', () => {
     await page.getByTestId('budget-lock').click();
     await expect(page.getByTestId('budget-locked-banner')).toBeVisible();
     await expect(costume.getByTestId('budget-add-line')).toHaveCount(0);
+    await expect(costume.getByTestId('budget-quick-add')).toHaveCount(0);
     await expect(row.getByTestId('budget-line-edit')).toHaveCount(0);
 
+    // Unlocked, every category can be added to again. The lock closed the open
+    // form, so unlocking does not reopen it and pull the cursor down the page.
     await page.getByTestId('budget-lock').click();
     await expect(page.getByTestId('budget-locked-banner')).toHaveCount(0);
-    await expect(costume.getByTestId('budget-add-line')).toHaveCount(1);
+    await expect(costume.getByTestId('budget-quick-add')).toHaveCount(4);
+    await expect(costume.getByTestId('budget-add-line')).toHaveCount(0);
   });
 
   test('the allocated budget is set on the page, and lines copy between costumes', async ({ page, context }) => {
