@@ -29,6 +29,8 @@ import { registerCharacters } from './routes/characters.js';
 import { registerCostumes } from './routes/costumes.js';
 // PROPOSAL — the tailor network. Migration 0072.
 import { registerVendors } from './routes/vendors.js';
+// PROPOSAL — actors and families. Migration 0091.
+import { registerPerformers } from './routes/performers.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerMerchandise } from './routes/merchandise.js';
@@ -506,6 +508,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerSpend(app, orgRoute);
   // PROPOSAL — the tailor network. Migration 0072.
   registerVendors(app, orgRoute);
+  // PROPOSAL — actors and families: sizes that outlive one production. Migration 0091.
+  registerPerformers(app, orgRoute);
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
