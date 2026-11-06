@@ -123,13 +123,14 @@ test.describe('the roster', () => {
     await expect(characters).toHaveAttribute('href', '/characters');
 
     /*
-     * THE SPECS TAB, not the cast tab. The two are one section — same heading,
-     * and a crumb between them — so this pins WHICH TAB the nav lands on, and
-     * the assertion moved with the decision rather than being loosened.
+     * THE CHARACTERS TAB, as the approved design opens it. Every Sizes &
+     * Measurements page now carries one tab bar, so the specs are a visible
+     * click away. This pins WHICH TAB the nav lands on, and the assertion moved
+     * with the decision rather than being loosened.
      */
     const sizes = page.getByTestId('nav-sizes');
     await expect(sizes).toHaveAttribute('data-built', 'true');
-    await expect(sizes).toHaveAttribute('href', '/measurements/specs');
+    await expect(sizes).toHaveAttribute('href', '/measurements');
   });
 });
 

@@ -138,23 +138,17 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters' },
       { key: 'cast', icon: '◑', name: 'Cast & Mood', href: '/cast' },
       /*
-       * POINTS AT THE SPECS TAB, NOT THE CAST TAB.
+       * OPENS ON THE CHARACTERS TAB, AS THE APPROVED DESIGN DOES.
        *
-       * `/measurements` and `/measurements/specs` are two tabs of ONE section —
-       * both render the same `Sizes & Measurements` heading, and the specs page
-       * carries the crumb "Cast measurements · Garment specifications" back to
-       * the other. So this is a choice of which tab you land on, not a rename.
-       *
-       * The specs tab is where the work is: garment specifications, the body
-       * simulator, the actor projection and the fitting. It was reachable only
-       * from one inline link on the cast tab and from nothing else, which made
-       * the largest built surface in the product two clicks deep and
-       * undiscoverable from the nav.
-       *
-       * The cast tab is now the one reached via the crumb. Both pages pass
-       * `active="sizes"`, so the highlight is correct on either.
+       * This pointed at the specs tab while the garment specifications were
+       * reachable from one inline link and nothing else — the largest built
+       * surface in the product two clicks deep. Every Sizes & Measurements page
+       * now carries the same tab bar (Characters · Families · Analytics ·
+       * Garment specifications), so the specs are one visible click from
+       * wherever the section opens, and it opens where the prototype's page
+       * does: on the cast. All of them pass `active="sizes"`.
        */
-      { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements/specs' },
+      { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements' },
     ],
   },
   {

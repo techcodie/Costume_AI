@@ -9,6 +9,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { CastingPanel } from '../../../components/CastingPanel';
 import { CostumeEditor } from '../../../components/CostumeEditor';
 import { MeasurementsForm } from '../../../components/MeasurementsForm';
 import { PageShell } from '../../../components/PageShell';
@@ -135,7 +136,19 @@ export default async function CharacterPage(
         </dl>
       </header>
 
-      <MeasurementsForm characterId={character.id} initial={character.measurements} />
+      <CastingPanel
+        characterId={character.id}
+        characterName={character.canonicalName}
+        measured={character.measurements !== null}
+      />
+      {/* Keyed on the saved version: when sizes are copied in from an actor the
+          page refreshes, and the form must start again from the new values
+          rather than keep the draft it had. */}
+      <MeasurementsForm
+        key={character.measurements?.updatedAt ?? 'unmeasured'}
+        characterId={character.id}
+        initial={character.measurements}
+      />
 
       <CoStars character={character.canonicalName} source={coStars} />
 

@@ -10,6 +10,7 @@ import Link from 'next/link';
 
 import { MeasurementSpecList } from '../../../components/MeasurementSpecList';
 import { PageShell } from '../../../components/PageShell';
+import { SizesTabs } from '../../../components/SizesTabs';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import type { Character, MeasurementCategory, MeasurementSpecificationSummary } from '../../../lib/api';
@@ -78,6 +79,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       title={<>Sizes <em>&amp; Measurements</em></>}
       crumb={<><Link className="link" href="/measurements">Cast measurements</Link> · Garment specifications</>}
     >
+      <SizesTabs active="specs" />
       {children}
     </PageShell>
   );
