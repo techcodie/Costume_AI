@@ -321,6 +321,11 @@ function median(sorted: readonly number[]): number {
 /**
  * Contiguous bands from the lowest value's band to the highest's, empty bands
  * included, so the chart's axis is continuous and a gap reads as a gap.
+ *
+ * A band is half-open, `from <= v < to`, with `v` the centimetres divided by
+ * 2.54 for inches. The Characters tab filters by a band with exactly this
+ * predicate (`inBand` in apps/web/lib/sizes.ts), so the count on a band and the
+ * characters a click on it shows cannot disagree about a value on a boundary.
  */
 export function bandsOf(
   valuesCm: readonly number[], unit: 'cm' | 'in',
@@ -335,7 +340,7 @@ export function bandsOf(
     bands.push({ from, to: from + width, count: 0 });
   }
   for (const v of values) {
-    const band = bands[Math.floor((v - start) / width)];
+    const band = bands.find((b) => v >= b.from && v < b.to);
     if (band === undefined) throw new Error(`impossible: ${v} fell outside ${start}..${end + width}`);
     band.count += 1;
   }
@@ -346,6 +351,19 @@ export function bandsOf(
     throw new Error(`impossible: ${counted} values banded out of ${values.length}`);
   }
   return bands;
+}
+
+/**
+ * The band, or bands, holding the most values — all of them when they tie, so
+ * a line reading "most are in 165–170 cm" is only written about a band that
+ * really does hold the most. Empty when nothing was banded.
+ */
+export function busiestOf(
+  bands: readonly { from: number; to: number; count: number }[],
+): { from: number; to: number; count: number }[] {
+  const top = Math.max(0, ...bands.map((b) => b.count));
+  if (top === 0) return [];
+  return bands.filter((b) => b.count === top);
 }
 
 interface AnalyticsPerson {
@@ -365,6 +383,7 @@ function analyticsOf(
       .filter((v): v is number => v !== null)
       .sort((a, b) => a - b);
     const inUnit = cm.map((v) => (unit === 'in' ? v / 2.54 : v));
+    const bands = cm.length < MINIMUM_TO_CHART ? null : bandsOf(cm, unit);
     return {
       key,
       label: fieldLabel,
@@ -374,7 +393,8 @@ function analyticsOf(
       min: inUnit.length === 0 ? null : round1(Math.min(...inUnit)),
       max: inUnit.length === 0 ? null : round1(Math.max(...inUnit)),
       median: inUnit.length === 0 ? null : round1(median(inUnit)),
-      bands: cm.length < MINIMUM_TO_CHART ? null : bandsOf(cm, unit),
+      bands,
+      busiest: bands === null ? [] : busiestOf(bands),
     };
   });
 

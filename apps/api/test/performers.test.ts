@@ -26,7 +26,7 @@ import postgres from 'postgres';
 import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
-import { bandsOf } from '../src/routes/performers.js';
+import { bandsOf, busiestOf } from '../src/routes/performers.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -462,6 +462,16 @@ describe('analytics', () => {
     for (const b of inches) expect(b.to - b.from).toBe(2);
   });
 
+  it('names every band that ties for the most, and none when nothing was banded', () => {
+    // 150–155 holds one value, 155–160 holds two, 160–165 holds one.
+    const one = busiestOf(bandsOf([151, 158.2, 159.9, 160], 'cm'));
+    expect(one.map((b) => [b.from, b.count])).toEqual([[155, 2]]);
+    // Two bands hold two each: both are named, so no line can call either "most".
+    const tie = busiestOf(bandsOf([151, 152, 171, 172], 'cm'));
+    expect(tie.map((b) => b.from)).toEqual([150, 170]);
+    expect(busiestOf([])).toEqual([]);
+  });
+
   it('carries its denominator and refuses to chart fewer than three values', async () => {
     const r = await app.inject({
       method: 'GET', url: `/v1/projects/${projectId}/measurement-analytics?scope=production`,
@@ -497,12 +507,24 @@ describe('analytics', () => {
     });
     const a = r.json() as {
       unit: string;
-      fields: { key: string; values: number; bands: { from: number; to: number; count: number }[] | null }[];
+      fields: {
+        key: string;
+        values: number;
+        bands: { from: number; to: number; count: number }[] | null;
+        busiest: { from: number; to: number; count: number }[];
+      }[];
     };
     expect(a.unit).toBe('in');
     const height = a.fields.find((f) => f.key === 'heightCm');
     expect(height?.values).toBe(3);
     expect(height?.bands?.reduce((n, b) => n + b.count, 0)).toBe(3);
+    // The busiest band is one of the bands drawn, with the largest count among them.
+    const top = Math.max(...(height?.bands ?? []).map((b) => b.count));
+    expect(height?.busiest.length).toBeGreaterThan(0);
+    for (const b of height?.busiest ?? []) {
+      expect(b.count).toBe(top);
+      expect(height?.bands?.some((d) => d.from === b.from && d.count === b.count)).toBe(true);
+    }
   });
 
   it('counts actors, not characters, in the saved scope', async () => {
