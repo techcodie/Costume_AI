@@ -193,10 +193,11 @@ test.describe('measurements', () => {
     // waistCm was never touched — it must read back as never-recorded, not "0".
     await expect(page.getByTestId('field-waistCm')).toHaveValue('');
 
+    // The character's own card, by identity; the cards are the tab's default view.
     await page.goto('/measurements');
-    const row = page.getByTestId('sizes-row').first();
-    await expect(row).toContainText('VIKTORIA');
-    await expect(row).toContainText('90');
+    const card = page.locator(`[data-testid="sizes-card"][data-character="${characterId}"]`);
+    await expect(card).toContainText('VIKTORIA');
+    await expect(card).toContainText('90');
   });
   /* The field ids a section renders, read in DOM order once the count is in —
      so an empty section cannot pass by having nothing to compare. */

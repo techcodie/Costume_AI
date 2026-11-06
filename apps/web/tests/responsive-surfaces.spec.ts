@@ -250,15 +250,15 @@ const SURFACES: readonly Surface[] = [
     critical: [{ id: 'projects-page', label: 'the productions panel' }],
   },
   {
-    /* With a parsed cast the page is the sizes TABLE with a blank row per
-       unmeasured character — "0 of N measured" — not the empty panel, which
-       is for a production with no cast at all. The table is the wide thing
-       here and sits in its own `.table-wrap` scroller, which the page-level
-       reading correctly leaves alone. */
+    /* With a parsed cast the page is a CARD per character, an unmeasured one
+       saying so — "0 of N measured" — not the empty panel, which is for a
+       production with no cast at all. The table is one toggle away and sits
+       in its own `.table-wrap` scroller, which the page-level reading
+       correctly leaves alone. */
     name: 'Measurements',
     path: () => '/measurements',
     critical: [
-      { id: 'sizes-table', label: 'the sizes table' },
+      { id: 'sizes-cards', label: 'the character cards' },
       { id: 'measured-count', label: 'the measured count' },
     ],
   },

@@ -8,21 +8,23 @@
  */
 import { PageShell } from '../../../components/PageShell';
 import { SizesAnalytics } from '../../../components/SizesAnalytics';
-import { SizesTabs } from '../../../components/SizesTabs';
+import { SizesHeader } from '../../../components/SizesTabs';
 import { NoSession } from '../../../components/StatePanels';
 import { readSession } from '../../../lib/proxy';
+import { sizesCounts } from '../../../lib/sizes-server';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AnalyticsPage(): Promise<React.ReactElement> {
   const session = await readSession();
+  const counts = session === null ? {} : await sizesCounts(session);
   return (
     <PageShell
       active="sizes"
       title={<>Sizes <em>&amp; Measurements</em></>}
       crumb={session === null ? 'NOT SIGNED IN' : 'SIZE ANALYTICS'}
     >
-      <SizesTabs active="analytics" />
+      <SizesHeader active="analytics" counts={counts} />
       {session === null ? <NoSession /> : <SizesAnalytics />}
     </PageShell>
   );

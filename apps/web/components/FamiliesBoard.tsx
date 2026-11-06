@@ -22,9 +22,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { MEASUREMENT_FIELDS, fromInput, toDisplay, type MeasurementUnit } from '../lib/units';
 import {
-  formatDay, formatLength, plural,
+  formatDay, formatLength, initials, plural,
   type Directory, type Family, type Performer, type SavedSizes,
 } from '../lib/sizes';
+
+/** Members shown on a closed family card; the rest are counted, and all show when it is opened. */
+const FACES = 5;
 
 type Phase = 'loading' | 'ready' | 'failed';
 interface Notice { kind: 'ok' | 'error'; text: string }
@@ -168,52 +171,69 @@ export function FamiliesBoard(): React.ReactElement {
           <h2 className="sizes-section__title" id="families-heading">
             Families <span className="sizes-section__count" data-testid="families-count">{families.length}</span>
           </h2>
-          {!creatingFamily ? (
-            <button type="button" className="button" onClick={() => setCreatingFamily(true)} data-testid="new-family">
-              New family
-            </button>
-          ) : null}
         </div>
 
-        {creatingFamily ? (
-          <NewFamilyForm
-            busy={busy}
-            onCancel={() => setCreatingFamily(false)}
-            onCreate={async (name, description) => {
-              const sent = await run('/api/performer-groups', 'POST', { name, description },
-                `Family “${name}” created.`);
-              if (sent.ok) setCreatingFamily(false);
-            }}
-          />
-        ) : null}
+        <ul className="sizes-family-grid">
+          {families.map((family) => (
+            <FamilyCard
+              key={family.id}
+              family={family}
+              performers={performers}
+              open={openFamily === family.id}
+              busy={busy}
+              onToggle={() => setOpenFamily((id) => (id === family.id ? null : family.id))}
+              onRename={(name, description) => run(`/api/performer-groups/${family.id}`, 'PATCH',
+                { name, description }, 'Family updated.')}
+              onDelete={() => run(`/api/performer-groups/${family.id}`, 'DELETE', undefined,
+                `Family “${family.name}” deleted. Its actors and their sizes are still here.`)}
+              onAdd={(performerId, name) => run(`/api/performer-groups/${family.id}/members/${performerId}`,
+                'PUT', undefined, `${name} added to ${family.name}.`)}
+              onRemove={(performerId, name) => run(
+                `/api/performer-groups/${family.id}/members/${performerId}`, 'DELETE', undefined,
+                `${name} taken out of ${family.name}.`)}
+            />
+          ))}
 
-        {families.length === 0 && !creatingFamily ? (
-          <div className="sizes-empty" data-testid="families-empty">
-            <p>No families yet. Create one for actors who work together, then add them below.</p>
-          </div>
-        ) : (
-          <ul className="sizes-family-grid">
-            {families.map((family) => (
-              <FamilyCard
-                key={family.id}
-                family={family}
-                performers={performers}
-                open={openFamily === family.id}
+          {/* The last card makes the next family, as the prototype draws it. */}
+          <li className={`sizes-family sizes-family--new${creatingFamily ? ' is-open' : ''}`}>
+            {creatingFamily ? (
+              <NewFamilyForm
                 busy={busy}
-                onToggle={() => setOpenFamily((id) => (id === family.id ? null : family.id))}
-                onRename={(name, description) => run(`/api/performer-groups/${family.id}`, 'PATCH',
-                  { name, description }, 'Family updated.')}
-                onDelete={() => run(`/api/performer-groups/${family.id}`, 'DELETE', undefined,
-                  `Family “${family.name}” deleted. Its actors and their sizes are still here.`)}
-                onAdd={(performerId, name) => run(`/api/performer-groups/${family.id}/members/${performerId}`,
-                  'PUT', undefined, `${name} added to ${family.name}.`)}
-                onRemove={(performerId, name) => run(
-                  `/api/performer-groups/${family.id}/members/${performerId}`, 'DELETE', undefined,
-                  `${name} taken out of ${family.name}.`)}
+                onCancel={() => setCreatingFamily(false)}
+                onCreate={async (name, description) => {
+                  const sent = await run('/api/performer-groups', 'POST', { name, description },
+                    `Family “${name}” created.`);
+                  if (sent.ok) setCreatingFamily(false);
+                }}
               />
-            ))}
-          </ul>
-        )}
+            ) : (
+              <>
+                <div className="sizes-family__head">
+                  <span className="sizes-family__icon sizes-family__icon--new" aria-hidden="true">+</span>
+                  <div className="sizes-family__title">
+                    <h3 className="sizes-family__name">
+                      <button type="button" className="sizes-family__create"
+                        onClick={() => setCreatingFamily(true)} data-testid="new-family">
+                        Create a new family
+                      </button>
+                    </h3>
+                    <p className="sizes-family__meta">Group actors whose sizes you reuse</p>
+                  </div>
+                </div>
+                {families.length === 0 ? (
+                  <p className="sizes-family__hint" data-testid="families-empty">
+                    No families yet. Make one for actors who work together — a real family, a regular
+                    ensemble, a background-cast pool — then add them from the list below.
+                  </p>
+                ) : (
+                  <p className="sizes-family__hint">
+                    For a real family, a regular ensemble or a background-cast pool.
+                  </p>
+                )}
+              </>
+            )}
+          </li>
+        </ul>
       </section>
 
       {/* ── ALL ACTORS ─────────────────────────────────────────────────────── */}
@@ -290,6 +310,12 @@ function FamilyCard({
 
   const memberIds = new Set(family.members.map((m) => m.id));
   const candidates = performers.filter((p) => !memberIds.has(p.id));
+  // Saved sizes are read off the actor list, matched by id: "2 of 3" means two
+  // of THESE members can be copied onto a character today.
+  const withSizes = new Set(performers.filter((p) => p.savedSizes !== null).map((p) => p.id));
+  const saved = family.members.filter((m) => withSizes.has(m.id)).length;
+  const shown = open ? family.members : family.members.slice(0, FACES);
+  const hidden = family.members.length - shown.length;
 
   return (
     <li className={`sizes-family${open ? ' is-open' : ''}`} data-testid="family-card" data-family={family.id}>
@@ -320,17 +346,21 @@ function FamilyCard({
       ) : (
         <>
           <div className="sizes-family__head">
-            <h3 className="sizes-family__name" data-testid="family-name">{family.name}</h3>
-            <span className="sizes-family__count" data-testid="family-count">
-              {plural(family.memberCount, 'actor')}
-            </span>
+            <span className="sizes-family__icon" aria-hidden="true">{initials(family.name)}</span>
+            <div className="sizes-family__title">
+              <h3 className="sizes-family__name" data-testid="family-name">{family.name}</h3>
+              <p className="sizes-family__meta">
+                <span data-testid="family-count">{plural(family.memberCount, 'actor')}</span>
+                {family.description !== null ? <> · {family.description}</> : null}
+              </p>
+            </div>
           </div>
-          {family.description !== null ? <p className="sizes-family__description">{family.description}</p> : null}
           {family.members.length > 0 ? (
             <ul className="sizes-family__members" aria-label={`Members of ${family.name}`}>
-              {family.members.map((m) => (
+              {shown.map((m) => (
                 <li key={m.id} className="sizes-family__member" data-testid="family-member" data-performer={m.id}>
-                  <span>{m.name}</span>
+                  <span className="sizes-family__face" aria-hidden="true">{initials(m.name)}</span>
+                  <span className="sizes-family__member-name">{m.name}</span>
                   {open ? (
                     <button
                       type="button"
@@ -345,13 +375,27 @@ function FamilyCard({
                   ) : null}
                 </li>
               ))}
+              {hidden > 0 ? (
+                <li className="sizes-family__member sizes-family__member--more">+{hidden} more</li>
+              ) : null}
             </ul>
           ) : <p className="sizes-family__none">Nobody in this family yet.</p>}
-          <p className="sizes-family__productions">
-            {family.productions.length === 0
-              ? 'Not cast in any production yet.'
-              : <>Cast in {family.productions.map((p) => p.projectTitle).join(', ')}</>}
-          </p>
+          <dl className="sizes-family__facts">
+            <div className="sizes-family__fact">
+              <dt>Saved sizes</dt>
+              <dd data-testid="family-saved">
+                {family.members.length === 0 ? 'nobody yet' : `${saved} of ${family.members.length}`}
+              </dd>
+            </div>
+            <div className="sizes-family__fact">
+              <dt>Cast in</dt>
+              <dd data-testid="family-productions">
+                {family.productions.length === 0
+                  ? 'No production yet'
+                  : family.productions.map((p) => p.projectTitle).join(', ')}
+              </dd>
+            </div>
+          </dl>
 
           {open ? (
             <div className="sizes-family__add">
@@ -422,7 +466,7 @@ function NewFamilyForm({ busy, onCreate, onCancel }: {
   const [description, setDescription] = useState('');
   return (
     <form
-      className="sizes-form sizes-form--card"
+      className="sizes-form"
       onSubmit={(e) => { e.preventDefault(); void onCreate(name.trim(), description.trim()); }}
       data-testid="new-family-form"
     >
@@ -509,6 +553,9 @@ function ActorRow({ performer, busy, onRename, onDelete, onSaveSizes }: {
         </form>
       ) : (
         <div className="sizes-actor__main">
+          <span className={`sizes-actor__avatar${performer.savedSizes === null ? ' is-unsaved' : ''}`} aria-hidden="true">
+            {initials(performer.name)}
+          </span>
           <div className="sizes-actor__who">
             <h3 className="sizes-actor__name" data-testid="actor-name">{performer.name}</h3>
             {performer.notes !== null ? <p className="sizes-actor__notes">{performer.notes}</p> : null}
@@ -674,9 +721,9 @@ function SizesEditor({ initial, busy, onSave, onCancel }: {
 
   return (
     <form className="sizes-editor" onSubmit={submit} data-testid="actor-sizes-form">
-      <div className="sizes-editor__units" role="group" aria-label="Units">
+      <div className="sizes-seg sizes-editor__units" role="group" aria-label="Units">
         {(['cm', 'in'] as const).map((u) => (
-          <button key={u} type="button" className={`sizes-toolbar__view${unit === u ? ' is-on' : ''}`}
+          <button key={u} type="button" className={`sizes-seg__option${unit === u ? ' is-on' : ''}`}
             aria-pressed={unit === u} onClick={() => switchUnit(u)} data-testid={`actor-unit-${u}`}>
             {u === 'cm' ? 'Centimetres' : 'Inches'}
           </button>

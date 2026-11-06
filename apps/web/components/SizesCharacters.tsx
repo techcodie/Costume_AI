@@ -1,14 +1,21 @@
 /**
  * THE CHARACTERS TAB — who is measured, who is not, and who plays whom.
  *
- * Every figure is a count of rows the API returned: "7 of 12 measured", never a
- * bare 7, and never a sample number. The prototype's tiles ("18 characters, +3
- * this month", "142 saved measurements") were invented for the mockup; these
- * are the same tiles with this production's real counts in them.
+ * Laid out as the approved prototype's Sizes & Measurements page: actions in
+ * the header, four figure tiles, then a card per character with a figure, the
+ * six working measurements and height, weight and shoe. A table is one click
+ * away for comparing the whole cast at once; the choice is remembered.
+ *
+ * ── WHAT THE PROTOTYPE'S CARD HAD THAT THIS ONE DOES NOT ──
+ *
+ * Stock photographs, Instagram handles, phone numbers and follower counts, and
+ * "+3 this month" tiles. A photograph of somebody is not this actor; contact
+ * details are theirs to give, not this page's to collect; and every figure here
+ * is a count of rows the API returned — "5 of 8 measured", never a bare 5.
  *
  * Lengths are stored in centimetres. "As recorded" shows each character in the
- * unit their measurer chose; cm and in show everyone in one unit. The choice is
- * a per-browser convenience and changes nothing that is stored.
+ * unit their measurer chose; cm·kg and in·lb show everyone in one system. The
+ * choice is a per-browser convenience and changes nothing that is stored.
  */
 'use client';
 
@@ -17,9 +24,10 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CharacterMeasurements } from '../lib/api';
 import { MEASUREMENT_FIELDS, SUMMARY_FIELD_KEYS } from '../lib/units';
 import {
-  downloadCsv, formatLength, readDisplayUnit, saveDisplayUnit, toCsv,
-  type DisplayUnit,
+  bandLabel, downloadCsv, formatLength, inBand, initials, readDisplayUnit, saveDisplayUnit, toCsv,
+  type DisplayUnit, type HeightBand,
 } from '../lib/sizes';
+import { SizesHeader, type SizesCounts } from './SizesTabs';
 
 export interface SizesRow {
   id: string;
@@ -30,11 +38,23 @@ export interface SizesRow {
 }
 
 type Filter = 'all' | 'unmeasured' | 'measured';
-type View = 'table' | 'cards';
+type View = 'cards' | 'table';
+
+const VIEW_KEY = 'costume.sizes.view';
 
 const SUMMARY = MEASUREMENT_FIELDS.filter(
   (f) => (SUMMARY_FIELD_KEYS as readonly string[]).includes(f.key),
 );
+
+/** The card's six working measurements, top of the body to the bottom. */
+const CARD_FIELDS: { key: keyof CharacterMeasurements; label: string }[] = [
+  { key: 'chestCm', label: 'Chest' },
+  { key: 'waistCm', label: 'Waist' },
+  { key: 'shoulderWidthCm', label: 'Shoulder' },
+  { key: 'sleeveLengthCm', label: 'Sleeve' },
+  { key: 'hipsCm', label: 'Hips' },
+  { key: 'inseamCm', label: 'Inseam' },
+];
 
 function unitFor(row: SizesRow, display: DisplayUnit): 'cm' | 'in' {
   if (display !== 'recorded') return display;
@@ -47,19 +67,61 @@ function valueOf(m: CharacterMeasurements | null, key: string): number | null {
   return typeof v === 'number' ? v : null;
 }
 
-export function SizesCharacters({ rows, castingKnown, projectTitle }: {
+/** 178 cm, or 5′ 10″ — the way each system writes a height. */
+function formatHeight(cm: number | null, unit: 'cm' | 'in'): string {
+  if (cm === null) return '—';
+  if (unit === 'cm') return `${formatLength(cm, 'cm')} cm`;
+  const inches = Math.round(cm / 2.54);
+  return `${Math.floor(inches / 12)}′ ${inches % 12}″`;
+}
+
+/** Weight is stored in kilograms; in·lb shows pounds. */
+function formatWeight(kg: number | null, unit: 'cm' | 'in'): string {
+  if (kg === null) return '—';
+  return unit === 'in' ? `${Math.round(kg * 2.20462)} lb` : `${Math.round(kg * 10) / 10} kg`;
+}
+
+function readView(): View {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'cards';
+  } catch {
+    return 'cards';
+  }
+}
+
+function saveView(view: View): void {
+  try { window.localStorage.setItem(VIEW_KEY, view); } catch { /* the choice is only a convenience */ }
+}
+
+/** A neutral figure: a drawing, not a body. It says nothing about the person. */
+function Figure(): React.ReactElement {
+  return (
+    <svg className="sizes-card__figure-svg" viewBox="0 0 40 92" aria-hidden="true">
+      <circle cx="20" cy="9" r="6.5" />
+      <path d="M20 17c-6 0-10 2.5-11.5 7L5 45l4 1.5 4.5-17V56l-2 33h6l3.5-28 3.5 28h6l-2-33V29.5l4.5 17L35 45l-3.5-21C30 19.5 26 17 20 17z" />
+    </svg>
+  );
+}
+
+export function SizesCharacters({ rows, castingKnown, projectTitle, counts, savedActors, heightBand }: {
   rows: SizesRow[];
-  /** False when the actor directory could not be read: the Actor column then says so. */
+  /** False when the actor directory could not be read: the actor lines then say so. */
   castingKnown: boolean;
   projectTitle: string;
+  counts: SizesCounts;
+  /** Actors with saved sizes, from the directory; null when it could not be read. */
+  savedActors: number | null;
+  /** A height band clicked on the Analytics tab, or null. */
+  heightBand: HeightBand | null;
 }): React.ReactElement {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [view, setView] = useState<View>('table');
-  // 'recorded' on the server and on first paint; the remembered choice is read
-  // after hydration so the two renders agree.
+  const [band, setBand] = useState<HeightBand | null>(heightBand);
+  // The server and the first paint agree on the defaults; remembered choices
+  // are read after hydration.
+  const [view, setView] = useState<View>('cards');
   const [unit, setUnit] = useState<DisplayUnit>('recorded');
-  useEffect(() => { setUnit(readDisplayUnit()); }, []);
+  useEffect(() => { setUnit(readDisplayUnit()); setView(readView()); }, []);
 
   const total = rows.length;
   const measured = rows.filter((r) => r.measurements !== null).length;
@@ -70,14 +132,21 @@ export function SizesCharacters({ rows, castingKnown, projectTitle }: {
     return rows.filter((r) => {
       if (filter === 'unmeasured' && r.measurements !== null) return false;
       if (filter === 'measured' && r.measurements === null) return false;
+      if (band !== null) {
+        const height = r.measurements?.heightCm ?? null;
+        if (height === null || !inBand(height, band, band.unit)) return false;
+      }
       if (q === '') return true;
       return r.name.toLowerCase().includes(q) || (r.actor?.name.toLowerCase().includes(q) ?? false);
     });
-  }, [rows, query, filter]);
+  }, [rows, query, filter, band]);
 
-  const chooseUnit = (next: DisplayUnit): void => {
-    setUnit(next);
-    saveDisplayUnit(next);
+  const chooseUnit = (next: DisplayUnit): void => { setUnit(next); saveDisplayUnit(next); };
+  const chooseView = (next: View): void => { setView(next); saveView(next); };
+  /** Drop the height band, and its query string, so a reload does not bring it back. */
+  const clearBand = (): void => {
+    setBand(null);
+    try { window.history.replaceState(null, '', '/measurements'); } catch { /* the filter is already off */ }
   };
 
   const exportCsv = (): void => {
@@ -102,116 +171,106 @@ export function SizesCharacters({ rows, castingKnown, projectTitle }: {
     downloadCsv(`${safe} - sizes.csv`, toCsv([header, ...body]));
   };
 
+  const actions = (
+    <>
+      <div className="sizes-seg" role="group" aria-label="Units">
+        {([['recorded', 'As recorded'], ['cm', 'cm · kg'], ['in', 'in · lb']] as const).map(([key, label]) => (
+          <button key={key} type="button" className={`sizes-seg__option${unit === key ? ' is-on' : ''}`}
+            aria-pressed={unit === key} onClick={() => chooseUnit(key)} data-testid={`sizes-unit-${key}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="button button--ghost" onClick={exportCsv}
+        disabled={shown.length === 0} data-testid="sizes-export">
+        Export CSV
+      </button>
+    </>
+  );
+
   return (
     <div className="sizes-characters" data-testid="sizes-characters">
+      <SizesHeader active="characters" counts={counts} actions={actions} />
+
       <dl className="sizes-tiles">
-        <div className="sizes-tiles__tile">
+        <div className="sizes-tiles__tile sizes-tiles__tile--ink">
+          <dt>Characters</dt>
+          <dd>
+            <span className="sizes-tiles__figure" data-testid="cast-count">{total}</span>
+            <span className="sizes-tiles__sub">speaking parts in the script</span>
+          </dd>
+        </div>
+        <div className="sizes-tiles__tile sizes-tiles__tile--good">
           <dt>Measured</dt>
           <dd>
-            <span className="sizes-tiles__figure" data-testid="measured-count">
-              {measured} of {total}
-            </span>
-          </dd>
-        </div>
-        <div className="sizes-tiles__tile">
-          <dt>Still to measure</dt>
-          <dd>
-            <span className="sizes-tiles__figure" data-testid="unmeasured-count">{total - measured}</span>
+            <span className="sizes-tiles__figure" data-testid="measured-count">{measured} of {total}</span>
             {total - measured > 0 ? (
-              <button
-                type="button"
-                className="sizes-tiles__action"
-                onClick={() => setFilter('unmeasured')}
-                data-testid="show-unmeasured"
-              >
-                Show them
-              </button>
-            ) : <span className="sizes-tiles__done">Everyone is measured</span>}
+              <span className="sizes-tiles__sub">
+                <span data-testid="unmeasured-count">{total - measured}</span> still to measure ·{' '}
+                <button type="button" className="sizes-tiles__action" onClick={() => setFilter('unmeasured')}
+                  data-testid="show-unmeasured">show them</button>
+              </span>
+            ) : <span className="sizes-tiles__sub">everyone is measured</span>}
           </dd>
         </div>
-        <div className="sizes-tiles__tile">
+        <div className="sizes-tiles__tile sizes-tiles__tile--accent">
           <dt>Linked to an actor</dt>
           <dd>
             <span className="sizes-tiles__figure" data-testid="linked-count">
               {castingKnown ? `${linked} of ${total}` : 'Unknown'}
             </span>
-            <a className="sizes-tiles__action" href="/measurements/families">Families →</a>
+            <span className="sizes-tiles__sub">link actors on each character&rsquo;s page</span>
+          </dd>
+        </div>
+        <div className="sizes-tiles__tile sizes-tiles__tile--muted">
+          <dt>Saved sizes</dt>
+          <dd>
+            <span className="sizes-tiles__figure" data-testid="saved-actors">{savedActors ?? 'Unknown'}</span>
+            <span className="sizes-tiles__sub">
+              {savedActors === null ? 'the actor list could not be read' : (
+                <>actors{typeof counts.families === 'number' ? ` across ${counts.families} ${counts.families === 1 ? 'family' : 'families'}` : ''} ·{' '}
+                  <a className="sizes-tiles__action" href="/measurements/families">Families →</a></>
+              )}
+            </span>
           </dd>
         </div>
       </dl>
 
-      <div className="sizes-toolbar" role="toolbar" aria-label="Show and export">
-        <label className="sizes-toolbar__field">
-          <span className="sizes-toolbar__label">Search</span>
-          <input
-            type="search"
-            className="sizes-toolbar__input"
-            placeholder="Character or actor"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            data-testid="sizes-search"
-          />
+      <div className="sizes-filters" role="toolbar" aria-label="Find and show">
+        <label className="sizes-filters__search">
+          <span className="visually-hidden">Search characters or actors</span>
+          <input type="search" className="sizes-toolbar__input" placeholder="Search a character or actor"
+            value={query} onChange={(e) => setQuery(e.target.value)} data-testid="sizes-search" />
         </label>
-        <label className="sizes-toolbar__field">
+        <label className="sizes-filters__field">
           <span className="sizes-toolbar__label">Show</span>
-          <select
-            className="sizes-toolbar__select"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value as Filter)}
-            data-testid="sizes-filter"
-          >
+          <select className="sizes-toolbar__select" value={filter}
+            onChange={(e) => setFilter(e.target.value as Filter)} data-testid="sizes-filter">
             <option value="all">Everyone</option>
             <option value="unmeasured">Not measured yet</option>
             <option value="measured">Measured</option>
           </select>
         </label>
-        <label className="sizes-toolbar__field">
-          <span className="sizes-toolbar__label">Units</span>
-          <select
-            className="sizes-toolbar__select"
-            value={unit}
-            onChange={(e) => chooseUnit(e.target.value as DisplayUnit)}
-            data-testid="sizes-unit"
-          >
-            <option value="recorded">As recorded</option>
-            <option value="cm">Centimetres</option>
-            <option value="in">Inches</option>
-          </select>
-        </label>
-        <div className="sizes-toolbar__views" role="group" aria-label="Layout">
-          <button
-            type="button"
-            className={`sizes-toolbar__view${view === 'table' ? ' is-on' : ''}`}
-            aria-pressed={view === 'table'}
-            onClick={() => setView('table')}
-            data-testid="sizes-view-table"
-          >
-            Table
+        {band !== null ? (
+          <button type="button" className="sizes-filters__chip" onClick={clearBand} data-testid="sizes-height-filter">
+            Height {bandLabel(band, band.unit)}
+            <span aria-hidden="true">×</span>
+            <span className="visually-hidden"> — show every height</span>
           </button>
-          <button
-            type="button"
-            className={`sizes-toolbar__view${view === 'cards' ? ' is-on' : ''}`}
-            aria-pressed={view === 'cards'}
-            onClick={() => setView('cards')}
-            data-testid="sizes-view-cards"
-          >
-            Cards
-          </button>
+        ) : null}
+        <div className="sizes-seg sizes-filters__views" role="group" aria-label="Layout">
+          {(['cards', 'table'] as const).map((v) => (
+            <button key={v} type="button" className={`sizes-seg__option${view === v ? ' is-on' : ''}`}
+              aria-pressed={view === v} onClick={() => chooseView(v)} data-testid={`sizes-view-${v}`}>
+              {v === 'cards' ? 'Cards' : 'Table'}
+            </button>
+          ))}
         </div>
-        <button
-          type="button"
-          className="button button--ghost sizes-toolbar__export"
-          onClick={exportCsv}
-          disabled={shown.length === 0}
-          data-testid="sizes-export"
-        >
-          Export CSV
-        </button>
       </div>
 
       {!castingKnown ? (
         <p className="sizes-note" data-testid="casting-unknown">
-          Who plays whom could not be loaded, so the Actor column is blank. Reload to try again.
+          Who plays whom could not be loaded, so the actor lines are blank. Reload to try again.
         </p>
       ) : null}
 
@@ -219,13 +278,11 @@ export function SizesCharacters({ rows, castingKnown, projectTitle }: {
         <section className="panel panel--empty" data-testid="sizes-no-match">
           <h2 className="panel__headline">No characters match</h2>
           <p className="panel__detail">
-            {filter === 'unmeasured' ? 'Everyone shown here has been measured.' : 'Try another search.'}
+            {band !== null
+              ? `Nobody shown here has a height in ${bandLabel(band, band.unit)}.`
+              : filter === 'unmeasured' ? 'Everyone shown here has been measured.' : 'Try another search.'}
           </p>
-          <button
-            type="button"
-            className="button button--ghost"
-            onClick={() => { setQuery(''); setFilter('all'); }}
-          >
+          <button type="button" className="button button--ghost" onClick={() => { setQuery(''); setFilter('all'); clearBand(); }}>
             Show everyone
           </button>
         </section>
@@ -250,9 +307,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle }: {
                   <tr key={row.id} data-testid="sizes-row" data-character={row.id}>
                     <th scope="row" className="sizes__name">{row.name}</th>
                     <td className="sizes__num">{row.sceneCount}</td>
-                    <td className="sizes__actor">
-                      {row.actor?.name ?? <span className="sizes__unset">—</span>}
-                    </td>
+                    <td className="sizes__actor">{row.actor?.name ?? <span className="sizes__unset">—</span>}</td>
                     {SUMMARY.map((field) => {
                       const value = valueOf(row.measurements, field.key);
                       return (
@@ -283,35 +338,67 @@ export function SizesCharacters({ rows, castingKnown, projectTitle }: {
         <ul className="sizes-cards" data-testid="sizes-cards">
           {shown.map((row) => {
             const u = unitFor(row, unit);
+            const m = row.measurements;
             return (
-              <li key={row.id} className="sizes-card" data-testid="sizes-card" data-character={row.id}>
+              <li key={row.id} className={`sizes-card${m === null ? ' is-unmeasured' : ''}`}
+                data-testid="sizes-card" data-character={row.id}>
                 <div className="sizes-card__head">
-                  <h3 className="sizes-card__name">{row.name}</h3>
-                  <span
-                    className={`sizes-card__status${row.measurements === null ? ' is-missing' : ''}`}
-                  >
-                    {row.measurements === null ? 'Not measured' : 'Measured'}
+                  <span className="sizes-card__avatar" aria-hidden="true">{initials(row.name)}</span>
+                  <div className="sizes-card__who">
+                    <h3 className="sizes-card__name">{row.name}</h3>
+                    <p className="sizes-card__meta">
+                      {row.sceneCount} {row.sceneCount === 1 ? 'scene' : 'scenes'}
+                      {' · '}
+                      {row.actor !== null ? <>played by <b>{row.actor.name}</b></> : 'no actor linked'}
+                    </p>
+                  </div>
+                  <span className={`sizes-card__status${m === null ? ' is-missing' : ''}`}>
+                    {m === null ? 'Not measured' : 'Measured'}
                   </span>
                 </div>
-                <p className="sizes-card__meta">
-                  {row.sceneCount} {row.sceneCount === 1 ? 'scene' : 'scenes'}
-                  {row.actor !== null ? <> · played by {row.actor.name}</> : null}
-                </p>
-                {row.measurements === null ? null : (
-                  <dl className="sizes-card__sizes">
-                    {SUMMARY.map((field) => {
-                      const value = valueOf(row.measurements, field.key);
-                      return (
-                        <div key={field.key} className="sizes-card__size">
-                          <dt>{field.label}</dt>
-                          <dd>{value === null ? '—' : `${formatLength(value, u)} ${u}`}</dd>
-                        </div>
-                      );
-                    })}
-                  </dl>
+
+                {m === null ? (
+                  /* Nothing to lay out yet: a grid of eleven dashes reads as a
+                     form somebody forgot to fill, so the card says what to do. */
+                  <div className="sizes-card__body sizes-card__body--empty">
+                    <div className="sizes-card__figure"><Figure /></div>
+                    <p className="sizes-card__todo">
+                      No sizes yet. Take them on {row.name}&rsquo;s page
+                      {row.actor !== null ? <>, or copy {row.actor.name}&rsquo;s saved sizes there</> : null}.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="sizes-card__body">
+                      <div className="sizes-card__figure">
+                        <Figure />
+                        <span className="sizes-card__height-label">{formatHeight(valueOf(m, 'heightCm'), u)}</span>
+                      </div>
+                      <dl className="sizes-card__grid">
+                        {CARD_FIELDS.map((field) => {
+                          const value = valueOf(m, field.key);
+                          return (
+                            <div key={field.key} className="sizes-card__cell">
+                              <dt>{field.label}</dt>
+                              <dd>{value === null ? <span className="sizes__unset">—</span> : (
+                                <>{formatLength(value, u)}<span className="sizes__unit">{u}</span></>
+                              )}</dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    </div>
+
+                    <dl className="sizes-card__totals">
+                      <div className="sizes-card__total"><dt>Height</dt><dd>{formatHeight(valueOf(m, 'heightCm'), u)}</dd></div>
+                      <div className="sizes-card__total"><dt>Weight</dt><dd>{formatWeight(valueOf(m, 'weightKg'), u)}</dd></div>
+                      <div className="sizes-card__total"><dt>Shoe</dt><dd>{m.shoeSize ?? '—'}</dd></div>
+                    </dl>
+                  </>
                 )}
-                <a className="link sizes-card__link" href={`/characters/${row.id}`}>
-                  {row.measurements === null ? 'Measure' : 'Edit measurements'} →
+
+                <a className={`button sizes-card__action${m === null ? '' : ' button--ghost'}`} href={`/characters/${row.id}`}>
+                  {m === null ? 'Measure' : 'Edit sizes'}
                 </a>
               </li>
             );

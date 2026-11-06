@@ -108,14 +108,15 @@ test.describe('Sizes & Measurements', () => {
     await expect(page.getByTestId('measured-count')).toHaveText('1 of 3');
     await expect(page.getByTestId('unmeasured-count')).toHaveText('2');
 
+    // Cards are the default view; the filter holds when the table is chosen.
     await page.getByTestId('show-unmeasured').click();
-    const rows = page.getByTestId('sizes-row');
-    await expect(rows).toHaveCount(2);
-    await expect(page.locator(`[data-testid="sizes-row"][data-character="${measured}"]`)).toHaveCount(0);
-    await expect(page.locator(`[data-testid="sizes-row"][data-character="${a}"]`)).toHaveCount(1);
-
-    await page.getByTestId('sizes-view-cards').click();
     await expect(page.getByTestId('sizes-card')).toHaveCount(2);
+    await expect(page.locator(`[data-testid="sizes-card"][data-character="${measured}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-testid="sizes-card"][data-character="${a}"]`)).toHaveCount(1);
+
+    await page.getByTestId('sizes-view-table').click();
+    await expect(page.getByTestId('sizes-row')).toHaveCount(2);
+    await expect(page.locator(`[data-testid="sizes-row"][data-character="${b}"]`)).toHaveCount(1);
 
     // The export is what is on screen: a header and the two unmeasured rows.
     const [download] = await Promise.all([
@@ -215,6 +216,20 @@ test.describe('Sizes & Measurements', () => {
     expect(counts.length, 'no bands were drawn').toBeGreaterThan(0);
     expect(counts.every((c) => c >= 0), `a band had no count: ${counts.join(',')}`).toBe(true);
     expect(counts.reduce((n, c) => n + c, 0)).toBe(3);
+
+    // 171 cm is the only height in 170–175. The bucket opens the Characters tab
+    // on exactly the character it counted — by identity, not by name.
+    const bucket = height.locator('[data-testid="analytics-band"][data-from="170"]');
+    await expect(bucket).toHaveAttribute('data-count', '1');
+    await bucket.getByTestId('analytics-bucket-link').click();
+    await expect(page).toHaveURL(/\/measurements\?height=170-175&unit=cm$/);
+    await expect(page.getByTestId('sizes-height-filter')).toContainText('170–175 cm');
+    await expect(page.getByTestId('sizes-card')).toHaveCount(1);
+    await expect(page.locator(`[data-testid="sizes-card"][data-character="${third}"]`)).toHaveCount(1);
+
+    // Clearing the band shows the whole cast again.
+    await page.getByTestId('sizes-height-filter').click();
+    await expect(page.getByTestId('sizes-card')).toHaveCount(4);
   });
 
   test('removing an actor is confirmed on the page and says what stays', async ({ page, context }) => {

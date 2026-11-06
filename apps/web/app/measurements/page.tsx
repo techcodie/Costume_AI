@@ -1,9 +1,10 @@
 /**
  * Sizes & Measurements — the Characters tab: the whole cast at once.
  *
- * A table first, because the question this screen answers is comparative: who
- * has not been measured yet, and does anything look wrong next to everyone
- * else. Cards are one toggle away for reading one person at a time.
+ * Cards first, as the approved prototype lays the tab out: one person at a
+ * time, with the figures a fitting needs. The table is one toggle away for the
+ * comparative question — who has not been measured, and does anything look
+ * wrong next to everyone else — and the choice is remembered.
  *
  * Editing happens on the character's own page. A grid of eleven editable fields
  * across a whole cast is a spreadsheet, and a spreadsheet with no row locking is
@@ -17,11 +18,11 @@ import Link from 'next/link';
 import { PageShell } from '../../components/PageShell';
 import { MeasurementGlossary } from '../../components/MeasurementGlossary';
 import { SizesCharacters, type SizesRow } from '../../components/SizesCharacters';
-import { SizesTabs } from '../../components/SizesTabs';
+import { SizesHeader } from '../../components/SizesTabs';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Character, CharacterMeasurements } from '../../lib/api';
-import type { Directory } from '../../lib/sizes';
+import { readHeightBand, type Directory } from '../../lib/sizes';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,15 +45,18 @@ async function load(): Promise<{
   rows: SizesRow[];
   castingKnown: boolean;
   unreachable: boolean;
+  families: number | null;
+  savedActors: number | null;
 }> {
+  const none = { roster: null, rows: [], castingKnown: false, families: null, savedActors: null };
   const session = await readSession();
-  if (session === null) return { roster: null, rows: [], castingKnown: false, unreachable: false };
+  if (session === null) return { ...none, unreachable: false };
 
   try {
     const result = await apiFetch<Roster>(session, `/v1/projects/${session.projectId}/characters`);
     // A 500 IS NOT AN EMPTY ROSTER — see lib/proxy.ts `unreadable`.
     if (!result.ok) {
-      return { roster: null, rows: [], castingKnown: false, unreachable: unreadable(result) };
+      return { ...none, unreachable: unreadable(result) };
     }
 
     const measured = result.body.characters.filter((c) => c.hasMeasurements);
@@ -90,15 +94,25 @@ async function load(): Promise<{
       })),
       castingKnown: directory.ok,
       unreachable: false,
+      families: directory.ok ? directory.body.families.length : null,
+      savedActors: directory.ok ? directory.body.performers.filter((p) => p.savedSizes !== null).length : null,
     };
   } catch {
-    return { roster: null, rows: [], castingKnown: false, unreachable: true };
+    return { ...none, unreachable: true };
   }
 }
 
-export default async function MeasurementsPage() {
-  const session = await readSession();
-  const { roster, rows, castingKnown, unreachable } = await load();
+export default async function MeasurementsPage({
+  searchParams,
+}: {
+  /** `?height=165-170&unit=cm`: a band clicked on the Analytics tab. */
+  searchParams: Promise<{ height?: string; unit?: string }>;
+}) {
+  const [session, { roster, rows, castingKnown, unreachable, families, savedActors }, params] = await Promise.all([
+    readSession(), load(), searchParams,
+  ]);
+  const counts = { characters: roster?.characters.length ?? null, families };
+  const heightBand = readHeightBand(params.height, params.unit);
 
   return (
     <PageShell
@@ -106,26 +120,37 @@ export default async function MeasurementsPage() {
       title={<>Sizes <em>&amp; Measurements</em></>}
       crumb={roster?.projectTitle ?? 'no project loaded'}
     >
-      <SizesTabs active="characters" />
       {session === null ? (
-        <NoSession />
+        <>
+          <SizesHeader active="characters" />
+          <NoSession />
+        </>
       ) : unreachable ? (
-        <ApiUnreachable what="an unmeasured cast and a failed request look identical in a table of blanks." />
+        <>
+          <SizesHeader active="characters" />
+          <ApiUnreachable what="an unmeasured cast and a failed request look identical in a table of blanks." />
+        </>
       ) : roster === null || roster.characters.length === 0 ? (
-        <section className="panel panel--empty" data-testid="empty-measurements">
-          <div className="panel__eyebrow">NO CAST YET</div>
-          <h2 className="panel__headline">Upload a script first</h2>
-          <p className="panel__detail">
-            Measurements belong to characters, and the cast is read from the script by the
-            parser. <Link className="link" href="/scene">Go to Scene Studio</Link> to attach
-            one.
-          </p>
-        </section>
+        <>
+          <SizesHeader active="characters" counts={counts} />
+          <section className="panel panel--empty" data-testid="empty-measurements">
+            <div className="panel__eyebrow">NO CAST YET</div>
+            <h2 className="panel__headline">Upload a script first</h2>
+            <p className="panel__detail">
+              Measurements belong to characters, and the cast is read from the script by the
+              parser. <Link className="link" href="/scene">Go to Scene Studio</Link> to attach
+              one.
+            </p>
+          </section>
+        </>
       ) : (
         <SizesCharacters
           rows={rows}
           castingKnown={castingKnown}
           projectTitle={roster.projectTitle}
+          counts={counts}
+          savedActors={savedActors}
+          heightBand={heightBand}
         />
       )}
 

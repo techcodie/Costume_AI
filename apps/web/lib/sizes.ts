@@ -75,6 +75,38 @@ export interface FieldDistribution {
   max: number | null;
   median: number | null;
   bands: Band[] | null;
+  /** The band or bands holding the most values; more than one when they tie. */
+  busiest: Band[];
+}
+
+/**
+ * Whether a length falls in an analytics band. THE SAME PREDICATE as `bandsOf`
+ * in apps/api/src/routes/performers.ts — the same division, the same half-open
+ * comparison — so the count on a band and the characters a click on it shows
+ * cannot disagree about a value on the boundary.
+ */
+export function inBand(cm: number, band: { from: number; to: number }, unit: 'cm' | 'in'): boolean {
+  const v = unit === 'in' ? cm / 2.54 : cm;
+  return v >= band.from && v < band.to;
+}
+
+/** A height band from the Analytics tab, carried to the Characters tab in the URL. */
+export interface HeightBand { from: number; to: number; unit: 'cm' | 'in' }
+
+/** `?height=165-170&unit=cm` → a band; anything malformed is no filter at all. */
+export function readHeightBand(height: string | undefined, unit: string | undefined): HeightBand | null {
+  if (height === undefined) return null;
+  const match = /^(\d{1,3}(?:\.\d+)?)-(\d{1,3}(?:\.\d+)?)$/.exec(height);
+  if (match === null) return null;
+  const from = Number(match[1]);
+  const to = Number(match[2]);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
+  return { from, to, unit: unit === 'in' ? 'in' : 'cm' };
+}
+
+/** "165–170 cm", or "64–66 in". */
+export function bandLabel(band: { from: number; to: number }, unit: 'cm' | 'in'): string {
+  return `${band.from}–${band.to} ${unit}`;
 }
 
 export interface Analytics {
@@ -149,4 +181,12 @@ export function downloadCsv(filename: string, csv: string): void {
 /** "1 actor" / "3 actors". */
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/** The letters on a monogram: first and last word of a name, "AR" for Asha Rao. */
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter((p) => p !== '');
+  const first = parts[0]?.[0] ?? '?';
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
+  return `${first}${last}`.toUpperCase();
 }

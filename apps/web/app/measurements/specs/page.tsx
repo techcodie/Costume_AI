@@ -10,9 +10,10 @@ import Link from 'next/link';
 
 import { MeasurementSpecList } from '../../../components/MeasurementSpecList';
 import { PageShell } from '../../../components/PageShell';
-import { SizesTabs } from '../../../components/SizesTabs';
+import { SizesHeader, type SizesCounts } from '../../../components/SizesTabs';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../lib/proxy';
+import { sizesCounts } from '../../../lib/sizes-server';
 import type { Character, MeasurementCategory, MeasurementSpecificationSummary } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -37,12 +38,13 @@ export default async function MeasurementSpecsPage(
   }
 
   try {
-    const [specs, categories, characters] = await Promise.all([
+    const [specs, categories, characters, counts] = await Promise.all([
       apiFetch<{ specifications: MeasurementSpecificationSummary[] }>(
         session, `/v1/projects/${session.projectId}/measurement-specifications`,
       ),
       apiFetch<{ categories: MeasurementCategory[] }>(session, '/v1/measurement-categories'),
       apiFetch<{ characters: Character[] }>(session, `/v1/projects/${session.projectId}/characters`),
+      sizesCounts(session),
     ]);
 
     if (!specs.ok) {
@@ -54,7 +56,7 @@ export default async function MeasurementSpecsPage(
     }
 
     return (
-      <Shell>
+      <Shell counts={counts}>
         <MeasurementSpecList
           categories={categories.ok ? categories.body.categories : []}
           characters={characters.ok ? characters.body.characters : []}
@@ -72,14 +74,14 @@ export default async function MeasurementSpecsPage(
   }
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, counts = {} }: { children: React.ReactNode; counts?: SizesCounts }) {
   return (
     <PageShell
       active="sizes"
       title={<>Sizes <em>&amp; Measurements</em></>}
       crumb={<><Link className="link" href="/measurements">Cast measurements</Link> · Garment specifications</>}
     >
-      <SizesTabs active="specs" />
+      <SizesHeader active="specs" counts={counts} />
       {children}
     </PageShell>
   );
