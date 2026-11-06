@@ -92,7 +92,8 @@ const FORBIDDEN: { pattern: RegExp; why: string }[] = [
  */
 const ROUTES = [
   '/scene', '/summary', '/costume', '/history', '/cast',
-  '/characters', '/measurements', '/projects', '/dashboard', '/budget',
+  '/characters', '/measurements', '/measurements/families', '/measurements/analytics',
+  '/projects', '/dashboard', '/budget',
   '/vendors', '/moodboards', '/houses', '/settings', '/content',
   '/breakdown/print', '/breakdown/print/character',
   // Phase 9 — the two new project-wide index pages.

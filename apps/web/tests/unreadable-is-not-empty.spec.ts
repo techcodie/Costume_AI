@@ -121,6 +121,9 @@ const PAGES: readonly Unreadable[] = [
   { route: '/vendors', marker: 'vendor-failed', empty: 'vendor-empty' },
   { route: '/houses', marker: 'phx-failed', empty: 'phx-empty' },
   { route: '/settings', marker: 'cfg-failed' },
+  /* The Sizes & Measurements tabs that read on the CLIENT: setPhase('failed'). */
+  { route: '/measurements/families', marker: 'families-failed', empty: 'families-empty' },
+  { route: '/measurements/analytics', marker: 'analytics-failed', empty: 'analytics-empty' },
   /* Reads the vocabulary AND the productions using it; a 500 on either is a
      failed read rather than an empty vocabulary. */
   { route: '/content', marker: 'api-unreachable' },

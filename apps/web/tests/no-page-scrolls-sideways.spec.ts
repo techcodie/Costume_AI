@@ -52,6 +52,7 @@ import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 const PAGES = ['/costume', '/cast', '/summary', '/history', '/scene',
   '/dashboard', '/budget', '/vendors', '/moodboards', '/houses', '/settings',
   '/projects', '/characters', '/measurements', '/measurements/specs',
+  '/measurements/families', '/measurements/analytics',
   '/embroidery', '/content', '/scene/character',
   /* A wide grid by design: it must scroll INSIDE itself, never the page. */
   '/scene/flow',
