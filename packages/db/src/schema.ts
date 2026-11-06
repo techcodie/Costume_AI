@@ -2568,6 +2568,68 @@ export const wardrobeSpend = pgTable('wardrobe_spend', {
 ]);
 
 /**
+ * THE BUDGET PLAN (0092) — one row per script: the plan's currency, its
+ * buffers in basis points, and whether it is locked. Every amount the plan
+ * holds is an ESTIMATE; it is never added to `wardrobe_spend`.
+ */
+export const budgetPlans = pgTable('budget_plans', {
+  scriptId: uuid('script_id').primaryKey().references(() => scripts.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  currency: text('currency').notNull(),
+  wastageBps: integer('wastage_bps').notNull().default(0),
+  contingencyBps: integer('contingency_bps').notNull().default(0),
+  taxBps: integer('tax_bps').notNull().default(0),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  lockedBy: uuid('locked_by').references(() => users.id, { onDelete: 'restrict' }),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+}, (t) => [
+  check('budget_plans_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('budget_plans_buffers_in_range', sql`${t.wastageBps} between 0 and 5000
+    and ${t.contingencyBps} between 0 and 5000 and ${t.taxBps} between 0 and 5000`),
+  check('budget_plans_lock_is_attributed', sql`(${t.lockedAt} is null and ${t.lockedBy} is null)
+    or (${t.lockedAt} is not null and ${t.lockedBy} is not null)`),
+]);
+
+/**
+ * One planned line of one costume: material, tailoring, sourcing or overhead,
+ * quantity × rate. Anchored where the costume change begins, by the same
+ * derived key `wardrobe_spend` uses, so a re-parse does not orphan it.
+ */
+export const budgetLines = pgTable('budget_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+  changeKey: text('change_key').notNull(),
+  category: text('category').notNull(),
+  description: text('description').notNull(),
+  supplier: text('supplier'),
+  quantity: numeric('quantity', { precision: 10, scale: 2 }).notNull(),
+  unit: text('unit').notNull(),
+  unitRateMinor: bigint('unit_rate_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('budget_lines_script_change_idx').on(t.scriptId, t.changeKey),
+  check('budget_lines_change_key_is_anchored', sql`${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  check('budget_lines_category_valid',
+    sql`${t.category} in ('material','tailoring','sourcing','overhead')`),
+  check('budget_lines_description_usable',
+    sql`btrim(${t.description}) <> '' and length(${t.description}) <= 200`),
+  check('budget_lines_supplier_usable',
+    sql`${t.supplier} is null or (btrim(${t.supplier}) <> '' and length(${t.supplier}) <= 200)`),
+  check('budget_lines_quantity_positive', sql`${t.quantity} > 0 and ${t.quantity} <= 100000`),
+  check('budget_lines_unit_valid', sql`${t.unit} in ('m','pc','set','pair','lot','day','hr')`),
+  check('budget_lines_rate_non_negative', sql`${t.unitRateMinor} >= 0`),
+  check('budget_lines_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('budget_lines_note_usable',
+    sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
+]);
+
+/**
  * THE TAILOR NETWORK — who a production works with. Migration 0072.
  *
  * PROPOSAL; `packages/**` is Ritik's area.

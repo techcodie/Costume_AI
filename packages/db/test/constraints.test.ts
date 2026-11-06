@@ -2007,6 +2007,113 @@ describe('performers and families (0091): a person, their saved sizes, their fam
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * 0092 — the budget plan: line items per costume, and the plan's settings
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('budget_plans and budget_lines (0092): an estimate a person typed, per costume', () => {
+  const plan = (over: Record<string, unknown> = {}) => () => {
+    const r = {
+      currency: 'INR', wastage_bps: 500, contingency_bps: 1000, tax_bps: 500,
+      locked_at: null, locked_by: null, ...over,
+    };
+    return sql`
+      insert into budget_plans
+        (script_id, org_id, currency, wastage_bps, contingency_bps, tax_bps,
+         locked_at, locked_by, updated_by)
+      values
+        (${scriptId}, ${ORG}, ${r.currency as string}, ${r.wastage_bps as number},
+         ${r.contingency_bps as number}, ${r.tax_bps as number},
+         ${r.locked_at as string | null}, ${r.locked_by as string | null}, ${userId})`;
+  };
+
+  it('refuses a currency that is not a three-letter code', async () => {
+    await expectCheckViolation('budget_plans_currency_shape', plan({ currency: 'rupees' }));
+  });
+
+  it('refuses a buffer above 50%', async () => {
+    await expectCheckViolation('budget_plans_buffers_in_range', plan({ tax_bps: 5001 }));
+  });
+
+  it('refuses a negative buffer', async () => {
+    await expectCheckViolation('budget_plans_buffers_in_range', plan({ wastage_bps: -1 }));
+  });
+
+  /** A lock is something a PERSON did: both halves or neither. */
+  it('refuses a lock nobody signed', async () => {
+    await expectCheckViolation('budget_plans_lock_is_attributed',
+      plan({ locked_at: '2026-11-06T00:00:00Z', locked_by: null }));
+  });
+
+  it('refuses a signature on a plan nobody locked', async () => {
+    await expectCheckViolation('budget_plans_lock_is_attributed', plan({ locked_by: userId }));
+  });
+
+  it('accepts a plan with buffers and no lock', async () => {
+    await expect(plan()()).resolves.toBeDefined();
+  });
+
+  const line = (over: Record<string, unknown> = {}) => () => {
+    const r = {
+      change_key: 'c:THE CAPTAIN:p:0123456789abcdef0123456789abcdef',
+      category: 'material', description: 'Handloom cotton, off-white', supplier: null,
+      quantity: 4.5, unit: 'm', unit_rate_minor: 120000, currency: 'INR', note: null,
+      ...over,
+    };
+    return sql`
+      insert into budget_lines
+        (org_id, script_id, change_key, category, description, supplier,
+         quantity, unit, unit_rate_minor, currency, note, created_by)
+      values
+        (${ORG}, ${scriptId}, ${r.change_key as string}, ${r.category as string},
+         ${r.description as string}, ${r.supplier as string | null}, ${r.quantity as number},
+         ${r.unit as string}, ${r.unit_rate_minor as number}, ${r.currency as string},
+         ${r.note as string | null}, ${userId})`;
+  };
+
+  it('accepts a real line', async () => {
+    await expect(line()()).resolves.toBeDefined();
+  });
+
+  /** A scenes row uuid is what a careless writer would store; it is refused. */
+  it('refuses an anchor that is a row uuid rather than a derived key', async () => {
+    await expectCheckViolation('budget_lines_change_key_is_anchored',
+      line({ change_key: sceneId }));
+  });
+
+  it('refuses a category outside the four', async () => {
+    await expectCheckViolation('budget_lines_category_valid', line({ category: 'catering' }));
+  });
+
+  it('refuses a blank description', async () => {
+    await expectCheckViolation('budget_lines_description_usable', line({ description: '  ' }));
+  });
+
+  it('refuses a supplier that is only whitespace', async () => {
+    await expectCheckViolation('budget_lines_supplier_usable', line({ supplier: '   ' }));
+  });
+
+  it('refuses a quantity of zero', async () => {
+    await expectCheckViolation('budget_lines_quantity_positive', line({ quantity: 0 }));
+  });
+
+  it('refuses a unit outside the list', async () => {
+    await expectCheckViolation('budget_lines_unit_valid', line({ unit: 'bolt' }));
+  });
+
+  it('refuses a negative rate', async () => {
+    await expectCheckViolation('budget_lines_rate_non_negative', line({ unit_rate_minor: -1 }));
+  });
+
+  it('refuses a currency that is not a three-letter code', async () => {
+    await expectCheckViolation('budget_lines_currency_shape', line({ currency: 'Rs' }));
+  });
+
+  it('refuses a note that is only whitespace', async () => {
+    await expectCheckViolation('budget_lines_note_usable', line({ note: ' ' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
  * costumes — one row per look
  * ──────────────────────────────────────────────────────────────────────────*/
 
@@ -5645,6 +5752,20 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['performers', 'name', 'performers_name_usable'],
     ['performer_measurements', 'preferred_unit', 'performer_measurements_unit_valid'],
     ['performer_groups', 'name', 'performer_groups_name_usable'],
+    // 0092: bare predicates over NOT NULL columns. A NULL buffer makes
+    // `between` UNKNOWN and admits it; a NULL anchor or rate admits a line
+    // that belongs to nothing or costs nothing.
+    ['budget_plans', 'currency', 'budget_plans_currency_shape'],
+    ['budget_plans', 'wastage_bps', 'budget_plans_buffers_in_range'],
+    ['budget_plans', 'contingency_bps', 'budget_plans_buffers_in_range'],
+    ['budget_plans', 'tax_bps', 'budget_plans_buffers_in_range'],
+    ['budget_lines', 'change_key', 'budget_lines_change_key_is_anchored'],
+    ['budget_lines', 'category', 'budget_lines_category_valid'],
+    ['budget_lines', 'description', 'budget_lines_description_usable'],
+    ['budget_lines', 'quantity', 'budget_lines_quantity_positive'],
+    ['budget_lines', 'unit', 'budget_lines_unit_valid'],
+    ['budget_lines', 'unit_rate_minor', 'budget_lines_rate_non_negative'],
+    ['budget_lines', 'currency', 'budget_lines_currency_shape'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -6589,6 +6710,39 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'performer_groups_name_usable',
       'performer_groups_description_usable',
       'character_measurements_copy_is_dated',
+
+      /*
+       * 0092 — the budget plan. Twelve.
+       *
+       * `budget_plans_currency_shape`, `budget_lines_currency_shape`,
+       *   `budget_lines_change_key_is_anchored` — bare regexes over NOT NULL
+       *   columns (pinned in LOAD_BEARING above).
+       * `budget_plans_buffers_in_range` — three `between`s over NOT NULL
+       *   columns, each pinned.
+       * `budget_plans_lock_is_attributed` — an iff written as two arms of
+       *   `is null` / `is not null` leaves, every one of them total.
+       * `budget_lines_category_valid`, `budget_lines_unit_valid`,
+       *   `budget_lines_description_usable`, `budget_lines_quantity_positive`,
+       *   `budget_lines_rate_non_negative` — bare predicates over NOT NULL
+       *   columns, pinned.
+       * `budget_lines_supplier_usable`, `budget_lines_note_usable` — nullable
+       *   on purpose; the `is null` arm is first and total.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'budget_plans_currency_shape',
+      'budget_plans_buffers_in_range',
+      'budget_plans_lock_is_attributed',
+      'budget_lines_change_key_is_anchored',
+      'budget_lines_category_valid',
+      'budget_lines_description_usable',
+      'budget_lines_supplier_usable',
+      'budget_lines_quantity_positive',
+      'budget_lines_unit_valid',
+      'budget_lines_rate_non_negative',
+      'budget_lines_currency_shape',
+      'budget_lines_note_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
