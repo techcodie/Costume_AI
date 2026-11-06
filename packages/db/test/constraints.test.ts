@@ -1883,6 +1883,130 @@ describe('character_measurements: eleven columns, all NULL-tolerant on purpose',
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * 0091 — performers and families: sizes that outlive one production
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('performers and families (0091): a person, their saved sizes, their family', () => {
+  let performerId = '';
+  let castCharacterId = '';
+
+  beforeAll(async () => {
+    const [p] = await sql<{ id: string }[]>`
+      insert into performers (org_id, name, created_by)
+      values (${ORG}, 'Asha Rao', ${userId}) returning id`;
+    performerId = p?.id ?? '';
+    // A character of its own: character_measurements is unique per character,
+    // and the block above has already used the shared one.
+    const [c] = await sql<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${ORG}, ${projectId}, 'THE PILOT', 'The Pilot') returning id`;
+    castCharacterId = c?.id ?? '';
+  });
+
+  const performer = (over: Record<string, unknown> = {}) => () => {
+    const r = { name: 'Dev Malhotra', notes: null, ...over };
+    return sql`
+      insert into performers (org_id, name, notes, created_by)
+      values (${ORG}, ${r.name as string}, ${r.notes as string | null}, ${userId})`;
+  };
+
+  it('accepts a performer known only by name', async () => {
+    await expect(performer()()).resolves.toBeDefined();
+  });
+
+  it('refuses a blank name', async () => {
+    await expectCheckViolation('performers_name_usable', performer({ name: '   ' }));
+  });
+
+  it('refuses notes that are only whitespace', async () => {
+    await expectCheckViolation('performers_notes_usable', performer({ notes: '  ' }));
+  });
+
+  const sizes = (over: Record<string, unknown> = {}) => () => {
+    const r = { preferred_unit: 'cm', chest_cm: null, notes: null, ...over };
+    return sql`
+      insert into performer_measurements
+        (performer_id, org_id, preferred_unit, height_cm, chest_cm, notes, updated_by)
+      values
+        (${performerId}, ${ORG}, ${r.preferred_unit as string}, 172,
+         ${r.chest_cm as number | null}, ${r.notes as string | null}, ${userId})`;
+  };
+
+  it('refuses a unit outside cm|in', async () => {
+    await expectCheckViolation('performer_measurements_unit_valid', sizes({ preferred_unit: 'mm' }));
+  });
+
+  /** Every leaf is `col is null or col >= 0`; chest is NULL in the accepted row. */
+  it('refuses a negative value on a column the accepted row leaves NULL', async () => {
+    await expectCheckViolation('performer_measurements_nonnegative', sizes({ chest_cm: -0.5 }));
+  });
+
+  it('refuses notes longer than 2000 characters', async () => {
+    await expectCheckViolation('performer_measurements_notes_short',
+      sizes({ notes: 'x'.repeat(2001) }));
+  });
+
+  it('accepts saved sizes with most fields left NULL', async () => {
+    await expect(sizes()()).resolves.toBeDefined();
+  });
+
+  const family = (over: Record<string, unknown> = {}) => () => {
+    const r = { name: 'Background pool A', description: null, ...over };
+    return sql`
+      insert into performer_groups (org_id, name, description, created_by)
+      values (${ORG}, ${r.name as string}, ${r.description as string | null}, ${userId})`;
+  };
+
+  it('accepts a family', async () => {
+    await expect(family()()).resolves.toBeDefined();
+  });
+
+  it('refuses a family with a blank name', async () => {
+    await expectCheckViolation('performer_groups_name_usable', family({ name: ' ' }));
+  });
+
+  it('refuses a description that is only whitespace', async () => {
+    await expectCheckViolation('performer_groups_description_usable',
+      family({ name: 'Regular ensemble', description: '   ' }));
+  });
+
+  /**
+   * Two families one letter-case apart are one family to the person choosing
+   * between them. Refused by the unique index, named, not by a CHECK.
+   */
+  it('refuses a second family whose name differs only in case and spacing', async () => {
+    let caught: unknown;
+    try {
+      await family({ name: '  background POOL a ' })();
+    } catch (error) {
+      caught = error;
+    }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'the duplicate family was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('performer_groups_name_unique');
+  });
+
+  /** A copied size names a source only together with the moment it was copied. */
+  it('refuses a copy source with no date', async () => {
+    await expectCheckViolation('character_measurements_copy_is_dated', () => sql`
+      insert into character_measurements
+        (org_id, project_id, character_id, copied_from_performer_id, copied_at)
+      values (${ORG}, ${projectId}, ${castCharacterId}, ${performerId}, null)`);
+  });
+
+  /**
+   * The other direction is admitted ON PURPOSE: deleting a performer empties
+   * the source through the FK, and the measurements stay with their date.
+   */
+  it('admits a copy date whose source has since been removed', async () => {
+    await expect(sql`
+      insert into character_measurements
+        (org_id, project_id, character_id, copied_from_performer_id, copied_at)
+      values (${ORG}, ${projectId}, ${castCharacterId}, null, now())`).resolves.toBeDefined();
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
  * costumes — one row per look
  * ──────────────────────────────────────────────────────────────────────────*/
 
@@ -5516,6 +5640,11 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // purpose, each with its own `is null or` arm first.
     ['moodboards', 'keywords', 'moodboards_keywords_shape'],
     ['moodboards', 'palette', 'moodboards_palette_shape'],
+    // 0091: bare predicates over NOT NULL columns. A NULL name would make
+    // `btrim(name) <> ''` UNKNOWN and admit an unnamed person or family.
+    ['performers', 'name', 'performers_name_usable'],
+    ['performer_measurements', 'preferred_unit', 'performer_measurements_unit_valid'],
+    ['performer_groups', 'name', 'performer_groups_name_usable'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -6428,6 +6557,38 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'moodboards_sources_shape',
       'moodboards_keywords_shape',
       'moodboards_palette_shape',
+
+      /*
+       * 0091 — performers and families. Eight.
+       *
+       * `performers_name_usable`, `performer_groups_name_usable` — `name` is
+       *   NOT NULL (pinned in LOAD_BEARING above), so `btrim(name)` is never
+       *   NULL and both comparisons are total.
+       * `performers_notes_usable`, `performer_groups_description_usable`,
+       *   `performer_measurements_notes_short` — the column IS nullable and the
+       *   `is null` arm is first and total; the other arm reads the value only
+       *   once it is known present.
+       * `performer_measurements_unit_valid` — a bare `in (...)` over NOT NULL
+       *   `preferred_unit`, pinned above.
+       * `performer_measurements_nonnegative` — every leaf is
+       *   `col is null or col >= 0`, the shape character_measurements has used
+       *   since 0047; each leaf decides NULL first.
+       * `character_measurements_copy_is_dated` — `copied_from_performer_id is
+       *   null` is total, and the other arm is `copied_at is not null`, also
+       *   total. A date with no source is admitted ON PURPOSE: the FK empties
+       *   the source when a performer is deleted and the sizes stay.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'performers_name_usable',
+      'performers_notes_usable',
+      'performer_measurements_unit_valid',
+      'performer_measurements_nonnegative',
+      'performer_measurements_notes_short',
+      'performer_groups_name_usable',
+      'performer_groups_description_usable',
+      'character_measurements_copy_is_dated',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

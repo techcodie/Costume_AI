@@ -633,12 +633,23 @@ export const characterMeasurements = pgTable('character_measurements', {
   preferredUnit: text('preferred_unit').notNull().default('cm'),
   notes: text('notes'),
 
+  /**
+   * WHERE THESE SIZES CAME FROM, when they were copied from a performer's saved
+   * profile (0091). A source implies a date. A date with no source is admitted:
+   * deleting the performer empties the source and the sizes stay.
+   */
+  copiedFromPerformerId: uuid('copied_from_performer_id')
+    .references(() => performers.id, { onDelete: 'set null' }),
+  copiedAt: timestamp('copied_at', { withTimezone: true }),
+
   createdAt,
   updatedAt,
 }, (t) => [
   index('character_measurements_org_idx').on(t.orgId),
   uniqueIndex('character_measurements_character_key').on(t.characterId),
   check('character_measurements_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
+  check('character_measurements_copy_is_dated',
+    sql`${t.copiedFromPerformerId} is null or ${t.copiedAt} is not null`),
   check(
     'character_measurements_nonnegative',
     sql`(${t.heightCm} is null or ${t.heightCm} >= 0)
@@ -653,6 +664,124 @@ export const characterMeasurements = pgTable('character_measurements', {
     and (${t.armLengthCm} is null or ${t.armLengthCm} >= 0)
     and (${t.thighCm} is null or ${t.thighCm} >= 0)`,
   ),
+]);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PERFORMERS AND FAMILIES (0091) — sizes that outlive one production.
+//
+// A character belongs to one production; the person playing it comes back for
+// the next one. "Actors" on screen; `performers` here so the name cannot be
+// confused with the actor reference image in measurement specifications.
+// Nothing in these tables is written by a model.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const performers = pgTable('performers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  notes: text('notes'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('performers_org_idx').on(t.orgId, t.name),
+  check('performers_name_usable', sql`btrim(${t.name}) <> '' and length(${t.name}) <= 200`),
+  check('performers_notes_usable',
+    sql`${t.notes} is null or (btrim(${t.notes}) <> '' and length(${t.notes}) <= 2000)`),
+]);
+
+/**
+ * A performer's saved sizes. The same eleven columns and units as
+ * `character_measurements`, so a copy in either direction moves column for
+ * column and nothing is converted on the way.
+ */
+export const performerMeasurements = pgTable('performer_measurements', {
+  performerId: uuid('performer_id').primaryKey()
+    .references(() => performers.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  heightCm: numeric('height_cm', { precision: 5, scale: 1 }),
+  weightKg: numeric('weight_kg', { precision: 5, scale: 1 }),
+  bodyType: text('body_type'),
+  chestCm: numeric('chest_cm', { precision: 5, scale: 1 }),
+  waistCm: numeric('waist_cm', { precision: 5, scale: 1 }),
+  hipsCm: numeric('hips_cm', { precision: 5, scale: 1 }),
+  shoulderWidthCm: numeric('shoulder_width_cm', { precision: 5, scale: 1 }),
+  sleeveLengthCm: numeric('sleeve_length_cm', { precision: 5, scale: 1 }),
+  inseamCm: numeric('inseam_cm', { precision: 5, scale: 1 }),
+  neckCm: numeric('neck_cm', { precision: 5, scale: 1 }),
+  armLengthCm: numeric('arm_length_cm', { precision: 5, scale: 1 }),
+  thighCm: numeric('thigh_cm', { precision: 5, scale: 1 }),
+  shoeSize: text('shoe_size'),
+  preferredUnit: text('preferred_unit').notNull().default('cm'),
+  notes: text('notes'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+}, (t) => [
+  check('performer_measurements_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
+  check(
+    'performer_measurements_nonnegative',
+    sql`(${t.heightCm} is null or ${t.heightCm} >= 0)
+    and (${t.weightKg} is null or ${t.weightKg} >= 0)
+    and (${t.chestCm} is null or ${t.chestCm} >= 0)
+    and (${t.waistCm} is null or ${t.waistCm} >= 0)
+    and (${t.hipsCm} is null or ${t.hipsCm} >= 0)
+    and (${t.shoulderWidthCm} is null or ${t.shoulderWidthCm} >= 0)
+    and (${t.sleeveLengthCm} is null or ${t.sleeveLengthCm} >= 0)
+    and (${t.inseamCm} is null or ${t.inseamCm} >= 0)
+    and (${t.neckCm} is null or ${t.neckCm} >= 0)
+    and (${t.armLengthCm} is null or ${t.armLengthCm} >= 0)
+    and (${t.thighCm} is null or ${t.thighCm} >= 0)`,
+  ),
+  check('performer_measurements_notes_short',
+    sql`${t.notes} is null or length(${t.notes}) <= 2000`),
+]);
+
+/** A family: a saved group of performers, named by the people who use it. */
+export const performerGroups = pgTable('performer_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('performer_groups_name_unique').on(t.orgId, sql`lower(btrim(${t.name}))`),
+  check('performer_groups_name_usable',
+    sql`btrim(${t.name}) <> '' and length(${t.name}) <= 120`),
+  check('performer_groups_description_usable',
+    sql`${t.description} is null or (btrim(${t.description}) <> '' and length(${t.description}) <= 500)`),
+]);
+
+export const performerGroupMembers = pgTable('performer_group_members', {
+  groupId: uuid('group_id').notNull()
+    .references(() => performerGroups.id, { onDelete: 'cascade' }),
+  performerId: uuid('performer_id').notNull()
+    .references(() => performers.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  addedBy: uuid('added_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'performer_group_members_pk', columns: [t.groupId, t.performerId] }),
+  index('performer_group_members_performer_idx').on(t.performerId),
+]);
+
+/**
+ * Who plays a character in this production. One performer per character.
+ *
+ * Holds `characters.id`, which is safe because persist.ts upserts characters
+ * ON CONFLICT (project_id, normalized): a re-parse keeps every id.
+ */
+export const characterPerformers = pgTable('character_performers', {
+  characterId: uuid('character_id').primaryKey()
+    .references(() => characters.id, { onDelete: 'cascade' }),
+  performerId: uuid('performer_id').notNull()
+    .references(() => performers.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  linkedBy: uuid('linked_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  linkedAt: timestamp('linked_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('character_performers_performer_idx').on(t.performerId),
 ]);
 
 /**
