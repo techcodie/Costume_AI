@@ -11,25 +11,38 @@ a proposal for his review.
 
 ## 1 · Sizes & Measurements
 
-Every page of the section now carries one tab bar — **Characters · Families ·
-Analytics · Garment specifications** — and the sidebar opens it on Characters,
-as the prototype does. The garment specifications keep their routes; they are
-one visible click away from every tab.
+Every page of the section now carries one header, laid out as the prototype's:
+a line of description with the tab's own actions to its right, then a segmented
+tab bar — **Characters · Families · Analytics · Garment specifications** — with
+the API's count beside Characters and Families (left off, never zeroed, when it
+could not be read). The sidebar opens it on Characters, as the prototype does.
+The garment specifications keep their routes; they are one visible click away
+from every tab.
 
 ### Characters (`/measurements`)
 
-The cast table it always was, plus: tiles with real counts (measured *N of M*,
-still to measure, linked to an actor), search, a *not measured yet* filter,
-table or cards, a cm/in display switch remembered per browser, and CSV export of
-exactly the rows on screen. Lengths stay stored in centimetres; *As recorded*
-shows each character in the unit their measurer chose.
+Four tiles with real counts (characters, measured *N of M* with a *show them*
+link, linked to an actor, actors with saved sizes), then a card per character
+as the prototype draws it: a monogram, scenes and who plays them, a neutral
+figure with the height, the six working measurements, then height, weight and
+shoe. An unmeasured character's card says what to do instead of showing eleven
+dashes. The cast table is one toggle away and the choice is remembered; search,
+a *not measured yet* filter, a units switch (*as recorded*, cm·kg, in·lb) and
+CSV export of exactly what is on screen sit above both. Lengths stay stored in
+centimetres; *As recorded* shows each character in the unit their measurer chose.
+
+`?height=170-175&unit=cm` filters the cast to one height band — that is what a
+height bucket on Analytics links to — with a chip that clears it.
 
 ### Families (`/measurements/families`)
 
 A **family** is a saved group of actors whose sizes carry over between
 productions — a real family, a regular ensemble, a background-cast pool. The
 prototype drew five sample families with stock photographs; this tab starts
-empty and holds only the people a production house adds.
+empty and holds only the people a production house adds. The cards follow the
+prototype's grid — a monogram tile, members as initials, then *saved sizes N of
+M* and *cast in* under a dashed rule — and the last card in the grid makes the
+next family.
 
 The person playing a character did not exist in the schema, so `0091` adds:
 
@@ -53,14 +66,26 @@ details are theirs to give, not this page's to collect.
 
 ### Analytics (`/measurements/analytics`)
 
-Who still needs measuring comes first — the one thing on the tab somebody can
-act on today — then the spread of height, chest, waist, hips and inseam, and
-shoe sizes as written. Scope: this production's characters, or every saved
-actor. Units: cm or in, banded at 5 cm or 2 in.
+Four tiles — measured *N of M*, and the median height, waist and chest with how
+many people each is taken from — then who still needs measuring, the one thing
+on the tab somebody can act on today. Then the spread, as the prototype draws
+it: height as buckets, and chest, waist, hips, inseam and shoe sizes (as
+written) as horizontal bars with the count printed on every row. Scope: this
+production's characters, or every saved actor. Units: cm or in, banded at 5 cm
+or 2 in.
 
 - **The API counts; the page draws.** `GET /v1/projects/:id/measurement-analytics`
-  returns the bands, medians and denominators. `bandsOf` asserts every band set
-  accounts for every value it was given.
+  returns the bands, medians, denominators and each field's busiest band.
+  `bandsOf` asserts every band set accounts for every value it was given.
+- **The line under a chart says "more fall in X than in any other band"**, not
+  "most": the busiest of seven bands can hold two people. When bands tie,
+  `busiestOf` returns all of them and the line says no single size leads.
+- **A height bucket opens the characters it counted.** In this production each
+  bucket links to the Characters tab filtered to that band, and the filter uses
+  `bandsOf`'s own predicate (`from ≤ v < to`, inches as cm ÷ 2.54) — `inBand` in
+  `apps/web/lib/sizes.ts` — so a value on a boundary cannot be counted in one
+  band and listed in another. `sizes-tabs.spec.ts` clicks a bucket and asserts
+  the one character it shows by id.
 - **Every chart carries its denominator** — "3 of 4 characters measured for
   height" — and fewer than three values are not charted.
 - **No S/M/L and no gender chart.** Neither is recorded, and a letter size worked
@@ -74,6 +99,16 @@ actor. Units: cm or in, banded at 5 cm or 2 in.
 The prototype's Budget Calculator plans a wardrobe line by line. `/budget` is
 now that plan; the estimate-vs-invoiced page moved unchanged to
 `/budget/actuals`, the section's second tab.
+
+The page follows the prototype's layout: a heading card with the facts it works
+from (costumes, currency, which rate card, whether the plan is locked), the
+allocation strip (allocated, remaining, paid so far, and how much of the
+allocation the projection uses), then the costumes grouped by character beside
+a sidebar that stays in view — the projected total over its ledger, the split by
+category, the buffers, and lock and export. Each character is a card with its
+costumes inside; an open costume shows its lines and one *+ Materials*,
+*+ Tailoring*, *+ Sourcing & rental*, *+ Overhead* button each, which opens a
+line of that kind with the cursor in the item field.
 
 ### A costume, not a scene
 
