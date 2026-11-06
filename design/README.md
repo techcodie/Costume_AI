@@ -149,7 +149,7 @@ will be no commit that enables it. See `CLAUDE.md`.
 | `sec-scene` | Scene Studio | **✓** `apps/web/app/scene/page.tsx` |
 | `sec-content-studio` | Content Studio | **✗ AND IT STAYS THAT WAY** — see below |
 | `sec-characters` | Characters | **✓** `apps/web/app/characters/page.tsx` |
-| `sec-sizes` | Sizes & Measurements | **✓** `apps/web/app/measurements/page.tsx` |
+| `sec-sizes` | Sizes & Measurements | **✓** `apps/web/app/measurements/page.tsx` — with the prototype's three tabs (Characters, Families, Analytics) plus Garment specifications, on real data. See `docs/sizes-and-budget.md` |
 
 ### Sidebar — PRODUCTION
 
@@ -157,7 +157,7 @@ will be no commit that enables it. See `CLAUDE.md`.
 |---|---|---|
 | `sec-houses` | Production Houses | **✓** `apps/web/app/houses/page.tsx` |
 | `sec-content` | Content Types | **✓** `apps/web/app/content/page.tsx` |
-| `sec-budget-page` | Budgeting | **✓** `apps/web/app/budget/page.tsx` |
+| `sec-budget-page` | Budgeting | **✓** `apps/web/app/budget/page.tsx` — the budget plan (the prototype's Budget Calculator, per costume), with the actuals at `/budget/actuals` and payment vouchers. See `docs/sizes-and-budget.md` |
 | `sec-vendors-page` | Tailor Network | **✓** `apps/web/app/vendors/page.tsx` |
 
 ### Sidebar — INSPIRATION
@@ -171,7 +171,7 @@ will be no commit that enables it. See `CLAUDE.md`.
 
 ### The "Workspaces" switcher — six more sections, not in the sidebar
 
-`sec-designer-workspace` (Designer Home), `sec-students`, `sec-budget-calc`,
+`sec-designer-workspace` (Designer Home), `sec-students`, `sec-budget-calc` (its calculator is now built as the Budgeting page — see above),
 `sec-graphic-designers`, `sec-merchandise` (Movie Merch), `sec-marketplace`.
 **None built.** These were cut from `apps/web/components/Sidebar.tsx` on purpose
 — see that file's header comment for why.
@@ -238,7 +238,8 @@ can plan from.
 | `/costume` | Costume Workspace — palette, spans, wardrobe estimate, §5 questions |
 | `/characters`, `/characters/[id]` | cast roster |
 | `/cast` | Cast & Mood — the parser's speaking roster and the cues behind it |
-| `/measurements`, `/measurements/specs`, `/measurements/specs/[id]` | sizes, and garment specifications |
+| `/measurements`, `/measurements/families`, `/measurements/analytics`, `/measurements/specs`, `/measurements/specs/[id]` | sizes — Characters, Families, Analytics tabs — and garment specifications |
+| `/budget`, `/budget/actuals`, `/budget/voucher/[id]` | the budget plan, the estimate against invoices, and a printable payment voucher |
 | `/measurements/specs/[id]/print` | printable measurement spec sheet. **No design section**, same shape as the breakdown print routes below |
 | `/embroidery` | Embroidery — added since the 2026-09-06 count. **No design section**: `embroidery` appears in the prototype's markup but not as one of its 18 top-level `sec-*` sections (verified by grep), so this was not laid out from a mockup either |
 | `/history` | Revision History — the replayed edit log |

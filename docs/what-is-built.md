@@ -30,6 +30,13 @@ Tailor Network and Moodboards — which is why a figure written on one branch wa
 already wrong on the merged tree. It is recorded here rather than left to be
 rediscovered.
 
+**2026-11-06, `web/sizes-and-budget`:** four page routes added —
+`/measurements/families` and `/measurements/analytics` (the prototype's
+Families and Analytics tabs), `/budget/actuals` (the estimate-vs-invoiced page,
+moved from `/budget`, which is now the budget plan), and
+`/budget/voucher/[id]`. What each does and why: `docs/sizes-and-budget.md`. The
+route and component counts above were not re-measured for it.
+
 **Every figure in this document measured against the two real scripts — §1
 through §6, §7's account of what happened, and §8 — is unchanged since
 2026-09-06 against `fc2756b` and was NOT re-measured, either by
