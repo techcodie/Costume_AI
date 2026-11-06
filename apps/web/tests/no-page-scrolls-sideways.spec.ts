@@ -50,7 +50,7 @@ import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
  * missing, so the gap is a decision somebody can see.
  */
 const PAGES = ['/costume', '/cast', '/summary', '/history', '/scene',
-  '/dashboard', '/budget', '/vendors', '/moodboards', '/houses', '/settings',
+  '/dashboard', '/budget', '/budget/actuals', '/vendors', '/moodboards', '/houses', '/settings',
   '/projects', '/characters', '/measurements', '/measurements/specs',
   '/measurements/families', '/measurements/analytics',
   '/embroidery', '/content', '/scene/character',

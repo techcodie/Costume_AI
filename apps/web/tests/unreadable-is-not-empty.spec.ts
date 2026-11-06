@@ -113,6 +113,8 @@ const PAGES: readonly Unreadable[] = [
    */
   { route: '/dashboard', marker: 'breakdown-failed' },
   { route: '/budget', marker: 'breakdown-failed' },
+  /* The estimate-vs-invoiced view, moved here when the plan took /budget. */
+  { route: '/budget/actuals', marker: 'breakdown-failed' },
   { route: '/moodboards', marker: 'api-unreachable', empty: 'moodboards-empty' },
   { route: '/measurements/specs', marker: 'api-unreachable', empty: 'empty-specs' },
   /* The studio stays mounted with an empty cast on purpose — you can draw and

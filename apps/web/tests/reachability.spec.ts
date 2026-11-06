@@ -343,7 +343,7 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
 const SIGNED_OUT_OFFERS_FORM = [
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/measurements/families', '/measurements/analytics',
-  '/summary', '/history', '/dashboard', '/budget',
+  '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',
   '/vendors', '/moodboards', '/houses', '/settings', '/projects', '/embroidery',
   '/content',
   // Arrived with the moodboards branch; each renders the shared NoSession panel.
