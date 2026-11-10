@@ -298,8 +298,10 @@ export default async function MeasurementsPage(
                       <td>{m?.shoeSize ?? <span className="sizes__unset">—</span>}</td>
                       <td className="sizes__action">
                         <Link className="link" href={`/characters/${character.id}`}>
-                          {character.hasMeasurements ? 'Edit' : 'Measure'}
-                          <span className="visually-hidden"> {character.canonicalName}</span>
+                          {/* The name is in the visible label, not only in the
+                              accessible one: "Measure BENNO" says the same
+                              thing to every reader. */}
+                          {character.hasMeasurements ? 'Edit' : 'Measure'} {character.canonicalName}
                         </Link>
                       </td>
                     </tr>

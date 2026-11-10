@@ -117,6 +117,11 @@ export default async function Budgeting(
     <PageShell
       active="budget"
       title={<>Budget <em>vs Actual</em></>}
+      action={session === null ? undefined : (
+        <a className="button button--ghost" href="/costume" data-testid="budget-open-rates">
+          Enter rates on Costume Workspace
+        </a>
+      )}
       crumb={<>{/* The crumb must not contradict the panel below it: `drafts` is
                 empty both when there are none and when the read FAILED. */}
             {filename

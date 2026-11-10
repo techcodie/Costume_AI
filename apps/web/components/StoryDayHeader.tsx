@@ -31,6 +31,7 @@ import {
   type StoryDayCorrection,
 } from '@costume/screenplay-parser/story-day';
 import { formatRate } from '@costume/screenplay-parser/rate';
+import { Term } from './Term';
 
 /** Only the fields the rule reads. Keeps the client bundle to a type import. */
 export interface StoryDayScene {
@@ -174,9 +175,13 @@ export function StoryDayHeader({ scenes, corrections = [] }: {
       data-testid="story-day-header"
       data-regime={regime}
     >
-      <span className="sheet-bar__story-day-summary" data-testid="story-day-summary">
-        {summary}
-      </span>
+      {/* Underlined as jargon: the definition sits BESIDE the test-id'd span,
+          not inside it, so the span's text is still exactly the summary. */}
+      <Term k="story-day">
+        <span className="sheet-bar__story-day-summary" data-testid="story-day-summary">
+          {summary}
+        </span>
+      </Term>
       {' · '}
       <span className="sheet-bar__story-day-detail" data-testid="story-day-detail">
         {detail}
@@ -184,7 +189,7 @@ export function StoryDayHeader({ scenes, corrections = [] }: {
       {exposure === null ? null : (
         <>
           {' · '}
-          <span data-testid="story-day-exposure">{exposure}</span>
+          <Term k="open-transition"><span data-testid="story-day-exposure">{exposure}</span></Term>
         </>
       )}
       {' · '}
