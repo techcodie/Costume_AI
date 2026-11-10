@@ -45,8 +45,9 @@ interface StagesResponse {
   note: string;
 }
 
-/** Where each stage lives, so a stage is a place you can actually go. */
-const WHERE: Record<string, { href: string; verb: string }> = {
+/** Where each stage lives, so a stage is a place you can actually go.
+ *  Exported for Home's checklist, so the two cannot send a stage to two pages. */
+export const STAGE_WHERE: Record<string, { href: string; verb: string }> = {
   parsed: { href: '/scene', verb: 'Open the script' },
   analysed: { href: '/scene', verb: 'Analyse the scenes' },
   palette: { href: '/costume', verb: 'Set the palette' },
@@ -102,7 +103,7 @@ export function StageBar({ scriptId, revision = 0 }: {
     <nav className="stages" data-testid="stage-bar" aria-label="Stages of this script">
       <ol className="stages__list">
         {data.stages.map((s) => {
-          const where = WHERE[s.key];
+          const where = STAGE_WHERE[s.key];
           const suggested = data.suggested === s.key;
           return (
             <li
