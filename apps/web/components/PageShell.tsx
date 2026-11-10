@@ -83,7 +83,7 @@ import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
 import { NavIcon } from './NavIcon';
 import { Sidebar, type SidebarProduction } from './Sidebar';
-import { StudentNav } from './StudentNav';
+import { StudentNav, studentItemName } from './StudentNav';
 import { VisitRecorder } from './VisitRecorder';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath } from '../lib/nav';
@@ -129,7 +129,17 @@ export async function PageShell({
   const production = await loadProduction();
   const help = helpFor(active);
   const nav = navItem(active);
-  const sec = section ?? (nav?.href === undefined ? undefined : { name: nav.name, href: nav.href });
+  /*
+   * The Students workspace's items live in StudentNav, not lib/nav: its
+   * trail is Production › Students › <page>, with the front page as the
+   * section itself.
+   */
+  const students = workspace === 'students';
+  const sec = section ?? (students
+    ? { name: 'Students', href: '/students' }
+    : nav?.href === undefined ? undefined : { name: nav.name, href: nav.href });
+  const studentItem = students && active !== 'students' ? studentItemName(active) : undefined;
+  const last = item ?? studentItem;
   const next = workspace === 'designer' ? nextOnPath(active) : undefined;
 
   return (
@@ -155,12 +165,12 @@ export async function PageShell({
             )}
             {sec === undefined ? null : (
               <li>
-                {item === undefined
+                {last === undefined
                   ? <span aria-current="page">{sec.name}</span>
                   : <a href={sec.href}>{sec.name}</a>}
               </li>
             )}
-            {item === undefined ? null : <li><span aria-current="page">{item}</span></li>}
+            {last === undefined ? null : <li><span aria-current="page">{last}</span></li>}
           </ol>
         </nav>
         <header className="page-head pageshell__head">

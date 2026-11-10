@@ -79,6 +79,11 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+/** A Students item's name by key, for the page breadcrumb. */
+export function studentItemName(key: string): string | undefined {
+  return GROUPS.flatMap((g) => g.items).find((i) => i.key === key)?.name;
+}
+
 export function StudentNav({ active }: { active: string }): React.ReactElement {
   return (
     <NavFrame label="Students workspace sections">

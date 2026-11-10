@@ -34,8 +34,7 @@
  */
 import Link from 'next/link';
 
-import { DevBanner } from '../../../components/DevBanner';
-import { Sidebar } from '../../../components/Sidebar';
+import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { MerchandiseDesignsIndex, type MerchandiseDesignRow } from '../../../components/MerchandiseDesignsIndex';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
@@ -131,34 +130,26 @@ export default async function MerchandiseDesignsPage(): Promise<React.ReactEleme
   ]);
 
   return (
-    <div className="shell">
-      <Sidebar active="merchandise" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Saved <em>Merchandise Designs</em>
-          </h1>
-          <div className="page-head__crumb" data-testid="merchandise-designs-project-crumb">
-            <Link href="/merchandise">Movie Merchandise</Link>
+    <PageShell
+      active="merchandise"
+      title={<>Saved <em>Merchandise Designs</em></>}
+      crumb={<span data-testid="merchandise-designs-project-crumb"><Link href="/merchandise">Movie Merchandise</Link>
             {session === null ? ' · NOT SIGNED IN' : (
               <>
                 {' · '}
                 <span data-testid="merchandise-designs-project-name">{projectTitle}</span>
                 {' · every saved design, across every collection and product'}
               </>
-            )}
-          </div>
-        </header>
+            )}</span>}
+    >
 
-        {session === null ? (
-          <NoSession />
-        ) : unreachable ? (
-          <ApiUnreachable what="an incomplete design list is worse than no list — nothing is shown as all of it." />
-        ) : (
-          <MerchandiseDesignsIndex rows={rows} referenceImages={referenceImages} />
-        )}
-      </main>
-    </div>
+    {session === null ? (
+      <NoSession />
+    ) : unreachable ? (
+      <ApiUnreachable what="an incomplete design list is worse than no list — nothing is shown as all of it." />
+    ) : (
+      <MerchandiseDesignsIndex rows={rows} referenceImages={referenceImages} />
+    )}
+    </PageShell>
   );
 }

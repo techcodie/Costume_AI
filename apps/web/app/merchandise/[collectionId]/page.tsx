@@ -5,8 +5,7 @@
  */
 import Link from 'next/link';
 
-import { DevBanner } from '../../../components/DevBanner';
-import { Sidebar } from '../../../components/Sidebar';
+import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { MerchandiseCatalogue } from '../../../components/MerchandiseCatalogue';
 import { MerchandiseBundles } from '../../../components/MerchandiseBundles';
@@ -61,48 +60,40 @@ export default async function MerchandiseCollectionPage({
   }
 
   return (
-    <div className="shell">
-      <Sidebar active="merchandise" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            {data === null ? 'Collection' : data.collection.name} <em>Catalogue</em>
-          </h1>
-          <div className="page-head__crumb">
-            <Link href="/merchandise">Movie Merchandise</Link>
-            {data !== null ? ` · ${data.collection.name}` : null}
-          </div>
-        </header>
+    <PageShell
+      active="merchandise"
+      title={<>{data === null ? 'Collection' : data.collection.name} <em>Catalogue</em></>}
+      crumb={<><Link href="/merchandise">Movie Merchandise</Link>
+            {data !== null ? ` · ${data.collection.name}` : null}</>}
+    >
 
-        {session === null ? (
-          <NoSession />
-        ) : apiUnreachable ? (
-          <ApiUnreachable what="an empty product list looks exactly like a collection with no products yet." />
-        ) : notFound || data === null ? (
-          <section className="panel panel--empty" data-testid="merchandise-collection-not-found">
-            <div className="panel__eyebrow">NOT FOUND</div>
-            <h2 className="panel__headline">This collection does not exist, or is not yours</h2>
-            <p className="panel__detail">
-              <Link href="/merchandise">Back to Movie Merchandise</Link>
-            </p>
-          </section>
-        ) : (
-          <>
-            <MerchandiseCatalogue
-              collection={data.collection}
-              initialProducts={data.products}
-              printImageId={printImageId}
-              printLabel={printLabel}
-            />
-            <MerchandiseBundles
-              collectionId={collectionId}
-              initialBundles={bundles}
-              unreachable={bundlesUnreachable}
-            />
-          </>
-        )}
-      </main>
-    </div>
+    {session === null ? (
+      <NoSession />
+    ) : apiUnreachable ? (
+      <ApiUnreachable what="an empty product list looks exactly like a collection with no products yet." />
+    ) : notFound || data === null ? (
+      <section className="panel panel--empty" data-testid="merchandise-collection-not-found">
+        <div className="panel__eyebrow">NOT FOUND</div>
+        <h2 className="panel__headline">This collection does not exist, or is not yours</h2>
+        <p className="panel__detail">
+          <Link href="/merchandise">Back to Movie Merchandise</Link>
+        </p>
+      </section>
+    ) : (
+      <>
+        <MerchandiseCatalogue
+          collection={data.collection}
+          initialProducts={data.products}
+          printImageId={printImageId}
+          printLabel={printLabel}
+        />
+        <MerchandiseBundles
+          collectionId={collectionId}
+          initialBundles={bundles}
+          unreachable={bundlesUnreachable}
+        />
+      </>
+    )}
+    </PageShell>
   );
 }

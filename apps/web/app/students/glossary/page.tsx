@@ -14,8 +14,7 @@
  * quiz, no fabricated "completed" state — there is nothing here for a
  * student to complete.
  */
-import { DevBanner } from '../../../components/DevBanner';
-import { StudentNav } from '../../../components/StudentNav';
+import { PageShell } from '../../../components/PageShell';
 import { NoSession } from '../../../components/StatePanels';
 import { TERMS } from '../../../lib/glossary';
 import { readSession } from '../../../lib/proxy';
@@ -26,40 +25,34 @@ export default async function StudentsGlossary(): Promise<React.ReactElement> {
   const session = await readSession();
 
   return (
-    <div className="shell">
-      <StudentNav active="student-glossary" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">Glos<em>sary</em></h1>
-          <div className="page-head__crumb" data-testid="students-glossary-crumb">
-            {session === null ? 'NOT SIGNED IN' : 'Screenplay and costume-breakdown vocabulary'}
-          </div>
-        </header>
+    <PageShell
+      active="student-glossary" workspace="students"
+      title={<>Glos<em>sary</em></>}
+      crumb={<span data-testid="students-glossary-crumb">{session === null ? 'NOT SIGNED IN' : 'Screenplay and costume-breakdown vocabulary'}</span>}
+    >
 
-        {session === null ? <NoSession /> : null}
+    {session === null ? <NoSession /> : null}
 
-        {session !== null ? (
-          <div data-testid="students-glossary-page" data-hydrated="true">
-            <section className="panel" data-testid="students-glossary-panel">
-              <div className="panel__eyebrow">REFERENCE, NOT AN ASSIGNMENT</div>
-              <p className="panel__detail">
-                The terms below come straight from this project&apos;s own documentation — the same
-                vocabulary its parser and API use, not a separate lesson written for this page.
-                There is no quiz and no completion state here.
-              </p>
-              <dl className="students-glossary-list" data-testid="students-glossary-terms">
-                {TERMS.map((term) => (
-                  <div key={term.word} className="students-glossary-term">
-                    <dt>{term.word}</dt>
-                    <dd>{term.definition}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          </div>
-        ) : null}
-      </main>
-    </div>
+    {session !== null ? (
+      <div data-testid="students-glossary-page" data-hydrated="true">
+        <section className="panel" data-testid="students-glossary-panel">
+          <div className="panel__eyebrow">REFERENCE, NOT AN ASSIGNMENT</div>
+          <p className="panel__detail">
+            The terms below come straight from this project&apos;s own documentation — the same
+            vocabulary its parser and API use, not a separate lesson written for this page.
+            There is no quiz and no completion state here.
+          </p>
+          <dl className="students-glossary-list" data-testid="students-glossary-terms">
+            {TERMS.map((term) => (
+              <div key={term.word} className="students-glossary-term">
+                <dt>{term.word}</dt>
+                <dd>{term.definition}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
+    ) : null}
+    </PageShell>
   );
 }

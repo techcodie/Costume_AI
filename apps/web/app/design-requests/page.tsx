@@ -4,8 +4,7 @@
  * `/moodboards` and `/merchandise`: read the session, fetch once, hand off
  * to the client for filtering.
  */
-import { DevBanner } from '../../components/DevBanner';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { DesignRequestsIndex } from '../../components/DesignRequestsIndex';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -47,32 +46,24 @@ export default async function DesignRequestsPage(): Promise<React.ReactElement> 
   ]);
 
   return (
-    <div className="shell">
-      <Sidebar active="design-requests" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Design <em>Requests</em>
-          </h1>
-          <div className="page-head__crumb" data-testid="design-requests-project-crumb">
-            {session === null ? 'NOT SIGNED IN' : (
+    <PageShell
+      active="design-requests"
+      title={<>Design <em>Requests</em></>}
+      crumb={<span data-testid="design-requests-project-crumb">{session === null ? 'NOT SIGNED IN' : (
               <>
                 <span data-testid="design-requests-project-name">{projectTitle}</span>
                 {' · reference → request → generated concept'}
               </>
-            )}
-          </div>
-        </header>
+            )}</span>}
+    >
 
-        {session === null ? (
-          <NoSession />
-        ) : unreachable ? (
-          <ApiUnreachable what="an empty request list looks exactly like a project with none made yet." />
-        ) : (
-          <DesignRequestsIndex designRequests={data?.designRequests ?? []} />
-        )}
-      </main>
-    </div>
+    {session === null ? (
+      <NoSession />
+    ) : unreachable ? (
+      <ApiUnreachable what="an empty request list looks exactly like a project with none made yet." />
+    ) : (
+      <DesignRequestsIndex designRequests={data?.designRequests ?? []} />
+    )}
+    </PageShell>
   );
 }
