@@ -94,6 +94,8 @@ test.describe('the production-house directory', () => {
     await page.goto('/houses');
     await addHouse(page, 'Unused House');
     await houseNamed(page, 'Unused House').getByTestId('phx-delete').click();
+    // Deletes ask first now, naming what is lost (ConfirmAction); confirmed here.
+    await houseNamed(page, 'Unused House').getByTestId('phx-delete-confirm').click();
     await expect(houseNamed(page, 'Unused House')).toHaveCount(0);
     await expect(page.getByTestId('phx-empty')).toBeVisible();
   });

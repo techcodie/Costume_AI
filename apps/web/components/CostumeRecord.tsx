@@ -33,6 +33,7 @@
 import { useState } from 'react';
 
 import type { CostumeView } from '../lib/api';
+import { ConfirmAction } from './ConfirmAction';
 
 /** The parser's own layer order, base outwards. Not a judgement. */
 const LAYER_ORDER = ['base', 'mid', 'outer', 'accessory', 'footwear', 'headwear', 'unspecified'];
@@ -333,12 +334,13 @@ function StateEditor({
                   ×{s.multiples}
                 </span>
               ) : null}
-              <button
-                type="button" className="scene-card__action" data-testid="state-remove"
-                disabled={busy} onClick={() => { void remove(s.stateName); }}
-              >
-                remove
-              </button>
+              <ConfirmAction
+                label="remove"
+                confirmLabel={`Remove ${s.stateName}`}
+                consequence="This removes this state from the garment's record."
+                className="scene-card__action" testid="state-remove"
+                disabled={busy} onConfirm={() => { void remove(s.stateName); }}
+              />
             </li>
           ))}
         </ul>

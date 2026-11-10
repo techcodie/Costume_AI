@@ -457,6 +457,8 @@ test.describe('costumes', () => {
     await expect(page.getByTestId('costume-item')).toHaveCount(2);
 
     await page.getByTestId('delete-costume').click();
+    // Deletes ask first now, naming what is lost (ConfirmAction); confirmed here.
+    await page.getByTestId('delete-costume-confirm').click();
     await expect(page.getByTestId('costume-item')).toHaveCount(1);
   });
 

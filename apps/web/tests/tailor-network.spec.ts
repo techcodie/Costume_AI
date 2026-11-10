@@ -369,6 +369,8 @@ test.describe('saying who is making a costume', () => {
     await expect(page.getByTestId('vasg-row')).toHaveCount(1, { timeout: 15_000 });
 
     await page.getByTestId('vasg-remove').first().click();
+    // Deletes ask first now, naming what is lost (ConfirmAction); confirmed here.
+    await page.getByTestId('vasg-remove-confirm').click();
     await expect(page.getByTestId('vasg-row')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId('vasg-empty')).toContainText(/nobody is assigned/i);
   });

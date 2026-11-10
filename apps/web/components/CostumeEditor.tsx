@@ -37,6 +37,7 @@ import { CostumeDesignPreview } from './CostumeDesignPreview';
 import { costumeErrorMessage } from '../lib/costume-errors';
 import { CostumeReferences } from './CostumeReferences';
 import { COLOR } from '../lib/tokens';
+import { ConfirmAction } from './ConfirmAction';
 
 interface Draft {
   name: string;
@@ -668,15 +669,15 @@ export function CostumeEditor({
                 >
                   Duplicate
                 </button>
-                <button
-                  type="button"
+                <ConfirmAction
+                  label="Delete"
+                  confirmLabel="Delete costume"
+                  consequence="This deletes the costume and its notes for this character. It cannot be undone."
                   className="button button--danger"
-                  onClick={() => void remove()}
+                  onConfirm={() => void remove()}
                   disabled={busy}
-                  data-testid="delete-costume"
-                >
-                  Delete
-                </button>
+                  testid="delete-costume"
+                />
                 {dirty ? (
                   <span className="measure__status" data-testid="costume-unsaved">
                     Unsaved changes

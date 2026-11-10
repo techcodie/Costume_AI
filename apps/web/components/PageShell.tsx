@@ -69,7 +69,8 @@
  * A skip-to-content link; breadcrumbs (Production › Section › Item); one line
  * under the title saying what the page is for (`lib/help.ts`, by the same key
  * as `active`); a slot for the page's ONE primary button; a Help button that
- * opens a side panel; and, on pages along the main path, a "Next step →" link.
+ * opens a side panel; on pages along the main path, a "Next step →" link; and
+ * the toast that confirms every save (`Toast.tsx`).
  * All of it is computed from `active`, so a page gets it by passing the key it
  * already passed.
  *
@@ -84,6 +85,7 @@ import { HelpButton } from './HelpPanel';
 import { NavIcon } from './NavIcon';
 import { Sidebar, type SidebarProduction } from './Sidebar';
 import { StudentNav, studentItemName } from './StudentNav';
+import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath } from '../lib/nav';
@@ -196,6 +198,7 @@ export async function PageShell({
         )}
       </main>
       <VisitRecorder />
+      <ToastHost />
     </div>
   );
 }
