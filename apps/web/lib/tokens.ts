@@ -235,6 +235,24 @@ export const LAYOUT = {
    */
   cardWidth: 178,
   cardGap: 8,
+  /** The icon rail, 1024px and below. Declared in `app/ux.css`. */
+  navRailWidth: '64px',
+  /** The drawer, 768px and below. */
+  drawerWidth: '300px',
+  /** The Help side panel. */
+  helpWidth: '380px',
+  /** WCAG 2.5.5 — the smallest touch target, on coarse pointers. */
+  tapTarget: '44px',
+} as const;
+
+/**
+ * OVERLAYS — the drawer scrim and the shadow under floating panels (Help, the
+ * command palette, the tour card). Added with the navigation pass; declared in
+ * `app/ux.css`'s own `:root` so `globals.css` is untouched by it.
+ */
+export const OVERLAY = {
+  scrim: 'rgba(26, 22, 17, .45)',
+  shadow: '0 18px 48px -18px rgba(60, 44, 24, .55)',
 } as const;
 
 /* ─────────────────────────────────────────────────────────────────────────

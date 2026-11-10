@@ -478,13 +478,19 @@ test.describe('navigation', () => {
     // route (/merchandise). Merch moved from the dark pair below to built
     // rather than changing the count; Design Requests is the one new item.
     //
+    // TWENTY since Content Studio LEFT the nav (web/easy-to-use). The first
+    // time this number went DOWN, and the review it forced: design/README.md
+    // records Content Studio as the one permanent refusal, so a disabled
+    // item with SOON was promising a page that will never come. Its absence
+    // is asserted below in place of its old disabled state.
+    //
     // AND THIS COUNT STAYS A LITERAL, deliberately, where the icon test's
     // did not. That one used 18 as incidental non-vacuity and now reads
     // NAV_ITEM_COUNT, because a number nobody needs to review is a number two
     // contributors will edit differently. This one is a TRIPWIRE: its whole
     // job is to go red when the rail changes so somebody looks. Deriving it
     // would make it pass silently, which is the opposite of why it is here.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(21);
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(20);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
@@ -502,20 +508,17 @@ test.describe('navigation', () => {
     await expect(embroidery).toHaveAttribute('href', '/embroidery');
 
     /*
-     * REPOINTED AT A KEY THAT IS STILL DARK. This named `nav-moodboard`, which
-     * `web/moodboards` has since built and enabled — so the assertion was
-     * claiming an item is unbuilt when it is on the screen and clickable.
+     * CONTENT STUDIO IS GONE, NOT DARK.
      *
-     * The claim being made is "an unbuilt item is honest about being unbuilt",
-     * not "Moodboards specifically is unbuilt", so it now names one that
-     * genuinely is. Read from GROUPS on the merged tree, the items with no
-     * href are content-studio, houses, content and settings.
+     * This asserted `nav-content-studio` rendered disabled with SOON — the
+     * item "staying dark PERMANENTLY". Permanent is exactly why it went: a
+     * SOON tag on the product's one deliberate refusal promised a page that
+     * will never be built. The honest rendering of "never" is absence, so the
+     * assertion is now that it is not there at all. "An unbuilt item is honest
+     * about being unbuilt" is still asserted, by Marketplace, below.
      */
-    const unbuilt = page.getByTestId('nav-content-studio');
-    await expect(unbuilt).toHaveAttribute('aria-disabled', 'true');
-    await expect(unbuilt).toHaveAttribute('data-built', 'false');
-    await expect(unbuilt).not.toHaveAttribute('href', /./);
-    await expect(unbuilt).toContainText('SOON');
+    await expect(page.getByTestId('nav-content-studio')).toHaveCount(0);
+    await expect(page.locator('.nav')).not.toContainText('Content Studio');
 
     /*
      * THE ONE OF THE COUNT'S PAIR THAT IS STILL DARK. Asserted here so the
@@ -524,6 +527,8 @@ test.describe('navigation', () => {
      * until `/merchandise` was built — so it is asserted built, at its route.
      */
     const marketplace = page.getByTestId('nav-marketplace');
+    // Shop is folded by default (lib/nav.ts); opened the way a person would.
+    await page.getByTestId('sidebar-group-shop').click();
     await expect(marketplace, 'nav-marketplace should be visible').toBeVisible();
     await expect(marketplace).toHaveAttribute('aria-disabled', 'true');
     await expect(marketplace).toHaveAttribute('data-built', 'false');
@@ -597,6 +602,10 @@ test.describe('navigation', () => {
      * `nav-settings` the same way a person would, entirely inside that
      * internal scroll, with the outer page untouched.
      */
+    // Setup is folded by default (lib/nav.ts) — opened by its summary, which is
+    // itself inside the rail's own scroll box, so reaching it moves nothing outside.
+    await page.getByTestId('sidebar-group-setup').scrollIntoViewIfNeeded();
+    await page.getByTestId('sidebar-group-setup').click();
     await page.getByTestId('nav-settings').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('nav-settings')).toBeInViewport();
     // The outer page did not move to get there.

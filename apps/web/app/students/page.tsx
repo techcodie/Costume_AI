@@ -130,7 +130,7 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
 
   return (
     <div className="shell">
-      <StudentNav active="" />
+      <StudentNav active="students" />
       <main className="main">
         <DevBanner />
         <header className="page-head">

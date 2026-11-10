@@ -20,6 +20,8 @@
 
 import Link from 'next/link';
 
+import { NavIcon } from './NavIcon';
+import { NavFrame, SearchButton } from './Sidebar';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 interface NavItem {
@@ -33,6 +35,9 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'LEARN',
     items: [
+      // `/students` itself. It highlighted nothing — every route lights up
+      // exactly one item, including the workspace's own front page.
+      { key: 'students', icon: '▦', name: 'Start here', href: '/students' },
       { key: 'student-assignments', icon: '▤', name: 'Assignments' },
       {
         key: 'student-scene', icon: '▧', name: 'Script Breakdown', href: '/scene',
@@ -76,7 +81,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
 
 export function StudentNav({ active }: { active: string }): React.ReactElement {
   return (
-    <aside className="nav" aria-label="Students workspace sections">
+    <NavFrame label="Students workspace sections">
       <div className="nav__head">
         <div className="nav__wordmark">Costume<span>AI</span></div>
         <div className="nav__rule-row">
@@ -84,6 +89,7 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
           <span className="nav__version">ATELIER · STUDENTS</span>
         </div>
         <WorkspaceSwitcher active="students" />
+        <SearchButton />
       </div>
 
       {/* Phase 46: see Sidebar.tsx's identical comment -- the same
@@ -93,7 +99,7 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
         {GROUPS.map((group) => (
           <div key={group.label} className="nav__group">
             <div className="nav__group-label">
-              {group.label}
+              <span>{group.label}</span>
               <span className="nav__group-rule" />
             </div>
             {group.items.map((item) => {
@@ -106,8 +112,9 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
                     aria-disabled="true"
                     data-testid={`student-nav-${item.key}`}
                     data-built="false"
+                    data-tip={`${item.name} — not built yet`}
                   >
-                    <span className="nav__icon" aria-hidden="true">{item.icon}</span>
+                    <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
                     <span>{item.name}</span>
                     <span className="nav__soon">SOON</span>
                   </div>
@@ -120,8 +127,10 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
                   className={`nav__item${active === item.key ? ' is-active' : ''}`}
                   data-testid={`student-nav-${item.key}`}
                   data-built="true"
+                  data-tip={item.name}
+                  aria-current={active === item.key ? 'page' : undefined}
                 >
-                  <span className="nav__icon" aria-hidden="true">{item.icon}</span>
+                  <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
                   <span>{item.name}</span>
                 </Link>
               );
@@ -142,6 +151,6 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
           </div>
         </div>
       </nav>
-    </aside>
+    </NavFrame>
   );
 }

@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 
 import './globals.css';
+/* The ease-of-use pass. Its own file, after globals.css — see its header. */
+import './ux.css';
 
 /*
  * The title said "Scene Generator" while the description one line below said
