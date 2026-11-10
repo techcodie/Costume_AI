@@ -108,6 +108,9 @@ test.describe('first run', () => {
     await useSession(context, org);
     await page.goto('/vendors');
     await expect(page.getByTestId('nav-vendors')).toHaveAttribute('aria-current', 'page');
+    // aria-current is server-rendered; the visit is recorded after hydration.
+    await expect.poll(() => page.evaluate(() => window.localStorage.getItem('costumeai.lastVisit')))
+      .toContain('"path":"/vendors"');
     await page.goto('/dashboard');
     await expect(page.getByTestId('home-continue')).toHaveAttribute('href', '/vendors');
   });
