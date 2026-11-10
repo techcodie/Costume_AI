@@ -84,11 +84,12 @@ import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
 import { NavIcon } from './NavIcon';
 import { Sidebar, type SidebarProduction } from './Sidebar';
-import { StudentNav, studentItemName } from './StudentNav';
+import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath } from '../lib/nav';
+import { studentItemName } from '../lib/student-nav';
 import { apiFetch, readSession } from '../lib/proxy';
 
 async function loadProduction(): Promise<SidebarProduction | null> {
