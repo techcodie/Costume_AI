@@ -97,6 +97,20 @@ export function SceneStudio({
       ? initialSceneId : null)
       ?? initialScenes[0]?.id ?? null,
   );
+  /*
+   * A LATER `?scene=` ON THE SAME PAGE is honoured too. The command palette
+   * (and any link) can navigate /scene → /scene?scene=<id> without a remount;
+   * the server passes the new id down, and the initial state above has
+   * already been used. Matched by id against the scenes on screen, and
+   * ignored when this draft has no such scene — same rule as on arrival.
+   */
+  useEffect(() => {
+    if (initialSceneId !== null && scenes.some((s) => s.id === initialSceneId)) {
+      setSelectedId(initialSceneId);
+    }
+    // Only when the link changes, not when the scene list is re-read: a
+    // re-read must not yank the selection back to a link followed earlier.
+  }, [initialSceneId]);
 
   /**
    * THE SHEET, NARROWED TO ONE CHARACTER — a roster key, or null for everyone.

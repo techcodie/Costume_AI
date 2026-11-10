@@ -102,11 +102,11 @@ export function CommandPalette(): React.ReactElement | null {
       const draft = drafts.find((d) => d.id === wanted) ?? newestDraft(drafts);
       const out: Result[] = [];
 
-      const characters: { id: string; name: string }[] = rosterBody.characters ?? [];
+      const characters: { id: string; canonicalName: string }[] = rosterBody.characters ?? [];
       for (const c of characters) {
         out.push({
-          id: `character:${c.id}`, kind: 'Character', label: c.name, detail: 'Character',
-          href: `/characters/${encodeURIComponent(c.id)}`, haystack: c.name.toLowerCase(),
+          id: `character:${c.id}`, kind: 'Character', label: c.canonicalName, detail: 'Character',
+          href: `/characters/${encodeURIComponent(c.id)}`, haystack: c.canonicalName.toLowerCase(),
         });
       }
 
