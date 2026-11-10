@@ -17,48 +17,10 @@
 import { DevBanner } from '../../../components/DevBanner';
 import { StudentNav } from '../../../components/StudentNav';
 import { NoSession } from '../../../components/StatePanels';
+import { TERMS } from '../../../lib/glossary';
 import { readSession } from '../../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
-
-interface Term { word: string; definition: string }
-
-/** Verbatim from CLAUDE.md's "Domain glossary" table. */
-const TERMS: Term[] = [
-  { word: 'Slugline (scene heading)', definition: 'INT. WAR ROOM - NIGHT. Starts a scene.' },
-  {
-    word: 'Secondary slugline',
-    definition: 'LATER, BACK TO SCENE, INTERCUT — looks like a heading, does not start a new scene.',
-  },
-  { word: 'Character cue', definition: 'All-caps name above dialogue, at roughly 3.7" margin.' },
-  {
-    word: 'Extension',
-    definition: '(V.O.), (O.S.), (CONT\'D) after a cue. (V.O.) means not physically present.',
-  },
-  {
-    word: 'Super',
-    definition: 'On-screen text nobody speaks — a superimposed date, a name plate, a sign. Looks exactly like a character cue and is not one.',
-  },
-  { word: 'Eighths', definition: 'Industry unit of scene length. A page = 8/8. Scene length reported as e.g. 3 2/8.' },
-  {
-    word: 'Scene number',
-    definition: 'Locked at shooting schedule. Inserted scenes get letters: 47, 47A, 47B. Never auto-renumbered.',
-  },
-  { word: 'Dual dialogue', definition: 'Two characters speaking simultaneously, printed side by side in two columns.' },
-  {
-    word: 'Shooting script',
-    definition: 'Has locked scene numbers in both margins, revision marks, coloured pages.',
-  },
-  { word: 'Spec script', definition: 'No scene numbers. Most of what this product sees early on.' },
-  {
-    word: 'Scene key',
-    definition: 'A scene\'s identity across the whole product: p: (parsed), m: (merged) or a: (added) — all three derived, all three survive a re-parse.',
-  },
-  {
-    word: 'Declined mood',
-    definition: 'The model looked at a scene and said none of the seven moods apply. Stored distinctly from "not analysed" — about a quarter of real scenes.',
-  },
-];
 
 export default async function StudentsGlossary(): Promise<React.ReactElement> {
   const session = await readSession();
