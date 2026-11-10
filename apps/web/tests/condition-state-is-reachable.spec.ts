@@ -201,10 +201,10 @@ test.describe('condition state, from the screen', () => {
      * being budgeted for. This is also the assertion that catches an add path
      * that writes two rows and a display that shows one.
      */
-    await editor
-      .locator(`[data-testid="state-row"][data-state="${chosen}"]`)
-      .getByTestId('state-remove')
-      .click();
+    const row = editor.locator(`[data-testid="state-row"][data-state="${chosen}"]`);
+    await row.getByTestId('state-remove').click();
+    // Deletes ask first now, naming what is lost (ConfirmAction); confirmed here.
+    await row.getByTestId('state-remove-confirm').click();
     await expect.poll(async () => {
       const now = await budgetFor(page);
       return now.costumes.reduce((n, c) => n + (c.physicalItems - c.garmentCount), 0);

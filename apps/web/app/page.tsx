@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 
-/** Only one screen is built. Everything else lands here and goes there. */
-export default function Home() {
-  redirect('/scene');
+/** `/` opens Home, which says what the product does and what to do first. */
+export default function Root() {
+  redirect('/dashboard');
 }

@@ -94,6 +94,8 @@ test.describe('the production-house directory', () => {
     await page.goto('/houses');
     await addHouse(page, 'Unused House');
     await houseNamed(page, 'Unused House').getByTestId('phx-delete').click();
+    // Deletes ask first now, naming what is lost (ConfirmAction); confirmed here.
+    await houseNamed(page, 'Unused House').getByTestId('phx-delete-confirm').click();
     await expect(houseNamed(page, 'Unused House')).toHaveCount(0);
     await expect(page.getByTestId('phx-empty')).toBeVisible();
   });
@@ -115,6 +117,8 @@ test.describe('the production-house directory', () => {
     await page.goto('/scene');
     const houses = page.getByTestId('nav-houses');
     await expect(houses).toHaveAttribute('data-built', 'true');
+    // Setup is folded by default (lib/nav.ts); a person opens it first.
+    await page.getByTestId('sidebar-group-setup').click();
     await houses.click();
     await expect(page).toHaveURL(/\/houses$/);
     await expect(page.getByTestId('phx-directory')).toBeVisible();

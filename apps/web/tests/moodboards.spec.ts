@@ -717,6 +717,8 @@ test.describe('reference annotation — view, annotate, request design', () => {
     await expect(detail.getByTestId('moodboards-annotation-item')).toContainText('narrower version');
 
     await detail.getByTestId('moodboards-annotation-delete').click();
+    // Deletes ask first now, naming what is lost (ConfirmAction); confirmed here.
+    await detail.getByTestId('moodboards-annotation-delete-confirm').click();
     await expect(detail.getByTestId('moodboards-annotation-item')).toHaveCount(0);
     await expect(detail.getByTestId('moodboards-annotations-empty')).toBeVisible();
   });

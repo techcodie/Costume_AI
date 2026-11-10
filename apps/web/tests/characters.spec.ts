@@ -129,7 +129,9 @@ test.describe('the roster', () => {
      */
     const sizes = page.getByTestId('nav-sizes');
     await expect(sizes).toHaveAttribute('data-built', 'true');
-    await expect(sizes).toHaveAttribute('href', '/measurements/specs');
+    // /measurements, not /measurements/specs: the section has one tab bar now
+    // (SizesTabs.tsx) and the nav lands on its Characters tab — see lib/nav.ts.
+    await expect(sizes).toHaveAttribute('href', '/measurements');
   });
 });
 
@@ -455,6 +457,8 @@ test.describe('costumes', () => {
     await expect(page.getByTestId('costume-item')).toHaveCount(2);
 
     await page.getByTestId('delete-costume').click();
+    // Deletes ask first now, naming what is lost (ConfirmAction); confirmed here.
+    await page.getByTestId('delete-costume-confirm').click();
     await expect(page.getByTestId('costume-item')).toHaveCount(1);
   });
 

@@ -31,6 +31,7 @@ import {
   type AnnotationType, type Moodboard, type MoodboardImage, type MoodboardImageAnnotation,
   type MoodboardImageCategory, type MoodboardListResponse,
 } from '../lib/api';
+import { ConfirmAction } from './ConfirmAction';
 
 interface CharacterOption { id: string; canonicalName: string }
 
@@ -937,14 +938,14 @@ function DetailPanel({
               <p className="moodboards__annotation-item-comment">{a.comment}</p>
               <div className="moodboards__annotation-item-actions">
                 <button type="button" className="button button--ghost" onClick={() => startEdit(a)}>Edit</button>
-                <button
-                  type="button"
+                <ConfirmAction
+                  label="Delete"
+                  confirmLabel="Delete note"
+                  consequence="This deletes the note on this image. The image stays."
                   className="button button--ghost"
-                  data-testid="moodboards-annotation-delete"
-                  onClick={() => void onAnnotationDelete(a.id)}
-                >
-                  Delete
-                </button>
+                  testid="moodboards-annotation-delete"
+                  onConfirm={() => void onAnnotationDelete(a.id)}
+                />
               </div>
             </li>
           ))}

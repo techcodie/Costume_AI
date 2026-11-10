@@ -47,7 +47,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import { BudgetPanel } from './BudgetPanel';
 import { ContinuityQuestions, type ContinuityQuestion } from './ContinuityQuestions';
@@ -96,8 +96,15 @@ export function CostumeWorkspace({ scriptId }: {
    * breaks the moment somebody does the thing this page is for. Falling back
    * to the table when the id no longer resolves is the honest behaviour, and
    * it is what this gets for free.
+   *
+   * ONE ENTRY POINT READS THE URL: `?costume=` on arrival, which is how the
+   * command palette opens a costume it just listed. It seeds the state and
+   * nothing more — the render below only opens it if the id resolves in the
+   * budget this page just read, so a stale link lands on the table, by the
+   * reasoning above, rather than on a costume that no longer exists.
    */
-  const [openCostume, setOpenCostume] = useState<string | null>(null);
+  const initialParams = useSearchParams();
+  const [openCostume, setOpenCostume] = useState<string | null>(initialParams.get('costume'));
 
   /*
    * §5 — the costumes that cross a story day. QUESTIONS, never findings.

@@ -198,7 +198,9 @@ test.describe('the directory', () => {
    * column header, a helper line, a placeholder.
    */
   test('the word "verified" appears nowhere on the page', async ({ page, context }) => {
-    const org = await seedOrg('tailors-unverified');
+    // The seed label becomes the production's name, which every page now shows
+    // in the sidebar and breadcrumbs — so it must not contain the word scanned for.
+    const org = await seedOrg('tailors-no-badge');
     await useSession(context, org);
     await page.goto('/vendors');
     await expect(page.getByTestId('vendor-directory'))
@@ -369,6 +371,8 @@ test.describe('saying who is making a costume', () => {
     await expect(page.getByTestId('vasg-row')).toHaveCount(1, { timeout: 15_000 });
 
     await page.getByTestId('vasg-remove').first().click();
+    // Deletes ask first now, naming what is lost (ConfirmAction); confirmed here.
+    await page.getByTestId('vasg-remove-confirm').click();
     await expect(page.getByTestId('vasg-row')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId('vasg-empty')).toContainText(/nobody is assigned/i);
   });

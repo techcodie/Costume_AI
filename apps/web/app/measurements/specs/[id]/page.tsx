@@ -88,6 +88,7 @@ function Shell({ crumb, children }: { crumb: string; children: React.ReactNode }
       active="sizes"
       title={<>Sizes <em>&amp; Measurements</em></>}
       crumb={<><Link className="link" href="/measurements/specs">← Specifications</Link> · {crumb}</>}
+      item={crumb}
     >
       {children}
     </PageShell>

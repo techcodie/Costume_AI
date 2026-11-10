@@ -1,0 +1,80 @@
+/**
+ * ONE ICON SET, DRAWN HERE.
+ *
+ * The sidebar used Unicode glyphs (▦ ▣ ▧ …). They render in whatever font the
+ * platform falls back to, at whatever weight that font has, so the rail looked
+ * like three typefaces at once. These are inline SVG on a 24-unit grid with one
+ * stroke width, drawn at 16px or 20px, coloured by `currentColor` so the nav's
+ * own text colours apply. No icon library: twenty-odd paths do not need one.
+ *
+ * Decorative everywhere they are used — the label beside them, or a tooltip
+ * and `aria-label` on the control, carries the meaning — so they are always
+ * `aria-hidden`.
+ */
+
+const PATHS: Record<string, string> = {
+  dashboard: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5',
+  scene: 'M3 8h18v12H3zM3 8l2.5-4h4L7 8m4.5 0L14 4h4l-2.5 4',
+  characters: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5',
+  cast: 'M9 10a3 3 0 100-6 3 3 0 000 6zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.5a3 3 0 010 5.5M18 14.8c1.8.7 3 2.4 3 5.2',
+  costume: 'M12 6a2 2 0 112-2M12 6v2L3 15h18l-9-7M5 15v5h14v-5',
+  sizes: 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
+  moodboard: 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
+  embroidery: 'M20 4L8 16M17 3.5l3.5 3.5M8 16l-3 5-1-1 5-3M6 9c-2 2-2 5 0 7',
+  'design-requests': 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
+  budget: 'M6 4h12M6 9h12M6 4c5 0 7 2 7 5s-2 5-7 5h2l8 7',
+  vendors: 'M6 7a3 3 0 100-.01M6 17a3 3 0 100 .01M8.5 8.5L20 19M8.5 15.5L20 5',
+  breakdown: 'M7 8V3h10v5M7 17H4v-9h16v9h-3M7 14h10v7H7z',
+  reports: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
+  history: 'M3 12a9 9 0 109-9 9 9 0 00-7 3.3M3 3v4h4M12 7v5l3 2',
+  projects: 'M3 6h6l2 2h10v12H3z',
+  houses: 'M4 21V5l8-2v18M12 9h8v12M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2M2 21h20',
+  content: 'M3 12V3h9l9 9-9 9zM7.5 7.5h.01',
+  settings: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+  merchandise: 'M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 01-8 0z',
+  marketplace: 'M3 9l2-5h14l2 5M3 9v11h18V9M3 9h18M9 20v-6h6v6',
+  // Students workspace
+  students: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5',
+  'student-assignments': 'M9 4h6v3H9zM6 5H4v16h16V5h-2M8 12h8M8 16h5',
+  'student-scene': 'M3 8h18v12H3zM3 8l2.5-4h4L7 8m4.5 0L14 4h4l-2.5 4',
+  'student-library': 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 2 15.5-3.5 1z',
+  'student-moodboards': 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
+  'student-measurements': 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
+  'student-costume': 'M12 6a2 2 0 112-2M12 6v2L3 15h18l-9-7M5 15v5h14v-5',
+  'student-embroidery': 'M20 4L8 16M17 3.5l3.5 3.5M8 16l-3 5-1-1 5-3M6 9c-2 2-2 5 0 7',
+  'student-merchandise': 'M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 01-8 0z',
+  'student-glossary': 'M4 4h7a2 2 0 012 2v14a2 2 0 00-2-2H4zM20 4h-7a2 2 0 00-2 2v14a2 2 0 012-2h7z',
+  'student-design-requests': 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
+  'student-feedback': 'M4 4h16v12H9l-5 4z',
+  // Controls
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  close: 'M6 6l12 12M18 6L6 18',
+  help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17h.01',
+  chevron: 'M9 6l6 6-6 6',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+  check: 'M5 12l5 5L20 7',
+};
+
+export function NavIcon({ name, size = 16 }: {
+  name: string;
+  size?: 16 | 20;
+}): React.ReactElement {
+  return (
+    <svg
+      className="navicon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={PATHS[name] ?? PATHS['reports']} />
+    </svg>
+  );
+}

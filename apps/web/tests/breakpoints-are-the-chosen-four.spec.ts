@@ -44,13 +44,20 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-const CSS = readFileSync(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), '../app/globals.css'),
-  'utf8',
-);
+const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
+/* Both stylesheets: app/ux.css carries the navigation pass's two widths. */
+const CSS = `${readFileSync(path.join(APP, 'globals.css'), 'utf8')}\n${readFileSync(path.join(APP, 'ux.css'), 'utf8')}`;
 
 /** The chosen set. Adding one here is a deliberate act, which is the point. */
-const CHOSEN = ['700px', '900px', '1280px', '1700px'];
+const CHOSEN = ['700px', '900px', '1280px', '1700px', '767px', '1023px'];
+/*
+ * 767 AND 1023 ADDED DELIBERATELY (web/easy-to-use), which is the act this
+ * constant asks for. They are the navigation's: BELOW 1024 the full rail
+ * becomes an icon rail, BELOW 768 a drawer — so 1024 and 768 themselves
+ * keep the wider layout. They live in
+ * app/ux.css, and the file title's "four" is now the content breakpoints;
+ * these two are the nav's own.
+ */
 
 /**
  * ── ONE WIDTH THAT IS NOT A BREAKPOINT ──

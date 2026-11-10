@@ -18,8 +18,7 @@
  */
 import Link from 'next/link';
 
-import { DevBanner } from '../../../components/DevBanner';
-import { StudentNav } from '../../../components/StudentNav';
+import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
 import {
@@ -103,133 +102,127 @@ export default async function StudentsLibrary(): Promise<React.ReactElement> {
   const totalProducts = merchandise?.collections.reduce((n, c) => n + c.productCount, 0) ?? null;
 
   return (
-    <div className="shell">
-      <StudentNav active="student-library" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">Lib<em>rary</em></h1>
-          <div className="page-head__crumb" data-testid="students-library-crumb">
-            {session === null ? 'NOT SIGNED IN'
+    <PageShell
+      active="student-library" workspace="students"
+      title={<>Lib<em>rary</em></>}
+      crumb={<span data-testid="students-library-crumb">{session === null ? 'NOT SIGNED IN'
               : anyUnreachable ? 'SOME DATA COULD NOT BE READ'
-                : 'Real resources from your current production'}
-          </div>
-        </header>
+                : 'Real resources from your current production'}</span>}
+    >
 
-        {session === null ? <NoSession /> : null}
+    {session === null ? <NoSession /> : null}
 
-        {session !== null ? (
-          <div data-testid="students-library-page" data-hydrated="true">
-            {anyUnreachable ? (
-              <ApiUnreachable what="an empty category here could mean either nothing has been uploaded yet or a service that is actually down, and only one of those is honest to show." />
-            ) : null}
-
-            <section className="panel" data-testid="students-library-study-boards">
-              <div className="panel__eyebrow">YOUR STUDY BOARDS</div>
-              <h2 className="panel__headline">Your own research, kept apart from the production’s boards</h2>
-              <div className="students-library-grid">
-                <Link href="/students/moodboards" className="students-library-card" data-testid="students-library-card-study-boards">
-                  <span className="students-library-card__title">Study Boards</span>
-                  <span className="students-library-card__count">
-                    {studyBoardCount === null || studyPinCount === null
-                      ? 'not available'
-                      : `${studyBoardCount} board${studyBoardCount === 1 ? '' : 's'} · ${studyPinCount} pin${studyPinCount === 1 ? '' : 's'}`}
-                  </span>
-                  <span className="students-library-card__detail">
-                    A brief, keywords, a palette and sources for each question you research.
-                  </span>
-                </Link>
-              </div>
-            </section>
-
-            <section className="panel" data-testid="students-library-references">
-              <div className="panel__eyebrow">REFERENCE IMAGES</div>
-              <h2 className="panel__headline">By category, from your Moodboards</h2>
-              <p className="panel__detail">
-                {totalReferenceImages === 0
-                  ? 'Nothing uploaded yet — add references in Moodboards and they will be categorised here.'
-                  : `${totalReferenceImages} reference image${totalReferenceImages === 1 ? '' : 's'} across every board in your current production.`}
-              </p>
-              <div className="students-library-grid" data-testid="students-library-reference-grid">
-                {MOODBOARD_IMAGE_CATEGORIES.map((category) => {
-                  const tally = categoryTally[category];
-                  return (
-                    <Link
-                      key={category}
-                      // Phase 45: `category` comes only from iterating the
-                      // real `MOODBOARD_IMAGE_CATEGORIES` vocabulary above —
-                      // every value here is guaranteed valid by construction,
-                      // never a second, hand-typed category list that could
-                      // drift from Moodboards' own.
-                      href={`/moodboards?category=${category}`}
-                      className="students-library-card"
-                      data-testid={`students-library-category-${category}`}
-                    >
-                      <span className="students-library-card__title">{CATEGORY_LABEL[category]}</span>
-                      <span className="students-library-card__count">
-                        {tally.total === 0 ? 'none yet' : `${tally.available} of ${tally.total} available`}
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="panel" data-testid="students-library-cast">
-              <div className="panel__eyebrow">CAST &amp; COSTUMES</div>
-              <h2 className="panel__headline">Characters, measurements and saved looks</h2>
-              <div className="students-library-grid" data-testid="students-library-cast-grid">
-                <Link href="/characters" className="students-library-card" data-testid="students-library-card-characters">
-                  <span className="students-library-card__title">Cast Roster</span>
-                  <span className="students-library-card__count">
-                    {characters === null ? 'not available' : `${characters.length} character${characters.length === 1 ? '' : 's'}`}
-                  </span>
-                  <span className="students-library-card__detail">Parsed from your current production&apos;s script.</span>
-                </Link>
-                <Link href="/measurements/specs" className="students-library-card" data-testid="students-library-card-measurements">
-                  <span className="students-library-card__title">Sizes &amp; Measurements</span>
-                  <span className="students-library-card__count">
-                    {measuredCount === null ? 'not available' : `${measuredCount} measured`}
-                  </span>
-                  <span className="students-library-card__detail">Garment specifications and the fitting simulator.</span>
-                </Link>
-                <Link href="/costume" className="students-library-card" data-testid="students-library-card-looks">
-                  <span className="students-library-card__title">Costume Looks</span>
-                  <span className="students-library-card__count">
-                    {totalLooks === null ? 'not available' : `${totalLooks} saved look${totalLooks === 1 ? '' : 's'}`}
-                  </span>
-                  <span className="students-library-card__detail">Across every character in the cast roster.</span>
-                </Link>
-              </div>
-            </section>
-
-            <section className="panel" data-testid="students-library-concepts">
-              <div className="panel__eyebrow">DESIGN REQUESTS &amp; CONCEPTS</div>
-              <h2 className="panel__headline">Ideas raised against a reference, and what came back</h2>
-              <div className="students-library-grid" data-testid="students-library-concepts-grid">
-                <Link href="/design-requests" className="students-library-card" data-testid="students-library-card-requests">
-                  <span className="students-library-card__title">Design Requests</span>
-                  <span className="students-library-card__count">
-                    {designRequests === null ? 'not available' : `${designRequests.designRequests.length} request${designRequests.designRequests.length === 1 ? '' : 's'}`}
-                  </span>
-                  <span className="students-library-card__detail">
-                    {requestsWithConcepts === null ? '' : `${requestsWithConcepts} with at least one generated concept.`}
-                  </span>
-                </Link>
-                <Link href="/merchandise" className="students-library-card" data-testid="students-library-card-merchandise">
-                  <span className="students-library-card__title">Movie Merch Collections</span>
-                  <span className="students-library-card__count">
-                    {merchandise === null ? 'not available' : `${merchandise.collections.length} collection${merchandise.collections.length === 1 ? '' : 's'}`}
-                  </span>
-                  <span className="students-library-card__detail">
-                    {totalProducts === null ? '' : `${totalProducts} product${totalProducts === 1 ? '' : 's'} across them.`}
-                  </span>
-                </Link>
-              </div>
-            </section>
-          </div>
+    {session !== null ? (
+      <div data-testid="students-library-page" data-hydrated="true">
+        {anyUnreachable ? (
+          <ApiUnreachable what="an empty category here could mean either nothing has been uploaded yet or a service that is actually down, and only one of those is honest to show." />
         ) : null}
-      </main>
-    </div>
+
+        <section className="panel" data-testid="students-library-study-boards">
+          <div className="panel__eyebrow">YOUR STUDY BOARDS</div>
+          <h2 className="panel__headline">Your own research, kept apart from the production’s boards</h2>
+          <div className="students-library-grid">
+            <Link href="/students/moodboards" className="students-library-card" data-testid="students-library-card-study-boards">
+              <span className="students-library-card__title">Study Boards</span>
+              <span className="students-library-card__count">
+                {studyBoardCount === null || studyPinCount === null
+                  ? 'not available'
+                  : `${studyBoardCount} board${studyBoardCount === 1 ? '' : 's'} · ${studyPinCount} pin${studyPinCount === 1 ? '' : 's'}`}
+              </span>
+              <span className="students-library-card__detail">
+                A brief, keywords, a palette and sources for each question you research.
+              </span>
+            </Link>
+          </div>
+        </section>
+
+        <section className="panel" data-testid="students-library-references">
+          <div className="panel__eyebrow">REFERENCE IMAGES</div>
+          <h2 className="panel__headline">By category, from your Moodboards</h2>
+          <p className="panel__detail">
+            {totalReferenceImages === 0
+              ? 'Nothing uploaded yet — add references in Moodboards and they will be categorised here.'
+              : `${totalReferenceImages} reference image${totalReferenceImages === 1 ? '' : 's'} across every board in your current production.`}
+          </p>
+          <div className="students-library-grid" data-testid="students-library-reference-grid">
+            {MOODBOARD_IMAGE_CATEGORIES.map((category) => {
+              const tally = categoryTally[category];
+              return (
+                <Link
+                  key={category}
+                  // Phase 45: `category` comes only from iterating the
+                  // real `MOODBOARD_IMAGE_CATEGORIES` vocabulary above —
+                  // every value here is guaranteed valid by construction,
+                  // never a second, hand-typed category list that could
+                  // drift from Moodboards' own.
+                  href={`/moodboards?category=${category}`}
+                  className="students-library-card"
+                  data-testid={`students-library-category-${category}`}
+                >
+                  <span className="students-library-card__title">{CATEGORY_LABEL[category]}</span>
+                  <span className="students-library-card__count">
+                    {tally.total === 0 ? 'none yet' : `${tally.available} of ${tally.total} available`}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="panel" data-testid="students-library-cast">
+          <div className="panel__eyebrow">CAST &amp; COSTUMES</div>
+          <h2 className="panel__headline">Characters, measurements and saved looks</h2>
+          <div className="students-library-grid" data-testid="students-library-cast-grid">
+            <Link href="/characters" className="students-library-card" data-testid="students-library-card-characters">
+              <span className="students-library-card__title">Cast Roster</span>
+              <span className="students-library-card__count">
+                {characters === null ? 'not available' : `${characters.length} character${characters.length === 1 ? '' : 's'}`}
+              </span>
+              <span className="students-library-card__detail">Parsed from your current production&apos;s script.</span>
+            </Link>
+            <Link href="/measurements/specs" className="students-library-card" data-testid="students-library-card-measurements">
+              <span className="students-library-card__title">Sizes &amp; Measurements</span>
+              <span className="students-library-card__count">
+                {measuredCount === null ? 'not available' : `${measuredCount} measured`}
+              </span>
+              <span className="students-library-card__detail">Garment specifications and the fitting simulator.</span>
+            </Link>
+            <Link href="/costume" className="students-library-card" data-testid="students-library-card-looks">
+              <span className="students-library-card__title">Costume Looks</span>
+              <span className="students-library-card__count">
+                {totalLooks === null ? 'not available' : `${totalLooks} saved look${totalLooks === 1 ? '' : 's'}`}
+              </span>
+              <span className="students-library-card__detail">Across every character in the cast roster.</span>
+            </Link>
+          </div>
+        </section>
+
+        <section className="panel" data-testid="students-library-concepts">
+          <div className="panel__eyebrow">DESIGN REQUESTS &amp; CONCEPTS</div>
+          <h2 className="panel__headline">Ideas raised against a reference, and what came back</h2>
+          <div className="students-library-grid" data-testid="students-library-concepts-grid">
+            <Link href="/design-requests" className="students-library-card" data-testid="students-library-card-requests">
+              <span className="students-library-card__title">Design Requests</span>
+              <span className="students-library-card__count">
+                {designRequests === null ? 'not available' : `${designRequests.designRequests.length} request${designRequests.designRequests.length === 1 ? '' : 's'}`}
+              </span>
+              <span className="students-library-card__detail">
+                {requestsWithConcepts === null ? '' : `${requestsWithConcepts} with at least one generated concept.`}
+              </span>
+            </Link>
+            <Link href="/merchandise" className="students-library-card" data-testid="students-library-card-merchandise">
+              <span className="students-library-card__title">Movie Merch Collections</span>
+              <span className="students-library-card__count">
+                {merchandise === null ? 'not available' : `${merchandise.collections.length} collection${merchandise.collections.length === 1 ? '' : 's'}`}
+              </span>
+              <span className="students-library-card__detail">
+                {totalProducts === null ? '' : `${totalProducts} product${totalProducts === 1 ? '' : 's'} across them.`}
+              </span>
+            </Link>
+          </div>
+        </section>
+      </div>
+    ) : null}
+    </PageShell>
   );
 }

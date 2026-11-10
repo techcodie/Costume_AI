@@ -75,7 +75,15 @@ test.describe('what a person can now reach', () => {
      * that the page exists, which is the caveat being honoured rather than
      * dropped.
      */
-    for (const key of ['content-studio', 'marketplace'] as const) {
+    /*
+     * CONTENT STUDIO LEFT THE LIST BELOW, AND THE NAV (web/easy-to-use).
+     * The reasoning above is why: "staying dark PERMANENTLY" is a SOON tag
+     * promising a page that will never come. It is asserted ABSENT instead,
+     * which is the stronger claim — a disabled item can be enabled by one
+     * edit, an absent one cannot be clicked at all.
+     */
+    await expect(page.getByTestId('nav-content-studio')).toHaveCount(0);
+    for (const key of ['marketplace'] as const) {
       const soon = page.getByTestId(`nav-${key}`);
       await expect(soon, `nav-${key} should still be dark`)
         .toHaveAttribute('data-built', 'false');
@@ -446,13 +454,13 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     walk(appDir, '');
 
     /*
-     * `/` redirects to /scene and has no session branch of its own. The four
+     * `/` redirects to /dashboard and has no session branch of its own. The four
      * parameterised routes cannot be visited without seeding a row first, so
      * they are asserted in their own specs — named here so they are accounted
      * for rather than silently missing.
      */
     const EXCEPTIONS = [
-      /* `/` redirects to /scene and has no session branch of its own. */
+      /* `/` redirects to Home (/dashboard) and has no session branch of its own. */
       '/',
       /* Parameterised, and covered above with a placeholder id — the walk
          yields the literal bracket form, which no `page.goto` ever uses. */
