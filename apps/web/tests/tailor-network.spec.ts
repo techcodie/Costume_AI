@@ -198,7 +198,9 @@ test.describe('the directory', () => {
    * column header, a helper line, a placeholder.
    */
   test('the word "verified" appears nowhere on the page', async ({ page, context }) => {
-    const org = await seedOrg('tailors-unverified');
+    // The seed label becomes the production's name, which every page now shows
+    // in the sidebar and breadcrumbs — so it must not contain the word scanned for.
+    const org = await seedOrg('tailors-no-badge');
     await useSession(context, org);
     await page.goto('/vendors');
     await expect(page.getByTestId('vendor-directory'))
