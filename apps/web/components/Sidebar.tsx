@@ -49,6 +49,10 @@ export function NavFrame({ label, children }: {
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  /* README rule 7 again: a click before React attaches goes nowhere. The menu
+     button is disabled until it can answer, so nothing presses a dead button. */
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
 
   // Navigating closes the drawer: a link inside it was the way out.
   useEffect(() => { setOpen(false); }, [pathname]);
@@ -74,6 +78,7 @@ export function NavFrame({ label, children }: {
         data-testid="sidebar-menu"
         aria-expanded={open}
         aria-controls="sidebar-drawer"
+        disabled={!hydrated}
         onClick={() => setOpen((v) => !v)}
       >
         <NavIcon name={open ? 'close' : 'menu'} size={20} />

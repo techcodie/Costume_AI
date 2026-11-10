@@ -128,7 +128,7 @@ export const HELP: Record<string, PageHelp> = {
   },
   vendors: {
     purpose: 'The tailors and suppliers this production works with.',
-    about: 'A directory you keep yourself: who you work with, and which costumes each of them is making. Nobody here is rated or verified by the app.',
+    about: 'A directory you keep yourself: who you work with, and which costumes each of them is making. The app does not rate or vouch for anyone here.',
     steps: [
       'Add a tailor or supplier.',
       'Assign them the costumes they are making.',
