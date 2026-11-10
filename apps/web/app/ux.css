@@ -22,7 +22,7 @@
  *
  * @prefix navicon      sidebar      cmdk         help         term
  * @prefix pageshell    home         tour         sizestabs
- * @prefix skeleton     toast        confirm
+ * @prefix toast        confirm
  */
 
 :root {
@@ -461,18 +461,6 @@
 .sizestabs__bar-count small { color: var(--ink-tertiary); }
 .sizestabs__bar-track { height: 10px; background: var(--inset); border-radius: var(--radius-sharp); overflow: hidden; }
 .sizestabs__bar-fill { display: block; height: 100%; width: var(--sizestabs-fill, 0%); background: var(--accent); }
-
-/* ── loading skeleton ───────────────────────────────────────────────────── */
-.skeleton__line, .skeleton__title, .skeleton__block {
-  background: var(--inset); border-radius: var(--radius); margin-bottom: var(--space-lg);
-  animation: skeleton-pulse 1.4s ease-in-out infinite;
-}
-.skeleton__line { height: 12px; width: 48%; }
-.skeleton__line--short { width: 22%; }
-.skeleton__title { height: 26px; width: 34%; }
-.skeleton__block { height: 180px; width: 100%; margin-top: var(--space-xl); }
-.skeleton__block--low { height: 96px; }
-@keyframes skeleton-pulse { 50% { opacity: .55; } }
 
 /* ── toast ──────────────────────────────────────────────────────────────── */
 .toast { position: fixed; left: var(--space-xl); bottom: var(--space-xl); z-index: 80; pointer-events: none; }

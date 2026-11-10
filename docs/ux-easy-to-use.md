@@ -118,10 +118,12 @@ overrides in `ux.css` where the navigation changed shape.
   where the main task is a navigation: "Measure the cast" on Characters, and
   "Enter rates on Costume Workspace" on Budgeting. On the other pages the
   main action sits inside the page's own panel and was left there.
-- **Loading**: `app/loading.tsx` is a skeleton of the shell, shown while a
-  server-rendered page loads. It is grey blocks only, with a status line for
-  screen readers. Pages already had their own empty and error states; those
-  were left alone. A failed read still never looks like an empty list.
+- **Loading**: no route-level skeleton. An `app/loading.tsx` was tried and
+  removed: it makes Next stream every page, which sends status 200 before
+  `notFound()` can answer 404, and `body-surface-polish.spec.ts` caught a
+  deep link to an unknown spec returning 200. Pages keep their existing
+  loading, empty and error panels; a failed read still never looks like an
+  empty list.
 - **Folding detail away when nothing is wrong.** When a parse is confident,
   has no warning above info and no close call, Scene Studio's format bar
   folds to "Read as a standard screenplay (INT./EXT. headings) · fountain ·
