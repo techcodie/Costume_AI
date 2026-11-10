@@ -199,6 +199,26 @@ existing button roles (`button`, `--ghost`, `--danger`, `--small`), the one
 4. **No new runtime dependencies.** Icons, bars, palette, tour, toasts and
    confirmations are written by hand.
 
+## Found and fixed while verifying
+
+The first full e2e run of this branch (1091 passed, 57 failed) found these,
+each fixed in its own commit:
+
+- **A route-level `app/loading.tsx` turned 404s into 200s.** Streaming sends
+  the status before `notFound()` can set it. Removed.
+- **Students subpages threw on the server.** PageShell called a function
+  exported from the `'use client'` StudentNav. The list moved to
+  `lib/student-nav.ts`.
+- **Clicks and file choices made before hydration were lost** (README rule
+  7) in Embroidery Studio's file input and on the drawer's Menu button. The
+  heavier shell widened that window. The input now renders only after
+  hydration, and the button is disabled until then.
+- **The Menu bar sat above the study viewer's overlay** and blocked its close
+  button. It now sits below page overlays.
+- **The production name appears on every page**, so a test whose seeded
+  production was named "…unverified…" found the word it forbids. The seed
+  label was renamed.
+
 ## Left out, and why
 
 - **Families with real data, and "who plays this character"**: these need an
