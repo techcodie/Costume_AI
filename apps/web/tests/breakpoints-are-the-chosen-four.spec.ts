@@ -49,11 +49,12 @@ const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
 const CSS = `${readFileSync(path.join(APP, 'globals.css'), 'utf8')}\n${readFileSync(path.join(APP, 'ux.css'), 'utf8')}`;
 
 /** The chosen set. Adding one here is a deliberate act, which is the point. */
-const CHOSEN = ['700px', '900px', '1280px', '1700px', '768px', '1024px'];
+const CHOSEN = ['700px', '900px', '1280px', '1700px', '767px', '1023px'];
 /*
- * 768 AND 1024 ADDED DELIBERATELY (web/easy-to-use), which is the act this
- * constant asks for. They are the navigation's: 1024 is where the full rail
- * becomes an icon rail, 768 where it becomes a drawer. They live in
+ * 767 AND 1023 ADDED DELIBERATELY (web/easy-to-use), which is the act this
+ * constant asks for. They are the navigation's: BELOW 1024 the full rail
+ * becomes an icon rail, BELOW 768 a drawer — so 1024 and 768 themselves
+ * keep the wider layout. They live in
  * app/ux.css, and the file title's "four" is now the content breakpoints;
  * these two are the nav's own.
  */

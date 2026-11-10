@@ -108,10 +108,10 @@
 /* The menu button and its scrim exist only at drawer width. */
 .sidebar__menu, .sidebar__scrim { display: none; }
 
-/* ── 1024px and below: the icon rail ─────────────────────────────────────
+/* ── below 1024px: the icon rail ─────────────────────────────────────
  * Scoped `.shell > .nav` so it outranks the older 900px strip and 700px rail
  * rules in globals.css; those described a layout this pass replaced. */
-@media (max-width: 1024px) {
+@media (max-width: 1023px) {
   .shell { flex-direction: row; }
   .shell > .nav {
     width: var(--nav-rail-width); flex: 0 0 var(--nav-rail-width); max-width: none;
@@ -166,8 +166,8 @@
   .main { padding: var(--space-2xl) var(--space-xl); }
 }
 
-/* ── 768px and below: the drawer ────────────────────────────────────────── */
-@media (max-width: 768px) {
+/* ── below 768px: the drawer ────────────────────────────────────────── */
+@media (max-width: 767px) {
   .shell { flex-direction: column; }
   .shell > .nav {
     position: fixed; left: 0; top: 0; z-index: 60;
@@ -285,7 +285,7 @@
 .help__term dt { font-weight: 600; color: var(--ink); }
 .help__term dd { margin: var(--space-xs) 0 0; line-height: 1.55; }
 .help__again { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-md); }
-@media (max-width: 768px) { .help__panel { width: 100vw; } }
+@media (max-width: 767px) { .help__panel { width: 100vw; } }
 
 /* ── jargon ────────────────────────────────────────────────────────────── */
 .term {
@@ -335,7 +335,7 @@
 .cmdk__detail { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); white-space: nowrap; }
 .cmdk__status { padding: var(--space-md) var(--space-lg); font-size: var(--size-meta); color: var(--ink-tertiary); border-top: 1px solid var(--rule); }
 .cmdk__status:empty { display: none; }
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .cmdk__option { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
   .cmdk__dialog { margin-top: var(--space-xl); }
 }

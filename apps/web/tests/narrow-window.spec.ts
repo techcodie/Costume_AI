@@ -37,8 +37,8 @@ import { test, expect } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
 
-/** Where the drawer takes over, and (RAIL) where the icon rail does. The
- *  two widths the navigation pass chose; app/ux.css holds the same two. */
+/** Below BREAKPOINT the nav is a drawer, below RAIL an icon rail; each width
+ *  itself keeps the wider layout. app/ux.css holds the same two (as 767/1023). */
 const BREAKPOINT = 768;
 const RAIL = 1024;
 
@@ -98,7 +98,7 @@ test.describe('a narrow window', () => {
     const org = await seedOrg('rail-window');
     await useSession(context, org);
 
-    await page.setViewportSize({ width: BREAKPOINT + 1, height: 900 });
+    await page.setViewportSize({ width: BREAKPOINT, height: 900 });
     await page.goto('/characters');
     const nav = page.locator('.nav');
     await expect(nav).toBeVisible();
@@ -123,7 +123,7 @@ test.describe('a narrow window', () => {
     const org = await seedOrg('wide-window');
     await useSession(context, org);
 
-    await page.setViewportSize({ width: RAIL + 1, height: 900 });
+    await page.setViewportSize({ width: RAIL, height: 900 });
     await page.goto('/characters');
     const nav = page.locator('.nav');
     await expect(nav).toBeVisible();

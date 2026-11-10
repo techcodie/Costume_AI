@@ -17,9 +17,9 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher';
  *
  * ── THREE WIDTHS, ONE COMPONENT ──
  *
- * Above 1024px it is the full rail. From 1024px down it is an icon rail, and
- * each item's name appears as a tooltip on hover and on keyboard focus. From
- * 768px down it leaves the page entirely and becomes a drawer behind a menu
+ * At 1024px and wider it is the full rail. Below 1024px it is an icon rail,
+ * and each item's name appears as a tooltip on hover and on keyboard focus.
+ * Below 768px it leaves the page entirely and becomes a drawer behind a menu
  * button. All three are this one tree, switched by CSS in `app/ux.css`; the
  * only state here is whether the drawer is open. A second navigation component
  * for small screens would be a second list to keep true.
