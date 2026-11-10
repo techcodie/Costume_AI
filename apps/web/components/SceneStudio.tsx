@@ -1270,6 +1270,7 @@ export function SceneStudio({
 
           <ProfileStrip
             noSceneNumbers={scenes.length > 0 && !showNumbers}
+            allClear={script.warnings.every((w) => w.severity === 'info')}
             profile={script.parseProfile}
             sceneCount={script.sceneCount}
             pageCount={script.pageCount}

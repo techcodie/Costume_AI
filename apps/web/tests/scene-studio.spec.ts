@@ -264,6 +264,16 @@ test.describe('the four states', () => {
     await expectBreakdown(page);
 
     await expect(page.getByTestId('profile-strip')).toBeVisible();
+    /*
+     * FOLDED WHEN NOTHING IS WRONG (web/easy-to-use): a confident parse with
+     * no warning and no close call reads as one plain line with Details. The
+     * confidence and the override are one click in — opened here the way a
+     * person would. A warned or close parse never folds; the 0.61 test below
+     * reads its confidence with no click, which is that guarantee asserted.
+     */
+    if (await page.getByTestId('profile-strip').getAttribute('data-folded') === 'true') {
+      await page.getByTestId('profile-details').click();
+    }
     await expect(page.getByTestId('profile-confidence')).toHaveText(/confidence \d\.\d\d/);
     // The override control. Every correction is a labelled example.
     await expect(page.getByTestId('format-override')).toBeVisible();

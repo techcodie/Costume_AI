@@ -46,6 +46,8 @@ test.describe('first run', () => {
     await expect(page).toHaveURL(/\/scene\?sample=1/);
     await expectBreakdown(page);
     await expect(page.getByTestId('scene-count')).toHaveText(`${SAMPLE_SCRIPT.scenes} scenes`);
+    // A confident parse with no warning folds its format bar to one line.
+    await expect(page.getByTestId('profile-strip')).toHaveAttribute('data-folded', 'true');
 
     await page.goto('/characters');
     await expect(page.getByTestId('character-card')).toHaveCount(SAMPLE_SCRIPT.speakingCharacters);
