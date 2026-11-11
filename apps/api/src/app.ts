@@ -6,6 +6,8 @@
  * with the LLM stage, which is where the seconds are (architecture.md §1.1
  * splits exactly those two SLOs).
  */
+import process from 'node:process';
+
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyJwt from '@fastify/jwt';
 import postgres from 'postgres';
@@ -38,6 +40,15 @@ import { registerDesignRequests } from './routes/design-requests.js';
 import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
 import { registerProductionHouses } from './routes/production-houses.js';
+import { registerMoodboardImports, type MoodboardImportOptions } from './routes/moodboard-imports.js';
+import { registerMoodboardStudio } from './routes/moodboard-studio.js';
+import { registerMoodboardEdits, type MoodboardEditOptions } from './routes/moodboard-edits.js';
+import { registerMoodboardComments } from './routes/moodboard-comments.js';
+import { registerPinterest } from './routes/pinterest.js';
+import type { PinterestConfig } from './moodboards/pinterest.js';
+import { registerStock } from './routes/stock.js';
+import type { StockConfig } from './moodboards/stock.js';
+import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import { registerScriptDelete } from './routes/script-delete.js';
@@ -58,7 +69,25 @@ export interface ServerOptions {
    * connection to two requests cannot demonstrate the property either way.
    */
   poolSize?: number;
-  logger?: boolean;
+  /** `true` logs to stdout. A stream is for tests that read what was logged. */
+  logger?: boolean | { stream: { write: (line: string) => void } };
+  /**
+   * Moodboard switches (link import, its test origin). Optional and additive:
+   * `server.ts` reads them from the environment with `readMoodboardConfig`;
+   * absent means the defaults — link import on, no test origin.
+   */
+  moodboards?: MoodboardConfig;
+  /** Tests only: a stand-in network or limiter for the link importer. */
+  moodboardImports?: Omit<MoodboardImportOptions, 'config'>;
+  /** Tests only: a stand-in for the AI edit provider call. */
+  moodboardEdits?: Omit<MoodboardEditOptions, 'config'>;
+  /**
+   * Pinterest connect (optional feature). `config` null means off; `missing`
+   * names the variables to set, reported outside production only.
+   */
+  pinterest?: { config: PinterestConfig | null; missing: string[] };
+  /** Stock photo search (optional feature). Null or absent means off. */
+  stock?: StockConfig | null;
   /**
    * The one credential, or absent.
    *
@@ -518,6 +547,25 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
   registerStudyBoards(app, orgRoute, storage);
+  const pinterest = options.pinterest ?? { config: null, missing: [] };
+  const developing = process.env['NODE_ENV'] !== 'production';
+  registerMoodboardImports(app, orgRoute, storage, {
+    config: options.moodboards ?? readMoodboardConfig({}),
+    ...options.moodboardImports,
+    extraCapabilities: {
+      pinterestConnect: pinterest.config !== null,
+      stockSearch: (options.stock ?? null) !== null,
+      ...(developing && pinterest.config === null ? { pinterestMissing: pinterest.missing } : {}),
+    },
+  });
+  registerPinterest(app, orgRoute, storage, { pinterest: pinterest.config, moodboards: options.moodboards ?? readMoodboardConfig({}) });
+  registerStock(app, orgRoute, storage, { stock: options.stock ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}) });
+  registerMoodboardStudio(app, orgRoute);
+  registerMoodboardEdits(app, orgRoute, storage, {
+    config: options.moodboards ?? readMoodboardConfig({}),
+    ...options.moodboardEdits,
+  });
+  registerMoodboardComments(app, orgRoute);
   registerMerchandise(app, orgRoute, storage);
   registerDesignRequests(app, orgRoute, storage);
 

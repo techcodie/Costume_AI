@@ -205,7 +205,7 @@ export interface Storage {
    * image tag, which resolves the URL once on mount rather than holding it
    * open, and a page reload gets a fresh one regardless.
    */
-  presignDownload(storageKey: string): { url: string; expiresInSeconds: number };
+  presignDownload(storageKey: string, expiresInSeconds?: number): { url: string; expiresInSeconds: number };
   /** Fetch an object server-side, for parsing. */
   get(storageKey: string): Promise<Uint8Array>;
   /** Does the object exist, and how big is it? Used before committing to a parse. */
@@ -257,10 +257,12 @@ export function createS3Storage(config: StorageConfig): Storage {
       };
     },
 
-    presignDownload(storageKey) {
+    // The TTL parameter is optional and additive (moodboards build): only a
+    // test configuration passes it, to prove a screen survives URLs expiring.
+    presignDownload(storageKey, expiresInSeconds = DOWNLOAD_URL_TTL_SECONDS) {
       return {
-        url: presign(config, 'GET', storageKey, DOWNLOAD_URL_TTL_SECONDS),
-        expiresInSeconds: DOWNLOAD_URL_TTL_SECONDS,
+        url: presign(config, 'GET', storageKey, expiresInSeconds),
+        expiresInSeconds,
       };
     },
 

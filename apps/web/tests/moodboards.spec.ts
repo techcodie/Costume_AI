@@ -635,7 +635,7 @@ test.describe('category deep-linking (?category=)', () => {
 });
 
 test.describe('reference annotation — view, annotate, request design', () => {
-  test('clicking the image in annotate mode drops a marker, fills a form, and saves a real annotation', async (
+  test('placing a pin in the Customize studio fills a form and saves a real annotation', async (
     { page, context },
   ) => {
     const org = await seedOrg('annotate-create');
@@ -658,21 +658,29 @@ test.describe('reference annotation — view, annotate, request design', () => {
     await expect(detail).toBeVisible();
     await expect(detail.getByTestId('moodboards-annotations-empty')).toBeVisible();
 
-    await detail.getByTestId('moodboards-annotate-toggle').click();
-    const stage = detail.getByTestId('moodboards-detail-image-stage');
-    const box = await stage.boundingBox();
-    if (box === null) throw new Error('no bounding box for the annotation stage');
+    // ENTRY POINT CHANGED (Prompt 3): the annotate toggle is replaced by the
+    // Customize studio. The stored-data assertions below are unchanged.
+    await detail.getByTestId('moodboards-detail-customize').click();
+    const studio = page.getByTestId('studio');
+    await expect(studio).toBeVisible();
+    await studio.getByTestId('studio-tool-shape').click();
+    await expect(studio.getByTestId('studio-frame')).toHaveAttribute('data-ready', 'true');
+    const box = await studio.getByTestId('studio-image').boundingBox();
+    if (box === null) throw new Error('no bounding box for the studio image');
     await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.2);
 
-    const form = detail.getByTestId('moodboards-annotation-form');
+    const form = studio.getByTestId('studio-pin-editor');
     await expect(form).toBeVisible();
-    await form.getByTestId('moodboards-annotation-type').selectOption({ label: 'Neckline' });
-    await form.getByTestId('moodboards-annotation-label').fill('Neckline');
+    await form.getByTestId('studio-pin-type').selectOption({ label: 'Neckline' });
+    await form.getByTestId('studio-pin-part').fill('Neckline');
     // MORE THAN ONE CHARACTER, into a real text field — this repo's own
     // standing rule against a one-character edit passing by luck.
-    await form.getByTestId('moodboards-annotation-comment').fill('Convert this into a round neckline.');
-    await form.getByTestId('moodboards-annotation-save').click();
+    await form.getByTestId('studio-pin-change').fill('Convert this into a round neckline.');
+    await form.getByTestId('studio-pin-save').click();
+    await expect(studio.getByTestId('studio-pin-marker')).toHaveCount(1);
+    await studio.getByTestId('studio-close').click();
 
+    await board.getByTestId('moodboards-image').click();
     await expect(detail.getByTestId('moodboards-annotation-marker')).toHaveCount(1);
     const item = detail.getByTestId('moodboards-annotation-item');
     await expect(item).toHaveCount(1);
@@ -697,28 +705,38 @@ test.describe('reference annotation — view, annotate, request design', () => {
     await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
     await board.getByTestId('moodboards-image').click();
 
+    // ENTRY POINT CHANGED (Prompt 3): placed, edited and deleted in the
+    // Customize studio; what is stored is checked in the detail panel.
     const detail = page.getByTestId('moodboards-detail');
-    await detail.getByTestId('moodboards-annotate-toggle').click();
-    const stage = detail.getByTestId('moodboards-detail-image-stage');
-    const box = await stage.boundingBox();
+    await detail.getByTestId('moodboards-detail-customize').click();
+    const studio = page.getByTestId('studio');
+    await studio.getByTestId('studio-tool-shape').click();
+    await expect(studio.getByTestId('studio-frame')).toHaveAttribute('data-ready', 'true');
+    const box = await studio.getByTestId('studio-image').boundingBox();
     if (box === null) throw new Error('no bounding box');
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
-    const form = detail.getByTestId('moodboards-annotation-form');
-    await form.getByTestId('moodboards-annotation-label').fill('Sleeve');
-    await form.getByTestId('moodboards-annotation-comment').fill('Use this sleeve shape for the final costume.');
-    await form.getByTestId('moodboards-annotation-save').click();
-    await expect(detail.getByTestId('moodboards-annotation-item')).toHaveCount(1);
+    const form = studio.getByTestId('studio-pin-editor');
+    await form.getByTestId('studio-pin-part').fill('Sleeve');
+    await form.getByTestId('studio-pin-change').fill('Use this sleeve shape for the final costume.');
+    await form.getByTestId('studio-pin-save').click();
+    await expect(studio.getByTestId('studio-pin-row')).toHaveCount(1);
 
-    await detail.getByText('Edit', { exact: true }).click();
+    await studio.getByTestId('studio-pin-row').click();
     await expect(form).toBeVisible();
-    const commentField = form.getByTestId('moodboards-annotation-comment');
+    const commentField = form.getByTestId('studio-pin-change');
     await commentField.fill('Use a narrower version of this sleeve shape.');
-    await form.getByTestId('moodboards-annotation-save').click();
+    await form.getByTestId('studio-pin-done').click();
+    await expect(studio.getByTestId('studio-pin-row')).toContainText('narrower version');
+    await studio.getByTestId('studio-close').click();
+    await board.getByTestId('moodboards-image').click();
     await expect(detail.getByTestId('moodboards-annotation-item')).toContainText('narrower version');
 
-    await detail.getByTestId('moodboards-annotation-delete').click();
-    // Deletes ask first now, naming what is lost (ConfirmAction); confirmed here.
-    await detail.getByTestId('moodboards-annotation-delete-confirm').click();
+    await detail.getByTestId('moodboards-detail-customize').click();
+    await studio.getByTestId('studio-pin-row').click();
+    await studio.getByTestId('studio-pin-delete').click();
+    await expect(studio.getByTestId('studio-pin-row')).toHaveCount(0);
+    await studio.getByTestId('studio-close').click();
+    await board.getByTestId('moodboards-image').click();
     await expect(detail.getByTestId('moodboards-annotation-item')).toHaveCount(0);
     await expect(detail.getByTestId('moodboards-annotations-empty')).toBeVisible();
   });
@@ -740,16 +758,22 @@ test.describe('reference annotation — view, annotate, request design', () => {
     await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
     await board.getByTestId('moodboards-image').click();
 
+    // ENTRY POINT CHANGED (Prompt 3): the pin is placed in the Customize studio.
     const detail = page.getByTestId('moodboards-detail');
-    await detail.getByTestId('moodboards-annotate-toggle').click();
-    const stage = detail.getByTestId('moodboards-detail-image-stage');
-    const box = await stage.boundingBox();
+    await detail.getByTestId('moodboards-detail-customize').click();
+    const studio = page.getByTestId('studio');
+    await studio.getByTestId('studio-tool-embroidery').click();
+    await expect(studio.getByTestId('studio-frame')).toHaveAttribute('data-ready', 'true');
+    const box = await studio.getByTestId('studio-image').boundingBox();
     if (box === null) throw new Error('no bounding box');
     await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6);
-    const form = detail.getByTestId('moodboards-annotation-form');
-    await form.getByTestId('moodboards-annotation-label').fill('Embroidery area');
-    await form.getByTestId('moodboards-annotation-comment').fill('Keep this floral motif but reduce the density.');
-    await form.getByTestId('moodboards-annotation-save').click();
+    const form = studio.getByTestId('studio-pin-editor');
+    await form.getByTestId('studio-pin-part').fill('Embroidery area');
+    await form.getByTestId('studio-pin-change').fill('Keep this floral motif but reduce the density.');
+    await form.getByTestId('studio-pin-save').click();
+    await expect(studio.getByTestId('studio-pin-row')).toHaveCount(1);
+    await studio.getByTestId('studio-close').click();
+    await board.getByTestId('moodboards-image').click();
     await expect(detail.getByTestId('moodboards-annotation-item')).toHaveCount(1);
 
     await detail.getByTestId('moodboards-create-design-request').click();

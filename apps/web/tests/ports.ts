@@ -27,6 +27,14 @@
 export const WEB_PORT = Number(process.env['E2E_WEB_PORT'] ?? 3100);
 export const API_PORT = Number(process.env['E2E_API_PORT'] ?? 3101);
 
+/**
+ * The local stand-in for Pinterest (and, later, Pinterest's API and Pexels):
+ * tests/fake-sources.mts. The API reaches it through
+ * MOODBOARD_FETCH_TEST_ORIGIN, never the real services.
+ */
+export const FAKE_SOURCES_PORT = Number(process.env['E2E_FAKE_SOURCES_PORT'] ?? 3102);
+export const FAKE_SOURCES_ORIGIN = `http://127.0.0.1:${FAKE_SOURCES_PORT}`;
+
 export const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
 export const API_ORIGIN = `http://localhost:${API_PORT}`;
 

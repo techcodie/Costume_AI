@@ -2,6 +2,9 @@
 import { buildServer } from './app.js';
 import { AuthMisconfigured, readAuthConfig, verifyIdentity } from './auth/boot.js';
 import { readTrustedProxyHops, THROTTLE_DEGRADED_MESSAGE } from './auth/throttle.js';
+import { MoodboardConfigError, readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
+import { PinterestConfigError, readPinterestConfig } from './moodboards/pinterest.js';
+import { readStockConfig, StockConfigError, type StockConfig } from './moodboards/stock.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
 const jwtSecret = process.env['JWT_SECRET'];
@@ -52,6 +55,20 @@ try {
   auth = readAuthConfig(process.env) ?? undefined;
 } catch (error) {
   if (!(error instanceof AuthMisconfigured)) throw error;
+  process.stderr.write(`${error.message}\n`);
+  process.exit(2);
+}
+
+let moodboards: MoodboardConfig;
+let pinterest: ReturnType<typeof readPinterestConfig>;
+let stock: StockConfig | null;
+try {
+  moodboards = readMoodboardConfig(process.env);
+  pinterest = readPinterestConfig(process.env);
+  stock = readStockConfig(process.env);
+} catch (error) {
+  if (!(error instanceof MoodboardConfigError) && !(error instanceof PinterestConfigError)
+    && !(error instanceof StockConfigError)) throw error;
   process.stderr.write(`${error.message}\n`);
   process.exit(2);
 }
@@ -128,6 +145,9 @@ const app = await buildServer({
   databaseUrl,
   jwtSecret,
   logger: true,
+  moodboards,
+  pinterest,
+  stock,
   storage: {
     endpoint: storageEndpoint,
     bucket: storageBucket,
@@ -136,4 +156,4 @@ const app = await buildServer({
     region: process.env['S3_REGION'] ?? 'us-east-1',
   },
 });
-await app.listen({ port: Number(process.env['PORT'] ?? 3001), host: '0.0.0.0' });
+await app.listen({ port: Number(process.env['PORT'] ?? 3001), host: process.env['HOST'] ?? '0.0.0.0' });

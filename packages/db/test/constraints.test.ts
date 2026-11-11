@@ -4537,6 +4537,487 @@ describe('moodboard_images: derived key, observed size, closed media types', () 
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard_images source columns — 0085
+ *
+ * A Pinterest import stores a CANONICAL link and a named confirmation; every
+ * test below inserts the row its constraint exists to refuse and names the
+ * constraint that refused it. Each row gets its own hash so a neighbouring
+ * unique index can never be what fired.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard_images sources: canonical link, confirmed rights (0085)', () => {
+  let boardId = '';
+  beforeAll(async () => {
+    const rows = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Source rig', ${userId}::uuid)
+      returning id`;
+    boardId = rows[0]?.id ?? '';
+  });
+
+  let n = 0;
+  const PIN = 'https://www.pinterest.com/pin/123456789/';
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    n += 1;
+    const hash = n.toString(16).padStart(64, 'a');
+    const row = {
+      source_kind: 'pinterest_link' as string, source_url: PIN as string | null,
+      source_title: null as string | null, source_author: null as string | null,
+      rights_confirmed_by: userId as string | null, rights_confirmed_at: new Date() as Date | null,
+      ...over,
+    };
+    return sql`
+      insert into moodboard_images (
+        org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by,
+        source_kind, source_url, source_title, source_author, rights_confirmed_by, rights_confirmed_at
+      ) values (
+        ${ORG}, ${boardId}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+        'image/jpeg', ${userId}::uuid, ${row.source_kind}, ${row.source_url}, ${row.source_title},
+        ${row.source_author}, ${row.rights_confirmed_by}::uuid, ${row.rights_confirmed_at}
+      )`;
+  };
+
+  it('accepts a canonical pin link and a canonical image address', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+    await expect(insert({
+      source_url: 'https://i.pinimg.com/originals/ab/cd/ef/abcdef0123.jpg',
+      source_title: 'Red floral dress', source_author: 'A Creator',
+    })()).resolves.toBeDefined();
+  });
+
+  it('defaults an existing-style row to upload, with no source fields', async () => {
+    const hash = 'b'.repeat(64);
+    const [row] = await sql<{ source_kind: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${boardId}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000,
+              'image/jpeg', ${userId}::uuid)
+      returning source_kind`;
+    expect(row?.source_kind).toBe('upload');
+  });
+
+  it('rejects a source_kind outside the closed list', async () => {
+    await expectCheckViolation('moodboard_images_source_kind_valid', insert({ source_kind: 'scraped' }));
+  });
+
+  it('rejects a pinterest_link row with NO url — the NULL the regex alone would admit', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({ source_url: null }));
+  });
+
+  it('rejects the pasted share link, which carries an invite code', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({
+      source_url: 'https://www.pinterest.com/pin/123456789/sent/?invite_code=abc&sender=999',
+    }));
+  });
+
+  it('rejects a regional host and a titled pin path — only the rewritten form is stored', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({
+      source_url: 'https://in.pinterest.com/pin/123456789/',
+    }));
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({
+      source_url: 'https://www.pinterest.com/pin/red-dress--123456789/',
+    }));
+  });
+
+  it('rejects an image address with a query string', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_source_url_canonical', insert({
+      source_url: 'https://i.pinimg.com/736x/ab/cd/x.jpg?track=1',
+    }));
+  });
+
+  it('rejects a pinterest_link row with no confirmation', async () => {
+    await expectCheckViolation('moodboard_images_pinterest_rights_confirmed', insert({
+      rights_confirmed_by: null, rights_confirmed_at: null,
+    }));
+  });
+
+  it('rejects half a confirmation on any row — who without when, when without who', async () => {
+    await expectCheckViolation('moodboard_images_rights_pair', insert({
+      source_kind: 'upload', source_url: null, rights_confirmed_at: null,
+    }));
+    await expectCheckViolation('moodboard_images_rights_pair', insert({
+      source_kind: 'upload', source_url: null, rights_confirmed_by: null,
+    }));
+  });
+
+  it('rejects an empty or over-long title', async () => {
+    await expectCheckViolation('moodboard_images_source_title_shape', insert({ source_title: '   ' }));
+    await expectCheckViolation('moodboard_images_source_title_shape', insert({ source_title: 'x'.repeat(301) }));
+  });
+
+  it('rejects an empty or over-long creator', async () => {
+    await expectCheckViolation('moodboard_images_source_author_shape', insert({ source_author: '' }));
+    await expectCheckViolation('moodboard_images_source_author_shape', insert({ source_author: 'x'.repeat(201) }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard_images back view — 0086
+ *
+ * The CHECK is proved like every other one here. The unique index and the
+ * composite foreign key are proved the same way — the offending row is
+ * INSERTed and the refusal must name the constraint — because "the index
+ * exists" passes whether or not it refuses the row it is for.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard_images back view: same board, one per front, never itself (0086)', () => {
+  let boardA = '';
+  let boardB = '';
+  let n = 0;
+  beforeAll(async () => {
+    const make = async (name: string) => (await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, ${name}, ${userId}::uuid)
+      returning id`)[0]?.id ?? '';
+    boardA = await make('Back rig A');
+    boardB = await make('Back rig B');
+  });
+
+  const image = async (board: string, backOf: string | null = null): Promise<string> => {
+    n += 1;
+    const hash = n.toString(16).padStart(64, 'c');
+    const [row] = await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by, back_of_image_id)
+      values (${ORG}, ${board}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 40000, 'image/png',
+              ${userId}::uuid, ${backOf}::uuid)
+      returning id`;
+    return row?.id ?? '';
+  };
+
+  async function refusedBy(name: string, code: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try { await run(); } catch (error) { caught = error; }
+    expect(caught, `the row was ACCEPTED — ${name} did not refuse it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string };
+    expect(e.code).toBe(code);
+    expect(e.constraint_name).toBe(name);
+  }
+
+  it('accepts a back on the same board, and an image with no back', async () => {
+    const front = await image(boardA);
+    await expect(image(boardA, front)).resolves.toBeDefined();
+  });
+
+  it('refuses an image that is its own back', async () => {
+    const id = await image(boardA);
+    await expectCheckViolation('moodboard_images_back_not_self', () => sql`
+      update moodboard_images set back_of_image_id = id where id = ${id}::uuid`);
+  });
+
+  it('refuses a back whose front is on another board', async () => {
+    const front = await image(boardA);
+    await refusedBy('moodboard_images_back_of_same_board_fk', '23503', () => image(boardB, front));
+  });
+
+  it('refuses a second back for the same front', async () => {
+    const front = await image(boardA);
+    await image(boardA, front);
+    await refusedBy('moodboard_images_back_of_unique', '23505', () => image(boardA, front));
+  });
+
+  it('deleting a front deletes its back view too', async () => {
+    const front = await image(boardA);
+    const back = await image(boardA, front);
+    await sql`delete from moodboard_images where id = ${front}::uuid`;
+    const left = await sql`select 1 from moodboard_images where id = ${back}::uuid`;
+    expect(left).toHaveLength(0);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard_image_edits — 0087
+ *
+ * Every CHECK refuses its row by name; the composite foreign key refuses a
+ * base from another image; the two unique constraints refuse a repeated seq
+ * and a repeated Idempotency-Key on one image.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard_image_edits: append-only versions of a reference (0087)', () => {
+  let imageA = '';
+  let imageB = '';
+  let n = 0;
+  beforeAll(async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Edit rig', ${userId}::uuid) returning id`;
+    const image = async (hash: string) => (await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? ''}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 100, 'image/png', ${userId}::uuid)
+      returning id`)[0]?.id ?? '';
+    imageA = await image('d'.repeat(64));
+    imageB = await image('9'.repeat(64));
+  });
+
+  const row = (over: Record<string, unknown> = {}) => {
+    n += 1;
+    const hash = n.toString(16).padStart(64, '7');
+    return {
+      moodboard_image_id: imageA, seq: 100 + n, base_edit_id: null as string | null, request_key: `key-${n}`,
+      prompt: 'Edit this photo of a garment.', pins_snapshot: [{ id: 'p', label: 'Collar' }] as unknown,
+      storage_key: `orgs/${ORG}/projects/${projectId}/${hash}`, content_hash: hash, byte_size: 500,
+      media_type: 'image/png', width: 256, height: 256, provider: 'fake', model: 'gpt-image-2',
+      input_tokens: 10, output_tokens: 196, cost_usd: '0.00593' as string | null,
+      ...over,
+    };
+  };
+  const insert = (over: Record<string, unknown> = {}) => async (): Promise<string> => {
+    const r = row(over);
+    const [inserted] = await sql<{ id: string }[]>`
+      insert into moodboard_image_edits
+        (org_id, project_id, moodboard_image_id, run_id, seq, base_edit_id, request_key, prompt, pins_snapshot,
+         storage_key, content_hash, byte_size, media_type, width, height, provider, model, input_tokens, output_tokens,
+         cost_usd, created_by)
+      values (${ORG}, ${projectId}, ${r.moodboard_image_id}::uuid, gen_random_uuid(), ${r.seq}, ${r.base_edit_id}::uuid,
+              ${r.request_key}, ${r.prompt}, ${sql.json(r.pins_snapshot as never)}, ${r.storage_key}, ${r.content_hash},
+              ${r.byte_size}, ${r.media_type}, ${r.width}, ${r.height}, ${r.provider}, ${r.model},
+              ${r.input_tokens}, ${r.output_tokens}, ${r.cost_usd}, ${userId}::uuid)
+      returning id`;
+    return inserted?.id ?? '';
+  };
+
+  async function refusedBy(name: string, code: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try { await run(); } catch (error) { caught = error; }
+    expect(caught, `ACCEPTED — ${name} did not refuse it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string };
+    expect(e.code).toBe(code);
+    expect(e.constraint_name).toBe(name);
+  }
+
+  it('accepts a well-formed edit, and an unknown cost as NULL', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+    await expect(insert({ cost_usd: null })()).resolves.toBeDefined();
+  });
+
+  it.each([
+    ['moodboard_image_edits_seq_positive', { seq: 0 }],
+    ['moodboard_image_edits_request_key_present', { request_key: '   ' }],
+    ['moodboard_image_edits_prompt_present', { prompt: ' ' }],
+    ['moodboard_image_edits_pins_snapshot_shape', { pins_snapshot: [] }],
+    ['moodboard_image_edits_pins_snapshot_shape', { pins_snapshot: { id: 'not-an-array' } }],
+    ['moodboard_image_edits_media_type_png', { media_type: 'image/jpeg' }],
+    ['moodboard_image_edits_dimensions_positive', { width: 0 }],
+    ['moodboard_image_edits_provider_valid', { provider: 'midjourney' }],
+    ['moodboard_image_edits_model_present', { model: '' }],
+    ['moodboard_image_edits_tokens_non_negative', { input_tokens: -1 }],
+    ['moodboard_image_edits_cost_non_negative', { cost_usd: '-0.01' }],
+    ['moodboard_image_edits_byte_size_sane', { byte_size: 0 }],
+  ])('%s refuses %o', async (name, over) => {
+    await expectCheckViolation(name, insert(over));
+  });
+
+  it('refuses a malformed hash, a malformed key, and a key that does not end with its hash', async () => {
+    await expectCheckViolation('moodboard_image_edits_content_hash_shape', insert({ content_hash: 'x' }));
+    const h = 'e'.repeat(64);
+    await expectCheckViolation('moodboard_image_edits_storage_key_shape', insert({ storage_key: `elsewhere/${h}`, content_hash: h }));
+    await expectCheckViolation('moodboard_image_edits_key_ends_with_hash', insert({
+      storage_key: `orgs/${ORG}/projects/${projectId}/${'f'.repeat(64)}`, content_hash: h,
+    }));
+  });
+
+  it('refuses a base edit from another image, by the composite foreign key', async () => {
+    const onB = await insert({ moodboard_image_id: imageB })();
+    await refusedBy('moodboard_image_edits_base_same_image_fk', '23503', insert({ base_edit_id: onB }));
+    const onA = await insert()();
+    await expect(insert({ base_edit_id: onA })()).resolves.toBeDefined();
+  });
+
+  it('refuses a repeated seq and a repeated Idempotency-Key on one image', async () => {
+    await insert({ seq: 900, request_key: 'same-click' })();
+    await refusedBy('moodboard_image_edits_seq_unique', '23505', insert({ seq: 900 }));
+    await refusedBy('moodboard_image_edits_request_key_unique', '23505', insert({ request_key: 'same-click' }));
+    // The same key on ANOTHER image is the other half of the same click.
+    await expect(insert({ request_key: 'same-click', moodboard_image_id: imageB })()).resolves.toBeDefined();
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard comments — 0088
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard comment threads and comments (0088)', () => {
+  let imageId = '';
+  let pinId = '';
+  let editId = '';
+  beforeAll(async () => {
+    const [board] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Comment rig', ${userId}::uuid) returning id`;
+    const hash = '8'.repeat(64);
+    imageId = (await sql<{ id: string }[]>`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? ''}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 100, 'image/png', ${userId}::uuid)
+      returning id`)[0]?.id ?? '';
+    pinId = (await sql<{ id: string }[]>`
+      insert into moodboard_image_annotations (org_id, moodboard_image_id, type, label, comment, x, y, created_by)
+      values (${ORG}, ${imageId}::uuid, 'detail', 'Collar', 'Widen it', 0.5, 0.5, ${userId}::uuid) returning id`)[0]?.id ?? '';
+    const eh = '6'.repeat(64);
+    editId = (await sql<{ id: string }[]>`
+      insert into moodboard_image_edits (org_id, project_id, moodboard_image_id, run_id, seq, request_key, prompt, pins_snapshot,
+        storage_key, content_hash, byte_size, media_type, width, height, provider, model, input_tokens, output_tokens, created_by)
+      values (${ORG}, ${projectId}, ${imageId}::uuid, gen_random_uuid(), 1, 'c', 'p', ${sql.json([{ id: 'x' }])},
+        ${`orgs/${ORG}/projects/${projectId}/${eh}`}, ${eh}, 1, 'image/png', 1, 1, 'fake', 'gpt-image-2', 1, 1, ${userId}::uuid)
+      returning id`)[0]?.id ?? '';
+  });
+
+  const thread = (over: Record<string, unknown> = {}) => () => {
+    const r = {
+      anchor_kind: 'image', annotation_id: null as string | null, pin_label_snapshot: null as string | null,
+      point_x: null as number | null, point_y: null as number | null, edit_id: null as string | null,
+      status: 'open', resolved_by: null as string | null, resolved_at: null as Date | null, ...over,
+    };
+    return sql<{ id: string }[]>`
+      insert into moodboard_comment_threads (org_id, project_id, moodboard_image_id, anchor_kind, annotation_id,
+        pin_label_snapshot, point_x, point_y, edit_id, status, resolved_by, resolved_at, created_by)
+      values (${ORG}, ${projectId}, ${imageId}::uuid, ${r.anchor_kind}, ${r.annotation_id}::uuid, ${r.pin_label_snapshot},
+        ${r.point_x}, ${r.point_y}, ${r.edit_id}::uuid, ${r.status}, ${r.resolved_by}::uuid, ${r.resolved_at}, ${userId}::uuid)
+      returning id`;
+  };
+
+  it('accepts one well-formed thread of every kind', async () => {
+    await expect(thread()()).resolves.toHaveLength(1);
+    await expect(thread({ anchor_kind: 'pin', annotation_id: pinId, pin_label_snapshot: 'Collar' })()).resolves.toHaveLength(1);
+    await expect(thread({ anchor_kind: 'point', point_x: 0.1, point_y: 0.9 })()).resolves.toHaveLength(1);
+    await expect(thread({ anchor_kind: 'edit', edit_id: editId })()).resolves.toHaveLength(1);
+    await expect(thread({ anchor_kind: 'edit', edit_id: editId, point_x: 0.2, point_y: 0.3 })()).resolves.toHaveLength(1);
+  });
+
+  it.each([
+    ['moodboard_comment_threads_anchor_kind_valid', { anchor_kind: 'scene' }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'image', point_x: 0.5, point_y: 0.5 }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'pin' }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'pin', pin_label_snapshot: 'Collar', point_x: 0.1, point_y: 0.1 }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'point' }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'point', point_x: 0.1, point_y: 0.1, edit_id: 'EDIT' }],
+    ['moodboard_comment_threads_anchor_matches_kind', { anchor_kind: 'edit' }],
+    ['moodboard_comment_threads_point_pair', { anchor_kind: 'edit', edit_id: 'EDIT', point_x: 0.5 }],
+    ['moodboard_comment_threads_point_x_range', { anchor_kind: 'point', point_x: 1.5, point_y: 0.5 }],
+    ['moodboard_comment_threads_point_y_range', { anchor_kind: 'point', point_x: 0.5, point_y: -0.1 }],
+    ['moodboard_comment_threads_snapshot_shape', { anchor_kind: 'pin', pin_label_snapshot: '  ' }],
+    ['moodboard_comment_threads_status_valid', { status: 'archived' }],
+    ['moodboard_comment_threads_resolution_matches_status', { status: 'resolved' }],
+    ['moodboard_comment_threads_resolution_matches_status', { resolved_by: 'USER', resolved_at: new Date() }],
+    ['moodboard_comment_threads_resolved_pair', { status: 'resolved', resolved_by: 'USER' }],
+  ])('%s refuses %o', async (name, over) => {
+    const resolved = Object.fromEntries(Object.entries(over).map(([k, v]) => [k, v === 'EDIT' ? editId : v === 'USER' ? userId : v]));
+    await expectCheckViolation(name, thread(resolved));
+  });
+
+  it('a pin thread outlives its pin: the annotation goes NULL, the snapshot stays', async () => {
+    const pin2 = (await sql<{ id: string }[]>`
+      insert into moodboard_image_annotations (org_id, moodboard_image_id, type, label, comment, x, y, created_by)
+      values (${ORG}, ${imageId}::uuid, 'detail', 'Hem', 'Shorten', 0.5, 0.9, ${userId}::uuid) returning id`)[0]?.id ?? '';
+    const [t] = await thread({ anchor_kind: 'pin', annotation_id: pin2, pin_label_snapshot: 'Hem' })();
+    await sql`delete from moodboard_image_annotations where id = ${pin2}::uuid`;
+    const [after] = await sql<{ annotation_id: string | null; pin_label_snapshot: string }[]>`
+      select annotation_id, pin_label_snapshot from moodboard_comment_threads where id = ${t?.id ?? ''}::uuid`;
+    expect(after).toEqual({ annotation_id: null, pin_label_snapshot: 'Hem' });
+  });
+
+  it('a deleted comment holds no text; a live one holds 1 to 4,000 characters', async () => {
+    const [t] = await thread()();
+    const insert = (body: string, deleted: boolean) => () => sql`
+      insert into moodboard_comments (org_id, thread_id, author_id, body, deleted_at)
+      values (${ORG}, ${t?.id ?? ''}::uuid, ${userId}::uuid, ${body}, ${deleted ? new Date() : null})`;
+    await expect(insert('Looks right to me', false)()).resolves.toBeDefined();
+    await expect(insert('', true)()).resolves.toBeDefined();
+    await expectCheckViolation('moodboard_comments_body_matches_deleted', insert('still here', true));
+    await expectCheckViolation('moodboard_comments_body_matches_deleted', insert('   ', false));
+    await expectCheckViolation('moodboard_comments_body_matches_deleted', insert('x'.repeat(4001), false));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * pinterest connections and oauth states — 0089
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('pinterest connections: encrypted tokens, one per person (0089)', () => {
+  const ENC = 'v1:bm9uY2U=:Y2lwaGVy:dGFn';
+  let other = '';
+  beforeAll(async () => {
+    other = (await sql<{ id: string }[]>`insert into users (email) values ('pinterest-other@test') returning id`)[0]?.id ?? '';
+  });
+  const connection = (over: Record<string, unknown> = {}) => () => {
+    const r = { user_id: userId, access: ENC, refresh: ENC, status: 'active', username: 'maker' as string | null, ...over };
+    return sql`
+      insert into pinterest_connections (org_id, user_id, access_token_enc, refresh_token_enc, access_expires_at,
+        refresh_expires_at, scopes, pinterest_username, status)
+      values (${ORG}, ${r.user_id}::uuid, ${r.access}, ${r.refresh}, now(), now(), 'boards:read', ${r.username}, ${r.status})`;
+  };
+
+  it('accepts an encrypted connection, and refuses a second one for the same person', async () => {
+    await expect(connection()()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await connection()(); } catch (error) { caught = error; }
+    expect((caught as { constraint_name?: string }).constraint_name).toBe('pinterest_connections_user_unique');
+  });
+
+  it('refuses a plaintext token in either column', async () => {
+    await expectCheckViolation('pinterest_connections_access_encrypted', connection({ user_id: other, access: 'pina_plaintexttoken' }));
+    await expectCheckViolation('pinterest_connections_refresh_encrypted', connection({ user_id: other, refresh: 'pinr_plaintexttoken' }));
+  });
+
+  it('refuses an unknown status and an empty username', async () => {
+    await expectCheckViolation('pinterest_connections_status_valid', connection({ user_id: other, status: 'expired' }));
+    await expectCheckViolation('pinterest_connections_username_shape', connection({ user_id: other, username: ' ' }));
+  });
+
+  it('refuses a state that is not 64 hex characters', async () => {
+    await expectCheckViolation('pinterest_oauth_states_state_shape', () => sql`
+      insert into pinterest_oauth_states (state, org_id, user_id, expires_at) values ('short', ${ORG}, ${userId}::uuid, now())`);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboard_images stock source — 0090
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboard_images stock photos: credited, linked (0090)', () => {
+  let boardId = '';
+  let n = 0;
+  beforeAll(async () => {
+    boardId = (await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Stock rig', ${userId}::uuid) returning id`)[0]?.id ?? '';
+  });
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    n += 1;
+    const hash = n.toString(16).padStart(64, '5');
+    const r = {
+      source_kind: 'stock', source_url: 'https://www.pexels.com/photo/coat-1/' as string | null,
+      source_author: 'Ana' as string | null, source_author_url: 'https://www.pexels.com/@ana' as string | null, ...over,
+    };
+    return sql`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by,
+        source_kind, source_url, source_author, source_author_url)
+      values (${ORG}, ${boardId}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 100, 'image/jpeg',
+        ${userId}::uuid, ${r.source_kind}, ${r.source_url}, ${r.source_author}, ${r.source_author_url})`;
+  };
+
+  it('accepts a credited stock photo', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it.each([
+    [{ source_url: null }],
+    [{ source_url: 'https://www.pinterest.com/pin/1/' }],
+    [{ source_author: null }],
+    [{ source_author_url: null }],
+    [{ source_author_url: 'https://evil.example/@ana' }],
+  ])('refuses a stock row missing its credit or link: %o', async (over) => {
+    await expectCheckViolation('moodboard_images_stock_credited', insert(over));
+  });
+
+  it('refuses an author link that is not https or is too long, on any row', async () => {
+    await expectCheckViolation('moodboard_images_source_author_url_shape', insert({ source_kind: 'upload', source_url: null, source_author_url: 'http://x.example/' }));
+    await expectCheckViolation('moodboard_images_source_author_url_shape', insert({ source_kind: 'upload', source_url: null, source_author_url: `https://${'x'.repeat(500)}` }));
+  });
+
+  it('still refuses a source kind outside the list', async () => {
+    await expectCheckViolation('moodboard_images_source_kind_valid', insert({ source_kind: 'unsplash' }));
+  });
+});
+
 describe('merchandise_collections: named, project-scoped', () => {
   const insert = (over: Record<string, unknown> = {}) => () => {
     const row = { name: 'Launch Collection', description: null as string | null, ...over };
@@ -6743,6 +7224,97 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'budget_lines_rate_non_negative',
       'budget_lines_currency_shape',
       'budget_lines_note_usable',
+
+      /*
+       * 0085 — moodboard_images source columns.
+       *
+       * `moodboard_images_source_kind_valid` — `source_kind` is NOT NULL with
+       *   a default, so the bare `in (...)` is total.
+       * `moodboard_images_pinterest_source_url_canonical` — `source_kind` is
+       *   NOT NULL so `<> 'pinterest_link'` is total; the other arm tests
+       *   `source_url is not null` BEFORE either regex, so a NULL url gives
+       *   FALSE AND UNKNOWN = FALSE and is refused (tested above).
+       * `moodboard_images_pinterest_rights_confirmed` — the same shape with
+       *   two `is not null` tests, both total.
+       * `moodboard_images_rights_pair` — an equality of two `is null` tests,
+       *   each TRUE or FALSE, never UNKNOWN.
+       * `moodboard_images_source_title_shape`, `..._source_author_shape` —
+       *   nullable, `is null` arm first and total.
+       */
+      'moodboard_images_source_kind_valid',
+      'moodboard_images_pinterest_source_url_canonical',
+      'moodboard_images_pinterest_rights_confirmed',
+      'moodboard_images_rights_pair',
+      'moodboard_images_source_title_shape',
+      'moodboard_images_source_author_shape',
+
+      /*
+       * 0086 — `moodboard_images_back_not_self`: `back_of_image_id` is
+       *   nullable and the `is null` arm is first and total; `id` is NOT
+       *   NULL, so `<>` is TRUE or FALSE once the first arm is false.
+       */
+      'moodboard_images_back_not_self',
+
+      /*
+       * 0087 — moodboard_image_edits. Every column these read is NOT NULL
+       * except `cost_usd`, whose constraint puts `is null` first; so each
+       * expression is TRUE or FALSE, never UNKNOWN. `pins_snapshot_shape`
+       * is a CASE on `jsonb_typeof(...) = 'array'` (AND has no evaluation order), so a
+       * non-array is FALSE rather than an error.
+       */
+      'moodboard_image_edits_seq_positive',
+      'moodboard_image_edits_request_key_present',
+      'moodboard_image_edits_prompt_present',
+      'moodboard_image_edits_pins_snapshot_shape',
+      'moodboard_image_edits_content_hash_shape',
+      'moodboard_image_edits_storage_key_shape',
+      'moodboard_image_edits_key_ends_with_hash',
+      'moodboard_image_edits_byte_size_sane',
+      'moodboard_image_edits_media_type_png',
+      'moodboard_image_edits_dimensions_positive',
+      'moodboard_image_edits_provider_valid',
+      'moodboard_image_edits_model_present',
+      'moodboard_image_edits_tokens_non_negative',
+      'moodboard_image_edits_cost_non_negative',
+
+      /*
+       * 0088 — comments. `anchor_matches_kind` is total by construction
+       * (anchor_kind NOT NULL, every other leaf an `is [not] null` test).
+       * `point_pair` compares two `is null` tests. The range and snapshot
+       * checks put `is null` first. `resolution_matches_status` compares
+       * `status = 'resolved'` (status NOT NULL) with an `is not null` test;
+       * `resolved_pair` compares two `is null` tests; `body_matches_deleted`
+       * splits on `deleted_at is [not] null` with total tests on both arms.
+       */
+      'moodboard_comment_threads_anchor_kind_valid',
+      'moodboard_comment_threads_anchor_matches_kind',
+      'moodboard_comment_threads_point_pair',
+      'moodboard_comment_threads_point_x_range',
+      'moodboard_comment_threads_point_y_range',
+      'moodboard_comment_threads_snapshot_shape',
+      'moodboard_comment_threads_status_valid',
+      'moodboard_comment_threads_resolution_matches_status',
+      'moodboard_comment_threads_resolved_pair',
+      'moodboard_comments_body_matches_deleted',
+
+      /*
+       * 0089 — Pinterest. The two `_encrypted` checks and `state_shape` read
+       * NOT NULL columns, so each regex is TRUE or FALSE. `status_valid` is
+       * NOT NULL with a default. `username_shape` puts `is null` first.
+       */
+      'pinterest_connections_access_encrypted',
+      'pinterest_connections_refresh_encrypted',
+      'pinterest_connections_status_valid',
+      'pinterest_connections_username_shape',
+      'pinterest_oauth_states_state_shape',
+
+      /*
+       * 0090 — stock. `stock_credited`: `source_kind` NOT NULL, and every
+       * nullable column is tested `is not null` before its regex.
+       * `source_author_url_shape` puts `is null` first.
+       */
+      'moodboard_images_stock_credited',
+      'moodboard_images_source_author_url_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

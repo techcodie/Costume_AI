@@ -44,24 +44,26 @@ import { deriveCostumes } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { storageKeyFor, type Storage } from '../storage.js';
+import { MAX_PINS_PER_IMAGE } from '../moodboards/edit-prompt.js';
+import { commentStats } from './moodboard-comments.js';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/i;
 const COSTUME_KEY = /^c:[^:]+:(p|m|a):[0-9a-z]+$/;
 const MAX_NAME = 120;
-const MAX_NOTE = 500;
+export const MAX_NOTE = 500;
 
 /** The closed vocabulary `moodboard_images_category_valid` enforces too
  * (0079) — checked here first so a bad request gets a 400 with a reason
  * rather than a bare 500 from the database. 'merchandise' is shared with
  * Movie Merch's own print-source picker: a reference categorised that way
  * reads as the same thing on both sides of the link. */
-const CATEGORIES = [
+export const CATEGORIES = [
   'costume', 'fabric', 'color', 'print', 'embroidery', 'silhouette', 'merchandise', 'other',
 ] as const;
 type Category = (typeof CATEGORIES)[number];
 
-function readCategory(raw: unknown): Category | 'invalid' {
+export function readCategory(raw: unknown): Category | 'invalid' {
   if (raw === undefined) return 'other';
   if (typeof raw !== 'string' || !(CATEGORIES as readonly string[]).includes(raw)) return 'invalid';
   return raw as Category;
@@ -70,7 +72,7 @@ function readCategory(raw: unknown): Category | 'invalid' {
 /** `null` means "clear the note"; `undefined` means "not mentioned, leave
  * whatever is there alone" — a PATCH distinguishes the two, a POST (where
  * nothing is "already there") treats both the same. */
-function readNote(raw: unknown): string | null | 'invalid' {
+export function readNote(raw: unknown): string | null | 'invalid' {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'string') return 'invalid';
   const trimmed = raw.trim();
@@ -149,17 +151,50 @@ interface BoardRow {
   name: string; created_at: Date | string; updated_at: Date | string;
 }
 
-interface ImageRow {
+export interface ImageRow {
   id: string; storage_key: string; content_hash: string; byte_size: number;
   media_type: string; category: string; note: string | null; created_at: Date | string;
+  source_kind: string; source_url: string | null; source_title: string | null; source_author: string | null;
+  back_of_image_id: string | null; source_author_url: string | null;
 }
 
-interface AnnotationRow {
+/** Every column `toImageShape` reads — one list, so a new field cannot be
+ * selected in one route and forgotten in another. */
+export const IMAGE_COLUMNS = `id, storage_key, content_hash, byte_size, media_type, category, note, created_at,
+  source_kind, source_url, source_title, source_author, back_of_image_id, source_author_url`;
+
+/** One image as every route answers it. The source fields are additive (0085). */
+export function toImageShape(row: ImageRow, available: boolean, storage: Storage): {
+  id: string; contentHash: string; byteSize: number; mediaType: string; category: string;
+  note: string | null; createdAt: string; available: boolean; url: string | null;
+  sourceKind: string; sourceUrl: string | null; sourceTitle: string | null; sourceAuthor: string | null;
+  backOfImageId: string | null; sourceAuthorUrl: string | null;
+} {
+  return {
+    id: row.id,
+    contentHash: row.content_hash,
+    byteSize: row.byte_size,
+    mediaType: row.media_type,
+    category: row.category,
+    note: row.note,
+    createdAt: toIso(row.created_at),
+    available,
+    url: available ? storage.presignDownload(row.storage_key).url : null,
+    sourceKind: row.source_kind,
+    sourceUrl: row.source_url,
+    sourceTitle: row.source_title,
+    sourceAuthor: row.source_author,
+    backOfImageId: row.back_of_image_id,
+    sourceAuthorUrl: row.source_author_url,
+  };
+}
+
+export interface AnnotationRow {
   id: string; moodboard_image_id: string; type: string; label: string; comment: string;
   x: string; y: string; created_at: Date | string; updated_at: Date | string;
 }
 
-function toAnnotationShape(row: AnnotationRow): {
+export function toAnnotationShape(row: AnnotationRow): {
   id: string; moodboardImageId: string; type: string; label: string; comment: string;
   x: number; y: number; createdAt: string; updatedAt: string;
 } {
@@ -192,9 +227,10 @@ function toIso(value: Date | string): string {
  */
 export async function loadImages(
   tx: OrgTx, storage: Storage, boardId: string,
-): Promise<{ images: unknown[]; imagesTotal: number; imagesAvailable: number }> {
+  stats: Map<string, { openThreads: number; unreadComments: number }> = new Map(),
+): Promise<{ images: unknown[]; imagesTotal: number; imagesAvailable: number; backViewCount: number }> {
   const rows = await tx<ImageRow[]>`
-    select id, storage_key, content_hash, byte_size, media_type, category, note, created_at
+    select ${tx.unsafe(IMAGE_COLUMNS)}
     from moodboard_images where moodboard_id = ${boardId}::uuid order by created_at asc, id asc`;
 
   // ONE QUERY FOR EVERY IMAGE ON THIS BOARD, not one per image — the same
@@ -218,19 +254,17 @@ export async function loadImages(
     const available = head !== null;
     if (available) imagesAvailable += 1;
     return {
-      id: row.id,
-      contentHash: row.content_hash,
-      byteSize: row.byte_size,
-      mediaType: row.media_type,
-      category: row.category,
-      note: row.note,
-      createdAt: toIso(row.created_at),
-      available,
-      url: available ? storage.presignDownload(row.storage_key).url : null,
+      ...toImageShape(row, available, storage),
       annotations: annotationsByImage.get(row.id) ?? [],
+      // Additive (0088): for the card's comment badge.
+      openThreads: stats.get(row.id)?.openThreads ?? 0,
+      unreadComments: stats.get(row.id)?.unreadComments ?? 0,
     };
   }));
-  return { images, imagesTotal: rows.length, imagesAvailable };
+  // Every row is still counted in imagesTotal; this says how many of them are
+  // folded into a front's card, so the count line can explain the difference.
+  const backViewCount = rows.filter((r) => r.back_of_image_id !== null).length;
+  return { images, imagesTotal: rows.length, imagesAvailable, backViewCount };
 }
 
 function toBoardShape(row: BoardRow): {
@@ -268,14 +302,14 @@ function toBoardShape(row: BoardRow): {
  * checks below are UNCHANGED, since those already correctly reject a
  * mismatched pair; this only narrows WHICH board is reachable at all.
  */
-function requireProjectId(request: FastifyRequest): string | null {
+export function requireProjectId(request: FastifyRequest): string | null {
   const query = request.query as { projectId?: string };
   if (typeof query.projectId !== 'string' || !UUID.test(query.projectId)) return null;
   return query.projectId;
 }
 
 /** A moodboard, scoped to the project the caller named. */
-async function resolveBoardInProject(
+export async function resolveBoardInProject(
   tx: OrgTx, boardId: string, projectId: string,
 ): Promise<{ id: string; project_id: string } | null> {
   const rows = await tx<{ id: string; project_id: string }[]>`
@@ -388,7 +422,7 @@ export function registerMoodboards(
   }));
 
   /* ── list, with images and orphan resolution ── */
-  app.get('/v1/projects/:id/moodboards', orgRoute(async ({ tx, request, reply }) => {
+  app.get('/v1/projects/:id/moodboards', orgRoute(async ({ tx, membership, request, reply }) => {
     const projectId = (request.params as { id: string }).id;
     if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
     const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
@@ -423,14 +457,15 @@ export function registerMoodboards(
       changeKeysByScript.set(scriptId, new Set(costumes.map((c) => c.changeKey)));
     }
 
+    const stats = await commentStats(tx, projectId, membership.userId);
     const out = await Promise.all(boards.map(async (row) => {
-      const { images, imagesTotal, imagesAvailable } = await loadImages(tx, storage, row.id);
+      const { images, imagesTotal, imagesAvailable, backViewCount } = await loadImages(tx, storage, row.id, stats);
       const shape = toBoardShape(row);
       if (row.subject_kind === 'character') {
         return {
           ...shape,
           characterName: row.character_id === null ? null : nameById.get(row.character_id) ?? null,
-          images, imagesTotal, imagesAvailable,
+          images, imagesTotal, imagesAvailable, backViewCount,
         };
       }
       const resolved = row.script_id !== null && row.costume_key !== null
@@ -438,7 +473,7 @@ export function registerMoodboards(
       return {
         ...shape,
         orphaned: !resolved,
-        images, imagesTotal, imagesAvailable,
+        images, imagesTotal, imagesAvailable, backViewCount,
       };
     }));
 
@@ -508,19 +543,9 @@ export function registerMoodboards(
       values (${membership.orgId}::uuid, ${boardId}::uuid, ${storageKey}, ${sha256},
               ${head.size}, ${mediaType}, ${category}, ${note}, ${membership.userId}::uuid)
       on conflict (moodboard_id, storage_key) do update set moodboard_id = excluded.moodboard_id
-      returning id, storage_key, content_hash, byte_size, media_type, category, note, created_at`;
+      returning ${tx.unsafe(IMAGE_COLUMNS)}`;
     if (row === undefined) throw new Error('moodboard image insert returned no row');
-    return reply.code(201).send({
-      id: row.id,
-      contentHash: row.content_hash,
-      byteSize: row.byte_size,
-      mediaType: row.media_type,
-      category: row.category,
-      note: row.note,
-      createdAt: toIso(row.created_at),
-      available: true,
-      url: storage.presignDownload(row.storage_key).url,
-    });
+    return reply.code(201).send(toImageShape(row, true, storage));
   }));
 
   /* ── recategorise / annotate an image ── */
@@ -564,22 +589,11 @@ export function registerMoodboards(
         category = coalesce(${category ?? null}, category),
         note = case when ${body['note'] !== undefined} then ${note ?? null} else note end
       where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid
-      returning id, storage_key, content_hash, byte_size, media_type, category, note, created_at`;
+      returning ${tx.unsafe(IMAGE_COLUMNS)}`;
     if (row === undefined) return reply.code(404).send({ error: 'image not found on this moodboard' });
 
     const head = await storage.head(row.storage_key);
-    const available = head !== null;
-    return reply.code(200).send({
-      id: row.id,
-      contentHash: row.content_hash,
-      byteSize: row.byte_size,
-      mediaType: row.media_type,
-      category: row.category,
-      note: row.note,
-      createdAt: toIso(row.created_at),
-      available,
-      url: available ? storage.presignDownload(row.storage_key).url : null,
-    });
+    return reply.code(200).send(toImageShape(row, head !== null, storage));
   }));
 
   /* ── remove an image ── */
@@ -626,9 +640,22 @@ export function registerMoodboards(
     const board = await resolveBoardInProject(tx, boardId, projectId);
     if (board === null) return reply.code(404).send({ error: 'image not found on this moodboard' });
 
+    // FOR UPDATE: the pin cap below counts, and two adds at once must not
+    // both see 29.
     const image = await tx<{ id: string }[]>`
-      select id from moodboard_images where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid`;
+      select id from moodboard_images where id = ${imageId}::uuid and moodboard_id = ${boardId}::uuid for update`;
     if (image[0] === undefined) return reply.code(404).send({ error: 'image not found on this moodboard' });
+
+    // A CAP, because every pin becomes a line of one AI instruction and an
+    // edit call carries them all.
+    const [held] = await tx<{ n: number }[]>`
+      select count(*)::int as n from moodboard_image_annotations where moodboard_image_id = ${imageId}::uuid`;
+    if ((held?.n ?? 0) >= MAX_PINS_PER_IMAGE) {
+      return reply.code(400).send({
+        error: 'too_many_pins',
+        detail: `An image holds at most ${MAX_PINS_PER_IMAGE} pins. Remove one before adding another.`,
+      });
+    }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
     const type = readAnnotationType(body['type']);

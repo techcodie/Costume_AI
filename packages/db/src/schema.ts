@@ -29,6 +29,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   inet,
   integer,
@@ -2886,10 +2887,39 @@ export const moodboardImages = pgTable('moodboard_images', {
   /** 0079. Nullable: NULL means nothing was written, never an empty string
    * pretending to be a note. */
   note: text('note'),
+  /** 0085. Where the picture came from. NOT NULL, default 'upload', so every
+   * row that predates link import reads as the upload it is. */
+  sourceKind: text('source_kind').notNull().default('upload'),
+  /** 0085. Canonical only — a pin link rewritten to
+   * `https://www.pinterest.com/pin/<digits>/` or a bare `i.pinimg.com` image
+   * address. Never the pasted text, which can carry invite codes. */
+  sourceUrl: text('source_url'),
+  /** 0085. The page's og:title, or NULL when it stated none. */
+  sourceTitle: text('source_title'),
+  /** 0085. The pin's author as the page's ld+json states it, or NULL. */
+  sourceAuthor: text('source_author'),
+  /** 0085. Who confirmed the picture is an internal reference, and when.
+   * Both NULL or both set; required on a pinterest_link row. */
+  rightsConfirmedBy: uuid('rights_confirmed_by').references(() => users.id, { onDelete: 'restrict' }),
+  rightsConfirmedAt: timestamp('rights_confirmed_at', { withTimezone: true }),
+  /** 0086. This image is the BACK view of that image (its front), on the same
+   * board — enforced by the composite foreign key below. NULL: not a back. */
+  backOfImageId: uuid('back_of_image_id'),
+  /** 0090. A stock photo's photographer profile (Pexels); null otherwise. */
+  sourceAuthorUrl: text('source_author_url'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [
   index('moodboard_images_org_idx').on(t.orgId),
+  unique('moodboard_images_id_board_unique').on(t.id, t.moodboardId),
+  unique('moodboard_images_back_of_unique').on(t.backOfImageId),
+  foreignKey({
+    name: 'moodboard_images_back_of_same_board_fk',
+    columns: [t.backOfImageId, t.moodboardId],
+    foreignColumns: [t.id, t.moodboardId],
+  }).onDelete('cascade'),
+  check('moodboard_images_back_not_self',
+    sql`${t.backOfImageId} is null or ${t.backOfImageId} <> ${t.id}`),
   index('moodboard_images_board_idx').on(t.moodboardId),
   index('moodboard_images_category_idx').on(t.moodboardId, t.category),
   uniqueIndex('moodboard_images_board_key_unique').on(t.moodboardId, t.storageKey),
@@ -2911,6 +2941,29 @@ export const moodboardImages = pgTable('moodboard_images', {
    * exists to refuse. */
   check('moodboard_images_note_shape',
     sql`${t.note} is null or (length(btrim(${t.note})) > 0 and length(${t.note}) <= 500)`),
+  check('moodboard_images_source_kind_valid', sql`${t.sourceKind} in ('upload', 'pinterest_link', 'stock')`),
+  /** 0090. A stock photo carries its Pexels page, its photographer and their profile. */
+  check('moodboard_images_stock_credited', sql`${t.sourceKind} <> 'stock' or (
+    ${t.sourceUrl} is not null and ${t.sourceUrl} ~ '^https://www\.pexels\.com/photo/'
+    and ${t.sourceAuthor} is not null
+    and ${t.sourceAuthorUrl} is not null and ${t.sourceAuthorUrl} ~ '^https://www\.pexels\.com/')`),
+  check('moodboard_images_source_author_url_shape',
+    sql`${t.sourceAuthorUrl} is null or (${t.sourceAuthorUrl} ~ '^https://' and length(${t.sourceAuthorUrl}) <= 500)`),
+  /** Canonical links only; `source_url is not null` first so a NULL url is
+   * refused rather than admitted as UNKNOWN. */
+  check('moodboard_images_pinterest_source_url_canonical', sql`${t.sourceKind} <> 'pinterest_link' or (
+    ${t.sourceUrl} is not null and (
+      ${t.sourceUrl} ~ '^https://www\.pinterest\.com/pin/[0-9]{1,25}/$'
+      or ${t.sourceUrl} ~ '^https://i\.pinimg\.com/[A-Za-z0-9_]+/[A-Za-z0-9/_.-]+\.(jpg|jpeg|png|webp|gif)$'
+    ))`),
+  check('moodboard_images_pinterest_rights_confirmed', sql`${t.sourceKind} <> 'pinterest_link' or (
+    ${t.rightsConfirmedBy} is not null and ${t.rightsConfirmedAt} is not null)`),
+  check('moodboard_images_rights_pair',
+    sql`(${t.rightsConfirmedBy} is null) = (${t.rightsConfirmedAt} is null)`),
+  check('moodboard_images_source_title_shape',
+    sql`${t.sourceTitle} is null or (length(btrim(${t.sourceTitle})) between 1 and 300)`),
+  check('moodboard_images_source_author_shape',
+    sql`${t.sourceAuthor} is null or (length(btrim(${t.sourceAuthor})) between 1 and 200)`),
 ]);
 
 /**
@@ -3163,6 +3216,185 @@ export const moodboardImageAnnotations = pgTable('moodboard_image_annotations', 
     sql`length(btrim(${t.comment})) > 0 and length(${t.comment}) <= 1000`),
   check('moodboard_image_annotations_x_in_range', sql`${t.x} >= 0 and ${t.x} <= 1`),
   check('moodboard_image_annotations_y_in_range', sql`${t.y} >= 0 and ${t.y} <= 1`),
+]);
+
+/**
+ * 0087. Every AI edit of a moodboard reference — APPEND-ONLY, enforced by
+ * REVOKE UPDATE, DELETE (the GRANT alone revokes nothing under 0001's default
+ * privileges). One click is one `runId`; `seq` is 1, 2, 3 per image; the
+ * `requestKey` is the click's Idempotency-Key; a `baseEditId` must be an edit
+ * of the same image (composite foreign key).
+ */
+export const moodboardImageEdits = pgTable('moodboard_image_edits', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').notNull()
+    .references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  runId: uuid('run_id').notNull(),
+  seq: integer('seq').notNull(),
+  baseEditId: uuid('base_edit_id'),
+  requestKey: text('request_key').notNull(),
+  prompt: text('prompt').notNull(),
+  pinsSnapshot: jsonb('pins_snapshot').notNull(),
+  storageKey: text('storage_key').notNull(),
+  contentHash: text('content_hash').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  mediaType: text('media_type').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  inputTokens: integer('input_tokens').notNull(),
+  outputTokens: integer('output_tokens').notNull(),
+  /** NULL is UNKNOWN, never zero. */
+  costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('moodboard_image_edits_org_month_idx').on(t.orgId, t.createdAt),
+  index('moodboard_image_edits_image_idx').on(t.moodboardImageId),
+  unique('moodboard_image_edits_seq_unique').on(t.moodboardImageId, t.seq),
+  unique('moodboard_image_edits_request_key_unique').on(t.moodboardImageId, t.requestKey),
+  unique('moodboard_image_edits_id_image_unique').on(t.id, t.moodboardImageId),
+  foreignKey({
+    name: 'moodboard_image_edits_base_same_image_fk',
+    columns: [t.baseEditId, t.moodboardImageId],
+    foreignColumns: [t.id, t.moodboardImageId],
+  }).onDelete('cascade'),
+  check('moodboard_image_edits_seq_positive', sql`${t.seq} >= 1`),
+  check('moodboard_image_edits_request_key_present', sql`length(btrim(${t.requestKey})) between 1 and 200`),
+  check('moodboard_image_edits_prompt_present', sql`length(btrim(${t.prompt})) > 0`),
+  check('moodboard_image_edits_pins_snapshot_shape',
+    sql`case when jsonb_typeof(${t.pinsSnapshot}) = 'array' then jsonb_array_length(${t.pinsSnapshot}) > 0 else false end`),
+  check('moodboard_image_edits_content_hash_shape', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+  check('moodboard_image_edits_storage_key_shape',
+    sql`${t.storageKey} ~ '^orgs/[0-9a-f-]{36}/projects/[0-9a-f-]{36}/[0-9a-f]{64}$'`),
+  check('moodboard_image_edits_key_ends_with_hash', sql`${t.storageKey} like ('%/' || ${t.contentHash})`),
+  check('moodboard_image_edits_byte_size_sane', sql`${t.byteSize} > 0 and ${t.byteSize} <= 26214400`),
+  check('moodboard_image_edits_media_type_png', sql`${t.mediaType} = 'image/png'`),
+  check('moodboard_image_edits_dimensions_positive', sql`${t.width} > 0 and ${t.height} > 0`),
+  check('moodboard_image_edits_provider_valid', sql`${t.provider} in ('openai', 'fake')`),
+  check('moodboard_image_edits_model_present', sql`length(btrim(${t.model})) > 0`),
+  check('moodboard_image_edits_tokens_non_negative', sql`${t.inputTokens} >= 0 and ${t.outputTokens} >= 0`),
+  check('moodboard_image_edits_cost_non_negative', sql`${t.costUsd} is null or ${t.costUsd} >= 0`),
+]);
+
+/**
+ * 0088. A comment thread on one moodboard image, anchored on the image as a
+ * whole, a pin, a point, or an AI version. `anchorKind` decides which of the
+ * anchor columns are set. A pin thread keeps the pin's label as it was, and
+ * outlives the pin (annotationId goes NULL on delete).
+ */
+export const moodboardCommentThreads = pgTable('moodboard_comment_threads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').notNull()
+    .references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  anchorKind: text('anchor_kind').notNull(),
+  annotationId: uuid('annotation_id').references(() => moodboardImageAnnotations.id, { onDelete: 'set null' }),
+  pinLabelSnapshot: text('pin_label_snapshot'),
+  pointX: numeric('point_x', { precision: 7, scale: 6 }),
+  pointY: numeric('point_y', { precision: 7, scale: 6 }),
+  editId: uuid('edit_id').references(() => moodboardImageEdits.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('open'),
+  resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'restrict' }),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('moodboard_comment_threads_org_idx').on(t.orgId),
+  index('moodboard_comment_threads_image_idx').on(t.moodboardImageId),
+  index('moodboard_comment_threads_annotation_idx').on(t.annotationId),
+  check('moodboard_comment_threads_anchor_kind_valid', sql`${t.anchorKind} in ('image', 'pin', 'point', 'edit')`),
+  check('moodboard_comment_threads_anchor_matches_kind', sql`
+    (${t.anchorKind} = 'image' and ${t.annotationId} is null and ${t.pinLabelSnapshot} is null
+      and ${t.pointX} is null and ${t.pointY} is null and ${t.editId} is null)
+    or (${t.anchorKind} = 'pin' and ${t.pinLabelSnapshot} is not null
+      and ${t.pointX} is null and ${t.pointY} is null and ${t.editId} is null)
+    or (${t.anchorKind} = 'point' and ${t.annotationId} is null and ${t.pinLabelSnapshot} is null
+      and ${t.pointX} is not null and ${t.pointY} is not null and ${t.editId} is null)
+    or (${t.anchorKind} = 'edit' and ${t.editId} is not null
+      and ${t.annotationId} is null and ${t.pinLabelSnapshot} is null)`),
+  check('moodboard_comment_threads_point_pair', sql`(${t.pointX} is null) = (${t.pointY} is null)`),
+  check('moodboard_comment_threads_point_x_range', sql`${t.pointX} is null or (${t.pointX} >= 0 and ${t.pointX} <= 1)`),
+  check('moodboard_comment_threads_point_y_range', sql`${t.pointY} is null or (${t.pointY} >= 0 and ${t.pointY} <= 1)`),
+  check('moodboard_comment_threads_snapshot_shape',
+    sql`${t.pinLabelSnapshot} is null or length(btrim(${t.pinLabelSnapshot})) between 1 and 120`),
+  check('moodboard_comment_threads_status_valid', sql`${t.status} in ('open', 'resolved')`),
+  check('moodboard_comment_threads_resolution_matches_status',
+    sql`(${t.status} = 'resolved') = (${t.resolvedBy} is not null)`),
+  check('moodboard_comment_threads_resolved_pair', sql`(${t.resolvedBy} is null) = (${t.resolvedAt} is null)`),
+]);
+
+/** 0088. One comment in a thread. Deleting empties the body and sets deletedAt. */
+export const moodboardComments = pgTable('moodboard_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  threadId: uuid('thread_id').notNull().references(() => moodboardCommentThreads.id, { onDelete: 'cascade' }),
+  authorId: uuid('author_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  body: text('body').notNull(),
+  createdAt,
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+}, (t) => [
+  index('moodboard_comments_org_idx').on(t.orgId),
+  index('moodboard_comments_thread_idx').on(t.threadId, t.createdAt),
+  check('moodboard_comments_body_matches_deleted', sql`
+    (${t.deletedAt} is null and length(btrim(${t.body})) between 1 and 4000)
+    or (${t.deletedAt} is not null and ${t.body} = '')`),
+]);
+
+/** 0088. When each person last opened the comments of an image. */
+export const moodboardCommentReads = pgTable('moodboard_comment_reads', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').notNull()
+    .references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'moodboard_comment_reads_pk', columns: [t.userId, t.moodboardImageId] }),
+  index('moodboard_comment_reads_org_idx').on(t.orgId),
+]);
+
+/** 0089. One person's Pinterest connection; tokens AES-256-GCM encrypted. */
+export const pinterestConnections = pgTable('pinterest_connections', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  accessTokenEnc: text('access_token_enc').notNull(),
+  refreshTokenEnc: text('refresh_token_enc').notNull(),
+  accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }).notNull(),
+  refreshExpiresAt: timestamp('refresh_expires_at', { withTimezone: true }).notNull(),
+  scopes: text('scopes').notNull(),
+  pinterestUsername: text('pinterest_username'),
+  status: text('status').notNull().default('active'),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('pinterest_connections_user_unique').on(t.orgId, t.userId),
+  check('pinterest_connections_access_encrypted',
+    sql`${t.accessTokenEnc} ~ '^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$'`),
+  check('pinterest_connections_refresh_encrypted',
+    sql`${t.refreshTokenEnc} ~ '^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$'`),
+  check('pinterest_connections_status_valid', sql`${t.status} in ('active', 'needs_reconnect')`),
+  check('pinterest_connections_username_shape',
+    sql`${t.pinterestUsername} is null or length(btrim(${t.pinterestUsername})) between 1 and 100`),
+]);
+
+/** 0089. A one-time OAuth state: one person, one org, ten minutes. */
+export const pinterestOauthStates = pgTable('pinterest_oauth_states', {
+  state: text('state').primaryKey(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt,
+}, (t) => [
+  index('pinterest_oauth_states_org_idx').on(t.orgId),
+  check('pinterest_oauth_states_state_shape', sql`${t.state} ~ '^[0-9a-f]{64}$'`),
 ]);
 
 export const DESIGN_REQUEST_TARGET_KINDS = ['unset', 'merchandise', 'costume'] as const;
