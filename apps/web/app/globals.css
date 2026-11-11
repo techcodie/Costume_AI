@@ -9760,7 +9760,7 @@ a.costume-flow__chip:focus-visible { outline: 2px solid var(--accent); outline-o
   font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .studio__body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .studio__rail { flex-direction: row; flex-wrap: wrap; overflow: visible; border-right: none; border-bottom: 1px solid var(--rule-soft); }
   .studio__rail-label { flex-basis: 100%; }
@@ -9833,7 +9833,7 @@ div.studio__compare-layer { pointer-events: none; }
 .studio__apply-side { display: flex; flex-direction: column; gap: var(--space-xs); }
 .studio__check { display: flex; align-items: center; gap: var(--space-sm); font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body); }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .studio__compare-side { grid-template-columns: minmax(0, 1fr); }
 }
 
