@@ -50,6 +50,14 @@ import { expect, test } from '@playwright/test';
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CSS_PATH = path.join(WEB_DIR, 'app/globals.css');
+/*
+ * THE SECOND STYLESHEET. `app/ux.css` holds the ease-of-use pass, kept out of
+ * globals.css so a parallel branch editing that file merges cleanly. It has
+ * its own `@prefix` block, and both files are read as one: a family defined
+ * or registered in either counts, and an unregistered one in either fails.
+ */
+const UX_CSS_PATH = path.join(WEB_DIR, 'app/ux.css');
+const readCss = (): string => `${readFileSync(CSS_PATH, 'utf8')}\n${readFileSync(UX_CSS_PATH, 'utf8')}`;
 
 /** The first hyphen-separated segment. See the note above on why. */
 function family(block: string): string {
@@ -118,7 +126,7 @@ function usedFamilies(): Map<string, Set<string>> {
 
 test.describe('every class family is in the registry', () => {
   test('nothing uses a family the registry does not name', () => {
-    const css = readFileSync(CSS_PATH, 'utf8');
+    const css = readCss();
     const named = registry(css);
 
     /*
@@ -154,7 +162,7 @@ test.describe('every class family is in the registry', () => {
   });
 
   test('the registry names nothing that has disappeared', () => {
-    const css = readFileSync(CSS_PATH, 'utf8');
+    const css = readCss();
     const named = registry(css);
     const live = new Set([...definedFamilies(css), ...usedFamilies().keys()]);
 

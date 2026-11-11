@@ -37,6 +37,7 @@ import { SceneStudioTabs } from './SceneStudioTabs';
 import { announceScript } from './ScriptCrumb';
 import { formatRate } from '@costume/screenplay-parser/rate';
 import { StoryDayHeader } from './StoryDayHeader';
+import { SAMPLE_SCRIPT } from '../lib/sample';
 import { StoryDayCorrectionBar, type StoryDaySceneState } from './StoryDayCorrectionBar';
 import {
   storyDayCandidates,
@@ -73,7 +74,7 @@ class LoadFailed extends Error {
 type ReadState = 'idle' | 'loaded' | 'failed';
 
 export function SceneStudio({
-  initialScript, initialScenes, initialDrafts, initialCharacter = null, initialSceneId = null,
+  initialScript, initialScenes, initialDrafts, initialCharacter = null, initialSceneId = null, initialSample = false,
 }: {
   initialScript: Script | null;
   initialScenes: Scene[];
@@ -82,6 +83,9 @@ export function SceneStudio({
   initialCharacter?: string | null;
   /** `?scene=` — open on this scene, BY ID; ignored when this draft has no such scene. */
   initialSceneId?: string | null;
+  /** `?sample=1` — upload the bundled sample script on arrival. Honoured only
+   *  when the production has no script at all; see the effect below. */
+  initialSample?: boolean;
 }): React.ReactElement {
   const [phase, setPhase] = useState<Phase>(initialScript === null ? 'empty' : 'ready');
   const [script, setScript] = useState<Script | null>(initialScript);
@@ -93,6 +97,20 @@ export function SceneStudio({
       ? initialSceneId : null)
       ?? initialScenes[0]?.id ?? null,
   );
+  /*
+   * A LATER `?scene=` ON THE SAME PAGE is honoured too. The command palette
+   * (and any link) can navigate /scene → /scene?scene=<id> without a remount;
+   * the server passes the new id down, and the initial state above has
+   * already been used. Matched by id against the scenes on screen, and
+   * ignored when this draft has no such scene — same rule as on arrival.
+   */
+  useEffect(() => {
+    if (initialSceneId !== null && scenes.some((s) => s.id === initialSceneId)) {
+      setSelectedId(initialSceneId);
+    }
+    // Only when the link changes, not when the scene list is re-read: a
+    // re-read must not yank the selection back to a link followed earlier.
+  }, [initialSceneId]);
 
   /**
    * THE SHEET, NARROWED TO ONE CHARACTER — a roster key, or null for everyone.
@@ -1035,6 +1053,39 @@ export function SceneStudio({
     void send(file, key);
   }, [send]);
 
+  /*
+   * THE SAMPLE SCRIPT GOES THROUGH THE NORMAL UPLOAD, NOT A SIDE DOOR.
+   *
+   * Home's "Try a sample script" links here with `?sample=1`. The file is
+   * fetched from `public/samples/` and handed to `onFile` — the same function
+   * the file input calls — so it is hashed, presigned, PUT and parsed exactly
+   * like a script a person chose, and fails with the same panels if it fails.
+   * A seeded shortcut would be a second ingest path, and the first thing it
+   * would demonstrate is a path no real script takes.
+   *
+   * Only on a production with NO script: the button that leads here appears
+   * only then, and a stale link must not add a sample draft to a real one.
+   * The ref makes it once per page load, so a re-render cannot upload twice.
+   */
+  const sampleStarted = useRef(false);
+  useEffect(() => {
+    if (!hydrated || !initialSample || sampleStarted.current) return;
+    if (initialScript !== null || initialDrafts.length > 0) return;
+    sampleStarted.current = true;
+    void fetch(SAMPLE_SCRIPT.path)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`sample ${r.status}`))))
+      .then((blob) => onFile(new File([blob], SAMPLE_SCRIPT.filename, { type: 'text/plain' })))
+      .catch((error: unknown) => {
+        setFailure({
+          status: 0,
+          code: 'NETWORK',
+          message: `The sample script could not be loaded: ${error instanceof Error ? error.message : String(error)}`,
+          retryable: true,
+        });
+        setPhase('error');
+      });
+  }, [hydrated, initialSample, initialScript, initialDrafts, onFile]);
+
   return (
     /*
       `data-phase` EXISTS FOR THE TEST SUITE, and it earns its place.
@@ -1045,9 +1096,16 @@ export function SceneStudio({
       and a slow parse all produce the identical failure message, and the suite
       cannot tell you which it met. Publishing the state machine costs one
       attribute and turns the next failure into a sentence.
+
+      THE ROOT CLASS IS `scene-studio`, NOT `studio`. Another branch's
+      full-screen moodboard editor styles `.studio` as `position: fixed;
+      inset: 0`; combined with it, this page covered the sidebar and stopped
+      scrolling, on the deployed site. A bare class name is a claim on every
+      page at once. Tests find the root by its test id, not by a styling hook.
     */
     <div
-      className="studio"
+      className="scene-studio"
+      data-testid="scene-studio"
       data-hydrated={hydrated ? 'true' : 'false'}
       data-phase={phase}
     >
@@ -1212,6 +1270,7 @@ export function SceneStudio({
 
           <ProfileStrip
             noSceneNumbers={scenes.length > 0 && !showNumbers}
+            allClear={script.warnings.every((w) => w.severity === 'info')}
             profile={script.parseProfile}
             sceneCount={script.sceneCount}
             pageCount={script.pageCount}

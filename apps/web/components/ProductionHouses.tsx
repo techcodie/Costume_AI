@@ -33,6 +33,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { ConfirmAction } from './ConfirmAction';
 
 interface House {
   id: string;
@@ -259,13 +260,14 @@ export function ProductionHouses(): React.ReactElement {
                       retire
                     </button>
                   ) : (
-                    <button
-                      type="button" className="button button--sm button--ghost"
-                      data-testid="phx-delete" disabled={busy}
-                      onClick={() => { void remove(house); }}
-                    >
-                      remove
-                    </button>
+                    <ConfirmAction
+                      label="remove"
+                      confirmLabel={`Remove ${house.name}`}
+                      consequence="This removes the house from the list. No production uses it, so nothing else changes."
+                      className="button button--sm button--ghost"
+                      testid="phx-delete" disabled={busy}
+                      onConfirm={() => { void remove(house); }}
+                    />
                   )}
                 </td>
               </tr>

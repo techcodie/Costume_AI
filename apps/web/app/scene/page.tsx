@@ -112,6 +112,8 @@ export default async function ScenePage(
   const character = typeof rawCharacter === 'string' && rawCharacter !== '' ? rawCharacter : null;
   const rawScene = params['scene'];
   const sceneId = typeof rawScene === 'string' && rawScene !== '' ? rawScene : null;
+  // Home's "Try a sample script". SceneStudio decides whether to honour it.
+  const sample = params['sample'] === '1';
   const { script, scenes, drafts, unreachable } = await loadCurrent(requested);
 
   return (
@@ -152,6 +154,7 @@ export default async function ScenePage(
           initialDrafts={drafts}
           initialCharacter={character}
           initialSceneId={sceneId}
+          initialSample={sample}
         />
       )}
     </PageShell>

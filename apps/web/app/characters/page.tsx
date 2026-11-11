@@ -44,6 +44,11 @@ export default async function CharactersPage() {
       active="characters"
       title={<>Characters <em>Cast Roster</em></>}
       crumb={roster?.projectTitle ?? 'no project loaded'}
+      action={roster !== null && roster.characters.length > 0 ? (
+        <Link className="button" href="/measurements" data-testid="characters-measure-cast">
+          Measure the cast
+        </Link>
+      ) : undefined}
     >
       {session === null ? (
         <NoSession />

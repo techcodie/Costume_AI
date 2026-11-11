@@ -6,8 +6,7 @@
  */
 import Link from 'next/link';
 
-import { DevBanner } from '../../../../../components/DevBanner';
-import { Sidebar } from '../../../../../components/Sidebar';
+import { PageShell } from '../../../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../../../components/StatePanels';
 import { MerchandiseCustomizer } from '../../../../../components/MerchandiseCustomizer';
 import { apiFetch, readSession, unreadable } from '../../../../../lib/proxy';
@@ -81,50 +80,42 @@ export default async function MerchandiseProductPage({
   }
 
   return (
-    <div className="shell">
-      <Sidebar active="merchandise" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            {detail === null ? 'Product' : detail.product.name} <em>Customize</em>
-          </h1>
-          <div className="page-head__crumb">
-            <Link href="/merchandise">Movie Merchandise</Link>
+    <PageShell
+      active="merchandise"
+      title={<>{detail === null ? 'Product' : detail.product.name} <em>Customize</em></>}
+      crumb={<><Link href="/merchandise">Movie Merchandise</Link>
             {detail !== null ? (
               <>
                 {' · '}
                 <Link href={`/merchandise/${collectionId}`}>{detail.collection.name}</Link>
                 {` · ${detail.product.name}`}
               </>
-            ) : null}
-          </div>
-        </header>
+            ) : null}</>}
+    >
 
-        {session === null ? (
-          <NoSession />
-        ) : apiUnreachable ? (
-          <ApiUnreachable what="a design that failed to load looks exactly like a product with nothing saved yet." />
-        ) : notFound || detail === null ? (
-          <section className="panel panel--empty" data-testid="merchandise-product-not-found">
-            <div className="panel__eyebrow">NOT FOUND</div>
-            <h2 className="panel__headline">This product does not exist, or is not yours</h2>
-            <p className="panel__detail">
-              <Link href={`/merchandise/${collectionId}`}>Back to the catalogue</Link>
-            </p>
-          </section>
-        ) : (
-          <MerchandiseCustomizer
-            product={detail.product}
-            collection={detail.collection}
-            project={detail.project}
-            initialDesigns={designs}
-            moodboards={moodboards}
-            initialPrintImageId={printParams.printImage ?? null}
-            initialPrintConcept={printConcept}
-          />
-        )}
-      </main>
-    </div>
+    {session === null ? (
+      <NoSession />
+    ) : apiUnreachable ? (
+      <ApiUnreachable what="a design that failed to load looks exactly like a product with nothing saved yet." />
+    ) : notFound || detail === null ? (
+      <section className="panel panel--empty" data-testid="merchandise-product-not-found">
+        <div className="panel__eyebrow">NOT FOUND</div>
+        <h2 className="panel__headline">This product does not exist, or is not yours</h2>
+        <p className="panel__detail">
+          <Link href={`/merchandise/${collectionId}`}>Back to the catalogue</Link>
+        </p>
+      </section>
+    ) : (
+      <MerchandiseCustomizer
+        product={detail.product}
+        collection={detail.collection}
+        project={detail.project}
+        initialDesigns={designs}
+        moodboards={moodboards}
+        initialPrintImageId={printParams.printImage ?? null}
+        initialPrintConcept={printConcept}
+      />
+    )}
+    </PageShell>
   );
 }

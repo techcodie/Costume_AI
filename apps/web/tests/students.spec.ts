@@ -243,9 +243,25 @@ test.describe('students workspace', () => {
     await expect(page.getByTestId('workspace-switch-designer')).toBeHidden();
 
     await page.goto('/scene');
-    await expect(page.getByTestId('nav-sizes')).toBeVisible();
     await expect(page.getByTestId('workspace-switch-designer')).toBeHidden();
     await expect(page.getByTestId('workspace-switch-students')).toBeHidden();
+
+    /*
+     * BELOW 768px THE NAV IS A DRAWER (web/easy-to-use), not a 56px rail.
+     * Closed, nothing in it shows — asserted above. Opened, the switcher is
+     * back at full drawer width, and the claim this test exists for still
+     * holds: it does not paint past the edge of the nav that contains it.
+     */
+    await page.getByTestId('sidebar-menu').click();
+    await expect(page.getByTestId('nav-sizes')).toBeVisible();
+    const switcher = page.getByTestId('workspace-switch-students');
+    await expect(switcher).toBeVisible();
+    // The drawer slides in; measure once it has arrived, not mid-slide.
+    await expect.poll(async () => (await page.locator('.nav').boundingBox())?.x).toBe(0);
+    const navBox = await page.locator('.nav').boundingBox();
+    const tabBox = await switcher.boundingBox();
+    expect((tabBox?.x ?? 0) + (tabBox?.width ?? 0), 'the switcher overflows the drawer')
+      .toBeLessThanOrEqual((navBox?.x ?? 0) + (navBox?.width ?? 0));
 
     // AND IT IS VISIBLE AGAIN once there is room for it.
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -262,6 +278,8 @@ test.describe('students workspace', () => {
     for (const width of NARROW_VIEWPORTS) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/scene');
+      // At drawer widths the nav is behind the Menu button; open it the way a person would.
+      if (await page.getByTestId('sidebar-menu').isVisible()) await page.getByTestId('sidebar-menu').click();
       await expect(page.getByTestId('nav-sizes')).toBeVisible();
       const overflow = await page.evaluate(() => (
         document.documentElement.scrollWidth - document.documentElement.clientWidth

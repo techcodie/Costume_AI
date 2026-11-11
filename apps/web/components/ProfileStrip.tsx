@@ -7,6 +7,10 @@
  * parser is unsure about must not reach the UI looking identical to a confident
  * one.
  */
+'use client';
+
+import { useState } from 'react';
+
 import { COLOR } from '../lib/tokens';
 import type { ParseProfile, ParseWarning } from '../lib/api';
 
@@ -16,6 +20,14 @@ const STYLE_LABEL: Record<string, string> = {
   scene_keyword: 'SCENE <n> headers',
   custom: 'Bare location headers',
   none: 'No header style detected',
+};
+
+/** The folded line's wording: what the script was read as, in plain words. */
+const FOLD_LABEL: Record<string, string> = {
+  intext: 'a standard screenplay (INT./EXT. headings)',
+  numbered: 'a script with numbered scenes',
+  scene_keyword: 'a script with SCENE <n> headers',
+  custom: 'a script with bare location headers',
 };
 
 /**
@@ -72,8 +84,16 @@ const WARNING_COPY: Record<string, (n: number) => string> = {
 };
 
 export function ProfileStrip({
-  profile, sceneCount, pageCount, sourceFormat, onOverride, noSceneNumbers,
+  profile, sceneCount, pageCount, sourceFormat, onOverride, noSceneNumbers, allClear = false,
 }: {
+  /**
+   * TRUE ONLY WHEN THE CALLER KNOWS NOTHING WARNED — no warning above info.
+   * With it, and a confident parse with no close call, the strip folds to one
+   * plain line with a Details toggle. Without it the strip never folds: a
+   * warning, a low confidence or a close call is never folded, softened or
+   * hidden, which is what this component's header exists to guarantee.
+   */
+  allClear?: boolean;
   /**
    * Said ONCE, here, when the script numbers nothing.
    *
@@ -89,6 +109,8 @@ export function ProfileStrip({
   sourceFormat: string;
   onOverride: (style: string) => void;
 }): React.ReactElement | null {
+  // Before any early return: a hook must run on every render.
+  const [open, setOpen] = useState(false);
   /*
    * `== null`, not `=== null`, and that is the whole fix at this end.
    *
@@ -120,6 +142,46 @@ export function ProfileStrip({
   const close =
     runnerUp !== undefined && chosen !== undefined && runnerUp[1] >= chosen[1] * 0.9;
 
+  /*
+   * FOLDED WHEN NOTHING IS WRONG. The scene and page counts and the
+   * no-scene-numbers fact stay on the one line — they are what a reader
+   * checks, and the header-count agreement with the contact sheet must stay
+   * readable. Confidence and the override move behind Details.
+   */
+  const foldable = allClear && !close && profile.confidence >= 0.8 && profile.style !== 'none';
+  const folded = foldable && !open;
+  const noNumbers = noSceneNumbers ? (
+    <span className="profile-strip__nonumbers" data-testid="no-scene-numbers">
+      this script has no scene numbers
+    </span>
+  ) : null;
+
+  if (folded) {
+    return (
+      <div className="profile-strip" data-testid="profile-strip" data-folded="true">
+        <div className="profile-strip__main">
+          <span className="profile-strip__value">
+            Read as {FOLD_LABEL[profile.style] ?? STYLE_LABEL[profile.style] ?? profile.style}
+          </span>
+          <span className="profile-strip__sep" />
+          <span className="profile-strip__meta">
+            {sourceFormat} · {sceneCount ?? '—'} scenes · {pageCount ?? '—'} pages
+          </span>
+          {noNumbers}
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            aria-expanded="false"
+            data-testid="profile-details"
+            onClick={() => setOpen(true)}
+          >
+            Details
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="profile-strip" data-testid="profile-strip">
       <div className="profile-strip__main">
@@ -138,10 +200,17 @@ export function ProfileStrip({
         <span className="profile-strip__meta">
           {sourceFormat} · {sceneCount ?? '—'} scenes · {pageCount ?? '—'} pages
         </span>
-        {noSceneNumbers ? (
-          <span className="profile-strip__nonumbers" data-testid="no-scene-numbers">
-            this script has no scene numbers
-          </span>
+        {noNumbers}
+        {foldable ? (
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            aria-expanded="true"
+            data-testid="profile-details"
+            onClick={() => setOpen(false)}
+          >
+            Hide details
+          </button>
         ) : null}
       </div>
 

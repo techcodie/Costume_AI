@@ -8,12 +8,19 @@
  * `data-performer`, read back from the page after creation — or by a count.
  * Names typed into fields are typed a key at a time, because a field that
  * loses focus on the second keystroke passes any test that types once.
+ *
+ * The last describe block carries over the claims of the version of this file
+ * that `main` gained in ae53d5c (a parsed sample script, measured through the
+ * API; the unit switch; denominators on Analytics; the tab bar on Garment
+ * specifications), adapted to this branch's tabs. Its Families claim — "not
+ * built" — is replaced by the one that is now true: no invented families.
  */
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { SAMPLE_SCRIPT } from '../lib/sample';
+import { expectBreakdown, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 /** Characters straight into the roster, as the parser would have left them. */
 async function seedCharacters(org: Seeded, cast: readonly [string, number][]): Promise<string[]> {
@@ -248,5 +255,92 @@ test.describe('Sizes & Measurements', () => {
     await actor.getByTestId('actor-delete-yes').click();
     await expect(page.locator(`[data-testid="actor-row"][data-performer="${actorId}"]`)).toHaveCount(0);
     await expect(page.getByTestId('actors-count')).toHaveText('0');
+  });
+});
+
+test.describe('Sizes & Measurements — the claims carried over from main', () => {
+  test('a parsed cast: counts carry denominators, and the unit switch converts every length', async ({ page, context }) => {
+    const org = await seedOrg('sizes-sample');
+    await useSession(context, org);
+
+    await page.goto('/scene?sample=1');
+    await expectBreakdown(page);
+
+    const roster = await (await page.request.get('/api/characters')).json() as {
+      characters: { id: string }[];
+    };
+    expect(roster.characters).toHaveLength(SAMPLE_SCRIPT.speakingCharacters);
+    // Any two characters do; sorted by id so the choice does not depend on the
+    // order the API happened to return them in.
+    const [a, b] = roster.characters.map((c) => c.id).sort();
+    for (const [id, body] of [
+      [a, { heightCm: 172, waistCm: 81, shoeSize: '9' }],
+      [b, { heightCm: 165, preferredUnit: 'in' }],
+    ] as const) {
+      const r = await page.request.put(`/api/characters/${id}/measurements`, { data: body });
+      expect(r.ok(), `measuring ${id}`).toBe(true);
+    }
+    const n = SAMPLE_SCRIPT.speakingCharacters;
+
+    await page.goto('/measurements');
+    await expect(page.locator('[data-testid="sizes-tab"][data-tab="characters"]'))
+      .toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('cast-count')).toHaveText(String(n));
+    await expect(page.getByTestId('measured-count')).toHaveText(`2 of ${n}`);
+    await expect(page.getByTestId('sizes-export')).toBeVisible();
+
+    // One unit for the whole table, whatever each character's own unit is.
+    await page.getByTestId('sizes-view-table').click();
+    await expect(page.getByTestId('sizes-row')).toHaveCount(n);
+    await page.getByTestId('sizes-unit-in').click();
+    await expect(page.getByTestId('sizes-unit-in')).toHaveAttribute('aria-pressed', 'true');
+    const units = page.locator('[data-testid="sizes-table"] .sizes__unit');
+    await expect(units.first()).toHaveText('in');
+    const shown = await units.allTextContents();
+    expect(shown.length, 'no unit cells rendered — the assertion below would be vacuous').toBeGreaterThan(0);
+    expect(new Set(shown)).toEqual(new Set(['in']));
+
+    // Families: a new production shows no invented families.
+    await page.locator('[data-testid="sizes-tab"][data-tab="families"]').click();
+    await expect(page.locator('[data-testid="sizes-tab"][data-tab="families"]'))
+      .toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('families-count')).toHaveText('0');
+    await expect(page.getByTestId('family-card')).toHaveCount(0);
+
+    // Analytics: the unit chosen on Characters carries over, and every count
+    // says of how many — height for both, waist and shoe for one.
+    await page.locator('[data-testid="sizes-tab"][data-tab="analytics"]').click();
+    await expect(page.locator('[data-testid="sizes-analytics"][data-phase="ready"]')).toBeVisible();
+    await expect(page.getByTestId('analytics-unit-in')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('analytics-measured')).toHaveText(`2 of ${n}`);
+    await expect(page.locator('[data-testid="analytics-field"][data-field="heightCm"]').getByTestId('analytics-denominator'))
+      .toHaveText(`2 of ${n} characters measured for height`);
+    await expect(page.locator('[data-testid="analytics-field"][data-field="waistCm"]').getByTestId('analytics-denominator'))
+      .toHaveText(`1 of ${n} characters measured for waist`);
+    await expect(page.getByTestId('analytics-shoes')).toContainText(`1 of ${n} characters, as written`);
+  });
+
+  test('the earlier ?tab= addresses still land on their tabs, and nobody measured is said, not charted', async ({ page, context }) => {
+    const org = await seedOrg('sizes-old-links');
+    await useSession(context, org);
+
+    await page.goto('/measurements?tab=analytics');
+    await expect(page).toHaveURL(/\/measurements\/analytics$/);
+    await expect(page.getByTestId('analytics-empty')).toBeVisible();
+    await expect(page.getByTestId('analytics-chart')).toHaveCount(0);
+
+    await page.goto('/measurements?tab=families');
+    await expect(page).toHaveURL(/\/measurements\/families$/);
+    await expect(page.getByTestId('families-board')).toBeVisible();
+  });
+
+  test('the Garment specifications page carries the same tab bar', async ({ page, context }) => {
+    const org = await seedOrg('sizes-specs-tab');
+    await useSession(context, org);
+    await page.goto('/measurements/specs');
+    await expect(page.locator('[data-testid="sizes-tab"][data-tab="specs"]'))
+      .toHaveAttribute('aria-current', 'page');
+    await page.locator('[data-testid="sizes-tab"][data-tab="analytics"]').click();
+    await expect(page).toHaveURL(/\/measurements\/analytics$/);
   });
 });

@@ -1,0 +1,425 @@
+/**
+ * ══ THE EASE-OF-USE PASS — its own stylesheet ══
+ *
+ * Imported once, from `app/layout.tsx`, after `globals.css`. Kept out of
+ * `globals.css` on purpose: `web/moodboards-studio` also edits that file and
+ * `tokens.ts`, and a separate file keeps that merge clean.
+ *
+ * EVERY CLASS HERE IS PREFIXED with the component that owns it. A bare name is
+ * how `.studio { position: fixed; inset: 0 }` from one branch caught Scene
+ * Studio's root on another and froze the deployed page (PR #42). The families
+ * are registered below, in the same registry form as `globals.css`, and
+ * `tests/class-prefixes-are-registered.spec.ts` reads both files.
+ *
+ * Where a rule here restyles an EXISTING family (`.nav`, `.shell`, `.main`,
+ * `.button`) it is because the navigation changed shape — the icon rail and
+ * the drawer — and the override sits here, beside the markup change that
+ * needed it, rather than as an edit to the shared file.
+ *
+ * Values come from `lib/tokens.ts`. The few tokens this pass added (LAYOUT's
+ * rail, drawer, help and tap widths, and OVERLAY) are declared in the `:root`
+ * block below, mirroring `tokens.ts`.
+ *
+ * @prefix navicon      sidebar      cmdk         help         term
+ * @prefix pageshell    home         tour
+ * @prefix toast        confirm
+ */
+
+:root {
+  --nav-rail-width: 64px;
+  --drawer-width: 300px;
+  --help-width: 380px;
+  --tap-target: 44px;
+  --overlay-scrim: rgba(26, 22, 17, .45);
+  --overlay-shadow: 0 18px 48px -18px rgba(60, 44, 24, .55);
+}
+
+/* ── focus, motion, touch ────────────────────────────────────────────────
+ * One visible focus ring for everything a keyboard can reach. Components that
+ * already draw their own `:focus-visible` keep theirs — those are more
+ * specific than this element-level rule. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nav :focus-visible { outline-color: var(--nav-text); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* WCAG 2.5.5 on touch screens. A mouse pointer is precise enough for the
+   34px desktop buttons; a finger is not. */
+@media (pointer: coarse) {
+  .button, .nav__item, .sidebar__search, .sidebar__menu, .help__close,
+  .cmdk__option, .sizes-tabs__tab, .workspace-switcher__option, .home__step-link {
+    min-height: var(--tap-target);
+  }
+}
+
+/* ── the icon set ─────────────────────────────────────────────────────── */
+.navicon { display: block; flex: 0 0 auto; }
+.nav__icon { display: inline-flex; align-items: center; justify-content: center; }
+
+/* ── sidebar additions ────────────────────────────────────────────────── */
+.sidebar__production {
+  margin-top: var(--space-lg); padding-top: var(--space-lg);
+  border-top: 1px solid var(--nav-rule);
+}
+.sidebar__production-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--nav-meta-dim); margin-bottom: var(--space-sm);
+}
+.sidebar__production-name {
+  display: block; color: var(--nav-text); font-weight: 600; font-size: var(--size-body-lg);
+  text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sidebar__production-name:hover { text-decoration: underline; }
+.sidebar__production-select {
+  width: 100%; background: var(--nav-ground); color: var(--nav-text);
+  border: 1px solid var(--nav-rule); border-radius: var(--radius);
+  font-family: var(--font-sans); font-size: var(--size-body); font-weight: 600;
+  padding: var(--space-sm) var(--space-md);
+}
+.sidebar__production-error { color: var(--nav-text); font-size: var(--size-meta); margin: var(--space-sm) 0 0; }
+
+.sidebar__search {
+  display: flex; align-items: center; gap: var(--space-md); width: 100%;
+  margin-top: var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: transparent; color: var(--nav-meta); cursor: pointer;
+  border: 1px solid var(--nav-rule); border-radius: var(--radius);
+  font-family: var(--font-sans); font-size: var(--size-body); text-align: left;
+}
+.sidebar__search:hover { color: var(--nav-text); border-color: var(--nav-meta-dim); }
+.sidebar__search-label { flex: 1; }
+.sidebar__kbd {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--nav-meta-dim);
+  border: 1px solid var(--nav-rule); border-radius: var(--radius-sharp); padding: 0 var(--space-sm);
+}
+
+.sidebar__fold-summary { cursor: pointer; list-style: none; }
+.sidebar__fold-summary::-webkit-details-marker { display: none; }
+.sidebar__fold-summary:hover { color: var(--nav-meta); }
+.sidebar__fold-mark { display: inline-flex; transition: transform .16s ease; }
+.sidebar__fold[open] > .sidebar__fold-summary .sidebar__fold-mark { transform: rotate(90deg); }
+
+/* The menu button and its scrim exist only at drawer width. */
+.sidebar__menu, .sidebar__scrim { display: none; }
+
+/* ── below 1024px: the icon rail ─────────────────────────────────────
+ * Scoped `.shell > .nav` so it outranks the older 900px strip and 700px rail
+ * rules in globals.css; those described a layout this pass replaced. */
+@media (max-width: 1023px) {
+  .shell { flex-direction: row; }
+  .shell > .nav {
+    width: var(--nav-rail-width); flex: 0 0 var(--nav-rail-width); max-width: none;
+    position: sticky; top: 0; align-self: flex-start; height: 100dvh;
+    box-shadow: 14px 0 40px -26px rgba(60, 44, 24, .55);
+  }
+  .shell > .nav::after {
+    top: 0; bottom: 0; right: 0; left: auto; width: 3px; height: auto;
+    background: linear-gradient(180deg, var(--accent) 0%, var(--accent-hover) 28%, #2c241b 78%);
+  }
+  .shell > .nav .nav__head { padding: var(--space-lg) var(--space-sm); }
+  .shell > .nav .nav__wordmark,
+  .shell > .nav .nav__rule-row,
+  .shell > .nav .workspace-switcher,
+  .shell > .nav .workspace-switcher__about,
+  .shell > .nav .sidebar__production,
+  .shell > .nav .nav__status,
+  .shell > .nav .nav__group-rule,
+  .shell > .nav .sidebar__search-label,
+  .shell > .nav .sidebar__kbd { display: none; }
+  .shell > .nav .sidebar__search { justify-content: center; padding: var(--space-md) 0; }
+  .shell > .nav .nav__groups {
+    display: block; flex: 1; overflow-y: auto; overflow-x: visible;
+    padding: var(--space-md) var(--space-sm);
+  }
+  .shell > .nav .nav__group { display: block; margin-bottom: var(--space-lg); }
+  .shell > .nav .nav__group-label { display: flex; justify-content: center; padding: 0 0 var(--space-sm); }
+  /* Hidden from sight, not from a screen reader: a fold's summary must keep
+     its name ("SETUP") when only its chevron shows. */
+  .shell > .nav .nav__group-label > span:first-child {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .shell > .nav .nav__item {
+    position: relative; justify-content: center; gap: 0;
+    padding: var(--space-md) 0; white-space: nowrap;
+  }
+  .shell > .nav .nav__item > span:not(.nav__icon) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+  }
+  /* The name, as a tooltip, on hover and on keyboard focus. */
+  .shell > .nav .nav__item::after {
+    content: attr(data-tip); position: absolute; left: calc(100% + var(--space-md)); top: 50%;
+    transform: translateY(-50%); z-index: 40; pointer-events: none;
+    background: var(--ink); color: var(--on-accent); padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius); font-size: var(--size-meta); font-weight: 500;
+    opacity: 0; visibility: hidden; transition: opacity .12s ease;
+  }
+  .shell > .nav .nav__item:hover::after,
+  .shell > .nav .nav__item:focus-visible::after { opacity: 1; visibility: visible; }
+  /* The rail's own scroll box would clip the tooltip; let it overflow sideways. */
+  .shell > .nav .nav__groups { overflow-y: auto; }
+  .main { padding: var(--space-2xl) var(--space-xl); }
+}
+
+/* ── below 768px: the drawer ────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .shell { flex-direction: column; }
+  .shell > .nav {
+    position: fixed; left: 0; top: 0; z-index: 60;
+    width: var(--drawer-width); max-width: 86vw; flex: none; height: 100dvh;
+    transform: translateX(-105%); visibility: hidden;
+    transition: transform .2s ease, visibility 0s linear .2s;
+  }
+  .shell > .nav.is-open { transform: none; visibility: visible; transition: transform .2s ease; }
+  /* Full labels again inside the drawer. */
+  .shell > .nav .nav__head { padding: var(--space-2xl) var(--space-xl) var(--space-xl); }
+  .shell > .nav .nav__wordmark,
+  .shell > .nav .nav__rule-row { display: flex; }
+  .shell > .nav .nav__wordmark { display: block; font-size: 22px; }
+  .shell > .nav .workspace-switcher { display: flex; }
+  .shell > .nav .workspace-switcher__about,
+  .shell > .nav .sidebar__production,
+  .shell > .nav .nav__status { display: block; }
+  .shell > .nav .sidebar__search-label { display: inline; }
+  .shell > .nav .nav__group-label > span:first-child { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .shell > .nav .nav__group-rule { display: block; }
+  .shell > .nav .sidebar__kbd { display: none; }
+  .shell > .nav .sidebar__search { justify-content: flex-start; padding: var(--space-md) var(--space-lg); }
+  .shell > .nav .nav__group-label { justify-content: flex-start; padding: 0 var(--space-md) var(--space-md); }
+  .shell > .nav .nav__groups { padding: var(--space-md) var(--space-lg) var(--space-lg); }
+  .shell > .nav .nav__item { justify-content: flex-start; gap: var(--space-lg); padding: var(--space-md) var(--space-lg); }
+  .shell > .nav .nav__item > span:not(.nav__icon) { display: inline; position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .shell > .nav .nav__item > .nav__soon { margin-left: auto; }
+  .shell > .nav .nav__item::after { display: none; }
+
+  .sidebar__menu {
+    display: inline-flex; align-items: center; gap: var(--space-md);
+    /* Under the page's own overlays (the study viewer is 30): a bar that
+       floats over a dialog's close button blocks the way out of it. */
+    position: sticky; top: 0; z-index: 25; align-self: stretch;
+    min-height: var(--tap-target); padding: 0 var(--space-xl);
+    background: var(--nav-ground); color: var(--nav-text); border: 0;
+    font-family: var(--font-sans); font-size: var(--size-body); font-weight: 600; cursor: pointer;
+  }
+  .sidebar__scrim { display: block; position: fixed; inset: 0; z-index: 55; background: var(--overlay-scrim); }
+  .main { padding: var(--space-xl) var(--space-lg); }
+}
+
+/* ── workspace switcher description ──────────────────────────────────────── */
+.workspace-switcher__about {
+  margin: var(--space-md) 0 0; font-size: var(--size-micro); line-height: 1.5; color: var(--nav-meta-dim);
+}
+.workspace-switcher__about div + div { margin-top: var(--space-xs); }
+.workspace-switcher__about dt { display: inline; color: var(--nav-meta); font-weight: 600; }
+.workspace-switcher__about dt::after { content: ' — '; font-weight: 400; }
+.workspace-switcher__about dd { display: inline; margin: 0; }
+
+/* ── page shell: skip link, breadcrumbs, header, next step ─────────────── */
+.pageshell__skip {
+  position: absolute; left: var(--space-lg); top: -100px; z-index: 100;
+  background: var(--ink); color: var(--on-accent); padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius); font-weight: 600; text-decoration: none;
+}
+.pageshell__skip:focus { top: var(--space-lg); }
+.main:focus { outline: none; }
+
+.pageshell__crumbs ol {
+  display: flex; flex-wrap: wrap; gap: var(--space-sm); list-style: none; margin: 0 0 var(--space-md); padding: 0;
+  font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+.pageshell__crumbs li { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.pageshell__crumbs li + li::before { content: '›'; color: var(--rule-faint); }
+.pageshell__crumbs a { color: var(--ink-tertiary); text-decoration: none; }
+.pageshell__crumbs a:hover { color: var(--accent); text-decoration: underline; }
+.pageshell__crumbs [aria-current='page'] { color: var(--ink-body); font-weight: 500; }
+
+.pageshell__head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-xl);
+  flex-wrap: wrap; padding-bottom: var(--space-lg); border-bottom: 1px solid var(--rule);
+}
+.pageshell__titles { min-width: 0; flex: 1 1 320px; }
+.pageshell__purpose { margin: var(--space-sm) 0 0; font-size: var(--size-body-lg); color: var(--ink-body); max-width: 70ch; }
+.pageshell__actions { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
+
+.pageshell__next {
+  display: flex; align-items: center; gap: var(--space-md); justify-content: flex-end;
+  margin: var(--space-3xl) 0 var(--space-xl); padding: var(--space-lg) var(--space-xl);
+  border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); text-decoration: none; width: fit-content; margin-left: auto;
+}
+.pageshell__next:hover { border-color: var(--accent); color: var(--accent); }
+.pageshell__next-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.pageshell__next-name { font-weight: 600; }
+
+/* ── help ───────────────────────────────────────────────────────────────── */
+.help__button { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.help__panel {
+  position: fixed; top: 0; right: 0; z-index: 70; height: 100dvh;
+  width: var(--help-width); max-width: 100vw; overflow-y: auto;
+  background: var(--surface); border-left: 1px solid var(--rule); box-shadow: var(--overlay-shadow);
+  padding: var(--space-2xl); color: var(--ink-body);
+}
+.help__panel:focus { outline: none; }
+.help__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-lg); }
+.help__title { font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink); }
+.help__close {
+  display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+  background: transparent; border: 1px solid var(--rule-soft); border-radius: var(--radius); cursor: pointer; color: var(--ink);
+}
+.help__section { border-top: 1px solid var(--rule); padding: var(--space-lg) 0; }
+.help__section p { margin: 0; line-height: 1.6; }
+.help__subtitle {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-tertiary); margin: 0 0 var(--space-md); font-weight: 500;
+}
+.help__steps { margin: 0; padding-left: var(--space-2xl); line-height: 1.6; }
+.help__steps li + li { margin-top: var(--space-sm); }
+.help__terms { margin: 0; }
+.help__term + .help__term { margin-top: var(--space-md); }
+.help__term dt { font-weight: 600; color: var(--ink); }
+.help__term dd { margin: var(--space-xs) 0 0; line-height: 1.55; }
+.help__again { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-md); }
+@media (max-width: 767px) { .help__panel { width: 100vw; } }
+
+/* ── jargon ────────────────────────────────────────────────────────────── */
+.term {
+  position: relative; text-decoration: underline dotted var(--ink-tertiary);
+  text-underline-offset: 3px; cursor: help;
+}
+.term__tip {
+  position: absolute; left: 0; top: calc(100% + var(--space-sm)); z-index: 45; width: max-content; max-width: 280px;
+  background: var(--ink); color: var(--on-accent); padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius); font-family: var(--font-sans); font-size: var(--size-meta);
+  font-weight: 400; line-height: 1.5; text-transform: none; letter-spacing: 0; white-space: normal;
+  opacity: 0; visibility: hidden; transition: opacity .12s ease; pointer-events: none;
+}
+.term:hover .term__tip, .term:focus .term__tip, .term:focus-within .term__tip { opacity: 1; visibility: visible; }
+
+/* ── command palette ──────────────────────────────────────────────────────── */
+.cmdk { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: center; align-items: flex-start; }
+.cmdk__scrim { position: absolute; inset: 0; background: var(--overlay-scrim); }
+.cmdk__dialog {
+  position: relative; margin-top: 12vh; width: min(640px, calc(100vw - 2 * var(--space-xl)));
+  background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--accent);
+  border-radius: var(--radius); box-shadow: var(--overlay-shadow); color: var(--ink-body);
+}
+.cmdk__field {
+  display: flex; align-items: center; gap: var(--space-md); padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--rule); color: var(--ink-tertiary);
+}
+.cmdk__input {
+  flex: 1; min-width: 0; border: 0; background: transparent; outline: none;
+  font-family: var(--font-sans); font-size: var(--size-title); color: var(--ink); padding: var(--space-md) 0;
+}
+.cmdk__kbd {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp); padding: 0 var(--space-sm);
+}
+.cmdk__list { list-style: none; margin: 0; padding: var(--space-sm); max-height: min(420px, 55vh); overflow-y: auto; }
+.cmdk__option {
+  display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: var(--space-lg);
+  padding: var(--space-md) var(--space-lg); border-radius: var(--radius); cursor: pointer;
+}
+.cmdk__option.is-active { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--accent); }
+.cmdk__kind {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.cmdk__label { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk__detail { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); white-space: nowrap; }
+.cmdk__status { padding: var(--space-md) var(--space-lg); font-size: var(--size-meta); color: var(--ink-tertiary); border-top: 1px solid var(--rule); }
+.cmdk__status:empty { display: none; }
+@media (max-width: 767px) {
+  .cmdk__option { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+  .cmdk__dialog { margin-top: var(--space-xl); }
+}
+
+/* ── home: first run, checklist, continue ─────────────────────────────────── */
+.home__start { border-top: 3px solid var(--accent); }
+.home__lede { font-size: var(--size-body-lg); line-height: 1.6; max-width: 62ch; margin: var(--space-md) 0 var(--space-xl); color: var(--ink-body); }
+.home__steps { list-style: none; margin: 0 0 var(--space-xl); padding: 0; display: grid; gap: var(--space-md); }
+.home__step { display: flex; align-items: baseline; gap: var(--space-lg); font-size: var(--size-body-lg); }
+.home__step-number {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border: 1px solid var(--accent); border-radius: var(--radius);
+  font-family: var(--font-mono); font-size: var(--size-meta); font-weight: 600; color: var(--accent);
+}
+.home__actions { display: flex; gap: var(--space-md); flex-wrap: wrap; align-items: center; }
+.home__action { display: inline-flex; align-items: center; gap: var(--space-sm); text-decoration: none; }
+.home__note { margin: var(--space-lg) 0 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
+
+.home__checklist { margin-top: var(--space-xl); }
+.home__checklist-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-lg); flex-wrap: wrap; }
+.home__checklist-count {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius); padding: var(--space-xs) var(--space-md);
+}
+.home__checklist-list { list-style: none; margin: var(--space-lg) 0; padding: 0; border-top: 1px solid var(--rule); }
+.home__check { display: flex; gap: var(--space-lg); align-items: flex-start; padding: var(--space-md) 0; border-bottom: 1px solid var(--rule); }
+.home__check-mark {
+  flex: 0 0 auto; width: 20px; height: 20px; margin-top: 2px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid var(--rule-faint); border-radius: var(--radius); color: var(--on-accent);
+}
+.home__check-mark.is-done { background: var(--good-ink); border-color: var(--good-ink); }
+.home__check-mark.is-unknown { border-style: dashed; border-color: var(--warn-ink); }
+.home__check-body { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
+.home__step-link { color: var(--ink); font-weight: 600; text-decoration: none; }
+.home__step-link:hover { color: var(--accent); text-decoration: underline; }
+.home__check[data-state='done'] .home__step-link { color: var(--ink-tertiary); font-weight: 500; }
+.home__check-detail { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.home__check[data-state='unknown'] .home__check-detail { color: var(--warn-ink); }
+.home__hidden-note { margin-top: var(--space-xl); font-size: var(--size-meta); color: var(--ink-tertiary); }
+
+.home__continue {
+  display: flex; align-items: center; gap: var(--space-md); width: fit-content; max-width: 100%;
+  margin-bottom: var(--space-xl); padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface);
+  color: var(--ink); text-decoration: none;
+}
+.home__continue:hover { border-color: var(--accent); color: var(--accent); }
+.home__continue-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.home__continue-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── tour: a card in the corner, never an overlay ───────────────────────── */
+.tour__card {
+  position: fixed; right: var(--space-xl); bottom: var(--space-xl); z-index: 65;
+  width: min(340px, calc(100vw - 2 * var(--space-xl)));
+  background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--accent);
+  border-radius: var(--radius); box-shadow: var(--overlay-shadow); padding: var(--space-lg) var(--space-xl);
+}
+.tour__count {
+  margin: 0 0 var(--space-xs); font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .7px; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.tour__title { margin: 0; font-weight: 700; color: var(--ink); font-size: var(--size-body-lg); }
+.tour__body { margin: var(--space-sm) 0 var(--space-lg); line-height: 1.55; }
+.tour__actions { display: flex; gap: var(--space-md); }
+[data-tour-active='true'] { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* ── toast ──────────────────────────────────────────────────────────────── */
+.toast { position: fixed; left: var(--space-xl); bottom: var(--space-xl); z-index: 80; pointer-events: none; }
+.toast__message {
+  display: inline-block; background: var(--ink); color: var(--on-accent);
+  padding: var(--space-md) var(--space-xl); border-radius: var(--radius); box-shadow: var(--overlay-shadow);
+  font-weight: 600; animation: toast-in .16s ease-out;
+}
+@keyframes toast-in { from { transform: translateY(6px); opacity: 0; } }
+
+/* ── inline confirmation for destructive actions ────────────────────────── */
+.confirm {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md); background: var(--warn-bg);
+  border: 1px solid var(--warn-ink); border-radius: var(--radius);
+}
+.confirm__text { color: var(--warn-ink); font-size: var(--size-meta); max-width: 46ch; }

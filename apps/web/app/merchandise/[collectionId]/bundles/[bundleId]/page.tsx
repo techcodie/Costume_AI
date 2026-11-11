@@ -5,8 +5,7 @@
  */
 import Link from 'next/link';
 
-import { DevBanner } from '../../../../../components/DevBanner';
-import { Sidebar } from '../../../../../components/Sidebar';
+import { PageShell } from '../../../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../../../components/StatePanels';
 import { MerchandiseBundleDetail } from '../../../../../components/MerchandiseBundleDetail';
 import { apiFetch, readSession, unreadable } from '../../../../../lib/proxy';
@@ -49,37 +48,29 @@ export default async function MerchandiseBundlePage({
   }
 
   return (
-    <div className="shell">
-      <Sidebar active="merchandise" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            {bundle === null ? 'Bundle' : bundle.name}
-          </h1>
-          <div className="page-head__crumb">
-            <Link href="/merchandise">Movie Merchandise</Link>
+    <PageShell
+      active="merchandise"
+      title={<>{bundle === null ? 'Bundle' : bundle.name}</>}
+      crumb={<><Link href="/merchandise">Movie Merchandise</Link>
             {' · '}
-            <Link href={`/merchandise/${collectionId}`}>{collectionName ?? 'Collection'}</Link>
-          </div>
-        </header>
+            <Link href={`/merchandise/${collectionId}`}>{collectionName ?? 'Collection'}</Link></>}
+    >
 
-        {session === null ? (
-          <NoSession />
-        ) : apiUnreachable ? (
-          <ApiUnreachable what="a bundle that failed to load looks exactly like one that was deleted." />
-        ) : notFound || bundle === null ? (
-          <section className="panel panel--empty" data-testid="merchandise-bundle-not-found">
-            <div className="panel__eyebrow">NOT FOUND</div>
-            <h2 className="panel__headline">This bundle does not exist, or is not yours</h2>
-            <p className="panel__detail">
-              <Link href={`/merchandise/${collectionId}`}>Back to the catalogue</Link>
-            </p>
-          </section>
-        ) : (
-          <MerchandiseBundleDetail collectionId={collectionId} initialBundle={bundle} collectionProducts={products} />
-        )}
-      </main>
-    </div>
+    {session === null ? (
+      <NoSession />
+    ) : apiUnreachable ? (
+      <ApiUnreachable what="a bundle that failed to load looks exactly like one that was deleted." />
+    ) : notFound || bundle === null ? (
+      <section className="panel panel--empty" data-testid="merchandise-bundle-not-found">
+        <div className="panel__eyebrow">NOT FOUND</div>
+        <h2 className="panel__headline">This bundle does not exist, or is not yours</h2>
+        <p className="panel__detail">
+          <Link href={`/merchandise/${collectionId}`}>Back to the catalogue</Link>
+        </p>
+      </section>
+    ) : (
+      <MerchandiseBundleDetail collectionId={collectionId} initialBundle={bundle} collectionProducts={products} />
+    )}
+    </PageShell>
   );
 }

@@ -98,7 +98,7 @@ export default async function CharacterPage(
   const voiceOnly = character.appearances.filter((a) => !a.physicallyPresent).length;
 
   return (
-    <Shell crumb={character.projectTitle}>
+    <Shell crumb={character.projectTitle} item={character.canonicalName}>
       <header className="character-head">
         <div className="character-head__main">
           <Link className="link link--back" href="/characters">← Roster</Link>
@@ -187,12 +187,13 @@ export default async function CharacterPage(
   );
 }
 
-function Shell({ crumb, children }: { crumb: string; children: React.ReactNode }) {
+function Shell({ crumb, item, children }: { crumb: string; item?: string; children: React.ReactNode }) {
   return (
     <PageShell
       active="characters"
       title={<>Characters <em>Costume File</em></>}
       crumb={crumb}
+      item={item}
     >
       {children}
     </PageShell>

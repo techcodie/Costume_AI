@@ -80,6 +80,7 @@ function Shell({ children, counts = {} }: { children: React.ReactNode; counts?: 
       active="sizes"
       title={<>Sizes <em>&amp; Measurements</em></>}
       crumb={<><Link className="link" href="/measurements">Cast measurements</Link> · Garment specifications</>}
+      item="Garment specs"
     >
       <SizesHeader active="specs" counts={counts} />
       {children}

@@ -29,8 +29,7 @@
  * Server component for the first load, the same shape as /moodboards: read the
  * session, fetch once, hand off to the client for everything after.
  */
-import { DevBanner } from '../../../components/DevBanner';
-import { StudentNav } from '../../../components/StudentNav';
+import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { StudentMoodboards } from '../../../components/StudentMoodboards';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
@@ -63,32 +62,26 @@ export default async function StudentMoodboardsPage(): Promise<React.ReactElemen
   const load = session === null ? null : await loadStudyBoards(session);
 
   return (
-    <div className="shell">
-      <StudentNav active="student-moodboards" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">Mood<em>boards</em></h1>
-          <div className="page-head__crumb" data-testid="student-moodboards-crumb">
-            {session === null ? 'NOT SIGNED IN'
+    <PageShell
+      active="student-moodboards" workspace="students"
+      title={<>Mood<em>boards</em></>}
+      crumb={<span data-testid="student-moodboards-crumb">{session === null ? 'NOT SIGNED IN'
               : load?.kind === 'ok' ? 'Study boards for your coursework'
-                : 'YOUR STUDY BOARDS COULD NOT BE READ'}
-          </div>
-        </header>
+                : 'YOUR STUDY BOARDS COULD NOT BE READ'}</span>}
+    >
 
-        {session === null ? <NoSession /> : null}
-        {load?.kind === 'unreachable' ? (
-          <ApiUnreachable what="an empty page here would look exactly like a student with no study boards yet." />
-        ) : null}
-        {load?.kind === 'refused' ? (
-          <section className="panel panel--error" data-testid="student-moodboards-refused">
-            <div className="panel__eyebrow">COULD NOT LOAD YOUR BOARDS</div>
-            <h2 className="panel__headline">The server refused the request</h2>
-            <p className="panel__detail">{load.message}</p>
-          </section>
-        ) : null}
-        {load?.kind === 'ok' ? <StudentMoodboards initial={load.data} /> : null}
-      </main>
-    </div>
+    {session === null ? <NoSession /> : null}
+    {load?.kind === 'unreachable' ? (
+      <ApiUnreachable what="an empty page here would look exactly like a student with no study boards yet." />
+    ) : null}
+    {load?.kind === 'refused' ? (
+      <section className="panel panel--error" data-testid="student-moodboards-refused">
+        <div className="panel__eyebrow">COULD NOT LOAD YOUR BOARDS</div>
+        <h2 className="panel__headline">The server refused the request</h2>
+        <p className="panel__detail">{load.message}</p>
+      </section>
+    ) : null}
+    {load?.kind === 'ok' ? <StudentMoodboards initial={load.data} /> : null}
+    </PageShell>
   );
 }

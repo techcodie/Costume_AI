@@ -24,6 +24,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { ConfirmAction } from './ConfirmAction';
 
 interface VendorOption {
   id: string;
@@ -227,13 +228,14 @@ export function VendorAssignment({ scriptId, changeKey, character }: {
                     ) : null}
                   </span>
                   <span className="vasg__role">{a.role}</span>
-                  <button
-                    type="button" className="button button--sm button--ghost"
-                    data-testid="vasg-remove" disabled={busy}
-                    onClick={() => { void unassign(a.id); }}
-                  >
-                    remove
-                  </button>
+                  <ConfirmAction
+                    label="remove"
+                    confirmLabel="Remove assignment"
+                    consequence="This unassigns the maker from this costume. The maker stays in your directory."
+                    className="button button--sm button--ghost"
+                    testid="vasg-remove" disabled={busy}
+                    onConfirm={() => { void unassign(a.id); }}
+                  />
                 </li>
               ))}
             </ul>

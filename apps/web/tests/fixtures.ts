@@ -303,7 +303,7 @@ export async function expectBreakdown(page: Page, timeout = 60_000): Promise<voi
   try {
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout });
   } catch {
-    const studio = page.locator('.studio');
+    const studio = page.getByTestId('scene-studio');
     const panel = page.getByTestId('parse-error');
     /*
      * EVERY PROBE IS BOUNDED, and that is not a detail.
@@ -336,7 +336,7 @@ export async function expectBreakdown(page: Page, timeout = 60_000): Promise<voi
     const absent = '(no parse-error panel — this failure is not a refusal)';
     throw new Error(
       'scene-count never appeared, and the page was not merely slow.\n'
-      + `  data-phase     ${phase ?? '(no .studio element — the page did not render)'}\n`
+      + `  data-phase     ${phase ?? '(no scene-studio element — the page did not render)'}\n`
       + `  data-hydrated  ${hydrated ?? '(absent)'}\n`
       + `  error code     ${code ?? absent}\n`
       + `  http status    ${status ?? absent}\n`

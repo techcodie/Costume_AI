@@ -44,7 +44,14 @@ export function WorkspaceSwitcher({ active }: { active: 'designer' | 'students' 
     refs.current[next]?.focus();
   };
 
+  /*
+   * ONE LINE ON WHAT EACH WORKSPACE IS. "Designer" and "Students" are two
+   * words a first-time user has to guess the meaning of, and the guess decides
+   * which half of the product they think they are in. Each tab points at its
+   * line with aria-describedby, so the explanation is heard as well as seen.
+   */
   return (
+    <>
     <div className="workspace-switcher" role="tablist" aria-label="Workspace">
       <Link
         ref={(el) => { refs.current[0] = el; }}
@@ -53,6 +60,7 @@ export function WorkspaceSwitcher({ active }: { active: 'designer' | 'students' 
         aria-selected={active === 'designer'}
         className={`workspace-switcher__option${active === 'designer' ? ' is-active' : ''}`}
         data-testid="workspace-switch-designer"
+        aria-describedby="workspace-about-designer"
         onKeyDown={(e) => onKeyDown(e, 0)}
       >
         Designer
@@ -64,10 +72,16 @@ export function WorkspaceSwitcher({ active }: { active: 'designer' | 'students' 
         aria-selected={active === 'students'}
         className={`workspace-switcher__option${active === 'students' ? ' is-active' : ''}`}
         data-testid="workspace-switch-students"
+        aria-describedby="workspace-about-students"
         onKeyDown={(e) => onKeyDown(e, 1)}
       >
         Students
       </Link>
     </div>
+    <dl className="workspace-switcher__about" data-testid="workspace-about">
+      <div><dt>Designer</dt><dd id="workspace-about-designer">break down a script and plan a real production</dd></div>
+      <div><dt>Students</dt><dd id="workspace-about-students">learn the same workflow with a library and study boards</dd></div>
+    </dl>
+    </>
   );
 }

@@ -8,8 +8,7 @@
  * session pins ONE project, read once here for the header, same as that
  * page's own `loadProjectTitle`.
  */
-import { DevBanner } from '../../components/DevBanner';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { MerchandiseWorkspace } from '../../components/MerchandiseWorkspace';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -53,36 +52,28 @@ export default async function MerchandisePage({
   ]);
 
   return (
-    <div className="shell">
-      <Sidebar active="merchandise" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Movie <em>Merchandise</em>
-          </h1>
-          <div className="page-head__crumb" data-testid="merchandise-project-crumb">
-            {session === null ? 'NOT SIGNED IN' : (
+    <PageShell
+      active="merchandise"
+      title={<>Movie <em>Merchandise</em></>}
+      crumb={<span data-testid="merchandise-project-crumb">{session === null ? 'NOT SIGNED IN' : (
               <>
                 <span data-testid="merchandise-project-name">{projectTitle}</span>
                 {' · design workflow, not a storefront'}
               </>
-            )}
-          </div>
-        </header>
+            )}</span>}
+    >
 
-        {session === null ? (
-          <NoSession />
-        ) : unreachable ? (
-          <ApiUnreachable what="an empty collection list looks exactly like a project with no merchandise yet." />
-        ) : (
-          <MerchandiseWorkspace
-            initial={data}
-            printImageId={params.printImage ?? null}
-            printLabel={params.printLabel ?? null}
-          />
-        )}
-      </main>
-    </div>
+    {session === null ? (
+      <NoSession />
+    ) : unreachable ? (
+      <ApiUnreachable what="an empty collection list looks exactly like a project with no merchandise yet." />
+    ) : (
+      <MerchandiseWorkspace
+        initial={data}
+        printImageId={params.printImage ?? null}
+        printLabel={params.printLabel ?? null}
+      />
+    )}
+    </PageShell>
   );
 }

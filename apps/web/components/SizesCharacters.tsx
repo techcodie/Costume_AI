@@ -325,7 +325,12 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                     <td>{row.measurements?.shoeSize ?? <span className="sizes__unset">—</span>}</td>
                     <td className="sizes__action">
                       <a className="link" href={`/characters/${row.id}`}>
-                        {row.measurements === null ? 'Measure' : 'Edit'}
+                        {/* The name is in the visible label, not only in an
+                            accessible one: "Measure BENNO" says the same thing
+                            to every reader, and a column of bare "Measure"
+                            links is a list of identical names to a screen
+                            reader. */}
+                        {row.measurements === null ? 'Measure' : 'Edit'} {row.name}
                       </a>
                     </td>
                   </tr>
@@ -398,7 +403,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                 )}
 
                 <a className={`button sizes-card__action${m === null ? '' : ' button--ghost'}`} href={`/characters/${row.id}`}>
-                  {m === null ? 'Measure' : 'Edit sizes'}
+                  {m === null ? `Measure ${row.name}` : `Edit ${row.name}’s sizes`}
                 </a>
               </li>
             );

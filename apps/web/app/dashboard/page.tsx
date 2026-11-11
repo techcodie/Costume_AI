@@ -65,6 +65,38 @@ import {
 } from '../../components/DashboardPage';
 import { apiFetch, readSession } from '../../lib/proxy';
 import type { Draft } from '../../components/DraftPicker';
+import { ContinueCard } from '../../components/ContinueCard';
+import { GettingStarted, type ChecklistData } from '../../components/GettingStarted';
+import { HomeStart } from '../../components/HomeStart';
+import { Tour } from '../../components/Tour';
+
+/**
+ * THE CHECKLIST'S OTHER TWO FACTS — the roster's measured count and whether a
+ * rate card exists. Read here, on the server, like every other figure on this
+ * page. A failed read is null, which the checklist renders as "could not be
+ * checked", never as "not done".
+ */
+async function loadChecklistExtras(): Promise<Pick<ChecklistData, 'measured' | 'ratesEntered'>> {
+  const session = await readSession();
+  if (session === null) return { measured: null, ratesEntered: null };
+  const [roster, rates] = await Promise.all([
+    apiFetch<{ characters?: { hasMeasurements: boolean }[] }>(
+      session, `/v1/projects/${session.projectId}/characters`,
+    ).catch(() => null),
+    apiFetch<{ canEstimate?: boolean }>(
+      session, `/v1/projects/${session.projectId}/rate-card`,
+    ).catch(() => null),
+  ]);
+  const characters = roster?.ok === true ? roster.body.characters : undefined;
+  return {
+    measured: characters === undefined ? null : {
+      measured: characters.filter((c) => c.hasMeasurements).length,
+      total: characters.length,
+    },
+    ratesEntered: rates?.ok === true && typeof rates.body.canEstimate === 'boolean'
+      ? rates.body.canEstimate : null,
+  };
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -166,11 +198,20 @@ export default async function Dashboard(
   const params = await searchParams;
   const wanted = typeof params['script'] === 'string' ? params['script'] : undefined;
   const { data, drafts, currentId, filename, gap, detail } = await load(wanted);
+  const extras = session === null ? null : await loadChecklistExtras();
+  const checklist: ChecklistData | null = extras === null || gap === 'failed' ? null : {
+    hasScript: drafts.length > 0,
+    stages: data?.stages?.stages ?? null,
+    stagesFailed: drafts.length > 0 && data === null && gap !== 'draft-not-analysed',
+    ...extras,
+    scriptId: currentId,
+  };
+  const tour = params['tour'] === '1';
 
   return (
     <PageShell
       active="dashboard"
-      title={<>Production <em>Dashboard</em></>}
+      title={<>Production <em>Home</em></>}
       crumb={<>{/* THE CRUMB MUST NOT CONTRADICT THE PANEL BELOW IT. `drafts` is
                 empty both when there are none and when the read FAILED. */}
             {filename
@@ -185,11 +226,21 @@ export default async function Dashboard(
           possible without leaving the page. */}
       {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
 
-      {gap !== null && session !== null ? (
+      {session !== null ? <ContinueCard /> : null}
+
+      {/* Home before any script: what the app does, three steps, two ways in.
+          Every other gap — a failed read, an unanalysed draft — keeps the
+          shared panel, which says which one it is. */}
+      {gap === 'no-scripts' && session !== null ? <HomeStart /> : null}
+      {gap !== null && gap !== 'no-scripts' && session !== null ? (
         <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
       ) : null}
 
+      {checklist !== null ? <GettingStarted data={checklist} /> : null}
+
       {data !== null ? <DashboardPage data={data} /> : null}
+
+      {session !== null ? <Tour autostart={tour} /> : null}
     </PageShell>
   );
 }

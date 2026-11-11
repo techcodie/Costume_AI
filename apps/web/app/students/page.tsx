@@ -40,8 +40,7 @@
  * honest reasoning `/projects/page.tsx` already gives its own reader for
  * the identical limitation.
  */
-import { DevBanner } from '../../components/DevBanner';
-import { StudentNav } from '../../components/StudentNav';
+import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { StudentAssignments } from '../../components/StudentAssignments';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -129,113 +128,107 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
   }
 
   return (
-    <div className="shell">
-      <StudentNav active="" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">Stu<em>dents</em></h1>
-          <div className="page-head__crumb" data-testid="students-crumb">
-            {session === null ? 'NOT SIGNED IN'
+    <PageShell
+      active="students" workspace="students"
+      title={<>Stu<em>dents</em></>}
+      crumb={<span data-testid="students-crumb">{session === null ? 'NOT SIGNED IN'
               : anyUnreachable ? 'SOME DATA COULD NOT BE READ'
-                : 'Welcome back'}
-          </div>
-        </header>
+                : 'Welcome back'}</span>}
+    >
 
-        {session === null ? <NoSession /> : null}
+    {session === null ? <NoSession /> : null}
 
-        {session !== null ? (
-          <div data-testid="students-page" data-hydrated="true">
-            {anyUnreachable ? (
-              <ApiUnreachable what="an empty production or reference count here could mean either a quiet class or a service that is actually down, and only one of those is honest to show." />
-            ) : null}
-
-            <section className="panel" data-testid="students-current-project">
-              <div className="panel__eyebrow">YOUR CURRENT PRODUCTION</div>
-              {project !== null ? (
-                <>
-                  <h2 className="panel__headline">{project.title}</h2>
-                  <p className="panel__detail">
-                    {project.productionHouse !== null && project.productionHouse !== undefined
-                      ? `Production house: ${project.productionHouse}`
-                      : 'No production house set yet.'}
-                    {referenceCount !== null ? ` · ${referenceCount} reference image${referenceCount === 1 ? '' : 's'} on the production’s moodboards.` : ''}
-                  </p>
-                  <p className="panel__detail panel__detail--soft" data-testid="students-single-production-note">
-                    One production per session, same as the Designer workspace — a student
-                    switcher between productions needs a session model that does not exist yet.
-                  </p>
-                </>
-              ) : (
-                <p className="panel__detail">No production is set for this session.</p>
-              )}
-            </section>
-
-            <section className="panel" data-testid="students-study-boards">
-              <div className="panel__eyebrow">YOUR STUDY BOARDS</div>
-              <h2 className="panel__headline">Research boards for your coursework</h2>
-              <p className="panel__detail" data-testid="students-study-boards-count">
-                {study.boards === null || study.pins === null
-                  ? 'Your study boards could not be counted just now.'
-                  : study.boards === 0
-                    ? 'None yet — start one for the question you are researching: a period, a silhouette, a mood.'
-                    : `${plural(study.boards, 'study board')} with ${plural(study.pins, 'pin')}.`}
-              </p>
-              <a className="button students-button-link" href="/students/moodboards" data-testid="students-study-boards-open">
-                Open your study boards
-              </a>
-            </section>
-
-            <StudentAssignments />
-
-            <section className="panel" data-testid="students-start-new">
-              <div className="panel__eyebrow">START SOMETHING NEW</div>
-              <h2 className="panel__headline">Project, Scene, Script, or Idea Pool</h2>
-              <p className="panel__detail">
-                Of these four, only Script has a real destination today — Scene Studio&apos;s own
-                upload already parses a real script into real scenes for your current production.
-                The other three are not built yet, said here rather than pretended.
-              </p>
-              <div className="students-start-grid" data-testid="students-start-grid">
-                <div className="students-start-option is-disabled" data-testid="students-start-project" aria-disabled="true">
-                  <span className="students-start-option__title">Project</span>
-                  <span className="students-start-option__detail">
-                    The session pins one production — creating or switching between them needs a
-                    session model this product does not have yet.
-                  </span>
-                  <span className="nav__soon">SOON</span>
-                </div>
-                <a
-                  className="students-start-option"
-                  href="/scene"
-                  data-testid="students-start-script"
-                >
-                  <span className="students-start-option__title">Script</span>
-                  <span className="students-start-option__detail">
-                    Upload a real script to your current production — Scene Studio parses scene
-                    boundaries, numbers and speaking cast deterministically.
-                  </span>
-                </a>
-                <div className="students-start-option is-disabled" data-testid="students-start-scene" aria-disabled="true">
-                  <span className="students-start-option__title">Scene</span>
-                  <span className="students-start-option__detail">
-                    Scenes come from parsing an uploaded script. There is no way to add a blank
-                    scene by hand yet.
-                  </span>
-                  <span className="nav__soon">SOON</span>
-                </div>
-                <div className="students-start-option is-disabled" data-testid="students-start-idea-pool" aria-disabled="true">
-                  <span className="students-start-option__title">Idea Pool</span>
-                  <span className="students-start-option__detail">
-                    Not built yet — there is no idea-pool concept anywhere in the product today.
-                  </span>
-                  <span className="nav__soon">SOON</span>
-                </div>
-              </div>
-            </section>
-          </div>
+    {session !== null ? (
+      <div data-testid="students-page" data-hydrated="true">
+        {anyUnreachable ? (
+          <ApiUnreachable what="an empty production or reference count here could mean either a quiet class or a service that is actually down, and only one of those is honest to show." />
         ) : null}
-      </main>
-    </div>
+
+        <section className="panel" data-testid="students-current-project">
+          <div className="panel__eyebrow">YOUR CURRENT PRODUCTION</div>
+          {project !== null ? (
+            <>
+              <h2 className="panel__headline">{project.title}</h2>
+              <p className="panel__detail">
+                {project.productionHouse !== null && project.productionHouse !== undefined
+                  ? `Production house: ${project.productionHouse}`
+                  : 'No production house set yet.'}
+                {referenceCount !== null ? ` · ${referenceCount} reference image${referenceCount === 1 ? '' : 's'} on the production’s moodboards.` : ''}
+              </p>
+              <p className="panel__detail panel__detail--soft" data-testid="students-single-production-note">
+                One production per session, same as the Designer workspace — a student
+                switcher between productions needs a session model that does not exist yet.
+              </p>
+            </>
+          ) : (
+            <p className="panel__detail">No production is set for this session.</p>
+          )}
+        </section>
+
+        <section className="panel" data-testid="students-study-boards">
+          <div className="panel__eyebrow">YOUR STUDY BOARDS</div>
+          <h2 className="panel__headline">Research boards for your coursework</h2>
+          <p className="panel__detail" data-testid="students-study-boards-count">
+            {study.boards === null || study.pins === null
+              ? 'Your study boards could not be counted just now.'
+              : study.boards === 0
+                ? 'None yet — start one for the question you are researching: a period, a silhouette, a mood.'
+                : `${plural(study.boards, 'study board')} with ${plural(study.pins, 'pin')}.`}
+          </p>
+          <a className="button students-button-link" href="/students/moodboards" data-testid="students-study-boards-open">
+            Open your study boards
+          </a>
+        </section>
+
+        <StudentAssignments />
+
+        <section className="panel" data-testid="students-start-new">
+          <div className="panel__eyebrow">START SOMETHING NEW</div>
+          <h2 className="panel__headline">Project, Scene, Script, or Idea Pool</h2>
+          <p className="panel__detail">
+            Of these four, only Script has a real destination today — Scene Studio&apos;s own
+            upload already parses a real script into real scenes for your current production.
+            The other three are not built yet, said here rather than pretended.
+          </p>
+          <div className="students-start-grid" data-testid="students-start-grid">
+            <div className="students-start-option is-disabled" data-testid="students-start-project" aria-disabled="true">
+              <span className="students-start-option__title">Project</span>
+              <span className="students-start-option__detail">
+                The session pins one production — creating or switching between them needs a
+                session model this product does not have yet.
+              </span>
+              <span className="nav__soon">SOON</span>
+            </div>
+            <a
+              className="students-start-option"
+              href="/scene"
+              data-testid="students-start-script"
+            >
+              <span className="students-start-option__title">Script</span>
+              <span className="students-start-option__detail">
+                Upload a real script to your current production — Scene Studio parses scene
+                boundaries, numbers and speaking cast deterministically.
+              </span>
+            </a>
+            <div className="students-start-option is-disabled" data-testid="students-start-scene" aria-disabled="true">
+              <span className="students-start-option__title">Scene</span>
+              <span className="students-start-option__detail">
+                Scenes come from parsing an uploaded script. There is no way to add a blank
+                scene by hand yet.
+              </span>
+              <span className="nav__soon">SOON</span>
+            </div>
+            <div className="students-start-option is-disabled" data-testid="students-start-idea-pool" aria-disabled="true">
+              <span className="students-start-option__title">Idea Pool</span>
+              <span className="students-start-option__detail">
+                Not built yet — there is no idea-pool concept anywhere in the product today.
+              </span>
+              <span className="nav__soon">SOON</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    ) : null}
+    </PageShell>
   );
 }

@@ -271,6 +271,8 @@ export function reducePlacements(
 }
 
 export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps): React.ReactElement {
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
   const [file, setFile] = useState<File | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -1138,13 +1140,24 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
         openFile(e.dataTransfer.files.item(0));
       }}
     >
-      <input
-        type="file"
-        accept={ACCEPT}
-        className="emb__file"
-        data-testid="emb-file"
-        onChange={(e) => openFile(e.target.files?.item(0) ?? null)}
-      />
+      {/*
+        NOT RENDERED UNTIL HYDRATED — apps/web/README.md rule 7. A server-
+        rendered file input that receives a change before React attaches
+        loses it: the event is not queued. Scene Studio solved this with a
+        marker; here the input simply does not exist until it can listen, so
+        anything choosing a file (a person, or a test's setInputFiles) waits
+        for it. The page's shell grew more client code in the ease-of-use
+        pass, which widened this window enough for the suite to fall into it.
+      */}
+      {hydrated ? (
+        <input
+          type="file"
+          accept={ACCEPT}
+          className="emb__file"
+          data-testid="emb-file"
+          onChange={(e) => openFile(e.target.files?.item(0) ?? null)}
+        />
+      ) : null}
       <span className="emb__drop-mark" aria-hidden="true">✚</span>
       <span className="emb__drop-title">
         {image === null ? 'Upload a design' : (file?.name ?? 'Design loaded')}

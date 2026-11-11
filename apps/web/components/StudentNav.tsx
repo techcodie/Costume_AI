@@ -20,63 +20,16 @@
 
 import Link from 'next/link';
 
+import { STUDENT_GROUPS as GROUPS } from '../lib/student-nav';
+import { NavIcon } from './NavIcon';
+import { NavFrame, SearchButton } from './Sidebar';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
-interface NavItem {
-  key: string;
-  icon: string;
-  name: string;
-  href?: string;
-}
 
-const GROUPS: { label: string; items: NavItem[] }[] = [
-  {
-    label: 'LEARN',
-    items: [
-      { key: 'student-assignments', icon: '▤', name: 'Assignments' },
-      {
-        key: 'student-scene', icon: '▧', name: 'Script Breakdown', href: '/scene',
-      },
-    ],
-  },
-  {
-    label: 'LIBRARY',
-    items: [
-      // The real entry point (Phase 43): categorised reference images, cast
-      // & costumes, design requests and merch collections, all read from the
-      // SAME calls the pages below already make — see its own header.
-      { key: 'student-library', icon: '▧', name: 'Library', href: '/students/library' },
-      // The Students workspace's OWN boards (0085): study boards about a
-      // question, with a brief, keywords, a palette and sources — not the
-      // Designer's production boards at /moodboards, which a student reached
-      // through this item until study boards existed.
-      { key: 'student-moodboards', icon: '⌘', name: 'Moodboards', href: '/students/moodboards' },
-      { key: 'student-measurements', icon: '📏', name: 'Sizes & Measurements', href: '/measurements/specs' },
-    ],
-  },
-  {
-    label: 'STUDY',
-    items: [
-      { key: 'student-costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
-      { key: 'student-embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
-      { key: 'student-merchandise', icon: '👕', name: 'Movie Merch', href: '/merchandise' },
-      // Repository-backed reference content (Phase 43), not an invented
-      // tutorial — see its own header for exactly where the words come from.
-      { key: 'student-glossary', icon: '📖', name: 'Glossary', href: '/students/glossary' },
-    ],
-  },
-  {
-    label: 'CONNECT',
-    items: [
-      { key: 'student-design-requests', icon: '✎', name: 'Design Requests', href: '/design-requests' },
-      { key: 'student-feedback', icon: '💬', name: 'Instructor Feedback' },
-    ],
-  },
-];
 
 export function StudentNav({ active }: { active: string }): React.ReactElement {
   return (
-    <aside className="nav" aria-label="Students workspace sections">
+    <NavFrame label="Students workspace sections">
       <div className="nav__head">
         <div className="nav__wordmark">Costume<span>AI</span></div>
         <div className="nav__rule-row">
@@ -84,6 +37,7 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
           <span className="nav__version">ATELIER · STUDENTS</span>
         </div>
         <WorkspaceSwitcher active="students" />
+        <SearchButton />
       </div>
 
       {/* Phase 46: see Sidebar.tsx's identical comment -- the same
@@ -93,7 +47,7 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
         {GROUPS.map((group) => (
           <div key={group.label} className="nav__group">
             <div className="nav__group-label">
-              {group.label}
+              <span>{group.label}</span>
               <span className="nav__group-rule" />
             </div>
             {group.items.map((item) => {
@@ -106,8 +60,9 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
                     aria-disabled="true"
                     data-testid={`student-nav-${item.key}`}
                     data-built="false"
+                    data-tip={`${item.name} — not built yet`}
                   >
-                    <span className="nav__icon" aria-hidden="true">{item.icon}</span>
+                    <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
                     <span>{item.name}</span>
                     <span className="nav__soon">SOON</span>
                   </div>
@@ -120,8 +75,10 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
                   className={`nav__item${active === item.key ? ' is-active' : ''}`}
                   data-testid={`student-nav-${item.key}`}
                   data-built="true"
+                  data-tip={item.name}
+                  aria-current={active === item.key ? 'page' : undefined}
                 >
-                  <span className="nav__icon" aria-hidden="true">{item.icon}</span>
+                  <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
                   <span>{item.name}</span>
                 </Link>
               );
@@ -142,6 +99,6 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
           </div>
         </div>
       </nav>
-    </aside>
+    </NavFrame>
   );
 }

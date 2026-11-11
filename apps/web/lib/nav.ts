@@ -94,11 +94,43 @@
  *   If budget ever gets its own route, only this href changes.
  */
 
+/**
+ * ── THE GROUPS FOLLOW THE ORDER OF THE WORK ──
+ *
+ * They were WORKSPACE / PRODUCTION / INSPIRATION / COMMERCE, and the grouping
+ * did not follow the job: Summary and Settings sat under "Inspiration", and
+ * Costume Workspace sat under "Production", away from Characters and Sizes.
+ * Now a production reads top to bottom — Script, then Wardrobe, then Budget &
+ * makers, then Paperwork — with Setup and Shop folded away below.
+ *
+ * Page names are unchanged except Dashboard, which is Home: it is where the
+ * product opens (`/` lands there) and it is the page that says what to do
+ * next, which is what "home" means to a first-time user.
+ *
+ * ── CONTENT STUDIO IS GONE FROM THE NAV, NOT DISABLED ──
+ *
+ * It rendered disabled with a SOON tag. design/README.md records it as the one
+ * deliberate refusal — it generates marketing copy with a model — so SOON was
+ * a promise of a page that will never come. A disabled item says "not yet";
+ * this one's answer is "no", and the honest rendering of "no" is absence.
+ */
+
 interface NavItem {
   key: string;
+  /** The old Unicode glyph. The sidebar draws `NavIcon` by `key` instead;
+   *  this stays as data because the item list is also read where SVG is not. */
   icon: string;
   name: string;
   href?: string;
+}
+
+interface NavGroup {
+  /** Empty for the ungrouped item at the top (Home). */
+  label: string;
+  /** Closed until the active item is inside it. Setup and Shop are visited
+   *  rarely, and twenty rows of nav is what made the work order unreadable. */
+  collapsed?: boolean;
+  items: NavItem[];
 }
 
 /**
@@ -123,59 +155,59 @@ export const CARRIES_SCRIPT = new Set([
   'dashboard',
 ]);
 
-export const GROUPS: { label: string; items: NavItem[] }[] = [
+export const GROUPS: NavGroup[] = [
   {
-    label: 'WORKSPACE',
+    label: '',
     items: [
       // Enabled in the SAME commit that makes the route real — never before.
       // It was the one permanently-disabled item at the top of the nav: the
       // obvious version of this page prints §3's three falsehoods, so the
       // route had to refuse them before the link could exist.
-      { key: 'dashboard', icon: '▦', name: 'Dashboard', href: '/dashboard' },
-      { key: 'projects', icon: '▣', name: 'Productions', href: '/projects' },
-      { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
-      { key: 'content-studio', icon: '❉', name: 'Content Studio' },
-      { key: 'characters', icon: '♙', name: 'Characters', href: '/characters' },
-      { key: 'cast', icon: '◑', name: 'Cast & Mood', href: '/cast' },
-      /*
-       * OPENS ON THE CHARACTERS TAB, AS THE APPROVED DESIGN DOES.
-       *
-       * This pointed at the specs tab while the garment specifications were
-       * reachable from one inline link and nothing else — the largest built
-       * surface in the product two clicks deep. Every Sizes & Measurements page
-       * now carries the same tab bar (Characters · Families · Analytics ·
-       * Garment specifications), so the specs are one visible click from
-       * wherever the section opens, and it opens where the prototype's page
-       * does: on the cast. All of them pass `active="sizes"`.
-       */
-      { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements' },
+      { key: 'dashboard', icon: '▦', name: 'Home', href: '/dashboard' },
     ],
   },
   {
-    label: 'PRODUCTION',
+    label: 'Script',
     items: [
-      // Enabled in the SAME commit that makes the route real — never before.
-      { key: 'houses', icon: '▤', name: 'Production Houses', href: '/houses' },
+      { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
+      { key: 'characters', icon: '♙', name: 'Characters', href: '/characters' },
+      { key: 'cast', icon: '◑', name: 'Cast & Mood', href: '/cast' },
+    ],
+  },
+  {
+    label: 'Wardrobe',
+    items: [
+      { key: 'costume', icon: '◫', name: 'Costume Workspace', href: '/costume' },
       /*
-       * CONTENT TYPES STAYS DARK, AND NOT BECAUSE IT IS UNFINISHED.
+       * LANDS ON THE CHARACTERS TAB.
        *
-       * A content type is a VOCABULARY — five fixed words — not an entity
-       * somebody keeps a list of. When 0074 was written, NOTHING in apps/api
-       * or apps/web read or wrote `projects.format` or `projects.genre`; the
-       * only write anywhere was the dev seed, hardcoded. So a `/content` route
-       * would render five constants with no production attached to any of
-       * them, which is README rule 3 — a placeholder that looks like data —
-       * and the same mistake `/budget` was disabled for in September.
-       *
-       * The vocabulary is real and is built: `content_types` in 0074, read by
-       * the picker on `/projects`, which is where a production says what it
-       * is. That is a SECTION, and a section does not get a nav item.
-       *
-       * This item becomes a route the day Content Types has something only it
-       * can say — a list of productions grouped by type, say, once more than
-       * one production can exist.
+       * This pointed at `/measurements/specs`, because the specs page was the
+       * larger surface and the cast table was reachable only from its crumb.
+       * The section now has one tab bar — Characters, Families, Analytics and
+       * Garment specs (`SizesTabs.tsx`) — on every page of it, so no tab is two
+       * clicks deep any more, and the nav lands on the tab the section is
+       * named for: who in the cast has been measured. Every page of the section
+       * passes `active="sizes"`.
        */
-      { key: 'content', icon: '▥', name: 'Content Types', href: '/content' },
+      { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements' },
+      // Enabled in the SAME commit that makes the route real — never before.
+      { key: 'moodboard', icon: '⌘', name: 'Moodboards', href: '/moodboards' },
+      // Enabled in the SAME commit that makes the route real — never before.
+      { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
+      /*
+       * Phase 9 (P3 from the workflow audit): the project-wide INDEX, not
+       * the per-request detail page — that one is still reached only from a
+       * reference's own detail panel, the same as a costume detail page is
+       * reached from the costume list rather than the nav (see that page's
+       * own header). Placed right after Moodboards: a request always
+       * originates from a reference on this same list.
+       */
+      { key: 'design-requests', icon: '✎', name: 'Design Requests', href: '/design-requests' },
+    ],
+  },
+  {
+    label: 'Budget & makers',
+    items: [
       /*
        * BUDGETING IS DISABLED, NOT POINTED AT /costume.
        *
@@ -199,9 +231,6 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
        * Enabled in the SAME commit that makes the route real, never before.
        */
       { key: 'budget', icon: '₹', name: 'Budgeting', href: '/budget' },
-      { key: 'costume', icon: '◫', name: 'Costume Workspace', href: '/costume' },
-      // Enabled in the SAME commit that makes the route real — never before.
-      { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
       /*
        * ENABLED WITH THE ROUTE, NEVER BEFORE.
        *
@@ -214,23 +243,40 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: 'INSPIRATION',
+    label: 'Paperwork',
     items: [
       // Enabled in the SAME commit that makes the route real — never before.
-      { key: 'moodboard', icon: '⌘', name: 'Moodboards', href: '/moodboards' },
-      /*
-       * Phase 9 (P3 from the workflow audit): the project-wide INDEX, not
-       * the per-request detail page — that one is still reached only from a
-       * reference's own detail panel, the same as a costume detail page is
-       * reached from the costume list rather than the nav (see that page's
-       * own header). Placed right after Moodboards: a request always
-       * originates from a reference on this same list.
-       */
-      { key: 'design-requests', icon: '✎', name: 'Design Requests', href: '/design-requests' },
-      { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
-      // Enabled in the SAME commit that makes the route real — never before.
       { key: 'breakdown', icon: '▩', name: 'Breakdown Export', href: '/breakdown/print' },
+      { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
       { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
+    ],
+  },
+  {
+    label: 'Setup', collapsed: true,
+    items: [
+      { key: 'projects', icon: '▣', name: 'Productions', href: '/projects' },
+      // Enabled in the SAME commit that makes the route real — never before.
+      { key: 'houses', icon: '▤', name: 'Production Houses', href: '/houses' },
+      /*
+       * CONTENT TYPES STAYS DARK, AND NOT BECAUSE IT IS UNFINISHED.
+       *
+       * A content type is a VOCABULARY — five fixed words — not an entity
+       * somebody keeps a list of. When 0074 was written, NOTHING in apps/api
+       * or apps/web read or wrote `projects.format` or `projects.genre`; the
+       * only write anywhere was the dev seed, hardcoded. So a `/content` route
+       * would render five constants with no production attached to any of
+       * them, which is README rule 3 — a placeholder that looks like data —
+       * and the same mistake `/budget` was disabled for in September.
+       *
+       * The vocabulary is real and is built: `content_types` in 0074, read by
+       * the picker on `/projects`, which is where a production says what it
+       * is. That is a SECTION, and a section does not get a nav item.
+       *
+       * This item becomes a route the day Content Types has something only it
+       * can say — a list of productions grouped by type, say, once more than
+       * one production can exist.
+       */
+      { key: 'content', icon: '▥', name: 'Content Types', href: '/content' },
       /*
        * ENABLED WITH THE ROUTE, NEVER BEFORE.
        *
@@ -245,7 +291,7 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   /*
-   * ── COMMERCE, AND WHY IT IS A FOURTH GROUP ──
+   * ── SHOP (was COMMERCE), AND WHY IT IS ITS OWN GROUP ──
    *
    * Everything in the three groups above is about MAKING one production's
    * costumes: reading the script, deriving the wardrobe, measuring the cast,
@@ -287,7 +333,7 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
    * stays dark.
    */
   {
-    label: 'COMMERCE',
+    label: 'Shop', collapsed: true,
     items: [
       { key: 'merchandise', icon: '◫', name: 'Movie Merch', href: '/merchandise' },
       { key: 'marketplace', icon: '◇', name: 'Marketplace' },
@@ -297,3 +343,27 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
 
 export const NAV_ITEM_COUNT = GROUPS.reduce((n, g) => n + g.items.length, 0);
 export const BUILT_ITEM_KEYS = GROUPS.flatMap((g) => g.items.filter((i) => i.href).map((i) => i.key));
+
+/** Every item, flat, for lookups by key. Order is GROUPS order; nothing reads
+ *  a position out of it. */
+export const NAV_ITEMS: readonly NavItem[] = GROUPS.flatMap((g) => g.items);
+
+export function navItem(key: string): NavItem | undefined {
+  return NAV_ITEMS.find((i) => i.key === key);
+}
+
+/**
+ * THE MAIN PATH, in the order a production is worked. Each page on it ends
+ * with a "Next step →" link to the one after. Keyed by nav key, so a page
+ * finds its successor by identity, never by where it sits in the sidebar.
+ */
+export const MAIN_PATH = [
+  'scene', 'characters', 'sizes', 'costume', 'budget', 'vendors', 'breakdown',
+] as const;
+
+export function nextOnPath(key: string): NavItem | undefined {
+  const at = (MAIN_PATH as readonly string[]).indexOf(key);
+  if (at < 0) return undefined;
+  const next = MAIN_PATH[at + 1];
+  return next === undefined ? undefined : navItem(next);
+}

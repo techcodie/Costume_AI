@@ -96,6 +96,11 @@ export default async function BudgetPlanPage(
     <PageShell
       active="budget"
       title={<>Costume <em>Budget</em></>}
+      action={session === null ? undefined : (
+        <a className="button button--ghost" href="/costume" data-testid="budget-open-rates">
+          Enter rates on Costume Workspace
+        </a>
+      )}
       crumb={<>{filename
         ?? (session === null ? 'NOT SIGNED IN'
           : gap === 'failed' ? 'COULD NOT BE READ'

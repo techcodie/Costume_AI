@@ -7,8 +7,7 @@
  */
 import Link from 'next/link';
 
-import { DevBanner } from '../../../components/DevBanner';
-import { Sidebar } from '../../../components/Sidebar';
+import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { DesignRequestWorkspace } from '../../../components/DesignRequestWorkspace';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
@@ -42,38 +41,30 @@ export default async function DesignRequestPage({
   }
 
   return (
-    <div className="shell">
-      <Sidebar active="moodboard" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Design <em>Request</em>
-          </h1>
-          <div className="page-head__crumb">
-            <Link href="/moodboards">Moodboards</Link>
+    <PageShell
+      active="design-requests"
+      title={<>Design <em>Request</em></>}
+      crumb={<><Link href="/moodboards">Moodboards</Link>
             {detail?.reference !== null && detail?.reference !== undefined
               ? <> · <Link href="/moodboards">{detail.reference.moodboardName}</Link></>
-              : null}
-          </div>
-        </header>
+              : null}</>}
+    >
 
-        {session === null ? (
-          <NoSession />
-        ) : apiUnreachable ? (
-          <ApiUnreachable what="a design request that failed to load looks exactly like one that was never created." />
-        ) : notFound || detail === null ? (
-          <section className="panel panel--empty" data-testid="design-request-not-found">
-            <div className="panel__eyebrow">NOT FOUND</div>
-            <h2 className="panel__headline">This design request does not exist, or is not yours</h2>
-            <p className="panel__detail">
-              <Link href="/moodboards">Back to Moodboards</Link>
-            </p>
-          </section>
-        ) : (
-          <DesignRequestWorkspace initial={detail} />
-        )}
-      </main>
-    </div>
+    {session === null ? (
+      <NoSession />
+    ) : apiUnreachable ? (
+      <ApiUnreachable what="a design request that failed to load looks exactly like one that was never created." />
+    ) : notFound || detail === null ? (
+      <section className="panel panel--empty" data-testid="design-request-not-found">
+        <div className="panel__eyebrow">NOT FOUND</div>
+        <h2 className="panel__headline">This design request does not exist, or is not yours</h2>
+        <p className="panel__detail">
+          <Link href="/moodboards">Back to Moodboards</Link>
+        </p>
+      </section>
+    ) : (
+      <DesignRequestWorkspace initial={detail} />
+    )}
+    </PageShell>
   );
 }

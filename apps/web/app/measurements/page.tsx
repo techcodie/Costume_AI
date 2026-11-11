@@ -11,9 +11,12 @@
  * where two assistants overwrite each other.
  *
  * The other tabs — Families, Analytics, Garment specifications — are separate
- * routes, so each can be bookmarked and reached with the back button.
+ * routes, so each can be bookmarked and reached with the back button. The
+ * earlier `?tab=families` and `?tab=analytics` addresses redirect to them, so a
+ * link anybody saved still lands on the tab it named.
  */
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 import { PageShell } from '../../components/PageShell';
 import { MeasurementGlossary } from '../../components/MeasurementGlossary';
@@ -105,9 +108,16 @@ async function load(): Promise<{
 export default async function MeasurementsPage({
   searchParams,
 }: {
-  /** `?height=165-170&unit=cm`: a band clicked on the Analytics tab. */
-  searchParams: Promise<{ height?: string; unit?: string }>;
+  /**
+   * `?height=165-170&unit=cm`: a band clicked on the Analytics tab.
+   * `?tab=families|analytics`: the tabs' earlier addresses, redirected.
+   */
+  searchParams: Promise<{ height?: string; unit?: string; tab?: string }>;
 }) {
+  const tab = (await searchParams).tab;
+  if (tab === 'families') redirect('/measurements/families');
+  if (tab === 'analytics') redirect('/measurements/analytics');
+
   const [session, { roster, rows, castingKnown, unreachable, families, savedActors }, params] = await Promise.all([
     readSession(), load(), searchParams,
   ]);
