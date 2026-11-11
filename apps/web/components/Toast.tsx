@@ -38,6 +38,12 @@ const NOT_A_SAVE = [
   /\/looks$/,
   /\/images(\/prompt)?$/,
   /\/generate$/,
+  // The moodboard studio: an AI edit is a model run whose panel reports its
+  // own cost; marking comments read fires on its own whenever a panel opens;
+  // connecting or disconnecting Pinterest links an account, like signing in.
+  /\/edits$/,
+  /\/threads\/read$/,
+  /^\/api\/pinterest\//,
 ];
 
 function isSave(url: URL, method: string): boolean {
