@@ -180,6 +180,7 @@ export async function seedDemo(
     await tierL(sql, storage, core, leads, log);
     await tierM(sql, log);
     await tierN(sql, storage, core, log);
+    await tierO(sql, storage, core, scriptId, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -1630,4 +1631,36 @@ async function tierN(
     if (listingIds[3] !== '') await tx`insert into market_saves (listing_id, user_id, org_id) values (${listingIds[3] ?? ''}::uuid, ${DEV.userId}::uuid, ${DEV.orgId}::uuid)`;
   });
   log('  tier N  6 talent profiles · 12 portfolio images · 3 jobs · 4 reviews · 8 listings · 3 enquiries · saves');
+}
+
+
+/* ── TIER O · The remaining sections (Prompt 11) ──────────────────────────── */
+
+/**
+ * A logline on the demo script, a status, director and generated cover for the
+ * demo production, and a city and founding year for its house. Idempotent:
+ * skipped once the demo script has a logline.
+ */
+async function tierO(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  scriptId: string,
+  log: (s: string) => void,
+): Promise<void> {
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from script_loglines where script_id = ${scriptId}::uuid`;
+  if (Number(present?.n ?? 0) > 0) { log('  tier O  already present — not re-seeded'); return; }
+  const bytes = png(160, 90, [0x1b, 0x3a, 0x5c]);
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
+  await storage.put(key, new Uint8Array(bytes), 'image/png');
+  await sql.begin(async (tx) => {
+    await tx`insert into script_loglines (script_id, org_id, logline, updated_by)
+      values (${scriptId}::uuid, ${DEV.orgId}::uuid, 'A translator and a colonel cross a city that changes hands overnight.', ${DEV.userId}::uuid)`;
+    await tx`update projects set status = 'pre_production', director = coalesce(director, 'R. Anand (demo)'),
+      cover_storage_key = ${key}, cover_sha256 = ${sha}, cover_media_type = 'image/png', cover_byte_size = ${bytes.length}
+      where id = ${DEV.projectId}::uuid`;
+    await tx`update production_houses set city = 'Mumbai', founded_year = 2009 where id = ${DEMO.houses[0]}::uuid`;
+  });
+  log('  tier O  logline · production status, director and cover · house city and year');
 }
