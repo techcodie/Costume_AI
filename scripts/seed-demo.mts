@@ -178,6 +178,7 @@ export async function seedDemo(
     await tierJ(sql, log);
     await tierK(sql, storage, core, leads, log);
     await tierL(sql, storage, core, leads, log);
+    await tierM(sql, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -1450,4 +1451,86 @@ async function tierL(
       where org_id = ${DEV.orgId}::uuid and name = 'Mara Quill'`;
   });
   log('  tier L  3 profiles · 2 palettes · 2 hairstyle references (1 chosen) · 1 actor contact');
+}
+
+
+/* ── TIER M · The Students workspace (Prompt 9) ───────────────────────────── */
+
+/**
+ * An invented second member, three assignments (a draft, one due soon, one
+ * graded) with submissions from both members, two groups with posts, comments
+ * and reactions, two chat threads, ten laws — title, jurisdiction, year and an
+ * OFFICIAL source only, no summaries — and prints and styles for the
+ * development user. Idempotent: skipped once any assignment exists.
+ */
+async function tierM(sql: postgres.Sql, log: (s: string) => void): Promise<void> {
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from assignments where org_id = ${DEV.orgId}::uuid`;
+  if (Number(present?.n ?? 0) > 0) { log('  tier M  already present — not re-seeded'); return; }
+  const today = new Date();
+  const day = (offset: number): string => new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+  await sql.begin(async (tx) => {
+    const [peer] = await tx<{ id: string }[]>`insert into users (email, display_name) values ('sol.reyes@demo.example', 'Sol Reyes (demo)')
+      on conflict (email) do update set display_name = excluded.display_name returning id`;
+    const sol = peer?.id ?? '';
+    await tx`insert into memberships (org_id, user_id, role) values (${DEV.orgId}::uuid, ${sol}::uuid, 'designer') on conflict do nothing`;
+    const A = async (title: string, subject: string, marks: number | null, due: string | null, published: boolean, by: string) => {
+      const [r] = await tx<{ id: string }[]>`insert into assignments (org_id, title, subject, marks, due_on, published_at, instructions, created_by)
+        values (${DEV.orgId}::uuid, ${title}, ${subject}, ${marks}, ${due}, ${published ? new Date().toISOString() : null},
+          'Research, sketch and annotate. Submit a PDF or a production.', ${by}::uuid) returning id`;
+      return r?.id ?? '';
+    };
+    await A('Draft: fabric swatch book', 'Textiles', 10, day(30), false, DEV.userId);
+    const due = await A('Period silhouettes, 1890–1910', 'History of dress', 20, day(3), true, DEV.userId);
+    const graded = await A('Character colour story', 'Design', 20, day(-10), true, DEV.userId);
+    await tx`insert into assignment_submissions (org_id, assignment_id, student_id, status) values (${DEV.orgId}::uuid, ${due}::uuid, ${sol}::uuid, 'in_progress')`;
+    await tx`insert into assignment_submissions (org_id, assignment_id, student_id, status, project_id, submitted_at, grade, feedback, graded_by, graded_at)
+      values (${DEV.orgId}::uuid, ${graded}::uuid, ${sol}::uuid, 'graded', ${DEV.projectId}::uuid, now() - interval '12 days', '17/20',
+        'A clear palette logic; push the contrast in act two.', ${DEV.userId}::uuid, now() - interval '9 days')`;
+    const G = async (name: string, description: string) => {
+      const [g] = await tx<{ id: string }[]>`insert into community_groups (org_id, name, description, created_by) values (${DEV.orgId}::uuid, ${name}, ${description}, ${DEV.userId}::uuid) returning id`;
+      for (const u of [DEV.userId, sol]) await tx`insert into group_members (group_id, user_id, org_id) values (${g?.id ?? ''}::uuid, ${u}::uuid, ${DEV.orgId}::uuid)`;
+      return g?.id ?? '';
+    };
+    const tailoring = await G('Tailoring circle', 'Construction questions and fittings.');
+    const history = await G('Dress history', 'Periods, sources and silhouettes.');
+    const P = async (group: string, kind: string, body: string, by: string) => {
+      const [p] = await tx<{ id: string }[]>`insert into community_posts (org_id, group_id, kind, body, created_by) values (${DEV.orgId}::uuid, ${group}::uuid, ${kind}, ${body}, ${by}::uuid) returning id`;
+      return p?.id ?? '';
+    };
+    const q = await P(tailoring, 'question', 'Which interlining for a frock coat front?', sol);
+    const sh = await P(history, 'showcase', 'Finished my 1905 walking skirt toile.', sol);
+    await P(history, 'discussion', 'Best sources for Edwardian fashion plates?', DEV.userId);
+    await tx`insert into post_comments (org_id, post_id, body, created_by) values (${DEV.orgId}::uuid, ${q}::uuid, 'Horsehair canvas, pad-stitched.', ${DEV.userId}::uuid)`;
+    await tx`insert into post_reactions (post_id, user_id, org_id) values (${sh}::uuid, ${DEV.userId}::uuid, ${DEV.orgId}::uuid)`;
+    const [a, b] = [DEV.userId, sol].sort();
+    const [dm] = await tx<{ id: string }[]>`insert into message_threads (org_id, kind, direct_a, direct_b, created_by) values (${DEV.orgId}::uuid, 'direct', ${a ?? ''}::uuid, ${b ?? ''}::uuid, ${sol}::uuid) returning id`;
+    const [grp] = await tx<{ id: string }[]>`insert into message_threads (org_id, kind, title, created_by) values (${DEV.orgId}::uuid, 'group', 'Studio crit', ${DEV.userId}::uuid) returning id`;
+    await tx`insert into messages (org_id, thread_id, body, created_by) values
+      (${DEV.orgId}::uuid, ${dm?.id ?? ''}::uuid, 'Can we move my crit to Thursday?', ${sol}::uuid),
+      (${DEV.orgId}::uuid, ${grp?.id ?? ''}::uuid, 'Crit at 4pm — bring toiles.', ${DEV.userId}::uuid)`;
+    const LAWS: readonly [string, string, readonly string[], number, string][] = [
+      ['The Designs Act, 2000', 'india', ['ip'], 2000, 'https://www.indiacode.nic.in/'],
+      ['The Copyright Act, 1957', 'india', ['ip'], 1957, 'https://www.indiacode.nic.in/'],
+      ['The Trade Marks Act, 1999', 'india', ['ip'], 1999, 'https://www.indiacode.nic.in/'],
+      ['The Geographical Indications of Goods (Registration and Protection) Act, 1999', 'india', ['ip', 'heritage'], 1999, 'https://www.indiacode.nic.in/'],
+      ['The Code on Wages, 2019', 'india', ['labor'], 2019, 'https://www.indiacode.nic.in/'],
+      ['The Legal Metrology (Packaged Commodities) Rules, 2011', 'india', ['labelling'], 2011, 'https://www.indiacode.nic.in/'],
+      ['Regulation (EU) No 1007/2011 on textile fibre names and labelling', 'eu', ['labelling'], 2011, 'https://eur-lex.europa.eu/eli/reg/2011/1007/oj'],
+      ['Berne Convention for the Protection of Literary and Artistic Works', 'international', ['ip'], 1886, 'https://www.wipo.int/treaties/en/ip/berne/'],
+      ['Hague Agreement Concerning the International Registration of Industrial Designs', 'international', ['ip'], 1925, 'https://www.wipo.int/treaties/en/registration/hague/'],
+      ['Textile Fiber Products Identification Act', 'usa', ['labelling', 'trade'], 1958, 'https://www.ftc.gov/legal-library/browse/statutes/textile-fiber-products-identification-act'],
+    ];
+    for (const [title, jurisdiction, topics, year, url] of LAWS) {
+      await tx`insert into law_articles (org_id, title, jurisdiction, topics, year, source_url, created_by)
+        values (${DEV.orgId}::uuid, ${title}, ${jurisdiction}, ${`{${topics.join(',')}}`}::text[], ${year}, ${url}, ${DEV.userId}::uuid)`;
+    }
+    for (const [library, title, technique, era, region, shared] of [
+      ['print', 'Ikat sample', 'Resist dye', '19th century', null, true], ['print', 'Block-printed border', 'Hand block', 'Contemporary', null, false],
+      ['style', 'Edwardian walking suit', null, '1900s', 'Britain', false], ['style', 'Angrakha study', null, '18th century', 'Rajasthan', true],
+    ] as const) {
+      await tx`insert into library_items (org_id, library, title, technique, era, region, shared, created_by)
+        values (${DEV.orgId}::uuid, ${library}, ${title}, ${technique}, ${era}, ${region}, ${shared}, ${DEV.userId}::uuid)`;
+    }
+  });
+  log('  tier M  1 invented member · 3 assignments (draft · due soon · graded) · 2 groups · 3 posts · 2 threads · 10 laws (no summaries) · 2 prints · 2 styles');
 }
