@@ -436,3 +436,66 @@ pnpm dev --demo                     tier J  3 invoices given payment dates (paid
 - `apps/web/lib/designer-nav.ts`, `apps/web/lib/palette-sources.ts` — as above.
 - `apps/api/src/routes/tailor-network.ts` — `readPos` exported, unchanged.
 - `apps/api/src/routes/spend.ts` — additive: three optional fields in, four out.
+
+---
+
+## Prompt 7 — Designer Home, part 3 — **done**
+
+### What was built
+
+- **Data (0106):** `library_items` gains `m2m` (reference images for an actor or a
+  personal client, exactly one) and `styling` (image + garment shape; a try-on has a
+  colour and opacity, a print has neither). `vendor_documents.app_path` — a third source
+  beside a link and a file, limited by CHECK to the measurement-sheet path and derived by
+  the server. `tech_packs` + `tech_pack_items`, production-scoped, RLS forced. Every new
+  or redefined CHECK has a named refusal test.
+- **API (`routes/designer-create.ts`):** actor and client references and styling saves as
+  library lists (`library.ts` gained a `hex` field kind and a cross-field `check` hook);
+  `GET /v1/measurement-sheet` (a character from any production, or an actor);
+  `POST /v1/vendors/:id/documents/measurement-sheet` (server-derived link, once; a sent
+  path is refused); `GET /v1/projects/:id/palette`; tech packs CRUD, items, and the flow
+  draft → sent (dated) → in review → done (back to sent from review); only drafts delete
+  or re-choose. The documents read returns `appPath`.
+- **Web:** `/designer/moodboards` (every board in every production through the existing
+  per-production route — no moodboard file changed), `/designer/made-to-measure`,
+  `/designer/measurements` (+ the A4 person sheet at `/designer/measurements/sheet`),
+  `/designer/styling` (2D try-on and tiled print; "2D preview — not a 3D render"),
+  `/designer/tech-packs` (+ A4 print). Tailor Guide renders a shared sheet as a link.
+  **All 17 Designer Home entries are enabled.**
+- **Demo seed (tier K):** two invented actors, three reference images, four styling saves,
+  three tech packs (draft, sent, in review).
+
+### Decisions worth knowing
+
+- **`MeasurementsForm.tsx` was not reused or edited.** Its recent history is techcodie's
+  ("improve measurement workflow"), it is character-only, and generalising it would be a
+  props change to a component somebody else renders. The library has its own small grid
+  over the same `MEASUREMENT_FIELDS` and unit helpers, saving through the existing PUT
+  routes. A typed value that is not a number is refused, never saved as blank.
+- **A personal client has measurements only through a linked actor record**
+  (`personal_clients.performer_id`, from 0104) — no fourth store.
+- **Styling's print mode saves the print and the garment shape, not the product photo.**
+  The photo is shown beside the preview and the screen says it is not saved.
+
+### Commits
+
+`baf8595` db · `26ba370` api · `85aab0d` web + tests (also carries the palette route and
+its API test) · `430f082` seed.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  860 passed (860)
+apps/api vitest run                Test Files  76 passed (76)   Tests  1457 passed (1457)   (before the palette route)
+apps/api designer-create           Tests  11 passed (11)      (after the palette route)
+playwright designer-create         8 passed (47.0s)
+playwright guards + designer-home designer-operations tailor-profile tailor-profile-2 moodboards
+                                    165 passed (3.0m)
+pnpm dev --demo                     tier K  2 actors · 3 reference images · 4 styling saves · 3 tech packs (draft · sent · in review)
+```
+
+### Shared-surface changes
+
+- `apps/api/src/library.ts` — additive: `hex` kind, optional `check` hook.
+- `apps/web/components/TailorGuide.tsx` — renders an app-path document as a link.
+- `apps/web/app/parity.css` — new `dcreate` family, registered.
