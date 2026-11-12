@@ -6946,6 +6946,26 @@ describe('talent and marketplace (0109): every CHECK refuses its bad row, by nam
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0110 — the remaining sections
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('sections (0110): every CHECK refuses its bad row, by name', () => {
+  it('a production’s status and whole-or-none cover; a house’s city and year; a usable logline', async () => {
+    await expectCheckViolation('projects_status_valid', () => sql`update projects set status = 'released' where id = ${projectId}`);
+    await expectCheckViolation('projects_cover_is_whole', () => sql`update projects set cover_storage_key = 'k' where id = ${projectId}`);
+    await expect(sql`update projects set status = 'shooting' where id = ${projectId}`).resolves.toBeDefined();
+    const [h] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${ORG}, 'Sections House', ${userId}) returning id`;
+    await expectCheckViolation('production_houses_city_usable', () => sql`update production_houses set city = ' ' where id = ${h?.id ?? ''}`);
+    await expectCheckViolation('production_houses_founded_in_range', () => sql`update production_houses set founded_year = 1700 where id = ${h?.id ?? ''}`);
+    const [s1] = await sql<{ id: string }[]>`insert into scripts (org_id, project_id, sha256, source_format, parser_version)
+      values (${ORG}, ${projectId}, ${'e'.repeat(64)}, 'fountain', 'test') returning id`;
+    await expectCheckViolation('script_loglines_logline_usable', () => sql`
+      insert into script_loglines (script_id, org_id, logline, updated_by) values (${s1?.id ?? ''}, ${ORG}, ' ', ${userId})`);
+    await expect(sql`insert into script_loglines (script_id, org_id, logline, updated_by) values (${s1?.id ?? ''}, ${ORG}, 'A widow returns home.', ${userId})`).resolves.toBeDefined();
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -7183,6 +7203,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['sales_bill_lines', 'rate_minor', 'sales_bill_lines_rate_non_negative'],
     // 0106, Designer Home's Create section.
     ['library_items', 'library', 'library_items_styling_is_whole'],
+    // 0110.
+    ['projects', 'status', 'projects_status_valid'],
+    ['script_loglines', 'logline', 'script_loglines_logline_usable'],
     // 0109.
     ['reviews', 'rating', 'reviews_rating_in_range'],
     ['talent_profiles', 'role', 'talent_profiles_role_valid'],
@@ -8563,6 +8586,16 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'market_enquiries_email_shape',
       'market_enquiries_status_valid',
       'library_items_talent_listing_owner',
+
+      /*
+       * 0110 — sections. Refusal tests above, named. Nullable columns open on
+       * IS NULL; status and logline are NOT NULL.
+       */
+      'projects_status_valid',
+      'projects_cover_is_whole',
+      'production_houses_city_usable',
+      'production_houses_founded_in_range',
+      'script_loglines_logline_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

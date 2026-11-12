@@ -135,6 +135,9 @@ export const productionHouses = pgTable('production_houses', {
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   /** As somebody typed it. Folded for uniqueness only. */
   name: text('name').notNull(),
+  /** 0110. Optional. */
+  city: text('city'),
+  foundedYear: integer('founded_year'),
   /**
    * RETIRED, NEVER DELETED. The name is printed on costume sheets already out
    * in the world, and ON DELETE SET NULL would silently empty the link — the
@@ -193,6 +196,12 @@ export const projects = pgTable('projects', {
   /** 0074. Constrained to the `content_types` vocabulary, which `format` never was. */
   contentType: text('content_type').references(() => contentTypes.key, { onDelete: 'restrict' }),
   genre: text('genre').array(),
+  /** 0110. Where the production is; a default of development, editable. */
+  status: text('status').notNull().default('development'),
+  coverStorageKey: text('cover_storage_key'),
+  coverSha256: text('cover_sha256'),
+  coverMediaType: text('cover_media_type'),
+  coverByteSize: integer('cover_byte_size'),
   /** Cast list the production typed in. Seeds alias resolution; never authoritative. */
   castInput: text('cast_input').array(),
   songsCount: integer('songs_count'),
@@ -4308,4 +4317,14 @@ export const marketSaves = pgTable('market_saves', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   createdAt,
+});
+
+
+/** 0110. A sentence the team writes about a script's story — not a fact about the file. */
+export const scriptLoglines = pgTable('script_loglines', {
+  scriptId: uuid('script_id').primaryKey().references(() => scripts.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  logline: text('logline').notNull(),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
 });
