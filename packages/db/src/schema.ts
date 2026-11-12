@@ -2538,6 +2538,11 @@ export const wardrobeSpend = pgTable('wardrobe_spend', {
   supersededBy: uuid('superseded_by'),
   voidedReason: text('voided_reason'),
 
+  /** 0105. Who sent it (the payee text stays as typed), and when it falls due and was paid. All optional. */
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  dueOn: date('due_on'),
+  paidOn: date('paid_on'),
+
   /**
    * NOT NULL, and stricter than `breakdown_operations` or `rate_cards` on
    * purpose. architecture.md §4.4b: "nothing enters a number without a human
@@ -3968,3 +3973,38 @@ export const savedArticles = pgTable('saved_articles', {
   createdAt,
   updatedAt,
 });
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Billing (0105): sales bills. Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/** 0105. What a designer invoices a client: a house or a personal client, exactly one. */
+export const salesBills = pgTable('sales_bills', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  productionHouseId: uuid('production_house_id').references(() => productionHouses.id, { onDelete: 'restrict' }),
+  personalClientId: uuid('personal_client_id').references(() => personalClients.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  issuedOn: date('issued_on').notNull(),
+  dueOn: date('due_on'),
+  paidOn: date('paid_on'),
+  status: text('status').notNull().default('draft'),
+  currency: text('currency').notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const salesBillLines = pgTable('sales_bill_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  salesBillId: uuid('sales_bill_id').notNull().references(() => salesBills.id, { onDelete: 'cascade' }),
+  description: text('description').notNull(),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+  rateMinor: bigint('rate_minor', { mode: 'number' }).notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('sales_bill_lines_bill_idx').on(t.salesBillId)]);

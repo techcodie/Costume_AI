@@ -6523,6 +6523,61 @@ describe('Designer Home tables (0104): every CHECK refuses its bad row, by name'
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0105 — billing: sales bills
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('sales bills (0105): every CHECK refuses its bad row, by name', () => {
+  let houseId = '';
+  let clientId = '';
+  let billId = '';
+  beforeAll(async () => {
+    const [h] = await sql<{ id: string }[]>`
+      insert into production_houses (org_id, name, created_by) values (${ORG}, 'Lantern Pictures', ${userId}) returning id`;
+    houseId = h?.id ?? '';
+    const [c] = await sql<{ id: string }[]>`
+      insert into personal_clients (org_id, name, created_by) values (${ORG}, 'A. Okafor', ${userId}) returning id`;
+    clientId = c?.id ?? '';
+    const [b] = await sql<{ id: string }[]>`
+      insert into sales_bills (org_id, production_house_id, issued_on, currency, created_by)
+      values (${ORG}, ${houseId}, '2026-10-01', 'INR', ${userId}) returning id`;
+    billId = b?.id ?? '';
+  });
+  const bill = (over: Record<string, unknown>) => () => {
+    const r = { production_house_id: houseId, personal_client_id: null, issued_on: '2026-10-01', due_on: null,
+      paid_on: null, status: 'draft', currency: 'INR', note: null, ...over };
+    return sql`
+      insert into sales_bills (org_id, production_house_id, personal_client_id, issued_on, due_on, paid_on, status, currency, note, created_by)
+      values (${ORG}, ${r.production_house_id as string | null}, ${r.personal_client_id as string | null}, ${r.issued_on as string},
+        ${r.due_on as string | null}, ${r.paid_on as string | null}, ${r.status as string}, ${r.currency as string},
+        ${r.note as string | null}, ${userId})`;
+  };
+
+  it('a bill is to a house or to a personal client, exactly one', async () => {
+    await expect(bill({ production_house_id: null, personal_client_id: clientId })()).resolves.toBeDefined();
+    await expectCheckViolation('sales_bills_client_is_one', bill({ personal_client_id: clientId }));
+    await expectCheckViolation('sales_bills_client_is_one', bill({ production_house_id: null }));
+  });
+
+  it('refuses each other bad row by the constraint that owns it', async () => {
+    await expectCheckViolation('sales_bills_status_valid', bill({ status: 'overdue' }));
+    await expectCheckViolation('sales_bills_paid_is_dated', bill({ status: 'paid' }));
+    await expectCheckViolation('sales_bills_due_after_issue', bill({ due_on: '2026-09-01' }));
+    await expectCheckViolation('sales_bills_currency_shape', bill({ currency: 'rs' }));
+    await expectCheckViolation('sales_bills_note_usable', bill({ note: '' }));
+  });
+
+  it('lines refuse a blank description, a non-positive quantity and a negative rate', async () => {
+    const line = (description: string, quantity: string, rate: number) => () => sql`
+      insert into sales_bill_lines (org_id, sales_bill_id, description, quantity, rate_minor, created_by)
+      values (${ORG}, ${billId}, ${description}, ${quantity}, ${rate}, ${userId})`;
+    await expect(line('Costume design, 10 days', '10', 1500000)()).resolves.toBeDefined();
+    await expectCheckViolation('sales_bill_lines_description_usable', line('', '1', 1));
+    await expectCheckViolation('sales_bill_lines_quantity_positive', line('X', '0', 1));
+    await expectCheckViolation('sales_bill_lines_rate_non_negative', line('X', '1', -1));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -6751,6 +6806,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['saved_articles', 'title', 'saved_articles_title_usable'],
     ['saved_articles', 'url', 'saved_articles_url_is_https'],
     ['saved_articles', 'tags', 'saved_articles_tags_bounded'],
+    // 0105, sales bills.
+    ['sales_bills', 'status', 'sales_bills_paid_is_dated'],
+    ['sales_bills', 'issued_on', 'sales_bills_due_after_issue'],
+    ['sales_bills', 'currency', 'sales_bills_currency_shape'],
+    ['sales_bill_lines', 'description', 'sales_bill_lines_description_usable'],
+    ['sales_bill_lines', 'quantity', 'sales_bill_lines_quantity_positive'],
+    ['sales_bill_lines', 'rate_minor', 'sales_bill_lines_rate_non_negative'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -7978,6 +8040,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'saved_articles_tags_bounded',
       'library_items_brand_usable',
       'library_items_closet_category_valid',
+
+      /*
+       * 0105 — sales bills. Refusal tests above, named. `sales_bills_client_is_one`
+       * is two arms of total `is null` / `is not null` leaves. `_paid_is_dated`
+       * reads the NOT NULL status; `_due_after_issue` opens on `due_on IS NULL`
+       * and compares against the NOT NULL issued_on. wardrobe_spend's new
+       * columns carry no CHECK.
+       */
+      'sales_bills_client_is_one',
+      'sales_bills_status_valid',
+      'sales_bills_paid_is_dated',
+      'sales_bills_due_after_issue',
+      'sales_bills_currency_shape',
+      'sales_bills_note_usable',
+      'sales_bill_lines_description_usable',
+      'sales_bill_lines_quantity_positive',
+      'sales_bill_lines_rate_non_negative',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
