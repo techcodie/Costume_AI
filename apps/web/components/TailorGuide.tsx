@@ -9,6 +9,7 @@
  * uploaded PDF, each with who added it and when. A PDF downloads as an
  * attachment; it is never opened inline.
  */
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { addedBy } from '../lib/tailors';
@@ -27,7 +28,7 @@ const DRAWN: readonly { key: string; term: string; how: string }[] = [
 ];
 
 interface Doc {
-  id: string; title: string; url: string | null; isFile: boolean; filename: string | null;
+  id: string; title: string; url: string | null; appPath: string | null; isFile: boolean; filename: string | null;
   byteSize: number | null; note: string | null; createdBy: string; createdAt: string;
 }
 
@@ -105,7 +106,9 @@ function StudyMaterials({ vendorId }: { vendorId: string }): React.ReactElement 
             <b>{d.title}</b>
             {d.isFile
               ? <a href={`/api/vendor-document-file/${d.id}`} download data-testid="doc-download">Download PDF{d.byteSize === null ? '' : ` · ${Math.max(1, Math.round(d.byteSize / 1024))} KB`}</a>
-              : <a href={d.url ?? '#'} target="_blank" rel="noopener noreferrer">Open link ↗</a>}
+              : d.appPath !== null
+                ? <Link href={d.appPath} data-testid="doc-sheet">Open measurement sheet</Link>
+                : <a href={d.url ?? '#'} target="_blank" rel="noopener noreferrer">Open link ↗</a>}
             {d.note === null ? null : <p>{d.note}</p>}
             <span className="tprof__who">{addedBy(d.createdBy, d.createdAt)}</span>
             <ConfirmAction label="Delete" confirmLabel="Delete material" consequence={`Remove “${d.title}”? It cannot be undone.`}

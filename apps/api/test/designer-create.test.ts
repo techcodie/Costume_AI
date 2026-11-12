@@ -137,6 +137,13 @@ describe('styling saves', () => {
   });
 });
 
+describe('the production palette', () => {
+  it('is null until one is set, and another org cannot read it', async () => {
+    expect((await call('GET', `/v1/projects/${projectId}/palette`)).json()).toEqual({ palette: null });
+    expect((await call('GET', `/v1/projects/${projectId}/palette`, undefined, as(outsider, OTHER))).statusCode).toBe(404);
+  });
+});
+
 describe('the measurement sheet', () => {
   it('reads a character from any production, and an actor', async () => {
     const r = await call('GET', `/v1/measurement-sheet?character=${characterId}`);

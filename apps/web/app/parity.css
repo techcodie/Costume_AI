@@ -12,7 +12,7 @@
  *
  * @prefix monogram     lineart      libgrid      tlib         tprof
  * @prefix tpat         treq         tinv         tquote       tship
- * @prefix dhome        dbrand       dbill
+ * @prefix dhome        dbrand       dbill        dcreate
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -489,4 +489,49 @@ a.dhome__jump-tile:hover { border-color: var(--ink-tertiary); }
 .dbill__facts dd { margin: 0; color: var(--ink-body); }
 @media (max-width: 767px) {
   .dbill__bar { grid-template-columns: 1fr; }
+}
+
+/* ── Designer Home · Create (moodboards, measure, styling, tech packs) ─── */
+.dcreate__split { display: grid; grid-template-columns: minmax(0, 16rem) minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
+.dcreate__split--wide { grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); }
+.dcreate__people { display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; }
+.dcreate__group { display: flex; flex-direction: column; gap: var(--space-xs); }
+.dcreate__person {
+  display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm); min-width: 0;
+  background: none; border: 1px solid transparent; border-radius: var(--radius); color: var(--ink); text-align: left; cursor: pointer;
+}
+.dcreate__person.is-current { background: var(--surface); border-color: var(--rule); font-weight: 600; }
+.dcreate__head { display: flex; align-items: center; gap: var(--space-lg); }
+.dcreate__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); margin: 0; }
+.dcreate__grid dt { font-size: var(--size-micro); text-transform: uppercase; letter-spacing: .6px; color: var(--ink-tertiary); }
+.dcreate__grid dd { margin: 0; font-family: var(--font-mono); }
+.dcreate__fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
+.dcreate__field { display: flex; flex-direction: column; gap: var(--space-xs); font-size: var(--size-meta); min-width: 0; border: 0; padding: 0; margin: 0; }
+.dcreate__refs, .dcreate__picks, .dcreate__boards, .dcreate__print-designs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
+.dcreate__refs { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+.dcreate__refs li { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
+.dcreate__refs img, .dcreate__picks img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius); display: block; }
+.dcreate__picks { grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
+.dcreate__pick { padding: 0; border: 2px solid transparent; border-radius: var(--radius); background: none; cursor: pointer; width: 100%; }
+.dcreate__pick.is-current { border-color: var(--accent); }
+.dcreate__swatch { width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 2px solid var(--rule); cursor: pointer; padding: 0; }
+.dcreate__swatch.is-current { border-color: var(--ink); }
+.dcreate__preview { position: relative; margin: 0; max-width: 24rem; width: 100%; aspect-ratio: 640 / 760; }
+.dcreate__garment, .dcreate__layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dcreate__garment { object-fit: contain; }
+.dcreate__preview figcaption { position: absolute; left: 0; bottom: calc(-1 * var(--space-xl)); }
+.dcreate__product { max-width: 12rem; border-radius: var(--radius); }
+.dcreate__boards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dcreate__board { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-md); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); min-width: 0; }
+.dcreate__board-images { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: var(--space-xs); aspect-ratio: 3 / 2; }
+.dcreate__board-images img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius); }
+.dcreate__board-images img.is-large { grid-row: span 2; }
+.dcreate__print-designs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dcreate__print-designs img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+@media (max-width: 900px) {
+  .dcreate__split, .dcreate__split--wide { grid-template-columns: minmax(0, 1fr); }
+  .dcreate__boards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .dcreate__grid, .dcreate__fields, .dcreate__boards { grid-template-columns: minmax(0, 1fr); }
 }

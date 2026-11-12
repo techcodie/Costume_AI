@@ -29,11 +29,11 @@ export const DESIGNER_GROUPS: DesignerGroup[] = [
     { key: 'articles', label: 'Articles & Glossary', href: '/designer/articles' },
   ] },
   { label: 'Create', entries: [
-    { key: 'moodboards', label: 'Moodboards' },
-    { key: 'made-to-measure', label: 'Made to Measure' },
-    { key: 'measurements', label: 'Measurements Library' },
-    { key: 'styling', label: 'Design & Styling' },
-    { key: 'tech-packs', label: 'Tech Pack Creator' },
+    { key: 'moodboards', label: 'Moodboards', href: '/designer/moodboards' },
+    { key: 'made-to-measure', label: 'Made to Measure', href: '/designer/made-to-measure' },
+    { key: 'measurements', label: 'Measurements Library', href: '/designer/measurements' },
+    { key: 'styling', label: 'Design & Styling', href: '/designer/styling' },
+    { key: 'tech-packs', label: 'Tech Pack Creator', href: '/designer/tech-packs' },
   ] },
   { label: 'Operations', entries: [
     { key: 'billing', label: 'Billing', href: '/designer/billing' },

@@ -35,11 +35,8 @@ test.describe('the frame', () => {
     for (const key of ['research', 'clients', 'closet', 'brands', 'shops', 'articles']) {
       await expect(page.getByTestId(`designer-entry-${key}`)).toHaveAttribute('href', /\/designer\//);
     }
-    for (const key of ['moodboards', 'tech-packs']) {
-      const entry = page.getByTestId(`designer-entry-${key}`);
-      await expect(entry).toHaveAttribute('aria-disabled', 'true');
-      await expect(entry).not.toHaveAttribute('href', /./);
-    }
+    // Every entry is built now (Prompt 7): none is disabled.
+    await expect(page.locator('[data-testid^="designer-entry-"][aria-disabled="true"]')).toHaveCount(0);
   });
 });
 

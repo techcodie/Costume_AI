@@ -14,6 +14,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { UUID, readFields, registerLibrary, unknownFields, type Field, type LibrarySpec } from '../library.js';
+import { paletteFor } from '../images/palette.js';
 import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 
@@ -218,6 +219,15 @@ async function addItem(tx: OrgTx, orgId: string, userId: string, packId: string,
 
 export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
   for (const spec of [ACTOR_REFS, CLIENT_REFS, STYLING]) registerLibrary(app, orgRoute, storage, spec);
+
+  /** This production's palette, for the styling preview's swatches. Null when none is set. */
+  app.get('/v1/projects/:id/palette', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const [p] = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
+    if (p === undefined) return reply.code(404).send({ error: 'project not found' });
+    return { palette: await paletteFor(tx, { projectId }) };
+  }));
 
   /* ── the measurement sheet, and sharing it ── */
 

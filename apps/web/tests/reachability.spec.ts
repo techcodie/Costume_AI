@@ -367,6 +367,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   // Designer Home (Prompt 6).
   '/designer/billing', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
   '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',
+  // Prompt 7.
+  '/designer/moodboards', '/designer/made-to-measure', '/designer/measurements', '/designer/styling', '/designer/tech-packs',
 ];
 
 /*
@@ -391,6 +393,9 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   // A sales bill and a purchase order, printed (Prompt 6).
   `/designer/billing/sales/${NOWHERE_ID}/print`,
   `/designer/billing/orders/${NOWHERE_ID}/print`,
+  // A measurement sheet and a tech pack, printed (Prompt 7).
+  `/designer/measurements/sheet?character=${NOWHERE_ID}`,
+  `/designer/tech-packs/${NOWHERE_ID}/print`,
 ];
 
 test.describe('signed out, every route refuses rather than rendering empty', () => {
@@ -513,6 +518,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       // Prompt 6: the two Designer Home print views, scanned above by id.
       '/designer/billing/sales/[id]/print',
       '/designer/billing/orders/[id]/print',
+      // Prompt 7: scanned above with a placeholder id.
+      '/designer/measurements/sheet',
+      '/designer/tech-packs/[id]/print',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,

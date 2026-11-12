@@ -91,6 +91,21 @@ export const PALETTE_SOURCES: readonly PaletteSource[] = [
       haystack: `${b.reference} ${b.client.name}`.toLowerCase(),
     })),
   },
+  // Prompt 7 — tech packs in this production, and styling saves.
+  {
+    url: '/api/project-tech-packs',
+    rows: (body) => ((body as { packs?: { id: string; title: string; status: string }[] }).packs ?? []).map((t) => ({
+      id: `techpack:${t.id}`, kind: 'Tech pack', label: t.title, detail: `Tech pack · ${t.status.replace('_', ' ')}`,
+      href: `/designer/tech-packs/${encodeURIComponent(t.id)}/print`, haystack: t.title.toLowerCase(),
+    })),
+  },
+  {
+    url: '/api/styling',
+    rows: (body) => ((body as { items?: { id: string; title: string }[] }).items ?? []).map((it) => ({
+      id: `styling:${it.id}`, kind: 'Styling', label: it.title, detail: 'Styling save', href: '/designer/styling',
+      haystack: it.title.toLowerCase(),
+    })),
+  },
   // Prompt 5 — Designer Home's records.
   ...([
     ['/api/research-notes', 'Note', 'Research note (yours)', '/designer/research', 'title'],
