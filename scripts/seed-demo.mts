@@ -174,6 +174,7 @@ export async function seedDemo(
     await tierF(sql, orgContext, sceneDto, store, scriptId, log);
     await tierG(sql, storage, core, leads, log);
     await tierH(sql, storage, core, leads, log);
+    await tierI(sql, storage, core, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -1184,4 +1185,92 @@ async function tierH(
     }
   });
   log('  tier H  6 patterns · 3 requests · 6 messages from 2 members · 8 inventory items · 2 quotes · 4 couriers · 5 shipments');
+}
+
+
+/* ── TIER I · Designer Home, part 1 (prototype parity, Prompt 5) ───────────── */
+
+/**
+ * Three invented personal clients, eight closet pieces with flat-colour
+ * images, six invented brands (two linked to the demo production), nine shop
+ * bookmarks on `.example` addresses — no real business is named anywhere —
+ * four saved articles and five research notes for the development user.
+ */
+async function tierI(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  log: (s: string) => void,
+): Promise<void> {
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from brands where org_id = ${DEV.orgId}::uuid`;
+  if (Number(present?.n ?? 0) > 0) { log('  tier I  already present — not re-seeded'); return; }
+  const CLOSET: readonly [string, string, string, number][] = [
+    ['Waxed field jacket', 'Loom & Lantern', 'outerwear', 2019], ['Linen overshirt', 'Fernhill Studio', 'top', 2021],
+    ['High-waisted trousers', 'Marlow & Pike', 'bottom', 2018], ['Bias-cut slip dress', 'Saltmarsh', 'dress', 2020],
+    ['Chelsea boots', 'Cobble Row', 'footwear', 2017], ['Silk scarf, block print', 'Indigo Yard', 'accessory', 2022],
+    ['Tweed waistcoat', 'Marlow & Pike', 'top', 2016], ['Felt fedora', 'Hatter Lane', 'accessory', 2015],
+  ];
+  const images = [];
+  for (const [i] of CLOSET.entries()) {
+    const bytes = png(80, 100, [0x6b + i * 9, 0x5a + i * 5, 0x4a + i * 7]);
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
+    await storage.put(key, new Uint8Array(bytes), 'image/png');
+    images.push({ sha, key, size: bytes.length });
+  }
+  await sql.begin(async (tx) => {
+    await tx`insert into personal_clients (org_id, name, focus, city, email, note, created_by) values
+      (${DEV.orgId}::uuid, 'A. Okafor', 'Bespoke suits', 'Mumbai', 'a.okafor@demo.example', 'Recurring, two fittings a season.', ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, 'R. Lindqvist', 'Wedding wear', 'Pune', null, null, ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, 'S. Mehra', 'Festival wear', 'Delhi', 's.mehra@demo.example', null, ${DEV.userId}::uuid)`;
+    for (const [i, [title, brand, category, year]] of CLOSET.entries()) {
+      const img = images[i] as { sha: string; key: string; size: number };
+      await tx`insert into library_items (org_id, library, title, brand, category, year, storage_key, sha256, media_type, byte_size, created_by)
+        values (${DEV.orgId}::uuid, 'closet', ${title}, ${brand}, ${category}, ${year}, ${img.key}, ${img.sha}, 'image/png', ${img.size}, ${DEV.userId}::uuid)`;
+    }
+    const BRANDS: readonly [string, string, number, string, readonly string[], boolean][] = [
+      ['Loom & Lantern', 'Jaipur', 2011, 'Hand-block prints and waxed cotton.', ['block print', 'outerwear'], true],
+      ['Fernhill Studio', 'Bengaluru', 2015, 'Linen basics in natural dyes.', ['linen'], false],
+      ['Marlow & Pike', 'Kolkata', 1998, 'Tailored tweeds and waistcoats.', ['tailoring'], true],
+      ['Saltmarsh', 'Goa', 2018, 'Bias-cut silks.', ['silk', 'eveningwear'], false],
+      ['Indigo Yard', 'Ahmedabad', 2009, 'Indigo and resist-dyed accessories.', ['indigo'], false],
+      ['Cobble Row', 'Chennai', 2012, 'Leather footwear, made to order.', ['footwear'], false],
+    ];
+    const ids: string[] = [];
+    for (const [name, city, since, description, categories, favourite] of BRANDS) {
+      const [b] = await tx<{ id: string }[]>`insert into brands (org_id, name, city, since_year, description, categories, favourite, created_by)
+        values (${DEV.orgId}::uuid, ${name}, ${city}, ${since}, ${description}, ${tx.array([...categories])}, ${favourite}, ${DEV.userId}::uuid) returning id`;
+      ids.push(b?.id ?? '');
+    }
+    for (const id of ids.slice(0, 2)) {
+      await tx`insert into brand_productions (org_id, brand_id, project_id, created_by) values (${DEV.orgId}::uuid, ${id}::uuid, ${DEV.projectId}::uuid, ${DEV.userId}::uuid)`;
+    }
+    const SHOPS: readonly [string, string, string, readonly string[]][] = [
+      ['Thread Street', 'https://thread-street.example', 'Trims and buttons', ['trims', 'buttons']],
+      ['Bolt & Bobbin', 'https://bolt-bobbin.example', 'Suiting wool by the metre', ['fabric']],
+      ['The Notions Shop', 'https://notions.example', 'Zips, hooks, interfacing', ['haberdashery']],
+      ['Velvet House', 'https://velvet-house.example', 'Cotton and silk velvets', ['fabric']],
+      ['Antique Brass Co', 'https://antique-brass.example', 'Period buttons and buckles', ['buttons', 'period']],
+      ['Dye Lab', 'https://dye-lab.example', 'Dyes and mordants', ['dye']],
+      ['Lace & Line', 'https://lace-line.example', 'Lace trims', ['trims']],
+      ['Second Seam', 'https://second-seam.example', 'Vintage pieces for reference', ['vintage']],
+      ['Pattern Paper Store', 'https://pattern-paper.example', 'Pattern paper and card', ['patterns']],
+    ];
+    for (const [name, url, description, tags] of SHOPS) {
+      await tx`insert into shop_bookmarks (org_id, name, url, description, tags, created_by)
+        values (${DEV.orgId}::uuid, ${name}, ${url}, ${description}, ${tx.array([...tags])}, ${DEV.userId}::uuid)`;
+    }
+    await tx`insert into saved_articles (org_id, project_id, title, url, publisher, read_minutes, note, created_by) values
+      (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Ageing wool by hand', 'https://notes.example/ageing-wool', 'Costume Notes', 9, 'Tea stain, then sandpaper.', ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Reading a period buttonhole', 'https://notes.example/buttonholes', 'Costume Notes', 6, null, ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, null, 'Bias cutting basics', 'https://notes.example/bias', 'Studio Journal', 12, null, ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, null, 'Natural dyes, a primer', 'https://notes.example/dyes', 'Studio Journal', 15, null, ${DEV.userId}::uuid)`;
+    await tx`insert into research_notes (org_id, project_id, title, body, sources, tags, created_by) values
+      (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Naval insignia, early 1800s', 'Epaulettes by rank; check the collar lace.', ${tx.array(['https://archive.example/insignia'])}, ${tx.array(['period', 'uniform'])}, ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Winter field coats', 'Double-breasted, wool, grey-brown.', ${tx.array([] as string[])}, ${tx.array(['outerwear'])}, ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, null, 'Block-print suppliers', 'Two to visit next month.', ${tx.array([] as string[])}, ${tx.array(['sourcing'])}, ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, null, 'Lining silks', 'Oxblood and bottle green in stock at the mill.', ${tx.array([] as string[])}, ${tx.array([] as string[])}, ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, null, 'Hat blocks', 'Felt fedora sizes 56–60.', ${tx.array([] as string[])}, ${tx.array(['accessories'])}, ${DEV.userId}::uuid)`;
+  });
+  log('  tier I  3 clients · 8 closet pieces · 6 brands · 9 shop bookmarks · 4 articles · 5 notes');
 }
