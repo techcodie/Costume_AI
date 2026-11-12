@@ -423,6 +423,11 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/merchandise/${NOWHERE_ID}/bundles/${NOWHERE_ID}`,
     `/merchandise/${NOWHERE_ID}/products/${NOWHERE_ID}`,
     `/students/moodboards/${NOWHERE_ID}/present`,
+    // Prototype parity, Prompt 3: a tailor's profile and its tabs.
+    `/vendors/${NOWHERE_ID}`,
+    `/vendors/${NOWHERE_ID}/clientele`,
+    `/vendors/${NOWHERE_ID}/guide`,
+    `/vendors/${NOWHERE_ID}/moodboard`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -477,6 +482,11 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/merchandise/[collectionId]/products/[productId]',
       '/students/moodboards/[id]/present',
       '/budget/voucher/[id]',
+      // Prototype parity, Prompt 3: a tailor's profile and its tabs, scanned above by id.
+      '/vendors/[id]',
+      '/vendors/[id]/clientele',
+      '/vendors/[id]/guide',
+      '/vendors/[id]/moodboard',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,

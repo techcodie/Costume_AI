@@ -104,6 +104,9 @@ const ROUTES = [
   '/scene/character',
   // Costume flow: the cast and the costume numbering are the parser's and the rules'.
   '/scene/flow',
+  // Prototype parity, Prompt 3: the tailor library narrowed to this production.
+  // The profile tabs are dynamic routes and are scanned by tailor-profile.spec.
+  '/vendors?assigned=1',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {
