@@ -49,6 +49,7 @@ import type { PinterestConfig } from './moodboards/pinterest.js';
 import { registerStock } from './routes/stock.js';
 import type { StockConfig } from './moodboards/stock.js';
 import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
+import { registerNav } from './routes/nav.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import { registerScriptDelete } from './routes/script-delete.js';
@@ -508,6 +509,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     };
 
   registerProjects(app, orgRoute);
+  // What the chrome reads: the signed-in user and the sidebar's counts.
+  registerNav(app, orgRoute);
   // PROPOSAL — 0074. The production-house entity and the content-type vocabulary.
   registerProductionHouses(app, orgRoute);
   registerSettings(app, orgRoute);

@@ -1,0 +1,96 @@
+/**
+ * What the chrome needs to read: who is signed in, and how many of each thing
+ * the sidebar counts.
+ *
+ * ── WHY THESE ARE TWO NEW READS AND NOT FIELDS ON EXISTING ONES ──
+ *
+ * The prototype's sidebar shows a count beside six items and a profile block at
+ * the bottom. Its numbers were invented. These are the stored rows instead, read
+ * once per page by `PageShell` on the server. Adding them to an existing route's
+ * payload would change that route's shape for every other caller; a new route
+ * changes nothing that exists.
+ *
+ * ── A FAILED READ IS NOT ZERO ──
+ *
+ * Every count here is a `count(*)` the database answered. The page shows no
+ * badges when this request fails, never a 0 — a 0 is a claim that there are none.
+ *
+ * ── NO org_id PREDICATE ──
+ *
+ * As everywhere else: RLS scopes each table to the caller's org, and the project
+ * is checked by reading it through the same policy, so a project in another org
+ * is a 404 indistinguishable from one that does not exist.
+ */
+import type { FastifyInstance } from 'fastify';
+
+import type { OrgRouteWrapper } from '../app.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface NavCounts {
+  /** Productions in this organisation. */
+  projects: number;
+  /** Scripts uploaded to this production. */
+  scripts: number;
+  /** Characters the parser found in this production. */
+  characters: number;
+  /** Production houses that are not retired. */
+  houses: number;
+  /** Workshops and suppliers that are not retired. */
+  vendors: number;
+  /** Moodboards in this production. */
+  moodboards: number;
+  /** Members of this organisation. */
+  members: number;
+}
+
+export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+  app.get('/v1/me', orgRoute(async ({ tx, membership }) => {
+    const [row] = await tx<{ email: string; display_name: string | null; org_name: string | null }[]>`
+      select u.email, u.display_name,
+             (select name from orgs where id = ${membership.orgId}::uuid) as org_name
+      from users u
+      where u.id = ${membership.userId}::uuid`;
+    // The caller's own row is visible through users_visible_via_membership —
+    // they are a member of the org whose context is set. Absent is impossible.
+    if (row === undefined) throw new Error('impossible: the signed-in user is not readable');
+    return {
+      userId: membership.userId,
+      displayName: row.display_name,
+      email: row.email,
+      role: membership.role,
+      orgName: row.org_name,
+    };
+  }));
+
+  app.get('/v1/nav-counts', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.query as { projectId?: string }).projectId;
+    if (typeof projectId !== 'string' || !UUID.test(projectId)) {
+      return reply.code(400).send({ error: 'projectId must be a uuid' });
+    }
+    const [project] = await tx<{ id: string }[]>`
+      select id from projects where id = ${projectId}::uuid`;
+    if (project === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const [row] = await tx<{ [K in keyof NavCounts]: string }[]>`
+      select
+        (select count(*) from projects) as projects,
+        (select count(*) from scripts where project_id = ${projectId}::uuid) as scripts,
+        (select count(*) from characters where project_id = ${projectId}::uuid) as characters,
+        (select count(*) from production_houses where retired_at is null) as houses,
+        (select count(*) from vendors where retired_at is null) as vendors,
+        (select count(*) from moodboards where project_id = ${projectId}::uuid) as moodboards,
+        (select count(*) from memberships) as members`;
+    if (row === undefined) throw new Error('impossible: a select of counts returned no row');
+    const counts: NavCounts = {
+      projects: Number(row.projects),
+      scripts: Number(row.scripts),
+      characters: Number(row.characters),
+      houses: Number(row.houses),
+      vendors: Number(row.vendors),
+      moodboards: Number(row.moodboards),
+      members: Number(row.members),
+    };
+    return { counts };
+  }));
+}
