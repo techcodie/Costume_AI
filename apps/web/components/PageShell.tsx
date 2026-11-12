@@ -82,30 +82,73 @@
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
+import { ContextBar, type ContextBarFacts } from './ContextBar';
+import { SearchAction, ShareAction } from './HeaderActions';
 import { NavIcon } from './NavIcon';
-import { Sidebar, type SidebarProduction } from './Sidebar';
+import { Sidebar, type SidebarMe, type SidebarProduction } from './Sidebar';
+import { WorkspacesBar } from './WorkspacesBar';
 import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
 import { helpFor } from '../lib/help';
-import { navItem, nextOnPath } from '../lib/nav';
+import { navItem, nextOnPath, type NavCounts } from '../lib/nav';
 import { studentItemName } from '../lib/student-nav';
 import { apiFetch, readSession } from '../lib/proxy';
 
-async function loadProduction(): Promise<SidebarProduction | null> {
+interface ProjectFacts {
+  id: string;
+  title: string;
+  productionHouse: string | null;
+  contentType: string | null;
+  genre?: string[];
+  director?: string | null;
+}
+
+/**
+ * Everything the chrome reads, once per page, in parallel: the productions (for
+ * the switcher and the context bar), the sidebar's counts, and who is signed in.
+ *
+ * Each read fails on its own. A failed count read means no badges — never a 0 —
+ * and a failed `me` means no profile block; neither takes the page down.
+ */
+async function loadChrome(): Promise<{
+  production: SidebarProduction | null;
+  current: ProjectFacts | null;
+  counts: NavCounts | null;
+  me: SidebarMe | null;
+  typeLabel: string | null;
+}> {
   const session = await readSession();
-  if (session === null) return null;
-  try {
-    const result = await apiFetch<{ projects?: { id: string; title: string }[] }>(
-      session, '/v1/projects?limit=200',
-    );
-    if (!result.ok) return null;
-    const all = (result.body.projects ?? []).map((p) => ({ id: p.id, title: p.title }));
-    const current = all.find((p) => p.id === session.projectId);
-    return current === undefined ? null : { currentId: current.id, title: current.title, all };
-  } catch {
-    return null;
+  if (session === null) return { production: null, current: null, counts: null, me: null, typeLabel: null };
+  const settle = async <T,>(path: string): Promise<T | null> => {
+    try {
+      const result = await apiFetch<T>(session, path);
+      return result.ok ? result.body : null;
+    } catch {
+      return null;
+    }
+  };
+  const [projects, counts, me] = await Promise.all([
+    settle<{ projects?: ProjectFacts[] }>('/v1/projects?limit=200'),
+    settle<{ counts?: NavCounts }>(`/v1/nav-counts?projectId=${encodeURIComponent(session.projectId)}`),
+    settle<SidebarMe>('/v1/me'),
+  ]);
+  const all = projects?.projects ?? [];
+  const current = all.find((p) => p.id === session.projectId) ?? null;
+  let typeLabel: string | null = null;
+  if (current?.contentType != null) {
+    const types = await settle<{ contentTypes?: { key: string; label: string }[] }>('/v1/content-types');
+    typeLabel = types?.contentTypes?.find((t) => t.key === current.contentType)?.label ?? null;
   }
+  return {
+    production: current === null
+      ? null
+      : { currentId: current.id, title: current.title, all: all.map((p) => ({ id: p.id, title: p.title })) },
+    current,
+    counts: counts?.counts ?? null,
+    me,
+    typeLabel,
+  };
 }
 
 export async function PageShell({
@@ -129,7 +172,14 @@ export async function PageShell({
    *  Students pages, whose items live in StudentNav rather than lib/nav. */
   section?: { name: string; href: string };
 }): Promise<React.ReactElement> {
-  const production = await loadProduction();
+  const { production, current, counts, me, typeLabel } = await loadChrome();
+  const facts: ContextBarFacts | null = current === null ? null : {
+    house: current.productionHouse,
+    typeLabel,
+    genre: current.genre ?? [],
+    director: current.director ?? null,
+    members: counts?.members ?? null,
+  };
   const help = helpFor(active);
   const nav = navItem(active);
   /*
@@ -150,7 +200,7 @@ export async function PageShell({
       <a className="pageshell__skip" href="#main">Skip to content</a>
       {workspace === 'students'
         ? <StudentNav active={active} />
-        : <Sidebar active={active} production={production} />}
+        : <Sidebar active={active} production={production} counts={counts} me={me} />}
       <main className="main" id="main" tabIndex={-1}>
         {/* GLOBAL, AND NOT WEAKENED. The shim announces itself on every page
             or it is a lie on the ones it does not. It renders null unless the
@@ -161,6 +211,7 @@ export async function PageShell({
             says so on every page or it is a lie on the ones it does not. Reads
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
+        <WorkspacesBar />
         <nav className="pageshell__crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
           <ol>
             {production === null ? null : (
@@ -185,10 +236,15 @@ export async function PageShell({
             <div className="page-head__crumb">{crumb}</div>
           </div>
           <div className="pageshell__actions">
+            <SearchAction />
             {action}
+            <ShareAction />
             <HelpButton page={active} />
           </div>
         </header>
+        {/* The production you are in. Designer pages only: the Students
+            workspace is about the student, not a production's crew. */}
+        {students || facts === null ? null : <ContextBar facts={facts} />}
         {children}
         {next === undefined || next.href === undefined ? null : (
           <a className="pageshell__next" href={next.href} data-testid="next-step">

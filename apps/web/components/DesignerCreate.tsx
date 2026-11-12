@@ -1,0 +1,762 @@
+'use client';
+
+/**
+ * Designer Home's Create section (design 6844–7193): Made to Measure, the
+ * Measurements Library, Design & Styling, and the Tech Pack Creator.
+ *
+ * ── PEOPLE ARE THREE KINDS, NAMED BY IDENTITY ──
+ *
+ * A character of this production, an actor, or a personal client — each
+ * addressed as `<kind>:<id>`, never by position in a list. A personal client
+ * has measurements only through an actor record they are linked to; the
+ * screen says so and offers the link rather than inventing a fourth store.
+ *
+ * ── THE STYLING PREVIEW IS 2D AND SAYS SO ──
+ *
+ * An image laid over a flat garment shape at an opacity, or a print tiled
+ * inside it. That is what it is; the page says "2D preview — not a 3D render".
+ */
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { MERCH_PRODUCT_TYPES, PRODUCT_TYPE_LABEL, merchGarmentDataUrl, type MerchProductType } from '../lib/merch-garments';
+import { addedBy } from '../lib/tailors';
+import { MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
+import { COLOR } from '../lib/tokens';
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
+import { ConfirmAction } from './ConfirmAction';
+import { Monogram } from './Monogram';
+import { TOAST_EVENT } from './Toast';
+
+const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
+const errorOf = async (r: Response, fallback: string): Promise<string> =>
+  ((await r.json().catch(() => ({}))) as { error?: string }).error ?? fallback;
+const day = (iso: string): string => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+async function getJson<T>(url: string): Promise<T | null> {
+  const r = await fetch(url).catch(() => null);
+  return r === null || !r.ok ? null : (await r.json()) as T;
+}
+
+/* ── people ─────────────────────────────────────────────────────────────── */
+
+type Kind = 'character' | 'performer' | 'client';
+interface PersonRow { key: string; kind: Kind; id: string; name: string; performerId: string | null }
+
+function usePeople(): { people: PersonRow[] | null; failed: boolean; reload: () => Promise<void> } {
+  const [people, setPeople] = useState<PersonRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const reload = useCallback(async () => {
+    const [c, p, k] = await Promise.all([
+      getJson<{ characters?: { id: string; canonicalName: string }[] }>('/api/characters'),
+      getJson<{ performers?: { id: string; name: string }[] }>('/api/performers'),
+      getJson<{ items?: { id: string; name: string; performerId: string | null }[] }>('/api/personal-clients'),
+    ]);
+    if (c === null || p === null || k === null) { setFailed(true); return; }
+    setPeople([
+      ...(c.characters ?? []).map((x) => ({ key: `character:${x.id}`, kind: 'character' as const, id: x.id, name: x.canonicalName, performerId: null })),
+      ...(p.performers ?? []).map((x) => ({ key: `performer:${x.id}`, kind: 'performer' as const, id: x.id, name: x.name, performerId: null })),
+      ...(k.items ?? []).map((x) => ({ key: `client:${x.id}`, kind: 'client' as const, id: x.id, name: x.name, performerId: x.performerId })),
+    ]);
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+  return { people, failed, reload };
+}
+
+const GROUPS: readonly [Kind, string][] = [['character', 'Characters in this production'], ['performer', 'Actors'], ['client', 'Personal clients']];
+
+function PeopleList({ people, selected, onSelect, testid }: {
+  people: PersonRow[]; selected: string | null; onSelect: (key: string) => void; testid: string;
+}): React.ReactElement {
+  return (
+    <nav className="dcreate__people" aria-label="People" data-testid={`${testid}-people`}>
+      {GROUPS.map(([kind, label]) => {
+        const rows = people.filter((p) => p.kind === kind);
+        return (
+          <div key={kind} className="dcreate__group">
+            <p className="dhome__label">{label} <span className="tlib__chip-count">{rows.length}</span></p>
+            {rows.length === 0 ? <p className="tprof__muted">None yet.</p> : rows.map((p) => (
+              <button key={p.key} type="button" className={`dcreate__person${selected === p.key ? ' is-current' : ''}`}
+                aria-pressed={selected === p.key} data-testid={`${testid}-person`} data-person={p.key} onClick={() => onSelect(p.key)}>
+                <Monogram name={p.name} size="sm" /> <span>{p.name}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Whose measurement sheet a person reads: their own, or (a client) the linked actor's. */
+function sheetQuery(p: PersonRow): string | null {
+  if (p.kind === 'character') return `character=${p.id}`;
+  if (p.kind === 'performer') return `performer=${p.id}`;
+  return p.performerId === null ? null : `performer=${p.performerId}`;
+}
+
+interface Sheet {
+  kind: 'character' | 'performer'; id: string; name: string; context: string;
+  measurements: (Record<string, number | string | null> & { updatedAt: string; preferredUnit: MeasurementUnit }) | null;
+}
+
+function useSheet(person: PersonRow | null): { sheet: Sheet | null | undefined; reload: () => Promise<void> } {
+  const [sheet, setSheet] = useState<Sheet | null | undefined>(undefined);
+  const q = person === null ? null : sheetQuery(person);
+  const reload = useCallback(async () => {
+    if (q === null) { setSheet(null); return; }
+    setSheet(undefined);
+    const b = await getJson<{ sheet: Sheet }>(`/api/measurement-sheet?${q}`);
+    setSheet(b?.sheet ?? null);
+  }, [q]);
+  useEffect(() => { void reload(); }, [reload]);
+  return { sheet, reload };
+}
+
+/* ── reference images ───────────────────────────────────────────────────── */
+
+interface RefItem { id: string; title: string; imageUrl: string | null; createdAt: string; createdBy: string }
+interface BoardImage { id: string; url: string | null; contentHash: string; mediaType: string; available: boolean }
+interface Board { id: string; name: string; characterId: string | null; subjectKind: string; images: BoardImage[]; imagesTotal: number }
+
+function References({ person }: { person: PersonRow }): React.ReactElement {
+  const [refs, setRefs] = useState<RefItem[] | null>(null);
+  const [boards, setBoards] = useState<Board[] | null>(null);
+  const [title, setTitle] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const base = person.kind === 'performer' ? `/api/actor-refs/${person.id}/references` : person.kind === 'client' ? `/api/personal-clients/${person.id}/references` : null;
+
+  const load = useCallback(async () => {
+    if (base === null) {
+      const b = await getJson<{ moodboards: Board[] }>('/api/moodboards');
+      setBoards((b?.moodboards ?? []).filter((x) => x.characterId === person.id));
+      return;
+    }
+    const b = await getJson<{ items: RefItem[] }>(base);
+    setRefs(b?.items ?? []);
+  }, [base, person.id]);
+  useEffect(() => { setRefs(null); setBoards(null); void load(); }, [load]);
+
+  const add = async (file: File): Promise<void> => {
+    if (base === null) return;
+    if (title.trim() === '') { setError('Give the reference a title first.'); return; }
+    setBusy(true);
+    try {
+      const up = await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES);
+      if ('error' in up) { setError(up.error); return; }
+      const r = await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: title.trim(), ...up }) });
+      if (!r.ok) { setError(await errorOf(r, 'Not saved.')); return; }
+      setTitle(''); setError(null); toast('Reference added');
+      await load();
+    } finally { setBusy(false); }
+  };
+
+  if (base === null) {
+    const images = (boards ?? []).flatMap((b) => b.images.filter((i) => i.available && i.url !== null).map((i) => ({ ...i, board: b.name })));
+    return (
+      <section className="tprof__panel" data-testid="references">
+        <h3 className="tprof__panel-title">Reference images — from this character&rsquo;s moodboards</h3>
+        {boards === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
+          : images.length === 0 ? <p className="tlib__empty" data-testid="references-empty">No moodboard images for this character yet. <Link href="/moodboards">Open Moodboards</Link></p>
+            : <ul className="dcreate__refs">{images.map((i) => <li key={i.id} data-testid="reference"><img src={i.url ?? ''} alt={`From ${i.board}`} /></li>)}</ul>}
+      </section>
+    );
+  }
+  return (
+    <section className="tprof__panel" data-testid="references">
+      <h3 className="tprof__panel-title">Reference images</h3>
+      <div className="tlib__form-row">
+        <input className="phx__input" placeholder="Title, e.g. Front, relaxed" value={title} maxLength={120} aria-label="Reference title"
+          data-testid="references-title" onChange={(e) => setTitle(e.target.value)} />
+        <label className="button button--ghost button--sm">
+          + Add reference
+          <input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" disabled={busy} data-testid="references-file"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void add(f); }} />
+        </label>
+      </div>
+      {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
+      {refs === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
+        : refs.length === 0 ? <p className="tlib__empty" data-testid="references-empty">No reference images yet.</p>
+          : (
+            <ul className="dcreate__refs">
+              {refs.map((r) => (
+                <li key={r.id} data-testid="reference" data-item={r.id}>
+                  {r.imageUrl === null ? <Monogram name={r.title} /> : <img src={r.imageUrl} alt={r.title} />}
+                  <span className="tprof__muted">{r.title} · {addedBy(r.createdBy, r.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+    </section>
+  );
+}
+
+/* ── the measurement grid ───────────────────────────────────────────────── */
+
+function MeasurementCard({ sheet }: { sheet: Sheet }): React.ReactElement {
+  const m = sheet.measurements;
+  if (m === null) return <p className="tlib__empty" data-testid="sheet-empty">Never measured.</p>;
+  const unit = m.preferredUnit;
+  return (
+    <dl className="dcreate__grid" data-testid="sheet-values">
+      {MEASUREMENT_FIELDS.map((f) => {
+        const v = m[f.key] as number | null;
+        return (
+          <div key={f.key} data-field={f.key}>
+            <dt>{f.label}</dt>
+            <dd>{v === null ? <span className="tprof__muted">—</span> : `${toDisplay(v, unit, f.kind)} ${unitLabel(f.kind, unit)}`}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+export function MadeToMeasure(): React.ReactElement {
+  const { people, failed } = usePeople();
+  const [selected, setSelected] = useState<string | null>(null);
+  const person = people?.find((p) => p.key === selected) ?? null;
+  const { sheet } = useSheet(person);
+  if (failed) return <p className="tlib__error" role="alert">Could not load people. Reload to try again.</p>;
+  if (people === null) return <p className="tprof__muted" aria-busy="true">Loading…</p>;
+  return (
+    <div className="dcreate__split" data-testid="m2m">
+      <PeopleList people={people} selected={selected} onSelect={setSelected} testid="m2m" />
+      <div className="dhome__stack">
+        {person === null ? <p className="tlib__empty" data-testid="m2m-pick">Pick a person to see their measurements and references.</p> : (
+          <>
+            <section className="tprof__panel" data-testid="m2m-sheet">
+              <h3 className="tprof__panel-title">{person.name} — measurements</h3>
+              {person.kind === 'client' && person.performerId === null
+                ? <p className="tprof__muted" data-testid="m2m-unlinked">A personal client keeps measurements through an actor record. Link one on the <Link href="/designer/measurements">Measurements Library</Link>.</p>
+                : sheet === undefined ? <p className="tprof__muted" aria-busy="true">Loading…</p>
+                  : sheet === null ? <p className="tlib__error">Could not read this sheet.</p> : <MeasurementCard sheet={sheet} />}
+            </section>
+            <References person={person} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── Measurements Library ───────────────────────────────────────────────── */
+
+export function MeasurementsLibrary(): React.ReactElement {
+  const { people, failed, reload: reloadPeople } = usePeople();
+  const [selected, setSelected] = useState<string | null>(null);
+  const person = people?.find((p) => p.key === selected) ?? null;
+  const { sheet, reload } = useSheet(person);
+  const [unit, setUnit] = useState<MeasurementUnit>('cm');
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  const [vendor, setVendor] = useState('');
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [performers, setPerformers] = useState<{ id: string; name: string }[]>([]);
+  const [link, setLink] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
+
+  useEffect(() => {
+    void getJson<{ vendors?: { id: string; name: string; retiredAt: string | null }[] }>('/api/vendors').then((b) => setVendors((b?.vendors ?? []).filter((v) => v.retiredAt === null)));
+    void getJson<{ categories?: { id: string; name: string }[] }>('/api/measurement-categories').then((b) => setCategories(b?.categories ?? []));
+  }, []);
+  useEffect(() => { setPerformers((people ?? []).filter((p) => p.kind === 'performer').map((p) => ({ id: p.id, name: p.name }))); }, [people]);
+
+  // The draft follows the sheet that loaded, in the unit it was saved in.
+  useEffect(() => {
+    if (sheet === undefined) return;
+    const m = sheet?.measurements ?? null;
+    const u = m?.preferredUnit ?? 'cm';
+    setUnit(u);
+    const d: Record<string, string> = {};
+    for (const f of MEASUREMENT_FIELDS) d[f.key] = m === null ? '' : toDisplay((m[f.key] as number | null) ?? null, u, f.kind);
+    setDraft(d);
+  }, [sheet]);
+
+  const target = sheet === null || sheet === undefined ? null : sheet;
+  const save = async (): Promise<void> => {
+    if (target === null) return;
+    const body: Record<string, unknown> = { preferredUnit: unit };
+    for (const f of MEASUREMENT_FIELDS) {
+      const raw = draft[f.key] ?? '';
+      const value = raw.trim() === '' ? null : fromInput(raw, unit, f.kind);
+      // A typed value that is not a number is refused, never saved as blank.
+      if (raw.trim() !== '' && value === null) { setError(`${f.label} is not a number.`); return; }
+      body[f.key] = value;
+    }
+    const m = target.measurements;
+    for (const k of ['bodyType', 'shoeSize', 'notes']) body[k] = m?.[k] ?? null;
+    const url = target.kind === 'character' ? `/api/characters/${target.id}/measurements` : `/api/performers/${target.id}/measurements`;
+    const r = await fetch(url, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) { setError(await errorOf(r, 'Not saved.')); return; }
+    setError(null); toast('Measurements saved');
+    await reload();
+  };
+  const share = async (): Promise<void> => {
+    if (target === null || vendor === '') return;
+    const r = await fetch(`/api/tailors/${vendor}/documents/measurement-sheet`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [target.kind]: target.id }),
+    });
+    if (!r.ok) { setError(await errorOf(r, 'Not shared.')); return; }
+    const name = vendors.find((v) => v.id === vendor)?.name ?? 'the workshop';
+    toast(((await r.json()) as { alreadyShared: boolean }).alreadyShared ? `Already on ${name}’s Measurement Guide` : `Shared with ${name}`);
+  };
+  const linkClient = async (): Promise<void> => {
+    if (person === null || link === '') return;
+    const r = await fetch(`/api/personal-clients/${person.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ performerId: link }) });
+    if (!r.ok) { setError(await errorOf(r, 'Not linked.')); return; }
+    toast('Linked'); await reloadPeople();
+  };
+
+  if (failed) return <p className="tlib__error" role="alert">Could not load people. Reload to try again.</p>;
+  if (people === null) return <p className="tprof__muted" aria-busy="true">Loading…</p>;
+  return (
+    <div className="dcreate__split" data-testid="mlib" data-hydrated={hydrated ? 'true' : 'false'}>
+      <PeopleList people={people} selected={selected} onSelect={(k) => { setSelected(k); setError(null); }} testid="mlib" />
+      <div className="dhome__stack">
+        {categories.length === 0 ? null : (
+          <div className="tlib__chips" aria-label="Spec categories" data-testid="mlib-categories">
+            {categories.map((c) => <Link key={c.id} className="tlib__chip" href="/measurements/specs">{c.name}</Link>)}
+          </div>
+        )}
+        {person === null ? <p className="tlib__empty" data-testid="mlib-pick">Pick a person to see and edit their measurements.</p> : (
+          <>
+            <section className="tprof__panel" data-testid="mlib-person">
+              <div className="dcreate__head">
+                <Monogram name={person.name} size="lg" />
+                <div>
+                  <h3 className="tprof__panel-title">{person.name}</h3>
+                  <p className="tprof__muted" data-testid="mlib-updated">
+                    {target?.measurements === null || target === null ? 'Never measured' : `Last updated ${day(target.measurements.updatedAt)}`}
+                    {target === null ? '' : ` · ${target.context}`}
+                  </p>
+                </div>
+              </div>
+              {person.kind === 'client' && person.performerId === null ? (
+                <div className="tlib__form-row" data-testid="mlib-link">
+                  <p className="tprof__muted">A personal client keeps measurements through an actor record. Link one:</p>
+                  <select className="pid__select" aria-label="Actor record" value={link} data-testid="mlib-link-select" onChange={(e) => setLink(e.target.value)}>
+                    <option value="">Choose an actor…</option>
+                    {performers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                  <button type="button" className="button button--ghost button--sm" disabled={link === ''} data-testid="mlib-link-save" onClick={() => { void linkClient(); }}>Link</button>
+                </div>
+              ) : target === null ? null : (
+                <>
+                  <div className="tlib__actions">
+                    <Link className="button button--ghost button--sm" href={`/designer/measurements/sheet?${target.kind}=${target.id}`} data-testid="mlib-export">Export PDF</Link>
+                    <select className="pid__select" aria-label="Workshop to share with" value={vendor} data-testid="mlib-share-vendor" onChange={(e) => setVendor(e.target.value)}>
+                      <option value="">Share with tailor…</option>
+                      {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select>
+                    <button type="button" className="button button--ghost button--sm" disabled={vendor === ''} data-testid="mlib-share" onClick={() => { void share(); }}>Share</button>
+                    <button type="button" className="button button--ghost button--sm" data-testid="mlib-new-draft"
+                      onClick={() => setDraft(Object.fromEntries(MEASUREMENT_FIELDS.map((f) => [f.key, ''])))}>+ New draft</button>
+                  </div>
+                  <div className="tlib__form-row">
+                    <label>Unit{' '}
+                      <select className="pid__select" value={unit} data-testid="mlib-unit" onChange={(e) => {
+                        const next = e.target.value as MeasurementUnit;
+                        setDraft((d) => Object.fromEntries(MEASUREMENT_FIELDS.map((f) => {
+                          const raw = d[f.key] ?? '';
+                          return [f.key, raw.trim() === '' ? '' : toDisplay(fromInput(raw, unit, f.kind), next, f.kind)];
+                        })));
+                        setUnit(next);
+                      }}>
+                        <option value="cm">Centimetres</option>
+                        <option value="in">Inches</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="dcreate__fields">
+                    {MEASUREMENT_FIELDS.map((f) => (
+                      <label key={f.key} className="dcreate__field">
+                        <span>{f.label} ({unitLabel(f.kind, unit)})</span>
+                        <input className="phx__input" inputMode="decimal" value={draft[f.key] ?? ''} data-testid={`mlib-field-${f.key}`}
+                          onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))} />
+                      </label>
+                    ))}
+                  </div>
+                  {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
+                  <div className="tlib__dialog-actions">
+                    <button type="button" className="button button--primary button--sm" data-testid="mlib-save" onClick={() => { void save(); }}>
+                      Save to {target.kind === 'character' ? 'the character' : 'the actor record'}
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+            <References person={person} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── Design & Styling ───────────────────────────────────────────────────── */
+
+interface StylingItem {
+  id: string; title: string; stylingMode: 'tryon' | 'print'; garment: MerchProductType; colourHex: string | null;
+  opacityPct: number | null; imageUrl: string | null; createdAt: string; createdBy: string;
+}
+
+function GarmentPreview({ garment, hex, image, opacity, tiled, testid }: {
+  garment: MerchProductType; hex: string; image: string | null; opacity: number; tiled: boolean; testid: string;
+}): React.ReactElement {
+  const [shape, setShape] = useState('');
+  useEffect(() => { setShape(merchGarmentDataUrl(garment, hex, 'front')); }, [garment, hex]);
+  const mask = shape === '' ? undefined : `url("${shape}")`;
+  return (
+    <figure className="dcreate__preview" data-testid={testid} data-garment={garment}>
+      {shape === '' ? null : <img className="dcreate__garment" src={shape} alt={`${PRODUCT_TYPE_LABEL[garment]} shape`} />}
+      {image === null || mask === undefined ? null : (
+        <span className="dcreate__layer" aria-hidden="true" data-testid={`${testid}-layer`} style={{
+          backgroundImage: `url("${image}")`, backgroundRepeat: tiled ? 'repeat' : 'no-repeat',
+          backgroundSize: tiled ? '25%' : 'cover', backgroundPosition: 'center', opacity: opacity / 100,
+          WebkitMaskImage: mask, maskImage: mask, WebkitMaskSize: 'contain', maskSize: 'contain',
+          WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center',
+        }} />
+      )}
+      <figcaption className="tprof__muted">2D preview — not a 3D render</figcaption>
+    </figure>
+  );
+}
+
+type Source = { kind: 'board'; image: BoardImage } | { kind: 'upload'; file: File; url: string };
+
+export function Styling(): React.ReactElement {
+  const [tab, setTab] = useState<'tryon' | 'print'>('tryon');
+  const [images, setImages] = useState<(BoardImage & { board: string })[]>([]);
+  const [palette, setPalette] = useState<{ word: string; hex: string }[]>([]);
+  const [saved, setSaved] = useState<StylingItem[] | null>(null);
+  const [source, setSource] = useState<Source | null>(null);
+  const [product, setProduct] = useState<string | null>(null);
+  const [garment, setGarment] = useState<MerchProductType>('tshirt');
+  const [hex, setHex] = useState<string>(COLOR.accent);
+  const [opacity, setOpacity] = useState(80);
+  const [title, setTitle] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const urls = useRef<string[]>([]);
+
+  const load = useCallback(async () => {
+    const s = await getJson<{ items: StylingItem[] }>('/api/styling');
+    setSaved(s?.items ?? []);
+  }, []);
+  useEffect(() => {
+    void load();
+    void getJson<{ moodboards: Board[] }>('/api/moodboards').then((b) => setImages((b?.moodboards ?? [])
+      .flatMap((x) => x.images.filter((i) => i.available && i.url !== null).map((i) => ({ ...i, board: x.name })))));
+    void getJson<{ palette: { colours: { word: string; hex: string | null }[] } | null }>('/api/project-palette').then((b) =>
+      setPalette((b?.palette?.colours ?? []).filter((c): c is { word: string; hex: string } => c.hex !== null)));
+    const made = urls.current;
+    return () => { for (const u of made) URL.revokeObjectURL(u); };
+  }, [load]);
+
+  const local = (file: File): string => { const u = URL.createObjectURL(file); urls.current.push(u); return u; };
+  const preview = source === null ? null : source.kind === 'board' ? source.image.url : source.url;
+
+  const save = async (): Promise<void> => {
+    if (source === null) { setError(tab === 'tryon' ? 'Pick a moodboard image or upload one.' : 'Upload the print.'); return; }
+    if (title.trim() === '') { setError('Give the save a title.'); return; }
+    setBusy(true);
+    try {
+      let image: { sha256: string; mediaType: string };
+      if (source.kind === 'board') image = { sha256: source.image.contentHash, mediaType: source.image.mediaType };
+      else {
+        const up = await uploadFile(source.file, IMAGE_TYPES, MAX_IMAGE_BYTES);
+        if ('error' in up) { setError(up.error); return; }
+        image = up;
+      }
+      const r = await fetch('/api/styling', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: title.trim(), stylingMode: tab, garment, ...image,
+          ...(tab === 'tryon' ? { colourHex: hex, opacityPct: opacity } : {}) }),
+      });
+      if (!r.ok) { setError(await errorOf(r, 'Not saved.')); return; }
+      const item = ((await r.json()) as { item: StylingItem }).item;
+      setLastSaved(item.id); setTitle(''); setError(null); toast('Saved to Design & Styling');
+      await load();
+    } finally { setBusy(false); }
+  };
+  const remove = async (id: string): Promise<void> => {
+    const r = await fetch(`/api/library-items/${id}`, { method: 'DELETE' });
+    if (!r.ok) { setError(await errorOf(r, 'Not deleted.')); return; }
+    toast('Deleted'); await load();
+  };
+
+  return (
+    <div className="dhome__stack" data-testid="styling">
+      <nav className="dbill__tabs" aria-label="Styling">
+        {([['tryon', 'Try-on'], ['print', 'Prints & patterns']] as const).map(([k, label]) => (
+          <button key={k} type="button" className={`dhome__tab${tab === k ? ' is-current' : ''}`} aria-pressed={tab === k}
+            data-testid={`styling-tab-${k}`} onClick={() => { setTab(k); setSource(null); setLastSaved(null); }}>{label}</button>
+        ))}
+      </nav>
+      <div className="dcreate__split">
+        <section className="tprof__panel" data-testid={`styling-${tab}`}>
+          {tab === 'tryon' ? (
+            <>
+              <h3 className="tprof__panel-title">Image</h3>
+              {images.length === 0 ? <p className="tprof__muted">No moodboard images in this production yet — upload one.</p> : (
+                <ul className="dcreate__picks">
+                  {images.map((i) => (
+                    <li key={i.id}>
+                      <button type="button" className={`dcreate__pick${source?.kind === 'board' && source.image.id === i.id ? ' is-current' : ''}`}
+                        aria-pressed={source?.kind === 'board' && source.image.id === i.id} data-testid="styling-board-image" data-image={i.id}
+                        onClick={() => setSource({ kind: 'board', image: i })}>
+                        <img src={i.url ?? ''} alt={`From ${i.board}`} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            <>
+              <h3 className="tprof__panel-title">Product photo and print</h3>
+              <label className="dcreate__field"><span>Product photo — shown beside the preview, not saved</span>
+                <input type="file" accept={IMAGE_TYPES.join(',')} data-testid="styling-product"
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f !== undefined) setProduct(local(f)); }} />
+              </label>
+            </>
+          )}
+          <label className="dcreate__field"><span>{tab === 'tryon' ? 'Or upload an image' : 'Print'}</span>
+            <input type="file" accept={IMAGE_TYPES.join(',')} data-testid="styling-upload"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f !== undefined) setSource({ kind: 'upload', file: f, url: local(f) }); }} />
+          </label>
+          <label className="dcreate__field"><span>Garment shape</span>
+            <select className="pid__select" value={garment} data-testid="styling-garment" onChange={(e) => setGarment(e.target.value as MerchProductType)}>
+              {MERCH_PRODUCT_TYPES.map((t) => <option key={t} value={t}>{PRODUCT_TYPE_LABEL[t]}</option>)}
+            </select>
+          </label>
+          {tab === 'tryon' ? (
+            <>
+              <div className="dcreate__field">
+                <span>Colour {palette.length === 0 ? '— no production palette yet' : 'from the production palette'}</span>
+                <div className="tlib__chips">
+                  {palette.map((c) => (
+                    <button key={c.word} type="button" className={`dcreate__swatch${hex === c.hex.toLowerCase() ? ' is-current' : ''}`}
+                      aria-pressed={hex === c.hex.toLowerCase()} aria-label={c.word} title={c.word} data-testid="styling-swatch"
+                      style={{ background: c.hex }} onClick={() => setHex(c.hex.toLowerCase())} />
+                  ))}
+                  <input type="color" aria-label="Pick any colour" value={hex} data-testid="styling-colour" onChange={(e) => setHex(e.target.value.toLowerCase())} />
+                </div>
+              </div>
+              <label className="dcreate__field"><span>Opacity {opacity}%</span>
+                <input type="range" min={5} max={100} value={opacity} data-testid="styling-opacity" onChange={(e) => setOpacity(Number(e.target.value))} />
+              </label>
+            </>
+          ) : null}
+          <input className="phx__input" placeholder="Title, e.g. Lead hoodie, oxblood" value={title} maxLength={120} aria-label="Title"
+            data-testid="styling-title" onChange={(e) => setTitle(e.target.value)} />
+          {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
+          <div className="tlib__dialog-actions">
+            <button type="button" className="button button--primary button--sm" disabled={busy} data-testid="styling-save" onClick={() => { void save(); }}>Save</button>
+            {lastSaved === null ? null : (
+              <Link className="button button--ghost button--sm" href={`/designer/tech-packs?design=${lastSaved}`} data-testid="styling-send">Send to tech pack</Link>
+            )}
+          </div>
+        </section>
+        <div className="dhome__stack">
+          <GarmentPreview garment={garment} hex={tab === 'tryon' ? hex : COLOR.surface} image={preview} opacity={tab === 'tryon' ? opacity : 100}
+            tiled={tab === 'print'} testid="styling-preview" />
+          {tab === 'print' && product !== null ? <img className="dcreate__product" src={product} alt="Product photo" data-testid="styling-product-preview" /> : null}
+        </div>
+      </div>
+      <section className="tprof__panel" data-testid="styling-saved">
+        <h3 className="tprof__panel-title">Saved <span className="tprof__pill">{saved?.length ?? 0}</span></h3>
+        {saved === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
+          : saved.length === 0 ? <p className="tlib__empty" data-testid="styling-saved-empty">Nothing saved yet.</p> : (
+            <ul className="dcreate__refs">
+              {saved.map((s) => (
+                <li key={s.id} data-testid="styling-item" data-item={s.id}>
+                  <GarmentPreview garment={s.garment} hex={s.colourHex ?? COLOR.surface} image={s.imageUrl} opacity={s.opacityPct ?? 100}
+                    tiled={s.stylingMode === 'print'} testid={`styling-item-preview-${s.id}`} />
+                  <span>{s.title}</span>
+                  <span className="tprof__muted">{s.stylingMode === 'tryon' ? 'Try-on' : 'Print'} · {addedBy(s.createdBy, s.createdAt)}</span>
+                  <div className="tlib__actions">
+                    <Link className="button button--ghost button--sm" href={`/designer/tech-packs?design=${s.id}`}>Send to tech pack</Link>
+                    <ConfirmAction label="Delete" confirmLabel="Delete save" consequence="This styling save is deleted." testid={`styling-delete-${s.id}`}
+                      onConfirm={() => { void remove(s.id); }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+      </section>
+    </div>
+  );
+}
+
+/* ── Tech Pack Creator ──────────────────────────────────────────────────── */
+
+export interface TechPack {
+  id: string; title: string; category: string | null; quantity: number; fabricSpec: string | null; targetOn: string | null;
+  notes: string | null; priority: 'standard' | 'priority' | 'urgent'; status: 'draft' | 'sent' | 'in_review' | 'done';
+  assignedTo: string | null; assignedName: string | null; characterId: string | null; characterName: string | null;
+  sentAt: string | null; createdAt: string; createdBy: string;
+  items: { id: string; moodboardImageId: string | null; libraryItemId: string | null; label: string; imageUrl: string | null }[];
+}
+export const PACK_STATUS = { draft: 'Draft', sent: 'Sent', in_review: 'In review', done: 'Done' } as const;
+export const PACK_PRIORITY = { standard: 'Standard', priority: 'Priority', urgent: 'Urgent' } as const;
+const NEXT_STEP: Partial<Record<TechPack['status'], [TechPack['status'], string]>> = {
+  sent: ['in_review', 'Mark in review'], in_review: ['done', 'Mark done'],
+};
+
+interface Design { key: string; ref: { moodboardImageId: string } | { libraryItemId: string }; url: string; label: string }
+
+export function TechPacks({ preselect }: { preselect: string | null }): React.ReactElement {
+  const [designs, setDesigns] = useState<Design[] | null>(null);
+  const [packs, setPacks] = useState<TechPack[] | null>(null);
+  const [members, setMembers] = useState<{ id: string; displayName: string }[]>([]);
+  const [characters, setCharacters] = useState<{ id: string; canonicalName: string }[]>([]);
+  const [chosen, setChosen] = useState<Set<string>>(new Set(preselect === null ? [] : [`lib:${preselect}`]));
+  const blank = { title: '', category: '', quantity: '1', fabricSpec: '', targetOn: '', notes: '', characterId: '', assignedTo: '', priority: 'standard' };
+  const [form, setForm] = useState(blank);
+  const [error, setError] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
+
+  const loadPacks = useCallback(async () => {
+    const b = await getJson<{ packs: TechPack[] }>('/api/project-tech-packs');
+    setPacks(b?.packs ?? []);
+  }, []);
+  useEffect(() => {
+    void loadPacks();
+    void Promise.all([
+      getJson<{ moodboards: Board[] }>('/api/moodboards'),
+      getJson<{ items: StylingItem[] }>('/api/styling'),
+    ]).then(([b, s]) => setDesigns([
+      ...(s?.items ?? []).filter((i) => i.imageUrl !== null).map((i) => ({ key: `lib:${i.id}`, ref: { libraryItemId: i.id }, url: i.imageUrl ?? '', label: i.title })),
+      ...(b?.moodboards ?? []).flatMap((x) => x.images.filter((i) => i.available && i.url !== null)
+        .map((i) => ({ key: `img:${i.id}`, ref: { moodboardImageId: i.id }, url: i.url ?? '', label: `From ${x.name}` }))),
+    ]));
+    void getJson<{ members?: { id: string; displayName: string }[] } | { id: string; displayName: string }[]>('/api/org/members')
+      .then((b) => setMembers(Array.isArray(b) ? b : b?.members ?? []));
+    void getJson<{ characters?: { id: string; canonicalName: string }[] }>('/api/characters').then((b) => setCharacters(b?.characters ?? []));
+  }, [loadPacks]);
+
+  const toggle = (key: string): void => setChosen((c) => { const n = new Set(c); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const picked = useMemo(() => (designs ?? []).filter((d) => chosen.has(d.key)), [designs, chosen]);
+
+  const submit = async (send: boolean): Promise<void> => {
+    if (form.title.trim() === '') { setError('Give the request a title.'); return; }
+    const quantity = Number(form.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1) { setError('Quantity must be a whole number, 1 or more.'); return; }
+    const r = await fetch('/api/project-tech-packs', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        title: form.title.trim(), category: form.category.trim() || null, quantity, fabricSpec: form.fabricSpec.trim() || null,
+        targetOn: form.targetOn || null, notes: form.notes.trim() || null, priority: form.priority,
+        assignedTo: form.assignedTo || null, characterId: form.characterId || null, items: picked.map((d) => d.ref), send,
+      }),
+    });
+    if (!r.ok) { setError(await errorOf(r, 'Not saved.')); return; }
+    setForm(blank); setChosen(new Set()); setError(null); toast(send ? 'Tech pack sent' : 'Saved as a draft');
+    await loadPacks();
+  };
+  const move = async (p: TechPack, status: TechPack['status']): Promise<void> => {
+    const r = await fetch(`/api/tech-packs/${p.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }) });
+    if (!r.ok) { setError(await errorOf(r, 'Not changed.')); return; }
+    setError(null); await loadPacks();
+  };
+  const remove = async (p: TechPack): Promise<void> => {
+    const r = await fetch(`/api/tech-packs/${p.id}`, { method: 'DELETE' });
+    if (!r.ok) { setError(await errorOf(r, 'Not deleted.')); return; }
+    toast('Deleted'); await loadPacks();
+  };
+  const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  return (
+    <div className="dhome__stack" data-testid="tech-packs" data-hydrated={hydrated ? 'true' : 'false'}>
+      <div className="dcreate__split dcreate__split--wide">
+        <div className="dhome__stack">
+          <section className="tprof__panel" data-testid="tech-designs">
+            <h3 className="tprof__panel-title">Choose designs <span className="tprof__pill">{picked.length} chosen</span></h3>
+            {designs === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
+              : designs.length === 0 ? <p className="tlib__empty" data-testid="tech-designs-empty">No designs yet — save one in <Link href="/designer/styling">Design &amp; Styling</Link> or add images to a moodboard.</p> : (
+                <ul className="dcreate__picks">
+                  {designs.map((d) => (
+                    <li key={d.key}>
+                      <button type="button" className={`dcreate__pick${chosen.has(d.key) ? ' is-current' : ''}`} aria-pressed={chosen.has(d.key)}
+                        data-testid="tech-design" data-design={d.key} onClick={() => toggle(d.key)}>
+                        <img src={d.url} alt={d.label} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </section>
+          <section className="tprof__panel" data-testid="tech-form">
+            <h3 className="tprof__panel-title">Specification</h3>
+            <div className="dcreate__fields">
+              <label className="dcreate__field"><span>Title</span><input className="phx__input" value={form.title} maxLength={200} data-testid="tech-title" onChange={set('title')} /></label>
+              <label className="dcreate__field"><span>Category</span><input className="phx__input" value={form.category} maxLength={80} placeholder="e.g. Outerwear" data-testid="tech-category" onChange={set('category')} /></label>
+              <label className="dcreate__field"><span>Quantity</span><input className="phx__input" type="number" min={1} value={form.quantity} data-testid="tech-quantity" onChange={set('quantity')} /></label>
+              <label className="dcreate__field"><span>Target date</span><input className="phx__input" type="date" value={form.targetOn} data-testid="tech-target" onChange={set('targetOn')} /></label>
+              <label className="dcreate__field"><span>Fabric</span><input className="phx__input" value={form.fabricSpec} maxLength={500} placeholder="e.g. Wool melton, 600gsm" data-testid="tech-fabric" onChange={set('fabricSpec')} /></label>
+              <label className="dcreate__field"><span>For character (prints their measurements)</span>
+                <select className="pid__select" value={form.characterId} data-testid="tech-character" onChange={set('characterId')}>
+                  <option value="">None</option>
+                  {characters.map((c) => <option key={c.id} value={c.id}>{c.canonicalName}</option>)}
+                </select>
+              </label>
+            </div>
+            <label className="dcreate__field"><span>Notes</span><textarea className="phx__input" rows={3} value={form.notes} maxLength={4000} data-testid="tech-notes" onChange={set('notes')} /></label>
+          </section>
+        </div>
+        <aside className="tprof__panel" data-testid="tech-summary">
+          <h3 className="tprof__panel-title">Request</h3>
+          <p data-testid="tech-summary-line">{form.title.trim() === '' ? 'Untitled' : form.title.trim()} · {picked.length} design{picked.length === 1 ? '' : 's'} · ×{form.quantity || '—'}</p>
+          <label className="dcreate__field"><span>Assign to</span>
+            <select className="pid__select" value={form.assignedTo} data-testid="tech-assign" onChange={set('assignedTo')}>
+              <option value="">Nobody yet</option>
+              {members.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
+            </select>
+          </label>
+          <fieldset className="dcreate__field">
+            <legend>Priority</legend>
+            {(Object.keys(PACK_PRIORITY) as (keyof typeof PACK_PRIORITY)[]).map((k) => (
+              <label key={k}><input type="radio" name="priority" value={k} checked={form.priority === k} data-testid={`tech-priority-${k}`} onChange={set('priority')} /> {PACK_PRIORITY[k]}</label>
+            ))}
+          </fieldset>
+          {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
+          <div className="tlib__dialog-actions">
+            <button type="button" className="button button--ghost button--sm" data-testid="tech-draft" onClick={() => { void submit(false); }}>Save as draft</button>
+            <button type="button" className="button button--primary button--sm" data-testid="tech-send" onClick={() => { void submit(true); }}>Send</button>
+          </div>
+          <h3 className="tprof__panel-title">Past requests</h3>
+          {packs === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
+            : packs.length === 0 ? <p className="tlib__empty" data-testid="tech-packs-empty">No requests yet.</p> : (
+              <ul className="dhome__activity">
+                {packs.map((p) => {
+                  const next = NEXT_STEP[p.status];
+                  return (
+                    <li key={p.id} className="dhome__event" data-testid="tech-pack" data-pack={p.id} data-status={p.status}>
+                      <span className="dhome__event-what">
+                        {p.title} <span className="tprof__pill" data-testid={`tech-pack-status-${p.id}`}>{PACK_STATUS[p.status]}</span>
+                        {p.priority === 'standard' ? null : <span className="tprof__pill">{PACK_PRIORITY[p.priority]}</span>}
+                        <br /><span className="tprof__muted">{p.items.length} design{p.items.length === 1 ? '' : 's'}{p.assignedName === null ? '' : ` · ${p.assignedName}`} · {addedBy(p.createdBy, p.createdAt)}</span>
+                      </span>
+                      <span className="tlib__actions">
+                        <Link className="button button--ghost button--sm" href={`/designer/tech-packs/${p.id}/print`} data-testid={`tech-pack-print-${p.id}`}>Print</Link>
+                        {p.status === 'draft' ? <button type="button" className="button button--ghost button--sm" data-testid={`tech-pack-send-${p.id}`} onClick={() => { void move(p, 'sent'); }}>Send</button> : null}
+                        {next === undefined ? null : <button type="button" className="button button--ghost button--sm" data-testid={`tech-pack-next-${p.id}`} onClick={() => { void move(p, next[0]); }}>{next[1]}</button>}
+                        {p.status === 'draft' ? <ConfirmAction label="Delete" confirmLabel="Delete draft" consequence="This draft request is deleted." testid={`tech-pack-delete-${p.id}`} onConfirm={() => { void remove(p); }} /> : null}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+        </aside>
+      </div>
+    </div>
+  );
+}

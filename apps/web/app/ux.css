@@ -23,6 +23,7 @@
  * @prefix navicon      sidebar      cmdk         help         term
  * @prefix pageshell    home         tour
  * @prefix toast        confirm
+ * @prefix workspaces   ctxbar
  */
 
 :root {
@@ -54,7 +55,7 @@
    34px desktop buttons; a finger is not. */
 @media (pointer: coarse) {
   .button, .nav__item, .sidebar__search, .sidebar__menu, .help__close,
-  .cmdk__option, .sizes-tabs__tab, .workspace-switcher__option, .home__step-link {
+  .cmdk__option, .sizes-tabs__tab, .home__step-link {
     min-height: var(--tap-target);
   }
 }
@@ -125,8 +126,6 @@
   .shell > .nav .nav__head { padding: var(--space-lg) var(--space-sm); }
   .shell > .nav .nav__wordmark,
   .shell > .nav .nav__rule-row,
-  .shell > .nav .workspace-switcher,
-  .shell > .nav .workspace-switcher__about,
   .shell > .nav .sidebar__production,
   .shell > .nav .nav__status,
   .shell > .nav .nav__group-rule,
@@ -181,8 +180,6 @@
   .shell > .nav .nav__wordmark,
   .shell > .nav .nav__rule-row { display: flex; }
   .shell > .nav .nav__wordmark { display: block; font-size: 22px; }
-  .shell > .nav .workspace-switcher { display: flex; }
-  .shell > .nav .workspace-switcher__about,
   .shell > .nav .sidebar__production,
   .shell > .nav .nav__status { display: block; }
   .shell > .nav .sidebar__search-label { display: inline; }
@@ -210,14 +207,128 @@
   .main { padding: var(--space-xl) var(--space-lg); }
 }
 
-/* ── workspace switcher description ──────────────────────────────────────── */
-.workspace-switcher__about {
-  margin: var(--space-md) 0 0; font-size: var(--size-micro); line-height: 1.5; color: var(--nav-meta-dim);
+/* ── prototype parity: the design's sidebar additions ─────────────────────
+ * + New Project, the counts beside six items, and the profile block at the
+ * foot of the rail (design 5232, 5243–5263, 5270–5277). */
+.sidebar__new-project {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-md); width: 100%;
+  margin-top: var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--accent); color: var(--on-accent); border: 0; border-radius: var(--radius);
+  font-family: var(--font-sans); font-size: var(--size-body); font-weight: 600; cursor: pointer;
 }
-.workspace-switcher__about div + div { margin-top: var(--space-xs); }
-.workspace-switcher__about dt { display: inline; color: var(--nav-meta); font-weight: 600; }
-.workspace-switcher__about dt::after { content: ' — '; font-weight: 400; }
-.workspace-switcher__about dd { display: inline; margin: 0; }
+.sidebar__new-project:hover:not(:disabled) { background: var(--accent-hover); }
+.sidebar__new-project:disabled { opacity: .6; cursor: progress; }
+.sidebar__count {
+  margin-left: auto; padding: 0 var(--space-md); border-radius: 999px;
+  font-family: var(--font-mono); font-size: var(--size-micro); line-height: 1.6;
+  background: var(--nav-rule); color: var(--nav-meta);
+}
+.nav__item.is-active .sidebar__count { background: rgba(0, 0, 0, .18); color: var(--on-accent); }
+.sidebar__profile {
+  display: flex; align-items: center; gap: var(--space-md);
+  margin: 0 var(--space-lg) var(--space-lg); padding: var(--space-lg) var(--space-md) 0;
+  border-top: 1px solid var(--nav-rule); color: var(--nav-text); text-decoration: none;
+}
+.sidebar__profile:hover .sidebar__profile-name { text-decoration: underline; }
+.sidebar__avatar {
+  flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent); color: var(--on-accent);
+  font-family: var(--font-serif); font-size: var(--size-title);
+}
+.sidebar__profile-info { min-width: 0; display: flex; flex-direction: column; }
+.sidebar__profile-name {
+  font-size: var(--size-body); font-weight: 600; line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sidebar__profile-meta {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--nav-meta);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sidebar__dialog {
+  width: min(440px, calc(100vw - 2 * var(--space-xl))); padding: 0;
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); box-shadow: var(--overlay-shadow);
+}
+.sidebar__dialog::backdrop { background: var(--overlay-scrim); }
+.sidebar__dialog-form { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-2xl); }
+.sidebar__dialog-title { margin: 0 0 var(--space-md); font-family: var(--font-serif); font-size: var(--size-h3); font-weight: 400; }
+.sidebar__dialog-note { margin: 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.sidebar__dialog-error { margin: 0; font-size: var(--size-meta); color: var(--warn-ink); }
+.sidebar__dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-md); margin-top: var(--space-md); }
+
+/* ── the Workspaces bar (design 5283–5291) ────────────────────────────────
+ * Sticky at the top of the page column, under the page's own overlays. Below
+ * 768px it scrolls sideways inside itself; the page never does. */
+.workspaces {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--space-md);
+  margin: 0 0 var(--space-xl); padding: var(--space-sm);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
+}
+.workspaces__label {
+  flex: 0 0 auto; padding: 0 var(--space-lg) 0 var(--space-md); border-right: 1px solid var(--rule);
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: 1.5px; color: var(--ink-tertiary);
+}
+.workspaces__list { display: flex; gap: var(--space-sm); margin: 0; padding: 0; list-style: none; }
+.workspaces__cell { flex: 0 0 auto; }
+.workspaces__item {
+  display: inline-flex; align-items: center; gap: var(--space-md); white-space: nowrap;
+  padding: var(--space-md) var(--space-lg); border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--ground); color: var(--ink-secondary); text-decoration: none;
+  font-size: var(--size-body); font-weight: 500;
+}
+a.workspaces__item:hover { border-color: var(--ink-tertiary); color: var(--ink); }
+.workspaces__item.is-current { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.workspaces__item.is-disabled { opacity: .5; cursor: not-allowed; }
+.workspaces__soon { font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px; }
+
+/* ── the context bar (design 5315–5339) ───────────────────────────────── */
+.ctxbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md);
+  margin: var(--space-lg) 0 var(--space-xl);
+}
+.ctxbar__chip {
+  display: inline-flex; align-items: center; gap: var(--space-md); max-width: 100%;
+  padding: var(--space-sm) var(--space-lg); border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--surface); color: var(--ink); text-decoration: none; font-size: var(--size-meta);
+}
+.ctxbar__chip.is-link:hover { border-color: var(--ink-tertiary); }
+.ctxbar__label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .6px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.ctxbar__value { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctxbar__mono { font-family: var(--font-mono); }
+
+.pageshell__action { display: inline-flex; align-items: center; gap: var(--space-sm); }
+
+/* The director field on /projects: an input and its Save on one line. */
+.pid__row { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; }
+.pid__row .phx__input { flex: 1 1 200px; min-width: 0; }
+
+/* The icon rail: the button keeps its name for a screen reader, the profile
+   shows only its avatar. The drawer below brings both back. */
+@media (max-width: 1023px) {
+  .shell > .nav .sidebar__new-project { padding: var(--space-md) 0; }
+  .shell > .nav .sidebar__new-project-label,
+  .shell > .nav .sidebar__profile-info {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .shell > .nav .sidebar__profile { justify-content: center; margin: 0 var(--space-sm) var(--space-lg); padding: var(--space-lg) 0 0; }
+  .shell > .nav .sidebar__count {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+  }
+}
+@media (max-width: 767px) {
+  .shell > .nav .sidebar__new-project { padding: var(--space-md) var(--space-lg); }
+  .shell > .nav .sidebar__new-project-label,
+  .shell > .nav .sidebar__profile-info,
+  .shell > .nav .sidebar__count { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .shell > .nav .sidebar__profile { justify-content: flex-start; margin: 0 var(--space-lg) var(--space-lg); padding: var(--space-lg) var(--space-md) 0; }
+  .workspaces__label { display: none; }
+}
 
 /* ── page shell: skip link, breadcrumbs, header, next step ─────────────── */
 .pageshell__skip {

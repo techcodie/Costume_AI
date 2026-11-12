@@ -1,0 +1,130 @@
+/**
+ * DESIGNER HOME — OVERVIEW (design 5922–5987).
+ *
+ * The greeting, one line of real counts each linking to its list, a quick-add
+ * research note, four tiles, "Jump to", and the activity feed. Every figure is
+ * a count or sum of stored rows from `/v1/designer/overview`, `/v1/nav-counts`
+ * and `/v1/activity`; a zero says so plainly, and a failed read says it failed.
+ * The design's "3 tasks · $12,400 pending · 2 unread" were invented and are not
+ * copied.
+ */
+import Link from 'next/link';
+
+import { DesignerFrame } from '../../components/DesignerFrame';
+import { DesignerGreeting, QuickNote } from '../../components/DesignerGreeting';
+import { ApiUnreachable } from '../../components/StatePanels';
+import { money } from '../../lib/money';
+import type { NavCounts } from '../../lib/nav';
+import { apiFetch, readSession } from '../../lib/proxy';
+
+export const dynamic = 'force-dynamic';
+
+interface Overview {
+  today: { ordersDueThisWeek: number; openRequests: number; shipmentsInTransit: number };
+  tiles: { productions: number; characters: number; openOrders: number; overdueOrders: number;
+    spendThisMonth: { currency: string; totalMinor: number; invoices: number }[] };
+}
+interface Event { kind: string; label: string; detail: string | null; href: string | null; at: string; who: string | null }
+
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+export default async function DesignerOverview(): Promise<React.ReactElement> {
+  const session = await readSession();
+  let overview: Overview | null = null;
+  let events: Event[] | null = null;
+  let counts: NavCounts | null = null;
+  let name = 'there';
+  if (session !== null) {
+    const [o, a, c, me] = await Promise.all([
+      apiFetch<Overview>(session, `/v1/designer/overview?projectId=${session.projectId}`).catch(() => null),
+      apiFetch<{ events: Event[] }>(session, '/v1/activity').catch(() => null),
+      apiFetch<{ counts: NavCounts }>(session, `/v1/nav-counts?projectId=${session.projectId}`).catch(() => null),
+      apiFetch<{ displayName: string | null; email: string }>(session, '/v1/me').catch(() => null),
+    ]);
+    overview = o?.ok === true ? o.body : null;
+    events = a?.ok === true ? a.body.events : null;
+    counts = c?.ok === true ? c.body.counts : null;
+    if (me?.ok === true) name = me.body.displayName ?? me.body.email;
+  }
+
+  const today = overview?.today;
+  const jump: { href: string | null; title: string; sub: string; testid: string }[] = [
+    { href: '/scene', title: 'Scene Studio', sub: 'Break down a script; every scene’s costume plan', testid: 'scene' },
+    { href: '/vendors', title: 'Tailor Network', sub: counts === null ? 'Workshops and suppliers' : plural(counts.vendors, 'workshop'), testid: 'vendors' },
+    { href: '/characters', title: 'Characters', sub: counts === null ? 'Profiles, measurements and looks' : plural(counts.characters, 'character'), testid: 'characters' },
+    { href: '/content', title: 'Content Types', sub: 'Film, series, commercial and more', testid: 'content' },
+    { href: null, title: 'Content Studio', sub: 'A script library and reader — built later in this release', testid: 'content-studio' },
+    { href: '/measurements', title: 'Sizes & Measurements', sub: counts === null ? 'The cast’s sizes' : `${plural(counts.characters, 'character')} to measure`, testid: 'sizes' },
+    { href: '/moodboards', title: 'Moodboards', sub: counts === null ? 'Boards for this production' : plural(counts.moodboards, 'board'), testid: 'moodboards' },
+    { href: '/houses', title: 'Production Houses', sub: counts === null ? 'The studios you work with' : plural(counts.houses, 'house'), testid: 'houses' },
+  ];
+
+  return (
+    <DesignerFrame active="overview" title={<>Designer <em>Home</em></>}>
+      <section className="dhome__hello">
+        <DesignerGreeting name={name} />
+        {today === undefined ? (
+          <p className="tprof__error" role="alert" data-testid="designer-today-failed">Today&rsquo;s figures could not be read.</p>
+        ) : (
+          <p className="dhome__today" data-testid="designer-today">
+            <Link href="/vendors" data-testid="designer-today-orders">{plural(today.ordersDueThisWeek, 'order')} due this week</Link>
+            {' · '}
+            <Link href="/vendors" data-testid="designer-today-requests">{plural(today.openRequests, 'open material request')}</Link>
+            {' · '}
+            <Link href="/vendors" data-testid="designer-today-shipments">{plural(today.shipmentsInTransit, 'shipment')} in transit</Link>
+          </p>
+        )}
+        <div className="dhome__actions">
+          <Link className="button button--ghost button--sm" href="/scene">Scene Studio</Link>
+          <Link className="button button--ghost button--sm" href="/projects">Projects</Link>
+        </div>
+      </section>
+
+      <QuickNote />
+
+      {overview === null ? <ApiUnreachable what="the overview" /> : (
+        <dl className="dhome__tiles" data-testid="designer-tiles">
+          <div className="dhome__tile"><dt>Active productions</dt><dd data-testid="designer-tile-productions">{overview.tiles.productions}</dd><small>in this organisation</small></div>
+          <div className="dhome__tile"><dt>Characters</dt><dd data-testid="designer-tile-characters">{overview.tiles.characters}</dd><small>across them, from the parser</small></div>
+          <div className="dhome__tile"><dt>Open orders</dt><dd data-testid="designer-tile-orders">{overview.tiles.openOrders}</dd>
+            <small>{overview.tiles.overdueOrders === 0 ? 'none overdue' : `${overview.tiles.overdueOrders} overdue`}</small></div>
+          <div className="dhome__tile"><dt>Spend this month</dt>
+            <dd data-testid="designer-tile-spend">{overview.tiles.spendThisMonth.length === 0 ? 'None recorded'
+              : overview.tiles.spendThisMonth.map((s) => money(s.totalMinor, s.currency)).join(' + ')}</dd>
+            <small>from recorded invoices</small></div>
+        </dl>
+      )}
+
+      <h3 className="tprof__panel-title">Jump to</h3>
+      <ul className="dhome__jump">
+        {jump.map((j) => (
+          <li key={j.testid}>
+            {j.href === null ? (
+              <span className="dhome__jump-tile is-disabled" aria-disabled="true" data-testid={`designer-jump-${j.testid}`}>
+                <b>{j.title}</b><small>{j.sub}</small>
+              </span>
+            ) : (
+              <Link className="dhome__jump-tile" href={j.href} data-testid={`designer-jump-${j.testid}`}><b>{j.title}</b><small>{j.sub}</small></Link>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <h3 className="tprof__panel-title">Recent activity</h3>
+      {events === null ? <p className="tprof__error" role="alert">The activity could not be read.</p> : null}
+      {events !== null && events.length === 0 ? <p className="tprof__muted" data-testid="designer-activity-empty">Nothing has happened here yet. Records appear as your team adds them.</p> : null}
+      <ol className="dhome__activity" data-testid="designer-activity">
+        {(events ?? []).map((e) => (
+          <li key={`${e.kind}:${e.at}:${e.label}`} className="dhome__event" data-testid="designer-event" data-kind={e.kind}>
+            <span className="dhome__event-kind">{e.kind}</span>
+            <span className="dhome__event-what">
+              {e.href === null ? <b>{e.label}</b> : <Link href={e.href}><b>{e.label}</b></Link>}
+              {e.detail === null ? null : <small> · {e.detail}</small>}
+            </span>
+            <span className="tprof__who">{e.who ?? 'Someone'} · {new Date(e.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+          </li>
+        ))}
+      </ol>
+    </DesignerFrame>
+  );
+}

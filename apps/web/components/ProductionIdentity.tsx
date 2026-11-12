@@ -45,12 +45,14 @@ interface HouseOption {
   retired: boolean;
 }
 
-export function ProductionIdentity({ projectId, contentType, productionHouseId, houseSource }: {
+export function ProductionIdentity({ projectId, contentType, productionHouseId, houseSource, director = null }: {
   projectId: string;
   contentType: string | null;
   productionHouseId: string | null;
   /** `linked`, `legacy-text` or `none` — from the API, never guessed here. */
   houseSource: string;
+  /** 0093. The director as the team writes it; null when nobody said. */
+  director?: string | null;
 }): React.ReactElement {
   const router = useRouter();
   const [types, setTypes] = useState<ContentType[]>([]);
@@ -59,6 +61,7 @@ export function ProductionIdentity({ projectId, contentType, productionHouseId, 
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ error: string; detail?: string } | null>(null);
+  const [directorDraft, setDirectorDraft] = useState(director ?? '');
 
   useEffect(() => {
     let live = true;
@@ -196,6 +199,29 @@ export function ProductionIdentity({ projectId, contentType, productionHouseId, 
           </p>
         ) : null}
       </div>
+
+      <form
+        className="pid__field"
+        onSubmit={(e) => { e.preventDefault(); void save({ director: directorDraft }); }}
+      >
+        <label className="phx__label" htmlFor="pid-director">Director</label>
+        <div className="pid__row">
+          <input
+            id="pid-director" className="phx__input" data-testid="pid-director"
+            value={directorDraft} maxLength={120} disabled={busy}
+            onChange={(e) => setDirectorDraft(e.target.value)}
+          />
+          <button
+            type="submit" className="button button--sm" data-testid="pid-director-save"
+            disabled={busy || directorDraft.trim() === (director ?? '')}
+          >
+            Save
+          </button>
+        </div>
+        <p className="pid__why">
+          As the team writes it. Shown in the bar under the page title; left out there when empty.
+        </p>
+      </form>
 
       {error !== null ? (
         <div className="phx__error" data-testid="pid-error">

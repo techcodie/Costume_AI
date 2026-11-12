@@ -169,6 +169,22 @@ There is **no `MoodBadge` component**. Mood is rendered inline as coloured
 monospace text in `SceneCard` and `ScenePanel` (`.scene-card__mood`,
 `.panel-scene__mood`). That is deliberate and explained under *Mood*.
 
+### Added by the prototype parity build (2026-11)
+
+- **`LibraryGrid`** (`components/LibraryGrid.tsx`) — the one list-of-records screen: a list URL
+  and item base, declared fields, optional image, search, a filter chip row with real counts,
+  tags, links, CSV export, Monogram fallbacks, who/when on every item, and an optional
+  `itemAction`. Every library on Designer Home, the tailor profile and the Students tabs is one
+  of these; reach for it before writing a new list.
+- **`Monogram`** — initials on a token colour, the fallback wherever a photo is absent. Never a
+  stock photo.
+- **`LineArt`** — a small set of drawn line illustrations for empty states and missing images.
+- **`WorkspacesBar`** — the design's six workspaces above the header, from `WORKSPACES` in
+  `lib/nav.ts`; a workspace route lights its bar item and no sidebar item.
+- New CSS goes in **`app/parity.css`**, with its family registered on an `@prefix` line at the
+  top (`class-prefixes-are-registered.spec` reads it). The Prototype theme (D3, the default)
+  lives there too, mirrored by name from `PROTOTYPE` in `lib/tokens.ts`.
+
 ### WHAT IS ACTUALLY SHARED — measured, before the workspace split
 
 The table above reads as an inventory of reusable parts. **It is not one, and

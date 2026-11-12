@@ -47,6 +47,14 @@ current.
 
 ---
 
+## 0 · As of the prototype parity build (2026-11): nothing is disabled
+
+Content Studio, the Budgeting overview and Reports were the last disabled sidebar items; the
+Workspaces bar's Graphic Designers and Marketplace were the last disabled workspaces. All five
+are built (`reachability.spec.ts` and `chrome.spec.ts` now assert that no item is dark). The
+convention below still holds for any item added unbuilt in future. What the new screens refuse
+is listed in `design/README.md` and, per screen, in `docs/prototype-parity-build-log.md`.
+
 ## 1 · Disabled is a state, not a gap
 
 **Four** sidebar items carry no `href` (`apps/web/components/Sidebar.tsx`,

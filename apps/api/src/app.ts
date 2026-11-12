@@ -49,6 +49,16 @@ import type { PinterestConfig } from './moodboards/pinterest.js';
 import { registerStock } from './routes/stock.js';
 import type { StockConfig } from './moodboards/stock.js';
 import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
+import { registerNav } from './routes/nav.js';
+import { registerTailorNetwork } from './routes/tailor-network.js';
+import { registerTailorNetwork2 } from './routes/tailor-network-2.js';
+import { registerDesignerHome } from './routes/designer-home.js';
+import { registerBilling } from './routes/billing.js';
+import { registerDesignerCreate } from './routes/designer-create.js';
+import { registerCharacterProfiles } from './routes/character-profiles.js';
+import { registerStudents } from './routes/students.js';
+import { registerTalentMarket } from './routes/talent-market.js';
+import { registerSections } from './routes/sections.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import { registerScriptDelete } from './routes/script-delete.js';
@@ -508,6 +518,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     };
 
   registerProjects(app, orgRoute);
+  // What the chrome reads: the signed-in user and the sidebar's counts.
+  registerNav(app, orgRoute);
   // PROPOSAL — 0074. The production-house entity and the content-type vocabulary.
   registerProductionHouses(app, orgRoute);
   registerSettings(app, orgRoute);
@@ -532,6 +544,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }
 
   registerScripts(app, orgRoute, storage);
+  // The Tailor Network's profile, orders, reviews and libraries (prototype parity).
+  registerTailorNetwork(app, orgRoute, storage);
+  registerTailorNetwork2(app, orgRoute, storage);
+  registerDesignerHome(app, orgRoute, storage);
+  registerBilling(app, orgRoute);
+  registerDesignerCreate(app, orgRoute, storage);
+  registerCharacterProfiles(app, orgRoute, storage);
+  registerStudents(app, orgRoute, storage);
+  registerTalentMarket(app, orgRoute, storage);
+  registerSections(app, orgRoute, storage);
   // PROPOSAL — the one delete path, with its audit row. Migration 0078.
   registerScriptDelete(app, orgRoute, storage);
   registerCharacters(app, orgRoute);

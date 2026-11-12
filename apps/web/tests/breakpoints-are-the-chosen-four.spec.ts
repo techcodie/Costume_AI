@@ -46,7 +46,8 @@ import { expect, test } from '@playwright/test';
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
 /* Both stylesheets: app/ux.css carries the navigation pass's two widths. */
-const CSS = `${readFileSync(path.join(APP, 'globals.css'), 'utf8')}\n${readFileSync(path.join(APP, 'ux.css'), 'utf8')}`;
+/* And app/parity.css, the prototype parity build's screens, held to the same widths. */
+const CSS = `${readFileSync(path.join(APP, 'globals.css'), 'utf8')}\n${readFileSync(path.join(APP, 'ux.css'), 'utf8')}\n${readFileSync(path.join(APP, 'parity.css'), 'utf8')}`;
 
 /** The chosen set. Adding one here is a deliberate act, which is the point. */
 const CHOSEN = ['700px', '900px', '1280px', '1700px', '767px', '1023px'];

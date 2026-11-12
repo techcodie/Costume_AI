@@ -27,12 +27,11 @@ test.describe('what a person can now reach', () => {
 
     for (const [key, href] of [
       ['dashboard', '/dashboard'],
-      ['budget', '/budget'],
       ['vendors', '/vendors'],
       ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],
       ['costume', '/costume'], ['cast', '/cast'], ['characters', '/characters'],
       ['projects', '/projects'], ['breakdown', '/breakdown/print'],
-      ['moodboard', '/moodboards'], ['merchandise', '/merchandise'],
+      ['moodboard', '/moodboards'],
       ['design-requests', '/design-requests'],
       ['houses', '/houses'], ['settings', '/settings'],
     ] as const) {
@@ -76,19 +75,26 @@ test.describe('what a person can now reach', () => {
      * dropped.
      */
     /*
-     * CONTENT STUDIO LEFT THE LIST BELOW, AND THE NAV (web/easy-to-use).
-     * The reasoning above is why: "staying dark PERMANENTLY" is a SOON tag
-     * promising a page that will never come. It is asserted ABSENT instead,
-     * which is the stronger claim — a disabled item can be enabled by one
-     * edit, an absent one cannot be clicked at all.
+     * THE PROTOTYPE PARITY BUILD REVERSED THE REFUSALS ABOVE (D1, D2): Content
+     * Studio, Budgeting (the cross-production overview) and Reports are back as
+     * disabled items, each built later on the same branch. Marketplace, Budget
+     * Calc and Movie Merch moved to the Workspaces bar, which chrome.spec checks
+     * the same way: built ones at their route, unbuilt ones dark.
      */
-    await expect(page.getByTestId('nav-content-studio')).toHaveCount(0);
-    for (const key of ['marketplace'] as const) {
-      const soon = page.getByTestId(`nav-${key}`);
-      await expect(soon, `nav-${key} should still be dark`)
-        .toHaveAttribute('data-built', 'false');
-      await expect(soon).not.toHaveAttribute('href', /./);
+    await expect(page.getByTestId('workspace-budget')).toHaveAttribute('href', '/budget');
+    await expect(page.getByTestId('workspace-merchandise')).toHaveAttribute('href', '/merchandise');
+    /*
+     * AND PROMPT 11 KEPT THOSE PROMISES: all three are built now, so the
+     * honest assertion is that they link to their routes and that nothing in
+     * the rail is dark at all. If an item is ever added unbuilt again, it
+     * belongs back in a list like the old one, by key.
+     */
+    for (const [key, href] of [['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports']] as const) {
+      const item = page.getByTestId(`nav-${key}`);
+      await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
+      await expect(item).toHaveAttribute('href', href);
     }
+    await expect(page.locator('[data-testid^="nav-"][data-built="false"]')).toHaveCount(0);
   });
 
   /**
@@ -361,6 +367,20 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/scene/character',
   // Scene Studio's costume flow: every character across every scene.
   '/scene/flow',
+  // Designer Home (Prompt 5).
+  '/designer', '/designer/research', '/designer/clients', '/designer/closet',
+  '/designer/brands', '/designer/shops', '/designer/articles',
+  // Designer Home (Prompt 6).
+  '/designer/billing', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
+  '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',
+  // Prompt 7.
+  '/designer/moodboards', '/designer/made-to-measure', '/designer/measurements', '/designer/styling', '/designer/tech-packs',
+  // Prompt 11.
+  '/content-studio', '/reports', '/budget/overview',
+  // Prompt 10.
+  '/graphic-designers', '/marketplace', '/marketplace/inbox',
+  // Prompt 9.
+  '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
 ];
 
 /*
@@ -380,6 +400,14 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/characters/${NOWHERE_ID}/costumes/${NOWHERE_ID}/sheet`,
   // A payment voucher is printed: it refuses before it reads anything.
   `/budget/voucher/${NOWHERE_ID}?script=${NOWHERE_ID}`,
+  // A tailor's quote, printed (Prompt 4).
+  `/vendors/${NOWHERE_ID}/budgeting/print`,
+  // A sales bill and a purchase order, printed (Prompt 6).
+  `/designer/billing/sales/${NOWHERE_ID}/print`,
+  `/designer/billing/orders/${NOWHERE_ID}/print`,
+  // A measurement sheet and a tech pack, printed (Prompt 7).
+  `/designer/measurements/sheet?character=${NOWHERE_ID}`,
+  `/designer/tech-packs/${NOWHERE_ID}/print`,
 ];
 
 test.describe('signed out, every route refuses rather than rendering empty', () => {
@@ -417,12 +445,34 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
    */
   for (const route of [
     `/characters/${NOWHERE_ID}`,
+    `/students/assignments/${NOWHERE_ID}`,
+    `/graphic-designers/${NOWHERE_ID}`,
+    `/marketplace/${NOWHERE_ID}`,
+    `/content-studio/${NOWHERE_ID}`,
+    // Prompt 8: a character profile's tabs.
+    `/characters/${NOWHERE_ID}/identity`,
+    `/characters/${NOWHERE_ID}/measurements`,
+    `/characters/${NOWHERE_ID}/moodboard`,
+    `/characters/${NOWHERE_ID}/hair-makeup`,
+    `/characters/${NOWHERE_ID}/palettes`,
+    `/characters/${NOWHERE_ID}/co-stars`,
     `/measurements/specs/${NOWHERE_ID}`,
     `/design-requests/${NOWHERE_ID}`,
     `/merchandise/${NOWHERE_ID}`,
     `/merchandise/${NOWHERE_ID}/bundles/${NOWHERE_ID}`,
     `/merchandise/${NOWHERE_ID}/products/${NOWHERE_ID}`,
     `/students/moodboards/${NOWHERE_ID}/present`,
+    // Prototype parity, Prompt 3: a tailor's profile and its tabs.
+    `/vendors/${NOWHERE_ID}`,
+    `/vendors/${NOWHERE_ID}/clientele`,
+    `/vendors/${NOWHERE_ID}/guide`,
+    `/vendors/${NOWHERE_ID}/moodboard`,
+    // Prompt 4: the other five tabs.
+    `/vendors/${NOWHERE_ID}/patterns`,
+    `/vendors/${NOWHERE_ID}/requests`,
+    `/vendors/${NOWHERE_ID}/inventory`,
+    `/vendors/${NOWHERE_ID}/budgeting`,
+    `/vendors/${NOWHERE_ID}/shipping`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -468,6 +518,16 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* Parameterised, and covered above with a placeholder id — the walk
          yields the literal bracket form, which no `page.goto` ever uses. */
       '/characters/[id]',
+      '/students/assignments/[id]',
+      '/graphic-designers/[id]',
+      '/marketplace/[id]',
+      '/content-studio/[scriptId]',
+      '/characters/[id]/identity',
+      '/characters/[id]/measurements',
+      '/characters/[id]/moodboard',
+      '/characters/[id]/hair-makeup',
+      '/characters/[id]/palettes',
+      '/characters/[id]/co-stars',
       '/characters/[id]/costumes/[costumeId]/sheet',
       '/measurements/specs/[id]',
       '/measurements/specs/[id]/print',
@@ -477,6 +537,23 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/merchandise/[collectionId]/products/[productId]',
       '/students/moodboards/[id]/present',
       '/budget/voucher/[id]',
+      // Prototype parity, Prompt 3: a tailor's profile and its tabs, scanned above by id.
+      '/vendors/[id]',
+      '/vendors/[id]/clientele',
+      '/vendors/[id]/guide',
+      '/vendors/[id]/moodboard',
+      '/vendors/[id]/patterns',
+      '/vendors/[id]/requests',
+      '/vendors/[id]/inventory',
+      '/vendors/[id]/budgeting',
+      '/vendors/[id]/budgeting/print',
+      '/vendors/[id]/shipping',
+      // Prompt 6: the two Designer Home print views, scanned above by id.
+      '/designer/billing/sales/[id]/print',
+      '/designer/billing/orders/[id]/print',
+      // Prompt 7: scanned above with a placeholder id.
+      '/designer/measurements/sheet',
+      '/designer/tech-packs/[id]/print',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,

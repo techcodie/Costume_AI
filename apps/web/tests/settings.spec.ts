@@ -21,8 +21,6 @@ test.describe('settings', () => {
     await page.goto('/scene');
     const item = page.getByTestId('nav-settings');
     await expect(item).toHaveAttribute('data-built', 'true');
-    // Setup is folded by default (lib/nav.ts); a person opens it first.
-    await page.getByTestId('sidebar-group-setup').click();
     await item.click();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId('cfg-panel')).toBeVisible();

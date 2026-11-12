@@ -89,6 +89,10 @@ interface ProjectRow {
   production_house_name?: string | null;
   production_house_id?: string | null;
   content_type?: string | null;
+  /** The genres the team typed. Null where none were. */
+  genre?: string[] | null;
+  /** 0093. The director as the team writes it. */
+  director?: string | null;
   created_at?: Date | string;
 }
 
@@ -112,6 +116,8 @@ function toProject(row: ProjectRow): {
   productionHouseId: string | null;
   productionHouseSource: 'linked' | 'legacy-text' | 'none';
   contentType: string | null;
+  genre: string[];
+  director: string | null;
   createdAt?: string;
 } {
   const linked = row.production_house_name ?? null;
@@ -123,6 +129,8 @@ function toProject(row: ProjectRow): {
     productionHouseId: row.production_house_id ?? null,
     productionHouseSource: linked !== null ? 'linked' : legacy !== null ? 'legacy-text' : 'none',
     contentType: row.content_type ?? null,
+    genre: row.genre ?? [],
+    director: row.director ?? null,
     ...(row.created_at === undefined ? {} : { createdAt: iso(row.created_at) }),
   };
 }
@@ -186,11 +194,29 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
     const hasTitle = 'title' in body;
     const hasContentType = 'contentType' in body;
     const hasHouse = 'productionHouseId' in body;
-    if (!hasTitle && !hasContentType && !hasHouse) {
+    const hasDirector = 'director' in body;
+    if (!hasTitle && !hasContentType && !hasHouse && !hasDirector) {
       return reply.code(400).send({
         error: 'nothing to change',
-        detail: 'Send a title, a contentType, a productionHouseId, or any combination.',
+        detail: 'Send a title, a contentType, a productionHouseId, a director, or any combination.',
       });
+    }
+
+    /*
+     * 0093. The director as the team writes it. null clears it; a blank string
+     * clears it too, so "not recorded" has one spelling (the column refuses '').
+     */
+    let director: string | null = null;
+    if (hasDirector) {
+      const raw = body['director'];
+      if (raw !== null && typeof raw !== 'string') {
+        return reply.code(400).send({ error: 'director must be a string or null' });
+      }
+      const trimmed = raw === null ? '' : raw.trim();
+      if (trimmed.length > 120) {
+        return reply.code(400).send({ error: 'director must be 120 characters or fewer' });
+      }
+      director = trimmed === '' ? null : trimmed;
     }
 
     /*
@@ -256,13 +282,14 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       const [onlyMeta] = await tx<{ id: string }[]>`
         update projects set
           content_type = ${hasContentType ? contentType : tx`content_type`},
-          production_house_id = ${hasHouse ? houseId : tx`production_house_id`}
+          production_house_id = ${hasHouse ? houseId : tx`production_house_id`},
+          director = ${hasDirector ? director : tx`director`}
         where id = ${projectId}::uuid
         returning id`;
       if (onlyMeta === undefined) return reply.code(404).send({ error: 'project not found' });
       const [row] = await tx<ProjectRow[]>`
         select p.id, p.title, p.production_house, p.content_type,
-               p.production_house_id, h.name as production_house_name
+               p.production_house_id, h.name as production_house_name, p.genre, p.director
         from projects p
         left join production_houses h on h.id = p.production_house_id
         where p.id = ${projectId}::uuid`;
@@ -300,7 +327,8 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       update projects set
         title = ${title},
         content_type = ${hasContentType ? contentType : tx`content_type`},
-        production_house_id = ${hasHouse ? houseId : tx`production_house_id`}
+        production_house_id = ${hasHouse ? houseId : tx`production_house_id`},
+        director = ${hasDirector ? director : tx`director`}
       where id = ${projectId}::uuid
       returning id`;
     // Absent because RLS did not show it, or because it does not exist. The two
@@ -309,7 +337,7 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
 
     const [row] = await tx<ProjectRow[]>`
       select p.id, p.title, p.production_house, p.content_type,
-             p.production_house_id, h.name as production_house_name
+             p.production_house_id, h.name as production_house_name, p.genre, p.director
       from projects p
       left join production_houses h on h.id = p.production_house_id
       where p.id = ${projectId}::uuid`;
@@ -603,7 +631,7 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
        field here that the list would spell differently. */
     const [created] = await tx<ProjectRow[]>`
       select p.id, p.title, p.production_house, p.content_type,
-             p.production_house_id, h.name as production_house_name, p.created_at
+             p.production_house_id, h.name as production_house_name, p.genre, p.director, p.created_at
       from projects p
       left join production_houses h on h.id = p.production_house_id
       where p.id = ${row.id}::uuid`;
@@ -639,14 +667,14 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
     const rows = cursor === null
       ? await tx<ProjectRow[]>`
           select p.id, p.title, p.production_house, p.content_type,
-                 p.production_house_id, h.name as production_house_name, p.created_at
+                 p.production_house_id, h.name as production_house_name, p.genre, p.director, p.created_at
           from projects p
           left join production_houses h on h.id = p.production_house_id
           order by p.created_at asc, p.id asc
           limit ${limit + 1}`
       : await tx<ProjectRow[]>`
           select p.id, p.title, p.production_house, p.content_type,
-                 p.production_house_id, h.name as production_house_name, p.created_at
+                 p.production_house_id, h.name as production_house_name, p.genre, p.director, p.created_at
           from projects p
           left join production_houses h on h.id = p.production_house_id
           where (p.created_at, p.id) > (

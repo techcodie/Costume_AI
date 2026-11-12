@@ -494,6 +494,14 @@ test.describe('navigation', () => {
     // item with SOON was promising a page that will never come. Its absence
     // is asserted below in place of its old disabled state.
     //
+    // STILL TWENTY after the prototype parity regroup (web/prototype-parity),
+    // and worth writing down because the number held while the rail changed
+    // completely. Three items LEFT the sidebar for the design's Workspaces
+    // bar: Movie Merch, Marketplace and Budget Calc (/budget). Three came in
+    // as disabled items, because the teacher's review reversed their refusal
+    // and each is built later on the same branch: Content Studio, Budgeting
+    // (the cross-production overview) and Reports. 20 - 3 + 3 = 20.
+    //
     // AND THIS COUNT STAYS A LITERAL, deliberately, where the icon test's
     // did not. That one used 18 as incidental non-vacuity and now reads
     // NAV_ITEM_COUNT, because a number nobody needs to review is a number two
@@ -518,34 +526,25 @@ test.describe('navigation', () => {
     await expect(embroidery).toHaveAttribute('href', '/embroidery');
 
     /*
-     * CONTENT STUDIO IS GONE, NOT DARK.
-     *
-     * This asserted `nav-content-studio` rendered disabled with SOON — the
-     * item "staying dark PERMANENTLY". Permanent is exactly why it went: a
-     * SOON tag on the product's one deliberate refusal promised a page that
-     * will never be built. The honest rendering of "never" is absence, so the
-     * assertion is now that it is not there at all. "An unbuilt item is honest
-     * about being unbuilt" is still asserted, by Marketplace, below.
+     * CONTENT STUDIO IS BUILT (prototype parity, Prompt 11): D1 reversed the
+     * old refusal into a script library and reader, with no AI writing.
      */
-    await expect(page.getByTestId('nav-content-studio')).toHaveCount(0);
-    await expect(page.locator('.nav')).not.toContainText('Content Studio');
+    const contentStudio = page.getByTestId('nav-content-studio');
+    await expect(contentStudio).toHaveAttribute('data-built', 'true');
+    await expect(contentStudio).toHaveAttribute('href', '/content-studio');
 
     /*
-     * THE ONE OF THE COUNT'S PAIR THAT IS STILL DARK. Asserted here so the
-     * review is a test rather than a memory: if Marketplace is ever given an
-     * href without a route behind it, this fails. Movie Merch was the other,
-     * until `/merchandise` was built — so it is asserted built, at its route.
+     * MARKETPLACE AND MOVIE MERCH ARE WORKSPACES NOW, in the bar above the
+     * header, as the design draws them. Both are built (Marketplace in the
+     * prototype parity build's Prompt 10) and link to their routes.
      */
-    const marketplace = page.getByTestId('nav-marketplace');
-    // Shop is folded by default (lib/nav.ts); opened the way a person would.
-    await page.getByTestId('sidebar-group-shop').click();
-    await expect(marketplace, 'nav-marketplace should be visible').toBeVisible();
-    await expect(marketplace).toHaveAttribute('aria-disabled', 'true');
-    await expect(marketplace).toHaveAttribute('data-built', 'false');
-    await expect(marketplace).not.toHaveAttribute('href', /./);
-    await expect(marketplace).toContainText('SOON');
+    await expect(page.getByTestId('nav-marketplace')).toHaveCount(0);
+    const marketplace = page.getByTestId('workspace-marketplace');
+    await expect(marketplace, 'workspace-marketplace should be visible').toBeVisible();
+    await expect(marketplace).toHaveAttribute('data-built', 'true');
+    await expect(marketplace).toHaveAttribute('href', '/marketplace');
 
-    const merchandise = page.getByTestId('nav-merchandise');
+    const merchandise = page.getByTestId('workspace-merchandise');
     await expect(merchandise).toHaveAttribute('data-built', 'true');
     await expect(merchandise).toHaveAttribute('href', '/merchandise');
 
@@ -612,12 +611,10 @@ test.describe('navigation', () => {
      * `nav-settings` the same way a person would, entirely inside that
      * internal scroll, with the outer page untouched.
      */
-    // Setup is folded by default (lib/nav.ts) — opened by its summary, which is
-    // itself inside the rail's own scroll box, so reaching it moves nothing outside.
-    await page.getByTestId('sidebar-group-setup').scrollIntoViewIfNeeded();
-    await page.getByTestId('sidebar-group-setup').click();
-    await page.getByTestId('nav-settings').scrollIntoViewIfNeeded();
-    await expect(page.getByTestId('nav-settings')).toBeInViewport();
+    // No group is folded since the prototype parity regroup; the last item is
+    // Revision History, at the foot of STUDIO TOOLS.
+    await page.getByTestId('nav-history').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('nav-history')).toBeInViewport();
     // The outer page did not move to get there.
     expect(
       Math.abs(await top() - before),

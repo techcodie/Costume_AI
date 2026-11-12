@@ -1,0 +1,46 @@
+/**
+ * DESIGNER HOME'S RAIL (design 5880–5917) — the inventory, with no React in it.
+ *
+ * The design's groups and order. Labels follow the design except where its
+ * label made a claim the screen does not: "AI Research" is Research notes
+ * (decision D2 — the AI half is a disabled control), "Pinterest Moodboard" is
+ * Moodboards (no Pinterest connection is implied), and "3D Design & Styling"
+ * is Design & Styling (the preview is 2D and says so).
+ *
+ * An entry gets its href in the commit that builds its route; until then it is
+ * disabled. `count` names which figure the frame shows beside it.
+ */
+export interface DesignerEntry { key: string; label: string; href?: string; count?: 'clients' | 'vendors' | 'closet' | 'brands' }
+export interface DesignerGroup { label: string; entries: DesignerEntry[] }
+
+export const DESIGNER_GROUPS: DesignerGroup[] = [
+  { label: 'Designer Home', entries: [
+    { key: 'overview', label: 'Overview', href: '/designer' },
+    { key: 'research', label: 'Research notes', href: '/designer/research' },
+  ] },
+  { label: 'People', entries: [
+    { key: 'clients', label: 'Clients', href: '/designer/clients', count: 'clients' },
+    { key: 'vendors', label: 'Vendors', href: '/designer/vendors', count: 'vendors' },
+  ] },
+  { label: 'My Library', entries: [
+    { key: 'closet', label: 'Closet', href: '/designer/closet', count: 'closet' },
+    { key: 'brands', label: 'Brands', href: '/designer/brands', count: 'brands' },
+    { key: 'shops', label: 'E-Commerce', href: '/designer/shops' },
+    { key: 'articles', label: 'Articles & Glossary', href: '/designer/articles' },
+  ] },
+  { label: 'Create', entries: [
+    { key: 'moodboards', label: 'Moodboards', href: '/designer/moodboards' },
+    { key: 'made-to-measure', label: 'Made to Measure', href: '/designer/made-to-measure' },
+    { key: 'measurements', label: 'Measurements Library', href: '/designer/measurements' },
+    { key: 'styling', label: 'Design & Styling', href: '/designer/styling' },
+    { key: 'tech-packs', label: 'Tech Pack Creator', href: '/designer/tech-packs' },
+  ] },
+  { label: 'Operations', entries: [
+    { key: 'billing', label: 'Billing', href: '/designer/billing' },
+    { key: 'couriers', label: 'Courier Partners', href: '/designer/couriers' },
+    { key: 'inventory', label: 'Inventory', href: '/designer/inventory' },
+    { key: 'patterns', label: 'Patterns', href: '/designer/patterns' },
+  ] },
+];
+
+export const DESIGNER_BUILT = DESIGNER_GROUPS.flatMap((g) => g.entries.filter((e) => e.href !== undefined).map((e) => e.key));

@@ -42,6 +42,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 /** Every table carries these two. */
@@ -134,6 +135,9 @@ export const productionHouses = pgTable('production_houses', {
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   /** As somebody typed it. Folded for uniqueness only. */
   name: text('name').notNull(),
+  /** 0110. Optional. */
+  city: text('city'),
+  foundedYear: integer('founded_year'),
   /**
    * RETIRED, NEVER DELETED. The name is printed on costume sheets already out
    * in the world, and ON DELETE SET NULL would silently empty the link — the
@@ -192,14 +196,24 @@ export const projects = pgTable('projects', {
   /** 0074. Constrained to the `content_types` vocabulary, which `format` never was. */
   contentType: text('content_type').references(() => contentTypes.key, { onDelete: 'restrict' }),
   genre: text('genre').array(),
+  /** 0110. Where the production is; a default of development, editable. */
+  status: text('status').notNull().default('development'),
+  coverStorageKey: text('cover_storage_key'),
+  coverSha256: text('cover_sha256'),
+  coverMediaType: text('cover_media_type'),
+  coverByteSize: integer('cover_byte_size'),
   /** Cast list the production typed in. Seeds alias resolution; never authoritative. */
   castInput: text('cast_input').array(),
   songsCount: integer('songs_count'),
+  /** 0093. The director as the team writes it. Null when nobody said. */
+  director: text('director'),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt,
   updatedAt,
 }, (t) => [
   index('projects_org_idx').on(t.orgId),
+  check('projects_director_usable',
+    sql`${t.director} IS NULL OR (btrim(${t.director}) <> '' AND length(${t.director}) <= 120)`),
 ]);
 
 export const scripts = pgTable('scripts', {
@@ -681,6 +695,10 @@ export const performers = pgTable('performers', {
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   notes: text('notes'),
+  /** 0107 (D4). Inside the org only; never on a print route. Constraints in the migration. */
+  phone: text('phone'),
+  email: text('email'),
+  agent: text('agent'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -2533,6 +2551,11 @@ export const wardrobeSpend = pgTable('wardrobe_spend', {
   supersededBy: uuid('superseded_by'),
   voidedReason: text('voided_reason'),
 
+  /** 0105. Who sent it (the payee text stays as typed), and when it falls due and was paid. All optional. */
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  dueOn: date('due_on'),
+  paidOn: date('paid_on'),
+
   /**
    * NOT NULL, and stricter than `breakdown_operations` or `rate_cards` on
    * purpose. architecture.md §4.4b: "nothing enters a number without a human
@@ -2683,6 +2706,23 @@ export const vendors = pgTable('vendors', {
   retiredAt: timestamp('retired_at', { withTimezone: true }),
   retiredReason: text('retired_reason'),
 
+  /** 0094. The workshop's own details, as the team typed them. All optional. */
+  tagline: text('tagline'),
+  speciality: text('speciality'),
+  masterTailor: text('master_tailor'),
+  teamSize: integer('team_size'),
+  foundedYear: integer('founded_year'),
+  address: text('address'),
+  website: text('website'),
+  /** A link to a workshop video, never an upload; attributed like a standing. */
+  videoUrl: text('video_url'),
+  videoSetBy: uuid('video_set_by').references(() => users.id, { onDelete: 'restrict' }),
+  videoSetAt: timestamp('video_set_at', { withTimezone: true }),
+  /** An uploaded cover image. Key derived server-side; all three or none. */
+  coverStorageKey: text('cover_storage_key'),
+  coverSha256: text('cover_sha256'),
+  coverMediaType: text('cover_media_type'),
+
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -2691,7 +2731,7 @@ export const vendors = pgTable('vendors', {
   check('vendors_name_usable',
     sql`btrim(${t.name}) <> '' and length(${t.name}) <= 200`),
   check('vendors_kind_valid',
-    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other')`),
+    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other','raw_material','factory')`),
   check('vendors_standing_valid',
     sql`${t.standing} in ('none','preferred','do_not_use')`),
   // An iff. `standing` is NOT NULL so the discriminant is total, and each arm
@@ -3559,3 +3599,732 @@ export const deletionAudit = pgTable('deletion_audit', {
   check('deletion_audit_reason_usable',
     sql`${t.reason} is null or length(btrim(${t.reason})) between 1 and 500`),
 ]);
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The Tailor Network, part 1 (0094–0098). Columns and keys only here; every
+ * CHECK lives in its migration, with the reasoning, and is audited by
+ * packages/db/test/constraints.test.ts.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/** 0094. A workshop in more than one place. */
+export const vendorBranches = pgTable('vendor_branches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  label: text('label').notNull(),
+  address: text('address'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('vendor_branches_vendor_idx').on(t.vendorId)]);
+
+/** 0094. The team's words for what a workshop does; unique per vendor, case-insensitively. */
+export const vendorTags = pgTable('vendor_tags', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  tag: text('tag').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+/** 0095. Reviews written by members of this org — never a rating from nobody. */
+export const reviews = pgTable('reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  /** 0109. A review is of a vendor OR a talent profile — exactly one. */
+  talentId: uuid('talent_id').references((): AnyPgColumn => talentProfiles.id, { onDelete: 'cascade' }),
+  rating: integer('rating').notNull(),
+  comment: text('comment'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('reviews_vendor_idx').on(t.vendorId)]);
+
+/** 0096. What a production asked a workshop to make. Total computed from lines. */
+export const purchaseOrders = pgTable('purchase_orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  title: text('title').notNull(),
+  changeKey: text('change_key'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  status: text('status').notNull().default('draft'),
+  orderedOn: date('ordered_on').notNull(),
+  dueOn: date('due_on'),
+  deliveredOn: date('delivered_on'),
+  currency: text('currency').notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('purchase_orders_vendor_idx').on(t.vendorId),
+  index('purchase_orders_project_idx').on(t.projectId),
+]);
+
+export const purchaseOrderLines = pgTable('purchase_order_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  purchaseOrderId: uuid('purchase_order_id').notNull()
+    .references(() => purchaseOrders.id, { onDelete: 'cascade' }),
+  description: text('description').notNull(),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+  unit: text('unit').notNull(),
+  rateMinor: bigint('rate_minor', { mode: 'number' }).notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('purchase_order_lines_po_idx').on(t.purchaseOrderId)]);
+
+/** 0097. Other clients of a workshop, as noted by your team. */
+export const vendorClients = pgTable('vendor_clients', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('other'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('vendor_clients_vendor_idx').on(t.vendorId)]);
+
+/** 0097. Study materials: a link or an uploaded PDF, exactly one. */
+export const vendorDocuments = pgTable('vendor_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  url: text('url'),
+  /** 0106. A path inside this app (a shared measurement sheet), derived by the server. */
+  appPath: text('app_path'),
+  storageKey: text('storage_key'),
+  sha256: text('sha256'),
+  byteSize: integer('byte_size'),
+  filename: text('filename'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('vendor_documents_vendor_idx').on(t.vendorId)]);
+
+/** 0098. Every "image with a name" library, told apart by `library`. */
+export const libraryItems = pgTable('library_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  library: text('library').notNull(),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  /** 0100. A material request's reference photos. */
+  requestId: uuid('request_id').references((): AnyPgColumn => materialRequests.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  /** 0104. The closet's brand, as the designer wrote it. */
+  brand: text('brand'),
+  /** 0106. Reference images (`m2m`) for an actor or a personal client — exactly one. */
+  performerId: uuid('performer_id').references((): AnyPgColumn => performers.id, { onDelete: 'cascade' }),
+  personalClientId: uuid('personal_client_id').references((): AnyPgColumn => personalClients.id, { onDelete: 'cascade' }),
+  /** 0106. A styling save: the garment shape, and for a try-on its colour and opacity. */
+  garment: text('garment'),
+  /** 0107. Hair & makeup references: the character, the section, and the one chosen hairstyle. */
+  characterId: uuid('character_id').references((): AnyPgColumn => characters.id, { onDelete: 'cascade' }),
+  hmSection: text('hm_section'),
+  chosen: boolean('chosen').notNull().default(false),
+  /** 0108. Student libraries: prints and styles, as written; shared to the class or not. */
+  technique: text('technique'),
+  era: text('era'),
+  region: text('region'),
+  shared: boolean('shared').notNull().default(false),
+  /** 0109. A portfolio image's talent profile; a listing image's listing. */
+  talentId: uuid('talent_id').references((): AnyPgColumn => talentProfiles.id, { onDelete: 'cascade' }),
+  listingId: uuid('listing_id').references((): AnyPgColumn => marketListings.id, { onDelete: 'cascade' }),
+  colourHex: text('colour_hex'),
+  opacityPct: integer('opacity_pct'),
+  stylingMode: text('styling_mode'),
+  category: text('category'),
+  year: integer('year'),
+  note: text('note'),
+  storageKey: text('storage_key'),
+  sha256: text('sha256'),
+  mediaType: text('media_type'),
+  byteSize: integer('byte_size'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('library_items_vendor_idx').on(t.vendorId, t.library)]);
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The Tailor Network, part 2 (0099–0103). Columns and keys only; constraints
+ * live in the migrations and are audited by constraints.test.ts.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+const imageColumns = (prefix: string) => ({
+  storageKey: text(`${prefix}storage_key`),
+  sha256: text(`${prefix}sha256`),
+  mediaType: text(`${prefix}media_type`),
+  byteSize: integer(`${prefix}byte_size`),
+});
+
+/** 0099. A pattern file per garment; served only as an attachment. */
+export const patterns = pgTable('patterns', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  garment: text('garment').notNull(),
+  versionLabel: text('version_label'),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  fileStorageKey: text('file_storage_key').notNull(),
+  fileSha256: text('file_sha256').notNull(),
+  fileMediaType: text('file_media_type').notNull(),
+  fileByteSize: integer('file_byte_size').notNull(),
+  fileName: text('file_name').notNull(),
+  previewStorageKey: text('preview_storage_key'),
+  previewSha256: text('preview_sha256'),
+  previewMediaType: text('preview_media_type'),
+  previewByteSize: integer('preview_byte_size'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('patterns_vendor_idx').on(t.vendorId)]);
+
+/** 0100. What a production asked a workshop for. */
+export const materialRequests = pgTable('material_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  title: text('title').notNull(),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  /** A derived scene key (p:/m:/a:), never a scene row id. */
+  sceneKey: text('scene_key'),
+  quantity: text('quantity'),
+  urgency: text('urgency').notNull().default('standard'),
+  spec: text('spec'),
+  status: text('status').notNull().default('open'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('material_requests_vendor_idx').on(t.vendorId)]);
+
+/** 0100. A conversation: about a vendor, or a titled group. */
+export const messageThreads = pgTable('message_threads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  /** 0108. An assignment thread is about one submission; a direct thread is between two members, low id first. */
+  submissionId: uuid('submission_id'),
+  directA: uuid('direct_a'),
+  directB: uuid('direct_b'),
+  title: text('title'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const messages = pgTable('messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  threadId: uuid('thread_id').notNull().references(() => messageThreads.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  requestId: uuid('request_id').references(() => materialRequests.id, { onDelete: 'set null' }),
+  imageStorageKey: text('image_storage_key'),
+  imageSha256: text('image_sha256'),
+  imageMediaType: text('image_media_type'),
+  imageByteSize: integer('image_byte_size'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('messages_thread_idx').on(t.threadId, t.createdAt)]);
+
+/** 0101. On hand, where, and when to reorder. Status is computed, never stored. */
+export const inventoryItems = pgTable('inventory_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  category: text('category').notNull(),
+  unit: text('unit').notNull(),
+  onHand: numeric('on_hand', { precision: 12, scale: 3 }).notNull().default('0'),
+  received: numeric('received', { precision: 12, scale: 3 }),
+  reorderLevel: numeric('reorder_level', { precision: 12, scale: 3 }),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  locationNote: text('location_note'),
+  ...imageColumns(''),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('inventory_items_vendor_idx').on(t.vendorId)]);
+
+/** 0102. A workshop's figure for one style — never added to the budget plan. */
+export const styleQuotes = pgTable('style_quotes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  changeKey: text('change_key'),
+  title: text('title').notNull(),
+  status: text('status').notNull().default('draft'),
+  currency: text('currency').notNull(),
+  approvedBudgetMinor: bigint('approved_budget_minor', { mode: 'number' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('style_quotes_vendor_idx').on(t.vendorId)]);
+
+export const styleQuoteLines = pgTable('style_quote_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  quoteId: uuid('quote_id').notNull().references(() => styleQuotes.id, { onDelete: 'cascade' }),
+  section: text('section').notNull(),
+  label: text('label').notNull(),
+  hours: numeric('hours', { precision: 10, scale: 2 }),
+  quantityNote: text('quantity_note'),
+  rateMinor: bigint('rate_minor', { mode: 'number' }),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('style_quote_lines_quote_idx').on(t.quoteId)]);
+
+/** 0103. A courier your team uses; no integration behind it. */
+export const couriers = pgTable('couriers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  service: text('service'),
+  usualDays: text('usual_days'),
+  usualCostMinor: bigint('usual_cost_minor', { mode: 'number' }),
+  currency: text('currency'),
+  trackingUrlPattern: text('tracking_url_pattern'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+/** 0103. A shipment recorded by hand. */
+export const shipments = pgTable('shipments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  fromLabel: text('from_label').notNull(),
+  toLabel: text('to_label').notNull(),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  courierId: uuid('courier_id').references(() => couriers.id, { onDelete: 'set null' }),
+  purchaseOrderId: uuid('purchase_order_id').references(() => purchaseOrders.id, { onDelete: 'set null' }),
+  trackingRef: text('tracking_ref'),
+  costMinor: bigint('cost_minor', { mode: 'number' }),
+  currency: text('currency'),
+  status: text('status').notNull().default('pickup_pending'),
+  shippedOn: date('shipped_on'),
+  dueOn: date('due_on'),
+  deliveredOn: date('delivered_on'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('shipments_project_idx').on(t.projectId)]);
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Designer Home, part 1 (0104). Columns and keys; constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/** 0104. Private to the member who wrote it (enforced by the API). */
+export const researchNotes = pgTable('research_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  body: text('body'),
+  sources: text('sources').array().notNull().default(sql`'{}'`),
+  tags: text('tags').array().notNull().default(sql`'{}'`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('research_notes_author_idx').on(t.createdBy)]);
+
+export const personalClients = pgTable('personal_clients', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  focus: text('focus'),
+  city: text('city'),
+  email: text('email'),
+  phone: text('phone'),
+  note: text('note'),
+  performerId: uuid('performer_id').references(() => performers.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const brands = pgTable('brands', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  city: text('city'),
+  sinceYear: integer('since_year'),
+  description: text('description'),
+  categories: text('categories').array().notNull().default(sql`'{}'`),
+  favourite: boolean('favourite').notNull().default(false),
+  storageKey: text('storage_key'),
+  sha256: text('sha256'),
+  mediaType: text('media_type'),
+  byteSize: integer('byte_size'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const brandProductions = pgTable('brand_productions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  brandId: uuid('brand_id').notNull().references(() => brands.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const shopBookmarks = pgTable('shop_bookmarks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  url: text('url').notNull(),
+  description: text('description'),
+  tags: text('tags').array().notNull().default(sql`'{}'`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const savedArticles = pgTable('saved_articles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  url: text('url').notNull(),
+  publisher: text('publisher'),
+  readMinutes: integer('read_minutes'),
+  note: text('note'),
+  tags: text('tags').array().notNull().default(sql`'{}'`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Billing (0105): sales bills. Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/** 0105. What a designer invoices a client: a house or a personal client, exactly one. */
+export const salesBills = pgTable('sales_bills', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  productionHouseId: uuid('production_house_id').references(() => productionHouses.id, { onDelete: 'restrict' }),
+  personalClientId: uuid('personal_client_id').references(() => personalClients.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  issuedOn: date('issued_on').notNull(),
+  dueOn: date('due_on'),
+  paidOn: date('paid_on'),
+  status: text('status').notNull().default('draft'),
+  currency: text('currency').notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const salesBillLines = pgTable('sales_bill_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  salesBillId: uuid('sales_bill_id').notNull().references(() => salesBills.id, { onDelete: 'cascade' }),
+  description: text('description').notNull(),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+  rateMinor: bigint('rate_minor', { mode: 'number' }).notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('sales_bill_lines_bill_idx').on(t.salesBillId)]);
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Tech packs (0106). Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const techPacks = pgTable('tech_packs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  category: text('category'),
+  quantity: integer('quantity').notNull().default(1),
+  fabricSpec: text('fabric_spec'),
+  targetOn: date('target_on'),
+  notes: text('notes'),
+  priority: text('priority').notNull().default('standard'),
+  status: text('status').notNull().default('draft'),
+  assignedTo: uuid('assigned_to').references(() => users.id, { onDelete: 'set null' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('tech_packs_project_idx').on(t.projectId, t.createdAt)]);
+
+export const techPackItems = pgTable('tech_pack_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  techPackId: uuid('tech_pack_id').notNull().references(() => techPacks.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  libraryItemId: uuid('library_item_id').references(() => libraryItems.id, { onDelete: 'cascade' }),
+  sort: integer('sort').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Character profiles and palettes (0107). Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const characterProfiles = pgTable('character_profiles', {
+  characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  ageText: text('age_text'),
+  gender: text('gender'),
+  roleNote: text('role_note'),
+  bio: text('bio'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  photoStorageKey: text('photo_storage_key'),
+  photoSha256: text('photo_sha256'),
+  photoMediaType: text('photo_media_type'),
+  photoByteSize: integer('photo_byte_size'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const characterPalettes = pgTable('character_palettes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('personal'),
+  sceneKey: text('scene_key'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('character_palettes_character_idx').on(t.characterId)]);
+
+export const paletteSwatches = pgTable('palette_swatches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  paletteId: uuid('palette_id').notNull().references(() => characterPalettes.id, { onDelete: 'cascade' }),
+  hex: text('hex').notNull(),
+  sort: integer('sort').notNull().default(0),
+});
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The Students workspace (0108). Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const assignments = pgTable('assignments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  instructions: text('instructions'),
+  subject: text('subject'),
+  marks: integer('marks'),
+  dueOn: date('due_on'),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const assignmentSubmissions = pgTable('assignment_submissions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  assignmentId: uuid('assignment_id').notNull().references(() => assignments.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('in_progress'),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  fileStorageKey: text('file_storage_key'),
+  fileSha256: text('file_sha256'),
+  fileMediaType: text('file_media_type'),
+  fileByteSize: integer('file_byte_size'),
+  fileName: text('file_name'),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  grade: text('grade'),
+  feedback: text('feedback'),
+  gradedBy: uuid('graded_by').references(() => users.id, { onDelete: 'restrict' }),
+  gradedAt: timestamp('graded_at', { withTimezone: true }),
+  createdAt,
+  updatedAt,
+});
+
+export const communityGroups = pgTable('community_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const groupMembers = pgTable('group_members', {
+  groupId: uuid('group_id').notNull().references(() => communityGroups.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const communityPosts = pgTable('community_posts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  groupId: uuid('group_id').references(() => communityGroups.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull().default('discussion'),
+  body: text('body').notNull(),
+  imageStorageKey: text('image_storage_key'),
+  imageSha256: text('image_sha256'),
+  imageMediaType: text('image_media_type'),
+  imageByteSize: integer('image_byte_size'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const postComments = pgTable('post_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  postId: uuid('post_id').notNull().references(() => communityPosts.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const postReactions = pgTable('post_reactions', {
+  postId: uuid('post_id').notNull().references(() => communityPosts.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  createdAt,
+});
+
+export const lawArticles = pgTable('law_articles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  jurisdiction: text('jurisdiction').notNull(),
+  topics: text('topics').array().notNull().default(sql`'{}'::text[]`),
+  year: integer('year'),
+  summary: text('summary'),
+  sourceUrl: text('source_url').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const messageReads = pgTable('message_reads', {
+  threadId: uuid('thread_id').notNull(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0108. A member's optional school and programme, per org. */
+export const memberProfiles = pgTable('member_profiles', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  school: text('school'),
+  programme: text('programme'),
+  updatedAt,
+});
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Creative talent and the Marketplace (0109). Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const talentProfiles = pgTable('talent_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  role: text('role').notNull(),
+  headline: text('headline'),
+  skills: text('skills').array().notNull().default(sql`'{}'::text[]`),
+  rateNote: text('rate_note'),
+  city: text('city'),
+  email: text('email'),
+  phone: text('phone'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const talentJobs = pgTable('talent_jobs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  brief: text('brief'),
+  role: text('role').notNull(),
+  budgetNote: text('budget_note'),
+  status: text('status').notNull().default('open'),
+  talentId: uuid('talent_id').references(() => talentProfiles.id, { onDelete: 'set null' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const marketListings = pgTable('market_listings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  maker: text('maker'),
+  material: text('material'),
+  priceMinor: bigint('price_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  sizes: text('sizes').array().notNull().default(sql`'{}'::text[]`),
+  category: text('category').notNull(),
+  badge: text('badge'),
+  status: text('status').notNull().default('draft'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const marketEnquiries = pgTable('market_enquiries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  listingId: uuid('listing_id').notNull().references(() => marketListings.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  message: text('message').notNull(),
+  contactName: text('contact_name').notNull(),
+  contactEmail: text('contact_email').notNull(),
+  status: text('status').notNull().default('new'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const marketSaves = pgTable('market_saves', {
+  listingId: uuid('listing_id').notNull().references(() => marketListings.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  createdAt,
+});
+
+
+/** 0110. A sentence the team writes about a script's story — not a fact about the file. */
+export const scriptLoglines = pgTable('script_loglines', {
+  scriptId: uuid('script_id').primaryKey().references(() => scripts.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  logline: text('logline').notNull(),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+});

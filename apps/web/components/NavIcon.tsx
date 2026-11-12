@@ -33,6 +33,12 @@ const PATHS: Record<string, string> = {
   settings: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
   merchandise: 'M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 01-8 0z',
   marketplace: 'M3 9l2-5h14l2 5M3 9v11h18V9M3 9h18M9 20v-6h6v6',
+  // The design's remaining sidebar items and workspaces (prototype parity)
+  'content-studio': 'M4 19V5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19a2 2 0 002 2h13M8 7h7M8 11h5',
+  'budget-overview': 'M3 20h18M6 16V10M11 16V6M16 16v-4M21 16V8',
+  'report-library': 'M4 4h6v16H4zM14 4h6v16h-6zM6 8h2M16 8h2M6 12h2M16 12h2',
+  designer: 'M12 3a9 9 0 100 18c1 0 1.5-.7 1.5-1.5 0-1.2-1-1.5-1-2.5s.5-2 2-2h2a4.5 4.5 0 004.5-4.5C21 6.6 17 3 12 3zM7.5 11h.01M10 7.5h.01M15 7.5h.01',
+  'graphic-designers': 'M12 19l7-7-3-3-7 7-1 4zM14 7l3 3M3 21h6',
   // Students workspace
   students: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5',
   'student-assignments': 'M9 4h6v3H9zM6 5H4v16h16V5h-2M8 12h8M8 16h5',
@@ -46,6 +52,14 @@ const PATHS: Record<string, string> = {
   'student-glossary': 'M4 4h7a2 2 0 012 2v14a2 2 0 00-2-2H4zM20 4h-7a2 2 0 00-2 2v14a2 2 0 012-2h7z',
   'student-design-requests': 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
   'student-feedback': 'M4 4h16v12H9l-5 4z',
+  'student-budgeting': 'M12 3v18M16 7H10a2.5 2.5 0 000 5h4a2.5 2.5 0 010 5H8',
+  'student-patterns': 'M4 4h16v16H4zM4 12h16M12 4v16',
+  'student-prints': 'M4 4h16v16H4zM8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01',
+  'student-styles': 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z',
+  'student-closet': 'M5 3h14v18H5zM12 3v18M9.5 11v2M14.5 11v2',
+  'student-community': 'M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 8 1 8 5',
+  'student-chat': 'M4 5h16v10H8l-4 4z',
+  'student-laws': 'M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6zM8 21h8',
   // Controls
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5',
   menu: 'M3 6h18M3 12h18M3 18h18',
@@ -54,6 +68,8 @@ const PATHS: Record<string, string> = {
   chevron: 'M9 6l6 6-6 6',
   arrow: 'M5 12h14M13 6l6 6-6 6',
   check: 'M5 12l5 5L20 7',
+  plus: 'M12 5v14M5 12h14',
+  share: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
 };
 
 export function NavIcon({ name, size = 16 }: {

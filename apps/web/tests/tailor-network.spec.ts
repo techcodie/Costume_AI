@@ -60,6 +60,18 @@ const WORKSHOP = 'Kalyani Tailoring Works';
 const CONTACT = 'R. Kalyani';
 const CITY = 'Mumbai';
 
+/**
+ * THE DIRECTORY TABLE IS ONE TOGGLE AWAY since the prototype parity build made
+ * the design's tailor library (cards) the default on /vendors. Every test here
+ * is about the table — its form, standing and assignments — so it opens it the
+ * way a person would. The choice is remembered per browser, which each test's
+ * fresh context starts without.
+ */
+async function openDirectory(page: Page): Promise<void> {
+  await page.goto('/vendors');
+  await page.getByTestId('tlib-view-table').click();
+}
+
 async function addWorkshop(page: Page, name = WORKSHOP): Promise<void> {
   await expect(page.getByTestId('vendor-name')).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('vendor-name').fill(name);
@@ -106,7 +118,7 @@ test.describe('the directory', () => {
   test('with nothing entered it says what to do, and shows no count', async ({ page, context }) => {
     const org = await seedOrg('tailors-empty');
     await useSession(context, org);
-    await page.goto('/vendors');
+    await openDirectory(page);
 
     const dir = page.getByTestId('vendor-directory');
     await expect(dir).toBeVisible({ timeout: 15_000 });
@@ -126,7 +138,7 @@ test.describe('the directory', () => {
   test('a typed workshop is saved and counted', async ({ page, context }) => {
     const org = await seedOrg('tailors-add');
     await useSession(context, org);
-    await page.goto('/vendors');
+    await openDirectory(page);
     await expect(page.getByTestId('vendor-directory'))
       .toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
 
@@ -154,7 +166,7 @@ test.describe('the directory', () => {
   test('a typed name keeps every character, not just the first', async ({ page, context }) => {
     const org = await seedOrg('tailors-keystrokes');
     await useSession(context, org);
-    await page.goto('/vendors');
+    await openDirectory(page);
 
     const field = page.getByTestId('vendor-name');
     await expect(field).toBeVisible({ timeout: 15_000 });
@@ -177,7 +189,7 @@ test.describe('the directory', () => {
   test('a new workshop has no standing, and says nobody has said', async ({ page, context }) => {
     const org = await seedOrg('tailors-standing');
     await useSession(context, org);
-    await page.goto('/vendors');
+    await openDirectory(page);
     await expect(page.getByTestId('vendor-directory'))
       .toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
     await addWorkshop(page);
@@ -202,7 +214,7 @@ test.describe('the directory', () => {
     // in the sidebar and breadcrumbs — so it must not contain the word scanned for.
     const org = await seedOrg('tailors-no-badge');
     await useSession(context, org);
-    await page.goto('/vendors');
+    await openDirectory(page);
     await expect(page.getByTestId('vendor-directory'))
       .toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
     await addWorkshop(page);
@@ -241,7 +253,7 @@ test.describe('the directory', () => {
       body: JSON.stringify({ error: 'the directory is unavailable' }),
     }));
 
-    await page.goto('/vendors');
+    await openDirectory(page);
     const failed = page.getByTestId('vendor-failed');
     await expect(failed).toBeVisible({ timeout: 15_000 });
     await expect(failed).toContainText(/not an empty directory/i);
@@ -260,6 +272,7 @@ test.describe('the directory', () => {
     await expect(item).toHaveAttribute('data-built', 'true');
     await item.click();
     await expect(page).toHaveURL(/\/vendors/);
+    await page.getByTestId('tlib-view-table').click();
     await expect(page.getByTestId('vendor-directory')).toBeVisible({ timeout: 15_000 });
   });
 });
@@ -303,7 +316,7 @@ test.describe('saying who is making a costume', () => {
      */
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/vendors');
+    await openDirectory(page);
     await expect(page.getByTestId('vendor-directory'))
       .toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
     await addWorkshop(page);
@@ -332,7 +345,7 @@ test.describe('saying who is making a costume', () => {
     await expect(assigned.first()).toContainText(WORKSHOP);
 
     /* And the directory now counts it — a real number, from the response. */
-    await page.goto('/vendors');
+    await openDirectory(page);
     const count = page.getByTestId('vendor-assignment-count').first();
     await expect(count).toBeVisible({ timeout: 15_000 });
     await expect(count, 'the assignment did not reach the directory count').toHaveText('1');
@@ -354,7 +367,7 @@ test.describe('saying who is making a costume', () => {
      */
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/vendors');
+    await openDirectory(page);
     await expect(page.getByTestId('vendor-directory'))
       .toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
     await addWorkshop(page);

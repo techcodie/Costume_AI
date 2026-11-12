@@ -18,6 +18,7 @@ import { ProductionSwitcher } from '../../components/ProductionSwitcher';
 import { ProductionScripts, type ProductionScript } from '../../components/ProductionScripts';
 import { RenameProduction } from '../../components/RenameProduction';
 import { PageShell } from '../../components/PageShell';
+import { ProjectCards } from '../../components/Sections';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +34,8 @@ interface ProjectRow {
   /** `linked` | `legacy-text` | `none`. Which of the two the name above is. */
   productionHouseSource?: string;
   contentType?: string | null;
+  /** 0093. As the team writes it. */
+  director?: string | null;
   createdAt?: string;
 }
 
@@ -78,6 +81,7 @@ export default async function Projects(): Promise<React.ReactElement> {
                 : `${projects.length} in this organisation`}
     >
       {session === null ? <NoSession /> : null}
+      {session === null ? null : <ProjectCardsLoader currentProjectId={session.projectId} />}
 
       {unreachable ? (
         <section className="panel panel--empty" data-testid="api-unreachable">
@@ -179,6 +183,7 @@ export default async function Projects(): Promise<React.ReactElement> {
                 contentType={project.contentType ?? null}
                 productionHouseId={project.productionHouseId ?? null}
                 houseSource={project.productionHouseSource ?? 'none'}
+                director={project.director ?? null}
               />
             </div>
           ))}
@@ -199,4 +204,26 @@ export default async function Projects(): Promise<React.ReactElement> {
       ) : null}
     </PageShell>
   );
+}
+
+/** The design's production cards, read from the overview and each single script's stages. */
+async function ProjectCardsLoader({ currentProjectId }: { currentProjectId: string }): Promise<React.ReactElement | null> {
+  const session = await readSession();
+  if (session === null) return null;
+  try {
+    const r = await apiFetch<{ projects?: { id: string; title: string; status: string; director: string | null; contentLabel: string | null; houseName: string | null; scenes: number | null; coverUrl: string | null; scriptIds: string[] }[] }>(session, '/v1/projects/overview');
+    if (!r.ok) return null;
+    const projects = await Promise.all((r.body.projects ?? []).map(async (p) => {
+      let progress: { done: number; of: number } | null = null;
+      // Progress only where there is exactly one script to measure — never a guess between two.
+      if (p.scriptIds.length === 1) {
+        const st = await apiFetch<{ stages?: { done: boolean }[] }>(session, `/v1/scripts/${p.scriptIds[0] ?? ''}/stages?projectId=${p.id}`).catch(() => null);
+        if (st?.ok === true) progress = { done: (st.body.stages ?? []).filter((x) => x.done).length, of: (st.body.stages ?? []).length };
+      }
+      return { ...p, progress };
+    }));
+    return <ProjectCards projects={projects} currentProjectId={currentProjectId} />;
+  } catch {
+    return null;
+  }
 }

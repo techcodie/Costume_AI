@@ -1,0 +1,201 @@
+/**
+ * DESIGNER HOME, PART 1 (prototype parity, Prompt 5): the frame and rail, the
+ * overview, research notes, clients, the closet, brands, shop bookmarks and
+ * articles & glossary.
+ *
+ * Each test seeds its own org; rows are addressed by id; text fields are typed
+ * with more than one character.
+ */
+import { randomUUID } from 'node:crypto';
+
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import postgres from 'postgres';
+
+import { OWNER_URL, seedOrg, signToken, useSession, type Seeded } from './fixtures';
+
+async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try { return await run(sql); } finally { await sql.end({ timeout: 5 }); }
+}
+
+async function signedIn(page: Page, context: BrowserContext, label: string): Promise<Seeded> {
+  const org = await seedOrg(label);
+  await useSession(context, org);
+  return org;
+}
+
+test.describe('the frame', () => {
+  test('the Workspaces bar opens Designer Home; the rail is the design\'s, with unbuilt entries disabled', async ({ page, context }) => {
+    await signedIn(page, context, 'dh-frame');
+    await page.goto('/scene');
+    await page.getByTestId('workspace-designer').click();
+    await expect(page).toHaveURL(/\/designer$/);
+    await expect(page.getByTestId('workspace-designer')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('designer-entry-overview')).toHaveAttribute('aria-current', 'page');
+    for (const key of ['research', 'clients', 'closet', 'brands', 'shops', 'articles']) {
+      await expect(page.getByTestId(`designer-entry-${key}`)).toHaveAttribute('href', /\/designer\//);
+    }
+    // Every entry is built now (Prompt 7): none is disabled.
+    await expect(page.locator('[data-testid^="designer-entry-"][aria-disabled="true"]')).toHaveCount(0);
+  });
+});
+
+test.describe('the overview', () => {
+  test('a fresh org: the greeting names the member, every figure is a real zero, and the feed says nothing has happened', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'dh-fresh');
+    await withSql((sql) => sql`update users set display_name = 'Ines Calloway' where id = ${org.userId}::uuid`);
+    await page.goto('/designer');
+    await expect(page.getByTestId('designer-greeting')).toContainText('Ines Calloway');
+    await expect(page.getByTestId('designer-today')).toContainText('0 orders due this week');
+    await expect(page.getByTestId('designer-today')).toContainText('0 open material requests');
+    await expect(page.getByTestId('designer-tile-productions')).toHaveText('1');
+    await expect(page.getByTestId('designer-tile-spend')).toHaveText('None recorded');
+    await expect(page.getByTestId('designer-activity-empty')).toBeVisible();
+  });
+
+  test('the quick-add bar saves a research note, and it appears in the feed and on Research', async ({ page, context }) => {
+    await signedIn(page, context, 'dh-quick');
+    await page.goto('/designer');
+    await page.getByTestId('designer-quicknote-input').fill('Check brass button suppliers');
+    await page.getByTestId('designer-quicknote-save').click();
+    await expect(page.getByText('Note saved to Research')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('[data-testid="designer-event"][data-kind="note"]')).toContainText('Check brass button suppliers');
+    await page.getByTestId('designer-entry-research').click();
+    await expect(page.getByTestId('research-note')).toContainText('Check brass button suppliers');
+  });
+});
+
+test.describe('research notes', () => {
+  test('the AI control is disabled and says so; a note is private to its author', async ({ page, context, browser }) => {
+    const org = await signedIn(page, context, 'dh-private');
+    await page.goto('/designer/research');
+    const ai = page.getByTestId('research-ai');
+    await expect(ai).toBeDisabled();
+    await expect(ai).toHaveAccessibleName('Ask AI — not connected yet');
+    await page.getByTestId('research-title').fill('Naval insignia, 1812');
+    await page.getByTestId('research-tags').fill('period, navy');
+    await page.getByTestId('research-save').click();
+    await expect(page.getByTestId('research-note')).toHaveCount(1);
+
+    const second = randomUUID();
+    await withSql(async (sql) => {
+      await sql`insert into users (id, email) values (${second}, ${`b-${second}@e2e.test`})`;
+      await sql`insert into memberships (org_id, user_id, role) values (${org.orgId}, ${second}, 'designer')`;
+    });
+    const other = await browser.newContext();
+    try {
+      await useSession(other, { ...org, userId: second, token: signToken(second) });
+      const theirs = await other.newPage();
+      await theirs.goto('/designer/research');
+      await expect(theirs.getByTestId('research-empty')).toBeVisible();
+      await expect(theirs.getByTestId('research-note')).toHaveCount(0);
+    } finally {
+      await other.close();
+    }
+  });
+});
+
+test.describe('the libraries', () => {
+  test('clients: houses with their productions, and a personal client added and deleted with a toast', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'dh-clients');
+    await withSql(async (sql) => {
+      const [h] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${org.orgId}, 'Lantern Pictures', ${org.userId}::uuid) returning id`;
+      await sql`update projects set production_house_id = ${h?.id ?? ''} where id = ${org.projectId}`;
+    });
+    await page.goto('/designer/clients');
+    await expect(page.getByTestId('clients-house')).toContainText('dh-clients Feature');
+    await page.getByTestId('clients-sub-personal').click();
+    await expect(page.getByTestId('personal-clients-empty')).toBeVisible();
+    await page.getByTestId('personal-clients-add').click();
+    await page.getByTestId('personal-clients-field-name').fill('A. Okafor');
+    await page.getByTestId('personal-clients-field-email').fill('a@okafor.example');
+    await page.getByTestId('personal-clients-save').click();
+    const item = page.getByTestId('personal-clients-item');
+    await expect(item).toHaveCount(1);
+    const id = await item.getAttribute('data-item');
+    await page.getByTestId(`personal-clients-delete-${id}`).click();
+    await page.getByTestId(`personal-clients-delete-${id}-confirm`).click();
+    await expect(page.getByText('Deleted')).toBeVisible();
+    await expect(page.getByTestId('personal-clients-item')).toHaveCount(0);
+  });
+
+  test('closet: a piece saved with the category the select showed, and chips counting it', async ({ page, context }) => {
+    await signedIn(page, context, 'dh-closet');
+    await page.goto('/designer/closet');
+    await expect(page.getByTestId('closet')).toHaveAttribute('data-hydrated', 'true');
+    await page.getByTestId('closet-add').click();
+    await page.getByTestId('closet-field-title').fill('Waxed field jacket');
+    await page.getByTestId('closet-field-brand').fill('Loom & Lantern');
+    await page.getByTestId('closet-save').click();
+    await expect(page.getByTestId('closet-item')).toHaveCount(1);
+    // The select showed "Outerwear" untouched; that is what was saved and counted.
+    await expect(page.getByTestId('closet-chip-outerwear')).toContainText('1');
+    await expect(page.getByTestId('designer-count-closet')).toHaveText('0'); // server-rendered before the add
+    await page.reload();
+    await expect(page.getByTestId('designer-count-closet')).toHaveText('1');
+  });
+
+  test('brands: favourite toggles, and a production is linked and counted', async ({ page, context }) => {
+    await signedIn(page, context, 'dh-brands');
+    await page.goto('/designer/brands');
+    await expect(page.getByTestId('brands-empty')).toBeVisible();
+    await page.getByTestId('brands-add').click();
+    await page.getByTestId('brands-name').fill('Loom & Lantern');
+    await page.getByTestId('brands-since').fill('2011');
+    await page.getByTestId('brands-save').click();
+    const card = page.getByTestId('brand');
+    await expect(card).toHaveCount(1);
+    const id = await card.getAttribute('data-brand');
+    await page.getByTestId(`brand-fav-${id}`).click();
+    await expect(page.getByTestId(`brand-fav-${id}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId(`brand-worked-${id}`)).toContainText('Worked with 0 productions');
+    await page.getByTestId(`brand-link-select-${id}`).selectOption({ label: 'dh-brands Feature' });
+    await page.getByTestId(`brand-link-${id}`).click();
+    await expect(page.getByTestId(`brand-worked-${id}`)).toContainText('Worked with 1 production: dh-brands Feature');
+  });
+
+  test('shops: a bookmark opens in a new tab without referrer', async ({ page, context }) => {
+    await signedIn(page, context, 'dh-shops');
+    await page.goto('/designer/shops');
+    await page.getByTestId('shops-add').click();
+    await page.getByTestId('shops-field-name').fill('Thread Street');
+    await page.getByTestId('shops-field-url').fill('https://thread-street.example');
+    await page.getByTestId('shops-field-tags').fill('trims, buttons');
+    await page.getByTestId('shops-save').click();
+    const item = page.getByTestId('shops-item');
+    await expect(item).toHaveCount(1);
+    const id = await item.getAttribute('data-item');
+    const open = page.getByTestId(`shops-open-${id}`);
+    await expect(open).toHaveAttribute('href', 'https://thread-street.example');
+    await expect(open).toHaveAttribute('target', '_blank');
+    await expect(open).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(item).toContainText('trims, buttons');
+  });
+
+  test('articles: chips per production with real counts and Untagged; the glossary tab', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'dh-articles');
+    await withSql((sql) => sql`insert into saved_articles (org_id, project_id, title, url, created_by) values
+      (${org.orgId}, ${org.projectId}, 'Ageing wool by hand', 'https://notes.example/a', ${org.userId}::uuid),
+      (${org.orgId}, null, 'Bias cutting basics', 'https://notes.example/b', ${org.userId}::uuid)`);
+    await page.goto('/designer/articles');
+    await expect(page.getByTestId('articles-item')).toHaveCount(2);
+    await expect(page.getByTestId(`articles-chip-${org.projectId}`)).toContainText('1');
+    await page.getByTestId('articles-chip-none').click();
+    await expect(page.getByTestId('articles-item')).toHaveCount(1);
+    await expect(page.getByTestId('articles-item')).toContainText('Bias cutting basics');
+    await page.getByTestId('articles-tab-glossary').click();
+    await expect(page.getByTestId('glossary-term').first()).toBeVisible();
+  });
+});
+
+test('at 390px nothing scrolls sideways on Designer Home', async ({ page, context }) => {
+  await signedIn(page, context, 'dh-390');
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const route of ['/designer', '/designer/research', '/designer/clients', '/designer/closet', '/designer/brands', '/designer/shops', '/designer/articles']) {
+    await page.goto(route);
+    await expect(page.getByTestId('designer-rail')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(0);
+  }
+});

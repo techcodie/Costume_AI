@@ -33,3 +33,32 @@ export async function forward(
   if (result.status === 204) return new Response(null, { status: 204 });
   return NextResponse.json(result.body, { status: result.status });
 }
+
+
+/**
+ * A catch-all proxy for one API prefix, for the prototype parity build's
+ * screens, which have many small routes under a few prefixes.
+ *
+ * `/api/<web prefix>/<rest>?<query>` forwards to `<api prefix>/<rest>?<query>`
+ * with the session's `projectId` added — the API checks it wherever a route is
+ * production-scoped and ignores it elsewhere, so the browser never chooses which
+ * production a request is about. Bodies and status codes pass through; a 204
+ * stays empty.
+ */
+export function catchAll(apiPrefix: (session: Session) => string): Record<
+  'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  (request: Request, context: { params: Promise<{ rest?: string[] }> }) => Promise<Response>
+> {
+  const handle = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') =>
+    async (request: Request, context: { params: Promise<{ rest?: string[] }> }): Promise<Response> => {
+      const { rest = [] } = await context.params;
+      const incoming = new URL(request.url);
+      return forward(request, method, (session) => {
+        const query = new URLSearchParams(incoming.search);
+        query.set('projectId', session.projectId);
+        const tail = rest.map((part) => encodeURIComponent(part)).join('/');
+        return `${apiPrefix(session)}${tail === '' ? '' : `/${tail}`}?${query.toString()}`;
+      });
+    };
+  return { GET: handle('GET'), POST: handle('POST'), PUT: handle('PUT'), PATCH: handle('PATCH'), DELETE: handle('DELETE') };
+}

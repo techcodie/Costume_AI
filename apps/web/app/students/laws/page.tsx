@@ -1,0 +1,18 @@
+/** Students workspace — Fashion Laws: official sources, summaries only where a person wrote one. */
+import { PageShell } from '../../../components/PageShell';
+import { NoSession } from '../../../components/StatePanels';
+import { readSession } from '../../../lib/proxy';
+import { Laws } from '../../../components/StudentsWorkspace';
+
+export const dynamic = 'force-dynamic';
+
+export default async function Page(): Promise<React.ReactElement> {
+  const session = await readSession();
+  return (
+    <PageShell active="student-laws" workspace="students" title={<>Fashion <em>Laws</em></>} crumb={session === null ? 'NOT SIGNED IN' : 'Students workspace'}>
+      {session === null ? <NoSession /> : (
+        <Laws />
+      )}
+    </PageShell>
+  );
+}

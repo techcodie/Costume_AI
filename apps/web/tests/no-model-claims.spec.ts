@@ -104,6 +104,22 @@ const ROUTES = [
   '/scene/character',
   // Costume flow: the cast and the costume numbering are the parser's and the rules'.
   '/scene/flow',
+  // Prototype parity, Prompt 3: the tailor library narrowed to this production.
+  // The profile tabs are dynamic routes and are scanned by tailor-profile.spec.
+  '/vendors?assigned=1',
+  // Designer Home (Prompt 5): the research screen especially must not claim a model.
+  '/designer', '/designer/research', '/designer/clients', '/designer/closet',
+  '/designer/brands', '/designer/shops', '/designer/articles',
+  '/designer/billing', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
+  '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',
+  // Prompt 7.
+  '/designer/moodboards', '/designer/made-to-measure', '/designer/measurements', '/designer/styling', '/designer/tech-packs',
+  // Prompt 11.
+  '/content-studio', '/reports', '/budget/overview',
+  // Prompt 10.
+  '/graphic-designers', '/marketplace', '/marketplace/inbox',
+  // Prompt 9.
+  '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {

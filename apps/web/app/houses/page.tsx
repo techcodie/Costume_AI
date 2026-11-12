@@ -28,7 +28,8 @@
 import { NoSession } from '../../components/StatePanels';
 import { ProductionHouses } from '../../components/ProductionHouses';
 import { PageShell } from '../../components/PageShell';
-import { readSession } from '../../lib/proxy';
+import { apiFetch, readSession } from '../../lib/proxy';
+import { HouseCards } from '../../components/Sections';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +42,18 @@ export default async function Houses(): Promise<React.ReactElement> {
       title={<>Production <em>Houses</em></>}
       crumb={session === null ? 'NOT SIGNED IN' : 'WHO THIS PRODUCTION WORKS FOR'}
     >
-      {session === null ? <NoSession /> : <ProductionHouses />}
+      {session === null ? <NoSession /> : <><HouseCardsLoader /><ProductionHouses /></>}
     </PageShell>
   );
+}
+
+async function HouseCardsLoader(): Promise<React.ReactElement | null> {
+  const session = await readSession();
+  if (session === null) return null;
+  try {
+    const r = await apiFetch<{ houses?: Parameters<typeof HouseCards>[0]['houses'] }>(session, '/v1/production-houses/overview');
+    return r.ok ? <HouseCards houses={r.body.houses ?? []} /> : null;
+  } catch {
+    return null;
+  }
 }

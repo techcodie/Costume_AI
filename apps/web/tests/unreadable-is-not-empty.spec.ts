@@ -107,7 +107,7 @@ const PAGES: readonly Unreadable[] = [
    *                      Two of the three test `!result.ok` directly rather
    *                      than through lib/proxy's `unreadable()` helper, which
    *                      is why a search for that helper does not find them.
-   *   vendor-failed      /vendors fetches on the CLIENT: setPhase('failed').
+   *   tlib-failed        /vendors fetches on the CLIENT: setPhase('failed').
    *   phx-failed         /houses, likewise.
    *   cfg-failed         /settings, likewise.
    */
@@ -120,7 +120,9 @@ const PAGES: readonly Unreadable[] = [
   /* The studio stays mounted with an empty cast on purpose — you can draw and
      cannot save — so the refusal sits ABOVE it rather than replacing it. */
   { route: '/embroidery', marker: 'api-unreachable' },
-  { route: '/vendors', marker: 'vendor-failed', empty: 'vendor-empty' },
+  /* /vendors is the Tailor Network library since the prototype parity build (Prompt 3); its own
+     failed and empty states. The directory table is one toggle away and keeps vendor-failed. */
+  { route: '/vendors', marker: 'tlib-failed', empty: 'tlib-empty' },
   { route: '/houses', marker: 'phx-failed', empty: 'phx-empty' },
   { route: '/settings', marker: 'cfg-failed' },
   /* The Sizes & Measurements tabs that read on the CLIENT: setPhase('failed'). */

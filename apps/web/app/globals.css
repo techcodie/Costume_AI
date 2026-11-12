@@ -140,6 +140,13 @@
   --pin-note: #4a4239;
   --pin-comment: #1f5e3f;
   --pin-dim: rgba(28, 24, 20, .28);
+  /* prototype parity: Monogram grounds — MONOGRAM in tokens.ts */
+  --monogram-1: #7a3b2e;
+  --monogram-2: #2f5a4a;
+  --monogram-3: #4a4a7a;
+  --monogram-4: #7a5a1e;
+  --monogram-5: #5a3a5e;
+  --monogram-6: #2f4f6a;
 
   /* type — half-pixels kept on purpose, see tokens.ts */
   --font-serif: 'Bodoni Moda', serif;
@@ -244,26 +251,6 @@ html, body {
   color: var(--nav-meta); letter-spacing: .7px;
 }
 
-/* Phase 41: Designer/Students, a navigation choice, not a permissions
-   boundary -- see WorkspaceSwitcher.tsx's own header. Same visual
-   language as the nav it sits inside (mono label type, the nav's own
-   rule colour for the inactive/idle state, --accent for the selected
-   one), not a second colour system. */
-.workspace-switcher {
-  display: flex; gap: 2px; margin-top: var(--space-lg);
-  background: var(--nav-rule); border-radius: var(--radius); padding: 2px;
-}
-.workspace-switcher__option {
-  flex: 1; text-align: center; padding: var(--space-xs) var(--space-sm);
-  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .4px;
-  color: var(--nav-meta); text-decoration: none; border-radius: calc(var(--radius) - 2px);
-  transition: all .16s ease;
-}
-.workspace-switcher__option:hover { color: var(--nav-text); }
-.workspace-switcher__option.is-active {
-  background: var(--accent); color: var(--on-accent); font-weight: 600;
-}
-
 .nav__groups { flex: 1; overflow-y: auto; padding: var(--space-md) var(--space-lg) var(--space-lg); }
 .nav__group { margin-bottom: var(--space-xl); }
 .nav__group-label {
@@ -336,16 +323,6 @@ html, body {
   .nav__item { justify-content: center; padding: var(--space-md) var(--space-sm); gap: 0; }
   .nav__item > span:not(.nav__icon) { display: none; }
   .nav__status { display: none; }
-  /* Phase 41: the WorkspaceSwitcher's own two text labels ("Designer",
-     "Students") have no icon-only form, and were never reached by the
-     `.nav__item` rule above since the switcher isn't built from nav items —
-     a real 320px screenshot showed them overflowing the 56px rail by 13px.
-     Same treatment as .nav__wordmark/.nav__rule-row just above: hidden at
-     this breakpoint, not squeezed. Switching workspaces is still reachable
-     from within the Students/Designer page itself at this width (both
-     Sidebar.tsx and StudentNav.tsx render it at the top of `.nav__head`,
-     which stays in the DOM, just visually hidden here). */
-  .workspace-switcher { display: none; }
 }
 
 /* ── page header ────────────────────────────────────────────────────────── */

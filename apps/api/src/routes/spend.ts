@@ -89,6 +89,11 @@ interface SpendRow {
   created_by: string;
   created_at: string;
   author_email: string | null;
+  // 0105 — optional; null for every row recorded before them.
+  vendor_id: string | null;
+  due_on: string | null;
+  paid_on: string | null;
+  overdue: boolean;
 }
 
 /** The wire shape. `amountMinor` is a number of PAISE, never a float of rupees. */
@@ -109,6 +114,11 @@ function toDto(r: SpendRow) {
     current: r.superseded_by === null && r.voided_reason === null,
     enteredBy: r.author_email,
     enteredAt: r.created_at,
+    vendorId: r.vendor_id,
+    dueOn: r.due_on,
+    paidOn: r.paid_on,
+    /** Paid when a payment date is recorded; overdue when the due date has passed unpaid; else pending. Computed, never stored. */
+    payStatus: r.paid_on !== null ? 'paid' : r.overdue ? 'overdue' : 'pending',
   };
 }
 
@@ -117,7 +127,9 @@ async function readRows(tx: OrgTx, scriptId: string): Promise<SpendRow[]> {
     select s.id, s.change_key, s.amount_minor::text as amount_minor, s.currency,
            s.payee, s.reference, s.incurred_on::text as incurred_on, s.note,
            s.supersedes, s.superseded_by, s.voided_reason,
-           s.created_by, s.created_at, u.email as author_email
+           s.created_by, s.created_at, u.email as author_email,
+           s.vendor_id, s.due_on::text as due_on, s.paid_on::text as paid_on,
+           (s.paid_on is null and s.due_on is not null and s.due_on < current_date) as overdue
     from wardrobe_spend s
     left join users u on u.id = s.created_by
     where s.script_id = ${scriptId}::uuid
@@ -223,6 +235,24 @@ export function registerSpend(app: FastifyInstance, orgRoute: OrgRouteWrapper): 
     }
 
     /*
+     * 0105 — ADDITIVE AND OPTIONAL. Which workshop sent the invoice, and when it
+     * falls due and was paid. Absent means exactly what it meant before.
+     */
+    const vendorId = body['vendorId'] ?? null;
+    if (vendorId !== null) {
+      if (typeof vendorId !== 'string' || !UUID.test(vendorId)) return reply.code(400).send({ error: 'vendorId must be a uuid' });
+      const [v] = await tx<{ id: string }[]>`select id from vendors where id = ${vendorId}::uuid`;
+      if (v === undefined) return reply.code(404).send({ error: 'vendor not found' });
+    }
+    const dueOn = body['dueOn'] ?? null;
+    const paidOn = body['paidOn'] ?? null;
+    for (const [key, v] of [['dueOn', dueOn], ['paidOn', paidOn]] as const) {
+      if (v !== null && (typeof v !== 'string' || !ISO_DATE.test(v))) {
+        return reply.code(400).send({ error: `${key} must be a YYYY-MM-DD date` });
+      }
+    }
+
+    /*
      * A CORRECTION IS A NEW ROW THAT MARKS THE OLD ONE, in one transaction.
      *
      * `supersedes` names the row being corrected. The partial unique index
@@ -262,17 +292,21 @@ export function registerSpend(app: FastifyInstance, orgRoute: OrgRouteWrapper): 
     const [row] = await tx<SpendRow[]>`
       insert into wardrobe_spend
         (org_id, script_id, change_key, amount_minor, currency,
-         payee, reference, incurred_on, note, supersedes, created_by)
+         payee, reference, incurred_on, note, supersedes, created_by,
+         vendor_id, due_on, paid_on)
       values
         (${membership.orgId}::uuid, ${scriptId}::uuid, ${changeKey},
          ${amountMinor}, ${currency},
          ${payee}, ${reference}, ${incurredOn}::date, ${note},
-         ${(supersedes as string | undefined) ?? null}, ${membership.userId}::uuid)
+         ${(supersedes as string | undefined) ?? null}, ${membership.userId}::uuid,
+         ${vendorId as string | null}, ${dueOn as string | null}::date, ${paidOn as string | null}::date)
       returning id, change_key, amount_minor::text as amount_minor, currency, payee,
                 reference, incurred_on::text as incurred_on, note, supersedes,
                 superseded_by, voided_reason, created_by, created_at,
                 (select email from users where id = ${membership.userId}::uuid)
-                  as author_email`;
+                  as author_email,
+                vendor_id, due_on::text as due_on, paid_on::text as paid_on,
+                (paid_on is null and due_on is not null and due_on < current_date) as overdue`;
     if (row === undefined) {
       throw new Error('impossible: the insert returned no row and did not throw');
     }

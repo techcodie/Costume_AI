@@ -1,0 +1,86 @@
+'use client';
+
+/**
+ * The hero's four actions (design 9795–9800).
+ *
+ *   Message   — opens Material Requests and focuses the team thread about
+ *               this tailor (members of your team; the tailor does not see it).
+ *   Shortlist — sets the standing to preferred, attributed to you.
+ *   New Order — opens the order form on the Profile tab.
+ *   Suspend   — sets the standing to do-not-use, with a required reason, after
+ *               a confirmation.
+ *
+ * Nothing here is a "verification"; a standing is your team's opinion with your
+ * name on it, and the profile says whose.
+ */
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+
+import { ConfirmAction } from './ConfirmAction';
+
+export function TailorHeroActions({ vendorId, vendorName, standing }: {
+  vendorId: string;
+  vendorName: string;
+  standing: string;
+}): React.ReactElement {
+  const router = useRouter();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const setStanding = async (next: string, note: string | null): Promise<void> => {
+    setError(null);
+    const r = await fetch(`/api/vendors/${vendorId}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ standing: next, standingNote: note }),
+    });
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({})) as { error?: string };
+      setError(body.error ?? `The standing was not changed (${r.status}).`);
+      return;
+    }
+    router.refresh();
+  };
+
+  return (
+    <div className="tprof__actions" data-testid="tprof-actions">
+      <Link href={`/vendors/${vendorId}/requests#thread`} className="button button--ghost button--sm" data-testid="tprof-message">
+        Message
+      </Link>
+      {standing === 'preferred' ? (
+        <button type="button" className="button button--ghost button--sm" data-testid="tprof-unshortlist"
+          onClick={() => { void setStanding('none', null); }}>
+          Remove from shortlist
+        </button>
+      ) : (
+        <button type="button" className="button button--ghost button--sm" data-testid="tprof-shortlist"
+          onClick={() => { void setStanding('preferred', null); }}>
+          Shortlist
+        </button>
+      )}
+      <Link href={`/vendors/${vendorId}?order=new#orders`} className="button button--sm" data-testid="tprof-new-order">
+        New Order
+      </Link>
+      {standing === 'do_not_use' ? (
+        <button type="button" className="button button--ghost button--sm" data-testid="tprof-unsuspend"
+          onClick={() => { void setStanding('none', null); }}>
+          Lift suspension
+        </button>
+      ) : (
+        <div className="tprof__suspend">
+          <label className="visually-hidden" htmlFor="tprof-suspend-reason">Reason for suspending {vendorName}</label>
+          <input id="tprof-suspend-reason" className="phx__input" placeholder="Reason (required to suspend)"
+            value={reason} maxLength={300} data-testid="tprof-suspend-reason" onChange={(e) => setReason(e.target.value)} />
+          <ConfirmAction
+            label="Suspend" confirmLabel="Suspend this workshop"
+            consequence={`${vendorName} will be marked “Do not use”, with your name and this reason against it.`}
+            disabled={reason.trim() === ''}
+            onConfirm={() => { void setStanding('do_not_use', reason.trim()); }}
+            testid="tprof-suspend"
+          />
+        </div>
+      )}
+      {error === null ? null : <p className="tprof__error" role="alert">{error}</p>}
+    </div>
+  );
+}

@@ -80,6 +80,15 @@ export const COLOR = {
  * white number they carry. `dim` is the overlay laid over a picture while a
  * tool is armed.
  */
+/**
+ * MONOGRAM grounds (prototype parity). Where the design shows a photograph of a
+ * person or a business and there is no uploaded image, the initials sit on one
+ * of these, picked by a hash of the name so the same name always gets the same
+ * colour. Never a stock photograph. Each clears 4.5:1 for the light initials.
+ * Mirrored as `--monogram-1` … `--monogram-6` in globals.css.
+ */
+export const MONOGRAM = ['#7a3b2e', '#2f5a4a', '#4a4a7a', '#7a5a1e', '#5a3a5e', '#2f4f6a'] as const;
+
 export const PIN = {
   color: '#8a5a0e',
   print: '#5f4380',
@@ -318,4 +327,67 @@ export const COPY = {
   generating: 'Reading…',
   /** NOT RENDERED. The prototype's loading line, which was never accurate for us. */
   thinking: 'Reading the script and finding scene boundaries, cast and page ranges…',
+} as const;
+
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * THEMES (prototype parity, Prompt 13 — D3).
+ *
+ * `prototype` is the approved design's look and the DEFAULT; `paper` is the
+ * look this product shipped with, one click away in Settings → Appearance.
+ * One attribute on <html> switches every screen; no component reads a theme.
+ * The switch mechanism is copied from web/theme-funky (c0eb5c6); that branch's
+ * own theme is not.
+ *
+ * PROTOTYPE is a DELTA over COLOR, mirrored in parity.css under
+ * :root[data-theme="prototype"] (tokens-mirror-the-stylesheet.spec checks it).
+ * Two of the design's values were darkened, measured: its muted #8a6e3a is
+ * 3.94:1 on its own ground and its tertiary #a68b56 2.67:1 — both below AA for
+ * the 12.5px text they colour. #6f5629 (5.66:1) and #7a5f2e (4.91:1) are the
+ * same hue, darker. Print routes never carry a theme.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+export const THEMES = ['prototype', 'paper'] as const;
+export type ThemeName = (typeof THEMES)[number];
+export const DEFAULT_THEME: ThemeName = 'prototype';
+/** Where a choice other than the default is remembered. Read before first paint (layout.tsx). */
+export const THEME_STORAGE_KEY = 'costume-theme';
+
+export const PROTOTYPE: { [K in keyof typeof COLOR]?: string } = {
+  ground: '#efe8d8',
+  surface: '#faf5e8',
+  inset: '#f5efe0',
+  panel: '#f5efe0',
+  onAccent: '#faf5e8',
+  ink: '#1b3a5c',
+  inkSecondary: '#254a75',
+  inkBody: '#254a75',
+  inkMuted: '#6f5629',
+  inkTertiary: '#7a5f2e',
+  rule: '#d9c9a3',
+  ruleStrong: '#c9b78e',
+  ruleSoft: '#d9c9a3',
+  ruleFaint: '#e6dab9',
+  accent: '#1b3a5c',
+  accentHover: '#0f2743',
+  accentGradientFrom: '#254a75',
+  accentGradientTo: '#1b3a5c',
+  navGround: '#f5edda',
+  navText: '#1b3a5c',
+  navRule: '#d9c9a3',
+  navMeta: '#6f5629',
+  navMetaDim: '#7a5f2e',
+  navItem: '#254a75',
+  warnBg: '#f6e6d8',
+  warnInk: '#a64426',
+  goodBg: '#e6efdf',
+  goodInk: '#3a6b3a',
+};
+
+/** The design's type and corners, under the prototype theme only. */
+export const PROTOTYPE_TYPE = {
+  serif: "'Fraunces', serif",
+  sans: "'Inter', sans-serif",
+  radius: '10px',
+  radiusCard: '14px',
 } as const;

@@ -223,7 +223,25 @@ The prototype is a single file with 18 top-level sections, switched by
 them — Settings has no section at all — and a second "Workspaces" switcher lower
 down reaches the remaining 6.
 
-### Where this stands, in one paragraph
+### Where this stands — updated by the prototype parity build (2026-11)
+
+**Every section of preview17 is now built, Content Studio included, and nothing in the
+sidebar or the Workspaces bar is disabled.** That build was planned against preview17 and
+finished the day preview22 arrived; preview22's five added layers (roles and sign-in, the
+project workspace, the top Menu bar, Tailor Desk v2 and cast space v2, the student layer) are
+not built by it, and its theme gives buttons raised shadows where preview22 says none. The build reversed two earlier refusals (D1, D2):
+Content Studio exists as a **script library and reader** — every script in the organisation,
+the parser's scenes and pages, a logline a person types, the book reader — and it **writes
+nothing with a model**; AI controls elsewhere (Research notes, Hair & Makeup) are disabled and
+say "not connected yet". New routes: `/designer/*` (seventeen screens), `/students/*` (every tab),
+`/graphic-designers`, `/marketplace`, `/characters/[id]/*` (six profile tabs), `/content-studio`,
+`/reports`, `/budget/overview`. What each still refuses: no "verified" anywhere, no checkout or
+cart, no invented counts, no 3D render (styling says "2D preview"), no summary of a law that
+nobody wrote. The full record is `docs/prototype-parity-build-log.md`.
+
+The paragraphs below are kept as they were written before that build.
+
+### Where this stood, in one paragraph (before the parity build)
 
 **Every section of the prototype is built except Content Studio.** The tables
 below used to say the opposite and were simply stale — nine screens were marked

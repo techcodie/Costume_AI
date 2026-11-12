@@ -36,7 +36,15 @@ test.describe('students workspace', () => {
     expect(bodyText).not.toMatch(/Welcome,\s+\w/);
   });
 
-  test('the workspace switcher moves between Designer and Students, both directions, with no console errors', async ({
+  /*
+   * THE WORKSPACES BAR replaced the Designer / Students switch in the rail
+   * (prototype parity, design 5283–5291). The switch's own tests went with it:
+   * its `role="tab"` arrow-key behaviour belonged to a tablist that no longer
+   * exists — the bar is a list of links, which the keyboard already handles.
+   * Designer is disabled until /designer is built, so the way back to the
+   * designer pages from here is any built workspace that lives there.
+   */
+  test('the Workspaces bar moves between Students and the designer pages, both directions, with no console errors', async ({
     page, context,
   }) => {
     const org = await seedOrg('students-switcher');
@@ -47,56 +55,21 @@ test.describe('students workspace', () => {
 
     await page.goto('/students');
     await expect(page.getByTestId('students-page')).toBeVisible();
-    await expect(page.getByTestId('workspace-switch-students')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('workspace-switch-designer')).toHaveAttribute('aria-selected', 'false');
+    await expect(page.getByTestId('workspace-students')).toHaveAttribute('aria-current', 'page');
 
-    await page.getByTestId('workspace-switch-designer').click();
-    await expect(page).toHaveURL(/\/scene/);
-    // THE DESIGNER WORKSPACE IS UNTOUCHED -- its own nav, unchanged.
+    await page.getByTestId('workspace-budget').click();
+    await expect(page).toHaveURL(/\/budget/);
+    // THE DESIGNER SIDEBAR IS UNTOUCHED -- its own nav, unchanged.
     await expect(page.getByTestId('nav-sizes')).toBeVisible();
-    await expect(page.getByTestId('workspace-switch-designer')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('workspace-students')).not.toHaveAttribute('aria-current', 'page');
 
-    await page.getByTestId('workspace-switch-students').click();
+    await page.getByTestId('workspace-students').click();
     await expect(page).toHaveURL(/\/students/);
     await expect(page.getByTestId('students-page')).toBeVisible();
 
     expect(consoleErrors, 'no uncaught page errors switching workspaces either direction').toEqual([]);
   });
 
-  /**
-   * Phase 44: `role="tab"` makes a real promise to assistive tech -- WAI
-   * -ARIA's own arrow-key navigation between tabs. A real keyboard probe
-   * found it missing (ArrowRight on a focused tab did nothing) before this
-   * test and its matching fix existed. "Manual activation": the arrow moves
-   * FOCUS only, since each option is a full page navigation, not an in-page
-   * panel swap -- auto-navigating on a bare arrow press would be a worse
-   * surprise than the missing arrow-key support was.
-   */
-  test('the workspace switcher supports real arrow-key navigation between tabs, in both directions', async ({
-    page, context,
-  }) => {
-    const org = await seedOrg('students-switcher-arrows');
-    await useSession(context, org);
-    await page.goto('/students');
-
-    const designerTab = page.getByTestId('workspace-switch-designer');
-    const studentsTab = page.getByTestId('workspace-switch-students');
-
-    await designerTab.focus();
-    await expect(designerTab).toBeFocused();
-    await page.keyboard.press('ArrowRight');
-    await expect(studentsTab).toBeFocused();
-    // ARROW MOVES FOCUS ONLY -- still on /students, nothing navigated yet.
-    await expect(page).toHaveURL(/\/students$/);
-
-    await page.keyboard.press('ArrowLeft');
-    await expect(designerTab).toBeFocused();
-
-    // Enter on the focused tab activates it (native link behaviour) --
-    // Designer is focused right here, so this lands on /scene.
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/scene/);
-  });
 
   test('assignment status filtering is real -- clicking a tab changes the active one and the shown count', async ({
     page, context,
@@ -116,8 +89,8 @@ test.describe('students workspace', () => {
     await expect(page.getByTestId('students-assignment-filter-all')).toHaveAttribute('aria-selected', 'false');
     await expect(page.getByTestId('students-assignments-empty')).toHaveText('Submitted: 0 assignments.');
 
-    // AND IT IS HONEST: every status reads 0, because no assignment system
-    // exists yet -- never a fabricated count.
+    // AND IT IS HONEST: a fresh org has no assignments, so every status reads
+    // 0 -- counted from real rows (Prompt 9), never a fabricated count.
     for (const status of ['all', 'not-started', 'in-progress', 'submitted']) {
       await expect(page.getByTestId(`students-assignment-filter-${status}`)).toContainText('· 0');
     }
@@ -158,46 +131,27 @@ test.describe('students workspace', () => {
     await expect(allTab).toBeFocused();
   });
 
-  test('the project-creation panel is honest: Script is real, Project/Scene/Idea Pool are explicitly not built', async (
+  test('Start something new: Project opens the new-project dialog, Script goes to Scene Studio, Idea pool to study boards', async (
     { page, context },
   ) => {
+    // Prompt 9 made all three real; the Scene option was dropped, as the design has it.
     const org = await seedOrg('students-start-new');
     await useSession(context, org);
     await page.goto('/students');
     await expect(page.getByTestId('students-start-new')).toBeVisible();
-
-    // SCRIPT IS A REAL LINK, to the real Scene Studio upload flow.
-    const scriptOption = page.getByTestId('students-start-script');
-    await expect(scriptOption).toHaveAttribute('href', '/scene');
-    await scriptOption.click();
-    await expect(page).toHaveURL(/\/scene/);
-    await expect(page.getByTestId('nav-scene')).toBeVisible();
-
-    await page.goto('/students');
-    // THE OTHER THREE ARE EXPLICITLY DISABLED, never a dead link pretending
-    // to work -- the same aria-disabled + no-href convention Sidebar.tsx
-    // already established for its own unbuilt items.
-    for (const key of ['project', 'scene', 'idea-pool']) {
-      const option = page.getByTestId(`students-start-${key}`);
-      await expect(option).toHaveAttribute('aria-disabled', 'true');
-      await expect(option).not.toHaveAttribute('href');
-    }
+    await expect(page.getByTestId('students-start-script')).toHaveAttribute('href', '/scene');
+    await expect(page.getByTestId('students-start-idea-pool')).toHaveAttribute('href', '/students/moodboards');
+    await expect(page.getByTestId('students-start-project').getByRole('button', { name: /new project/i })).toBeVisible();
+    await expect(page.getByTestId('students-start-scene')).toHaveCount(0);
   });
 
-  test('the Students nav marks genuinely unbuilt items SOON, never as dead links', async ({ page, context }) => {
+  test('every Students nav item is built: Assignments and Instructor Feedback are real links now', async ({ page, context }) => {
     const org = await seedOrg('students-nav-soon');
     await useSession(context, org);
     await page.goto('/students');
-
-    const assignmentsItem = page.getByTestId('student-nav-student-assignments');
-    await expect(assignmentsItem).toHaveAttribute('aria-disabled', 'true');
-    await expect(assignmentsItem).toContainText('SOON');
-
-    const feedbackItem = page.getByTestId('student-nav-student-feedback');
-    await expect(feedbackItem).toHaveAttribute('aria-disabled', 'true');
-    await expect(feedbackItem).toContainText('SOON');
-
-    // AND THE BUILT ONES ARE REAL NAVIGATION, not placeholders.
+    await expect(page.getByTestId('student-nav-student-assignments')).toHaveAttribute('href', '/students/assignments');
+    await expect(page.getByTestId('student-nav-student-feedback')).toHaveAttribute('href', '/students/feedback');
+    await expect(page.locator('[data-testid^="student-nav-"][aria-disabled="true"]')).toHaveCount(0);
     await page.getByTestId('student-nav-student-moodboards').click();
     await expect(page).toHaveURL(/\/moodboards/);
   });
@@ -218,58 +172,38 @@ test.describe('students workspace', () => {
   });
 
   /**
-   * A REAL DEFECT found at 320px that the scrollWidth-based overflow test
-   * above does NOT catch: the switcher's own "Designer"/"Students" text
-   * labels bled out of the 56px icon rail into the main content area --
-   * visible overlap, confirmed with a real screenshot, but it did not
-   * grow `document.documentElement.scrollWidth` (the rail's own fixed
-   * width does not expand, its overflowing children just paint past its
-   * edge), so a page-level overflow assertion alone would have missed it.
-   * Tested directly instead: the switcher must not be visible at the icon
-   * -rail breakpoint on EITHER workspace, confirming the fix itself
-   * (`.workspace-switcher { display: none }` inside the existing
-   * `@media (max-width: 640px)` block Phase 27 already established).
+   * AT 320px THE BAR SCROLLS INSIDE ITSELF, and the page never does.
+   *
+   * The switch it replaced once painted past the edge of the 56px rail without
+   * growing the page's scroll width, which is why this measures the BAR'S OWN
+   * box against the viewport rather than trusting the page-level overflow
+   * test above alone.
    */
-  test('the switcher is hidden at the icon-rail breakpoint on both workspaces, not left to overlap', async (
+  test('the Workspaces bar fits the viewport at 320px on both workspaces, scrolling inside itself', async (
     { page, context },
   ) => {
     const org = await seedOrg('students-switcher-icon-rail');
     await useSession(context, org);
     await page.setViewportSize({ width: 320, height: 900 });
 
-    await page.goto('/students');
-    await expect(page.getByTestId('students-page')).toBeVisible();
-    await expect(page.getByTestId('workspace-switch-students')).toBeHidden();
-    await expect(page.getByTestId('workspace-switch-designer')).toBeHidden();
-
-    await page.goto('/scene');
-    await expect(page.getByTestId('workspace-switch-designer')).toBeHidden();
-    await expect(page.getByTestId('workspace-switch-students')).toBeHidden();
-
-    /*
-     * BELOW 768px THE NAV IS A DRAWER (web/easy-to-use), not a 56px rail.
-     * Closed, nothing in it shows — asserted above. Opened, the switcher is
-     * back at full drawer width, and the claim this test exists for still
-     * holds: it does not paint past the edge of the nav that contains it.
-     */
-    await page.getByTestId('sidebar-menu').click();
-    await expect(page.getByTestId('nav-sizes')).toBeVisible();
-    const switcher = page.getByTestId('workspace-switch-students');
-    await expect(switcher).toBeVisible();
-    // The drawer slides in; measure once it has arrived, not mid-slide.
-    await expect.poll(async () => (await page.locator('.nav').boundingBox())?.x).toBe(0);
-    const navBox = await page.locator('.nav').boundingBox();
-    const tabBox = await switcher.boundingBox();
-    expect((tabBox?.x ?? 0) + (tabBox?.width ?? 0), 'the switcher overflows the drawer')
-      .toBeLessThanOrEqual((navBox?.x ?? 0) + (navBox?.width ?? 0));
-
-    // AND IT IS VISIBLE AGAIN once there is room for it.
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.reload();
-    await expect(page.getByTestId('workspace-switch-designer')).toBeVisible();
+    for (const route of ['/students', '/scene']) {
+      await page.goto(route);
+      const bar = page.getByTestId('workspaces-bar');
+      await expect(bar).toBeVisible();
+      const box = await bar.boundingBox();
+      expect((box?.x ?? 999) + (box?.width ?? 999), `the bar overflows the viewport on ${route}`)
+        .toBeLessThanOrEqual(320);
+      const overflow = await page.evaluate(() => (
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      ));
+      expect(overflow, `horizontal page overflow on ${route}`).toBeLessThanOrEqual(0);
+      // Its six items do not fit in 320px, so it scrolls; that is the design.
+      const scrolls = await bar.evaluate((el) => el.scrollWidth > el.clientWidth);
+      expect(scrolls, `the bar on ${route} should scroll inside itself`).toBe(true);
+    }
   });
 
-  test('the Designer workspace is unaffected by the new switcher: no overflow, nav intact, at the same widths', async (
+  test('the Designer pages are unaffected by the Workspaces bar: no overflow, nav intact, at the same widths', async (
     { page, context },
   ) => {
     const org = await seedOrg('students-designer-regression');
@@ -287,10 +221,12 @@ test.describe('students workspace', () => {
       expect(overflow, `Designer /scene horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
     }
 
-    // The switcher itself is present and correctly shows Designer active.
+    // The Workspaces bar is present, and on a sidebar page no workspace is
+    // current — /scene belongs to the sidebar, not to a workspace.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/scene');
-    await expect(page.getByTestId('workspace-switch-designer')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('workspaces-bar')).toBeVisible();
+    await expect(page.locator('[data-testid="workspaces-bar"] [aria-current="page"]')).toHaveCount(0);
   });
 
   /**

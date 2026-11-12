@@ -171,7 +171,7 @@ test.describe('a student’s Moodboards is the student board', () => {
     await expect(page).toHaveURL(/\/students\/moodboards/);
     await expect(page.getByTestId('student-moodboards')).toBeVisible();
     await expect(page.getByTestId('student-nav-student-moodboards')).toHaveClass(/is-active/);
-    await expect(page.getByTestId('workspace-switch-students')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('workspace-students')).toHaveAttribute('aria-current', 'page');
     // The Designer's sidebar is not on this page at all.
     await expect(page.getByTestId('nav-moodboard')).toHaveCount(0);
   });
