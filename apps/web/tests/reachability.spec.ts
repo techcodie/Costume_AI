@@ -380,6 +380,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/characters/${NOWHERE_ID}/costumes/${NOWHERE_ID}/sheet`,
   // A payment voucher is printed: it refuses before it reads anything.
   `/budget/voucher/${NOWHERE_ID}?script=${NOWHERE_ID}`,
+  // A tailor's quote, printed (Prompt 4).
+  `/vendors/${NOWHERE_ID}/budgeting/print`,
 ];
 
 test.describe('signed out, every route refuses rather than rendering empty', () => {
@@ -428,6 +430,12 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/guide`,
     `/vendors/${NOWHERE_ID}/moodboard`,
+    // Prompt 4: the other five tabs.
+    `/vendors/${NOWHERE_ID}/patterns`,
+    `/vendors/${NOWHERE_ID}/requests`,
+    `/vendors/${NOWHERE_ID}/inventory`,
+    `/vendors/${NOWHERE_ID}/budgeting`,
+    `/vendors/${NOWHERE_ID}/shipping`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -487,6 +495,12 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/vendors/[id]/clientele',
       '/vendors/[id]/guide',
       '/vendors/[id]/moodboard',
+      '/vendors/[id]/patterns',
+      '/vendors/[id]/requests',
+      '/vendors/[id]/inventory',
+      '/vendors/[id]/budgeting',
+      '/vendors/[id]/budgeting/print',
+      '/vendors/[id]/shipping',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,

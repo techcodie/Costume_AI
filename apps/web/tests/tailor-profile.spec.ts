@@ -92,17 +92,18 @@ test.describe('the tailor library', () => {
 });
 
 test.describe("a tailor's profile", () => {
-  test('lights the Tailor Network item, and the tabs not built yet have no href', async ({ page, context }) => {
+  test('lights the Tailor Network item, and all nine tabs are links to their own URLs', async ({ page, context }) => {
     const org = await signedIn(page, context, 'tp-tabs');
     const id = await vendor(org, 'Needle Row');
     await page.goto(`/vendors/${id}`);
     await expect(page.getByTestId('nav-vendors')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('tprof-tab-profile')).toHaveAttribute('aria-current', 'page');
-    for (const key of ['patterns', 'requests', 'inventory', 'budgeting', 'shipping']) {
-      const tab = page.getByTestId(`tprof-tab-${key}`);
-      await expect(tab).toHaveAttribute('aria-disabled', 'true');
-      await expect(tab).not.toHaveAttribute('href', /./);
+    // All nine built since Prompt 4; none renders disabled.
+    for (const [key, path] of [['profile', ''], ['clientele', '/clientele'], ['guide', '/guide'], ['moodboard', '/moodboard'],
+      ['patterns', '/patterns'], ['requests', '/requests'], ['inventory', '/inventory'], ['budgeting', '/budgeting'], ['shipping', '/shipping']] as const) {
+      await expect(page.getByTestId(`tprof-tab-${key}`)).toHaveAttribute('href', `/vendors/${id}${path}`);
     }
+    await expect(page.locator('.tprof__tab.is-disabled')).toHaveCount(0);
     await expect(page.getByTestId('tprof-no-stats')).toBeVisible();
   });
 
