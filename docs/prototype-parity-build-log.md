@@ -551,3 +551,59 @@ playwright character-profile + characters (existing, unchanged)   26 passed (1.1
 playwright responsive-surfaces getting-started production-houses + guards   138 passed (2.7m)
 pnpm dev --demo                     tier L  3 profiles · 2 palettes · 2 hairstyle references (1 chosen) · 1 actor contact
 ```
+
+---
+
+## Prompt 9 — Students workspace — **done**
+
+### What was built
+
+- **Data (0108):** `assignments` + `assignment_submissions` (one per student; dated once
+  submitted; whole when graded; whole-or-none PDF/image), `community_groups` /
+  `group_members` / `community_posts` / `post_comments` / `post_reactions`,
+  `law_articles` (https source required, summary optional), `message_threads` kinds
+  `assignment` and `direct` with their own subject columns + `message_reads`,
+  `library_items` `print` / `style` with technique, era, region and `shared`, and
+  `member_profiles` for school and programme.
+- **API (`routes/students.ts`):** overview figures, member profile, assignments (drafts
+  author-only on every read), submissions (file or production), grading by the author,
+  Instructor Feedback, community (groups, join, posts, comments, one like per person),
+  laws, chat (group, direct one-per-pair, assignment; access checks; unread counts), prints
+  and styles private until shared, the class view.
+- **Web:** hero; nav in the design's Learn / Library / Connect / Study with live counts and
+  nothing SOON; `/students/assignments` (+ detail), `/feedback`, `/budgeting`,
+  `/patterns`, `/prints`, `/styles`, `/closet`, `/community`, `/chat`, `/laws`;
+  Start something new (Project / Script / Idea pool) real; Settings gains school and
+  programme; the Start-here assignments widget counts real rows.
+- **Demo seed (tier M).**
+
+### Decisions and deviations
+
+- **School and programme live on `member_profiles`, not `users`.** The app role has no
+  UPDATE on `users` (revoked earlier by design). Caught before 0108 was applied anywhere but
+  the test databases, so 0108 was amended rather than followed by a corrective migration.
+- **Share to class is a flag on the row, not a copy.** Same visible result; one row.
+- **Two existing Students tests were rewritten** because what they asserted stopped being
+  true by design: "Assignments and Instructor Feedback are SOON" and "Project / Scene / Idea
+  Pool are not built". Both now assert the real links. The filter-tab test is unchanged and
+  passes — a fresh org genuinely has 0 assignments.
+- **A hand-written `org_id =` filter** in the overview query was caught by the API guard
+  (`api.test.ts`, "no route file writes its own org_id filter") after my first commit and
+  fixed in an amend; RLS already scopes `member_profiles`.
+- **Patterns** is the shared pattern library (with its tailor filter), not a per-student copy.
+- **Moodboard** is the existing study-boards screen, unchanged.
+
+### Commits
+
+`1bf149e` db · `961e567` api · `1ea2093` web + tests · `14eb750` seed.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  883 passed (883)
+apps/api api.test + students       Tests  27 passed (27)      (full API run before the fix: 1 failed | 1471 passed — the org_id guard above)
+playwright students-workspace + students     17 passed (1.1m)   (one law-seed cast fixed, then the test re-run: 1 passed)
+playwright students-library + students-workspace   17 passed (48.6s)
+playwright guards + designer-home + settings + students-moodboards   156 passed (3.1m)
+pnpm dev --demo                     tier M  1 invented member · 3 assignments (draft · due soon · graded) · 2 groups · 3 posts · 2 threads · 10 laws (no summaries) · 2 prints · 2 styles
+```
