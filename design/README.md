@@ -93,13 +93,15 @@ The other six departures below are the ordinary kind.
 
 | File | Size | What it is |
 |---|---|---|
-| `uploads/preview17.html` | 798 KB | **The design.** One self-contained page: markup, CSS and JS inline. Open it in a browser directly — no server, no build. This is the file to read. |
+| `uploads/preview22.html` | 1.1 MB | **The design, since 12 November 2026.** The teacher's revision of preview17, same shape: one self-contained page, markup, CSS and JS inline. Open it in a browser directly and pick a role. This is the file to read — see the next section. |
+| `uploads/preview17.html` | 798 KB | The design before that. Kept because earlier documents cite its line numbers. Where it and preview22 disagree, preview22 is the design. |
 | `CostumeAI Studio.dc.html` | 615 KB | The design tool's own wrapper. A thin `<x-dc>` host element that loads `support.js`. Same design, wrapped in editor scaffolding. |
 | `support.js` | 68 KB | The wrapper's runtime. Belongs to the design tool, not to us. |
 | `.thumbnail` | 25 KB | WebP preview image the design tool generated. An export artefact; nothing references it. |
 
-To see the design: open `uploads/preview17.html`. Ignore the other three unless
-you are curious about the tool.
+To see the design: open `uploads/preview22.html` and click a role card
+("Costume Designer" shows the most). Ignore the wrapper, the runtime and the
+thumbnail unless you are curious about the tool; they belong to preview17.
 
 ### One file was deliberately NOT committed
 
@@ -112,7 +114,109 @@ whether it comes back under Git LFS is Ritik's call and is open.
 
 ---
 
+## preview22 — the current design (12 November 2026)
+
+The teacher gave us this revision of preview17 on 12 November 2026 as the new
+reference. It is one file of 15,884 lines (md5
+`d97ac700662c34dd4986f6010e9c768a`), committed unchanged like the rest of this
+folder.
+
+It opens on a sign-in screen. Click a role card to enter as that role. The
+file's own script keeps the role in `localStorage` (`cai_session`), so use
+**Sign out** at the foot of the sidebar to switch roles.
+
+### What changed
+
+The file is preview17 with five layers added after it. Each layer is marked
+`PREVIEW 18` … `PREVIEW 22` in both the CSS and the JS.
+
+| Layer | CSS line | JS line | What it adds |
+|---|---|---|---|
+| 18 | 5233 | 14233 | The look: Prussian blue and ochre on cream, solid buttons, no gradients. Sign-in with eight roles, each with its own menu. Designer House, the production-house portal, the cast portal, look review with markers |
+| 19 | 5545 | 14661 | The project workspace with tabs, the formatted script, budget analytics, project chat, send-to-team, the Tailor Desk, the glossary, in-app Back, and the shared `.u-*` building blocks |
+| 20 | 5705 | 15155 | The top **Menu** bar: three dropdowns (People, My Library, Create), then Movie Merchandise, Freelancers and Costume Marketplace. Also menu-access grants, the Production House Directory with profiles, and the Proposal tab |
+| 21 | 5800 | 15321 | Tailor Desk v2 (request cards, gallery, services, clients, vendors) and the cast space v2 (projects, size chart, co-stars, gallery, measurements, moodboards) |
+| 22 | 5895 | 15608 | Students: sign-up with a college ID card, the student top menu and sidebar, the assignment split-screen, Scene Studio for students, closet, prints and styling. The ochre **Students Workspace** corner button, shown to designers only |
+
+**The look, as values.** The base `:root` is at line 11. The layer-18 `:root`
+at 5235 overrides it, and so does `:root{--shadow-3d:none;--shadow:none}` at
+5950.
+
+- **Colours:**
+  - page `#efe8d8`, panel `#faf5e8`, raised `#fffdf5`
+  - rules `#d9c9a3` and `#c9b78e`
+  - Prussian ink `#1b3a5c`, then `#254a75`, hover `#2d5179`, pressed `#0f2743`
+  - ochre `#c48a2c` and `#9c6c1f`, soft `#f3e6cc`
+  - muted text `#8a6e3a`, `#a68b56` and `#7b7461`
+  - good `#3f6b4a`, bad `#9b3b22`
+- **Type:** Fraunces for titles and large figures, Inter for everything else,
+  JetBrains Mono only for small machine values.
+- **Corners and shadows:** 10–11px corners on controls, 14–20px on panels and
+  cards. No shadows.
+- **Shared building blocks:** `.u-head`, `.u-panel`, `.u-kicker`, `.u-badge`,
+  `.u-stats`/`.u-stat`, `.u-cards`/`.u-card`, `.u-empty`, `.u-split`,
+  `.u-crumbs`, `.u-table` and `.u-select`, at lines 5356–5393.
+
+**The navigation, by role.** `ROLE_NAV` decides which sidebar items each role
+sees. It is defined at 14296 and rewritten at 14801, 15331 and 15642.
+
+The designer sees four sidebar groups:
+
+- **MY SPACE:** Designer House, Designer Home, Tailor Requests
+- **WORKSPACE:** Dashboard, Projects, Scene Studio, Content Studio, Characters,
+  Sizes & Measurements
+- **PRODUCTION:** Production House Directory, Content Types, Budgeting, Tailor
+  Network
+- **INSPIRATION:** Moodboards, Reports, Settings
+
+The designer also gets the Menu bar across the top. A cast member sees four
+items and Settings. preview17's flat "Workspaces" row is gone, and what it
+reached now sits in the Menu bar.
+
+### New sections
+
+Each new section is an empty container (lines 11298–11334) that a render
+function fills.
+
+| Section | Label | Drawn by |
+|---|---|---|
+| sign-in | role cards and the five sign-up questions | `#authGate` 11493, `renderAuthRoles` 14382 |
+| `sec-designer-house` | Designer House | `renderDH` 14825; the project workspace `renderPW` 15280 |
+| `sec-ph-portal` | Productions (the production-house role) | `renderPH` 15038 |
+| `sec-cast-portal` | My Projects (cast) / Look Reviews (director, crew) | `renderCast` 15514 |
+| `sec-cast-gallery`, `sec-cast-measure`, `sec-cast-mood` | My Gallery, My Measurements, My Moodboards | `renderCastGallery` 15569, `renderCastMeasure` 15558, `renderCastMood` 15587 |
+| `sec-tailor-desk` | Tailor Desk (tailor) / Tailor Requests (designer) | `renderTD` 15403 |
+| `sec-budget-analytics` | Budgeting — analytics across projects | `renderBA` 15073 |
+| `sec-glossary` | Glossary | `renderGlossary` 15139 |
+| `sec-role-home` | Home (crew, freelancer) | `renderRoleHome` 14650 |
+| `sec-st-*` | Students: Assignments, Scene Studio, Closet, Prints, Styling, Patterns | 15723–15866 |
+
+Projects (`renderProjects` 14489), Production Houses (`renderHouses` 15213)
+and Reports (`renderReports` 15060) are redrawn by script as well. For those
+three, what shows on screen is the render function's output, not the static
+markup.
+
+### The departures still apply
+
+Everything under *Where the built app already departs from this*, below,
+holds for preview22. preview22 repeats most of what those rules refuse:
+
+- invented counts in the sidebar (Projects 12, Sizes & Measurements 18,
+  Tailor Network 24)
+- 362 photographs loaded from images.unsplash.com
+- "Scene Studio · AI Costume Breakdown" and "Run AI Analysis"
+- "Verified" on tailors (21 occurrences)
+- actors' phone numbers, Instagram handles and follower counts
+- "Live sync", "Pinterest Moodboard" and "Six steps, fully automated"
+
+Take its layout, order, labels and look, but never its data or its claims.
+
+---
+
 ## The pages that exist in the design
+
+This section maps **preview17**. Its sections are all still in preview22,
+which adds the ones listed above.
 
 The prototype is a single file with 18 top-level sections, switched by
 `goSection(name)` which shows `#sec-<name>`. The sidebar's 13 items reach 12 of
