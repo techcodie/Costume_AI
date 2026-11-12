@@ -686,6 +686,10 @@ export const performers = pgTable('performers', {
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   notes: text('notes'),
+  /** 0107 (D4). Inside the org only; never on a print route. Constraints in the migration. */
+  phone: text('phone'),
+  email: text('email'),
+  agent: text('agent'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -3711,6 +3715,10 @@ export const libraryItems = pgTable('library_items', {
   personalClientId: uuid('personal_client_id').references((): AnyPgColumn => personalClients.id, { onDelete: 'cascade' }),
   /** 0106. A styling save: the garment shape, and for a try-on its colour and opacity. */
   garment: text('garment'),
+  /** 0107. Hair & makeup references: the character, the section, and the one chosen hairstyle. */
+  characterId: uuid('character_id').references((): AnyPgColumn => characters.id, { onDelete: 'cascade' }),
+  hmSection: text('hm_section'),
+  chosen: boolean('chosen').notNull().default(false),
   colourHex: text('colour_hex'),
   opacityPct: integer('opacity_pct'),
   stylingMode: text('styling_mode'),
@@ -4053,4 +4061,46 @@ export const techPackItems = pgTable('tech_pack_items', {
   sort: integer('sort').notNull().default(0),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
+});
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Character profiles and palettes (0107). Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const characterProfiles = pgTable('character_profiles', {
+  characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  ageText: text('age_text'),
+  gender: text('gender'),
+  roleNote: text('role_note'),
+  bio: text('bio'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  photoStorageKey: text('photo_storage_key'),
+  photoSha256: text('photo_sha256'),
+  photoMediaType: text('photo_media_type'),
+  photoByteSize: integer('photo_byte_size'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const characterPalettes = pgTable('character_palettes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('personal'),
+  sceneKey: text('scene_key'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('character_palettes_character_idx').on(t.characterId)]);
+
+export const paletteSwatches = pgTable('palette_swatches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  paletteId: uuid('palette_id').notNull().references(() => characterPalettes.id, { onDelete: 'cascade' }),
+  hex: text('hex').notNull(),
+  sort: integer('sort').notNull().default(0),
 });

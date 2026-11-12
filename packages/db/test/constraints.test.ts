@@ -6675,6 +6675,84 @@ describe('designer create (0106): every CHECK refuses its bad row, by name', () 
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0107 — character profiles, palettes, hair & makeup, actor contact
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('characters (0107): every CHECK refuses its bad row, by name', () => {
+  let characterId = '';
+  let otherCharacterId = '';
+  let paletteId = '';
+  beforeAll(async () => {
+    const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${projectId}, 'ALEXEI', 'Alexei') returning id`;
+    characterId = c?.id ?? '';
+    const [c2] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${projectId}, 'MARIA', 'Maria') returning id`;
+    otherCharacterId = c2?.id ?? '';
+    const [pal] = await sql<{ id: string }[]>`insert into character_palettes (org_id, character_id, name, created_by) values (${ORG}, ${characterId}, 'Personal', ${userId}) returning id`;
+    paletteId = pal?.id ?? '';
+  });
+
+  it('profiles refuse each bad row by name', async () => {
+    const profile = (over: Record<string, unknown>) => () => {
+      const r = { character_id: otherCharacterId, age_text: null, gender: null, role_note: null, bio: null, tags: [] as string[],
+        photo_storage_key: null, photo_sha256: null, photo_media_type: null, photo_byte_size: null, ...over };
+      return sql`
+        insert into character_profiles (character_id, org_id, age_text, gender, role_note, bio, tags, photo_storage_key, photo_sha256, photo_media_type, photo_byte_size, updated_by)
+        values (${r.character_id as string}, ${ORG}, ${r.age_text as string | null}, ${r.gender as string | null}, ${r.role_note as string | null},
+          ${r.bio as string | null}, ${sql.array(r.tags as string[])}, ${r.photo_storage_key as string | null}, ${r.photo_sha256 as string | null},
+          ${r.photo_media_type as string | null}, ${r.photo_byte_size as number | null}, ${userId})`;
+    };
+    await expectCheckViolation('character_profiles_age_usable', profile({ age_text: ' ' }));
+    await expectCheckViolation('character_profiles_gender_valid', profile({ gender: 'unknown' }));
+    await expectCheckViolation('character_profiles_role_usable', profile({ role_note: '' }));
+    await expectCheckViolation('character_profiles_bio_usable', profile({ bio: '' }));
+    await expectCheckViolation('character_profiles_tags_bounded', profile({ tags: Array.from({ length: 11 }, (_, i) => `t${i}`) }));
+    await expectCheckViolation('character_profiles_photo_is_whole', profile({ photo_storage_key: 'k' }));
+    await expect(profile({ age_text: '40s', gender: 'female' })()).resolves.toBeDefined();
+  });
+
+  it('palettes: name, kind, and a scene key only on a scene palette and only derived', async () => {
+    const palette = (kind: string, sceneKey: string | null, name = 'Act one') => () => sql`
+      insert into character_palettes (org_id, character_id, name, kind, scene_key, created_by)
+      values (${ORG}, ${characterId}, ${name}, ${kind}, ${sceneKey}, ${userId})`;
+    await expect(palette('scene', 'p:abc123')()).resolves.toBeDefined();
+    await expectCheckViolation('character_palettes_name_usable', palette('film', null, ''));
+    await expectCheckViolation('character_palettes_kind_valid', palette('mood', null));
+    await expectCheckViolation('character_palettes_scene_key_derived', palette('film', 'p:abc123'));
+    await expectCheckViolation('character_palettes_scene_key_derived', palette('scene', '6f1c2d3e-0000-4000-8000-000000000000'));
+  });
+
+  it('swatches are lower-case hex', async () => {
+    const swatch = (hex: string) => () => sql`insert into palette_swatches (org_id, palette_id, hex) values (${ORG}, ${paletteId}, ${hex})`;
+    await expect(swatch('#6b2d2a')()).resolves.toBeDefined();
+    await expectCheckViolation('palette_swatches_hex_shape', swatch('#6B2D2A'));
+    await expectCheckViolation('palette_swatches_hex_shape', swatch('red'));
+  });
+
+  it('hair & makeup: whole, sectioned, and only hair is chosen — once per character', async () => {
+    const item = (library: string, character: string | null, section: string | null, chosen = false) => () => sql`
+      insert into library_items (org_id, library, title, character_id, hm_section, chosen, created_by)
+      values (${ORG}, ${library}, 'Ref', ${character}, ${section}, ${chosen}, ${userId})`;
+    await expect(item('hair_makeup', characterId, 'hair', true)()).resolves.toBeDefined();
+    await expect(item('hair_makeup', characterId, 'lips')()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_hair_makeup_is_whole', item('hair_makeup', null, 'hair'));
+    await expectCheckViolation('library_items_hair_makeup_is_whole', item('hair_makeup', characterId, null));
+    await expectCheckViolation('library_items_hair_makeup_is_whole', item('hair_makeup', characterId, 'ears'));
+    await expectCheckViolation('library_items_hair_makeup_is_whole', item('hair_makeup', characterId, 'lips', true));
+    await expectCheckViolation('library_items_hair_makeup_is_whole', item('closet', characterId, null));
+    await expect(item('hair_makeup', characterId, 'hair', true)()).rejects.toMatchObject({ constraint_name: 'library_items_one_chosen_hair' });
+  });
+
+  it('an actor’s contact fields refuse blanks and a malformed email', async () => {
+    const actor = (phone: string | null, email: string | null, agent: string | null) => () => sql`
+      insert into performers (org_id, name, phone, email, agent, created_by) values (${ORG}, 'Contact Test', ${phone}, ${email}, ${agent}, ${userId})`;
+    await expect(actor('+91 98200 00000', 'a@agency.example', 'North Star Talent')()).resolves.toBeDefined();
+    await expectCheckViolation('performers_phone_usable', actor(' ', null, null));
+    await expectCheckViolation('performers_email_shape', actor(null, 'not-an-email', null));
+    await expectCheckViolation('performers_agent_usable', actor(null, null, ''));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -6912,6 +6990,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['sales_bill_lines', 'rate_minor', 'sales_bill_lines_rate_non_negative'],
     // 0106, Designer Home's Create section.
     ['library_items', 'library', 'library_items_styling_is_whole'],
+    // 0107.
+    ['library_items', 'chosen', 'library_items_hair_makeup_is_whole'],
+    ['character_profiles', 'tags', 'character_profiles_tags_bounded'],
+    ['character_palettes', 'name', 'character_palettes_name_usable'],
+    ['character_palettes', 'kind', 'character_palettes_scene_key_derived'],
+    ['palette_swatches', 'hex', 'palette_swatches_hex_shape'],
     ['tech_packs', 'title', 'tech_packs_title_usable'],
     ['tech_packs', 'quantity', 'tech_packs_quantity_positive'],
     ['tech_packs', 'priority', 'tech_packs_priority_valid'],
@@ -8180,6 +8264,27 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'tech_packs_status_valid',
       'tech_packs_sent_is_dated',
       'tech_pack_items_source_is_one',
+
+      /*
+       * 0107 — characters. Refusal tests above, named. Each nullable column
+       * opens on IS NULL; `_scene_key_derived` opens on scene_key IS NULL and
+       * reads the NOT NULL kind; `_hair_makeup_is_whole` reads the NOT NULL
+       * library and chosen and tests the rest with IS [NOT] NULL first.
+       */
+      'character_profiles_age_usable',
+      'character_profiles_gender_valid',
+      'character_profiles_role_usable',
+      'character_profiles_bio_usable',
+      'character_profiles_tags_bounded',
+      'character_profiles_photo_is_whole',
+      'character_palettes_name_usable',
+      'character_palettes_kind_valid',
+      'character_palettes_scene_key_derived',
+      'palette_swatches_hex_shape',
+      'library_items_hair_makeup_is_whole',
+      'performers_phone_usable',
+      'performers_email_shape',
+      'performers_agent_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
