@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import config from '../playwright.config';
-import { API_PORT, DIST_DIR, WEB_PORT } from './ports';
+import { API_PORT, DIST_DIR, FAKE_SOURCES_PORT, WEB_PORT } from './ports';
 import { WEB_TEST_DB, OWNER_URL, APP_URL } from './fixtures';
 
 /**
@@ -27,6 +27,7 @@ test.describe('the e2e stack is isolated from the dev stack', () => {
   test('runs on its own ports', () => {
     expect(WEB_PORT).not.toBe(DEV_WEB);
     expect(API_PORT).not.toBe(DEV_API);
+    expect([DEV_WEB, DEV_API]).not.toContain(FAKE_SOURCES_PORT);
   });
 
   test('the browser target and the server port AGREE', () => {
@@ -49,12 +50,14 @@ test.describe('the e2e stack is isolated from the dev stack', () => {
 
   test('never reuses a server it did not start', () => {
     const servers = Array.isArray(config.webServer) ? config.webServer : [config.webServer];
-    expect(servers.length).toBe(2);
+    // The web app, its API, and the stand-in for Pinterest and Pexels
+    // (tests/fake-sources.mts). A fourth server is reviewed here first.
+    expect(servers.length).toBe(3);
     for (const server of servers) {
       // Unconditionally false — not `!CI`. Locally is exactly where a dev
       // server is listening, so locally is where reuse does the damage.
       expect(server?.reuseExistingServer).toBe(false);
-      expect([WEB_PORT, API_PORT]).toContain(server?.port);
+      expect([WEB_PORT, API_PORT, FAKE_SOURCES_PORT]).toContain(server?.port);
     }
   });
 
