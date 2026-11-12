@@ -41,6 +41,8 @@ export type Field =
   | { key: string; column: string; kind: 'int'; min: number; max: number; required?: boolean }
   | { key: string; column: string; kind: 'enum'; options: readonly string[]; required?: boolean }
   | { key: string; column: string; kind: 'https'; max: number; required?: boolean }
+  /** An email address, shape-checked as loosely as the tables do (0072's vendors_email_shape). */
+  | { key: string; column: string; kind: 'email'; max: number; required?: boolean }
   | { key: string; column: string; kind: 'date'; required?: boolean }
   /** A NOT NULL boolean column; true or false only — never null. */
   | { key: string; column: string; kind: 'bool'; required?: boolean }
@@ -123,6 +125,13 @@ export function readFields(
         const t = raw.trim();
         if (!/^https:\/\/\S+$/.test(t)) return { error: `${f.key} must be an https:// link` };
         if (t.length > f.max) return { error: `${f.key} must be ${f.max} characters or fewer` };
+        values.set(f.column, t);
+        break;
+      }
+      case 'email': {
+        if (typeof raw !== 'string') return { error: `${f.key} must be an email address` };
+        const t = raw.trim();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t) || t.length > f.max) return { error: `${f.key} must be an email address` };
         values.set(f.column, t);
         break;
       }
