@@ -6578,6 +6578,103 @@ describe('sales bills (0105): every CHECK refuses its bad row, by name', () => {
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0106 — Designer Home's Create section
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('designer create (0106): every CHECK refuses its bad row, by name', () => {
+  let performerId = '';
+  let clientId = '';
+  let vendorId = '';
+  let packId = '';
+  const SHA = 'a'.repeat(64);
+  beforeAll(async () => {
+    const [pf] = await sql<{ id: string }[]>`insert into performers (org_id, name, created_by) values (${ORG}, 'Mara Quill', ${userId}) returning id`;
+    performerId = pf?.id ?? '';
+    const [c] = await sql<{ id: string }[]>`insert into personal_clients (org_id, name, created_by) values (${ORG}, 'B. Asante', ${userId}) returning id`;
+    clientId = c?.id ?? '';
+    const [v] = await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${ORG}, 'Sheet Row', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    const [t] = await sql<{ id: string }[]>`insert into tech_packs (org_id, project_id, title, created_by) values (${ORG}, ${projectId}, 'Lead coat', ${userId}) returning id`;
+    packId = t?.id ?? '';
+  });
+
+  const item = (over: Record<string, unknown>) => () => {
+    const r = { library: 'm2m', performer_id: performerId, personal_client_id: null, storage_key: null, sha256: null, media_type: null,
+      byte_size: null, garment: null, colour_hex: null, opacity_pct: null, styling_mode: null, ...over };
+    return sql`
+      insert into library_items (org_id, library, title, performer_id, personal_client_id, storage_key, sha256, media_type, byte_size,
+        garment, colour_hex, opacity_pct, styling_mode, created_by)
+      values (${ORG}, ${r.library as string}, 'Ref', ${r.performer_id as string | null}, ${r.personal_client_id as string | null},
+        ${r.storage_key as string | null}, ${r.sha256 as string | null}, ${r.media_type as string | null}, ${r.byte_size as number | null},
+        ${r.garment as string | null}, ${r.colour_hex as string | null}, ${r.opacity_pct as number | null}, ${r.styling_mode as string | null}, ${userId})`;
+  };
+  const img = { storage_key: `orgs/${ORG}/projects/x/${SHA}`, sha256: SHA, media_type: 'image/png', byte_size: 10 };
+
+  it('m2m: an actor or a client, exactly one; no other list may carry either', async () => {
+    await expect(item({})()).resolves.toBeDefined();
+    await expect(item({ performer_id: null, personal_client_id: clientId })()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_owner_matches_library', item({ personal_client_id: clientId }));
+    await expectCheckViolation('library_items_owner_matches_library', item({ performer_id: null }));
+    await expectCheckViolation('library_items_owner_matches_library', item({ library: 'closet' }));
+  });
+
+  it('styling: whole or refused — image, mode, garment; a try-on has colour and opacity, a print has neither', async () => {
+    const tryon = { library: 'styling', performer_id: null, ...img, garment: 'hoodie', styling_mode: 'tryon', colour_hex: '#6b2d2a', opacity_pct: 80 };
+    await expect(item(tryon)()).resolves.toBeDefined();
+    await expect(item({ ...tryon, styling_mode: 'print', colour_hex: null, opacity_pct: null })()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_styling_is_whole', item({ ...tryon, colour_hex: null }));
+    await expectCheckViolation('library_items_styling_is_whole', item({ ...tryon, opacity_pct: null }));
+    await expectCheckViolation('library_items_styling_is_whole', item({ ...tryon, opacity_pct: 101 }));
+    await expectCheckViolation('library_items_styling_is_whole', item({ ...tryon, colour_hex: '#ZZZZZZ' }));
+    await expectCheckViolation('library_items_styling_is_whole', item({ ...tryon, garment: null }));
+    await expectCheckViolation('library_items_styling_is_whole', item({ ...tryon, garment: 'cape' }));
+    await expectCheckViolation('library_items_styling_is_whole', item({ ...tryon, styling_mode: null }));
+    await expectCheckViolation('library_items_styling_is_whole', item({ ...tryon, storage_key: null, sha256: null, media_type: null, byte_size: null }));
+    await expectCheckViolation('library_items_styling_is_whole', item({ ...tryon, styling_mode: 'print' }));
+    await expectCheckViolation('library_items_styling_is_whole', item({ garment: 'hoodie' }));
+  });
+
+  it('vendor_documents: an app path is a third source, exactly one, of the sheet shape only', async () => {
+    const doc = (url: string | null, path: string | null) => () => sql`
+      insert into vendor_documents (org_id, vendor_id, title, url, app_path, created_by)
+      values (${ORG}, ${vendorId}, 'Measurements', ${url}, ${path}, ${userId})`;
+    await expect(doc(null, `/designer/measurements/sheet?performer=${performerId}`)()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_documents_has_one_source', doc('https://x.example/a', `/designer/measurements/sheet?performer=${performerId}`));
+    await expectCheckViolation('vendor_documents_has_one_source', doc(null, '/settings'));
+    await expectCheckViolation('vendor_documents_has_one_source', doc(null, null));
+  });
+
+  it('tech packs refuse each bad row by the constraint that owns it', async () => {
+    const pack = (over: Record<string, unknown>) => () => {
+      const r = { title: 'Coat', category: null, quantity: 1, fabric_spec: null, notes: null, priority: 'standard', status: 'draft', sent_at: null, ...over };
+      return sql`
+        insert into tech_packs (org_id, project_id, title, category, quantity, fabric_spec, notes, priority, status, sent_at, created_by)
+        values (${ORG}, ${projectId}, ${r.title as string}, ${r.category as string | null}, ${r.quantity as number}, ${r.fabric_spec as string | null},
+          ${r.notes as string | null}, ${r.priority as string}, ${r.status as string}, ${r.sent_at as string | null}, ${userId})`;
+    };
+    await expect(pack({ status: 'sent', sent_at: '2026-11-01T10:00:00Z' })()).resolves.toBeDefined();
+    await expectCheckViolation('tech_packs_title_usable', pack({ title: ' ' }));
+    await expectCheckViolation('tech_packs_category_usable', pack({ category: '' }));
+    await expectCheckViolation('tech_packs_quantity_positive', pack({ quantity: 0 }));
+    await expectCheckViolation('tech_packs_fabric_usable', pack({ fabric_spec: '' }));
+    await expectCheckViolation('tech_packs_notes_usable', pack({ notes: '' }));
+    await expectCheckViolation('tech_packs_priority_valid', pack({ priority: 'asap' }));
+    await expectCheckViolation('tech_packs_status_valid', pack({ status: 'approved', sent_at: '2026-11-01T10:00:00Z' }));
+    await expectCheckViolation('tech_packs_sent_is_dated', pack({ status: 'sent' }));
+  });
+
+  it('a tech pack item is a moodboard image or a library item, exactly one', async () => {
+    const [li] = await sql<{ id: string }[]>`insert into library_items (org_id, library, title, performer_id, created_by)
+      values (${ORG}, 'm2m', 'Ref', ${performerId}, ${userId}) returning id`;
+    const add = (library: string | null, image: string | null) => () => sql`
+      insert into tech_pack_items (org_id, tech_pack_id, library_item_id, moodboard_image_id, created_by)
+      values (${ORG}, ${packId}, ${library}, ${image}, ${userId})`;
+    await expect(add(li?.id ?? '', null)()).resolves.toBeDefined();
+    await expectCheckViolation('tech_pack_items_source_is_one', add(null, null));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -6813,6 +6910,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['sales_bill_lines', 'description', 'sales_bill_lines_description_usable'],
     ['sales_bill_lines', 'quantity', 'sales_bill_lines_quantity_positive'],
     ['sales_bill_lines', 'rate_minor', 'sales_bill_lines_rate_non_negative'],
+    // 0106, Designer Home's Create section.
+    ['library_items', 'library', 'library_items_styling_is_whole'],
+    ['tech_packs', 'title', 'tech_packs_title_usable'],
+    ['tech_packs', 'quantity', 'tech_packs_quantity_positive'],
+    ['tech_packs', 'priority', 'tech_packs_priority_valid'],
+    ['tech_packs', 'status', 'tech_packs_sent_is_dated'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -8057,6 +8160,26 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'sales_bill_lines_description_usable',
       'sales_bill_lines_quantity_positive',
       'sales_bill_lines_rate_non_negative',
+
+      /*
+       * 0106 — Designer Home's Create section. Refusal tests above, named.
+       * `library_items_styling_is_whole` opens each arm on the NOT NULL
+       * `library` and tests every nullable column with IS [NOT] NULL before
+       * comparing it. `library_items_owner_matches_library` and
+       * `vendor_documents_has_one_source` were redefined under their audited
+       * names; their new arms are total leaves and have refusal tests above.
+       * The tech_packs CHECKs open on IS NULL or read NOT NULL columns.
+       */
+      'library_items_styling_is_whole',
+      'tech_packs_title_usable',
+      'tech_packs_category_usable',
+      'tech_packs_quantity_positive',
+      'tech_packs_fabric_usable',
+      'tech_packs_notes_usable',
+      'tech_packs_priority_valid',
+      'tech_packs_status_valid',
+      'tech_packs_sent_is_dated',
+      'tech_pack_items_source_is_one',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

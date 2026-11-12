@@ -3684,6 +3684,8 @@ export const vendorDocuments = pgTable('vendor_documents', {
   vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
   url: text('url'),
+  /** 0106. A path inside this app (a shared measurement sheet), derived by the server. */
+  appPath: text('app_path'),
   storageKey: text('storage_key'),
   sha256: text('sha256'),
   byteSize: integer('byte_size'),
@@ -3704,6 +3706,14 @@ export const libraryItems = pgTable('library_items', {
   title: text('title').notNull(),
   /** 0104. The closet's brand, as the designer wrote it. */
   brand: text('brand'),
+  /** 0106. Reference images (`m2m`) for an actor or a personal client — exactly one. */
+  performerId: uuid('performer_id').references((): AnyPgColumn => performers.id, { onDelete: 'cascade' }),
+  personalClientId: uuid('personal_client_id').references((): AnyPgColumn => personalClients.id, { onDelete: 'cascade' }),
+  /** 0106. A styling save: the garment shape, and for a try-on its colour and opacity. */
+  garment: text('garment'),
+  colourHex: text('colour_hex'),
+  opacityPct: integer('opacity_pct'),
+  stylingMode: text('styling_mode'),
   category: text('category'),
   year: integer('year'),
   note: text('note'),
@@ -4008,3 +4018,39 @@ export const salesBillLines = pgTable('sales_bill_lines', {
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [index('sales_bill_lines_bill_idx').on(t.salesBillId)]);
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Tech packs (0106). Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const techPacks = pgTable('tech_packs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  category: text('category'),
+  quantity: integer('quantity').notNull().default(1),
+  fabricSpec: text('fabric_spec'),
+  targetOn: date('target_on'),
+  notes: text('notes'),
+  priority: text('priority').notNull().default('standard'),
+  status: text('status').notNull().default('draft'),
+  assignedTo: uuid('assigned_to').references(() => users.id, { onDelete: 'set null' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('tech_packs_project_idx').on(t.projectId, t.createdAt)]);
+
+export const techPackItems = pgTable('tech_pack_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  techPackId: uuid('tech_pack_id').notNull().references(() => techPacks.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  libraryItemId: uuid('library_item_id').references(() => libraryItems.id, { onDelete: 'cascade' }),
+  sort: integer('sort').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
