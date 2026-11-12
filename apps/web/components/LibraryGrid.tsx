@@ -13,17 +13,19 @@
  *
  * Identity, never position: React keys and `data-item` are the row id.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { addedBy, downloadCsv } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { LineArt } from './LineArt';
+import { Monogram } from './Monogram';
 
 export interface GridField {
   key: string;
   label: string;
-  kind: 'text' | 'textarea' | 'int' | 'enum';
+  /** `tags` is typed comma-separated and sent as a list; `url` is an https:// link. */
+  kind: 'text' | 'textarea' | 'int' | 'enum' | 'tags' | 'url';
   required?: boolean;
   max?: number;
   options?: readonly { value: string; label: string }[];
@@ -39,7 +41,7 @@ export interface GridItem {
 
 export function LibraryGrid({
   listUrl, itemBase, noun, fields, image = false, layout = 'grid', empty, testid,
-  metaKeys, limit, exportName,
+  metaKeys, limit, exportName, search = false, filter, linkKey, monogram = false, extraBody,
 }: {
   listUrl: string;
   /** PATCH/DELETE go to `${itemBase}/${id}`. A string, so a server page can render this. */
@@ -56,6 +58,16 @@ export function LibraryGrid({
   /** Show the first N, with "View all N" to show the rest. */
   limit?: number;
   exportName?: string;
+  /** A search box over every text field shown. */
+  search?: boolean;
+  /** Chips over one field's values, each with its real count; `noneLabel` names the items with no value. */
+  filter?: { key: string; options: readonly { value: string; label: string }[]; noneLabel?: string };
+  /** A field holding an https link, rendered as "Open ↗" in a new tab. */
+  linkKey?: string;
+  /** With no image, show the title's Monogram rather than a line drawing. */
+  monogram?: boolean;
+  /** Constant fields sent with every create (e.g. the production an item belongs to). */
+  extraBody?: Record<string, string | number | boolean | null>;
 }): React.ReactElement {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [items, setItems] = useState<GridItem[]>([]);
@@ -65,6 +77,8 @@ export function LibraryGrid({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [query, setQuery] = useState('');
+  const [chip, setChip] = useState<string>('all');
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
 
@@ -85,15 +99,18 @@ export function LibraryGrid({
   const submit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     setError(null);
-    const payload: Record<string, unknown> = {};
+    const payload: Record<string, unknown> = { ...(extraBody ?? {}) };
     for (const f of fields) {
-      const raw = (draft[f.key] ?? '').trim();
+      // An untouched select still shows its first option; that is what gets saved.
+      const raw = (draft[f.key] ?? (f.kind === 'enum' ? f.options?.[0]?.value ?? '' : '')).trim();
       if (f.required === true && raw === '') { setError(`${f.label} is required.`); return; }
       if (raw === '') continue;
       if (f.kind === 'int') {
         const n = Number(raw);
         if (!Number.isInteger(n)) { setError(`${f.label} must be a whole number.`); return; }
         payload[f.key] = n;
+      } else if (f.kind === 'tags') {
+        payload[f.key] = raw.split(',').map((t) => t.trim()).filter((t) => t !== '');
       } else {
         payload[f.key] = raw;
       }
@@ -131,16 +148,41 @@ export function LibraryGrid({
     else setError(`The ${noun} was not deleted (${r.status}). Reload and try again.`);
   };
 
-  const shown = limit === undefined || showAll ? items : items.slice(0, limit);
+  const counts = useMemo(() => {
+    if (filter === undefined) return {} as Record<string, number>;
+    const out: Record<string, number> = { all: items.length, none: items.filter((i) => i[filter.key] === null || i[filter.key] === undefined).length };
+    for (const o of filter.options) out[o.value] = items.filter((i) => i[filter.key] === o.value).length;
+    return out;
+  }, [items, filter]);
+  const matching = items.filter((it) => {
+    if (filter !== undefined && chip !== 'all') {
+      const v = it[filter.key];
+      if (chip === 'none' ? v !== null && v !== undefined : v !== chip) return false;
+    }
+    if (query.trim() === '') return true;
+    const q = query.trim().toLowerCase();
+    return fields.some((f) => {
+      const v = it[f.key];
+      return (Array.isArray(v) ? v.join(' ') : String(v ?? '')).toLowerCase().includes(q);
+    });
+  });
+  const shown = limit === undefined || showAll ? matching : matching.slice(0, limit);
   const titleKey = fields[0]?.key ?? 'title';
 
   const exportCsv = (): void => downloadCsv(exportName ?? `${noun}s.csv`,
     [...fields.map((f) => f.label), 'Added by', 'Added on'],
-    shown.map((it) => [...fields.map((f) => (it[f.key] as string | number | null) ?? null), it.createdBy, it.createdAt]));
+    shown.map((it) => [...fields.map((f) => {
+      const v = it[f.key];
+      return Array.isArray(v) ? v.join('; ') : (v as string | number | null) ?? null;
+    }), it.createdBy, it.createdAt]));
 
   return (
     <div className={`libgrid libgrid--${layout}`} data-testid={testid} data-hydrated={hydrated ? 'true' : 'false'}>
       <div className="libgrid__bar">
+        {search ? (
+          <input type="search" className="phx__input libgrid__search" placeholder={`Search ${noun}s…`} value={query}
+            aria-label={`Search ${noun}s`} data-testid={`${testid}-search`} onChange={(e) => setQuery(e.target.value)} />
+        ) : null}
         {phase === 'ready' && items.length > 0 && exportName !== undefined ? (
           <button type="button" className="button button--ghost button--sm" onClick={exportCsv} data-testid={`${testid}-export`}>
             Export CSV
@@ -154,6 +196,24 @@ export function LibraryGrid({
         </button>
       </div>
 
+      {filter === undefined || phase !== 'ready' || items.length === 0 ? null : (
+        <div className="tlib__chips" role="group" aria-label="Filter">
+          <button type="button" className="tlib__chip" aria-pressed={chip === 'all'} data-testid={`${testid}-chip-all`} onClick={() => setChip('all')}>
+            All <span className="tlib__chip-count">{counts['all']}</span>
+          </button>
+          {filter.options.filter((o) => (counts[o.value] ?? 0) > 0 || chip === o.value).map((o) => (
+            <button key={o.value} type="button" className="tlib__chip" aria-pressed={chip === o.value}
+              data-testid={`${testid}-chip-${o.value}`} onClick={() => setChip(o.value)}>
+              {o.label} <span className="tlib__chip-count">{counts[o.value] ?? 0}</span>
+            </button>
+          ))}
+          {filter.noneLabel === undefined || (counts['none'] ?? 0) === 0 ? null : (
+            <button type="button" className="tlib__chip" aria-pressed={chip === 'none'} data-testid={`${testid}-chip-none`} onClick={() => setChip('none')}>
+              {filter.noneLabel} <span className="tlib__chip-count">{counts['none']}</span>
+            </button>
+          )}
+        </div>
+      )}
       {adding ? (
         <form className="libgrid__form" onSubmit={(e) => { void submit(e); }} data-testid={`${testid}-form`}>
           {fields.map((f) => (
@@ -206,7 +266,8 @@ export function LibraryGrid({
       <ul className="libgrid__items">
         {shown.map((it) => {
           const title = String(it[titleKey] ?? '');
-          const parts = (metaKeys ?? []).map((k) => it[k]).filter((v) => v !== null && v !== undefined && v !== '');
+          const parts = (metaKeys ?? []).map((k) => (Array.isArray(it[k]) ? (it[k] as string[]).join(', ') : it[k]))
+            .filter((v) => v !== null && v !== undefined && v !== '');
           const line = parts.length === 0 ? null : parts.join(' · ');
           return (
             <li key={it.id} className="libgrid__item" data-testid={`${testid}-item`} data-item={it.id}>
@@ -214,12 +275,16 @@ export function LibraryGrid({
                 <div className="libgrid__image">
                   {typeof it.imageUrl === 'string'
                     ? <img src={it.imageUrl} alt={title} />
-                    : <LineArt name={empty.lineArt} label={title} />}
+                    : monogram ? <Monogram name={title} size="fill" /> : <LineArt name={empty.lineArt} label={title} />}
                 </div>
-              ) : null}
+              ) : monogram ? <Monogram name={title} size="md" /> : null}
               <div className="libgrid__text">
                 <b className="libgrid__title">{title}</b>
                 {line === null ? null : <span className="libgrid__meta">{line}</span>}
+                {linkKey !== undefined && typeof it[linkKey] === 'string' ? (
+                  <a className="libgrid__link" href={it[linkKey] as string} target="_blank" rel="noopener noreferrer"
+                    data-testid={`${testid}-open-${it.id}`}>Open ↗</a>
+                ) : null}
                 <span className="libgrid__who">{addedBy(it.createdBy, it.createdAt)}</span>
               </div>
               <ConfirmAction

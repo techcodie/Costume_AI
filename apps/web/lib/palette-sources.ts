@@ -82,4 +82,19 @@ export const PALETTE_SOURCES: readonly PaletteSource[] = [
         haystack: `${s.title} ${s.toLabel} ${s.trackingRef ?? ''}`.toLowerCase(),
       })),
   },
+  // Prompt 5 — Designer Home's records.
+  ...([
+    ['/api/research-notes', 'Note', 'Research note (yours)', '/designer/research', 'title'],
+    ['/api/personal-clients', 'Client', 'Personal client', '/designer/clients', 'name'],
+    ['/api/closet', 'Closet', 'Closet piece', '/designer/closet', 'title'],
+    ['/api/brands', 'Brand', 'Brand', '/designer/brands', 'name'],
+    ['/api/shop-bookmarks', 'Shop', 'Shop bookmark', '/designer/shops', 'name'],
+    ['/api/saved-articles', 'Article', 'Saved article', '/designer/articles', 'title'],
+  ] as const).map(([url, kind, detail, href, field]) => ({
+    url,
+    rows: (body: unknown) => ((body as { items?: Record<string, unknown>[] }).items ?? []).map((it) => ({
+      id: `${kind.toLowerCase()}:${String(it['id'])}`, kind, label: String(it[field] ?? ''), detail, href,
+      haystack: String(it[field] ?? '').toLowerCase(),
+    })),
+  })),
 ];
