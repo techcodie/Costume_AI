@@ -1,0 +1,29 @@
+/**
+ * A stored study document, passed through as an ATTACHMENT with nosniff —
+ * never rendered inline. The API sets the same headers; they are set again
+ * here because this response is the one the browser actually receives.
+ */
+import { API_BASE } from '../../../../lib/api';
+import { readSession } from '../../../../lib/proxy';
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const session = await readSession();
+  if (session === null) return new Response('no session', { status: 401 });
+  const { id } = await context.params;
+  const upstream = await fetch(`${API_BASE}/v1/vendor-documents/${encodeURIComponent(id)}/file`, {
+    headers: { authorization: `Bearer ${session.token}`, 'x-org-id': session.orgId },
+    cache: 'no-store',
+  });
+  if (!upstream.ok) return new Response('not available', { status: upstream.status });
+  return new Response(await upstream.arrayBuffer(), {
+    status: 200,
+    headers: {
+      'content-type': 'application/pdf',
+      'content-disposition': upstream.headers.get('content-disposition') ?? 'attachment',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}

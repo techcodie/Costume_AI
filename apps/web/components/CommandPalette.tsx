@@ -37,12 +37,14 @@ import type { Draft } from './DraftPicker';
 import type { Scene } from '../lib/api';
 import { fetchAllScenes } from '../lib/scene-listing';
 import { NAV_ITEMS } from '../lib/nav';
+import { PALETTE_SOURCES } from '../lib/palette-sources';
 import { NavIcon } from './NavIcon';
 
 interface Result {
   /** Unique across kinds: `page:…`, `scene:<id>`, `character:<id>`, `costume:<id>`. */
   id: string;
-  kind: 'Page' | 'Scene' | 'Character' | 'Costume';
+  /** Page, Scene, Character, Costume — and every kind lib/palette-sources.ts adds. */
+  kind: string;
   label: string;
   detail: string;
   href: string;
@@ -138,6 +140,10 @@ export function CommandPalette(): React.ReactElement | null {
           });
         }
       }
+      // The prototype parity build's records: workshops, orders, and later kinds.
+      const extra = await Promise.all(PALETTE_SOURCES.map((src) => fetch(src.url)
+        .then((r) => (r.ok ? r.json() : null)).then((b) => (b === null ? [] : src.rows(b))).catch(() => [])));
+      for (const rows of extra) out.push(...rows);
       setData(out);
       setState('loaded');
     } catch {
