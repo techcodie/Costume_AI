@@ -125,3 +125,147 @@ before starting and records anything this map missed under its own section.
 ### Left open
 
 - Nothing.
+
+---
+
+## Prompt 2 — Navigation exactly like the design — **done**
+
+### What was built
+
+- **Sidebar** in the design's groups — WORKSPACE (Dashboard, Projects, Scene Studio,
+  Content Studio, Characters, Sizes & Measurements), PRODUCTION (Production Houses,
+  Content Types, Budgeting, Tailor Network), INSPIRATION (Moodboards, Reports, Settings)
+  — plus STUDIO TOOLS (Cast & Mood, Costume Workspace, Embroidery Studio, Design
+  Requests, Summary, Breakdown Export, Revision History), so no existing page lost its
+  link. No group is folded. Content Studio, Budgeting (the overview) and Reports render
+  disabled with SOON until their prompts.
+- **+ New Project** opens the create form in a dialog, then switches to the new
+  production. **Counts** beside Projects, Sizes, Houses, Tailor Network and Moodboards
+  from `GET /v1/nav-counts`; no badge at all when the read fails. A **profile block**
+  from `GET /v1/me` links to Settings.
+- **Workspaces bar** above the header (Designer, Students, Budget Calc, Graphic
+  Designers, Movie Merch, Marketplace); the current one by path; unbuilt ones disabled.
+  It replaced the Designer/Students switch (`WorkspaceSwitcher.tsx` removed).
+- **Header**: Search (opens the command palette) and Share (copies the address,
+  toast "Link copied"). **Context bar**: House, Type, Genre, Director, Members — only
+  the fields that are set. `projects.director` (0093) is editable on `/projects`.
+
+### Commits
+
+`2594ffb` db · `8aff050` api · `db34413` sidebar · `b9ff552` Workspaces bar ·
+`66b11d4` header and context bar · `24fb14c` tests · `2a99525` dialog fix (found by the
+full run).
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  754 passed (754)
+pnpm --filter @costume/api test    Test Files  71 passed (71)   Tests  1378 passed (1378)
+playwright (chrome navigation reachability students production-houses settings
+  class-prefixes breakpoints no-model-claims)            141 passed, 3 failed — fixed, then:
+playwright (chrome reachability students-moodboards wardrobe-spend dashboard
+  scene-studio getting-started)                           151 passed (5.3m)
+playwright, the WHOLE suite on 24fb14c                    3 failed · 1204 passed (49.0m)
+```
+
+The three red in the whole-suite run, each accounted for:
+
+1. `merchandise.spec.ts:807` — **mine.** The closed New Project dialog left a hidden
+   Cancel button on every page. Fixed in `2a99525`; the spec passed in the Prompt 3 run.
+2. `reachability.spec.ts:443` — **mine, from Prompt 3's files.** The test reads the
+   filesystem, which already held Prompt 3's new pages. Fixed in `531b1dc`.
+3. `measurement-drag-commits.spec.ts:131` — **left open; body-simulation surface.**
+   See "Left open" below.
+
+### Shared-surface changes
+
+- `lib/nav.ts` — regrouped to the design; `WORKSPACES` added; `NAV_ITEMS` now includes
+  the workspaces so breadcrumbs and the palette still find Budget Calc and Movie Merch.
+  Keys unchanged (Summary keeps `reports`; the new library is `report-library`).
+- `Sidebar.tsx` — counts, profile block, + New Project; switcher removed.
+- `PageShell.tsx` — reads nav counts and `/v1/me`; renders the Workspaces bar, Search,
+  Share and the context bar.
+- `WorkspaceSwitcher.tsx` — deleted, with its CSS.
+- `navigation.spec`, `reachability.spec`, `students.spec`, `scene-studio.spec` (the
+  tripwire re-read at 20 — 3 items left for the bar, 3 came back disabled),
+  `wardrobe-spend.spec`, `settings.spec`, `production-houses.spec` — updated, reasons
+  beside each change. Workspace routes light their bar item and no sidebar item.
+
+### Left open
+
+- **`measurement-drag-commits.spec.ts:131` failed once in the whole-suite run.**
+  Author `techcodie`, last touched in `abd6a3d` ("read where the drop lands once the
+  rebuilt canvas stops moving"). Error: `expect(patched.endY).toBeCloseTo(expectY, 0)` —
+  expected 30, received 33. My reading: the test computes the expected grid point from
+  the canvas box after a collapse/expand remount; Prompt 2 added chrome above the page
+  content (the Workspaces bar and the context bar), which moves the canvas down the page,
+  and the commit lands 3 grid units off in Y. It is the body-simulation surface, so it
+  was not re-run as a diagnostic and not changed (CLAUDE.md). Evidence copied outside
+  the repo before any re-run.
+
+---
+
+## Prompt 3 — Tailor Network, part 1 — **done**
+
+### What was built
+
+- **Data (0094–0098):** workshop columns on `vendors` and two new kinds;
+  `vendor_branches`, `vendor_tags`, `reviews` (your team's, one per member),
+  `purchase_orders` + lines, `vendor_clients`, `vendor_documents`, and the shared
+  `library_items`.
+- **API:** the directory row gains the workshop fields, tags and stats computed in SQL
+  (each says what it is from; null where nothing to compute from); profile and cover;
+  branches, tags, other clients, catalogue and capabilities through the new
+  `apps/api/src/library.ts`; reviews; production-scoped purchase orders (only a draft
+  deletes; delivered records today's date when none is given); study materials (link or
+  PDF, served only as an attachment with nosniff); clientele derived from assignments
+  and orders.
+- **Web:** the design's tailor library on `/vendors` (cards; today's table one
+  remembered toggle away; `?assigned=1`); a profile at `/vendors/[id]` with the hero and
+  nine tabs — Profile (autosaving details, branches, catalogue, orders, reviews),
+  Clientele, Measurement Guide (the six drawings, the glossary, study materials) and
+  Moodboard built; the other five disabled "built next". Shared `Monogram`, `LineArt`,
+  `LibraryGrid`, `app/parity.css`; workshops and orders in the command palette.
+- **Demo seed (tier G):** five workshops, 40 catalogue pieces, five orders across every
+  state, four reviews, three clients, two documents.
+
+### Commits
+
+`a53bf16` db · `4aaa5a3` api · `56b40fc` shared pieces · `e53ffd0` library and profile ·
+`531b1dc` tests · `0c37cfa` seed.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  786 passed (786)
+pnpm --filter @costume/api test    Test Files  72 passed (72)   Tests  1403 passed (1403)
+playwright (tailor-profile tailor-network reachability chrome merchandise class-prefixes
+  breakpoints no-model-claims tokens-mirror navigation)   153 passed, 11 failed — fixed, then:
+playwright (tailor-profile tailor-network reachability)   81 passed (1.7m)
+pnpm dev --demo                     tier G  5 workshops · 40 catalogue pieces · 5 orders · 4 reviews · 3 clients · 2 documents
+```
+
+The 11 red: nine in `tailor-network.spec` (it expected the table on `/vendors`; it now
+opens the toggle first, which is the design's "one toggle away"), one in reachability
+(the new routes added to its signed-out scan), and one in my own spec, whose org was
+named "tl-verified" and so put the word on the page it scans for that word.
+
+### Shared-surface changes
+
+- `lib/tokens.ts` + `:root` — `MONOGRAM` / `--monogram-1…6` added (additive).
+- `CommandPalette.tsx` — reads `lib/palette-sources.ts` for new kinds of record;
+  `Result.kind` widened to a string.
+- `lib/forward.ts` — `catchAll()` added for the many small prefixed routes.
+- `app/layout.tsx` imports `parity.css`; the class-prefix and breakpoint guards read it.
+- `tailor-network.spec` opens the table view first, reason in a comment.
+
+### Left open
+
+- Message (hero) is disabled with a note until Prompt 4 builds the team thread.
+
+---
+
+## Prompt 4 — Tailor Network, part 2 — in progress
+
+- `ec7979b` db (0099–0103) — `Tests  823 passed (823)`
+- `67756b9` api — `Test Files  73 passed (73)   Tests  1419 passed (1419)`
