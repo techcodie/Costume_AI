@@ -19,6 +19,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 
 import { STUDENT_GROUPS as GROUPS } from '../lib/student-nav';
 import { NavIcon } from './NavIcon';
@@ -27,6 +28,15 @@ import { NavFrame, SearchButton } from './Sidebar';
 
 
 export function StudentNav({ active }: { active: string }): React.ReactElement {
+  // Live counts for Assignments and Chat. Until they load, no number is shown — never a placeholder zero.
+  const [counts, setCounts] = useState<{ assignments: number; unread: number } | null>(null);
+  useEffect(() => {
+    void fetch('/api/students/overview').then(async (r) => {
+      if (!r.ok) return;
+      const b = (await r.json()) as { activeAssignments: number; unread: number };
+      setCounts({ assignments: b.activeAssignments, unread: b.unread });
+    }).catch(() => undefined);
+  }, []);
   return (
     <NavFrame label="Students workspace sections">
       <div className="nav__head">
@@ -78,6 +88,9 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
                 >
                   <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
                   <span>{item.name}</span>
+                  {item.count === undefined || counts === null ? null : (
+                    <span className="sidebar__count" data-testid={`student-nav-count-${item.key}`}>{item.count === 'assignments' ? counts.assignments : counts.unread}</span>
+                  )}
                 </Link>
               );
             })}
@@ -90,10 +103,9 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
             <span>STUDENTS WORKSPACE</span>
           </div>
           <div className="nav__status-body">
-            <b>New.</b> The navigation above reuses the same real tools the Designer
-            workspace already has — nothing here is a separate copy. Assignments,
-            courses and instructor feedback are not built yet; the items above say so
-            rather than showing invented ones.
+            Assignments, community, chat and the study libraries are this
+            workspace&rsquo;s own; everything else reuses the same real tools the
+            Designer workspace has — nothing here is a separate copy.
           </div>
         </div>
       </nav>

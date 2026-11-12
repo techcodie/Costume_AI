@@ -106,6 +106,20 @@ export const PALETTE_SOURCES: readonly PaletteSource[] = [
       haystack: it.title.toLowerCase(),
     })),
   },
+  // Prompt 9 — assignments you can see, and fashion laws.
+  {
+    url: '/api/assignments',
+    rows: (body) => ((body as { assignments?: { id: string; title: string; subject: string | null }[] }).assignments ?? []).map((a) => ({
+      id: `assignment:${a.id}`, kind: 'Assignment', label: a.title, detail: `Assignment${a.subject === null ? '' : ` · ${a.subject}`}`,
+      href: `/students/assignments/${encodeURIComponent(a.id)}`, haystack: `${a.title} ${a.subject ?? ''}`.toLowerCase(),
+    })),
+  },
+  {
+    url: '/api/laws',
+    rows: (body) => ((body as { laws?: { id: string; title: string; jurisdiction: string }[] }).laws ?? []).map((l) => ({
+      id: `law:${l.id}`, kind: 'Law', label: l.title, detail: `Fashion law · ${l.jurisdiction}`, href: '/students/laws', haystack: l.title.toLowerCase(),
+    })),
+  },
   // Prompt 5 — Designer Home's records.
   ...([
     ['/api/research-notes', 'Note', 'Research note (yours)', '/designer/research', 'title'],

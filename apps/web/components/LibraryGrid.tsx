@@ -41,7 +41,7 @@ export interface GridItem {
 
 export function LibraryGrid({
   listUrl, itemBase, noun, fields, image = false, layout = 'grid', empty, testid,
-  metaKeys, limit, exportName, search = false, filter, linkKey, monogram = false, extraBody,
+  metaKeys, limit, exportName, search = false, filter, linkKey, monogram = false, extraBody, itemAction,
 }: {
   listUrl: string;
   /** PATCH/DELETE go to `${itemBase}/${id}`. A string, so a server page can render this. */
@@ -68,6 +68,8 @@ export function LibraryGrid({
   monogram?: boolean;
   /** Constant fields sent with every create (e.g. the production an item belongs to). */
   extraBody?: Record<string, string | number | boolean | null>;
+  /** One more action per item, beside Delete (Students: Share to class). Additive; absent renders nothing. */
+  itemAction?: (item: GridItem) => React.ReactNode;
 }): React.ReactElement {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [items, setItems] = useState<GridItem[]>([]);
@@ -287,6 +289,7 @@ export function LibraryGrid({
                 ) : null}
                 <span className="libgrid__who">{addedBy(it.createdBy, it.createdAt)}</span>
               </div>
+              {itemAction === undefined ? null : itemAction(it)}
               <ConfirmAction
                 label="Delete" confirmLabel={`Delete ${noun}`}
                 consequence={`This removes “${title}”. It cannot be undone.`}

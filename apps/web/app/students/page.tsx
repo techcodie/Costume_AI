@@ -43,6 +43,8 @@
 import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { StudentAssignments } from '../../components/StudentAssignments';
+import { StudentHero } from '../../components/StudentsWorkspace';
+import { NewProjectDialog } from '../../components/NewProjectDialog';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { MoodboardListResponse, StudyBoardListResponse } from '../../lib/api';
 
@@ -140,6 +142,7 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
 
     {session !== null ? (
       <div data-testid="students-page" data-hydrated="true">
+        <StudentHero />
         {anyUnreachable ? (
           <ApiUnreachable what="an empty production or reference count here could mean either a quiet class or a service that is actually down, and only one of those is honest to show." />
         ) : null}
@@ -184,47 +187,24 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
 
         <section className="panel" data-testid="students-start-new">
           <div className="panel__eyebrow">START SOMETHING NEW</div>
-          <h2 className="panel__headline">Project, Scene, Script, or Idea Pool</h2>
-          <p className="panel__detail">
-            Of these four, only Script has a real destination today — Scene Studio&apos;s own
-            upload already parses a real script into real scenes for your current production.
-            The other three are not built yet, said here rather than pretended.
-          </p>
+          <h2 className="panel__headline">Project, Script, or Idea pool</h2>
           <div className="students-start-grid" data-testid="students-start-grid">
-            <div className="students-start-option is-disabled" data-testid="students-start-project" aria-disabled="true">
+            <div className="students-start-option" data-testid="students-start-project">
               <span className="students-start-option__title">Project</span>
-              <span className="students-start-option__detail">
-                The session pins one production — creating or switching between them needs a
-                session model this product does not have yet.
-              </span>
-              <span className="nav__soon">SOON</span>
+              <span className="students-start-option__detail">A new production of your own; you switch to it when it is made.</span>
+              <NewProjectDialog />
             </div>
-            <a
-              className="students-start-option"
-              href="/scene"
-              data-testid="students-start-script"
-            >
+            <a className="students-start-option" href="/scene" data-testid="students-start-script">
               <span className="students-start-option__title">Script</span>
               <span className="students-start-option__detail">
                 Upload a real script to your current production — Scene Studio parses scene
                 boundaries, numbers and speaking cast deterministically.
               </span>
             </a>
-            <div className="students-start-option is-disabled" data-testid="students-start-scene" aria-disabled="true">
-              <span className="students-start-option__title">Scene</span>
-              <span className="students-start-option__detail">
-                Scenes come from parsing an uploaded script. There is no way to add a blank
-                scene by hand yet.
-              </span>
-              <span className="nav__soon">SOON</span>
-            </div>
-            <div className="students-start-option is-disabled" data-testid="students-start-idea-pool" aria-disabled="true">
-              <span className="students-start-option__title">Idea Pool</span>
-              <span className="students-start-option__detail">
-                Not built yet — there is no idea-pool concept anywhere in the product today.
-              </span>
-              <span className="nav__soon">SOON</span>
-            </div>
+            <a className="students-start-option" href="/students/moodboards" data-testid="students-start-idea-pool">
+              <span className="students-start-option__title">Idea pool</span>
+              <span className="students-start-option__detail">A study board for the question you are researching — a period, a silhouette, a mood.</span>
+            </a>
           </div>
         </section>
       </div>

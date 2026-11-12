@@ -11,52 +11,55 @@ interface NavItem {
   icon: string;
   name: string;
   href?: string;
+  /** A live count shown beside the item, from /v1/students/overview. */
+  count?: 'assignments' | 'unread';
 }
 
+/*
+ * The design's groups and order (prototype parity, Prompt 9): Learn, Library,
+ * Connect, Study — each design item first, then today's items in the group
+ * they fit. Every item is built; none is SOON.
+ */
 export const STUDENT_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'LEARN',
     items: [
-      // `/students` itself. It highlighted nothing — every route lights up
-      // exactly one item, including the workspace's own front page.
       { key: 'students', icon: '▦', name: 'Start here', href: '/students' },
-      { key: 'student-assignments', icon: '▤', name: 'Assignments' },
-      {
-        key: 'student-scene', icon: '▧', name: 'Script Breakdown', href: '/scene',
-      },
+      { key: 'student-assignments', icon: '▤', name: 'Assignments', href: '/students/assignments', count: 'assignments' },
+      // The Students workspace's OWN study boards (0085), not the Designer's production boards.
+      { key: 'student-moodboards', icon: '⌘', name: 'Moodboard', href: '/students/moodboards' },
+      { key: 'student-scene', icon: '▧', name: 'Script Breakdown', href: '/scene' },
     ],
   },
   {
     label: 'LIBRARY',
     items: [
-      // The real entry point (Phase 43): categorised reference images, cast
-      // & costumes, design requests and merch collections, all read from the
-      // SAME calls the pages below already make — see its own header.
+      { key: 'student-budgeting', icon: '₹', name: 'Budgeting', href: '/students/budgeting' },
+      { key: 'student-patterns', icon: '▦', name: 'Patterns', href: '/students/patterns' },
+      { key: 'student-prints', icon: '▦', name: 'Prints', href: '/students/prints' },
+      { key: 'student-styles', icon: '▦', name: 'Styles', href: '/students/styles' },
+      { key: 'student-closet', icon: '▦', name: 'Closet', href: '/students/closet' },
       { key: 'student-library', icon: '▧', name: 'Library', href: '/students/library' },
-      // The Students workspace's OWN boards (0085): study boards about a
-      // question, with a brief, keywords, a palette and sources — not the
-      // Designer's production boards at /moodboards, which a student reached
-      // through this item until study boards existed.
-      { key: 'student-moodboards', icon: '⌘', name: 'Moodboards', href: '/students/moodboards' },
       { key: 'student-measurements', icon: '📏', name: 'Sizes & Measurements', href: '/measurements/specs' },
-    ],
-  },
-  {
-    label: 'STUDY',
-    items: [
-      { key: 'student-costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
-      { key: 'student-embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
-      { key: 'student-merchandise', icon: '👕', name: 'Movie Merch', href: '/merchandise' },
-      // Repository-backed reference content (Phase 43), not an invented
-      // tutorial — see its own header for exactly where the words come from.
-      { key: 'student-glossary', icon: '📖', name: 'Glossary', href: '/students/glossary' },
     ],
   },
   {
     label: 'CONNECT',
     items: [
+      { key: 'student-community', icon: '◎', name: 'Community', href: '/students/community' },
+      { key: 'student-chat', icon: '◎', name: 'Chat', href: '/students/chat', count: 'unread' },
       { key: 'student-design-requests', icon: '✎', name: 'Design Requests', href: '/design-requests' },
-      { key: 'student-feedback', icon: '💬', name: 'Instructor Feedback' },
+      { key: 'student-feedback', icon: '💬', name: 'Instructor Feedback', href: '/students/feedback' },
+    ],
+  },
+  {
+    label: 'STUDY',
+    items: [
+      { key: 'student-laws', icon: '§', name: 'Fashion Laws', href: '/students/laws' },
+      { key: 'student-glossary', icon: '📖', name: 'Glossary', href: '/students/glossary' },
+      { key: 'student-costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
+      { key: 'student-embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
+      { key: 'student-merchandise', icon: '👕', name: 'Movie Merch', href: '/merchandise' },
     ],
   },
 ];

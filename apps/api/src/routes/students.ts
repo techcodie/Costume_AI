@@ -32,6 +32,8 @@ const STUDY_FIELDS = (extra: readonly Field[]): readonly Field[] => [
   { key: 'title', column: 'title', kind: 'text', max: 120, required: true },
   ...extra,
   { key: 'note', column: 'note', kind: 'text', max: 1000 },
+  // Read back so the screen can mark a shared row; set through Share to class.
+  { key: 'shared', column: 'shared', kind: 'bool' },
 ];
 
 /** The student's own prints and styles. Sharing to the class is its own action. */

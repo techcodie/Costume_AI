@@ -89,8 +89,8 @@ test.describe('students workspace', () => {
     await expect(page.getByTestId('students-assignment-filter-all')).toHaveAttribute('aria-selected', 'false');
     await expect(page.getByTestId('students-assignments-empty')).toHaveText('Submitted: 0 assignments.');
 
-    // AND IT IS HONEST: every status reads 0, because no assignment system
-    // exists yet -- never a fabricated count.
+    // AND IT IS HONEST: a fresh org has no assignments, so every status reads
+    // 0 -- counted from real rows (Prompt 9), never a fabricated count.
     for (const status of ['all', 'not-started', 'in-progress', 'submitted']) {
       await expect(page.getByTestId(`students-assignment-filter-${status}`)).toContainText('· 0');
     }
@@ -131,46 +131,27 @@ test.describe('students workspace', () => {
     await expect(allTab).toBeFocused();
   });
 
-  test('the project-creation panel is honest: Script is real, Project/Scene/Idea Pool are explicitly not built', async (
+  test('Start something new: Project opens the new-project dialog, Script goes to Scene Studio, Idea pool to study boards', async (
     { page, context },
   ) => {
+    // Prompt 9 made all three real; the Scene option was dropped, as the design has it.
     const org = await seedOrg('students-start-new');
     await useSession(context, org);
     await page.goto('/students');
     await expect(page.getByTestId('students-start-new')).toBeVisible();
-
-    // SCRIPT IS A REAL LINK, to the real Scene Studio upload flow.
-    const scriptOption = page.getByTestId('students-start-script');
-    await expect(scriptOption).toHaveAttribute('href', '/scene');
-    await scriptOption.click();
-    await expect(page).toHaveURL(/\/scene/);
-    await expect(page.getByTestId('nav-scene')).toBeVisible();
-
-    await page.goto('/students');
-    // THE OTHER THREE ARE EXPLICITLY DISABLED, never a dead link pretending
-    // to work -- the same aria-disabled + no-href convention Sidebar.tsx
-    // already established for its own unbuilt items.
-    for (const key of ['project', 'scene', 'idea-pool']) {
-      const option = page.getByTestId(`students-start-${key}`);
-      await expect(option).toHaveAttribute('aria-disabled', 'true');
-      await expect(option).not.toHaveAttribute('href');
-    }
+    await expect(page.getByTestId('students-start-script')).toHaveAttribute('href', '/scene');
+    await expect(page.getByTestId('students-start-idea-pool')).toHaveAttribute('href', '/students/moodboards');
+    await expect(page.getByTestId('students-start-project').getByRole('button', { name: /new project/i })).toBeVisible();
+    await expect(page.getByTestId('students-start-scene')).toHaveCount(0);
   });
 
-  test('the Students nav marks genuinely unbuilt items SOON, never as dead links', async ({ page, context }) => {
+  test('every Students nav item is built: Assignments and Instructor Feedback are real links now', async ({ page, context }) => {
     const org = await seedOrg('students-nav-soon');
     await useSession(context, org);
     await page.goto('/students');
-
-    const assignmentsItem = page.getByTestId('student-nav-student-assignments');
-    await expect(assignmentsItem).toHaveAttribute('aria-disabled', 'true');
-    await expect(assignmentsItem).toContainText('SOON');
-
-    const feedbackItem = page.getByTestId('student-nav-student-feedback');
-    await expect(feedbackItem).toHaveAttribute('aria-disabled', 'true');
-    await expect(feedbackItem).toContainText('SOON');
-
-    // AND THE BUILT ONES ARE REAL NAVIGATION, not placeholders.
+    await expect(page.getByTestId('student-nav-student-assignments')).toHaveAttribute('href', '/students/assignments');
+    await expect(page.getByTestId('student-nav-student-feedback')).toHaveAttribute('href', '/students/feedback');
+    await expect(page.locator('[data-testid^="student-nav-"][aria-disabled="true"]')).toHaveCount(0);
     await page.getByTestId('student-nav-student-moodboards').click();
     await expect(page).toHaveURL(/\/moodboards/);
   });

@@ -11,7 +11,8 @@
  */
 'use client';
 
-import { useRef, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 
 const STATUSES = ['all', 'not-started', 'in-progress', 'submitted'] as const;
 type Status = (typeof STATUSES)[number];
@@ -25,6 +26,17 @@ const STATUS_LABEL: Record<Status, string> = {
 
 export function StudentAssignments(): React.ReactElement {
   const [status, setStatus] = useState<Status>('all');
+  // The caller's own state on every assignment they can see (Prompt 9). Null until read.
+  const [states, setStates] = useState<Status[] | null>(null);
+  useEffect(() => {
+    void fetch('/api/assignments').then(async (r) => {
+      if (!r.ok) return;
+      const b = (await r.json()) as { assignments: { publishedAt: string | null; mySubmission: { status: string } | null }[] };
+      setStates(b.assignments.filter((a) => a.publishedAt !== null).map((a) => (a.mySubmission === null ? 'not-started'
+        : a.mySubmission.status === 'in_progress' ? 'in-progress' : 'submitted')));
+    }).catch(() => undefined);
+  }, []);
+  const count = (s: Status): number => (states ?? []).filter((x) => s === 'all' || x === s).length;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   /**
@@ -53,11 +65,9 @@ export function StudentAssignments(): React.ReactElement {
   return (
     <section className="panel" data-testid="students-assignments">
       <div className="panel__eyebrow">ASSIGNMENTS</div>
-      <h2 className="panel__headline">Nothing assigned yet</h2>
+      <h2 className="panel__headline">{states === null || states.length === 0 ? 'Nothing assigned yet' : 'Your assignments'}</h2>
       <p className="panel__detail">
-        This product has no course, assignment or submission system yet — the filter below is
-        real, but there is nothing behind it to filter. When an instructor side exists, real
-        assignments will appear here with real due dates, not invented ones.
+        Set by anyone in your organisation; your own status on each. <Link className="link" href="/students/assignments" data-testid="students-assignments-open">Open Assignments</Link>
       </p>
       <div className="students-assignment-filters" role="tablist" aria-label="Filter assignments by status" data-testid="students-assignment-filters">
         {STATUSES.map((s, i) => (
@@ -73,12 +83,12 @@ export function StudentAssignments(): React.ReactElement {
             onKeyDown={(e) => onKeyDown(e, i)}
           >
             {STATUS_LABEL[s]}
-            <span className="students-assignment-filter__count" aria-hidden="true"> · 0</span>
+            <span className="students-assignment-filter__count" aria-hidden="true"> · {count(s)}</span>
           </button>
         ))}
       </div>
       <p className="panel__detail panel__detail--soft" data-testid="students-assignments-empty">
-        {STATUS_LABEL[status]}: 0 assignments.
+        {STATUS_LABEL[status]}: {count(status)} assignment{count(status) === 1 ? '' : 's'}.
       </p>
     </section>
   );
