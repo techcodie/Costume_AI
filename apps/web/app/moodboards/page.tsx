@@ -2,15 +2,16 @@
  * Moodboards. Named collections of reference images a designer gathers for a
  * character or a costume.
  *
- * NOT PINTEREST. The design calls this tab "Pinterest-synced references" —
- * there is no Pinterest integration, no API key, no account, and nothing to
- * sync with. A moodboard here is images a person uploaded, full stop, and
- * there is no disabled "Sync" control either: a control that cannot work is a
- * promise this page does not make.
+ * NOTHING SYNCS. The design calls this tab "Pinterest-synced references".
+ * An image arrives here only because a person added it: an upload, a pasted
+ * Pinterest link (kept as an internal reference with its creator and link), a
+ * pin from their own connected Pinterest boards, or a stock photo with its
+ * photographer credited. There is no background sync and no "Sync" control.
+ * docs/moodboards.md has the rules for each source.
  *
- * NOT costume_images. Every image on a board is a human upload — see
- * MoodboardsWorkspace and the API route for how that is kept true in the
- * data, not merely in a label.
+ * NOT costume_images. A reference is what a person added; an AI edit of one is
+ * stored as a labelled version of that reference (0087), never as a new
+ * reference — see MoodboardsWorkspace and the API routes.
  *
  * Server component for the first load, same shape as CharactersPage: read the
  * session, fetch once, hand off to the client for everything after.
@@ -67,7 +68,7 @@ export default async function MoodboardsPage(): Promise<React.ReactElement> {
       crumb={session === null ? 'NOT SIGNED IN' : (
         <span data-testid="moodboards-project-crumb">
           <span data-testid="moodboards-project-name">{projectTitle}</span>
-          {' · human-uploaded references only'}
+          {' · references added by your team'}
         </span>
       )}
     >

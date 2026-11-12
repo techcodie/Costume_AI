@@ -350,7 +350,8 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
  */
 const SIGNED_OUT_OFFERS_FORM = [
   '/scene', '/costume', '/cast', '/characters', '/measurements',
-  '/measurements/specs', '/summary', '/history', '/dashboard', '/budget',
+  '/measurements/specs', '/measurements/families', '/measurements/analytics',
+  '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',
   '/vendors', '/moodboards', '/houses', '/settings', '/projects', '/embroidery',
   '/content',
   // Arrived with the moodboards branch; each renders the shared NoSession panel.
@@ -377,6 +378,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   '/breakdown/print/scene',
   `/measurements/specs/${NOWHERE_ID}/print`,
   `/characters/${NOWHERE_ID}/costumes/${NOWHERE_ID}/sheet`,
+  // A payment voucher is printed: it refuses before it reads anything.
+  `/budget/voucher/${NOWHERE_ID}?script=${NOWHERE_ID}`,
 ];
 
 test.describe('signed out, every route refuses rather than rendering empty', () => {
@@ -473,6 +476,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/merchandise/[collectionId]/bundles/[bundleId]',
       '/merchandise/[collectionId]/products/[productId]',
       '/students/moodboards/[id]/present',
+      '/budget/voucher/[id]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,

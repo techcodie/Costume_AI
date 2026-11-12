@@ -21,7 +21,7 @@
  * block below, mirroring `tokens.ts`.
  *
  * @prefix navicon      sidebar      cmdk         help         term
- * @prefix pageshell    home         tour         sizestabs
+ * @prefix pageshell    home         tour
  * @prefix toast        confirm
  */
 
@@ -54,7 +54,7 @@
    34px desktop buttons; a finger is not. */
 @media (pointer: coarse) {
   .button, .nav__item, .sidebar__search, .sidebar__menu, .help__close,
-  .cmdk__option, .sizestabs__tab, .workspace-switcher__option, .home__step-link {
+  .cmdk__option, .sizes-tabs__tab, .workspace-switcher__option, .home__step-link {
     min-height: var(--tap-target);
   }
 }
@@ -406,63 +406,6 @@
 .tour__body { margin: var(--space-sm) 0 var(--space-lg); line-height: 1.55; }
 .tour__actions { display: flex; gap: var(--space-md); }
 [data-tour-active='true'] { outline: 3px solid var(--accent); outline-offset: 3px; }
-
-/* ── sizes & measurements: tabs, unit switch, tiles, analytics ─────────── */
-.sizestabs__bar {
-  display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-lg);
-  flex-wrap: wrap; border-bottom: 1px solid var(--rule); margin-bottom: var(--space-xl);
-}
-.sizestabs { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
-.sizestabs__tab {
-  display: inline-flex; align-items: center; padding: var(--space-md) var(--space-lg);
-  color: var(--ink-tertiary); text-decoration: none; font-weight: 500;
-  border-bottom: 2px solid transparent; margin-bottom: -1px;
-}
-.sizestabs__tab:hover { color: var(--ink); }
-.sizestabs__tab.is-active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
-.sizestabs__unit { display: inline-flex; align-items: center; gap: var(--space-xs); padding-bottom: var(--space-sm); }
-.sizestabs__unit-label {
-  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
-  text-transform: uppercase; color: var(--ink-tertiary); margin-right: var(--space-sm);
-}
-.sizestabs__unit-option {
-  padding: var(--space-xs) var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius);
-  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-body); text-decoration: none;
-}
-.sizestabs__unit-option.is-active { background: var(--ink); border-color: var(--ink); color: var(--on-accent); }
-
-.sizestabs__tiles {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-lg);
-  margin: 0 0 var(--space-xl);
-}
-.sizestabs__tile {
-  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
-  padding: var(--space-lg) var(--space-xl); display: flex; flex-direction: column; gap: var(--space-xs);
-}
-.sizestabs__tile dt {
-  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
-  text-transform: uppercase; color: var(--ink-tertiary);
-}
-.sizestabs__tile dd { margin: 0; font-family: var(--font-mono); font-size: var(--size-ledger); font-weight: 600; color: var(--ink); }
-.sizestabs__tile dd small { font-size: var(--size-meta); font-weight: 400; color: var(--ink-tertiary); }
-.sizestabs__tile-note { font-size: var(--size-meta); color: var(--ink-tertiary); }
-
-.sizestabs__basis { margin: 0 0 var(--space-xl); color: var(--ink-body); max-width: 80ch; }
-.sizestabs__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-lg); }
-.sizestabs__card { margin: 0; }
-.sizestabs__card-title { font-family: var(--font-sans); font-size: var(--size-title); margin: 0 0 var(--space-md); color: var(--ink); }
-.sizestabs__card-empty { color: var(--ink-tertiary); margin: 0; }
-.sizestabs__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-md); margin: 0 0 var(--space-lg); }
-.sizestabs__stats dt { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .5px; }
-.sizestabs__stats dd { margin: var(--space-xs) 0 0; font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
-.sizestabs__stats dd small { font-weight: 400; color: var(--ink-tertiary); }
-.sizestabs__bars { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
-.sizestabs__bar-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 64px; align-items: center; gap: var(--space-md); }
-.sizestabs__bar-label, .sizestabs__bar-count { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-body); }
-.sizestabs__bar-count { text-align: right; }
-.sizestabs__bar-count small { color: var(--ink-tertiary); }
-.sizestabs__bar-track { height: 10px; background: var(--inset); border-radius: var(--radius-sharp); overflow: hidden; }
-.sizestabs__bar-fill { display: block; height: 100%; width: var(--sizestabs-fill, 0%); background: var(--accent); }
 
 /* ── toast ──────────────────────────────────────────────────────────────── */
 .toast { position: fixed; left: var(--space-xl); bottom: var(--space-xl); z-index: 80; pointer-events: none; }

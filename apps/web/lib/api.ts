@@ -1404,6 +1404,105 @@ export interface MoodboardImage {
   available: boolean;
   url: string | null;
   annotations: MoodboardImageAnnotation[];
+  /** 0085: where the picture came from. A Pinterest import keeps its
+   * canonical link and the creator the page named — the picture is theirs. */
+  sourceKind: MoodboardImageSourceKind;
+  sourceUrl: string | null;
+  sourceTitle: string | null;
+  sourceAuthor: string | null;
+  /** 0086: this image is the back view of that image (its front); null otherwise. */
+  backOfImageId: string | null;
+  /** 0090: a stock photo's photographer profile; null otherwise. */
+  sourceAuthorUrl?: string | null;
+  /** 0088: open comment threads on this image, and comments the signed-in person has not read. */
+  openThreads?: number;
+  unreadComments?: number;
+}
+
+export type MoodboardImageSourceKind = 'upload' | 'pinterest_link' | 'stock';
+
+/** One AI version of a reference (0087). `seq` 1 is shown as v2: the original is v1. */
+export interface MoodboardEdit {
+  id: string;
+  imageId: string;
+  view: 'front' | 'back' | 'single';
+  seq: number;
+  runId: string;
+  baseEditId: string | null;
+  prompt: string;
+  pinsSnapshot: { id: string; type: string; label: string; comment: string; x: number; y: number }[];
+  width: number;
+  height: number;
+  provider: 'openai' | 'fake';
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** NULL is unknown, never zero. */
+  costUsd: number | null;
+  createdAt: string;
+  available: boolean;
+  url: string | null;
+}
+
+export interface MoodboardEditEstimate {
+  views: {
+    imageId: string; view: 'front' | 'back' | 'single'; pinCount: number; editable: boolean; calls: number;
+    costPerCallUsd: number | null; assumedInputTokens?: number; thinlyMeasured?: boolean;
+  }[];
+  totalUsd: number | null;
+  model: string;
+  size: string;
+  quality: string;
+  provider: { state: 'fake' } | { state: 'openai'; model: string } | { state: 'unavailable'; reason: string };
+  limit: { ceilingUsd: number; spentUsd: number; remainingUsd: number; period: string; includesFakeSpend: boolean };
+}
+
+/** 0088: comment threads on a moodboard image. */
+export type ThreadAnchor =
+  | { kind: 'image' }
+  | { kind: 'pin'; removed: false; annotationId: string; pinNumber: number | null; label: string; x: number; y: number; snapshot: string | null }
+  | { kind: 'pin'; removed: true; snapshot: string | null }
+  | { kind: 'point'; x: number; y: number }
+  | { kind: 'edit'; editId: string; seq: number | null; x: number | null; y: number | null };
+
+export type ThreadComment =
+  | { id: string; authorId: string; authorName: string; deleted: true; createdAt: string }
+  | { id: string; authorId: string; authorName: string; deleted: false; body: string; createdAt: string; editedAt: string | null };
+
+export interface CommentThread {
+  id: string;
+  imageId: string;
+  view: 'front' | 'back' | 'single';
+  anchor: ThreadAnchor;
+  status: 'open' | 'resolved';
+  resolvedBy: string | null;
+  resolvedByName: string | null;
+  resolvedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  unread: number;
+  comments: ThreadComment[];
+}
+
+export interface ThreadsResponse {
+  threads: CommentThread[];
+  openCount: number;
+  resolvedCount: number;
+  unreadCount: number;
+  me: { id: string; role: 'owner' | 'admin' | 'designer' | 'viewer'; canWrite: boolean };
+}
+
+export interface OrgMember { id: string; displayName: string; role: string }
+
+/** What the API can do for moodboards on this server. */
+export interface MoodboardCapabilities {
+  linkFetch: boolean;
+  /** Pinterest connect is set up on this server (prompt 6). */
+  pinterestConnect?: boolean;
+  /** Outside production: the variables to set when it is not. */
+  pinterestMissing?: string[];
+  /** Stock photo search is set up on this server (prompt 7). */
+  stockSearch?: boolean;
 }
 
 interface MoodboardBase {
@@ -1414,6 +1513,8 @@ interface MoodboardBase {
   images: MoodboardImage[];
   imagesTotal: number;
   imagesAvailable: number;
+  /** How many of `imagesTotal` are back views, folded into their front's card. */
+  backViewCount: number;
 }
 
 export type Moodboard =

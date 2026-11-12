@@ -1,50 +1,79 @@
 /**
- * THE SIZES & MEASUREMENTS TAB BAR — Characters, Families, Analytics, and
- * Garment specs — on every page of the section.
+ * The header of every Sizes & Measurements page: what the section is, the
+ * actions of the tab on screen, and the four views as links.
  *
- * Links, not ARIA tabs: each tab is its own URL (`/measurements?tab=…`, and
- * `/measurements/specs` for the specifications), so it can be bookmarked and
- * shared, and a `tablist` would promise arrow-key panel switching that a page
- * navigation does not do. The current one carries `aria-current="page"`.
+ * Laid out as the approved prototype lays it out — a line of description with
+ * the actions to its right, then a segmented tab bar with a count beside each
+ * view. The counts are the API's (how many characters, how many families);
+ * where a page could not read one, the chip is left off rather than guessed.
  *
- * The teacher's reference design names the first three; Garment specs is the
- * surface this section already had, and keeps its own route.
+ * Links rather than buttons: each view is its own route, so it can be
+ * bookmarked, opened in a new tab and reached with the browser's back button.
+ * The garment specifications are the fourth view, so nothing that was reachable
+ * before has lost its way in.
+ *
+ * No hooks: the same component renders inside server pages and inside the
+ * Characters tab's client component.
  */
-import Link from 'next/link';
+export type SizesView = 'characters' | 'families' | 'analytics' | 'specs';
 
-export type SizesTab = 'characters' | 'families' | 'analytics' | 'specs';
+export interface SizesCounts {
+  characters?: number | null;
+  families?: number | null;
+}
 
-const TABS: readonly { key: SizesTab; label: string; href: string }[] = [
-  { key: 'characters', label: 'Characters', href: '/measurements' },
-  { key: 'families', label: 'Families', href: '/measurements?tab=families' },
-  { key: 'analytics', label: 'Analytics', href: '/measurements?tab=analytics' },
-  { key: 'specs', label: 'Garment specs', href: '/measurements/specs' },
+const VIEWS: { key: SizesView; label: string; path: string; count?: keyof SizesCounts }[] = [
+  { key: 'characters', label: 'Characters', path: '/measurements', count: 'characters' },
+  { key: 'families', label: 'Families', path: '/measurements/families', count: 'families' },
+  { key: 'analytics', label: 'Analytics', path: '/measurements/analytics' },
+  { key: 'specs', label: 'Garment specifications', path: '/measurements/specs' },
 ];
 
-export function SizesTabs({ current, unitQuery = '' }: {
-  current: SizesTab;
-  /** `&unit=…` carried between the three measurement tabs, so the switch
-   *  survives moving from Characters to Analytics. */
-  unitQuery?: string;
+export function SizesTabs({ active, counts = {} }: {
+  active: SizesView;
+  counts?: SizesCounts;
 }): React.ReactElement {
   return (
-    <nav className="sizestabs" aria-label="Sizes & Measurements sections" data-testid="sizes-tabs">
-      {TABS.map((t) => {
-        const carry = t.key === 'specs' || unitQuery === ''
-          ? t.href
-          : `${t.href}${t.href.includes('?') ? '&' : '?'}${unitQuery}`;
+    <nav className="sizes-tabs no-print" aria-label="Sizes & Measurements views" data-testid="sizes-tabs">
+      {VIEWS.map((view) => {
+        const count = view.count === undefined ? undefined : counts[view.count];
         return (
-          <Link
-            key={t.key}
-            href={carry}
-            className={`sizestabs__tab${current === t.key ? ' is-active' : ''}`}
-            aria-current={current === t.key ? 'page' : undefined}
-            data-testid={`sizes-tab-${t.key}`}
+          <a
+            key={view.key}
+            className={`sizes-tabs__tab${view.key === active ? ' is-on' : ''}`}
+            href={view.path}
+            aria-current={view.key === active ? 'page' : undefined}
+            data-testid="sizes-tab"
+            data-tab={view.key}
           >
-            {t.label}
-          </Link>
+            {view.label}
+            {typeof count === 'number' ? (
+              <span className="sizes-tabs__count" data-testid="sizes-tab-count">{count}</span>
+            ) : null}
+          </a>
         );
       })}
     </nav>
+  );
+}
+
+/** The description line, the tab's own actions, then the tabs. */
+export function SizesHeader({ active, counts, actions = null }: {
+  active: SizesView;
+  counts?: SizesCounts;
+  actions?: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <div className="sizes-head">
+      <div className="sizes-head__row">
+        <p className="sizes-head__lead">
+          <span className="sizes-head__chip">Production library</span>
+          Character measurements, families of actors and size analytics — every figure from what
+          your team measured.
+        </p>
+        {actions === null ? null : <div className="sizes-head__actions">{actions}</div>}
+      </div>
+      <SizesTabs active={active} counts={counts} />
+    </div>
   );
 }

@@ -113,6 +113,8 @@ const PAGES: readonly Unreadable[] = [
    */
   { route: '/dashboard', marker: 'breakdown-failed' },
   { route: '/budget', marker: 'breakdown-failed' },
+  /* The estimate-vs-invoiced view, moved here when the plan took /budget. */
+  { route: '/budget/actuals', marker: 'breakdown-failed' },
   { route: '/moodboards', marker: 'api-unreachable', empty: 'moodboards-empty' },
   { route: '/measurements/specs', marker: 'api-unreachable', empty: 'empty-specs' },
   /* The studio stays mounted with an empty cast on purpose — you can draw and
@@ -121,6 +123,9 @@ const PAGES: readonly Unreadable[] = [
   { route: '/vendors', marker: 'vendor-failed', empty: 'vendor-empty' },
   { route: '/houses', marker: 'phx-failed', empty: 'phx-empty' },
   { route: '/settings', marker: 'cfg-failed' },
+  /* The Sizes & Measurements tabs that read on the CLIENT: setPhase('failed'). */
+  { route: '/measurements/families', marker: 'families-failed', empty: 'families-empty' },
+  { route: '/measurements/analytics', marker: 'analytics-failed', empty: 'analytics-empty' },
   /* Reads the vocabulary AND the productions using it; a 500 on either is a
      failed read rather than an empty vocabulary. */
   { route: '/content', marker: 'api-unreachable' },

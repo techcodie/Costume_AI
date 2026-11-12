@@ -63,7 +63,7 @@ const INVOICE_DATE = '2026-09-30';
  * queued, it is gone (`apps/web/README.md` rule 7).
  *
  * SEPARATE FROM OPENING A COSTUME, because three of the tests below only need
- * a parsed script to look at `/budget` and were paying for a costume walk they
+ * a parsed script to look at `/budget/actuals` and were paying for a costume walk they
  * never used — and one of them, the EXAMPLE RATES test, must NOT have a rate
  * card set, which opening a costume requires.
  */
@@ -261,7 +261,7 @@ test.describe('the Budgeting page', () => {
     await recordInvoice(page);
     await expect(page.getByTestId('wardrobe-row')).toHaveCount(1, { timeout: 15_000 });
 
-    await page.goto('/budget');
+    await page.goto('/budget/actuals');
     const view = page.getByTestId('budgeting');
     await expect(view).toBeVisible({ timeout: 15_000 });
 
@@ -284,7 +284,7 @@ test.describe('the Budgeting page', () => {
     await setRates(org.orgId, org.projectId, org.userId);
     await uploadScript(page);
 
-    await page.goto('/budget');
+    await page.goto('/budget/actuals');
     await expect(page.getByTestId('budgeting')).toBeVisible({ timeout: 15_000 });
 
     const table = page.getByTestId('budgeting-table');
@@ -317,7 +317,7 @@ test.describe('the Budgeting page', () => {
     await useSession(context, org);
     await uploadScript(page);
 
-    await page.goto('/budget');
+    await page.goto('/budget/actuals');
     const view = page.getByTestId('budgeting');
     await expect(view).toBeVisible({ timeout: 15_000 });
 
@@ -356,7 +356,7 @@ test.describe('the Budgeting page', () => {
     await setRates(org.orgId, org.projectId, org.userId);
     await uploadScript(page);
 
-    await page.goto('/budget');
+    await page.goto('/budget/actuals');
     await expect(page.getByTestId('budgeting')).toBeVisible({ timeout: 15_000 });
     /* The org-wide meter renders on /scene, /costume and /summary. Not here. */
     await expect(page.getByTestId('spend-meter')).toHaveCount(0);

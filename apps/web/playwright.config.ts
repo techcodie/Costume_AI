@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
-import { API_PORT, DIST_DIR, WEB_ORIGIN, WEB_PORT } from './tests/ports';
+import {
+  API_PORT, DIST_DIR, FAKE_SOURCES_ORIGIN, FAKE_SOURCES_PORT, WEB_ORIGIN, WEB_PORT,
+} from './tests/ports';
 
 /**
  * Playwright against the REAL stack: a real Postgres, a real MinIO, the real
@@ -34,6 +36,13 @@ import { API_PORT, DIST_DIR, WEB_ORIGIN, WEB_PORT } from './tests/ports';
  * instance is legitimate — but it must be CONSISTENT with the server this
  * config would start. Disagreement is now a startup error naming both sides.
  */
+/** The fake Pinterest app the suite's API is configured with. Test values only. */
+const PINTEREST_TEST_APP = {
+  id: 'fake-app-id',
+  secret: 'fake-app-secret',
+  tokenKey: Buffer.alloc(32, 7).toString('base64'),
+};
+
 function resolveBaseUrl(): string {
   const override = process.env['WEB_BASE_URL'];
   if (override === undefined || override === '') return WEB_ORIGIN;
@@ -148,6 +157,23 @@ export default defineConfig({
   webServer: [
     {
       /*
+       * THE STAND-IN FOR PINTEREST. One small local server that answers by the
+       * `X-Original-Host` header the API sends through its test origin — see
+       * tests/fake-sources.mts. Nothing in this suite reaches the real service.
+       */
+      command: 'pnpm exec tsx tests/fake-sources.mts',
+      port: FAKE_SOURCES_PORT,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: {
+        FAKE_SOURCES_PORT: String(FAKE_SOURCES_PORT),
+        FAKE_PINTEREST_APP_ID: PINTEREST_TEST_APP.id,
+        FAKE_PINTEREST_APP_SECRET: PINTEREST_TEST_APP.secret,
+        FAKE_PEXELS_KEY: 'fake-pexels-key',
+      },
+    },
+    {
+      /*
        * MIGRATE, THEN START. Playwright runs webServer BEFORE globalSetup, so
        * without the first half the API boots on the previous run's schema —
        * see tests/prepare-db.mts. The `&&` matters: a failed migration must
@@ -217,6 +243,22 @@ export default defineConfig({
          * the per-IP throttle silently becomes a second global cap. Measured.
          */
         TRUSTED_PROXY_HOPS: '1',
+        // Every Pinterest request goes to tests/fake-sources.mts instead.
+        MOODBOARD_FETCH_TEST_ORIGIN: FAKE_SOURCES_ORIGIN,
+        // AI-version URLs live 2 seconds here (60 in production), so the
+        // studio's refresh-on-failure path is exercised for real.
+        MOODBOARD_TEST_DOWNLOAD_TTL_SECONDS: '2',
+        // Pinterest connect against the fake: its OAuth page and API live in
+        // tests/fake-sources.mts. The key below is a fixed test value.
+        PINTEREST_APP_ID: PINTEREST_TEST_APP.id,
+        PINTEREST_APP_SECRET: PINTEREST_TEST_APP.secret,
+        PINTEREST_REDIRECT_URI: `${WEB_ORIGIN}/api/pinterest/callback`,
+        PINTEREST_TOKEN_KEY: PINTEREST_TEST_APP.tokenKey,
+        PINTEREST_API_BASE: FAKE_SOURCES_ORIGIN,
+        PINTEREST_OAUTH_URL: `${FAKE_SOURCES_ORIGIN}/oauth/`,
+        // Stock search against the fake's Pexels endpoints (test key only).
+        PEXELS_API_KEY: 'fake-pexels-key',
+        PEXELS_API_BASE: FAKE_SOURCES_ORIGIN,
         PORT: String(API_PORT),
       },
     },

@@ -123,14 +123,13 @@ test.describe('the roster', () => {
     await expect(characters).toHaveAttribute('href', '/characters');
 
     /*
-     * THE SPECS TAB, not the cast tab. The two are one section — same heading,
-     * and a crumb between them — so this pins WHICH TAB the nav lands on, and
-     * the assertion moved with the decision rather than being loosened.
+     * THE CHARACTERS TAB, as the approved design opens it. Every Sizes &
+     * Measurements page now carries one tab bar, so the specs are a visible
+     * click away. This pins WHICH TAB the nav lands on, and the assertion moved
+     * with the decision rather than being loosened.
      */
     const sizes = page.getByTestId('nav-sizes');
     await expect(sizes).toHaveAttribute('data-built', 'true');
-    // /measurements, not /measurements/specs: the section has one tab bar now
-    // (SizesTabs.tsx) and the nav lands on its Characters tab — see lib/nav.ts.
     await expect(sizes).toHaveAttribute('href', '/measurements');
   });
 });
@@ -194,10 +193,11 @@ test.describe('measurements', () => {
     // waistCm was never touched — it must read back as never-recorded, not "0".
     await expect(page.getByTestId('field-waistCm')).toHaveValue('');
 
+    // The character's own card, by identity; the cards are the tab's default view.
     await page.goto('/measurements');
-    const row = page.getByTestId('sizes-row').first();
-    await expect(row).toContainText('VIKTORIA');
-    await expect(row).toContainText('90');
+    const card = page.locator(`[data-testid="sizes-card"][data-character="${characterId}"]`);
+    await expect(card).toContainText('VIKTORIA');
+    await expect(card).toContainText('90');
   });
   /* The field ids a section renders, read in DOM order once the count is in —
      so an empty section cannot pass by having nothing to compare. */

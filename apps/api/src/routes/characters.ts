@@ -106,7 +106,7 @@ export function toMeasurements(row: MeasurementRow): Record<string, unknown> {
  * an error — sending `""` for a measurement nobody has taken yet is normal use,
  * not a mistake to reject.
  */
-function readNumeric(
+export function readNumeric(
   raw: unknown,
   field: string,
 ): { ok: true; value: number | null } | { ok: false; error: string } {
@@ -122,7 +122,7 @@ function readNumeric(
   return { ok: true, value: n };
 }
 
-function readText(raw: unknown): string | null {
+export function readText(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   return trimmed === '' ? null : trimmed;
