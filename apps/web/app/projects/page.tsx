@@ -33,6 +33,8 @@ interface ProjectRow {
   /** `linked` | `legacy-text` | `none`. Which of the two the name above is. */
   productionHouseSource?: string;
   contentType?: string | null;
+  /** 0093. As the team writes it. */
+  director?: string | null;
   createdAt?: string;
 }
 
@@ -179,6 +181,7 @@ export default async function Projects(): Promise<React.ReactElement> {
                 contentType={project.contentType ?? null}
                 productionHouseId={project.productionHouseId ?? null}
                 houseSource={project.productionHouseSource ?? 'none'}
+                director={project.director ?? null}
               />
             </div>
           ))}
