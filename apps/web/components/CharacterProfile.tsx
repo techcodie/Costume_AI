@@ -20,6 +20,7 @@ import type { Character } from '../lib/api';
 import { GENDER_LABEL, type Actor, type Profile } from '../lib/character-types';
 import { addedBy } from '../lib/tailors';
 import { MEASUREMENT_FIELDS, toDisplay, unitLabel } from '../lib/units';
+import { COLOR } from '../lib/tokens';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { Monogram } from './Monogram';
@@ -332,7 +333,7 @@ const KIND_LABEL = { film: 'Film', scene: 'Scene', beat: 'Beat', personal: 'Pers
 export function Palettes({ characterId, scenes }: { characterId: string; scenes: { key: string; label: string }[] }): React.ReactElement {
   const [palettes, setPalettes] = useState<Palette[] | null>(null);
   const [form, setForm] = useState<{ id: string | null; name: string; kind: Palette['kind']; sceneKey: string; swatches: string[]; next: string }>(
-    { id: null, name: '', kind: 'personal', sceneKey: '', swatches: [], next: '#6b2d2a' });
+    { id: null, name: '', kind: 'personal', sceneKey: '', swatches: [], next: COLOR.accent });
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -342,8 +343,8 @@ export function Palettes({ characterId, scenes }: { characterId: string; scenes:
   }, [characterId]);
   useEffect(() => { void load(); }, [load]);
   const edit = (p: Palette | null): void => {
-    setForm(p === null ? { id: null, name: '', kind: 'personal', sceneKey: '', swatches: [], next: '#6b2d2a' }
-      : { id: p.id, name: p.name, kind: p.kind, sceneKey: p.sceneKey ?? '', swatches: p.swatches.map((s) => s.hex), next: '#6b2d2a' });
+    setForm(p === null ? { id: null, name: '', kind: 'personal', sceneKey: '', swatches: [], next: COLOR.accent }
+      : { id: p.id, name: p.name, kind: p.kind, sceneKey: p.sceneKey ?? '', swatches: p.swatches.map((s) => s.hex), next: COLOR.accent });
     setOpen(true);
   };
   const save = async (): Promise<void> => {
@@ -386,7 +387,7 @@ export function Palettes({ characterId, scenes }: { characterId: string; scenes:
             ))}
           </div>
           <div className="tlib__form-row">
-            <input type="color" aria-label="Colour" value={validHex ? form.next.toLowerCase() : '#000000'} data-testid="palette-colour" onChange={(e) => setForm((f) => ({ ...f, next: e.target.value }))} />
+            <input type="color" aria-label="Colour" value={validHex ? form.next.toLowerCase() : COLOR.ink} data-testid="palette-colour" onChange={(e) => setForm((f) => ({ ...f, next: e.target.value }))} />
             <input className="phx__input" aria-label="Hex" value={form.next} maxLength={7} data-testid="palette-hex" onChange={(e) => setForm((f) => ({ ...f, next: e.target.value }))} />
             <button type="button" className="button button--ghost button--sm" disabled={!validHex} data-testid="palette-add-swatch"
               onClick={() => setForm((f) => ({ ...f, swatches: f.swatches.includes(f.next.toLowerCase()) ? f.swatches : [...f.swatches, f.next.toLowerCase()] }))}>Add colour</button>

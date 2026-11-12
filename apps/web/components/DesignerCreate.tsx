@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MERCH_PRODUCT_TYPES, PRODUCT_TYPE_LABEL, merchGarmentDataUrl, type MerchProductType } from '../lib/merch-garments';
 import { addedBy } from '../lib/tailors';
 import { MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
+import { COLOR } from '../lib/tokens';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { Monogram } from './Monogram';
@@ -435,7 +436,7 @@ export function Styling(): React.ReactElement {
   const [source, setSource] = useState<Source | null>(null);
   const [product, setProduct] = useState<string | null>(null);
   const [garment, setGarment] = useState<MerchProductType>('tshirt');
-  const [hex, setHex] = useState('#b93c26');
+  const [hex, setHex] = useState<string>(COLOR.accent);
   const [opacity, setOpacity] = useState(80);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -563,7 +564,7 @@ export function Styling(): React.ReactElement {
           </div>
         </section>
         <div className="dhome__stack">
-          <GarmentPreview garment={garment} hex={tab === 'tryon' ? hex : '#f4efe6'} image={preview} opacity={tab === 'tryon' ? opacity : 100}
+          <GarmentPreview garment={garment} hex={tab === 'tryon' ? hex : COLOR.surface} image={preview} opacity={tab === 'tryon' ? opacity : 100}
             tiled={tab === 'print'} testid="styling-preview" />
           {tab === 'print' && product !== null ? <img className="dcreate__product" src={product} alt="Product photo" data-testid="styling-product-preview" /> : null}
         </div>
@@ -575,7 +576,7 @@ export function Styling(): React.ReactElement {
             <ul className="dcreate__refs">
               {saved.map((s) => (
                 <li key={s.id} data-testid="styling-item" data-item={s.id}>
-                  <GarmentPreview garment={s.garment} hex={s.colourHex ?? '#f4efe6'} image={s.imageUrl} opacity={s.opacityPct ?? 100}
+                  <GarmentPreview garment={s.garment} hex={s.colourHex ?? COLOR.surface} image={s.imageUrl} opacity={s.opacityPct ?? 100}
                     tiled={s.stylingMode === 'print'} testid={`styling-item-preview-${s.id}`} />
                   <span>{s.title}</span>
                   <span className="tprof__muted">{s.stylingMode === 'tryon' ? 'Try-on' : 'Print'} · {addedBy(s.createdBy, s.createdAt)}</span>
