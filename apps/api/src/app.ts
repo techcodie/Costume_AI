@@ -53,6 +53,7 @@ import { registerNav } from './routes/nav.js';
 import { registerTailorNetwork } from './routes/tailor-network.js';
 import { registerTailorNetwork2 } from './routes/tailor-network-2.js';
 import { registerDesignerHome } from './routes/designer-home.js';
+import { registerBilling } from './routes/billing.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import { registerScriptDelete } from './routes/script-delete.js';
@@ -542,6 +543,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerTailorNetwork(app, orgRoute, storage);
   registerTailorNetwork2(app, orgRoute, storage);
   registerDesignerHome(app, orgRoute, storage);
+  registerBilling(app, orgRoute);
   // PROPOSAL — the one delete path, with its audit row. Migration 0078.
   registerScriptDelete(app, orgRoute, storage);
   registerCharacters(app, orgRoute);
