@@ -317,3 +317,54 @@ list and the shipment form's select.
 
 - Nothing new. Ritik's ask — nothing of the design's tailor screens missing — is met:
   all nine tabs are built and enabled.
+
+---
+
+## Prompt 5 — Designer Home, part 1 — **done**
+
+### What was built
+
+- **Data (0104):** `research_notes` (private to their author), `personal_clients`,
+  `brands` + `brand_productions`, `shop_bookmarks`, `saved_articles`; the closet as a
+  `library_items` list with a new `brand` column and its own categories.
+- **API:** `library.ts` generalised — org-wide lists, author-only rows, booleans, lists,
+  references and emails — with the tailor network's tests unchanged and one regression it
+  exposed fixed (`8b9062a`: the shared library-item route). New: the libraries above,
+  brand ↔ production links, `GET /v1/designer/overview` (orders due this week, open
+  requests, shipments in transit, productions, characters, open and overdue orders, this
+  month's current invoices per currency) and `GET /v1/activity` (newest thirty events;
+  notes only in their author's feed).
+- **Web:** Designer enabled in the Workspaces bar; `/designer` with the design's rail
+  (labels that claimed AI, Pinterest or 3D say what the screen does); Overview, Research
+  notes (Ask AI disabled and saying so — D2), Clients, Closet, Brands, E-Commerce, Articles
+  & Glossary. `LibraryGrid` gained search, filter chips with real counts, tag lists,
+  links, Monogram fallbacks, and now saves the option a select displays.
+- **Demo seed (tier I):** invented clients, closet pieces, brands, shop bookmarks on
+  `.example` addresses, articles and notes. No real business named.
+
+### A conflict with the plan, and how it was resolved
+
+The plan allows real shop homepages as bookmarks; its own Common Rules (and CLAUDE.md)
+say real businesses never appear in seeds. The stricter rule was followed: every shop and
+brand in the seed is invented, on `.example` addresses.
+
+### Commits
+
+`ed42da6` + `8b9062a` library.ts · `b42f811` db · `76e0576` api · `5d2a9b1` web ·
+`4c0f670` tests · `eecec3e` seed.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  841 passed (841)
+pnpm --filter @costume/api test    Test Files  74 passed (74)   Tests  1430 passed (1430)
+playwright (designer-home navigation chrome reachability no-model-claims class-prefixes
+  breakpoints scene-studio)         136 passed (2.9m)
+pnpm dev --demo                     tier I  3 clients · 8 closet pieces · 6 brands · 9 shop bookmarks · 4 articles · 5 notes
+```
+
+### Shared-surface changes
+
+- `lib/nav.ts` — the Designer workspace has its href.
+- `LibraryGrid.tsx` — additive props; one behaviour fix (an untouched select now saves the
+  option it shows, where before it saved nothing).
