@@ -197,9 +197,9 @@ export const WORKSPACES: Workspace[] = [
   { key: 'designer', icon: '◇', name: 'Designer', href: '/designer', prefix: '/designer' },
   { key: 'students', icon: '◎', name: 'Students', href: '/students', prefix: '/students' },
   { key: 'budget', icon: '₹', name: 'Budget Calc', href: '/budget', prefix: '/budget', except: ['/budget/overview'] },
-  { key: 'graphic-designers', icon: '✎', name: 'Graphic Designers', prefix: '/graphic-designers' },
+  { key: 'graphic-designers', icon: '✎', name: 'Graphic Designers', href: '/graphic-designers', prefix: '/graphic-designers' },
   { key: 'merchandise', icon: '◫', name: 'Movie Merch', href: '/merchandise', prefix: '/merchandise' },
-  { key: 'marketplace', icon: '◇', name: 'Marketplace', prefix: '/marketplace' },
+  { key: 'marketplace', icon: '◇', name: 'Marketplace', href: '/marketplace', prefix: '/marketplace' },
 ];
 
 /** The workspace a path belongs to, or undefined on every other page. */

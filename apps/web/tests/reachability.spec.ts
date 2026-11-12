@@ -369,6 +369,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',
   // Prompt 7.
   '/designer/moodboards', '/designer/made-to-measure', '/designer/measurements', '/designer/styling', '/designer/tech-packs',
+  // Prompt 10.
+  '/graphic-designers', '/marketplace', '/marketplace/inbox',
   // Prompt 9.
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
 ];
@@ -436,6 +438,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
   for (const route of [
     `/characters/${NOWHERE_ID}`,
     `/students/assignments/${NOWHERE_ID}`,
+    `/graphic-designers/${NOWHERE_ID}`,
+    `/marketplace/${NOWHERE_ID}`,
     // Prompt 8: a character profile's tabs.
     `/characters/${NOWHERE_ID}/identity`,
     `/characters/${NOWHERE_ID}/measurements`,
@@ -506,6 +510,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
          yields the literal bracket form, which no `page.goto` ever uses. */
       '/characters/[id]',
       '/students/assignments/[id]',
+      '/graphic-designers/[id]',
+      '/marketplace/[id]',
       '/characters/[id]/identity',
       '/characters/[id]/measurements',
       '/characters/[id]/moodboard',

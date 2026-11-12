@@ -120,6 +120,21 @@ export const PALETTE_SOURCES: readonly PaletteSource[] = [
       id: `law:${l.id}`, kind: 'Law', label: l.title, detail: `Fashion law · ${l.jurisdiction}`, href: '/students/laws', haystack: l.title.toLowerCase(),
     })),
   },
+  // Prompt 10 — creative talent and marketplace listings.
+  {
+    url: '/api/talent',
+    rows: (body) => ((body as { talent?: { id: string; name: string; role: string }[] }).talent ?? []).map((t) => ({
+      id: `talent:${t.id}`, kind: 'Talent', label: t.name, detail: `Creative talent · ${t.role.replace('_', ' ')}`,
+      href: `/graphic-designers/${encodeURIComponent(t.id)}`, haystack: t.name.toLowerCase(),
+    })),
+  },
+  {
+    url: '/api/market/listings',
+    rows: (body) => ((body as { listings?: { id: string; title: string; category: string }[] }).listings ?? []).map((l) => ({
+      id: `listing:${l.id}`, kind: 'Listing', label: l.title, detail: `Marketplace · ${l.category}`,
+      href: `/marketplace/${encodeURIComponent(l.id)}`, haystack: l.title.toLowerCase(),
+    })),
+  },
   // Prompt 5 — Designer Home's records.
   ...([
     ['/api/research-notes', 'Note', 'Research note (yours)', '/designer/research', 'title'],

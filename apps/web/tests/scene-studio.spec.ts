@@ -541,17 +541,14 @@ test.describe('navigation', () => {
 
     /*
      * MARKETPLACE AND MOVIE MERCH ARE WORKSPACES NOW, in the bar above the
-     * header, as the design draws them. The same honesty applies there:
-     * Marketplace has no route, so it is disabled with SOON and no href;
-     * Movie Merch is built and links to its route.
+     * header, as the design draws them. Both are built (Marketplace in the
+     * prototype parity build's Prompt 10) and link to their routes.
      */
     await expect(page.getByTestId('nav-marketplace')).toHaveCount(0);
     const marketplace = page.getByTestId('workspace-marketplace');
     await expect(marketplace, 'workspace-marketplace should be visible').toBeVisible();
-    await expect(marketplace).toHaveAttribute('aria-disabled', 'true');
-    await expect(marketplace).toHaveAttribute('data-built', 'false');
-    await expect(marketplace).not.toHaveAttribute('href', /./);
-    await expect(marketplace).toContainText('SOON');
+    await expect(marketplace).toHaveAttribute('data-built', 'true');
+    await expect(marketplace).toHaveAttribute('href', '/marketplace');
 
     const merchandise = page.getByTestId('workspace-merchandise');
     await expect(merchandise).toHaveAttribute('data-built', 'true');
