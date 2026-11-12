@@ -64,17 +64,16 @@ test.describe('the sidebar', () => {
     await expect(labels).toHaveText(['WORKSPACE', 'PRODUCTION', 'INSPIRATION', 'STUDIO TOOLS']);
   });
 
-  test('unbuilt items are disabled with no href, and carry no count', async ({ page, context }) => {
+  test('nothing in the sidebar is disabled now; the last three items link to their routes', async ({ page, context }) => {
+    // Prompt 11 built Content Studio, the Budgeting overview and Reports — the last SOON items.
     const org = await seedOrg('chrome-disabled');
     await useSession(context, org);
     await seedCounted(org);
     await page.goto('/scene');
-    for (const key of ['content-studio', 'budget-overview', 'report-library']) {
-      const item = page.getByTestId(`nav-${key}`);
-      await expect(item).toHaveAttribute('aria-disabled', 'true');
-      await expect(item).not.toHaveAttribute('href', /./);
-      await expect(item).toContainText('SOON');
-      await expect(page.getByTestId(`sidebar-count-${key}`)).toHaveCount(0);
+    await expect(page.getByTestId('sidebar')).toBeVisible();
+    await expect(page.locator('[data-testid^="nav-"][aria-disabled="true"]')).toHaveCount(0);
+    for (const [key, href] of [['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports']] as const) {
+      await expect(page.getByTestId(`nav-${key}`)).toHaveAttribute('href', href);
     }
   });
 

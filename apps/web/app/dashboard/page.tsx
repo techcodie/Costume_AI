@@ -69,6 +69,7 @@ import { ContinueCard } from '../../components/ContinueCard';
 import { GettingStarted, type ChecklistData } from '../../components/GettingStarted';
 import { HomeStart } from '../../components/HomeStart';
 import { Tour } from '../../components/Tour';
+import { DashboardTiles } from '../../components/Sections';
 
 /**
  * THE CHECKLIST'S OTHER TWO FACTS — the roster's measured count and whether a
@@ -220,7 +221,7 @@ export default async function Dashboard(
                   : drafts.length === 0 ? 'NO SCRIPT YET'
                     : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}</>}
     >
-      {session === null ? <NoSession /> : null}
+      {session === null ? <NoSession /> : <DashboardTiles />}
 
       {/* THE PICKER FIRST, so switching away from an unanalysed draft is
           possible without leaving the page. */}

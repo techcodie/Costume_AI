@@ -114,6 +114,8 @@ const ROUTES = [
   '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',
   // Prompt 7.
   '/designer/moodboards', '/designer/made-to-measure', '/designer/measurements', '/designer/styling', '/designer/tech-packs',
+  // Prompt 11.
+  '/content-studio', '/reports', '/budget/overview',
   // Prompt 10.
   '/graphic-designers', '/marketplace', '/marketplace/inbox',
   // Prompt 9.

@@ -526,18 +526,12 @@ test.describe('navigation', () => {
     await expect(embroidery).toHaveAttribute('href', '/embroidery');
 
     /*
-     * CONTENT STUDIO IS BACK, AND DARK UNTIL IT IS BUILT.
-     *
-     * It was absent: design/README.md recorded it as a permanent refusal, and
-     * a SOON tag on a permanent refusal is a promise of a page that will never
-     * come. The prototype parity build reverses the refusal (D1: a script
-     * library and reader, no AI writing), so SOON is now a true promise, kept
-     * later on this branch. Until its commit lands it is disabled and hrefless.
+     * CONTENT STUDIO IS BUILT (prototype parity, Prompt 11): D1 reversed the
+     * old refusal into a script library and reader, with no AI writing.
      */
     const contentStudio = page.getByTestId('nav-content-studio');
-    await expect(contentStudio).toHaveAttribute('aria-disabled', 'true');
-    await expect(contentStudio).toHaveAttribute('data-built', 'false');
-    await expect(contentStudio).not.toHaveAttribute('href', /./);
+    await expect(contentStudio).toHaveAttribute('data-built', 'true');
+    await expect(contentStudio).toHaveAttribute('href', '/content-studio');
 
     /*
      * MARKETPLACE AND MOVIE MERCH ARE WORKSPACES NOW, in the bar above the

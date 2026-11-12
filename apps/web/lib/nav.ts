@@ -29,7 +29,9 @@
 /**
  * Navigation. The item list below is the inventory; this comment deliberately
  * does not count it. Unbuilt items stay visible but disabled — never hidden,
- * never a live link to nowhere.
+ * never a live link to nowhere. Since the prototype parity build (2026-11) every
+ * item and every workspace is built; Content Studio is a script library and
+ * reader that writes nothing with a model (D1 reversed the old refusal).
  *
  * ── WHY THERE IS NO NUMBER HERE ──
  *
@@ -148,7 +150,7 @@ export const GROUPS: NavGroup[] = [
       { key: 'dashboard', icon: '▦', name: 'Dashboard', href: '/dashboard' },
       { key: 'projects', icon: '▣', name: 'Projects', href: '/projects', count: 'projects' },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
-      { key: 'content-studio', icon: '▤', name: 'Content Studio', count: 'scripts' },
+      { key: 'content-studio', icon: '▤', name: 'Content Studio', href: '/content-studio', count: 'scripts' },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters' },
       { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
     ],
@@ -158,7 +160,7 @@ export const GROUPS: NavGroup[] = [
     items: [
       { key: 'houses', icon: '▤', name: 'Production Houses', href: '/houses', count: 'houses' },
       { key: 'content', icon: '▥', name: 'Content Types', href: '/content' },
-      { key: 'budget-overview', icon: '₹', name: 'Budgeting' },
+      { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview' },
       { key: 'vendors', icon: '✂', name: 'Tailor Network', href: '/vendors', count: 'vendors' },
     ],
   },
@@ -166,7 +168,7 @@ export const GROUPS: NavGroup[] = [
     label: 'Inspiration',
     items: [
       { key: 'moodboard', icon: '⌘', name: 'Moodboards', href: '/moodboards', count: 'moodboards' },
-      { key: 'report-library', icon: '▢', name: 'Reports' },
+      { key: 'report-library', icon: '▢', name: 'Reports', href: '/reports' },
       { key: 'settings', icon: '⚙', name: 'Settings', href: '/settings' },
     ],
   },

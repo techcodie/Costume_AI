@@ -83,12 +83,18 @@ test.describe('what a person can now reach', () => {
      */
     await expect(page.getByTestId('workspace-budget')).toHaveAttribute('href', '/budget');
     await expect(page.getByTestId('workspace-merchandise')).toHaveAttribute('href', '/merchandise');
-    for (const key of ['content-studio', 'budget-overview', 'report-library'] as const) {
-      const soon = page.getByTestId(`nav-${key}`);
-      await expect(soon, `nav-${key} should still be dark`)
-        .toHaveAttribute('data-built', 'false');
-      await expect(soon).not.toHaveAttribute('href', /./);
+    /*
+     * AND PROMPT 11 KEPT THOSE PROMISES: all three are built now, so the
+     * honest assertion is that they link to their routes and that nothing in
+     * the rail is dark at all. If an item is ever added unbuilt again, it
+     * belongs back in a list like the old one, by key.
+     */
+    for (const [key, href] of [['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports']] as const) {
+      const item = page.getByTestId(`nav-${key}`);
+      await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
+      await expect(item).toHaveAttribute('href', href);
     }
+    await expect(page.locator('[data-testid^="nav-"][data-built="false"]')).toHaveCount(0);
   });
 
   /**
@@ -369,6 +375,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',
   // Prompt 7.
   '/designer/moodboards', '/designer/made-to-measure', '/designer/measurements', '/designer/styling', '/designer/tech-packs',
+  // Prompt 11.
+  '/content-studio', '/reports', '/budget/overview',
   // Prompt 10.
   '/graphic-designers', '/marketplace', '/marketplace/inbox',
   // Prompt 9.
@@ -440,6 +448,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/students/assignments/${NOWHERE_ID}`,
     `/graphic-designers/${NOWHERE_ID}`,
     `/marketplace/${NOWHERE_ID}`,
+    `/content-studio/${NOWHERE_ID}`,
     // Prompt 8: a character profile's tabs.
     `/characters/${NOWHERE_ID}/identity`,
     `/characters/${NOWHERE_ID}/measurements`,
@@ -512,6 +521,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/students/assignments/[id]',
       '/graphic-designers/[id]',
       '/marketplace/[id]',
+      '/content-studio/[scriptId]',
       '/characters/[id]/identity',
       '/characters/[id]/measurements',
       '/characters/[id]/moodboard',
