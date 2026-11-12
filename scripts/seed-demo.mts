@@ -175,6 +175,7 @@ export async function seedDemo(
     await tierG(sql, storage, core, leads, log);
     await tierH(sql, storage, core, leads, log);
     await tierI(sql, storage, core, log);
+    await tierJ(sql, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -1273,4 +1274,47 @@ async function tierI(
       (${DEV.orgId}::uuid, null, 'Hat blocks', 'Felt fedora sizes 56–60.', ${tx.array([] as string[])}, ${tx.array(['accessories'])}, ${DEV.userId}::uuid)`;
   });
   log('  tier I  3 clients · 8 closet pieces · 6 brands · 9 shop bookmarks · 4 articles · 5 notes');
+}
+
+
+/* ── TIER J · Designer Home, part 2 — billing (prototype parity, Prompt 6) ── */
+
+/**
+ * The three demo invoices gain payment facts — one paid and linked to the first
+ * workshop, one overdue, one pending — and four invented sales bills go to the
+ * demo's houses and a personal client: draft, sent, paid and void, so every
+ * state renders. Purchase orders across every state already exist (tier G).
+ * Idempotent: skipped once any sales bill exists.
+ */
+async function tierJ(sql: postgres.Sql, log: (s: string) => void): Promise<void> {
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from sales_bills where org_id = ${DEV.orgId}::uuid`;
+  if (Number(present?.n ?? 0) > 0) { log('  tier J  already present — not re-seeded'); return; }
+  const today = new Date();
+  const day = (offset: number): string => new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+  await sql.begin(async (tx) => {
+    await tx`update wardrobe_spend set vendor_id = ${DEMO.vendors[0]}::uuid, due_on = '2026-10-12', paid_on = '2026-10-05'
+      where id = ${DEMO.invoices[0]}::uuid and org_id = ${DEV.orgId}::uuid`;
+    await tx`update wardrobe_spend set due_on = ${day(-5)} where id = ${DEMO.invoices[1]}::uuid and org_id = ${DEV.orgId}::uuid`;
+    await tx`update wardrobe_spend set due_on = ${day(14)} where id = ${DEMO.invoices[2]}::uuid and org_id = ${DEV.orgId}::uuid`;
+    const [client] = await tx<{ id: string }[]>`select id from personal_clients where org_id = ${DEV.orgId}::uuid and name = 'A. Okafor'`;
+    // [house, personal client, issued, due, paid, status, lines]
+    const BILLS: readonly [string | null, string | null, string, string | null, string | null, string, readonly [string, number, number][]][] = [
+      [DEMO.houses[1], null, day(-40), day(-10), day(-12), 'paid', [['Costume design, prep weeks 1–4', 4, 6000000], ['Fittings, lead cast', 6, 500000]]],
+      [DEMO.houses[1], null, day(-6), day(24), null, 'sent', [['Costume design, prep weeks 5–8', 4, 6000000]]],
+      [DEMO.houses[2], null, day(-2), day(28), null, 'draft', [['Concept boards, three looks', 3, 1500000]]],
+      [null, client?.id ?? null, day(-20), null, null, 'void', [['Wedding sherwani consultation', 1, 800000]]],
+    ];
+    for (const [house, personal, issued, due, paid, status, lines] of BILLS) {
+      if (house === null && personal === null) continue; // tier I absent: no personal client to bill
+      const [b] = await tx<{ id: string }[]>`
+        insert into sales_bills (org_id, production_house_id, personal_client_id, project_id, issued_on, due_on, paid_on, status, currency, created_by)
+        values (${DEV.orgId}::uuid, ${house}, ${personal}, ${house === null ? null : DEV.projectId}, ${issued}, ${due}, ${paid}, ${status}, 'INR', ${DEV.userId}::uuid)
+        returning id`;
+      for (const [i, [description, quantity, rate]] of lines.entries()) {
+        await tx`insert into sales_bill_lines (org_id, sales_bill_id, description, quantity, rate_minor, sort, created_by)
+          values (${DEV.orgId}::uuid, ${b?.id ?? ''}::uuid, ${description}, ${quantity}, ${rate}, ${i}, ${DEV.userId}::uuid)`;
+      }
+    }
+  });
+  log('  tier J  3 invoices given payment dates (paid · overdue · pending) · 4 sales bills (paid · sent · draft · void)');
 }
