@@ -20,6 +20,9 @@ interface House { id: string; name: string; retired?: boolean; retiredAt?: strin
 export function NewProjectDialog(): React.ReactElement {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [hydrated, setHydrated] = useState(false);
+  /* The form is mounted only while the dialog is open, so a closed dialog adds
+     no hidden buttons to every page's DOM for other locators to trip on. */
+  const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [houseId, setHouseId] = useState('');
   const [houses, setHouses] = useState<House[] | null>(null);
@@ -31,6 +34,7 @@ export function NewProjectDialog(): React.ReactElement {
 
   const open = (): void => {
     setError(null);
+    setIsOpen(true);
     dialogRef.current?.showModal();
     if (houses !== null) return;
     void fetch('/api/production-houses')
@@ -97,7 +101,9 @@ export function NewProjectDialog(): React.ReactElement {
         className="sidebar__dialog"
         aria-labelledby="new-project-title"
         data-testid="new-project-dialog"
+        onClose={() => setIsOpen(false)}
       >
+        {isOpen ? (
         <form className="sidebar__dialog-form" onSubmit={(e) => { void submit(e); }}>
           <h2 id="new-project-title" className="sidebar__dialog-title">New production</h2>
           <label className="phx__label" htmlFor="new-project-name">Title</label>
@@ -146,6 +152,7 @@ export function NewProjectDialog(): React.ReactElement {
             </button>
           </div>
         </form>
+        ) : null}
       </dialog>
     </>
   );
