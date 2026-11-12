@@ -265,7 +265,55 @@ named "tl-verified" and so put the word on the page it scans for that word.
 
 ---
 
-## Prompt 4 — Tailor Network, part 2 — in progress
+## Prompt 4 — Tailor Network, part 2 — **done**
 
-- `ec7979b` db (0099–0103) — `Tests  823 passed (823)`
-- `67756b9` api — `Test Files  73 passed (73)   Tests  1419 passed (1419)`
+### What was built
+
+- **Data (0099–0103):** `patterns` (a file per garment; PDF, DXF, SVG, PNG or JPEG up
+  to 20 MB), `material_requests` (scene by derived key), `message_threads` + `messages`
+  (a team thread about a workshop, or a titled group), `library_items.request_id` with
+  `request_ref`, `inventory_items`, `style_quotes` + lines, `couriers`, `shipments`.
+- **API:** pattern files typed by extension AND first bytes, downloaded only as an
+  attachment with nosniff and a sandboxing CSP; requests with reference photos; one
+  thread per vendor, messages carrying a request's tags; inventory status, quote
+  subtotals/totals/hours/difference, courier on-time and this month's courier spend all
+  computed on read; hours × rate computed and a different amount refused.
+- **Web:** the five remaining tabs, all enabled — Patterns, Material Requests with the
+  team thread (polled every 10 s while visible; no "Online" dot), Inventory, Budgeting
+  (the tailor's quote, never added to the budget plan, with an A4 print view), Shipping
+  (Shiprocket shown as not connected). Message on the hero opens the thread. Patterns,
+  requests, inventory, quotes and shipments are in the command palette.
+  `PatternsLibrary`, `InventoryBoard` and `ShippingBoard` take an optional vendor so
+  Designer Home (Prompt 6) reuses them across every workshop.
+- **Demo seed (tier H):** six patterns, three requests with photos, a six-message thread
+  from two members, eight inventory items including low and out, two quotes, four
+  couriers, five shipments with one on time and one late.
+
+### Commits
+
+`ec7979b` db · `67756b9` api · `6109d42` web · `8a4e2c7` tests · `bff25aa` seed.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  823 passed (823)
+pnpm --filter @costume/api test    Test Files  73 passed (73)   Tests  1419 passed (1419)
+playwright (tailor-profile-2 tailor-profile reachability class-prefixes breakpoints)
+                                    90 passed, 2 failed — fixed, then:
+playwright (tailor-profile-2)       11 passed (1.2m)
+pnpm dev --demo                     tier H  6 patterns · 3 requests · 6 messages from 2 members · 8 inventory items · 2 quotes · 4 couriers · 5 shipments
+```
+
+The two red: the Patterns tab count did not move after an upload (it is server-rendered;
+the library now refreshes the page after a change), and a test id shared by the courier
+list and the shipment form's select.
+
+### Shared-surface changes
+
+- `lib/upload.ts` — `uploadByExtension()` for files whose browser type is unreliable (DXF).
+- `lib/palette-sources.ts` — five more record kinds.
+
+### Left open
+
+- Nothing new. Ritik's ask — nothing of the design's tailor screens missing — is met:
+  all nine tabs are built and enabled.
