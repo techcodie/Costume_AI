@@ -731,3 +731,53 @@ playwright class-prefixes          2 passed (39.1s)
 playwright theme                   2 passed (42.9s)
 playwright screenshot capture      1 passed (1.0m)   40 files
 ```
+
+---
+
+## Prompt 14 — Final check — **done, with open items**
+
+`origin/main` re-fetched: still `b2730ea`, already an ancestor — nothing to merge.
+
+### The gate, in CI's order (this session)
+
+```
+pnpm install --frozen-lockfile   gate run: exit 254 (my script quoted the command); by hand: "Done in 588ms"
+pnpm typecheck                   Tasks:    9 successful, 9 total
+pnpm build                       Tasks:    5 successful, 5 total
+pnpm test                        exit 1 — @costume/llm: Tests  1 failed | 215 passed (216)
+                                          @costume/web: "Process from config.webServer exited early" (started beside the other packages)
+pnpm test:no-skips               exit 1 — SKIP/COVERAGE CHECK FAILED: 1 failed, in: test/eval/harness.test.ts
+pnpm test:no-empty-tasks         exit 0
+pnpm corpus                      exit 0 — every fixture PASS
+pnpm corpus:lint                 exit 0
+pnpm corpus:mutate               exit 0
+playwright (web, run alone)      5 failed · 1 did not run · 1344 passed (40.4m)
+```
+
+### The five e2e failures, attributed
+
+| spec | cause | action |
+|---|---|---|
+| `no-hardcoded-colour.spec.ts:102` | hex literals in DesignerCreate / CharacterProfile (mine) | fixed in `223d6d9` |
+| `unreadable-is-not-empty.spec.ts:188` | /vendors marker was the directory's, not the library's (mine, P3) | fixed in `223d6d9`; the re-run then failed once at `/measurements/families` (stuck "Loading…" with the DB down — not touched by this branch), passed on the next run: `2 passed (1.6m)`. Intermittent; evidence kept in `/private/tmp/claude-501/-Users-ritikgotbusy-Downloads-Costume-AI-main/635be8f4-7951-4bf9-9aaa-9d325c83e04a/scratchpad/gate/families/` |
+| `command-palette.spec.ts:52` | 'bud' now matches the Budgeting overview first (mine, P11) | fixed in `223d6d9` |
+| `body-simulation.spec.ts:1187` | focus outline asserted as `#b93c26`; the Prototype theme (P13) makes `--accent` Prussian `#1b3a5c` | **techcodie's surface — reported, not touched** |
+| `photo-body-simulation.spec.ts:583` | tape "redness" measured from `--accent`; same theme cause | **techcodie's surface — reported, not touched** |
+
+After the fixes: `no-hardcoded-colour`, `command-palette`, `designer-create`, `character-profile` passed;
+`unreadable-is-not-empty` as above. Full-run evidence: `/private/tmp/claude-501/-Users-ritikgotbusy-Downloads-Costume-AI-main/635be8f4-7951-4bf9-9aaa-9d325c83e04a/scratchpad/gate/e2e-results/`, `/private/tmp/claude-501/-Users-ritikgotbusy-Downloads-Costume-AI-main/635be8f4-7951-4bf9-9aaa-9d325c83e04a/scratchpad/gate/web-test-results/`.
+
+### Open items for Ritik
+
+1. **`@costume/llm` price guard** (`packages/llm`, yours; this branch does not touch it): OpenAI prices
+   last verified 2026-08-14, past the 90-day limit — fails on `main` today too. Re-check and update
+   `PRICES` and `PRICES_VERIFIED_AT` in `packages/llm/src/providers/openai.ts`.
+2. **Two body-simulation specs vs the Prototype theme**: either techcodie's tests read `--accent` rather
+   than pinning red, or the canvas keeps its own red; their call.
+3. `measurement-drag-commits.spec.ts:131` (techcodie, from P2) still open, untouched.
+4. `pnpm test` at the root starts the web server beside the other packages' tests and it exited
+   early here; the e2e suite was run alone instead. CI runs it as its own job.
+5. Not done: Movie Merch layout pass; Content Types as tiles; a full manual walk of every route at
+   1440/390 for console errors (the per-prompt 390px tests and the theme screenshots cover part).
+
+**Nothing is pushed.** CI is disabled on the repository and was waived for this build.
