@@ -177,6 +177,7 @@ export async function seedDemo(
     await tierI(sql, storage, core, log);
     await tierJ(sql, log);
     await tierK(sql, storage, core, leads, log);
+    await tierL(sql, storage, core, leads, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -1395,4 +1396,58 @@ async function tierK(
     }
   });
   log('  tier K  2 actors · 3 reference images · 4 styling saves · 3 tech packs (draft · sent · in review)');
+}
+
+
+/* ── TIER L · Characters: profiles, palettes, hair & makeup (Prompt 8) ──── */
+
+/**
+ * Profiles for the three leads as a team would write them (gender recorded for
+ * two, "not recorded" left for the third), two palettes, two hairstyle
+ * references with one chosen, and contact details on the first invented actor.
+ * Idempotent: skipped once any profile exists.
+ */
+async function tierL(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  leads: Lead[],
+  log: (s: string) => void,
+): Promise<void> {
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from character_profiles where org_id = ${DEV.orgId}::uuid`;
+  if (Number(present?.n ?? 0) > 0) { log('  tier L  already present — not re-seeded'); return; }
+  const [alexei, maria, dubrov] = leads as [Lead, Lead, Lead];
+  const images = [];
+  for (let i = 0; i < 2; i += 1) {
+    const bytes = png(80, 100, [0x3a + i * 30, 0x2a + i * 20, 0x22 + i * 10]);
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
+    await storage.put(key, new Uint8Array(bytes), 'image/png');
+    images.push({ key, sha, size: bytes.length });
+  }
+  await sql.begin(async (tx) => {
+    await tx`insert into character_profiles (character_id, org_id, age_text, gender, role_note, tags, updated_by) values
+      (${alexei.id}::uuid, ${DEV.orgId}::uuid, '40s', 'male', 'Lead — the colonel', ${tx.array(['lead', 'uniform'])}, ${DEV.userId}::uuid),
+      (${maria.id}::uuid, ${DEV.orgId}::uuid, '30s', 'female', 'Lead — the translator', ${tx.array(['lead', 'day wear'])}, ${DEV.userId}::uuid),
+      (${dubrov.id}::uuid, ${DEV.orgId}::uuid, null, null, 'Supporting', ${tx.array(['supporting'])}, ${DEV.userId}::uuid)`;
+    const PALETTES: readonly [string, string, string, readonly string[]][] = [
+      [alexei.id, 'Field greys', 'film', ['#4a4f4a', '#6b6f5e', '#2b2d2a']],
+      [maria.id, 'Winter day wear', 'personal', ['#6b2d2a', '#d9cbb3', '#2f4f3a']],
+    ];
+    for (const [character, name, kind, hexes] of PALETTES) {
+      const [pal] = await tx<{ id: string }[]>`insert into character_palettes (org_id, character_id, name, kind, created_by)
+        values (${DEV.orgId}::uuid, ${character}::uuid, ${name}, ${kind}, ${DEV.userId}::uuid) returning id`;
+      for (const [i, hex] of hexes.entries()) {
+        await tx`insert into palette_swatches (org_id, palette_id, hex, sort) values (${DEV.orgId}::uuid, ${pal?.id ?? ''}::uuid, ${hex}, ${i})`;
+      }
+    }
+    for (const [i, [title, chosen]] of ([['Low chignon', true], ['Finger waves', false]] as const).entries()) {
+      const img = images[i] as { key: string; sha: string; size: number };
+      await tx`insert into library_items (org_id, library, title, character_id, hm_section, chosen, storage_key, sha256, media_type, byte_size, created_by)
+        values (${DEV.orgId}::uuid, 'hair_makeup', ${title}, ${maria.id}::uuid, 'hair', ${chosen}, ${img.key}, ${img.sha}, 'image/png', ${img.size}, ${DEV.userId}::uuid)`;
+    }
+    await tx`update performers set phone = '+91 98200 00000', email = 'mara.quill@demo.example', agent = 'North Star Talent (demo)'
+      where org_id = ${DEV.orgId}::uuid and name = 'Mara Quill'`;
+  });
+  log('  tier L  3 profiles · 2 palettes · 2 hairstyle references (1 chosen) · 1 actor contact');
 }
