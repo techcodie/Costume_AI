@@ -179,6 +179,7 @@ export async function seedDemo(
     await tierK(sql, storage, core, leads, log);
     await tierL(sql, storage, core, leads, log);
     await tierM(sql, log);
+    await tierN(sql, storage, core, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -1533,4 +1534,100 @@ async function tierM(sql: postgres.Sql, log: (s: string) => void): Promise<void>
     }
   });
   log('  tier M  1 invented member · 3 assignments (draft · due soon · graded) · 2 groups · 3 posts · 2 threads · 10 laws (no summaries) · 2 prints · 2 styles');
+}
+
+
+/* ── TIER N · Graphic Designers and the Marketplace (Prompt 10) ──────────── */
+
+/**
+ * Six invented talent profiles across the roles with flat-colour portfolio
+ * images, three jobs and four reviews by the two demo members; eight listings
+ * across categories and states with images, three enquiries to the seller
+ * and some saves. Nothing is labelled verified. Idempotent: skipped once any
+ * talent profile exists.
+ */
+async function tierN(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  log: (s: string) => void,
+): Promise<void> {
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from talent_profiles where org_id = ${DEV.orgId}::uuid`;
+  if (Number(present?.n ?? 0) > 0) { log('  tier N  already present — not re-seeded'); return; }
+  let k = 0;
+  const image = async (): Promise<{ key: string; sha: string; size: number }> => {
+    k += 1;
+    const bytes = png(90, 120, [(0x30 + k * 23) % 256, (0x60 + k * 37) % 256, (0x50 + k * 11) % 256]);
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
+    await storage.put(key, new Uint8Array(bytes), 'image/png');
+    return { key, sha, size: bytes.length };
+  };
+  const imgs = [];
+  for (let i = 0; i < 18; i += 1) imgs.push(await image());
+  const at = (i: number) => imgs[i] as { key: string; sha: string; size: number };
+  await sql.begin(async (tx) => {
+    const [peer] = await tx<{ id: string }[]>`select id from users where email = 'sol.reyes@demo.example'`;
+    const sol = peer?.id ?? null;
+    const TALENT: readonly [string, string, string, readonly string[], string | null, string][] = [
+      ['Wren Hollis', 'surface_design', 'Repeat prints for period dress', ['repeat prints', 'ikat'], '₹4,000 / day, as quoted', 'Jaipur'],
+      ['Amara Quint', 'graphic_design', 'Title cards and props graphics', ['typography', 'ephemera'], '₹25,000 per package, as quoted', 'Mumbai'],
+      ['Ilse Varga', 'jacquard', 'Jacquard weave design', ['jacquard', 'brocade'], null, 'Varanasi'],
+      ['Tomas Reed', 'pattern_making', 'Historical pattern drafting', ['drafting', 'grading'], '₹1,500 / pattern, as quoted', 'Pune'],
+      ['Nadia Orr', 'video_editing', 'Lookbook and fitting films', ['editing', 'colour'], null, 'Delhi'],
+      ['Kofi Brandt', 'other', 'Embroidery motif research', ['motifs', 'archives'], null, 'Kolkata'],
+    ];
+    const ids: string[] = [];
+    for (const [i, [name, role, headline, skills, rate, city]] of TALENT.entries()) {
+      const [t] = await tx<{ id: string }[]>`insert into talent_profiles (org_id, name, role, headline, skills, rate_note, city, created_by)
+        values (${DEV.orgId}::uuid, ${name}, ${role}, ${headline}, ${`{${skills.map((x) => `"${x}"`).join(',')}}`}::text[], ${rate}, ${city}, ${DEV.userId}::uuid) returning id`;
+      ids.push(t?.id ?? '');
+      for (const j of [0, 1]) {
+        const img = at(i * 2 + j);
+        await tx`insert into library_items (org_id, library, title, talent_id, storage_key, sha256, media_type, byte_size, created_by)
+          values (${DEV.orgId}::uuid, 'portfolio', ${`${name} — piece ${j + 1}`}, ${t?.id ?? ''}::uuid, ${img.key}, ${img.sha}, 'image/png', ${img.size}, ${DEV.userId}::uuid)`;
+      }
+    }
+    await tx`insert into talent_jobs (org_id, title, role, status, talent_id, created_by) values
+      (${DEV.orgId}::uuid, 'Border repeat for the lead', 'surface_design', 'in_progress', ${ids[0] ?? ''}::uuid, ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, 'Newspaper prop, 1912', 'graphic_design', 'closed', ${ids[1] ?? ''}::uuid, ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, 'Brocade for the wedding scene', 'jacquard', 'open', null, ${DEV.userId}::uuid)`;
+    await tx`insert into reviews (org_id, talent_id, rating, comment, created_by) values
+      (${DEV.orgId}::uuid, ${ids[0] ?? ''}::uuid, 5, 'Repeats lined up first time.', ${DEV.userId}::uuid),
+      (${DEV.orgId}::uuid, ${ids[1] ?? ''}::uuid, 4, null, ${DEV.userId}::uuid)`;
+    if (sol !== null) {
+      await tx`insert into reviews (org_id, talent_id, rating, comment, created_by) values
+        (${DEV.orgId}::uuid, ${ids[0] ?? ''}::uuid, 4, 'Responsive on revisions.', ${sol}::uuid),
+        (${DEV.orgId}::uuid, ${ids[3] ?? ''}::uuid, 5, null, ${sol}::uuid)`;
+    }
+    const LISTINGS: readonly [string, string, string, number, string, string | null, string, readonly string[], string | null][] = [
+      ['Brocade waistcoat', 'Needle Row (demo)', 'Silk brocade', 450000, 'period', 'film_used', 'listed', ['M', 'L'], DEV.userId],
+      ['Linen day tunic', 'Studio sample', 'Handloom linen', 120000, 'modern', 'new', 'listed', ['S', 'M'], DEV.userId],
+      ['Zardozi lehenga', 'Workshop sample', 'Velvet, zardozi', 950000, 'bridal', 'bridal', 'listed', ['Custom'], DEV.userId],
+      ['Ikat jacket', 'Studio sample', 'Ikat cotton', 280000, 'heritage', 'heritage', 'listed', ['M'], sol],
+      ['Officer greatcoat', 'Costume stock', 'Wool melton', 600000, 'period', 'military', 'sold', ['L'], DEV.userId],
+      ['Chikankari kurta', 'Workshop sample', 'Cotton voile', 90000, 'embroidered', 'limited', 'listed', ['S', 'M', 'L'], sol],
+      ['Recycled denim coat', 'Studio sample', 'Reworked denim', 210000, 'modern', 'sustainable', 'draft', ['M'], DEV.userId],
+      ['Velvet cape', 'Costume stock', 'Silk velvet', 330000, 'period', null, 'withdrawn', ['One size'], DEV.userId],
+    ];
+    const listingIds: string[] = [];
+    for (const [i, [title, maker, material, price, category, badge, status, sizes, by]] of LISTINGS.entries()) {
+      if (by === null) { listingIds.push(''); continue; }
+      const [l] = await tx<{ id: string }[]>`insert into market_listings (org_id, title, maker, material, price_minor, currency, sizes, category, badge, status, created_by)
+        values (${DEV.orgId}::uuid, ${title}, ${maker}, ${material}, ${price}, 'INR', ${`{${sizes.map((x) => `"${x}"`).join(',')}}`}::text[], ${category}, ${badge}, ${status}, ${by}::uuid) returning id`;
+      listingIds.push(l?.id ?? '');
+      const img = at(12 + (i % 6));
+      await tx`insert into library_items (org_id, library, title, listing_id, storage_key, sha256, media_type, byte_size, created_by)
+        values (${DEV.orgId}::uuid, 'listing', ${title}, ${l?.id ?? ''}::uuid, ${img.key}, ${img.sha}, 'image/png', ${img.size}, ${by}::uuid)`;
+    }
+    if (sol !== null) {
+      await tx`insert into market_enquiries (org_id, listing_id, kind, message, contact_name, contact_email, status, created_by) values
+        (${DEV.orgId}::uuid, ${listingIds[0] ?? ''}::uuid, 'buy', 'Is the waistcoat still available for a shoot next month?', 'Sol Reyes (demo)', 'sol.reyes@demo.example', 'new', ${sol}::uuid),
+        (${DEV.orgId}::uuid, ${listingIds[2] ?? ''}::uuid, 'custom', 'Could this be made in emerald, size M?', 'Sol Reyes (demo)', 'sol.reyes@demo.example', 'replied', ${sol}::uuid),
+        (${DEV.orgId}::uuid, ${listingIds[1] ?? ''}::uuid, 'buy', 'Two in size S, please.', 'Sol Reyes (demo)', 'sol.reyes@demo.example', 'new', ${sol}::uuid)`;
+      for (const i of [0, 2]) await tx`insert into market_saves (listing_id, user_id, org_id) values (${listingIds[i] ?? ''}::uuid, ${sol}::uuid, ${DEV.orgId}::uuid)`;
+    }
+    if (listingIds[3] !== '') await tx`insert into market_saves (listing_id, user_id, org_id) values (${listingIds[3] ?? ''}::uuid, ${DEV.userId}::uuid, ${DEV.orgId}::uuid)`;
+  });
+  log('  tier N  6 talent profiles · 12 portfolio images · 3 jobs · 4 reviews · 8 listings · 3 enquiries · saves');
 }
