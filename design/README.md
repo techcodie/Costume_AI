@@ -225,8 +225,11 @@ down reaches the remaining 6.
 
 ### Where this stands — updated by the prototype parity build (2026-11)
 
-**Every section of the prototype is now built, Content Studio included, and nothing in the
-sidebar or the Workspaces bar is disabled.** The build reversed two earlier refusals (D1, D2):
+**Every section of preview17 is now built, Content Studio included, and nothing in the
+sidebar or the Workspaces bar is disabled.** That build was planned against preview17 and
+finished the day preview22 arrived; preview22's five added layers (roles and sign-in, the
+project workspace, the top Menu bar, Tailor Desk v2 and cast space v2, the student layer) are
+not built by it, and its theme gives buttons raised shadows where preview22 says none. The build reversed two earlier refusals (D1, D2):
 Content Studio exists as a **script library and reader** — every script in the organisation,
 the parser's scenes and pages, a logline a person types, the book reader — and it **writes
 nothing with a model**; AI controls elsewhere (Research notes, Hair & Makeup) are disabled and

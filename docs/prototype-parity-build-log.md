@@ -781,3 +781,17 @@ After the fixes: `no-hardcoded-colour`, `command-palette`, `designer-create`, `c
    1440/390 for console errors (the per-prompt 390px tests and the theme screenshots cover part).
 
 **Nothing is pushed.** CI is disabled on the repository and was waived for this build.
+
+### Late change: `origin/main` moved to `cf00621` (#46, techcodie) after the gate
+
+Fetched again before the report: `origin/main` had moved from `b2730ea` to `cf00621`
+("preview22, the teacher's revision, is the current design"). Merged with no conflicts; it
+touches only `.gitignore`, `design/README.md` and adds `design/uploads/preview22.html`. Re-run
+what reads those: `playwright navigation + chrome  15 passed (1.1m)`. No code moved, so the
+gate above stands for the code; it was not re-run in full after the merge.
+
+**This build was planned against preview17.** preview22 adds five layers (roles and sign-in,
+the project workspace, the top Menu bar, Tailor Desk v2 and cast space v2, the student layer)
+that this build does not cover, and preview22 says "no shadows" where this build's theme gives
+buttons a raised shadow (Prompt 13 asked for raised buttons). `design/README.md`'s line saying
+everything is built was narrowed to "every section of preview17".
