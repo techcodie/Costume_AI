@@ -6453,6 +6453,76 @@ describe('the Tailor Network tables, part 2 (0099–0103): every CHECK refuses i
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0104 — Designer Home, part 1
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('Designer Home tables (0104): every CHECK refuses its bad row, by name', () => {
+  const row = (table: string, base: Record<string, unknown>, over: Record<string, unknown> = {}) => () => {
+    const r: Record<string, unknown> = { org_id: ORG, created_by: userId, ...base, ...over };
+    const cols = Object.keys(r);
+    const marks = cols.map((c, i) => (Array.isArray(r[c]) ? `$${i + 1}::text[]` : `$${i + 1}`));
+    return sql.unsafe(
+      `insert into "${table}" (${cols.map((c) => `"${c}"`).join(', ')}) values (${marks.join(', ')})`,
+      Object.values(r) as never[]);
+  };
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
+
+  it('research notes', async () => {
+    await expect(row('research_notes', { title: 'Naval insignia, 1812', sources: ['https://a.example'], tags: ['period'] })()).resolves.toBeDefined();
+    await expectCheckViolation('research_notes_title_usable', row('research_notes', { title: ' ' }));
+    await expectCheckViolation('research_notes_body_usable', row('research_notes', { title: 'T', body: '' }));
+    await expectCheckViolation('research_notes_sources_bounded', row('research_notes', { title: 'T', sources: many(21) }));
+    await expectCheckViolation('research_notes_tags_bounded', row('research_notes', { title: 'T', tags: ['ok', ''] }));
+  });
+
+  it('personal clients', async () => {
+    await expect(row('personal_clients', { name: 'A. Okafor', email: 'a@okafor.example' })()).resolves.toBeDefined();
+    await expectCheckViolation('personal_clients_name_usable', row('personal_clients', { name: '' }));
+    await expectCheckViolation('personal_clients_focus_usable', row('personal_clients', { name: 'A', focus: ' ' }));
+    await expectCheckViolation('personal_clients_city_usable', row('personal_clients', { name: 'A', city: '' }));
+    await expectCheckViolation('personal_clients_email_shape', row('personal_clients', { name: 'A', email: 'not an address' }));
+    await expectCheckViolation('personal_clients_phone_usable', row('personal_clients', { name: 'A', phone: '' }));
+    await expectCheckViolation('personal_clients_note_usable', row('personal_clients', { name: 'A', note: '' }));
+  });
+
+  it('brands', async () => {
+    await expect(row('brands', { name: 'Loom & Lantern', categories: ['bridal'], favourite: true })()).resolves.toBeDefined();
+    await expectCheckViolation('brands_name_usable', row('brands', { name: '' }));
+    await expectCheckViolation('brands_city_usable', row('brands', { name: 'B', city: ' ' }));
+    await expectCheckViolation('brands_since_in_range', row('brands', { name: 'B', since_year: 1700 }));
+    await expectCheckViolation('brands_description_usable', row('brands', { name: 'B', description: '' }));
+    await expectCheckViolation('brands_categories_bounded', row('brands', { name: 'B', categories: many(13) }));
+    await expectCheckViolation('brands_logo_is_whole', row('brands', { name: 'B', storage_key: 'k' }));
+  });
+
+  it('shop bookmarks', async () => {
+    await expect(row('shop_bookmarks', { name: 'Thread Street', url: 'https://thread-street.example' })()).resolves.toBeDefined();
+    await expectCheckViolation('shop_bookmarks_name_usable', row('shop_bookmarks', { name: '', url: 'https://x.example' }));
+    await expectCheckViolation('shop_bookmarks_url_is_https', row('shop_bookmarks', { name: 'S', url: 'http://x.example' }));
+    await expectCheckViolation('shop_bookmarks_description_usable', row('shop_bookmarks', { name: 'S', url: 'https://x.example', description: '' }));
+    await expectCheckViolation('shop_bookmarks_tags_bounded', row('shop_bookmarks', { name: 'S', url: 'https://x.example', tags: many(13) }));
+  });
+
+  it('saved articles', async () => {
+    const A = { title: 'Ageing wool by hand', url: 'https://notes.example/ageing' };
+    await expect(row('saved_articles', A, { read_minutes: 9 })()).resolves.toBeDefined();
+    await expectCheckViolation('saved_articles_title_usable', row('saved_articles', A, { title: '' }));
+    await expectCheckViolation('saved_articles_url_is_https', row('saved_articles', A, { url: 'ftp://notes.example' }));
+    await expectCheckViolation('saved_articles_publisher_usable', row('saved_articles', A, { publisher: ' ' }));
+    await expectCheckViolation('saved_articles_read_minutes_in_range', row('saved_articles', A, { read_minutes: 0 }));
+    await expectCheckViolation('saved_articles_note_usable', row('saved_articles', A, { note: '' }));
+    await expectCheckViolation('saved_articles_tags_bounded', row('saved_articles', A, { tags: [''] }));
+  });
+
+  it('the closet joins library_items with its own categories; every earlier library still passes', async () => {
+    await expect(row('library_items', { library: 'closet', title: 'Linen overshirt', brand: 'Loom & Lantern', category: 'top' })()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_closet_category_valid', row('library_items', { library: 'closet', title: 'X', category: 'coat' }));
+    await expectCheckViolation('library_items_brand_usable', row('library_items', { library: 'closet', title: 'X', brand: '' }));
+    await expectCheckViolation('library_items_library_valid', row('library_items', { library: 'wardrobe', title: 'X' }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -6668,6 +6738,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['shipments', 'from_label', 'shipments_from_usable'],
     ['shipments', 'to_label', 'shipments_to_usable'],
     ['shipments', 'status', 'shipments_delivery_is_dated'],
+    // 0104, Designer Home part 1.
+    ['research_notes', 'title', 'research_notes_title_usable'],
+    ['research_notes', 'sources', 'research_notes_sources_bounded'],
+    ['research_notes', 'tags', 'research_notes_tags_bounded'],
+    ['personal_clients', 'name', 'personal_clients_name_usable'],
+    ['brands', 'name', 'brands_name_usable'],
+    ['brands', 'categories', 'brands_categories_bounded'],
+    ['shop_bookmarks', 'name', 'shop_bookmarks_name_usable'],
+    ['shop_bookmarks', 'url', 'shop_bookmarks_url_is_https'],
+    ['shop_bookmarks', 'tags', 'shop_bookmarks_tags_bounded'],
+    ['saved_articles', 'title', 'saved_articles_title_usable'],
+    ['saved_articles', 'url', 'saved_articles_url_is_https'],
+    ['saved_articles', 'tags', 'saved_articles_tags_bounded'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -7859,6 +7942,42 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'shipments_status_valid',
       'shipments_delivery_is_dated',
       'shipments_due_after_shipped',
+
+      /*
+       * 0104 — Designer Home, part 1. Refusal tests above, named. The `_bounded`
+       * list checks read NOT NULL text[] columns (pinned), so `cardinality` and
+       * `array_position` are never handed a NULL array. Nullable text opens on
+       * `is null`. `library_items_closet_category_valid` opens on the NOT NULL
+       * `library` and then `category IS NULL` before comparing.
+       */
+      'research_notes_title_usable',
+      'research_notes_body_usable',
+      'research_notes_sources_bounded',
+      'research_notes_tags_bounded',
+      'personal_clients_name_usable',
+      'personal_clients_focus_usable',
+      'personal_clients_city_usable',
+      'personal_clients_email_shape',
+      'personal_clients_phone_usable',
+      'personal_clients_note_usable',
+      'brands_name_usable',
+      'brands_city_usable',
+      'brands_since_in_range',
+      'brands_description_usable',
+      'brands_categories_bounded',
+      'brands_logo_is_whole',
+      'shop_bookmarks_name_usable',
+      'shop_bookmarks_url_is_https',
+      'shop_bookmarks_description_usable',
+      'shop_bookmarks_tags_bounded',
+      'saved_articles_title_usable',
+      'saved_articles_url_is_https',
+      'saved_articles_publisher_usable',
+      'saved_articles_read_minutes_in_range',
+      'saved_articles_note_usable',
+      'saved_articles_tags_bounded',
+      'library_items_brand_usable',
+      'library_items_closet_category_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

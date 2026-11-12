@@ -3697,6 +3697,8 @@ export const libraryItems = pgTable('library_items', {
   /** 0100. A material request's reference photos. */
   requestId: uuid('request_id').references((): AnyPgColumn => materialRequests.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
+  /** 0104. The closet's brand, as the designer wrote it. */
+  brand: text('brand'),
   category: text('category'),
   year: integer('year'),
   note: text('note'),
@@ -3878,3 +3880,91 @@ export const shipments = pgTable('shipments', {
   createdAt,
   updatedAt,
 }, (t) => [index('shipments_project_idx').on(t.projectId)]);
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Designer Home, part 1 (0104). Columns and keys; constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/** 0104. Private to the member who wrote it (enforced by the API). */
+export const researchNotes = pgTable('research_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  body: text('body'),
+  sources: text('sources').array().notNull().default(sql`'{}'`),
+  tags: text('tags').array().notNull().default(sql`'{}'`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('research_notes_author_idx').on(t.createdBy)]);
+
+export const personalClients = pgTable('personal_clients', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  focus: text('focus'),
+  city: text('city'),
+  email: text('email'),
+  phone: text('phone'),
+  note: text('note'),
+  performerId: uuid('performer_id').references(() => performers.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const brands = pgTable('brands', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  city: text('city'),
+  sinceYear: integer('since_year'),
+  description: text('description'),
+  categories: text('categories').array().notNull().default(sql`'{}'`),
+  favourite: boolean('favourite').notNull().default(false),
+  storageKey: text('storage_key'),
+  sha256: text('sha256'),
+  mediaType: text('media_type'),
+  byteSize: integer('byte_size'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const brandProductions = pgTable('brand_productions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  brandId: uuid('brand_id').notNull().references(() => brands.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const shopBookmarks = pgTable('shop_bookmarks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  url: text('url').notNull(),
+  description: text('description'),
+  tags: text('tags').array().notNull().default(sql`'{}'`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const savedArticles = pgTable('saved_articles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  url: text('url').notNull(),
+  publisher: text('publisher'),
+  readMinutes: integer('read_minutes'),
+  note: text('note'),
+  tags: text('tags').array().notNull().default(sql`'{}'`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
