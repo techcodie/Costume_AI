@@ -96,6 +96,11 @@ export const DEMO = {
   factory: id(305),
   orders: [id(801), id(802), id(803), id(804), id(805)],
   documents: [id(811), id(812)],
+  // Prompt 4.
+  colleague: id(901),
+  requests: [id(911), id(912), id(913)],
+  quotes: [id(921), id(922)],
+  couriers: [id(931), id(932), id(933), id(934)],
 } as const;
 
 export interface StorageConfig {
@@ -168,6 +173,7 @@ export async function seedDemo(
     await tierE(sql, storage, core, budget, orgContext, scriptId, leads, log);
     await tierF(sql, orgContext, sceneDto, store, scriptId, log);
     await tierG(sql, storage, core, leads, log);
+    await tierH(sql, storage, core, leads, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -1034,4 +1040,148 @@ async function tierG(
     }
   });
   log(`  tier G  ${vendors.length} workshops · ${pieces.length} catalogue pieces · 5 orders · 4 reviews · 3 clients · 2 documents`);
+}
+
+
+/* ── TIER H · the Tailor Network, part 2 (prototype parity, Prompt 4) ──────── */
+
+/**
+ * Six patterns (a generated one-page PDF each, with a flat-colour preview),
+ * three material requests with reference photos, a six-message team thread
+ * from two members (an invented colleague joins the demo org for it), eight
+ * inventory items including low and out, two quotes with lines, four couriers
+ * and five shipments across every status. Idempotent by fixed ids and by
+ * "already present" checks; nothing binary is committed.
+ */
+async function tierH(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  leads: Lead[],
+  log: (s: string) => void,
+): Promise<void> {
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from patterns where org_id = ${DEV.orgId}::uuid`;
+  if (Number(present?.n ?? 0) > 0) {
+    log(`  tier H  already present (${present?.n} patterns) — not re-seeded`);
+    return;
+  }
+  const put = async (bytes: Buffer, type: string): Promise<{ sha: string; key: string; size: number }> => {
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
+    await storage.put(key, new Uint8Array(bytes), type);
+    return { sha, key, size: bytes.length };
+  };
+  const [vendor, fabric] = [DEMO.vendors[0], DEMO.vendors[1]];
+  const [alexei, maria] = leads as [Lead, Lead, Lead];
+  const PATTERNS: readonly [string, string, string, string | null][] = [
+    ['Greatcoat block', 'coat', '3', alexei.id], ['Dress uniform jacket', 'jacket', '2', alexei.id],
+    ['Day dress bodice', 'dress', '1', maria.id], ['Travelling cape', 'cape', '1', maria.id],
+    ['Waistcoat, background', 'vest', '4', null], ['Trouser block', 'trouser', '2', null],
+  ];
+  const files = [];
+  for (const [i, [name]] of PATTERNS.entries()) {
+    const pdf = await put(Buffer.from(`%PDF-1.4\n% Demo pattern: ${name}\n%%EOF\n`), 'application/pdf');
+    const preview = await put(png(120, 90, [0xe8 - i * 6, 0xdf - i * 4, 0xc9 - i * 3]), 'image/png');
+    files.push({ pdf, preview });
+  }
+  const photo = await put(png(80, 80, [0x8a, 0x5a, 0x0e]), 'image/png');
+
+  await sql.begin(async (tx) => {
+    await tx`insert into users (id, email, display_name) values (${DEMO.colleague}::uuid, 'mira.sethi@demo.example', 'Mira Sethi')
+             on conflict (id) do nothing`;
+    await tx`insert into memberships (org_id, user_id, role) values (${DEV.orgId}::uuid, ${DEMO.colleague}::uuid, 'designer')
+             on conflict do nothing`;
+    for (const [i, [name, garment, version, character]] of PATTERNS.entries()) {
+      const f = files[i] as { pdf: { sha: string; key: string; size: number }; preview: { sha: string; key: string; size: number } };
+      await tx`
+        insert into patterns (org_id, name, garment, version_label, vendor_id, character_id, file_storage_key, file_sha256,
+          file_media_type, file_byte_size, file_name, preview_storage_key, preview_sha256, preview_media_type, preview_byte_size, created_by)
+        values (${DEV.orgId}::uuid, ${name}, ${garment}, ${version}, ${vendor}::uuid, ${character}::uuid, ${f.pdf.key}, ${f.pdf.sha},
+          'application/pdf', ${f.pdf.size}, ${`${garment}-v${version}.pdf`}, ${f.preview.key}, ${f.preview.sha}, 'image/png', ${f.preview.size},
+          ${DEV.userId}::uuid)`;
+    }
+    const REQUESTS: readonly [string, string, string | null, string, string, string][] = [
+      [DEMO.requests[0], 'Brass buttons, domed', alexei.id, '24 pieces', 'priority', 'approved'],
+      [DEMO.requests[1], 'Charcoal wool, 14 oz', alexei.id, '6 metres', 'standard', 'open'],
+      [DEMO.requests[2], 'Lining silk, oxblood', maria.id, '4 metres', 'urgent', 'ordered'],
+    ];
+    for (const [rid, title, character, qty, urgency, status] of REQUESTS) {
+      await tx`
+        insert into material_requests (id, org_id, project_id, vendor_id, title, character_id, quantity, urgency, status, spec, created_by)
+        values (${rid}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, ${title}, ${character}::uuid, ${qty},
+          ${urgency}, ${status}, 'Match the sample sent last week.', ${DEV.userId}::uuid)
+        on conflict (id) do nothing`;
+      await tx`insert into library_items (org_id, library, request_id, title, storage_key, sha256, media_type, byte_size, created_by)
+        values (${DEV.orgId}::uuid, 'request_ref', ${rid}::uuid, 'Reference swatch', ${photo.key}, ${photo.sha}, 'image/png', ${photo.size}, ${DEV.userId}::uuid)`;
+    }
+    const [thread] = await tx<{ id: string }[]>`
+      insert into message_threads (org_id, kind, vendor_id, created_by) values (${DEV.orgId}::uuid, 'vendor', ${vendor}::uuid, ${DEV.userId}::uuid)
+      on conflict (vendor_id) where kind = 'vendor' do update set kind = excluded.kind returning id`;
+    const MESSAGES: readonly [string, string, string | null, number][] = [
+      [DEV.userId, 'Sent the button sample by courier this morning.', DEMO.requests[0], 5],
+      [DEMO.colleague, 'Their quote on the greatcoat came in over budget — worth a call?', null, 4],
+      [DEV.userId, 'Yes. Ask if the hand-finishing can move to the collar only.', null, 4],
+      [DEMO.colleague, 'Wool is on order; they expect it Thursday.', DEMO.requests[1], 2],
+      [DEV.userId, 'Good. Fitting for the lead is pencilled for Friday.', null, 1],
+      [DEMO.colleague, 'Lining silk shipped — reference in the request.', DEMO.requests[2], 0],
+    ];
+    for (const [author, body, request, daysAgo] of MESSAGES) {
+      await tx`insert into messages (org_id, thread_id, body, request_id, created_by, created_at)
+        values (${DEV.orgId}::uuid, ${thread?.id ?? ''}::uuid, ${body}, ${request}::uuid, ${author}::uuid, now() - make_interval(days => ${daysAgo}))`;
+    }
+    const ITEMS: readonly [string, string, string, number, number | null, number | null, string][] = [
+      ['Charcoal wool, 14 oz', 'fabric', 'm', 18, 30, 8, vendor], ['Oxblood lining silk', 'fabric', 'm', 3, 12, 5, vendor],
+      ['Domed brass buttons', 'button', 'pc', 0, 48, 24, vendor], ['Horn toggles', 'button', 'pc', 36, 40, 12, vendor],
+      ['Gold braid', 'trim', 'm', 9, null, 4, vendor], ['Shoulder boards', 'accessory', 'set', 2, 4, 2, vendor],
+      ['Cotton velvet, black', 'fabric', 'm', 40, 40, 10, fabric], ['Silk thread, oxblood', 'trim', 'spool', 0, 6, 2, fabric],
+    ];
+    for (const [name, category, unit, onHand, received, reorder, at] of ITEMS) {
+      await tx`insert into inventory_items (org_id, name, category, unit, on_hand, received, reorder_level, vendor_id, created_by)
+        values (${DEV.orgId}::uuid, ${name}, ${category}, ${unit}, ${onHand}, ${received}, ${reorder}, ${at}::uuid, ${DEV.userId}::uuid)`;
+    }
+    for (const [qid, title, status, budget] of [[DEMO.quotes[0], 'Lead greatcoat', 'under_review', 900000], [DEMO.quotes[1], 'Travelling cape', 'draft', null]] as const) {
+      await tx`insert into style_quotes (id, org_id, project_id, vendor_id, title, status, currency, approved_budget_minor, created_by)
+        values (${qid}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, ${title}, ${status}, 'INR', ${budget}, ${DEV.userId}::uuid)
+        on conflict (id) do nothing`;
+    }
+    const LINES: readonly [string, string, string, number | null, number | null, number][] = [
+      [DEMO.quotes[0], 'labor', 'Cutting and making', 18, 35000, 630000],
+      [DEMO.quotes[0], 'labor', 'Hand finishing', 6, 40000, 240000],
+      [DEMO.quotes[0], 'embroidery_pattern', 'Collar embroidery', null, null, 120000],
+      [DEMO.quotes[0], 'misc_shipping', 'Courier to set', null, null, 18000],
+      [DEMO.quotes[1], 'labor', 'Making', 8, 30000, 240000],
+      [DEMO.quotes[1], 'misc_shipping', 'Courier to set', null, null, 12000],
+    ];
+    for (const [i, [qid, section, label, hours, rate, amount]] of LINES.entries()) {
+      await tx`insert into style_quote_lines (org_id, quote_id, section, label, hours, rate_minor, amount_minor, sort, created_by)
+        values (${DEV.orgId}::uuid, ${qid}::uuid, ${section}, ${label}, ${hours}, ${rate}, ${amount}, ${i}, ${DEV.userId}::uuid)`;
+    }
+    const COURIERS: readonly [string, string, string | null, string | null, number | null][] = [
+      [DEMO.couriers[0], 'Swift Parcel', 'Express', '1–2 days', 25000], [DEMO.couriers[1], 'Metro Courier', 'Same day', 'Same day', 40000],
+      [DEMO.couriers[2], 'Road Freight Co', 'Surface', '4–6 days', 12000], [DEMO.couriers[3], 'Studio runner', null, null, null],
+    ];
+    for (const [cid, name, service, days, cost] of COURIERS) {
+      await tx`insert into couriers (id, org_id, name, service, usual_days, usual_cost_minor, currency, tracking_url_pattern, created_by)
+        values (${cid}::uuid, ${DEV.orgId}::uuid, ${name}, ${service}, ${days}, ${cost}, ${cost === null ? null : 'INR'},
+          ${cost === null ? null : 'https://track.example/{ref}'}, ${DEV.userId}::uuid)
+        on conflict (id) do nothing`;
+    }
+    const today = new Date();
+    const day = (offset: number): string => new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+    // [title, from, to, courier, status, shipped, due, delivered, cost] — one on time, one late.
+    const SHIPMENTS: readonly [string, string, string, string, string, string | null, string | null, string | null, number | null][] = [
+      ['Fitting toiles to set', 'Workshop', 'Stage 4', DEMO.couriers[0], 'delivered', day(-9), day(-8), day(-8), 25000],
+      ['Greatcoat for approval', 'Workshop', 'Production office', DEMO.couriers[1], 'delivered', day(-6), day(-5), day(-4), 40000],
+      ['Wool from the mill', 'Cloth Market', 'Workshop', DEMO.couriers[2], 'in_transit', day(-2), day(2), null, 12000],
+      ['Buttons sample', 'Production office', 'Workshop', DEMO.couriers[0], 'pickup_pending', day(0), day(1), null, 25000],
+      ['Lining silk', 'Cloth Market', 'Workshop', DEMO.couriers[3], 'cancelled', day(-3), null, null, null],
+    ];
+    for (const [title, from, to, courier, status, shipped, due, delivered, cost] of SHIPMENTS) {
+      await tx`insert into shipments (org_id, project_id, title, from_label, to_label, vendor_id, courier_id, tracking_ref, cost_minor, currency,
+          status, shipped_on, due_on, delivered_on, created_by)
+        values (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${title}, ${from}, ${to}, ${vendor}::uuid, ${courier}::uuid, 'DEMO-TRK-1',
+          ${cost}, ${cost === null ? null : 'INR'}, ${status}, ${shipped}, ${due}, ${delivered}, ${DEV.userId}::uuid)`;
+    }
+  });
+  log('  tier H  6 patterns · 3 requests · 6 messages from 2 members · 8 inventory items · 2 quotes · 4 couriers · 5 shipments');
 }
