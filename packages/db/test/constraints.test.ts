@@ -7136,96 +7136,6 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'merchandise_bundle_items_position_non_negative',
 
       /*
-       * 0085 — study boards. Two re-audited, four new.
-       *
-       * `moodboards_subject_kind_valid` and `moodboards_subject_matches_kind`
-       *   were REPLACED to admit 'study' and re-audited: the shape is
-       *   unchanged — a bare `in (...)` over a NOT NULL column, and a third
-       *   arm whose every leaf is `subject_kind = ...` or `is null`.
-       * `moodboards_brief_shape`, `moodboards_sources_shape` — both columns
-       *   ARE nullable and the `is null` arm is first and total; the other
-       *   arm reads only NOT NULL columns once the value is known present.
-       * `moodboards_keywords_shape`, `moodboards_palette_shape` — both
-       *   arrays are NOT NULL (pinned in LOAD_BEARING above), so
-       *   `cardinality` is never NULL; a NULL ELEMENT, which
-       *   `array_to_string` would silently skip, is refused by
-       *   `array_position(..., NULL) is null` before any regex reads the
-       *   joined string.
-       *
-       * Each has a test above that watches it REJECT a row and names the
-       * constraint that did the rejecting.
-       */
-      'moodboards_brief_shape',
-      'moodboards_sources_shape',
-      'moodboards_keywords_shape',
-      'moodboards_palette_shape',
-
-      /*
-       * 0091 — performers and families. Eight.
-       *
-       * `performers_name_usable`, `performer_groups_name_usable` — `name` is
-       *   NOT NULL (pinned in LOAD_BEARING above), so `btrim(name)` is never
-       *   NULL and both comparisons are total.
-       * `performers_notes_usable`, `performer_groups_description_usable`,
-       *   `performer_measurements_notes_short` — the column IS nullable and the
-       *   `is null` arm is first and total; the other arm reads the value only
-       *   once it is known present.
-       * `performer_measurements_unit_valid` — a bare `in (...)` over NOT NULL
-       *   `preferred_unit`, pinned above.
-       * `performer_measurements_nonnegative` — every leaf is
-       *   `col is null or col >= 0`, the shape character_measurements has used
-       *   since 0047; each leaf decides NULL first.
-       * `character_measurements_copy_is_dated` — `copied_from_performer_id is
-       *   null` is total, and the other arm is `copied_at is not null`, also
-       *   total. A date with no source is admitted ON PURPOSE: the FK empties
-       *   the source when a performer is deleted and the sizes stay.
-       *
-       * Each has a test above that watches it REJECT a row and names the
-       * constraint that did the rejecting.
-       */
-      'performers_name_usable',
-      'performers_notes_usable',
-      'performer_measurements_unit_valid',
-      'performer_measurements_nonnegative',
-      'performer_measurements_notes_short',
-      'performer_groups_name_usable',
-      'performer_groups_description_usable',
-      'character_measurements_copy_is_dated',
-
-      /*
-       * 0092 — the budget plan. Twelve.
-       *
-       * `budget_plans_currency_shape`, `budget_lines_currency_shape`,
-       *   `budget_lines_change_key_is_anchored` — bare regexes over NOT NULL
-       *   columns (pinned in LOAD_BEARING above).
-       * `budget_plans_buffers_in_range` — three `between`s over NOT NULL
-       *   columns, each pinned.
-       * `budget_plans_lock_is_attributed` — an iff written as two arms of
-       *   `is null` / `is not null` leaves, every one of them total.
-       * `budget_lines_category_valid`, `budget_lines_unit_valid`,
-       *   `budget_lines_description_usable`, `budget_lines_quantity_positive`,
-       *   `budget_lines_rate_non_negative` — bare predicates over NOT NULL
-       *   columns, pinned.
-       * `budget_lines_supplier_usable`, `budget_lines_note_usable` — nullable
-       *   on purpose; the `is null` arm is first and total.
-       *
-       * Each has a test above that watches it REJECT a row and names the
-       * constraint that did the rejecting.
-       */
-      'budget_plans_currency_shape',
-      'budget_plans_buffers_in_range',
-      'budget_plans_lock_is_attributed',
-      'budget_lines_change_key_is_anchored',
-      'budget_lines_category_valid',
-      'budget_lines_description_usable',
-      'budget_lines_supplier_usable',
-      'budget_lines_quantity_positive',
-      'budget_lines_unit_valid',
-      'budget_lines_rate_non_negative',
-      'budget_lines_currency_shape',
-      'budget_lines_note_usable',
-
-      /*
        * 0085 — moodboard_images source columns.
        *
        * `moodboard_images_source_kind_valid` — `source_kind` is NOT NULL with
@@ -7315,6 +7225,96 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'moodboard_images_stock_credited',
       'moodboard_images_source_author_url_shape',
+
+      /*
+       * 0085 — study boards. Two re-audited, four new.
+       *
+       * `moodboards_subject_kind_valid` and `moodboards_subject_matches_kind`
+       *   were REPLACED to admit 'study' and re-audited: the shape is
+       *   unchanged — a bare `in (...)` over a NOT NULL column, and a third
+       *   arm whose every leaf is `subject_kind = ...` or `is null`.
+       * `moodboards_brief_shape`, `moodboards_sources_shape` — both columns
+       *   ARE nullable and the `is null` arm is first and total; the other
+       *   arm reads only NOT NULL columns once the value is known present.
+       * `moodboards_keywords_shape`, `moodboards_palette_shape` — both
+       *   arrays are NOT NULL (pinned in LOAD_BEARING above), so
+       *   `cardinality` is never NULL; a NULL ELEMENT, which
+       *   `array_to_string` would silently skip, is refused by
+       *   `array_position(..., NULL) is null` before any regex reads the
+       *   joined string.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'moodboards_brief_shape',
+      'moodboards_sources_shape',
+      'moodboards_keywords_shape',
+      'moodboards_palette_shape',
+
+      /*
+       * 0091 — performers and families. Eight.
+       *
+       * `performers_name_usable`, `performer_groups_name_usable` — `name` is
+       *   NOT NULL (pinned in LOAD_BEARING above), so `btrim(name)` is never
+       *   NULL and both comparisons are total.
+       * `performers_notes_usable`, `performer_groups_description_usable`,
+       *   `performer_measurements_notes_short` — the column IS nullable and the
+       *   `is null` arm is first and total; the other arm reads the value only
+       *   once it is known present.
+       * `performer_measurements_unit_valid` — a bare `in (...)` over NOT NULL
+       *   `preferred_unit`, pinned above.
+       * `performer_measurements_nonnegative` — every leaf is
+       *   `col is null or col >= 0`, the shape character_measurements has used
+       *   since 0047; each leaf decides NULL first.
+       * `character_measurements_copy_is_dated` — `copied_from_performer_id is
+       *   null` is total, and the other arm is `copied_at is not null`, also
+       *   total. A date with no source is admitted ON PURPOSE: the FK empties
+       *   the source when a performer is deleted and the sizes stay.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'performers_name_usable',
+      'performers_notes_usable',
+      'performer_measurements_unit_valid',
+      'performer_measurements_nonnegative',
+      'performer_measurements_notes_short',
+      'performer_groups_name_usable',
+      'performer_groups_description_usable',
+      'character_measurements_copy_is_dated',
+
+      /*
+       * 0092 — the budget plan. Twelve.
+       *
+       * `budget_plans_currency_shape`, `budget_lines_currency_shape`,
+       *   `budget_lines_change_key_is_anchored` — bare regexes over NOT NULL
+       *   columns (pinned in LOAD_BEARING above).
+       * `budget_plans_buffers_in_range` — three `between`s over NOT NULL
+       *   columns, each pinned.
+       * `budget_plans_lock_is_attributed` — an iff written as two arms of
+       *   `is null` / `is not null` leaves, every one of them total.
+       * `budget_lines_category_valid`, `budget_lines_unit_valid`,
+       *   `budget_lines_description_usable`, `budget_lines_quantity_positive`,
+       *   `budget_lines_rate_non_negative` — bare predicates over NOT NULL
+       *   columns, pinned.
+       * `budget_lines_supplier_usable`, `budget_lines_note_usable` — nullable
+       *   on purpose; the `is null` arm is first and total.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'budget_plans_currency_shape',
+      'budget_plans_buffers_in_range',
+      'budget_plans_lock_is_attributed',
+      'budget_lines_change_key_is_anchored',
+      'budget_lines_category_valid',
+      'budget_lines_description_usable',
+      'budget_lines_supplier_usable',
+      'budget_lines_quantity_positive',
+      'budget_lines_unit_valid',
+      'budget_lines_rate_non_negative',
+      'budget_lines_currency_shape',
+      'budget_lines_note_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
