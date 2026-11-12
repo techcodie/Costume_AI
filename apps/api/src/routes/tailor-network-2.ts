@@ -22,7 +22,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import {
   UUID, attachImage, projectIdOf, readFields, registerLibrary, unknownFields,
-  type Field, type LibrarySpec,
+  type Field, type FieldValue, type LibrarySpec,
 } from '../library.js';
 import type { OrgTx } from '../org-context.js';
 import { storageKeyFor, type Storage } from '../storage.js';
@@ -127,7 +127,7 @@ async function readQuotes(tx: OrgTx, where: string, params: unknown[]): Promise<
 
 /** A quote line from a request. Hours × rate is computed; a different amount is refused. */
 function readQuoteLine(body: Record<string, unknown>, mode: 'create' | 'update'):
-  { values: Map<string, string | number | null> } | { error: string } {
+  { values: Map<string, FieldValue> } | { error: string } {
   const extra = unknownFields(body, ['section', 'label', 'hours', 'quantityNote', 'rateMinor', 'amountMinor']);
   if (extra.length > 0) return { error: `unknown field(s): ${extra.join(', ')}` };
   const read = readFields([

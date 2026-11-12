@@ -41,9 +41,15 @@ export type Field =
   | { key: string; column: string; kind: 'int'; min: number; max: number; required?: boolean }
   | { key: string; column: string; kind: 'enum'; options: readonly string[]; required?: boolean }
   | { key: string; column: string; kind: 'https'; max: number; required?: boolean }
-  | { key: string; column: string; kind: 'date'; required?: boolean };
+  | { key: string; column: string; kind: 'date'; required?: boolean }
+  /** A NOT NULL boolean column; true or false only — never null. */
+  | { key: string; column: string; kind: 'bool'; required?: boolean }
+  /** A NOT NULL text[] column: each item trimmed, non-blank, deduplicated. Null or absent on create is the empty list. */
+  | { key: string; column: string; kind: 'list'; item: 'text' | 'https'; itemMax: number; maxItems: number; required?: boolean }
+  /** A uuid foreign key. Its row is read through RLS before the write, so another org's id is a 404. */
+  | { key: string; column: string; kind: 'ref'; table: string; noun: string; required?: boolean };
 
-export type FieldValue = string | number | null;
+export type FieldValue = string | number | boolean | string[] | null;
 
 /**
  * Read the fields a spec declares from a request body.
@@ -66,6 +72,26 @@ export function readFields(
       continue;
     }
     const raw = body[f.key];
+    if (f.kind === 'bool') {
+      if (typeof raw !== 'boolean') return { error: `${f.key} must be true or false` };
+      values.set(f.column, raw);
+      continue;
+    }
+    if (f.kind === 'list') {
+      if (raw === null) { values.set(f.column, []); continue; }
+      if (!Array.isArray(raw)) return { error: `${f.key} must be a list` };
+      const items: string[] = [];
+      for (const v of raw) {
+        if (typeof v !== 'string' || v.trim() === '') return { error: `every item in ${f.key} must be non-empty text` };
+        const t = v.trim();
+        if (t.length > f.itemMax) return { error: `each item in ${f.key} must be ${f.itemMax} characters or fewer` };
+        if (f.item === 'https' && !/^https:\/\/\S+$/.test(t)) return { error: `every item in ${f.key} must be an https:// link` };
+        if (!items.some((x) => x.toLowerCase() === t.toLowerCase())) items.push(t);
+      }
+      if (items.length > f.maxItems) return { error: `${f.key} can hold up to ${f.maxItems} items` };
+      values.set(f.column, items);
+      continue;
+    }
     if (raw === null || (typeof raw === 'string' && raw.trim() === '')) {
       if (f.required === true) return { error: `${f.key} cannot be empty` };
       values.set(f.column, null);
@@ -98,6 +124,11 @@ export function readFields(
         if (!/^https:\/\/\S+$/.test(t)) return { error: `${f.key} must be an https:// link` };
         if (t.length > f.max) return { error: `${f.key} must be ${f.max} characters or fewer` };
         values.set(f.column, t);
+        break;
+      }
+      case 'ref': {
+        if (typeof raw !== 'string' || !UUID.test(raw)) return { error: `${f.key} must be a uuid` };
+        values.set(f.column, raw);
         break;
       }
       case 'date': {
@@ -166,11 +197,12 @@ export interface LibrarySpec {
   table: string;
   /** Singular, for messages: "client", "branch". */
   noun: string;
-  /** Collection routes: GET and POST. `:id` is the owner's id. */
+  /** Collection routes: GET and POST. With an owner, `:id` is the owner's id. */
   listPath: string;
   /** Item routes: PATCH and DELETE. Registered only when given. */
   itemPath?: string;
-  owner: { table: string; column: string; noun: string };
+  /** The row the list belongs to (a vendor, a request). Absent: the list is the org's own. */
+  owner?: { table: string; column: string; noun: string };
   fields: readonly Field[];
   /** A constant column value for every row this spec writes and lists (library_items' `library`). */
   fixed?: { column: string; value: string };
@@ -180,6 +212,12 @@ export interface LibrarySpec {
   hasUpdatedAt?: boolean;
   /** A unique violation means this, in words. */
   duplicate?: string;
+  /**
+   * Rows are visible only to the member who wrote them (research notes). RLS
+   * scopes the org; this scopes the author, on every read and write, so another
+   * member's note is a 404 exactly like a note that does not exist.
+   */
+  privateToAuthor?: boolean;
 }
 
 interface Row extends Record<string, unknown> {
@@ -188,10 +226,6 @@ interface Row extends Record<string, unknown> {
   created_by_name: string | null;
   created_by_email: string;
   storage_key?: string | null;
-}
-
-function camel(column: string): string {
-  return column.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 }
 
 function iso(v: unknown): string | null {
@@ -204,7 +238,7 @@ export function toItem(spec: LibrarySpec, row: Row, storage: Storage | null): Re
   const out: Record<string, unknown> = { id: row.id };
   for (const f of spec.fields) {
     const v = row[f.column];
-    out[f.key] = f.kind === 'date' ? iso(v)?.slice(0, 10) ?? null : (v ?? null);
+    out[f.key] = f.kind === 'date' ? iso(v)?.slice(0, 10) ?? null : (v ?? (f.kind === 'list' ? [] : null));
   }
   out['createdAt'] = iso(row.created_at);
   out['createdBy'] = row.created_by_name ?? row.created_by_email;
@@ -217,29 +251,53 @@ export function toItem(spec: LibrarySpec, row: Row, storage: Storage | null): Re
 }
 
 function selectSql(spec: LibrarySpec): string {
-  const cols = ['t.id', 't.created_at', ...spec.fields.map((f) => `t."${f.column}"`)];
+  const cols = ['t.id', 't.created_at', 't.created_by', ...spec.fields.map((f) => `t."${f.column}"`)];
   if (spec.image === true) cols.push('t.storage_key', 't.media_type');
   return `select ${cols.join(', ')}, u.display_name as created_by_name, u.email as created_by_email
           from "${spec.table}" t left join users u on u.id = t.created_by`;
 }
 
-export async function listItems(tx: OrgTx, spec: LibrarySpec, ownerId: string): Promise<Row[]> {
-  const params: unknown[] = [ownerId];
-  let where = `t."${spec.owner.column}" = $1::uuid`;
-  if (spec.fixed !== undefined) {
-    params.push(spec.fixed.value);
-    where += ` and t."${spec.fixed.column}" = $2`;
-  }
-  return tx.unsafe<Row[]>(`${selectSql(spec)} where ${where} order by ${spec.order}`, params as never[]);
+/** The placeholder for a value: a list goes in as text[]. */
+function placeholder(spec: LibrarySpec, column: string, n: number): string {
+  return spec.fields.some((f) => f.column === column && f.kind === 'list') ? `$${n}::text[]` : `$${n}`;
 }
 
-async function readItem(tx: OrgTx, spec: LibrarySpec, id: string): Promise<Row | undefined> {
+export async function listItems(
+  tx: OrgTx, spec: LibrarySpec, ownerId: string | null, userId: string,
+): Promise<Row[]> {
+  const params: unknown[] = [];
+  const where: string[] = [];
+  if (spec.owner !== undefined && ownerId !== null) { params.push(ownerId); where.push(`t."${spec.owner.column}" = $${params.length}::uuid`); }
+  if (spec.fixed !== undefined) { params.push(spec.fixed.value); where.push(`t."${spec.fixed.column}" = $${params.length}`); }
+  if (spec.privateToAuthor === true) { params.push(userId); where.push(`t.created_by = $${params.length}::uuid`); }
+  return tx.unsafe<Row[]>(
+    `${selectSql(spec)} ${where.length === 0 ? '' : `where ${where.join(' and ')}`} order by ${spec.order}`,
+    params as never[]);
+}
+
+async function readItem(tx: OrgTx, spec: LibrarySpec, id: string, userId: string): Promise<Row | undefined> {
   const rows = await tx.unsafe<Row[]>(`${selectSql(spec)} where t.id = $1::uuid`, [id]);
-  return rows[0];
+  const row = rows[0];
+  if (row === undefined) return undefined;
+  if (spec.fixed !== undefined && row[spec.fixed.column] !== undefined && row[spec.fixed.column] !== spec.fixed.value) return undefined;
+  if (spec.privateToAuthor === true && row['created_by'] !== userId) return undefined;
+  return row;
 }
 
 function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === '23505';
+}
+
+/** Every `ref` field's row must be visible through RLS; another org's id is a 404. */
+async function refsExist(tx: OrgTx, spec: LibrarySpec, values: Map<string, FieldValue>): Promise<string | null> {
+  for (const f of spec.fields) {
+    if (f.kind !== 'ref') continue;
+    const v = values.get(f.column);
+    if (typeof v !== 'string') continue;
+    const rows = await tx.unsafe<{ id: string }[]>(`select id from "${f.table}" where id = $1::uuid`, [v]);
+    if (rows.length === 0) return `${f.noun} not found`;
+  }
+  return null;
 }
 
 /**
@@ -254,32 +312,36 @@ export function registerLibrary(
   const imageKeys = spec.image === true ? ['sha256', 'mediaType', 'image'] : [];
   const known = [...spec.fields.map((f) => f.key), ...imageKeys];
 
-  const ownerExists = async (tx: OrgTx, ownerId: string): Promise<boolean> => {
-    const rows = await tx.unsafe<{ id: string }[]>(
-      `select id from "${spec.owner.table}" where id = $1::uuid`, [ownerId]);
-    return rows.length > 0;
+  const ownerOf = async (tx: OrgTx, request: { params: unknown }): Promise<{ id: string | null } | { status: number; error: string }> => {
+    if (spec.owner === undefined) return { id: null };
+    const ownerId = (request.params as { id?: string }).id ?? '';
+    if (!UUID.test(ownerId)) return { status: 400, error: `${spec.owner.noun} id must be a uuid` };
+    const rows = await tx.unsafe<{ id: string }[]>(`select id from "${spec.owner.table}" where id = $1::uuid`, [ownerId]);
+    if (rows.length === 0) return { status: 404, error: `${spec.owner.noun} not found` };
+    return { id: ownerId };
   };
 
-  app.get(spec.listPath, orgRoute(async ({ tx, request, reply }) => {
-    const ownerId = (request.params as { id: string }).id;
-    if (!UUID.test(ownerId)) return reply.code(400).send({ error: `${spec.owner.noun} id must be a uuid` });
-    if (!(await ownerExists(tx, ownerId))) return reply.code(404).send({ error: `${spec.owner.noun} not found` });
-    const rows = await listItems(tx, spec, ownerId);
+  app.get(spec.listPath, orgRoute(async ({ tx, membership, request, reply }) => {
+    const owner = await ownerOf(tx, request);
+    if ('error' in owner) return reply.code(owner.status).send({ error: owner.error });
+    const rows = await listItems(tx, spec, owner.id, membership.userId);
     return { items: rows.map((r) => toItem(spec, r, storage)), count: rows.length };
   }));
 
   app.post(spec.listPath, orgRoute(async ({ tx, membership, request, reply }) => {
-    const ownerId = (request.params as { id: string }).id;
-    if (!UUID.test(ownerId)) return reply.code(400).send({ error: `${spec.owner.noun} id must be a uuid` });
     const body = (request.body ?? {}) as Record<string, unknown>;
     const unknown = unknownFields(body, known);
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
     const read = readFields(spec.fields, body, 'create');
     if ('error' in read) return reply.code(400).send({ error: read.error });
-    if (!(await ownerExists(tx, ownerId))) return reply.code(404).send({ error: `${spec.owner.noun} not found` });
+    const owner = await ownerOf(tx, request);
+    if ('error' in owner) return reply.code(owner.status).send({ error: owner.error });
+    const missing = await refsExist(tx, spec, read.values);
+    if (missing !== null) return reply.code(404).send({ error: missing });
 
-    const columns = ['org_id', 'created_by', spec.owner.column];
-    const values: unknown[] = [membership.orgId, membership.userId, ownerId];
+    const columns = ['org_id', 'created_by'];
+    const values: unknown[] = [membership.orgId, membership.userId];
+    if (spec.owner !== undefined) { columns.push(spec.owner.column); values.push(owner.id); }
     if (spec.fixed !== undefined) { columns.push(spec.fixed.column); values.push(spec.fixed.value); }
     for (const [column, value] of read.values) { columns.push(column); values.push(value); }
     if (spec.image === true && body['sha256'] !== undefined) {
@@ -288,7 +350,7 @@ export function registerLibrary(
       columns.push('storage_key', 'sha256', 'media_type', 'byte_size');
       values.push(attached.image.storageKey, attached.image.sha256, attached.image.mediaType, attached.image.byteSize);
     }
-    const placeholders = values.map((_, i) => `$${i + 1}`).join(', ');
+    const placeholders = columns.map((c, i) => placeholder(spec, c, i + 1)).join(', ');
     let id: string;
     try {
       // A savepoint, so a unique violation leaves the transaction usable and
@@ -305,7 +367,7 @@ export function registerLibrary(
       }
       throw error;
     }
-    const row = await readItem(tx, spec, id);
+    const row = await readItem(tx, spec, id, membership.userId);
     if (row === undefined) throw new Error(`impossible: the ${spec.noun} was inserted and is not readable`);
     return reply.code(201).send({ item: toItem(spec, row, storage) });
   }));
@@ -320,11 +382,13 @@ export function registerLibrary(
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
     const read = readFields(spec.fields, body, 'update');
     if ('error' in read) return reply.code(400).send({ error: read.error });
-    if ((await readItem(tx, spec, id)) === undefined) return reply.code(404).send({ error: `${spec.noun} not found` });
+    if ((await readItem(tx, spec, id, membership.userId)) === undefined) return reply.code(404).send({ error: `${spec.noun} not found` });
+    const missing = await refsExist(tx, spec, read.values);
+    if (missing !== null) return reply.code(404).send({ error: missing });
 
     const sets: string[] = [];
     const values: unknown[] = [];
-    for (const [column, value] of read.values) { values.push(value); sets.push(`"${column}" = $${values.length}`); }
+    for (const [column, value] of read.values) { values.push(value); sets.push(`"${column}" = ${placeholder(spec, column, values.length)}`); }
     if (spec.image === true && body['image'] === null) {
       sets.push('storage_key = null', 'sha256 = null', 'media_type = null', 'byte_size = null');
     } else if (spec.image === true && body['sha256'] !== undefined) {
@@ -347,14 +411,15 @@ export function registerLibrary(
       }
       throw error;
     }
-    const row = await readItem(tx, spec, id);
+    const row = await readItem(tx, spec, id, membership.userId);
     if (row === undefined) throw new Error(`impossible: the ${spec.noun} was updated and is not readable`);
     return { item: toItem(spec, row, storage) };
   }));
 
-  app.delete(spec.itemPath, orgRoute(async ({ tx, request, reply }) => {
+  app.delete(spec.itemPath, orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: `${spec.noun} id must be a uuid` });
+    if ((await readItem(tx, spec, id, membership.userId)) === undefined) return reply.code(404).send({ error: `${spec.noun} not found` });
     const rows = await tx.unsafe<{ id: string }[]>(`delete from "${spec.table}" where id = $1::uuid returning id`, [id]);
     if (rows.length === 0) return reply.code(404).send({ error: `${spec.noun} not found` });
     return reply.code(204).send(undefined);

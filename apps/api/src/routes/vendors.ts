@@ -43,7 +43,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
-import { readFields, type Field } from '../library.js';
+import { readFields, type Field, type FieldValue } from '../library.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { deriveCostumes } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
@@ -218,7 +218,7 @@ async function readVendors(tx: OrgTx): Promise<VendorRow[]> {
  * records who and when; clearing it clears both (vendors_video_is_https_and_attributed).
  */
 async function writeWorkshop(
-  tx: OrgTx, id: string, values: Map<string, string | number | null>, userId: string,
+  tx: OrgTx, id: string, values: Map<string, FieldValue>, userId: string,
 ): Promise<void> {
   for (const [column, value] of values) {
     if (column === 'video_url') {
