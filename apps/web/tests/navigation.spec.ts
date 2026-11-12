@@ -70,6 +70,9 @@ test.describe("the navigation is the design's", () => {
     ['/budget', 'budget'],
     ['/budget/actuals', 'budget'],
     ['/merchandise', 'merchandise'],
+    // Designer Home (Prompt 5) is a workspace too.
+    ['/designer', 'designer'],
+    ['/designer/closet', 'designer'],
   ];
 
   test('every route lights exactly one item, and it is the right one', async ({ page, context }) => {

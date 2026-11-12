@@ -361,6 +361,9 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/scene/character',
   // Scene Studio's costume flow: every character across every scene.
   '/scene/flow',
+  // Designer Home (Prompt 5).
+  '/designer', '/designer/research', '/designer/clients', '/designer/closet',
+  '/designer/brands', '/designer/shops', '/designer/articles',
 ];
 
 /*

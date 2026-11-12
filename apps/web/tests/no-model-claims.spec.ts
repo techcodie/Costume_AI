@@ -107,6 +107,9 @@ const ROUTES = [
   // Prototype parity, Prompt 3: the tailor library narrowed to this production.
   // The profile tabs are dynamic routes and are scanned by tailor-profile.spec.
   '/vendors?assigned=1',
+  // Designer Home (Prompt 5): the research screen especially must not claim a model.
+  '/designer', '/designer/research', '/designer/clients', '/designer/closet',
+  '/designer/brands', '/designer/shops', '/designer/articles',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {

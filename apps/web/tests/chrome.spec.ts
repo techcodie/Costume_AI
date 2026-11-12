@@ -154,6 +154,7 @@ test.describe('the Workspaces bar', () => {
     for (const [route, key] of [
       ['/students', 'students'], ['/students/library', 'students'],
       ['/budget', 'budget'], ['/budget/actuals', 'budget'], ['/merchandise', 'merchandise'],
+      ['/designer', 'designer'], ['/designer/research', 'designer'],
     ] as const) {
       await page.goto(route);
       await expect(current, route).toHaveCount(1);
