@@ -4,10 +4,10 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { CARRIES_SCRIPT, GROUPS } from '../lib/nav';
+import { CARRIES_SCRIPT, GROUPS, type NavCounts } from '../lib/nav';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
-import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { NewProjectDialog } from './NewProjectDialog';
 
 /**
  * Navigation — the RENDERING ONLY. The inventory it draws, and the derived
@@ -30,6 +30,15 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher';
  * expects exactly NAV_ITEM_COUNT. The new controls here — search, menu, group
  * toggles, the production — are `sidebar-…` for that reason.
  */
+
+/** `GET /v1/me`, read once per page by PageShell. */
+export interface SidebarMe {
+  userId: string;
+  displayName: string | null;
+  email: string;
+  role: string;
+  orgName: string | null;
+}
 
 export interface SidebarProduction {
   currentId: string;
@@ -177,9 +186,12 @@ function ProductionBlock({ production }: { production: SidebarProduction }): Rea
   );
 }
 
-export function Sidebar({ active, production = null }: {
+export function Sidebar({ active, production = null, counts = null, me = null }: {
   active: string;
   production?: SidebarProduction | null;
+  /** Null when the read failed or there is no production: then no badge at all, never a 0. */
+  counts?: NavCounts | null;
+  me?: SidebarMe | null;
 }): React.ReactElement {
   const params = useSearchParams();
   const script = params.get('script');
@@ -201,7 +213,7 @@ export function Sidebar({ active, production = null }: {
           <span className="nav__dash" />
           <span className="nav__version">ATELIER · V2.1</span>
         </div>
-        <WorkspaceSwitcher active="designer" />
+        <NewProjectDialog />
         {production === null ? null : <ProductionBlock production={production} />}
         <SearchButton />
       </div>
@@ -244,6 +256,11 @@ export function Sidebar({ active, production = null }: {
               >
                 <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
                 <span>{item.name}</span>
+                {counts === null || item.count === undefined ? null : (
+                  <span className="sidebar__count" data-testid={`sidebar-count-${item.key}`}>
+                    {counts[item.count]}
+                  </span>
+                )}
               </Link>
             );
           });
@@ -290,6 +307,19 @@ export function Sidebar({ active, production = null }: {
           </div>
         </div>
       </nav>
+      {me === null ? null : (
+        <Link href="/settings" className="sidebar__profile" data-testid="sidebar-profile" data-tip="Settings">
+          <span className="sidebar__avatar" aria-hidden="true">
+            {(me.displayName ?? me.email).trim().charAt(0).toUpperCase()}
+          </span>
+          <span className="sidebar__profile-info">
+            <b className="sidebar__profile-name" data-testid="sidebar-profile-name">{me.displayName ?? me.email}</b>
+            <span className="sidebar__profile-meta" data-testid="sidebar-profile-meta">
+              {me.role}{me.orgName === null ? '' : ` · ${me.orgName}`}
+            </span>
+          </span>
+        </Link>
+      )}
     </NavFrame>
   );
 }

@@ -23,7 +23,6 @@ import Link from 'next/link';
 import { STUDENT_GROUPS as GROUPS } from '../lib/student-nav';
 import { NavIcon } from './NavIcon';
 import { NavFrame, SearchButton } from './Sidebar';
-import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 
 
@@ -36,7 +35,6 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
           <span className="nav__dash" />
           <span className="nav__version">ATELIER · STUDENTS</span>
         </div>
-        <WorkspaceSwitcher active="students" />
         <SearchButton />
       </div>
 
