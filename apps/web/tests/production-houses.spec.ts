@@ -117,8 +117,6 @@ test.describe('the production-house directory', () => {
     await page.goto('/scene');
     const houses = page.getByTestId('nav-houses');
     await expect(houses).toHaveAttribute('data-built', 'true');
-    // Setup is folded by default (lib/nav.ts); a person opens it first.
-    await page.getByTestId('sidebar-group-setup').click();
     await houses.click();
     await expect(page).toHaveURL(/\/houses$/);
     await expect(page.getByTestId('phx-directory')).toBeVisible();

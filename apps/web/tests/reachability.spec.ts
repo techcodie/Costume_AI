@@ -27,12 +27,11 @@ test.describe('what a person can now reach', () => {
 
     for (const [key, href] of [
       ['dashboard', '/dashboard'],
-      ['budget', '/budget'],
       ['vendors', '/vendors'],
       ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],
       ['costume', '/costume'], ['cast', '/cast'], ['characters', '/characters'],
       ['projects', '/projects'], ['breakdown', '/breakdown/print'],
-      ['moodboard', '/moodboards'], ['merchandise', '/merchandise'],
+      ['moodboard', '/moodboards'],
       ['design-requests', '/design-requests'],
       ['houses', '/houses'], ['settings', '/settings'],
     ] as const) {
@@ -76,14 +75,15 @@ test.describe('what a person can now reach', () => {
      * dropped.
      */
     /*
-     * CONTENT STUDIO LEFT THE LIST BELOW, AND THE NAV (web/easy-to-use).
-     * The reasoning above is why: "staying dark PERMANENTLY" is a SOON tag
-     * promising a page that will never come. It is asserted ABSENT instead,
-     * which is the stronger claim — a disabled item can be enabled by one
-     * edit, an absent one cannot be clicked at all.
+     * THE PROTOTYPE PARITY BUILD REVERSED THE REFUSALS ABOVE (D1, D2): Content
+     * Studio, Budgeting (the cross-production overview) and Reports are back as
+     * disabled items, each built later on the same branch. Marketplace, Budget
+     * Calc and Movie Merch moved to the Workspaces bar, which chrome.spec checks
+     * the same way: built ones at their route, unbuilt ones dark.
      */
-    await expect(page.getByTestId('nav-content-studio')).toHaveCount(0);
-    for (const key of ['marketplace'] as const) {
+    await expect(page.getByTestId('workspace-budget')).toHaveAttribute('href', '/budget');
+    await expect(page.getByTestId('workspace-merchandise')).toHaveAttribute('href', '/merchandise');
+    for (const key of ['content-studio', 'budget-overview', 'report-library'] as const) {
       const soon = page.getByTestId(`nav-${key}`);
       await expect(soon, `nav-${key} should still be dark`)
         .toHaveAttribute('data-built', 'false');
