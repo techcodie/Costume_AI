@@ -58,6 +58,7 @@ import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
 import { registerStudents } from './routes/students.js';
 import { registerTalentMarket } from './routes/talent-market.js';
+import { registerSections } from './routes/sections.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import { registerScriptDelete } from './routes/script-delete.js';
@@ -552,6 +553,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
   registerTalentMarket(app, orgRoute, storage);
+  registerSections(app, orgRoute, storage);
   // PROPOSAL — the one delete path, with its audit row. Migration 0078.
   registerScriptDelete(app, orgRoute, storage);
   registerCharacters(app, orgRoute);
