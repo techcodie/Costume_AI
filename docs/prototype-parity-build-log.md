@@ -607,3 +607,44 @@ playwright students-library + students-workspace   17 passed (48.6s)
 playwright guards + designer-home + settings + students-moodboards   156 passed (3.1m)
 pnpm dev --demo                     tier M  1 invented member · 3 assignments (draft · due soon · graded) · 2 groups · 3 posts · 2 threads · 10 laws (no summaries) · 2 prints · 2 styles
 ```
+
+---
+
+## Prompt 10 — Graphic Designers and Marketplace — **done**
+
+### What was built
+
+- **Data (0109):** `talent_profiles`, `talent_jobs` (in progress needs a talent); `reviews`
+  now name a vendor OR a talent profile — `reviews_subject_is_one` replaces
+  `reviews_subject_is_set`, with a test that no existing review shape breaks;
+  `market_listings`, `market_enquiries`, `market_saves`; portfolio and listing images
+  as library items owned by their profile or listing.
+- **API (`routes/talent-market.ts`):** talent with ratings computed from reviews (one per
+  member), jobs (Hire = a job in progress with that person), listings (drafts and
+  withdrawn are the seller's alone; price sort on the stored price), one save per person,
+  enquiries only to the seller's inbox.
+- **Web:** `/graphic-designers` (+ `/[id]`) and `/marketplace` (+ `/[id]`, `/inbox`);
+  both Workspaces-bar items enabled. No "verified", no checkout, no cart.
+- **Demo seed (tier N).**
+
+### Notes
+
+- **`scene-studio.spec.ts` changed in one place:** its Workspaces-bar block (my own P2 edit)
+  asserted Marketplace was SOON; it now asserts the link. Nothing else in that file moved.
+- Updating the old 0095 refusal test to the new constraint name was required, since the
+  constraint it named no longer exists.
+
+### Commits
+
+`2345fd8` db · `7d7e3b1` api · `4a3c8f9` web + tests · `3b22c7c` seed.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  893 passed (893)
+apps/api vitest run                Test Files  79 passed (79)   Tests  1477 passed (1477)
+(after P9's fix, before P10's API: Test Files 78 passed (78) · Tests 1472 passed (1472))
+playwright talent-market + scene-studio   42 passed (1.4m)
+playwright guards + navigation + chrome   132 passed (2.7m)
+pnpm dev --demo                     tier N  6 talent profiles · 12 portfolio images · 3 jobs · 4 reviews · 8 listings · 3 enquiries · saves
+```
