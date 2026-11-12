@@ -42,6 +42,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 /** Every table carries these two. */
@@ -3693,6 +3694,8 @@ export const libraryItems = pgTable('library_items', {
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   library: text('library').notNull(),
   vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  /** 0100. A material request's reference photos. */
+  requestId: uuid('request_id').references((): AnyPgColumn => materialRequests.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
   category: text('category'),
   year: integer('year'),
@@ -3705,3 +3708,173 @@ export const libraryItems = pgTable('library_items', {
   createdAt,
   updatedAt,
 }, (t) => [index('library_items_vendor_idx').on(t.vendorId, t.library)]);
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The Tailor Network, part 2 (0099–0103). Columns and keys only; constraints
+ * live in the migrations and are audited by constraints.test.ts.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+const imageColumns = (prefix: string) => ({
+  storageKey: text(`${prefix}storage_key`),
+  sha256: text(`${prefix}sha256`),
+  mediaType: text(`${prefix}media_type`),
+  byteSize: integer(`${prefix}byte_size`),
+});
+
+/** 0099. A pattern file per garment; served only as an attachment. */
+export const patterns = pgTable('patterns', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  garment: text('garment').notNull(),
+  versionLabel: text('version_label'),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  fileStorageKey: text('file_storage_key').notNull(),
+  fileSha256: text('file_sha256').notNull(),
+  fileMediaType: text('file_media_type').notNull(),
+  fileByteSize: integer('file_byte_size').notNull(),
+  fileName: text('file_name').notNull(),
+  previewStorageKey: text('preview_storage_key'),
+  previewSha256: text('preview_sha256'),
+  previewMediaType: text('preview_media_type'),
+  previewByteSize: integer('preview_byte_size'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('patterns_vendor_idx').on(t.vendorId)]);
+
+/** 0100. What a production asked a workshop for. */
+export const materialRequests = pgTable('material_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  title: text('title').notNull(),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  /** A derived scene key (p:/m:/a:), never a scene row id. */
+  sceneKey: text('scene_key'),
+  quantity: text('quantity'),
+  urgency: text('urgency').notNull().default('standard'),
+  spec: text('spec'),
+  status: text('status').notNull().default('open'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('material_requests_vendor_idx').on(t.vendorId)]);
+
+/** 0100. A conversation: about a vendor, or a titled group. */
+export const messageThreads = pgTable('message_threads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  title: text('title'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const messages = pgTable('messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  threadId: uuid('thread_id').notNull().references(() => messageThreads.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  requestId: uuid('request_id').references(() => materialRequests.id, { onDelete: 'set null' }),
+  imageStorageKey: text('image_storage_key'),
+  imageSha256: text('image_sha256'),
+  imageMediaType: text('image_media_type'),
+  imageByteSize: integer('image_byte_size'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('messages_thread_idx').on(t.threadId, t.createdAt)]);
+
+/** 0101. On hand, where, and when to reorder. Status is computed, never stored. */
+export const inventoryItems = pgTable('inventory_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  category: text('category').notNull(),
+  unit: text('unit').notNull(),
+  onHand: numeric('on_hand', { precision: 12, scale: 3 }).notNull().default('0'),
+  received: numeric('received', { precision: 12, scale: 3 }),
+  reorderLevel: numeric('reorder_level', { precision: 12, scale: 3 }),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  locationNote: text('location_note'),
+  ...imageColumns(''),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('inventory_items_vendor_idx').on(t.vendorId)]);
+
+/** 0102. A workshop's figure for one style — never added to the budget plan. */
+export const styleQuotes = pgTable('style_quotes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  changeKey: text('change_key'),
+  title: text('title').notNull(),
+  status: text('status').notNull().default('draft'),
+  currency: text('currency').notNull(),
+  approvedBudgetMinor: bigint('approved_budget_minor', { mode: 'number' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('style_quotes_vendor_idx').on(t.vendorId)]);
+
+export const styleQuoteLines = pgTable('style_quote_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  quoteId: uuid('quote_id').notNull().references(() => styleQuotes.id, { onDelete: 'cascade' }),
+  section: text('section').notNull(),
+  label: text('label').notNull(),
+  hours: numeric('hours', { precision: 10, scale: 2 }),
+  quantityNote: text('quantity_note'),
+  rateMinor: bigint('rate_minor', { mode: 'number' }),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('style_quote_lines_quote_idx').on(t.quoteId)]);
+
+/** 0103. A courier your team uses; no integration behind it. */
+export const couriers = pgTable('couriers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  service: text('service'),
+  usualDays: text('usual_days'),
+  usualCostMinor: bigint('usual_cost_minor', { mode: 'number' }),
+  currency: text('currency'),
+  trackingUrlPattern: text('tracking_url_pattern'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+/** 0103. A shipment recorded by hand. */
+export const shipments = pgTable('shipments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  fromLabel: text('from_label').notNull(),
+  toLabel: text('to_label').notNull(),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  courierId: uuid('courier_id').references(() => couriers.id, { onDelete: 'set null' }),
+  purchaseOrderId: uuid('purchase_order_id').references(() => purchaseOrders.id, { onDelete: 'set null' }),
+  trackingRef: text('tracking_ref'),
+  costMinor: bigint('cost_minor', { mode: 'number' }),
+  currency: text('currency'),
+  status: text('status').notNull().default('pickup_pending'),
+  shippedOn: date('shipped_on'),
+  dueOn: date('due_on'),
+  deliveredOn: date('delivered_on'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('shipments_project_idx').on(t.projectId)]);
