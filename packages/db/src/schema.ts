@@ -3624,6 +3624,8 @@ export const reviews = pgTable('reviews', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  /** 0109. A review is of a vendor OR a talent profile — exactly one. */
+  talentId: uuid('talent_id').references((): AnyPgColumn => talentProfiles.id, { onDelete: 'cascade' }),
   rating: integer('rating').notNull(),
   comment: text('comment'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
@@ -3724,6 +3726,9 @@ export const libraryItems = pgTable('library_items', {
   era: text('era'),
   region: text('region'),
   shared: boolean('shared').notNull().default(false),
+  /** 0109. A portfolio image's talent profile; a listing image's listing. */
+  talentId: uuid('talent_id').references((): AnyPgColumn => talentProfiles.id, { onDelete: 'cascade' }),
+  listingId: uuid('listing_id').references((): AnyPgColumn => marketListings.id, { onDelete: 'cascade' }),
   colourHex: text('colour_hex'),
   opacityPct: integer('opacity_pct'),
   stylingMode: text('styling_mode'),
@@ -4229,4 +4234,78 @@ export const memberProfiles = pgTable('member_profiles', {
   school: text('school'),
   programme: text('programme'),
   updatedAt,
+});
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Creative talent and the Marketplace (0109). Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const talentProfiles = pgTable('talent_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  role: text('role').notNull(),
+  headline: text('headline'),
+  skills: text('skills').array().notNull().default(sql`'{}'::text[]`),
+  rateNote: text('rate_note'),
+  city: text('city'),
+  email: text('email'),
+  phone: text('phone'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const talentJobs = pgTable('talent_jobs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  brief: text('brief'),
+  role: text('role').notNull(),
+  budgetNote: text('budget_note'),
+  status: text('status').notNull().default('open'),
+  talentId: uuid('talent_id').references(() => talentProfiles.id, { onDelete: 'set null' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const marketListings = pgTable('market_listings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  maker: text('maker'),
+  material: text('material'),
+  priceMinor: bigint('price_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  sizes: text('sizes').array().notNull().default(sql`'{}'::text[]`),
+  category: text('category').notNull(),
+  badge: text('badge'),
+  status: text('status').notNull().default('draft'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const marketEnquiries = pgTable('market_enquiries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  listingId: uuid('listing_id').notNull().references(() => marketListings.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  message: text('message').notNull(),
+  contactName: text('contact_name').notNull(),
+  contactEmail: text('contact_email').notNull(),
+  status: text('status').notNull().default('new'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const marketSaves = pgTable('market_saves', {
+  listingId: uuid('listing_id').notNull().references(() => marketListings.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  createdAt,
 });

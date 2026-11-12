@@ -6183,7 +6183,8 @@ describe('the Tailor Network tables (0094–0098): every CHECK refuses its bad r
   });
 
   it('reviews need a subject, a rating from 1 to 5, and a usable comment', async () => {
-    await expectCheckViolation('reviews_subject_is_set', () => sql`
+    // 0109 replaced reviews_subject_is_set with reviews_subject_is_one; neither subject is still refused.
+    await expectCheckViolation('reviews_subject_is_one', () => sql`
       insert into reviews (org_id, rating, created_by) values (${ORG}, 4, ${userId})`);
     await expectCheckViolation('reviews_rating_in_range', () => sql`
       insert into reviews (org_id, vendor_id, rating, created_by) values (${ORG}, ${vendorId}, 6, ${userId})`);
@@ -6848,6 +6849,103 @@ describe('students (0108): every CHECK refuses its bad row, by name', () => {
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0109 — creative talent and the Marketplace
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('talent and marketplace (0109): every CHECK refuses its bad row, by name', () => {
+  let talentId = '';
+  let vendorId = '';
+  let listingId = '';
+  beforeAll(async () => {
+    const [t] = await sql<{ id: string }[]>`insert into talent_profiles (org_id, name, role, created_by) values (${ORG}, 'Wren Hollis', 'surface_design', ${userId}) returning id`;
+    talentId = t?.id ?? '';
+    const [v] = await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${ORG}, 'Review Row', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    const [l] = await sql<{ id: string }[]>`insert into market_listings (org_id, title, price_minor, currency, category, created_by)
+      values (${ORG}, 'Brocade waistcoat', 450000, 'INR', 'period', ${userId}) returning id`;
+    listingId = l?.id ?? '';
+  });
+
+  it('a review is of a vendor or a talent profile — exactly one; every existing review shape still passes', async () => {
+    const review = (vendor: string | null, talent: string | null) => () => sql`
+      insert into reviews (org_id, vendor_id, talent_id, rating, created_by) values (${ORG}, ${vendor}, ${talent}, 4, ${userId})`;
+    await expect(review(vendorId, null)()).resolves.toBeDefined();
+    await expect(review(null, talentId)()).resolves.toBeDefined();
+    await expectCheckViolation('reviews_subject_is_one', review(vendorId, talentId));
+    await expectCheckViolation('reviews_subject_is_one', review(null, null));
+    const [bad] = await sql<{ n: string }[]>`select count(*)::text as n from reviews where (vendor_id is null) = (talent_id is null)`;
+    expect(bad?.n).toBe('0');
+  });
+
+  it('talent profiles and jobs refuse each bad row by name', async () => {
+    const talent = (over: Record<string, unknown>) => () => {
+      const r = { name: 'X', role: 'other', headline: null, skills: [] as string[], rate_note: null, city: null, email: null, phone: null, ...over };
+      return sql`insert into talent_profiles (org_id, name, role, headline, skills, rate_note, city, email, phone, created_by)
+        values (${ORG}, ${r.name as string}, ${r.role as string}, ${r.headline as string | null}, ${sql.array(r.skills as string[])},
+          ${r.rate_note as string | null}, ${r.city as string | null}, ${r.email as string | null}, ${r.phone as string | null}, ${userId})`;
+    };
+    await expectCheckViolation('talent_profiles_name_usable', talent({ name: ' ' }));
+    await expectCheckViolation('talent_profiles_role_valid', talent({ role: 'wizard' }));
+    await expectCheckViolation('talent_profiles_headline_usable', talent({ headline: '' }));
+    await expectCheckViolation('talent_profiles_skills_bounded', talent({ skills: Array.from({ length: 13 }, (_, i) => `s${i}`) }));
+    await expectCheckViolation('talent_profiles_rate_usable', talent({ rate_note: '' }));
+    await expectCheckViolation('talent_profiles_city_usable', talent({ city: '' }));
+    await expectCheckViolation('talent_profiles_email_shape', talent({ email: 'nope' }));
+    await expectCheckViolation('talent_profiles_phone_usable', talent({ phone: '' }));
+    const job = (over: Record<string, unknown>) => () => {
+      const r = { title: 'Poster', brief: null, role: 'graphic_design', budget_note: null, status: 'open', talent_id: null, ...over };
+      return sql`insert into talent_jobs (org_id, title, brief, role, budget_note, status, talent_id, created_by)
+        values (${ORG}, ${r.title as string}, ${r.brief as string | null}, ${r.role as string}, ${r.budget_note as string | null},
+          ${r.status as string}, ${r.talent_id as string | null}, ${userId})`;
+    };
+    await expectCheckViolation('talent_jobs_title_usable', job({ title: '' }));
+    await expectCheckViolation('talent_jobs_brief_usable', job({ brief: ' ' }));
+    await expectCheckViolation('talent_jobs_role_valid', job({ role: 'x' }));
+    await expectCheckViolation('talent_jobs_budget_usable', job({ budget_note: '' }));
+    await expectCheckViolation('talent_jobs_status_valid', job({ status: 'paused' }));
+    await expectCheckViolation('talent_jobs_in_progress_has_talent', job({ status: 'in_progress' }));
+    await expect(job({ status: 'in_progress', talent_id: talentId })()).resolves.toBeDefined();
+  });
+
+  it('listings, enquiries and image owners refuse each bad row by name', async () => {
+    const listing = (over: Record<string, unknown>) => () => {
+      const r = { title: 'X', description: null, maker: null, material: null, price_minor: 100, currency: 'INR', sizes: [] as string[], category: 'modern', badge: null, status: 'draft', ...over };
+      return sql`insert into market_listings (org_id, title, description, maker, material, price_minor, currency, sizes, category, badge, status, created_by)
+        values (${ORG}, ${r.title as string}, ${r.description as string | null}, ${r.maker as string | null}, ${r.material as string | null},
+          ${r.price_minor as number}, ${r.currency as string}, ${sql.array(r.sizes as string[])}, ${r.category as string}, ${r.badge as string | null},
+          ${r.status as string}, ${userId})`;
+    };
+    await expectCheckViolation('market_listings_title_usable', listing({ title: '' }));
+    await expectCheckViolation('market_listings_description_usable', listing({ description: ' ' }));
+    await expectCheckViolation('market_listings_maker_usable', listing({ maker: '' }));
+    await expectCheckViolation('market_listings_material_usable', listing({ material: '' }));
+    await expectCheckViolation('market_listings_price_non_negative', listing({ price_minor: -1 }));
+    await expectCheckViolation('market_listings_currency_shape', listing({ currency: 'rs' }));
+    await expectCheckViolation('market_listings_sizes_bounded', listing({ sizes: Array.from({ length: 21 }, (_, i) => `${i}`) }));
+    await expectCheckViolation('market_listings_category_valid', listing({ category: 'vintage' }));
+    await expectCheckViolation('market_listings_badge_valid', listing({ badge: 'verified' }));
+    await expectCheckViolation('market_listings_status_valid', listing({ status: 'pending' }));
+    const enquiry = (over: Record<string, unknown>) => () => {
+      const r = { kind: 'buy', message: 'Is it available?', contact_name: 'A. Buyer', contact_email: 'a@b.example', status: 'new', ...over };
+      return sql`insert into market_enquiries (org_id, listing_id, kind, message, contact_name, contact_email, status, created_by)
+        values (${ORG}, ${listingId}, ${r.kind as string}, ${r.message as string}, ${r.contact_name as string}, ${r.contact_email as string}, ${r.status as string}, ${userId})`;
+    };
+    await expectCheckViolation('market_enquiries_kind_valid', enquiry({ kind: 'rent' }));
+    await expectCheckViolation('market_enquiries_message_usable', enquiry({ message: ' ' }));
+    await expectCheckViolation('market_enquiries_contact_usable', enquiry({ contact_name: '' }));
+    await expectCheckViolation('market_enquiries_email_shape', enquiry({ contact_email: 'x' }));
+    await expectCheckViolation('market_enquiries_status_valid', enquiry({ status: 'spam' }));
+    const image = (library: string, talent: string | null, listingRef: string | null) => () => sql`
+      insert into library_items (org_id, library, title, talent_id, listing_id, created_by) values (${ORG}, ${library}, 'Img', ${talent}, ${listingRef}, ${userId})`;
+    await expect(image('portfolio', talentId, null)()).resolves.toBeDefined();
+    await expect(image('listing', null, listingId)()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_talent_listing_owner', image('portfolio', null, null));
+    await expectCheckViolation('library_items_talent_listing_owner', image('listing', null, null));
+    await expectCheckViolation('library_items_talent_listing_owner', image('closet', talentId, null));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -7085,6 +7183,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['sales_bill_lines', 'rate_minor', 'sales_bill_lines_rate_non_negative'],
     // 0106, Designer Home's Create section.
     ['library_items', 'library', 'library_items_styling_is_whole'],
+    // 0109.
+    ['reviews', 'rating', 'reviews_rating_in_range'],
+    ['talent_profiles', 'role', 'talent_profiles_role_valid'],
+    ['talent_profiles', 'skills', 'talent_profiles_skills_bounded'],
+    ['talent_jobs', 'status', 'talent_jobs_in_progress_has_talent'],
+    ['market_listings', 'price_minor', 'market_listings_price_non_negative'],
+    ['market_listings', 'sizes', 'market_listings_sizes_bounded'],
+    ['market_enquiries', 'contact_email', 'market_enquiries_email_shape'],
     // 0108.
     ['assignments', 'title', 'assignments_title_usable'],
     ['assignment_submissions', 'status', 'assignment_submissions_graded_is_whole'],
@@ -8200,7 +8306,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'vendor_branches_label_usable',
       'vendor_branches_address_usable',
       'vendor_tags_tag_usable',
-      'reviews_subject_is_set',
+      'reviews_subject_is_one',
       'reviews_rating_in_range',
       'reviews_comment_usable',
       'purchase_orders_title_usable',
@@ -8420,6 +8526,43 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'law_articles_summary_usable',
       'law_articles_source_is_https',
       'library_items_study_fields_usable',
+
+      /*
+       * 0109 — talent and the Marketplace. Refusal tests above, named. Every
+       * nullable column opens on IS NULL; `reviews_subject_is_one` (replacing
+       * `_subject_is_set`) is two arms of total IS [NOT] NULL leaves; the
+       * owner CHECK reads the NOT NULL library and IS [NOT] NULL leaves.
+       */
+      'talent_profiles_name_usable',
+      'talent_profiles_role_valid',
+      'talent_profiles_headline_usable',
+      'talent_profiles_skills_bounded',
+      'talent_profiles_rate_usable',
+      'talent_profiles_city_usable',
+      'talent_profiles_email_shape',
+      'talent_profiles_phone_usable',
+      'talent_jobs_title_usable',
+      'talent_jobs_brief_usable',
+      'talent_jobs_role_valid',
+      'talent_jobs_budget_usable',
+      'talent_jobs_status_valid',
+      'talent_jobs_in_progress_has_talent',
+      'market_listings_title_usable',
+      'market_listings_description_usable',
+      'market_listings_maker_usable',
+      'market_listings_material_usable',
+      'market_listings_price_non_negative',
+      'market_listings_currency_shape',
+      'market_listings_sizes_bounded',
+      'market_listings_category_valid',
+      'market_listings_badge_valid',
+      'market_listings_status_valid',
+      'market_enquiries_kind_valid',
+      'market_enquiries_message_usable',
+      'market_enquiries_contact_usable',
+      'market_enquiries_email_shape',
+      'market_enquiries_status_valid',
+      'library_items_talent_listing_owner',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
