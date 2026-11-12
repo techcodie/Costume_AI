@@ -16,7 +16,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { money } from '../lib/money';
-import { CATEGORIES, KIND_LABEL, PO_STATUS_LABEL, addedBy, downloadCsv, dueText } from '../lib/tailors';
+import { CATEGORIES, KIND_LABEL, PO_STATUS_LABEL, addedBy, downloadCsv, dueText, type TailorVendor } from '../lib/tailors';
 import { ConfirmAction } from './ConfirmAction';
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
@@ -441,7 +441,7 @@ export function ExpensesView(): React.ReactElement {
 
 /* ── vendors ────────────────────────────────────────────────────────────── */
 
-interface VendorRow { id: string; name: string; kind: string; city: string | null; phone: string | null; email: string | null; retiredAt: string | null; createdAt: string }
+type VendorRow = TailorVendor;
 interface Spend { vendorId: string; currency: string; totalMinor: number; invoices: number }
 
 /** RFC 4180-ish: quoted cells, doubled quotes, commas and newlines inside quotes. */
@@ -562,8 +562,14 @@ export function DesignerVendors(): React.ReactElement {
           return (
             <li key={v.id} className="dbrand__card" data-testid="designer-vendor" data-vendor={v.id}>
               <div className="tlib__heading"><Monogram name={v.name} /><strong>{v.name}</strong></div>
-              <span className="tprof__muted">{KIND_LABEL[v.kind] ?? v.kind}{v.city === null ? '' : ` · ${v.city}`}</span>
+              <span className="tprof__muted">{KIND_LABEL[v.kind] ?? v.kind}{v.city === null ? '' : ` · ${v.city}`}{v.foundedYear === null ? '' : ` · founded ${v.foundedYear}`}</span>
               {v.phone === null && v.email === null ? null : <span>{[v.phone, v.email].filter((x) => x !== null).join(' · ')}</span>}
+              {v.address === null ? null : <span>{v.address}</span>}
+              {v.website === null ? null : <a href={v.website} target="_blank" rel="noopener noreferrer">{v.website.replace(/^https:\/\//, '')}</a>}
+              <span className="tprof__muted" data-testid={`designer-vendor-turnaround-${v.id}`}>
+                {v.stats.avgTurnaroundDays === null ? 'No delivered orders yet'
+                  : `Average ${Math.round(v.stats.avgTurnaroundDays)} day${Math.round(v.stats.avgTurnaroundDays) === 1 ? '' : 's'} to deliver, from ${v.stats.turnaroundFrom} order${v.stats.turnaroundFrom === 1 ? '' : 's'}`}
+              </span>
               <span data-testid={`designer-vendor-spend-${v.id}`}>
                 {paid.length === 0 ? 'No invoices linked' : paid.map((s) => `${money(s.totalMinor, s.currency)} over ${s.invoices} invoice${s.invoices === 1 ? '' : 's'}`).join(' · ')}
                 {` · ${orders} order${orders === 1 ? '' : 's'}`}
@@ -586,11 +592,22 @@ interface Shipment { id: string; projectTitle: string; title: string; fromLabel:
 const SHIP_LABEL: Record<string, string> = { pickup_pending: 'Pickup pending', in_transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled' };
 
 export function ShipmentsAcross(): React.ReactElement {
-  const { rows, failed } = useList<Shipment>('/api/shipments', (b) => b['shipments'] as Shipment[]);
+  const { rows: all, failed } = useList<Shipment>('/api/shipments', (b) => b['shipments'] as Shipment[]);
+  const [status, setStatus] = useState('active');
+  const rows = all === null ? null : all.filter((s) => status === 'all' || (status === 'active' ? s.status === 'pickup_pending' || s.status === 'in_transit' : s.status === status));
+  const n = (k: string): number => (all ?? []).filter((s) => k === 'all' || (k === 'active' ? s.status === 'pickup_pending' || s.status === 'in_transit' : s.status === k)).length;
   return (
     <section className="tprof__panel" data-testid="shipments-across">
       <h3 className="tprof__panel-title">Shipments across productions</h3>
-      <State failed={failed} empty={rows !== null && rows.length === 0} testid="shipments-across">No shipments recorded in any production yet.</State>
+      <div className="tlib__chips" role="group" aria-label="Filter shipments">
+        {['active', 'delivered', 'cancelled', 'all'].map((k) => (
+          <button key={k} type="button" className={`tlib__chip${status === k ? ' is-current' : ''}`} aria-pressed={status === k}
+            data-testid={`shipments-across-filter-${k}`} onClick={() => setStatus(k)}>
+            {k === 'active' ? 'Active' : k === 'all' ? 'All' : SHIP_LABEL[k]} <span className="tlib__chip-count">{n(k)}</span>
+          </button>
+        ))}
+      </div>
+      <State failed={failed} empty={rows !== null && rows.length === 0} testid="shipments-across">{(all ?? []).length === 0 ? 'No shipments recorded in any production yet.' : 'None with this status.'}</State>
       {(rows ?? []).length === 0 ? null : (
         <div className="phx__table-wrap">
           <table className="phx__table">
