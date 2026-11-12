@@ -57,7 +57,9 @@ const CSS_PATH = path.join(WEB_DIR, 'app/globals.css');
  * or registered in either counts, and an unregistered one in either fails.
  */
 const UX_CSS_PATH = path.join(WEB_DIR, 'app/ux.css');
-const readCss = (): string => `${readFileSync(CSS_PATH, 'utf8')}\n${readFileSync(UX_CSS_PATH, 'utf8')}`;
+/* THE THIRD: app/parity.css, the prototype parity build's screens, kept apart for the same reason. */
+const PARITY_CSS_PATH = path.join(WEB_DIR, 'app/parity.css');
+const readCss = (): string => `${readFileSync(CSS_PATH, 'utf8')}\n${readFileSync(UX_CSS_PATH, 'utf8')}\n${readFileSync(PARITY_CSS_PATH, 'utf8')}`;
 
 /** The first hyphen-separated segment. See the note above on why. */
 function family(block: string): string {

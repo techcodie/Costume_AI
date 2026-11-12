@@ -140,6 +140,13 @@
   --pin-note: #4a4239;
   --pin-comment: #1f5e3f;
   --pin-dim: rgba(28, 24, 20, .28);
+  /* prototype parity: Monogram grounds — MONOGRAM in tokens.ts */
+  --monogram-1: #7a3b2e;
+  --monogram-2: #2f5a4a;
+  --monogram-3: #4a4a7a;
+  --monogram-4: #7a5a1e;
+  --monogram-5: #5a3a5e;
+  --monogram-6: #2f4f6a;
 
   /* type — half-pixels kept on purpose, see tokens.ts */
   --font-serif: 'Bodoni Moda', serif;

@@ -80,6 +80,15 @@ export const COLOR = {
  * white number they carry. `dim` is the overlay laid over a picture while a
  * tool is armed.
  */
+/**
+ * MONOGRAM grounds (prototype parity). Where the design shows a photograph of a
+ * person or a business and there is no uploaded image, the initials sit on one
+ * of these, picked by a hash of the name so the same name always gets the same
+ * colour. Never a stock photograph. Each clears 4.5:1 for the light initials.
+ * Mirrored as `--monogram-1` … `--monogram-6` in globals.css.
+ */
+export const MONOGRAM = ['#7a3b2e', '#2f5a4a', '#4a4a7a', '#7a5a1e', '#5a3a5e', '#2f4f6a'] as const;
+
 export const PIN = {
   color: '#8a5a0e',
   print: '#5f4380',

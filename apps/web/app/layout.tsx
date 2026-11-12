@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 /* The ease-of-use pass. Its own file, after globals.css — see its header. */
 import './ux.css';
+/* The prototype parity build's screens. Its own file — see its header. */
+import './parity.css';
 
 /*
  * The title said "Scene Generator" while the description one line below said
