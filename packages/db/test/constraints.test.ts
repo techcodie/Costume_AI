@@ -6753,6 +6753,101 @@ describe('characters (0107): every CHECK refuses its bad row, by name', () => {
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0108 — the Students workspace
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('students (0108): every CHECK refuses its bad row, by name', () => {
+  let assignmentId = '';
+  let otherUser = '';
+  beforeAll(async () => {
+    const [a] = await sql<{ id: string }[]>`insert into assignments (org_id, title, created_by) values (${ORG}, 'Period silhouettes', ${userId}) returning id`;
+    assignmentId = a?.id ?? '';
+    const [u] = await sql<{ id: string }[]>`insert into users (email) values (${`student-${assignmentId}@test.example`}) returning id`;
+    otherUser = u?.id ?? '';
+  });
+
+  it('assignments refuse a blank title, oversized text and non-positive marks', async () => {
+    const make = (title: string, subject: string | null, marks: number | null, instructions: string | null) => () => sql`
+      insert into assignments (org_id, title, subject, marks, instructions, created_by) values (${ORG}, ${title}, ${subject}, ${marks}, ${instructions}, ${userId})`;
+    await expectCheckViolation('assignments_title_usable', make(' ', null, null, null));
+    await expectCheckViolation('assignments_subject_usable', make('X', '', null, null));
+    await expectCheckViolation('assignments_marks_positive', make('X', null, 0, null));
+    await expectCheckViolation('assignments_instructions_usable', make('X', null, null, ''));
+  });
+
+  it('submissions: dated once submitted, whole when graded, a whole file of an accepted type', async () => {
+    const sub = (over: Record<string, unknown>) => () => {
+      const r = { status: 'in_progress', submitted_at: null, grade: null, graded_by: null, graded_at: null, feedback: null,
+        file_storage_key: null, file_sha256: null, file_media_type: null, file_byte_size: null, file_name: null, student: otherUser, ...over };
+      return sql`
+        insert into assignment_submissions (org_id, assignment_id, student_id, status, submitted_at, grade, graded_by, graded_at, feedback,
+          file_storage_key, file_sha256, file_media_type, file_byte_size, file_name)
+        values (${ORG}, ${assignmentId}, ${r.student as string}, ${r.status as string}, ${r.submitted_at as string | null}, ${r.grade as string | null},
+          ${r.graded_by as string | null}, ${r.graded_at as string | null}, ${r.feedback as string | null}, ${r.file_storage_key as string | null},
+          ${r.file_sha256 as string | null}, ${r.file_media_type as string | null}, ${r.file_byte_size as number | null}, ${r.file_name as string | null})`;
+    };
+    const now = '2026-11-01T10:00:00Z';
+    await expectCheckViolation('assignment_submissions_status_valid', sub({ status: 'late', submitted_at: now }));
+    await expectCheckViolation('assignment_submissions_submitted_is_dated', sub({ status: 'submitted' }));
+    await expectCheckViolation('assignment_submissions_graded_is_whole', sub({ status: 'graded', submitted_at: now, grade: 'A' }));
+    await expectCheckViolation('assignment_submissions_graded_is_whole', sub({ grade: 'A' }));
+    await expectCheckViolation('assignment_submissions_grade_usable', sub({ status: 'graded', submitted_at: now, grade: '', graded_by: userId, graded_at: now }));
+    await expectCheckViolation('assignment_submissions_feedback_usable', sub({ feedback: '' }));
+    await expectCheckViolation('assignment_submissions_file_is_whole', sub({ file_storage_key: 'k' }));
+    await expectCheckViolation('assignment_submissions_file_is_whole', sub({ file_storage_key: 'k', file_sha256: 'a'.repeat(64), file_media_type: 'text/plain', file_byte_size: 3, file_name: 'x.txt' }));
+    await expect(sub({ status: 'graded', submitted_at: now, grade: 'A-', graded_by: userId, graded_at: now, feedback: 'Strong research.' })()).resolves.toBeDefined();
+  });
+
+  it('community: names, descriptions, kinds, bodies and whole images', async () => {
+    await expectCheckViolation('community_groups_name_usable', () => sql`insert into community_groups (org_id, name, created_by) values (${ORG}, '', ${userId})`);
+    await expectCheckViolation('community_groups_description_usable', () => sql`insert into community_groups (org_id, name, description, created_by) values (${ORG}, 'G', '', ${userId})`);
+    const post = (kind: string, body: string, key: string | null) => () => sql`
+      insert into community_posts (org_id, kind, body, image_storage_key, created_by) values (${ORG}, ${kind}, ${body}, ${key}, ${userId})`;
+    await expectCheckViolation('community_posts_kind_valid', post('rant', 'x', null));
+    await expectCheckViolation('community_posts_body_usable', post('question', ' ', null));
+    await expectCheckViolation('community_posts_image_is_whole', post('showcase', 'x', 'k'));
+    const [p] = await sql<{ id: string }[]>`insert into community_posts (org_id, kind, body, created_by) values (${ORG}, 'question', 'Which interlining?', ${userId}) returning id`;
+    await expectCheckViolation('post_comments_body_usable', () => sql`insert into post_comments (org_id, post_id, body, created_by) values (${ORG}, ${p?.id ?? ''}, '', ${userId})`);
+  });
+
+  it('law articles: jurisdiction, topics, year, summary and an https source', async () => {
+    const law = (over: Record<string, unknown>) => () => {
+      const r = { title: 'Copyright Act', jurisdiction: 'india', topics: ['ip'], year: 1957, summary: null, source_url: 'https://www.indiacode.nic.in/', ...over };
+      return sql`insert into law_articles (org_id, title, jurisdiction, topics, year, summary, source_url, created_by)
+        values (${ORG}, ${r.title as string}, ${r.jurisdiction as string}, ${sql.array(r.topics as string[])}, ${r.year as number | null},
+          ${r.summary as string | null}, ${r.source_url as string}, ${userId})`;
+    };
+    await expect(law({})()).resolves.toBeDefined();
+    await expectCheckViolation('law_articles_title_usable', law({ title: '' }));
+    await expectCheckViolation('law_articles_jurisdiction_valid', law({ jurisdiction: 'mars' }));
+    await expectCheckViolation('law_articles_topics_valid', law({ topics: ['ip', 'fashion'] }));
+    await expectCheckViolation('law_articles_year_in_range', law({ year: 1500 }));
+    await expectCheckViolation('law_articles_summary_usable', law({ summary: ' ' }));
+    await expectCheckViolation('law_articles_source_is_https', law({ source_url: 'http://example.org' }));
+  });
+
+  it('threads: an assignment thread names a submission, a direct thread two members low-first, and nothing else', async () => {
+    const [s1] = await sql<{ id: string }[]>`select id from assignment_submissions limit 1`;
+    const [lo, hi] = [userId, otherUser].sort();
+    const thread = (kind: string, submission: string | null, a: string | null, b: string | null) => () => sql`
+      insert into message_threads (org_id, kind, submission_id, direct_a, direct_b, created_by) values (${ORG}, ${kind}, ${submission}, ${a}, ${b}, ${userId})`;
+    await expect(thread('assignment', s1?.id ?? '', null, null)()).resolves.toBeDefined();
+    await expect(thread('direct', null, lo ?? '', hi ?? '')()).resolves.toBeDefined();
+    await expectCheckViolation('message_threads_subject_matches_kind', thread('direct', null, hi ?? '', lo ?? ''));
+    await expectCheckViolation('message_threads_subject_matches_kind', thread('assignment', null, null, null));
+    await expectCheckViolation('message_threads_subject_matches_kind', thread('direct', s1?.id ?? '', lo ?? '', hi ?? ''));
+    await expectCheckViolation('message_threads_kind_valid', thread('broadcast', null, null, null));
+  });
+
+  it('student library fields refuse blanks; a member’s school and programme too', async () => {
+    await expectCheckViolation('library_items_study_fields_usable', () => sql`insert into library_items (org_id, library, title, era, created_by) values (${ORG}, 'print', 'Ikat', '', ${userId})`);
+    await expect(sql`insert into library_items (org_id, library, title, technique, era, region, created_by) values (${ORG}, 'print', 'Ikat', 'Resist dye', '19th century', 'Gujarat', ${userId})`).resolves.toBeDefined();
+    await expectCheckViolation('member_profiles_school_usable', () => sql`insert into member_profiles (org_id, user_id, school) values (${ORG}, ${otherUser}, ' ')`);
+    await expectCheckViolation('member_profiles_programme_usable', () => sql`insert into member_profiles (org_id, user_id, programme) values (${ORG}, ${otherUser}, '')`);
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -6990,6 +7085,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['sales_bill_lines', 'rate_minor', 'sales_bill_lines_rate_non_negative'],
     // 0106, Designer Home's Create section.
     ['library_items', 'library', 'library_items_styling_is_whole'],
+    // 0108.
+    ['assignments', 'title', 'assignments_title_usable'],
+    ['assignment_submissions', 'status', 'assignment_submissions_graded_is_whole'],
+    ['community_posts', 'kind', 'community_posts_kind_valid'],
+    ['community_posts', 'body', 'community_posts_body_usable'],
+    ['law_articles', 'topics', 'law_articles_topics_valid'],
+    ['law_articles', 'source_url', 'law_articles_source_is_https'],
+    ['law_articles', 'jurisdiction', 'law_articles_jurisdiction_valid'],
     // 0107.
     ['library_items', 'chosen', 'library_items_hair_makeup_is_whole'],
     ['character_profiles', 'tags', 'character_profiles_tags_bounded'],
@@ -8285,6 +8388,38 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'performers_phone_usable',
       'performers_email_shape',
       'performers_agent_usable',
+
+      /*
+       * 0108 — Students. Refusal tests above, named. Every nullable column
+       * opens on IS NULL or is tested IS NOT NULL before it is compared;
+       * `message_threads_subject_matches_kind` (redefined under its audited
+       * name) compares direct_a < direct_b only after both are IS NOT NULL.
+       */
+      'member_profiles_school_usable',
+      'member_profiles_programme_usable',
+      'assignments_title_usable',
+      'assignments_instructions_usable',
+      'assignments_subject_usable',
+      'assignments_marks_positive',
+      'assignment_submissions_status_valid',
+      'assignment_submissions_submitted_is_dated',
+      'assignment_submissions_graded_is_whole',
+      'assignment_submissions_grade_usable',
+      'assignment_submissions_feedback_usable',
+      'assignment_submissions_file_is_whole',
+      'community_groups_name_usable',
+      'community_groups_description_usable',
+      'community_posts_kind_valid',
+      'community_posts_body_usable',
+      'community_posts_image_is_whole',
+      'post_comments_body_usable',
+      'law_articles_title_usable',
+      'law_articles_jurisdiction_valid',
+      'law_articles_topics_valid',
+      'law_articles_year_in_range',
+      'law_articles_summary_usable',
+      'law_articles_source_is_https',
+      'library_items_study_fields_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

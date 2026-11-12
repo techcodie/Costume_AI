@@ -3719,6 +3719,11 @@ export const libraryItems = pgTable('library_items', {
   characterId: uuid('character_id').references((): AnyPgColumn => characters.id, { onDelete: 'cascade' }),
   hmSection: text('hm_section'),
   chosen: boolean('chosen').notNull().default(false),
+  /** 0108. Student libraries: prints and styles, as written; shared to the class or not. */
+  technique: text('technique'),
+  era: text('era'),
+  region: text('region'),
+  shared: boolean('shared').notNull().default(false),
   colourHex: text('colour_hex'),
   opacityPct: integer('opacity_pct'),
   stylingMode: text('styling_mode'),
@@ -3796,6 +3801,10 @@ export const messageThreads = pgTable('message_threads', {
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   kind: text('kind').notNull(),
   vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  /** 0108. An assignment thread is about one submission; a direct thread is between two members, low id first. */
+  submissionId: uuid('submission_id'),
+  directA: uuid('direct_a'),
+  directB: uuid('direct_b'),
   title: text('title'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
@@ -4103,4 +4112,121 @@ export const paletteSwatches = pgTable('palette_swatches', {
   paletteId: uuid('palette_id').notNull().references(() => characterPalettes.id, { onDelete: 'cascade' }),
   hex: text('hex').notNull(),
   sort: integer('sort').notNull().default(0),
+});
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The Students workspace (0108). Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const assignments = pgTable('assignments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  instructions: text('instructions'),
+  subject: text('subject'),
+  marks: integer('marks'),
+  dueOn: date('due_on'),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const assignmentSubmissions = pgTable('assignment_submissions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  assignmentId: uuid('assignment_id').notNull().references(() => assignments.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('in_progress'),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  fileStorageKey: text('file_storage_key'),
+  fileSha256: text('file_sha256'),
+  fileMediaType: text('file_media_type'),
+  fileByteSize: integer('file_byte_size'),
+  fileName: text('file_name'),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  grade: text('grade'),
+  feedback: text('feedback'),
+  gradedBy: uuid('graded_by').references(() => users.id, { onDelete: 'restrict' }),
+  gradedAt: timestamp('graded_at', { withTimezone: true }),
+  createdAt,
+  updatedAt,
+});
+
+export const communityGroups = pgTable('community_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const groupMembers = pgTable('group_members', {
+  groupId: uuid('group_id').notNull().references(() => communityGroups.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const communityPosts = pgTable('community_posts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  groupId: uuid('group_id').references(() => communityGroups.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull().default('discussion'),
+  body: text('body').notNull(),
+  imageStorageKey: text('image_storage_key'),
+  imageSha256: text('image_sha256'),
+  imageMediaType: text('image_media_type'),
+  imageByteSize: integer('image_byte_size'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const postComments = pgTable('post_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  postId: uuid('post_id').notNull().references(() => communityPosts.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const postReactions = pgTable('post_reactions', {
+  postId: uuid('post_id').notNull().references(() => communityPosts.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  createdAt,
+});
+
+export const lawArticles = pgTable('law_articles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  jurisdiction: text('jurisdiction').notNull(),
+  topics: text('topics').array().notNull().default(sql`'{}'::text[]`),
+  year: integer('year'),
+  summary: text('summary'),
+  sourceUrl: text('source_url').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+export const messageReads = pgTable('message_reads', {
+  threadId: uuid('thread_id').notNull(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0108. A member's optional school and programme, per org. */
+export const memberProfiles = pgTable('member_profiles', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  school: text('school'),
+  programme: text('programme'),
+  updatedAt,
 });
