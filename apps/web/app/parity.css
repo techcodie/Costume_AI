@@ -12,7 +12,7 @@
  *
  * @prefix monogram     lineart      libgrid      tlib         tprof
  * @prefix tpat         treq         tinv         tquote       tship
- * @prefix dhome        dbrand
+ * @prefix dhome        dbrand       dbill
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -476,4 +476,17 @@ a.dhome__jump-tile:hover { border-color: var(--ink-tertiary); }
   .tprof__order-form { grid-template-columns: 1fr; }
   .tprof__order-form .tprof__field.is-wide { grid-column: auto; }
   .tprof__glossary { grid-template-columns: 1fr; }
+}
+
+/* ── Designer Home · Billing and operations ───────────────────────────── */
+.dbill__tabs { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: 0 0 var(--space-lg); }
+.dbill__bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+.dbill__bar { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) auto; gap: var(--space-md); align-items: center; font-size: var(--size-meta); }
+.dbill__track { height: 0.5rem; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+.dbill__fill { display: block; height: 100%; background: var(--accent); }
+.dbill__facts { margin: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+.dbill__facts dt { font-weight: 600; }
+.dbill__facts dd { margin: 0; color: var(--ink-body); }
+@media (max-width: 767px) {
+  .dbill__bar { grid-template-columns: 1fr; }
 }

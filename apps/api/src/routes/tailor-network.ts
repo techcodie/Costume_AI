@@ -168,7 +168,7 @@ function toPo(r: PoRow, lines: LineRow[]): Record<string, unknown> {
   };
 }
 
-async function readPos(tx: OrgTx, where: string, params: unknown[]): Promise<Record<string, unknown>[]> {
+export async function readPos(tx: OrgTx, where: string, params: unknown[]): Promise<Record<string, unknown>[]> {
   const rows = await tx.unsafe<PoRow[]>(`${PO_SELECT} where ${where} order by po.ordered_on desc, po.created_at desc`,
     params as never[]);
   const lines = await readLines(tx, rows.map((r) => r.id));

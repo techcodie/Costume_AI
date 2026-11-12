@@ -183,14 +183,18 @@ test.describe('the quote', () => {
 
   test('the A4 print view shows the quote and says it is not the budget plan', async ({ page, context }) => {
     const { org, vendorId } = await setup(page, context, 'p2-quote-print');
-    await withSql(async (sql) => {
+    const quoteId = await withSql(async (sql) => {
       const [q] = await sql<{ id: string }[]>`
         insert into style_quotes (org_id, project_id, vendor_id, title, currency, created_by)
         values (${org.orgId}, ${org.projectId}, ${vendorId}, 'Cape', 'INR', ${org.userId}::uuid) returning id`;
       await sql`insert into style_quote_lines (org_id, quote_id, section, label, amount_minor, created_by)
         values (${org.orgId}, ${q?.id ?? ''}, 'labor', 'Making', 240000, ${org.userId}::uuid)`;
+      return q?.id ?? '';
     });
+    // No quote named prints nothing — never "the first one".
     await page.goto(`/vendors/${vendorId}/budgeting/print`);
+    await expect(page.getByTestId('quote-print-missing')).toBeVisible();
+    await page.goto(`/vendors/${vendorId}/budgeting/print?quote=${quoteId}`);
     await expect(page.getByTestId('quote-print')).toContainText('Quote from Needle Row — Cape');
     await expect(page.getByTestId('quote-print')).toContainText('₹2,400');
     await expect(page.getByTestId('quote-print')).toContainText('not part of the production’s budget plan');

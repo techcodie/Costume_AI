@@ -28,8 +28,8 @@ export const PALETTE_SOURCES: readonly PaletteSource[] = [
       })),
   },
   {
-    // Purchase orders in this production, by reference or title.
-    url: '/api/project-purchase-orders',
+    // Purchase orders across this org's productions (Prompt 6), by reference or title.
+    url: '/api/purchase-orders',
     rows: (body) => ((body as { orders?: { id: string; reference: string; title: string; vendorId: string; vendorName: string }[] }).orders ?? [])
       .map((o) => ({
         id: `order:${o.id}`, kind: 'Order', label: `${o.reference}  ${o.title}`,
@@ -81,6 +81,15 @@ export const PALETTE_SOURCES: readonly PaletteSource[] = [
         href: s.vendorId === null ? '/vendors' : `/vendors/${encodeURIComponent(s.vendorId)}/shipping`,
         haystack: `${s.title} ${s.toLabel} ${s.trackingRef ?? ''}`.toLowerCase(),
       })),
+  },
+  // Prompt 6 — sales bills.
+  {
+    url: '/api/sales-bills',
+    rows: (body) => ((body as { bills?: { id: string; reference: string; client: { name: string } }[] }).bills ?? []).map((b) => ({
+      id: `bill:${b.id}`, kind: 'Bill', label: `${b.reference}  ${b.client.name}`, detail: 'Sales bill',
+      href: `/designer/billing/sales/${encodeURIComponent(b.id)}/print`,
+      haystack: `${b.reference} ${b.client.name}`.toLowerCase(),
+    })),
   },
   // Prompt 5 — Designer Home's records.
   ...([

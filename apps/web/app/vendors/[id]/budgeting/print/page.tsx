@@ -41,7 +41,8 @@ export default async function QuotePrint({ params, searchParams }: {
       apiFetch<CurrentOrg>(session, '/v1/orgs/current'),
     ]);
     if (!quotes.ok) throw new Error(String(quotes.status));
-    quote = (quotes.body.quotes ?? []).find((q) => q.id === quoteId) ?? quotes.body.quotes?.[0];
+    // By id only. No quote named means nothing to print, never "the first one".
+    quote = quoteId === undefined ? undefined : (quotes.body.quotes ?? []).find((q) => q.id === quoteId);
     if (org.ok && org.body !== null) orgName = org.body.name;
     demo = isDemoOrg(org);
   } catch {

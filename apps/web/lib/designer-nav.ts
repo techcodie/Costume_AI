@@ -20,7 +20,7 @@ export const DESIGNER_GROUPS: DesignerGroup[] = [
   ] },
   { label: 'People', entries: [
     { key: 'clients', label: 'Clients', href: '/designer/clients', count: 'clients' },
-    { key: 'vendors', label: 'Vendors', count: 'vendors' },
+    { key: 'vendors', label: 'Vendors', href: '/designer/vendors', count: 'vendors' },
   ] },
   { label: 'My Library', entries: [
     { key: 'closet', label: 'Closet', href: '/designer/closet', count: 'closet' },
@@ -36,10 +36,10 @@ export const DESIGNER_GROUPS: DesignerGroup[] = [
     { key: 'tech-packs', label: 'Tech Pack Creator' },
   ] },
   { label: 'Operations', entries: [
-    { key: 'billing', label: 'Billing' },
-    { key: 'couriers', label: 'Courier Partners' },
-    { key: 'inventory', label: 'Inventory' },
-    { key: 'patterns', label: 'Patterns' },
+    { key: 'billing', label: 'Billing', href: '/designer/billing' },
+    { key: 'couriers', label: 'Courier Partners', href: '/designer/couriers' },
+    { key: 'inventory', label: 'Inventory', href: '/designer/inventory' },
+    { key: 'patterns', label: 'Patterns', href: '/designer/patterns' },
   ] },
 ];
 

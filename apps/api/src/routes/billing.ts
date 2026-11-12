@@ -25,6 +25,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { UUID, readFields, unknownFields } from '../library.js';
 import type { OrgTx } from '../org-context.js';
+import { readPos } from './tailor-network.js';
 
 const CURRENCY = /^[A-Z]{3}$/;
 const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory'] as const;
@@ -309,23 +310,8 @@ export function registerBilling(app: FastifyInstance, orgRoute: OrgRouteWrapper)
 
   /* ── across productions ── */
 
-  app.get('/v1/purchase-orders', orgRoute(async ({ tx }) => {
-    const rows = await tx<Record<string, unknown>[]>`
-      select po.id, po.project_id, p.title as project_title, po.vendor_id, v.name as vendor_name, po.title, po.status,
-             po.ordered_on::text, po.due_on::text, po.delivered_on::text, po.currency,
-             coalesce((select round(sum(l.quantity * l.rate_minor)) from purchase_order_lines l where l.purchase_order_id = po.id), 0)::text as total,
-             case when po.due_on is null or po.status in ('delivered','cancelled') then null else (po.due_on - current_date) end as due_in_days
-      from purchase_orders po join projects p on p.id = po.project_id join vendors v on v.id = po.vendor_id
-      order by po.ordered_on desc, po.created_at desc`;
-    return {
-      orders: rows.map((r) => ({
-        id: r['id'], reference: `PO-${(r['id'] as string).replace(/-/g, '').slice(0, 8).toUpperCase()}`,
-        projectId: r['project_id'], projectTitle: r['project_title'], vendorId: r['vendor_id'], vendorName: r['vendor_name'],
-        title: r['title'], status: r['status'], orderedOn: r['ordered_on'], dueOn: r['due_on'], deliveredOn: r['delivered_on'],
-        currency: r['currency'], totalMinor: Number(r['total']), dueInDays: r['due_in_days'],
-      })),
-    };
-  }));
+  /** Every purchase order across productions, in the same shape the per-production list uses. */
+  app.get('/v1/purchase-orders', orgRoute(async ({ tx }) => ({ orders: await readPos(tx, 'true', []) })));
 
   app.get('/v1/shipments', orgRoute(async ({ tx }) => {
     const rows = await tx<Record<string, unknown>[]>`

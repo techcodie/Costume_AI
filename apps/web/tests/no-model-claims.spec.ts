@@ -110,6 +110,8 @@ const ROUTES = [
   // Designer Home (Prompt 5): the research screen especially must not claim a model.
   '/designer', '/designer/research', '/designer/clients', '/designer/closet',
   '/designer/brands', '/designer/shops', '/designer/articles',
+  '/designer/billing', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
+  '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {
