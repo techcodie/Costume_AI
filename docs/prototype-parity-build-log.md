@@ -368,3 +368,71 @@ pnpm dev --demo                     tier I  3 clients · 8 closet pieces · 6 br
 - `lib/nav.ts` — the Designer workspace has its href.
 - `LibraryGrid.tsx` — additive props; one behaviour fix (an untouched select now saves the
   option it shows, where before it saved nothing).
+
+---
+
+## Prompt 6 — Designer Home, part 2 — **done**
+
+### What was built
+
+- **Data (0105):** `wardrobe_spend` gains three nullable columns — `vendor_id`, `due_on`,
+  `paid_on` — and nothing existing is rewritten; Paid / Pending / Overdue is computed on
+  read. New `sales_bills` (to a production house XOR a personal client; a paid bill is
+  dated) and `sales_bill_lines`; totals computed, never stored; RLS forced.
+- **API (`routes/billing.ts`):** `GET /v1/purchase-bills` (every recorded invoice across
+  productions, with state and pay status), `PATCH /v1/spend/:id/payment` (payment facts on
+  a current row only; the amount cannot be sent), sales bills CRUD (reference `INV-…`
+  derived from the id; only drafts delete), `GET /v1/billing/summary` and
+  `/v1/billing/expenses` (per currency, current rows only, "recorded bills only"),
+  org-wide `GET /v1/purchase-orders` (reusing the existing `readPos`) and
+  `GET /v1/shipments`, `GET /v1/vendor-spend`, and `POST /v1/vendors/import` (dry run
+  previews per row; a real import saves every row or none). Spend POST accepts the three
+  new optional fields.
+- **Web:** `/designer/billing` with five URL tabs — Purchase bills (filters, Mark paid,
+  CSV), Sales bills (draft → sent → paid / void, CSV, A4 print with the amount in words),
+  Purchase orders (CSV, A4 print), Vouchers (each links the existing voucher print with
+  its script), Expenses (this quarter's bars by vendor kind and cash flow). `/designer/vendors`
+  (category chips, linked spend, View, + Create PO, Export, CSV import with preview),
+  `/designer/couriers` (the existing Shipping board — Shiprocket "Not connected" — plus
+  shipments across productions), `/designer/inventory`, `/designer/patterns`. The rail's
+  five entries are enabled in the same commit as their routes.
+- **Demo seed (tier J):** the three demo invoices get payment facts (paid + linked,
+  overdue, pending); four invented sales bills cover every status.
+
+### Found and fixed on the way
+
+- **A positional fallback I had shipped in Prompt 4.** The quote print page took
+  `quotes[0]` when no `?quote=` was named — the "first row" read this repo bans. It now
+  prints nothing without an id, and its test asserts that before asserting the named one.
+- **A 390px overflow from a visually-hidden table header.** An absolutely-positioned
+  `visually-hidden` span inside a horizontally scrolling table escaped the scroll box and
+  widened the page by 30px. The empty headers use `aria-label` instead.
+- The purchase-orders and shipments proxies were `[...rest]`, so the bare prefix 404'd;
+  they are now `[[...rest]]`.
+- The command palette's Order source now reads the org-wide list rather than adding a
+  second source, so no order appears twice.
+
+### Commits
+
+`53a3b7c` db · `17dad54` api · `c74ea7a` web + tests · `5adca48` seed.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  850 passed (850)        (run at 53a3b7c, before the API work)
+apps/api vitest run                Test Files  75 passed (75)   Tests  1447 passed (1447)
+apps/api billing + tailor-network  Tests  43 passed (43)          (after the readPos reuse)
+playwright designer-operations     10 passed (2.7m)
+playwright designer-operations designer-home tailor-profile-2 (before the 390 fix)
+                                    1 failed, 30 passed — the 390 overflow above; evidence copied first
+playwright guards (breakpoints class-prefixes command-palette no-model-claims reachability
+  tokens tailor-profile tailor-network)   115 passed (4.6m)
+pnpm dev --demo                     tier J  3 invoices given payment dates (paid · overdue · pending) · 4 sales bills (paid · sent · draft · void)
+```
+
+### Shared-surface changes
+
+- `apps/web/app/parity.css` — new `dbill` family, registered under `@prefix`.
+- `apps/web/lib/designer-nav.ts`, `apps/web/lib/palette-sources.ts` — as above.
+- `apps/api/src/routes/tailor-network.ts` — `readPos` exported, unchanged.
+- `apps/api/src/routes/spend.ts` — additive: three optional fields in, four out.
