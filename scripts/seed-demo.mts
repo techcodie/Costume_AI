@@ -176,6 +176,7 @@ export async function seedDemo(
     await tierH(sql, storage, core, leads, log);
     await tierI(sql, storage, core, log);
     await tierJ(sql, log);
+    await tierK(sql, storage, core, leads, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -1317,4 +1318,81 @@ async function tierJ(sql: postgres.Sql, log: (s: string) => void): Promise<void>
     }
   });
   log('  tier J  3 invoices given payment dates (paid · overdue · pending) · 4 sales bills (paid · sent · draft · void)');
+}
+
+
+/* ── TIER K · Designer Home, part 3 — create (prototype parity, Prompt 7) ── */
+
+/**
+ * Two invented actors (one with saved sizes), reference images for both and
+ * for the first personal client, four styling saves on flat-colour images,
+ * and three tech packs — draft, sent and in review — with chosen designs; the
+ * sent one carries a lead character so its print shows measurements.
+ * Idempotent: skipped once any tech pack exists.
+ */
+async function tierK(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  leads: Lead[],
+  log: (s: string) => void,
+): Promise<void> {
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from tech_packs where org_id = ${DEV.orgId}::uuid`;
+  if (Number(present?.n ?? 0) > 0) { log('  tier K  already present — not re-seeded'); return; }
+  const [, maria] = leads as [Lead, Lead, Lead];
+  const image = async (i: number): Promise<{ key: string; sha: string; size: number }> => {
+    const bytes = png(80, 100, [0x8a - i * 11, 0x4b + i * 13, 0x3c + i * 17]);
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
+    await storage.put(key, new Uint8Array(bytes), 'image/png');
+    return { key, sha, size: bytes.length };
+  };
+  const imgs = [];
+  for (let i = 0; i < 7; i += 1) imgs.push(await image(i));
+  const at = (i: number) => imgs[i] as { key: string; sha: string; size: number };
+  await sql.begin(async (tx) => {
+    const [a] = await tx<{ id: string }[]>`insert into performers (org_id, name, created_by) values (${DEV.orgId}::uuid, 'Mara Quill', ${DEV.userId}::uuid) returning id`;
+    const [b] = await tx<{ id: string }[]>`insert into performers (org_id, name, created_by) values (${DEV.orgId}::uuid, 'Teodor Vane', ${DEV.userId}::uuid) returning id`;
+    await tx`insert into performer_measurements (performer_id, org_id, height_cm, chest_cm, waist_cm, hips_cm, preferred_unit, updated_by)
+      values (${a?.id ?? ''}::uuid, ${DEV.orgId}::uuid, 170, 88, 70, 96, 'cm', ${DEV.userId}::uuid)`;
+    const [client] = await tx<{ id: string }[]>`select id from personal_clients where org_id = ${DEV.orgId}::uuid and name = 'A. Okafor'`;
+    const ref = async (title: string, img: { key: string; sha: string; size: number }, performer: string | null, personal: string | null) => tx`
+      insert into library_items (org_id, library, title, performer_id, personal_client_id, storage_key, sha256, media_type, byte_size, created_by)
+      values (${DEV.orgId}::uuid, 'm2m', ${title}, ${performer}, ${personal}, ${img.key}, ${img.sha}, 'image/png', ${img.size}, ${DEV.userId}::uuid)`;
+    await ref('Front, relaxed', at(0), a?.id ?? null, null);
+    await ref('Side profile', at(1), b?.id ?? null, null);
+    if (client !== undefined) await ref('Fitting, first visit', at(2), null, client.id);
+    const STYLING: readonly [string, string, string, string | null, number | null, number][] = [
+      ['Lead hoodie, oxblood', 'tryon', 'hoodie', '#6b2d2a', 80, 3],
+      ['Day tee, bottle green', 'tryon', 'tshirt', '#2f4f3a', 65, 4],
+      ['Block print tee', 'print', 'tshirt', null, null, 5],
+      ['Canvas bag, indigo print', 'print', 'bag', null, null, 6],
+    ];
+    const saves: string[] = [];
+    for (const [title, mode, garment, hex, opacity, i] of STYLING) {
+      const img = at(i);
+      const [row] = await tx<{ id: string }[]>`
+        insert into library_items (org_id, library, title, styling_mode, garment, colour_hex, opacity_pct, storage_key, sha256, media_type, byte_size, created_by)
+        values (${DEV.orgId}::uuid, 'styling', ${title}, ${mode}, ${garment}, ${hex}, ${opacity}, ${img.key}, ${img.sha}, 'image/png', ${img.size}, ${DEV.userId}::uuid)
+        returning id`;
+      saves.push(row?.id ?? '');
+    }
+    const PACKS: readonly [string, string, number, string, string, string | null, readonly number[]][] = [
+      ['Background waistcoats', 'Tailoring', 12, 'standard', 'draft', null, [2]],
+      ['Lead day dress', 'Dresses', 2, 'urgent', 'sent', maria.id, [0, 1]],
+      ['Canvas tote, crew gift', 'Accessories', 40, 'priority', 'in_review', null, [3]],
+    ];
+    for (const [title, category, quantity, priority, status, character, picks] of PACKS) {
+      const [t] = await tx<{ id: string }[]>`
+        insert into tech_packs (org_id, project_id, title, category, quantity, fabric_spec, priority, status, assigned_to, character_id, sent_at, created_by)
+        values (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${title}, ${category}, ${quantity}, 'As sampled', ${priority}, ${status},
+          ${DEV.userId}::uuid, ${character}, ${status === 'draft' ? null : new Date().toISOString()}, ${DEV.userId}::uuid)
+        returning id`;
+      for (const [n, i] of picks.entries()) {
+        await tx`insert into tech_pack_items (org_id, tech_pack_id, library_item_id, sort, created_by)
+          values (${DEV.orgId}::uuid, ${t?.id ?? ''}::uuid, ${saves[i] ?? ''}::uuid, ${n}, ${DEV.userId}::uuid)`;
+      }
+    }
+  });
+  log('  tier K  2 actors · 3 reference images · 4 styling saves · 3 tech packs (draft · sent · in review)');
 }
