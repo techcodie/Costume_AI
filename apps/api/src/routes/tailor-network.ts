@@ -524,16 +524,16 @@ export function registerTailorNetwork(app: FastifyInstance, orgRoute: OrgRouteWr
     const [v] = await tx<{ id: string }[]>`select id from vendors where id = ${id}::uuid`;
     if (v === undefined) return reply.code(404).send({ error: 'vendor not found' });
     const rows = await tx<{
-      id: string; title: string; url: string | null; storage_key: string | null; byte_size: number | null;
+      id: string; title: string; url: string | null; app_path: string | null; storage_key: string | null; byte_size: number | null;
       filename: string | null; note: string | null; created_at: Date | string; name: string | null; email: string;
     }[]>`
-      select d.id, d.title, d.url, d.storage_key, d.byte_size, d.filename, d.note, d.created_at,
+      select d.id, d.title, d.url, d.app_path, d.storage_key, d.byte_size, d.filename, d.note, d.created_at,
              u.display_name as name, u.email
       from vendor_documents d left join users u on u.id = d.created_by
       where d.vendor_id = ${id}::uuid order by d.created_at desc, d.id desc`;
     return {
       documents: rows.map((d) => ({
-        id: d.id, title: d.title, url: d.url, isFile: d.storage_key !== null,
+        id: d.id, title: d.title, url: d.url, appPath: d.app_path, isFile: d.storage_key !== null,
         filename: d.filename, byteSize: d.byte_size, note: d.note,
         createdBy: d.name ?? d.email,
         createdAt: d.created_at instanceof Date ? d.created_at.toISOString() : String(d.created_at),

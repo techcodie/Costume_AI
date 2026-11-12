@@ -44,6 +44,8 @@ export type Field =
   /** An email address, shape-checked as loosely as the tables do (0072's vendors_email_shape). */
   | { key: string; column: string; kind: 'email'; max: number; required?: boolean }
   | { key: string; column: string; kind: 'date'; required?: boolean }
+  /** A colour as #rrggbb, stored lower-case. */
+  | { key: string; column: string; kind: 'hex'; required?: boolean }
   /** A NOT NULL boolean column; true or false only — never null. */
   | { key: string; column: string; kind: 'bool'; required?: boolean }
   /** A NOT NULL text[] column: each item trimmed, non-blank, deduplicated. Null or absent on create is the empty list. */
@@ -140,6 +142,11 @@ export function readFields(
         values.set(f.column, raw);
         break;
       }
+      case 'hex': {
+        if (typeof raw !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(raw.trim())) return { error: `${f.key} must be a colour, #rrggbb` };
+        values.set(f.column, raw.trim().toLowerCase());
+        break;
+      }
       case 'date': {
         if (typeof raw !== 'string' || !ISO_DATE.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`))) {
           return { error: `${f.key} must be a date, YYYY-MM-DD` };
@@ -229,6 +236,11 @@ export interface LibrarySpec {
   privateToAuthor?: boolean;
   /** Register only the item routes (PATCH, DELETE) — for one item path shared by several lists. */
   itemsOnly?: boolean;
+  /**
+   * A rule across fields that the per-field reader cannot express, checked on
+   * create before anything is written. Returns the sentence a 400 carries, or null.
+   */
+  check?: (values: ReadonlyMap<string, FieldValue>, hasImage: boolean) => string | null;
 }
 
 interface Row extends Record<string, unknown> {
@@ -345,6 +357,8 @@ export function registerLibrary(
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
     const read = readFields(spec.fields, body, 'create');
     if ('error' in read) return reply.code(400).send({ error: read.error });
+    const refused = spec.check?.(read.values, body['sha256'] !== undefined) ?? null;
+    if (refused !== null) return reply.code(400).send({ error: refused });
     const owner = await ownerOf(tx, request);
     if ('error' in owner) return reply.code(owner.status).send({ error: owner.error });
     const missing = await refsExist(tx, spec, read.values);
