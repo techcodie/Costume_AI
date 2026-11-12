@@ -499,3 +499,55 @@ pnpm dev --demo                     tier K  2 actors · 3 reference images · 4 
 - `apps/api/src/library.ts` — additive: `hex` kind, optional `check` hook.
 - `apps/web/components/TailorGuide.tsx` — renders an app-path document as a link.
 - `apps/web/app/parity.css` — new `dcreate` family, registered.
+
+---
+
+## Prompt 8 — Characters: library cards and a six-tab profile — **done**
+
+### What was built
+
+- **Data (0107):** `character_profiles` (age as written, gender nullable, casting note, bio,
+  ≤10 tags, whole-or-none photo); `character_palettes` (scene key derived-only, and only on a
+  scene palette) + `palette_swatches` (lower-case hex, unique per palette); `hair_makeup`
+  library items owned by a character with a partial unique index allowing one chosen
+  hairstyle; nullable `phone` / `email` / `agent` on `performers` (D4). RLS forced; every
+  CHECK has a named refusal test.
+- **API (`routes/character-profiles.ts`):** profile GET/PUT (+ the production's profiles for
+  cards), palettes CRUD with swatches replaced as a list, hair & makeup list + a `choose`
+  action that moves the single chosen hairstyle, and actor contact on its own
+  `/v1/performers/:id/contact` route so existing performer routes keep their shape.
+- **Web:** `/characters` is the Characters Library (count, search over name / alias / tags,
+  gender chips counting "Not recorded", New Character dialog with the two real paths, cards
+  with photo or Monogram, recorded gender only, Scenes · Costumes · measured, tags). Today's
+  roster markup is one remembered toggle away. Every profile has the hero and tabs as URLs:
+  Overview (today's page, unchanged below the frame), Identity & Contact, Measurements,
+  Moodboard, Hair & Makeup, Colour Palettes, Co-stars.
+- **Demo seed (tier L).**
+
+### Decisions and known gaps
+
+- **The breakdown a tab reads is chosen by identity:** the script this character's own
+  appearances name. More than one script → the tab says so instead of picking one. (Today's
+  Overview still uses its existing `scripts?limit=1` read; that code was not mine and was left.)
+- **`MeasurementsForm` is rendered unchanged.** Its sections are Basic / Upper / Lower, not the
+  design's Top / Bottom / Full body; relabelling would mean editing a component with recent
+  changes by the other contributor.
+- **Looks are Monograms.** Matching each costume to a costume moodboard's first image was not
+  built; no image is invented.
+- **Search does not cover costume names** (would need a costume read per character).
+- **Palettes and hair references are not in the command palette** — they are parts of a
+  character, which is already searchable; no org-wide list exists for them.
+
+### Commits
+
+`4a9583b` db · `d655bce` api · `f0e4da1` web + tests · `09a177a` seed.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  870 passed (870)
+apps/api vitest run                Test Files  77 passed (77)   Tests  1464 passed (1464)
+playwright character-profile + characters (existing, unchanged)   26 passed (1.1m)
+playwright responsive-surfaces getting-started production-houses + guards   138 passed (2.7m)
+pnpm dev --demo                     tier L  3 profiles · 2 palettes · 2 hairstyle references (1 chosen) · 1 actor contact
+```
