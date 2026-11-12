@@ -160,6 +160,8 @@ Characters tab.
   actors who come back across productions. That needs an actor record, and
   the app has none, so the tab explains what it will hold and why it is
   empty. It shows no invented families.
+  *Superseded by `web/sizes-and-budget`, which adds actors and makes
+  Families real: see `docs/sizes-and-budget.md` §1.*
 - **Analytics**: for each field, how many characters it is recorded for
   (N of M), the smallest, middle and largest value, and a banded
   distribution drawn as plain bars. Shoe size and body type are counted as
@@ -184,6 +186,9 @@ existing button roles (`button`, `--ghost`, `--danger`, `--small`), the one
    polished. The Families tab is a refusal rather than a second
    implementation of a schema that may exist elsewhere. No migration was
    added.
+   *Superseded: the branch was pushed later, with `main` merged into it. It
+   brings actors, Families, Analytics and the budget plan (migrations
+   0091–0092); see `docs/sizes-and-budget.md`.*
 2. **Breakpoints 767/1023 were added to the chosen widths** in
    `breakpoints-are-the-chosen-four.spec.ts`, deliberately, as the nav's own.
 3. **Changed tests, each with the reason written in place:**
@@ -223,9 +228,13 @@ each fixed in its own commit:
 
 - **Families with real data, and "who plays this character"**: these need an
   actor model, which is not on main (see decision 1).
+  *Superseded: both arrive with `web/sizes-and-budget`.*
 - **Cards for people**, from the reference design: the people would be
   actors, and the app has none. The cast table stays a table, because its
   job is comparison (see its header).
+  *Partly superseded: `web/sizes-and-budget` adds actors, and its Sizes
+  Characters tab shows a card per character with who plays them. The cast
+  table is unchanged.*
 - **A per-component toast message**: the toast host gives one generic
   message. A component can send its own through the `toast:show` event.
 - **A confirmation on moodboard image removal**: its control is a span inside
