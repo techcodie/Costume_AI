@@ -6076,6 +6076,31 @@ describe('content_types: a vocabulary, with the same shape rules as element_cate
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0093 — projects.director: the name as the team writes it
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('projects.director (0093): nullable, never blank, bounded', () => {
+  const setDirector = (value: string | null) => () => sql`
+    update projects set director = ${value} where id = ${projectId}`;
+
+  it('admits no director at all — null is "nobody said"', async () => {
+    await expect(setDirector(null)()).resolves.toBeDefined();
+  });
+
+  it('admits a director', async () => {
+    await expect(setDirector('R. Okafor-Lind')()).resolves.toBeDefined();
+  });
+
+  it('refuses a blank director, so "not recorded" has one spelling', async () => {
+    await expectCheckViolation('projects_director_usable', setDirector('   '));
+  });
+
+  it('refuses a director over 120 characters', async () => {
+    await expectCheckViolation('projects_director_usable', setDirector('d'.repeat(121)));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -7315,6 +7340,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'budget_lines_rate_non_negative',
       'budget_lines_currency_shape',
       'budget_lines_note_usable',
+
+      /*
+       * 0093 — `projects_director_usable`. Nullable on purpose; the `is null`
+       *   arm is first and total, and the `and` arm only runs on a non-null.
+       */
+      'projects_director_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

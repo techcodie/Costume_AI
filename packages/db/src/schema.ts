@@ -195,11 +195,15 @@ export const projects = pgTable('projects', {
   /** Cast list the production typed in. Seeds alias resolution; never authoritative. */
   castInput: text('cast_input').array(),
   songsCount: integer('songs_count'),
+  /** 0093. The director as the team writes it. Null when nobody said. */
+  director: text('director'),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt,
   updatedAt,
 }, (t) => [
   index('projects_org_idx').on(t.orgId),
+  check('projects_director_usable',
+    sql`${t.director} IS NULL OR (btrim(${t.director}) <> '' AND length(${t.director}) <= 120)`),
 ]);
 
 export const scripts = pgTable('scripts', {
