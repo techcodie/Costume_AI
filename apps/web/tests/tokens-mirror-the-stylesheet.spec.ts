@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { COLOR, RADIUS, SIZE, SPACE } from '../lib/tokens';
+import { COLOR, PROTOTYPE, PROTOTYPE_TYPE, RADIUS, SIZE, SPACE } from '../lib/tokens';
 
 const CSS_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)), '../app/globals.css',
@@ -168,4 +168,27 @@ test.describe('the tokens module and the stylesheet agree', () => {
       .toContain('--size-body-lg: 13.5px');
     expect(css, '--radius was softened in the stylesheet').toContain('--radius: 2px');
   });
+});
+
+
+/*
+ * THE PROTOTYPE THEME (Prompt 13, D3) is mirrored in parity.css, by NAME.
+ * Matching values alone would pass with two tokens swapped; this pairs each
+ * PROTOTYPE key with its own custom property inside the theme block.
+ */
+test('every PROTOTYPE token is declared, by name and value, in the theme block', () => {
+  const css = readFileSync(path.join(path.dirname(CSS_PATH), 'parity.css'), 'utf8');
+  const open = css.indexOf(':root[data-theme="prototype"]:not(:has(.print-sheet)) {');
+  expect(open, 'no prototype theme block in parity.css').toBeGreaterThan(-1);
+  const block = css.slice(open, css.indexOf('\n}', open));
+  const entries = Object.entries(PROTOTYPE);
+  expect(entries.length, 'PROTOTYPE was not imported').toBeGreaterThan(10);
+  const varOf = (k: string): string => ({ accentGradientFrom: '--accent-from', accentGradientTo: '--accent-to' } as Record<string, string>)[k]
+    ?? `--${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
+  for (const [key, value] of entries) {
+    expect(key in COLOR, `PROTOTYPE.${key} is not a COLOR token`).toBe(true);
+    expect(block, `${varOf(key)} should be ${value ?? ''} in the theme block`).toContain(`${varOf(key)}: ${value ?? ''};`);
+  }
+  expect(block).toContain(`--font-serif: ${PROTOTYPE_TYPE.serif};`);
+  expect(block).toContain(`--radius: ${PROTOTYPE_TYPE.radius};`);
 });

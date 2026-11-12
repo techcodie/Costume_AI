@@ -628,3 +628,54 @@ a.dhome__jump-tile:hover { border-color: var(--ink-tertiary); }
 @media (max-width: 767px) {
   .cstud__cards { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── THE PROTOTYPE THEME (D3, the default) ────────────────────────────────
+ * Values mirror PROTOTYPE in lib/tokens.ts. `:not(:has(.print-sheet))` keeps
+ * every print route on the paper it has always printed on. Raised buttons and
+ * the ochre active bar are the design's; nothing else changes shape. */
+:root[data-theme="prototype"]:not(:has(.print-sheet)) {
+  --ground: #efe8d8;
+  --surface: #faf5e8;
+  --inset: #f5efe0;
+  --panel: #f5efe0;
+  --on-accent: #faf5e8;
+  --ink: #1b3a5c;
+  --ink-secondary: #254a75;
+  --ink-body: #254a75;
+  --ink-muted: #6f5629;
+  --ink-tertiary: #7a5f2e;
+  --rule: #d9c9a3;
+  --rule-strong: #c9b78e;
+  --rule-soft: #d9c9a3;
+  --rule-faint: #e6dab9;
+  --accent: #1b3a5c;
+  --accent-hover: #0f2743;
+  --accent-from: #254a75;
+  --accent-to: #1b3a5c;
+  --nav-ground: #f5edda;
+  --nav-text: #1b3a5c;
+  --nav-rule: #d9c9a3;
+  --nav-meta: #6f5629;
+  --nav-meta-dim: #7a5f2e;
+  --nav-item: #254a75;
+  --warn-bg: #f6e6d8;
+  --warn-ink: #a64426;
+  --good-bg: #e6efdf;
+  --good-ink: #3a6b3a;
+  --font-serif: 'Fraunces', serif;
+  --font-sans: 'Inter', sans-serif;
+  --radius: 10px;
+  --radius-card: 14px;
+}
+:root[data-theme="prototype"]:not(:has(.print-sheet)) .button {
+  border-radius: var(--radius); box-shadow: 0 3px 0 #0f2743;
+}
+:root[data-theme="prototype"]:not(:has(.print-sheet)) .button--ghost {
+  background: var(--surface); color: var(--ink); box-shadow: 0 3px 0 var(--rule-strong);
+}
+:root[data-theme="prototype"]:not(:has(.print-sheet)) .nav__item.is-active {
+  background: var(--surface); color: var(--ink); box-shadow: inset 3px 0 0 #c48a2c;
+}
+:root[data-theme="prototype"]:not(:has(.print-sheet)) :is(.panel, .tprof__panel, .dbrand__card, .dhome__tile, .cstud__card, .gtal__card) {
+  border-radius: var(--radius-card);
+}
