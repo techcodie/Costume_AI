@@ -2687,6 +2687,23 @@ export const vendors = pgTable('vendors', {
   retiredAt: timestamp('retired_at', { withTimezone: true }),
   retiredReason: text('retired_reason'),
 
+  /** 0094. The workshop's own details, as the team typed them. All optional. */
+  tagline: text('tagline'),
+  speciality: text('speciality'),
+  masterTailor: text('master_tailor'),
+  teamSize: integer('team_size'),
+  foundedYear: integer('founded_year'),
+  address: text('address'),
+  website: text('website'),
+  /** A link to a workshop video, never an upload; attributed like a standing. */
+  videoUrl: text('video_url'),
+  videoSetBy: uuid('video_set_by').references(() => users.id, { onDelete: 'restrict' }),
+  videoSetAt: timestamp('video_set_at', { withTimezone: true }),
+  /** An uploaded cover image. Key derived server-side; all three or none. */
+  coverStorageKey: text('cover_storage_key'),
+  coverSha256: text('cover_sha256'),
+  coverMediaType: text('cover_media_type'),
+
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -2695,7 +2712,7 @@ export const vendors = pgTable('vendors', {
   check('vendors_name_usable',
     sql`btrim(${t.name}) <> '' and length(${t.name}) <= 200`),
   check('vendors_kind_valid',
-    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other')`),
+    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other','raw_material','factory')`),
   check('vendors_standing_valid',
     sql`${t.standing} in ('none','preferred','do_not_use')`),
   // An iff. `standing` is NOT NULL so the discriminant is total, and each arm
@@ -3563,3 +3580,128 @@ export const deletionAudit = pgTable('deletion_audit', {
   check('deletion_audit_reason_usable',
     sql`${t.reason} is null or length(btrim(${t.reason})) between 1 and 500`),
 ]);
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The Tailor Network, part 1 (0094–0098). Columns and keys only here; every
+ * CHECK lives in its migration, with the reasoning, and is audited by
+ * packages/db/test/constraints.test.ts.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/** 0094. A workshop in more than one place. */
+export const vendorBranches = pgTable('vendor_branches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  label: text('label').notNull(),
+  address: text('address'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('vendor_branches_vendor_idx').on(t.vendorId)]);
+
+/** 0094. The team's words for what a workshop does; unique per vendor, case-insensitively. */
+export const vendorTags = pgTable('vendor_tags', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  tag: text('tag').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+/** 0095. Reviews written by members of this org — never a rating from nobody. */
+export const reviews = pgTable('reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  rating: integer('rating').notNull(),
+  comment: text('comment'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('reviews_vendor_idx').on(t.vendorId)]);
+
+/** 0096. What a production asked a workshop to make. Total computed from lines. */
+export const purchaseOrders = pgTable('purchase_orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  title: text('title').notNull(),
+  changeKey: text('change_key'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  status: text('status').notNull().default('draft'),
+  orderedOn: date('ordered_on').notNull(),
+  dueOn: date('due_on'),
+  deliveredOn: date('delivered_on'),
+  currency: text('currency').notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('purchase_orders_vendor_idx').on(t.vendorId),
+  index('purchase_orders_project_idx').on(t.projectId),
+]);
+
+export const purchaseOrderLines = pgTable('purchase_order_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  purchaseOrderId: uuid('purchase_order_id').notNull()
+    .references(() => purchaseOrders.id, { onDelete: 'cascade' }),
+  description: text('description').notNull(),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+  unit: text('unit').notNull(),
+  rateMinor: bigint('rate_minor', { mode: 'number' }).notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('purchase_order_lines_po_idx').on(t.purchaseOrderId)]);
+
+/** 0097. Other clients of a workshop, as noted by your team. */
+export const vendorClients = pgTable('vendor_clients', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('other'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('vendor_clients_vendor_idx').on(t.vendorId)]);
+
+/** 0097. Study materials: a link or an uploaded PDF, exactly one. */
+export const vendorDocuments = pgTable('vendor_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  url: text('url'),
+  storageKey: text('storage_key'),
+  sha256: text('sha256'),
+  byteSize: integer('byte_size'),
+  filename: text('filename'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('vendor_documents_vendor_idx').on(t.vendorId)]);
+
+/** 0098. Every "image with a name" library, told apart by `library`. */
+export const libraryItems = pgTable('library_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  library: text('library').notNull(),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  category: text('category'),
+  year: integer('year'),
+  note: text('note'),
+  storageKey: text('storage_key'),
+  sha256: text('sha256'),
+  mediaType: text('media_type'),
+  byteSize: integer('byte_size'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('library_items_vendor_idx').on(t.vendorId, t.library)]);
