@@ -215,9 +215,13 @@ async function readProfile(tx: OrgTx, storage: Storage, id: string): Promise<Rec
 }
 
 export function registerTailorNetwork(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
-  for (const spec of [BRANCHES, TAGS, CLIENTS, WORK]) registerLibrary(app, orgRoute, storage, spec);
-  // CAPABILITIES shares WORK's item routes; only its collection is registered.
+  for (const spec of [BRANCHES, TAGS, CLIENTS]) registerLibrary(app, orgRoute, storage, spec);
+  // The catalogue and capabilities (and, in part 2, request photos) share one
+  // item path, /v1/library-items/:id, registered ONCE without a fixed library
+  // so it reaches an item in any of them; each list registers its collection.
+  registerLibrary(app, orgRoute, storage, { ...WORK, itemPath: undefined });
   registerLibrary(app, orgRoute, storage, { ...CAPABILITIES, itemPath: undefined });
+  registerLibrary(app, orgRoute, storage, { ...WORK, noun: 'library item', fixed: undefined, itemsOnly: true });
 
   /** The cover image and the video link, as the hero reads them. The rest of the
    *  row comes from GET /v1/vendors, which already carries every field. */

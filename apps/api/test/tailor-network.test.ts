@@ -345,3 +345,14 @@ describe('study materials', () => {
     expect(both.statusCode).toBe(400);
   });
 });
+
+describe('the shared item route', () => {
+  it('edits and deletes a capability as well as a catalogue piece', async () => {
+    const cap = await call('POST', `/v1/vendors/${vendorId}/capabilities`, { title: 'Pleating' });
+    expect(cap.statusCode, cap.body).toBe(201);
+    const id = cap.json().item.id as string;
+    const edit = await call('PATCH', `/v1/library-items/${id}`, { note: 'Knife and box pleats' });
+    expect(edit.statusCode, edit.body).toBe(200);
+    expect((await call('DELETE', `/v1/library-items/${id}`)).statusCode).toBe(204);
+  });
+});

@@ -218,6 +218,8 @@ export interface LibrarySpec {
    * member's note is a 404 exactly like a note that does not exist.
    */
   privateToAuthor?: boolean;
+  /** Register only the item routes (PATCH, DELETE) — for one item path shared by several lists. */
+  itemsOnly?: boolean;
 }
 
 interface Row extends Record<string, unknown> {
@@ -321,14 +323,14 @@ export function registerLibrary(
     return { id: ownerId };
   };
 
-  app.get(spec.listPath, orgRoute(async ({ tx, membership, request, reply }) => {
+  if (spec.itemsOnly !== true) app.get(spec.listPath, orgRoute(async ({ tx, membership, request, reply }) => {
     const owner = await ownerOf(tx, request);
     if ('error' in owner) return reply.code(owner.status).send({ error: owner.error });
     const rows = await listItems(tx, spec, owner.id, membership.userId);
     return { items: rows.map((r) => toItem(spec, r, storage)), count: rows.length };
   }));
 
-  app.post(spec.listPath, orgRoute(async ({ tx, membership, request, reply }) => {
+  if (spec.itemsOnly !== true) app.post(spec.listPath, orgRoute(async ({ tx, membership, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const unknown = unknownFields(body, known);
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
