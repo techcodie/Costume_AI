@@ -16,6 +16,8 @@ import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import { CoStars, type CoStarSource } from '../../../components/CoStars';
+import { CharacterProfileFrame } from '../../../components/CharacterProfileFrame';
+import type { Profile } from '../../../lib/character-page';
 import type { BreakdownExport } from '../../../lib/breakdown-export';
 import type { CharacterDetail } from '../../../lib/api';
 
@@ -94,11 +96,19 @@ export default async function CharacterPage(
   }
   if (character === null) notFound();
 
+  // The team's profile, for the frame's hero. A failed read shows the hero without it.
+  let profile: Profile | null = null;
+  try {
+    const p = await apiFetch<{ profile: Profile | null }>(session, `/v1/characters/${id}/profile`);
+    profile = p.ok ? p.body.profile : null;
+  } catch { profile = null; }
+
   const speaking = character.appearances.filter((a) => a.speaking).length;
   const voiceOnly = character.appearances.filter((a) => !a.physicallyPresent).length;
 
   return (
     <Shell crumb={character.projectTitle} item={character.canonicalName}>
+      <CharacterProfileFrame character={character} profile={profile} tab="overview">
       <header className="character-head">
         <div className="character-head__main">
           <Link className="link link--back" href="/characters">← Roster</Link>
@@ -183,6 +193,7 @@ export default async function CharacterPage(
           ))}
         </ul>
       </section>
+      </CharacterProfileFrame>
     </Shell>
   );
 }

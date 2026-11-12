@@ -1,0 +1,72 @@
+/**
+ * A CHARACTER'S PROFILE HERO AND TABS (design 9363–9398), shared by every tab.
+ *
+ * The hero shows what the team recorded (photo, gender only when recorded,
+ * casting note, age as written) beside the parser's facts (scenes, costumes)
+ * and the measurement record's own date. Looks are the character's costumes,
+ * each a Monogram linking to it — no image is invented for a costume.
+ *
+ * Tabs are URLs. Overview is today's page, unchanged below this frame.
+ */
+import Link from 'next/link';
+
+import { GENDER_LABEL, type Profile } from '../lib/character-types';
+import type { CharacterDetail } from '../lib/api';
+import { toDisplay } from '../lib/units';
+import { HeroActions, HeroPhoto } from './CharacterProfile';
+import { Monogram } from './Monogram';
+
+export const CHARACTER_TABS = [
+  { key: 'overview', label: 'Overview', path: '' },
+  { key: 'identity', label: 'Identity & Contact', path: '/identity' },
+  { key: 'measurements', label: 'Measurements', path: '/measurements' },
+  { key: 'moodboard', label: 'Moodboard', path: '/moodboard' },
+  { key: 'hair-makeup', label: 'Hair & Makeup', path: '/hair-makeup' },
+  { key: 'palettes', label: 'Colour Palettes', path: '/palettes' },
+  { key: 'co-stars', label: 'Co-stars', path: '/co-stars' },
+] as const;
+
+export function CharacterProfileFrame({ character, profile, tab, children }: {
+  character: CharacterDetail; profile: Profile | null; tab: (typeof CHARACTER_TABS)[number]['key']; children: React.ReactNode;
+}): React.ReactElement {
+  const m = character.measurements;
+  const height = m?.heightCm ?? null;
+  return (
+    <div className="cprof" data-testid="character-profile">
+      <section className="cprof__hero" data-testid="profile-hero">
+        <HeroPhoto characterId={character.id} name={character.canonicalName} photoUrl={profile?.photoUrl ?? null} />
+        <div className="cprof__hero-main">
+          <h2 className="cprof__name" data-testid="profile-name">
+            {character.canonicalName}
+            {profile?.gender == null ? null : <span className="tprof__pill" data-testid="profile-gender">{GENDER_LABEL[profile.gender]}</span>}
+          </h2>
+          {profile?.roleNote == null ? null : <p className="tprof__muted" data-testid="profile-role">{profile.roleNote}</p>}
+          <dl className="cprof__stats">
+            {profile?.ageText == null ? null : <div><dt>Age</dt><dd data-testid="profile-age">{profile.ageText}</dd></div>}
+            {height === null ? null : <div><dt>Height</dt><dd>{toDisplay(height, 'cm', 'length')} cm</dd></div>}
+            <div><dt>Scenes</dt><dd>{character.sceneCount}</dd></div>
+            <div><dt>Costumes</dt><dd>{character.costumeCount}</dd></div>
+            <div><dt>Measured</dt><dd data-testid="profile-measured">{m === null ? '—' : `on ${m.updatedAt.slice(0, 10)}`}</dd></div>
+          </dl>
+          {character.costumes.length === 0 ? null : (
+            <ul className="cprof__looks" aria-label="Looks" data-testid="profile-looks">
+              {character.costumes.map((c) => (
+                <li key={c.id}>
+                  <Link href={`/characters/${character.id}?costume=${c.id}`} title={c.name}><Monogram name={c.name} size="sm" /></Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <HeroActions characterId={character.id} />
+        </div>
+      </section>
+      <nav className="cprof__tabs" aria-label="Character profile" data-testid="profile-tabs">
+        {CHARACTER_TABS.map((t) => (
+          <Link key={t.key} href={`/characters/${character.id}${t.path}`} className={`dhome__tab${t.key === tab ? ' is-current' : ''}`}
+            aria-current={t.key === tab ? 'page' : undefined} data-testid={`profile-tab-${t.key}`}>{t.label}</Link>
+        ))}
+      </nav>
+      <div className="cprof__screen">{children}</div>
+    </div>
+  );
+}

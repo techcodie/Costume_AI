@@ -12,6 +12,8 @@ import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Character } from '../../lib/api';
+import type { Profile } from '../../lib/character-page';
+import { CharacterLibrary } from '../../components/CharacterProfile';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +21,18 @@ interface Roster {
   projectId: string;
   projectTitle: string;
   characters: Character[];
+}
+
+/** The team's profiles for the cards. A failed read leaves the cards without them — the roster is still the parser's. */
+async function loadProfiles(): Promise<Profile[]> {
+  const session = await readSession();
+  if (session === null) return [];
+  try {
+    const r = await apiFetch<{ profiles?: Profile[] }>(session, `/v1/projects/${session.projectId}/character-profiles`);
+    return r.ok ? r.body.profiles ?? [] : [];
+  } catch {
+    return [];
+  }
 }
 
 async function loadRoster(): Promise<{ roster: Roster | null; unreachable: boolean }> {
@@ -37,7 +51,7 @@ async function loadRoster(): Promise<{ roster: Roster | null; unreachable: boole
 
 export default async function CharactersPage() {
   const session = await readSession();
-  const { roster, unreachable } = await loadRoster();
+  const [{ roster, unreachable }, profiles] = await Promise.all([loadRoster(), loadProfiles()]);
 
   return (
     <PageShell
@@ -68,63 +82,7 @@ export default async function CharactersPage() {
           </p>
         </section>
       ) : (
-        <>
-          <div className="sheet-bar">
-            <span className="sheet-bar__label">ROSTER</span>
-            <span className="sheet-bar__count" data-testid="character-count">
-              {roster.characters.length} characters
-            </span>
-            <span className="sheet-bar__rule" />
-          </div>
-
-          <div className="roster" data-testid="roster">
-            {roster.characters.map((character) => (
-              <Link
-                key={character.id}
-                href={`/characters/${character.id}`}
-                className="roster-card"
-                data-testid="character-card"
-              >
-                <h3 className="roster-card__name">{character.canonicalName}</h3>
-
-                <dl className="roster-card__facts">
-                  <div className="roster-card__fact">
-                    <dt>Scenes</dt>
-                    <dd>{character.sceneCount}</dd>
-                  </div>
-                  <div className="roster-card__fact">
-                    <dt>Speaking</dt>
-                    <dd>{character.speakingSceneCount}</dd>
-                  </div>
-                  <div className="roster-card__fact">
-                    <dt>Costumes</dt>
-                    <dd>{character.costumeCount}</dd>
-                  </div>
-                </dl>
-
-                {/* Every printed spelling the parser saw. NOT resolved into
-                    one person — that is alias resolution and it is the LLM's
-                    job, so showing them merged here would claim a judgement
-                    nothing has made. */}
-                {character.aliases.length > 1 ? (
-                  <div className="roster-card__aliases">
-                    {character.aliases.map((alias) => (
-                      <span key={alias} className="roster-card__alias">{alias}</span>
-                    ))}
-                  </div>
-                ) : null}
-
-                <div
-                  className={`roster-card__measure${
-                    character.hasMeasurements ? ' is-recorded' : ''}`}
-                  data-testid="measure-state"
-                >
-                  {character.hasMeasurements ? 'measured' : 'not measured'}
-                </div>
-              </Link>
-            ))}
-          </div>
-        </>
+        <CharacterLibrary characters={roster.characters} profiles={profiles} />
       )}
     </PageShell>
   );

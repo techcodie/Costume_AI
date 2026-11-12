@@ -433,6 +433,13 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
    */
   for (const route of [
     `/characters/${NOWHERE_ID}`,
+    // Prompt 8: a character profile's tabs.
+    `/characters/${NOWHERE_ID}/identity`,
+    `/characters/${NOWHERE_ID}/measurements`,
+    `/characters/${NOWHERE_ID}/moodboard`,
+    `/characters/${NOWHERE_ID}/hair-makeup`,
+    `/characters/${NOWHERE_ID}/palettes`,
+    `/characters/${NOWHERE_ID}/co-stars`,
     `/measurements/specs/${NOWHERE_ID}`,
     `/design-requests/${NOWHERE_ID}`,
     `/merchandise/${NOWHERE_ID}`,
@@ -495,6 +502,12 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* Parameterised, and covered above with a placeholder id — the walk
          yields the literal bracket form, which no `page.goto` ever uses. */
       '/characters/[id]',
+      '/characters/[id]/identity',
+      '/characters/[id]/measurements',
+      '/characters/[id]/moodboard',
+      '/characters/[id]/hair-makeup',
+      '/characters/[id]/palettes',
+      '/characters/[id]/co-stars',
       '/characters/[id]/costumes/[costumeId]/sheet',
       '/measurements/specs/[id]',
       '/measurements/specs/[id]/print',
