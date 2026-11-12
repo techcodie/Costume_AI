@@ -2,6 +2,13 @@ import { NextResponse } from 'next/server';
 
 import { apiFetch, readSession } from '../../../../../../../lib/proxy';
 
+/**
+ * Same proxy-hop timeout the analyse route documents at length — POST here
+ * holds an image edit open through the same image provider as Scene Studio's
+ * images route. See the analyse route for why 60.
+ */
+export const maxDuration = 60;
+
 type Context = { params: Promise<{ id: string; imageId: string }> };
 
 /** Every AI version of the image and its back view, newest first. */

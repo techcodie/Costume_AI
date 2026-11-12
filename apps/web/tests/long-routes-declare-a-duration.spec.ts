@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROUTES = path.join(HERE, '..', 'app', 'api', 'scripts', '[id]');
+const ROUTES = path.join(HERE, '..', 'app', 'api');
 
 /**
  * The routes whose POST runs model or image work inline, and nothing else.
@@ -39,7 +39,13 @@ const ROUTES = path.join(HERE, '..', 'app', 'api', 'scripts', '[id]');
  * nothing and generates nothing" — it composes the text a request WOULD send.
  * A timeout there would be cargo-culted rather than reasoned.
  */
-const LONG_RUNNING = ['analyse', 'looks', 'images'] as const;
+const LONG_RUNNING = [
+  'scripts/[id]/analyse',
+  'scripts/[id]/looks',
+  'scripts/[id]/images',
+  // The moodboard studio's "Apply changes with AI": an image edit, inline.
+  'moodboards/[id]/images/[imageId]/edits',
+] as const;
 
 test.describe('long-running proxy routes declare a duration', () => {
   for (const route of LONG_RUNNING) {
