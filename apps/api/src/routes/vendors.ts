@@ -43,6 +43,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
+import { readFields, type Field } from '../library.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { deriveCostumes } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
@@ -59,7 +60,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 const CHANGE_KEY = /^c:[^:]+:(p|m|a):[0-9a-z]+$/;
 
-const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other'] as const;
+const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory'] as const;
 const ROLES = ['making', 'supplying', 'altering', 'embroidery'] as const;
 /** Deliberately no `verified`. See the header. */
 const STANDINGS = ['none', 'preferred', 'do_not_use'] as const;
@@ -86,7 +87,43 @@ interface VendorRow {
   retired_reason: string | null;
   created_at: string;
   assignment_count: string;
+  // 0094 — the workshop's own details.
+  tagline: string | null;
+  speciality: string | null;
+  master_tailor: string | null;
+  team_size: number | null;
+  founded_year: number | null;
+  address: string | null;
+  website: string | null;
+  video_url: string | null;
+  has_cover: boolean;
+  tags: string[];
+  // Computed from stored rows (0095, 0096). Null where there is nothing to compute from.
+  active_orders: string;
+  delivered_orders: string;
+  avg_turnaround_days: string | null;
+  on_time: string;
+  on_time_of: string;
+  review_average: string | null;
+  review_count: string;
+  last_activity_at: string;
 }
+
+/**
+ * 0094. The workshop fields a person types, validated by one spec for create
+ * and update. `videoUrl` is handled alongside: setting it records who and when.
+ * The founding year may not be in the future (the table's own bound is fixed).
+ */
+const WORKSHOP_FIELDS: readonly Field[] = [
+  { key: 'tagline', column: 'tagline', kind: 'text', max: 120 },
+  { key: 'speciality', column: 'speciality', kind: 'text', max: 1000 },
+  { key: 'masterTailor', column: 'master_tailor', kind: 'text', max: 120 },
+  { key: 'teamSize', column: 'team_size', kind: 'int', min: 1, max: 10000 },
+  { key: 'foundedYear', column: 'founded_year', kind: 'int', min: 1800, max: new Date().getUTCFullYear() },
+  { key: 'address', column: 'address', kind: 'text', max: 300 },
+  { key: 'website', column: 'website', kind: 'https', max: 300 },
+  { key: 'videoUrl', column: 'video_url', kind: 'https', max: 300 },
+];
 
 function toVendor(r: VendorRow) {
   return {
@@ -112,6 +149,33 @@ function toVendor(r: VendorRow) {
     /** Rows somebody created. Never a fabricated figure. */
     assignmentCount: Number(r.assignment_count),
     createdAt: r.created_at,
+    tagline: r.tagline,
+    speciality: r.speciality,
+    masterTailor: r.master_tailor,
+    teamSize: r.team_size,
+    foundedYear: r.founded_year,
+    address: r.address,
+    website: r.website,
+    videoUrl: r.video_url,
+    hasCover: r.has_cover,
+    tags: r.tags,
+    /*
+     * THE STATS, EACH WITH WHAT IT IS FROM. Computed in SQL from purchase
+     * orders and your team's reviews; null where there is nothing to compute
+     * from, never a 0 that reads as a measurement.
+     */
+    stats: {
+      activeOrders: Number(r.active_orders),
+      deliveredOrders: Number(r.delivered_orders),
+      avgTurnaroundDays: r.avg_turnaround_days === null ? null : Number(r.avg_turnaround_days),
+      /** How many delivered orders the average is from. */
+      turnaroundFrom: Number(r.delivered_orders),
+      /** N of M: delivered on or before due, over delivered orders that had a due date. */
+      onTime: Number(r.on_time_of) === 0 ? null : { n: Number(r.on_time), of: Number(r.on_time_of) },
+      reviewAverage: r.review_average === null ? null : Number(r.review_average),
+      reviewCount: Number(r.review_count),
+      lastActivityAt: r.last_activity_at,
+    },
   };
 }
 
@@ -122,13 +186,56 @@ async function readVendors(tx: OrgTx): Promise<VendorRow[]> {
            v.standing_set_at, u.email as standing_set_by_email,
            v.retired_at, v.retired_reason, v.created_at,
            (select count(*) from costume_vendor_assignments a
-             where a.vendor_id = v.id)::text as assignment_count
+             where a.vendor_id = v.id)::text as assignment_count,
+           v.tagline, v.speciality, v.master_tailor, v.team_size, v.founded_year,
+           v.address, v.website, v.video_url, v.cover_storage_key is not null as has_cover,
+           coalesce((select array_agg(t.tag order by lower(t.tag)) from vendor_tags t
+                     where t.vendor_id = v.id), '{}') as tags,
+           (select count(*) from purchase_orders po where po.vendor_id = v.id
+              and po.status in ('sent','accepted','in_progress','ready'))::text as active_orders,
+           (select count(*) from purchase_orders po where po.vendor_id = v.id
+              and po.status = 'delivered')::text as delivered_orders,
+           (select round(avg(po.delivered_on - po.ordered_on)::numeric, 1) from purchase_orders po
+             where po.vendor_id = v.id and po.status = 'delivered')::text as avg_turnaround_days,
+           (select count(*) from purchase_orders po where po.vendor_id = v.id and po.status = 'delivered'
+              and po.due_on is not null and po.delivered_on <= po.due_on)::text as on_time,
+           (select count(*) from purchase_orders po where po.vendor_id = v.id and po.status = 'delivered'
+              and po.due_on is not null)::text as on_time_of,
+           (select round(avg(r.rating)::numeric, 1) from reviews r
+             where r.vendor_id = v.id)::text as review_average,
+           (select count(*) from reviews r where r.vendor_id = v.id)::text as review_count,
+           greatest(v.updated_at,
+             (select max(po.updated_at) from purchase_orders po where po.vendor_id = v.id),
+             (select max(r.updated_at) from reviews r where r.vendor_id = v.id)) as last_activity_at
     from vendors v
     left join users u on u.id = v.standing_set_by
     order by v.retired_at nulls first, v.name asc`;
 }
 
 /** Trim to null, or the sentinel `'bad'` when the caller sent a non-string. */
+/**
+ * Write the 0094 workshop fields. A video link is attributed: setting one
+ * records who and when; clearing it clears both (vendors_video_is_https_and_attributed).
+ */
+async function writeWorkshop(
+  tx: OrgTx, id: string, values: Map<string, string | number | null>, userId: string,
+): Promise<void> {
+  for (const [column, value] of values) {
+    if (column === 'video_url') {
+      if (value === null) {
+        await tx`update vendors set video_url = null, video_set_by = null, video_set_at = null,
+                   updated_at = now() where id = ${id}::uuid`;
+      } else {
+        await tx`update vendors set video_url = ${value as string}, video_set_by = ${userId}::uuid,
+                   video_set_at = now(), updated_at = now() where id = ${id}::uuid`;
+      }
+      continue;
+    }
+    await tx.unsafe(`update vendors set "${column}" = $1, updated_at = now() where id = $2::uuid`,
+      [value as never, id]);
+  }
+}
+
 function optionalText(body: Record<string, unknown>, key: string): string | null | 'bad' {
   const v = body[key];
   if (v === undefined || v === null) return null;
@@ -208,6 +315,8 @@ export function registerVendors(app: FastifyInstance, orgRoute: OrgRouteWrapper)
     if (notes !== null && notes !== 'bad' && notes.length > NOTES_MAX) {
       return reply.code(400).send({ error: `notes must be ${NOTES_MAX} characters or fewer` });
     }
+    const workshop = readFields(WORKSHOP_FIELDS, body, 'create');
+    if ('error' in workshop) return reply.code(400).send({ error: workshop.error });
 
     const [row] = await tx<{ id: string }[]>`
       insert into vendors
@@ -221,6 +330,7 @@ export function registerVendors(app: FastifyInstance, orgRoute: OrgRouteWrapper)
     if (row === undefined) {
       throw new Error('impossible: the vendor insert returned no row and did not throw');
     }
+    await writeWorkshop(tx, row.id, workshop.values, membership.userId);
 
     const all = await readVendors(tx);
     const created = all.find((v) => v.id === row.id);
@@ -300,6 +410,10 @@ export function registerVendors(app: FastifyInstance, orgRoute: OrgRouteWrapper)
           where id = ${id}::uuid`;
       }
     }
+
+    const workshop = readFields(WORKSHOP_FIELDS, body, 'update');
+    if ('error' in workshop) return reply.code(400).send({ error: workshop.error });
+    await writeWorkshop(tx, id, workshop.values, membership.userId);
 
     for (const [key, column] of [
       ['name', 'name'], ['contactName', 'contact_name'], ['phone', 'phone'],

@@ -50,6 +50,7 @@ import { registerStock } from './routes/stock.js';
 import type { StockConfig } from './moodboards/stock.js';
 import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { registerNav } from './routes/nav.js';
+import { registerTailorNetwork } from './routes/tailor-network.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import { registerScriptDelete } from './routes/script-delete.js';
@@ -535,6 +536,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }
 
   registerScripts(app, orgRoute, storage);
+  // The Tailor Network's profile, orders, reviews and libraries (prototype parity).
+  registerTailorNetwork(app, orgRoute, storage);
   // PROPOSAL — the one delete path, with its audit row. Migration 0078.
   registerScriptDelete(app, orgRoute, storage);
   registerCharacters(app, orgRoute);
