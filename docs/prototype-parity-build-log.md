@@ -648,3 +648,56 @@ playwright talent-market + scene-studio   42 passed (1.4m)
 playwright guards + navigation + chrome   132 passed (2.7m)
 pnpm dev --demo                     tier N  6 talent profiles · 12 portfolio images · 3 jobs · 4 reviews · 8 listings · 3 enquiries · saves
 ```
+
+---
+
+## Prompt 11 — The remaining sections — **done**
+
+### What was built
+
+- **Data (0110):** `projects.status` (default development) and a whole-or-none cover;
+  `production_houses.city` / `founded_year`; `script_loglines` in their own table, so the
+  parser's `scripts` row is not given a sentence about the story.
+- **API (`routes/sections.ts`):** Content Studio scripts, logline, report counts, project
+  and house overviews, status / cover / place on new routes, content-type counts, dashboard tiles.
+- **Web:** `/content-studio` (+ `/[scriptId]` reader: letterhead, the parser's page count,
+  ScriptBook, print, Send to Scene Studio when it is the current production), `/reports`
+  (twelve kinds, each with a count from its rows), `/budget/overview` (each script's own plan;
+  dashes kept; no cross-currency total), project cards (status, cover, stages N of 6 only when
+  exactly one script exists), house cards (city, year, productions, wrapped), four dashboard
+  tiles. **Nothing in the sidebar or the Workspaces bar is disabled.**
+- **Docs:** `design/README.md`, `docs/what-is-built.md` and the `lib/nav.ts` header record
+  the reversals and what each screen still refuses.
+- **Demo seed (tier O).**
+
+### Not done, said plainly
+
+- **Movie Merch layout pass** (category list, artwork panel, template grid, price summary):
+  not done. Layout-only by the plan's own terms, and the existing pages work; left for a
+  follow-up rather than half-done.
+- **Content Types as the design's tiles:** the existing page already lists, per type, the
+  productions using it — real counts in a table. Not re-laid out as tiles.
+- **Tests that asserted "SOON"** (chrome, reachability, scene-studio) were my own P2 edits
+  anticipating this prompt; each now asserts the link and that nothing is dark.
+
+### Commits
+
+`47c5f6c` db · `b6d5d7d` api · `6d90a05` web + tests + docs · `b4c0b69` seed.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Tests  896 passed (896)
+apps/api vitest run                Test Files  80 passed (80)   Tests  1481 passed (1481)
+playwright sections + chrome + scene-studio + navigation   58 passed (2.1m)
+playwright projects/houses/dashboard + guards              1 failed, 148 passed — reachability's old "still dark" list; evidence copied, test updated
+playwright reachability                                     111 passed (2.1m)
+pnpm dev --demo                     tier O  logline · production status, director and cover · house city and year
+```
+
+---
+
+## Prompt 12 — Scene Studio extras — **skipped (D6)**
+
+D6 was answered "skip". Nothing in Scene Studio's parse, contact sheet, scene panel or upload
+was changed by this build.
