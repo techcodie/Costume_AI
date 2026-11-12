@@ -41,14 +41,20 @@ export async function TailorProfileFrame({ id, tab, children }: {
   let vendor: TailorVendor | undefined;
   let profile: TailorProfile | null = null;
   let clientCount: number | null = null;
+  let patternCount: number | null = null;
+  let openRequests: number | null = null;
   let unreachable = false;
   try {
-    const [list, prof, clients, derived] = await Promise.all([
+    const [list, prof, clients, derived, pats, reqs] = await Promise.all([
       apiFetch<{ vendors?: TailorVendor[] }>(session, '/v1/vendors'),
       apiFetch<TailorProfile>(session, `/v1/vendors/${encodeURIComponent(id)}/profile`),
       apiFetch<{ count?: number }>(session, `/v1/vendors/${encodeURIComponent(id)}/clients`),
       apiFetch<{ count?: number }>(session, `/v1/vendors/${encodeURIComponent(id)}/clientele?projectId=${session.projectId}`),
+      apiFetch<{ count?: number }>(session, `/v1/patterns?vendorId=${encodeURIComponent(id)}`),
+      apiFetch<{ open?: number }>(session, `/v1/projects/${session.projectId}/material-requests?vendorId=${encodeURIComponent(id)}`),
     ]);
+    patternCount = pats.ok ? (pats.body.count ?? 0) : null;
+    openRequests = reqs.ok ? (reqs.body.open ?? 0) : null;
     if (!list.ok) throw new Error(String(list.status));
     vendor = (list.body.vendors ?? []).find((v) => v.id === id);
     profile = prof.ok ? prof.body : null;
@@ -79,7 +85,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
   if (s.avgTurnaroundDays !== null) stats.push({ label: 'Avg. turnaround', value: `${s.avgTurnaroundDays} days`, from: `from ${s.turnaroundFrom} delivered order${s.turnaroundFrom === 1 ? '' : 's'}`, testid: 'turnaround' });
   if (s.onTime !== null) stats.push({ label: 'On time', value: `${s.onTime.n} of ${s.onTime.of}`, from: 'delivered by the due date', testid: 'on-time' });
 
-  const counts: Record<string, number | null> = { clientele: clientCount };
+  const counts: Record<string, number | null> = { clientele: clientCount, patterns: patternCount };
 
   return (
     <PageShell
@@ -153,7 +159,9 @@ export async function TailorProfileFrame({ id, tab, children }: {
       <nav className="tprof__tabs" aria-label="Workshop sections" data-testid="tprof-tabs">
         {TAILOR_TABS.map((t) => {
           const n = counts[t.key];
-          const label = <>{t.label}{n === null || n === undefined ? null : <span className="tprof__tab-num">{n}</span>}</>;
+          const label = t.key === 'requests'
+            ? <>{t.label}{openRequests === null ? null : <span className="tprof__tab-num">{openRequests} open</span>}</>
+            : <>{t.label}{n === null || n === undefined ? null : <span className="tprof__tab-num">{n}</span>}</>;
           if (!t.built) {
             return (
               <span key={t.key} className="tprof__tab is-disabled" aria-disabled="true" data-testid={`tprof-tab-${t.key}`}>

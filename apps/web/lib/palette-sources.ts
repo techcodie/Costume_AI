@@ -38,4 +38,48 @@ export const PALETTE_SOURCES: readonly PaletteSource[] = [
         haystack: `${o.reference} ${o.title} ${o.vendorName}`.toLowerCase(),
       })),
   },
+  // Prompt 4 — patterns, material requests, inventory, quotes, couriers and shipments.
+  {
+    url: '/api/patterns',
+    rows: (body) => ((body as { patterns?: { id: string; name: string; garment: string; vendorId: string | null; vendorName: string | null }[] }).patterns ?? [])
+      .map((p) => ({
+        id: `pattern:${p.id}`, kind: 'Pattern', label: p.name, detail: `Pattern · ${p.garment}${p.vendorName === null ? '' : ` · ${p.vendorName}`}`,
+        href: p.vendorId === null ? '/vendors' : `/vendors/${encodeURIComponent(p.vendorId)}/patterns`,
+        haystack: `${p.name} ${p.garment} ${p.vendorName ?? ''}`.toLowerCase(),
+      })),
+  },
+  {
+    url: '/api/project-material-requests',
+    rows: (body) => ((body as { requests?: { id: string; title: string; vendorId: string; vendorName: string; status: string }[] }).requests ?? [])
+      .map((r) => ({
+        id: `request:${r.id}`, kind: 'Request', label: r.title, detail: `Material request · ${r.vendorName} · ${r.status}`,
+        href: `/vendors/${encodeURIComponent(r.vendorId)}/requests`, haystack: `${r.title} ${r.vendorName}`.toLowerCase(),
+      })),
+  },
+  {
+    url: '/api/inventory',
+    rows: (body) => ((body as { items?: { id: string; name: string; category: string; vendorId: string | null; vendorName: string | null }[] }).items ?? [])
+      .map((i) => ({
+        id: `inventory:${i.id}`, kind: 'Inventory', label: i.name, detail: `Inventory · ${i.category}${i.vendorName === null ? '' : ` · at ${i.vendorName}`}`,
+        href: i.vendorId === null ? '/vendors' : `/vendors/${encodeURIComponent(i.vendorId)}/inventory`,
+        haystack: `${i.name} ${i.category} ${i.vendorName ?? ''}`.toLowerCase(),
+      })),
+  },
+  {
+    url: '/api/project-style-quotes',
+    rows: (body) => ((body as { quotes?: { id: string; title: string; vendorId: string; vendorName: string }[] }).quotes ?? [])
+      .map((q) => ({
+        id: `quote:${q.id}`, kind: 'Quote', label: q.title, detail: `Quote · ${q.vendorName}`,
+        href: `/vendors/${encodeURIComponent(q.vendorId)}/budgeting`, haystack: `${q.title} ${q.vendorName} quote`.toLowerCase(),
+      })),
+  },
+  {
+    url: '/api/project-shipments',
+    rows: (body) => ((body as { shipments?: { id: string; title: string; toLabel: string; trackingRef: string | null; vendorId: string | null }[] }).shipments ?? [])
+      .map((s) => ({
+        id: `shipment:${s.id}`, kind: 'Shipment', label: s.title, detail: `Shipment · to ${s.toLabel}`,
+        href: s.vendorId === null ? '/vendors' : `/vendors/${encodeURIComponent(s.vendorId)}/shipping`,
+        haystack: `${s.title} ${s.toLabel} ${s.trackingRef ?? ''}`.toLowerCase(),
+      })),
+  },
 ];

@@ -11,6 +11,7 @@
  * `tests/class-prefixes-are-registered.spec.ts` reads this file too.
  *
  * @prefix monogram     lineart      libgrid      tlib         tprof
+ * @prefix tpat         treq         tinv         tquote       tship
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -272,6 +273,94 @@
 .tprof__gloss p { margin: 0; font-size: var(--size-micro); color: var(--ink-body); line-height: 1.5; }
 .tprof__doc-form { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); align-items: center; }
 
+/* ── Patterns ─────────────────────────────────────────────────────────── */
+.tpat__grid, .tinv__grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
+.tpat__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tpat__card, .tinv__card {
+  display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0;
+  padding: var(--space-md); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.tpat__preview {
+  position: relative; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  border-radius: var(--radius); background-color: var(--inset);
+  background-image: linear-gradient(var(--rule-faint) 1px, transparent 1px), linear-gradient(90deg, var(--rule-faint) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.tpat__preview img { width: 100%; height: 100%; object-fit: cover; }
+.tpat__name { font-size: var(--size-body); overflow-wrap: anywhere; }
+.tpat__meta { font-size: var(--size-meta); color: var(--ink-body); overflow-wrap: anywhere; }
+.tpat__actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
+
+/* ── Material requests and the team thread ───────────────────────────── */
+.treq { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-xl); align-items: start; }
+.treq__main { display: flex; flex-direction: column; gap: var(--space-xl); min-width: 0; }
+.treq__form { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); align-items: end; }
+.treq__form .button { justify-self: start; }
+.treq__photos { list-style: none; margin: 0; padding: 0; grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.treq__photos li {
+  display: inline-flex; gap: var(--space-sm); align-items: center; padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--rule); border-radius: 999px; font-size: var(--size-micro);
+}
+.treq__spec { margin: 0; font-size: var(--size-meta); color: var(--ink-body); }
+.treq__thread {
+  position: sticky; top: var(--space-3xl); display: flex; flex-direction: column; gap: var(--space-md); min-width: 0;
+  padding: var(--space-xl); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.treq__messages {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-md);
+  max-height: 420px; overflow-y: auto;
+}
+.treq__message {
+  display: flex; flex-direction: column; gap: var(--space-xs); max-width: 88%;
+  padding: var(--space-md); background: var(--inset); border-radius: var(--radius);
+}
+.treq__message.is-mine { align-self: flex-end; background: var(--panel); }
+.treq__message p { margin: 0; font-size: var(--size-meta); overflow-wrap: anywhere; }
+.treq__author { font-size: var(--size-micro); font-weight: 600; color: var(--ink-secondary); }
+.treq__tags { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent-hover); }
+.treq__image { max-width: 100%; border-radius: var(--radius); }
+.treq__composer { display: flex; flex-direction: column; gap: var(--space-sm); }
+.treq__composer .phx__input { flex: 0 0 auto; }
+.treq__composer-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); }
+.treq__attach { display: inline-flex; flex-direction: column; font-size: var(--size-micro); color: var(--ink-body); }
+.treq__attach input { max-width: 180px; }
+
+/* ── Inventory ────────────────────────────────────────────────────────── */
+.tinv__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tinv__restock {
+  margin: 0; padding: var(--space-md) var(--space-lg); background: var(--warn-bg); color: var(--warn-ink);
+  border-radius: var(--radius); font-size: var(--size-meta);
+}
+.tinv__pill {
+  position: absolute; top: var(--space-sm); left: var(--space-sm); padding: 0 var(--space-md); border-radius: 999px;
+  font-family: var(--font-mono); font-size: var(--size-micro); background: var(--good-bg); color: var(--good-ink);
+}
+.tinv__pill.is-low { background: var(--warn-bg); color: var(--warn-ink); }
+.tinv__pill.is-out { background: var(--ink); color: var(--on-accent); }
+
+/* ── Quote ────────────────────────────────────────────────────────────── */
+.tquote__bar, .tquote__status { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: end; }
+.tquote__section { display: flex; flex-direction: column; gap: var(--space-sm); }
+.tquote__section-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--rule); padding-bottom: var(--space-xs); }
+.tquote__table { width: 100%; border-collapse: collapse; font-size: var(--size-meta); }
+.tquote__table th, .tquote__table td { text-align: left; padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--rule-soft); }
+.tquote__table th { font-size: var(--size-micro); text-transform: uppercase; letter-spacing: .5px; color: var(--ink-tertiary); }
+.tquote__add { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: var(--space-sm); }
+.tquote__add .phx__input { min-width: 0; }
+.tquote__totals { display: flex; flex-wrap: wrap; gap: var(--space-2xl); margin: 0; padding-top: var(--space-md); border-top: 2px solid var(--ink); }
+.tquote__totals div { display: flex; flex-direction: column; }
+.tquote__totals dt { font-size: var(--size-micro); text-transform: uppercase; letter-spacing: .5px; color: var(--ink-tertiary); }
+.tquote__totals dd { margin: 0; font-size: var(--size-title); }
+.tquote__over { color: var(--warn-ink); }
+
+/* ── Shipping ─────────────────────────────────────────────────────────── */
+.tship { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--space-xl); align-items: start; }
+.tship__shiprocket {
+  display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: center; justify-content: space-between;
+  padding: var(--space-md) var(--space-lg); border: 1px dashed var(--rule); border-radius: var(--radius); font-size: var(--size-meta);
+}
+.tship__spend { margin: 0; color: var(--ink-body); }
+
 /* `.phx__input` grows to fill a flex column elsewhere; in these forms a field is
    one line high (or its rows, for a textarea), never the height of its row. */
 .tprof__field > .phx__input, .libgrid__field > .phx__input, .tlib__form .phx__input,
@@ -285,6 +374,10 @@
   .libgrid--masonry .libgrid__items { column-count: 3; }
 }
 @media (max-width: 1023px) {
+  .treq, .tship { grid-template-columns: 1fr; }
+  .treq__thread { position: static; }
+  .tpat__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tinv__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tprof__hero { grid-template-columns: 1fr; }
   .tprof__two { grid-template-columns: 1fr; }
   .tprof__actions { flex-direction: row; flex-wrap: wrap; }
@@ -292,6 +385,8 @@
   .tprof__glossary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
+  .tpat__grid, .tinv__grid, .treq__form { grid-template-columns: 1fr; }
+  .tquote__add { grid-template-columns: 1fr 1fr; }
   .tlib__grid { grid-template-columns: 1fr; }
   .libgrid--grid .libgrid__items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .libgrid--masonry .libgrid__items { column-count: 2; }

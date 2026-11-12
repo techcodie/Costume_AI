@@ -105,11 +105,11 @@ export const TAILOR_TABS: readonly { key: string; label: string; path: string; b
   { key: 'clientele', label: 'Clientele', path: '/clientele', built: true },
   { key: 'guide', label: 'Measurement Guide', path: '/guide', built: true },
   { key: 'moodboard', label: 'Moodboard', path: '/moodboard', built: true },
-  { key: 'patterns', label: 'Patterns Library', path: '/patterns', built: false },
-  { key: 'requests', label: 'Material Requests', path: '/requests', built: false },
-  { key: 'inventory', label: 'Inventory', path: '/inventory', built: false },
-  { key: 'budgeting', label: 'Budgeting', path: '/budgeting', built: false },
-  { key: 'shipping', label: 'Shipping', path: '/shipping', built: false },
+  { key: 'patterns', label: 'Patterns Library', path: '/patterns', built: true },
+  { key: 'requests', label: 'Material Requests', path: '/requests', built: true },
+  { key: 'inventory', label: 'Inventory', path: '/inventory', built: true },
+  { key: 'budgeting', label: 'Budgeting', path: '/budgeting', built: true },
+  { key: 'shipping', label: 'Shipping', path: '/shipping', built: true },
 ];
 
 /** Export exactly the rows on screen as CSV, quoting every cell. */

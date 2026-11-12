@@ -3,8 +3,8 @@
 /**
  * The hero's four actions (design 9795–9800).
  *
- *   Message   — the team thread about this tailor lives on Material Requests,
- *               which is built next; until then the button says so.
+ *   Message   — opens Material Requests and focuses the team thread about
+ *               this tailor (members of your team; the tailor does not see it).
  *   Shortlist — sets the standing to preferred, attributed to you.
  *   New Order — opens the order form on the Profile tab.
  *   Suspend   — sets the standing to do-not-use, with a required reason, after
@@ -44,11 +44,9 @@ export function TailorHeroActions({ vendorId, vendorName, standing }: {
 
   return (
     <div className="tprof__actions" data-testid="tprof-actions">
-      <button type="button" className="button button--ghost button--sm" disabled aria-describedby="tprof-message-note"
-        data-testid="tprof-message">
+      <Link href={`/vendors/${vendorId}/requests#thread`} className="button button--ghost button--sm" data-testid="tprof-message">
         Message
-      </button>
-      <small id="tprof-message-note" className="tprof__action-note">The team thread arrives with Material Requests, built next.</small>
+      </Link>
       {standing === 'preferred' ? (
         <button type="button" className="button button--ghost button--sm" data-testid="tprof-unshortlist"
           onClick={() => { void setStanding('none', null); }}>

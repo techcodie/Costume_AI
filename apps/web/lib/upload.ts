@@ -37,3 +37,32 @@ export async function uploadFile(
     return { error: 'The upload could not be sent. Nothing was saved — check the connection and try again.' };
   }
 }
+
+/**
+ * Upload a file whose type the BROWSER cannot be trusted to name — a DXF is
+ * reported as anything from `application/dxf` to an empty string. The extension
+ * is checked here for a quick answer; the API decides the stored type from the
+ * file's extension AND its first bytes, which is the check that counts.
+ */
+export async function uploadByExtension(
+  file: File,
+  extensions: readonly string[],
+  maxBytes: number,
+): Promise<{ sha256: string } | { error: string }> {
+  const ext = file.name.toLowerCase().split('.').pop() ?? '';
+  if (!extensions.includes(ext)) return { error: `Use a ${extensions.map((e) => e.toUpperCase()).join(', ')} file.` };
+  if (file.size > maxBytes) return { error: `That file is too large — up to ${Math.round(maxBytes / 1024 / 1024)} MB.` };
+  try {
+    const digest = await sha256(file);
+    const presigned = await fetch('/api/uploads', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sha256: digest }),
+    });
+    if (!presigned.ok) return { error: 'Could not get an upload address. Nothing was saved — try again.' };
+    const { url } = await presigned.json() as { url: string };
+    const put = await fetch(url, { method: 'PUT', body: file });
+    if (!put.ok) return { error: 'The upload did not finish. Nothing was saved — try again.' };
+    return { sha256: digest };
+  } catch {
+    return { error: 'The upload could not be sent. Nothing was saved — check the connection and try again.' };
+  }
+}
