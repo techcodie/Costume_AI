@@ -701,3 +701,33 @@ pnpm dev --demo                     tier O  logline · production status, direct
 
 D6 was answered "skip". Nothing in Scene Studio's parse, contact sheet, scene panel or upload
 was changed by this build.
+
+---
+
+## Prompt 13 — The design's look (D3) — **done**
+
+- **Mechanism:** `:root[data-theme="prototype"]:not(:has(.print-sheet))` in `parity.css`;
+  `<html data-theme="prototype">` rendered by the server (the default, so no flash); a
+  `beforeInteractive` script removes it when `localStorage['costume-theme'] === 'paper'`, and
+  fails closed to the default. Copied from `web/theme-funky` `c0eb5c6` — the switch only.
+  Control: Settings → Appearance. Print routes never carry the theme (asserted).
+- **Values:** the design's, with two exceptions measured this session: muted `#8a6e3a` is 3.94:1
+  and tertiary `#a68b56` 2.67:1 on the design's own ground `#efe8d8` — below AA for 12.5px
+  text — so they are `#6f5629` (5.66:1) and `#7a5f2e` (4.91:1), same hue.
+- **Tests:** `tokens-mirror-the-stylesheet.spec` pairs every `PROTOTYPE` key with its own
+  property by name; `mood-contrast.spec` repeats the AA check on the new ground (same two moods
+  below 4.5:1, all above 3:1); `theme.spec` asserts default, persistence and the print exemption.
+- **Screenshots** (outside the repo, never committed), 40 files — ten pages × 1440 and 390 ×
+  both themes — in
+  `/private/tmp/claude-501/-Users-ritikgotbusy-Downloads-Costume-AI-main/635be8f4-7951-4bf9-9aaa-9d325c83e04a/scratchpad/theme-shots/`:
+  `/scene`, `/characters`, `/designer`, `/designer/billing`, `/vendors`, `/students`,
+  `/graphic-designers`, `/marketplace`, `/content-studio`, `/settings`.
+
+Commit: `9733ad9`.
+
+```
+playwright tokens-mirror + mood-contrast + settings + class-prefixes   1 failed, 16 passed — an unused 'theme' prefix registered; removed
+playwright class-prefixes          2 passed (39.1s)
+playwright theme                   2 passed (42.9s)
+playwright screenshot capture      1 passed (1.0m)   40 files
+```
