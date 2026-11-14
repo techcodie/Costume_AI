@@ -12,6 +12,7 @@
  * wrong shape: it would have to be appended to all twenty-three routes and
  * would be half-honoured the moment one was missed.
  */
+import { Why } from '../../components/Why';
 import { NoSession } from '../../components/StatePanels';
 import { ProductionIdentity } from '../../components/ProductionIdentity';
 import { ProductionSwitcher } from '../../components/ProductionSwitcher';
@@ -103,12 +104,14 @@ export default async function Projects(): Promise<React.ReactElement> {
             * thing cannot be done while a button does it is worse than
             * either alone.
             */}
-          <p className="panel__detail" data-testid="projects-selection-lives-in-the-session">
-            <b>The production marked CURRENT is what the rest of the product shows.</b>{' '}
-            The selection is held in the session, not in the address bar, so every screen
-            honours it without carrying it — and it is per browser rather than per tab,
-            so two tabs cannot sit on two productions.
-          </p>
+          <div className="panel__detail" data-testid="projects-selection-lives-in-the-session">
+            <p><b>The production marked current is what the rest of the product shows.</b></p>
+            <Why>
+              The selection is held in the session, not in the address bar, so every screen
+              honours it without carrying it — and it is per browser rather than per tab, so two
+              tabs cannot sit on two productions.
+            </Why>
+          </div>
           <p className="panel__detail" data-testid="projects-rename-why">
             The title is the heading on the printed master breakdown and on every
             per-character plot, so it is worth setting before anything is printed.

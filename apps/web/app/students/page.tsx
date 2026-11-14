@@ -159,8 +159,7 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
                 {referenceCount !== null ? ` · ${referenceCount} reference image${referenceCount === 1 ? '' : 's'} on the production’s moodboards.` : ''}
               </p>
               <p className="panel__detail panel__detail--soft" data-testid="students-single-production-note">
-                One production per session, same as the Designer workspace — a student
-                switcher between productions needs a session model that does not exist yet.
+                One production per session, same as the Designer workspace.
               </p>
             </>
           ) : (

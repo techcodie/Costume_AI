@@ -16,6 +16,7 @@
  */
 'use client';
 
+import { Why } from './Why';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 
@@ -79,13 +80,16 @@ export function DesignRequestsIndex({
   if (designRequests.length === 0) {
     return (
       <section className="panel panel--empty" data-testid="design-requests-empty">
-        <div className="panel__eyebrow">NO DESIGN REQUESTS YET</div>
+        <div className="panel__eyebrow panel__eyebrow--phrase">No design requests yet</div>
         <h2 className="panel__headline">Start one from a Moodboard reference</h2>
         <p className="panel__detail">
-          A Design Request turns a reference image and its annotations into a structured ask for
-          a generated concept. Open a reference image on a Moodboard and use &ldquo;Request a
-          design&rdquo; in its detail panel to create the first one.
+          Open a reference image on a Moodboard and use &ldquo;Request a design&rdquo; in its
+          detail panel.
         </p>
+        <Why>
+          A Design Request turns a reference image and its annotations into a structured ask for
+          a generated concept.
+        </Why>
         <p className="panel__detail">
           <Link href="/moodboards" className="button" data-testid="design-requests-empty-cta">
             Go to Moodboards

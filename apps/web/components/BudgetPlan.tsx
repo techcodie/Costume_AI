@@ -25,6 +25,7 @@
  */
 'use client';
 
+import { Why } from './Why';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -436,10 +437,12 @@ function SetupCard({ rateCardCurrency, costumes, busy, notice, onStart }: {
     <section className="budget-setup" data-testid="budget-setup">
       <h2 className="budget-setup__title">Plan this wardrobe line by line</h2>
       <p className="budget-setup__lead">
-        {costumes} {costumes === 1 ? 'costume' : 'costumes'} came from the script. Open any of them to add
-        materials, tailoring, sourcing and overhead lines; every costume you have not planned keeps the rate
-        card&rsquo;s figure until you do.
+        {costumes} {costumes === 1 ? 'costume' : 'costumes'} came from the script.
       </p>
+      <Why label="How planning works">
+        Open any of them to add materials, tailoring, sourcing and overhead lines; every costume
+        you have not planned keeps the rate card&rsquo;s figure until you do.
+      </Why>
       <form className="budget-setup__form" onSubmit={(e) => {
         e.preventDefault();
         if (chosen !== '' && !bad) void onStart(chosen, values);

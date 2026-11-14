@@ -3,6 +3,7 @@
  * far and remaining, read from each script's own budget plan — with the plan's
  * honesty kept: no projection is shown where the plan cannot make one.
  */
+import { Why } from '../../../components/Why';
 import Link from 'next/link';
 
 import { BudgetTabs } from '../../../components/BudgetTabs';
@@ -44,7 +45,8 @@ export default async function BudgetOverview(): Promise<React.ReactElement> {
       {session === null ? <NoSession /> : (<>
         <BudgetTabs active="overview" scriptId={null} />
         <section className="tprof__panel" data-testid="budget-overview">
-          <p className="tprof__muted">From each script&rsquo;s Budget Calculator. A dash means the plan has no figure there — no allocation set, or nothing it can project from.</p>
+          <p className="tprof__muted">From each script&rsquo;s Budget Calculator.</p>
+          <Why>A dash means the plan has no figure there — no allocation set, or nothing it can project from.</Why>
           <div className="phx__table-wrap">
             <table className="phx__table">
               <thead><tr><th scope="col">Production</th><th scope="col">Allocated</th><th scope="col">Projected</th><th scope="col">Paid so far</th><th scope="col">Remaining</th></tr></thead>

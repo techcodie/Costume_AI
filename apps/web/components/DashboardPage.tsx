@@ -49,6 +49,7 @@
  */
 'use client';
 
+import { Why } from './Why';
 import type React from 'react';
 
 /* ─────────────────────────── what the API returns ─────────────────────────
@@ -383,9 +384,12 @@ export function DashboardPage({ data }: { data: DashboardData }): React.ReactEle
                 copy is what stops this reading as a defect list.
               */}
               <p className="dash-figure__note" data-testid="continuity-asserts">
-                This asks; it asserts nothing. A costume spanning a day boundary is where to
-                look, not a fault — a coat worn three days running is routinely correct.
+                This asks; it asserts nothing.
               </p>
+              <Why>
+                A costume spanning a day boundary is where to look, not a fault — a coat worn
+                three days running is routinely correct.
+              </Why>
             </div>
           )}
         </Tile>
@@ -414,7 +418,7 @@ export function DashboardPage({ data }: { data: DashboardData }): React.ReactEle
                 however many other drafts share the org.
               */}
               <p className="dash-figure__provenance" data-testid="spend-scope">
-                ALL SCRIPTS IN THIS ORGANISATION — not this production alone
+                All scripts in this organisation — not this production alone
               </p>
               {spend.since !== null ? (
                 <p className="dash-figure__note" data-testid="spend-since">

@@ -19,6 +19,7 @@
  *    fenced into its own block at the bottom, in its own style, under a
  *    heading that names it. Nothing above that block came from a provider.
  */
+import { Why } from './Why';
 import type { ProductionSummary } from '../lib/api';
 import { SpendMeter } from './SpendMeter';
 
@@ -268,9 +269,11 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
             : (
               <dd className="summary__note summary__reconcile">
                 {Math.round((s.eighths.total / 8 / s.pages.physical) * 100)}% of the{' '}
-                {s.pages.physical} physical pages. <b>These measure different things</b> —
-                length counts written content against a full page, pages count paper. The
-                difference is white space, and it is normal.
+                {s.pages.physical} physical pages. <b>These measure different things.</b>
+                <Why>
+                  Length counts written content against a full page, pages count paper. The
+                  difference is white space, and it is normal.
+                </Why>
               </dd>
             )}
         </div>

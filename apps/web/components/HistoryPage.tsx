@@ -22,6 +22,7 @@
  */
 'use client';
 
+import { Why } from './Why';
 import { useCallback, useState } from 'react';
 
 import { utcDateTime } from '../lib/format';
@@ -117,13 +118,15 @@ export function HistoryPage({
         cancels an earlier one", and only the second is what happens here.
       */}
       <section className="panel" data-testid="history-model">
-        <div className="panel__eyebrow">HOW THIS IS STORED</div>
+        <div className="panel__eyebrow panel__eyebrow--phrase">How this is stored</div>
         <h2 className="panel__headline">This is replayed, not snapshotted</h2>
         <p className="panel__detail">
-          A breakdown is the parse plus every edit, applied in order when it is read. No copy of
-          it is saved at any point, so there is no version to restore — reverting an entry appends
-          a new entry that cancels it, and the list below never gets shorter.
+          A breakdown is the parse plus every edit, applied in order when it is read.
         </p>
+        <Why>
+          No copy of it is saved at any point, so there is no version to restore — reverting an
+          entry appends a new entry that cancels it, and the list below never gets shorter.
+        </Why>
       </section>
 
       <div className="history__columns">
@@ -234,9 +237,9 @@ export function HistoryPage({
           <div className="panel__eyebrow">DRAFTS</div>
           <h2 className="panel__headline">Scripts in this project</h2>
           <p className="panel__detail">
-            A revision of the screenplay is a NEW script, not a change to this one. Its breakdown
-            and its edits are its own — nothing here reverts.
+            A revision of the screenplay is a new script, not a change to this one.
           </p>
+          <Why>Its breakdown and its edits are its own — nothing here reverts.</Why>
           <ol className="history__list">
             {drafts.map((draft) => (
               <li

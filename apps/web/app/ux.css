@@ -609,3 +609,11 @@
   border: 1px solid var(--warn-ink); border-radius: var(--radius);
 }
 .confirm__text { color: var(--warn-ink); font-size: var(--size-meta); max-width: 46ch; }
+
+/* ── "Why?" — the rest of an explanation (Prompt 2b, C.4) ──────────────── */
+.why { margin: calc(-1 * var(--space-sm)) 0 var(--space-lg); font-size: 12.5px; color: var(--ink-body); max-width: 72ch; }
+.why__summary { cursor: pointer; width: fit-content; color: var(--ink-tertiary); text-decoration: underline; text-underline-offset: 3px; font-size: 12px; }
+.why__summary:hover { color: var(--accent); }
+.why[open] .why__summary { margin-bottom: var(--space-sm); }
+.why__body { line-height: 1.6; }
+.why__body p { margin: 0 0 var(--space-sm); }

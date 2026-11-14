@@ -55,6 +55,20 @@ are built (`reachability.spec.ts` and `chrome.spec.ts` now assert that no item i
 convention below still holds for any item added unbuilt in future. What the new screens refuse
 is listed in `design/README.md` and, per screen, in `docs/prototype-parity-build-log.md`.
 
+## 0a · Off the screen, kept here (Update 2's Prompt 2b, November 2026)
+
+A calm page carries no sentences about what the app lacks or how it is built
+(Prompt 2b, C.5). Those sentences are recorded here instead, where they stay
+true and findable:
+
+| Was on | The sentence | Why it is still true |
+|---|---|---|
+| `/students` | "a student switcher between productions needs a session model that does not exist yet" | One production per session, in both workspaces; the page still says that much. |
+| `/costume`, the Wardrobe header | "read-only — corrections are not built yet" | The wardrobe estimate is still read-only except for splitting and joining a costume's scene range (recorded in the edit log); the header now says "read-only". |
+
+Longer explanations that were not about the app's internals were not removed:
+they sit behind a "Why?" fold in the same place (`components/Why.tsx`).
+
 ## 1 · Disabled is a state, not a gap
 
 **Four** sidebar items carry no `href` (`apps/web/components/Sidebar.tsx`,
