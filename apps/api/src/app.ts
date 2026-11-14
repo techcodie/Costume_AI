@@ -52,6 +52,8 @@ import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.j
 import { registerNav } from './routes/nav.js';
 import { registerTailorNetwork } from './routes/tailor-network.js';
 import { registerTailorNetwork2 } from './routes/tailor-network-2.js';
+import { registerTailorRequests } from './routes/tailor-requests.js';
+import { registerTailorSends } from './routes/tailor-sends.js';
 import { registerDesignerHome } from './routes/designer-home.js';
 import { registerBilling } from './routes/billing.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
@@ -547,6 +549,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // The Tailor Network's profile, orders, reviews and libraries (prototype parity).
   registerTailorNetwork(app, orgRoute, storage);
   registerTailorNetwork2(app, orgRoute, storage);
+  // PROPOSAL — preview25's Tailor Network: every send is a request (Update 3, Prompt 3b). Migrations 0111–0114.
+  registerTailorRequests(app, orgRoute, storage);
+  registerTailorSends(app, orgRoute, storage);
   registerDesignerHome(app, orgRoute, storage);
   registerBilling(app, orgRoute);
   registerDesignerCreate(app, orgRoute, storage);

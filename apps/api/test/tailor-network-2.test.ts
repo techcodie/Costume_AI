@@ -118,12 +118,27 @@ describe('material requests and the team thread', () => {
 
   it('a request takes a derived scene key and refuses a scene row id', async () => {
     const ok = await call('POST', `/v1/projects/${projectId}/material-requests`,
-      { vendorId, title: 'Brass buttons', characterId, sceneKey: 'p:abc123', quantity: '24 pieces', urgency: 'priority' });
+      { vendorId, title: 'Brass buttons', characterId, sceneKey: 'p:abc123', quantity: '24 pieces', urgency: 'priority', direction: 'arrange' });
     expect(ok.statusCode, ok.body).toBe(201);
     requestId = ok.json().request.id as string;
+    // Every other field valid, so the 400 is the scene key's and nothing else's.
     const bad = await call('POST', `/v1/projects/${projectId}/material-requests`,
-      { vendorId, title: 'Wool', sceneKey: '3f2a9c1e-0000-4000-8000-000000000000' });
+      { vendorId, title: 'Wool', sceneKey: '3f2a9c1e-0000-4000-8000-000000000000', direction: 'arrange' });
     expect(bad.statusCode).toBe(400);
+    expect(bad.json().error).toContain('sceneKey');
+  });
+
+  it('a request names its list — sending or to arrange — and is never filed by default (0113)', async () => {
+    const missing = await call('POST', `/v1/projects/${projectId}/material-requests`, { vendorId, title: 'Lining' });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json().error).toBe('direction is required');
+    const sending = await call('POST', `/v1/projects/${projectId}/material-requests`,
+      { vendorId, title: 'Charcoal wool', quantity: '12', unit: 'm', supplierName: 'Mill Road Fabrics', direction: 'send' });
+    expect(sending.statusCode, sending.body).toBe(201);
+    expect(sending.json().request).toMatchObject({ direction: 'send', unit: 'm', supplierName: 'Mill Road Fabrics' });
+    // Taken off the list without losing the record of having asked.
+    const off = await call('PATCH', `/v1/material-requests/${sending.json().request.id as string}?projectId=${projectId}`, { status: 'cancelled' });
+    expect(off.statusCode, off.body).toBe(200);
   });
 
   it('a request moves through its statuses; the open count follows', async () => {
@@ -141,7 +156,9 @@ describe('material requests and the team thread', () => {
     const r = await call('POST', `/v1/material-requests/${requestId}/photos?projectId=${projectId}`,
       { title: 'Button reference', sha256, mediaType: 'image/png' });
     expect(r.statusCode, r.body).toBe(201);
-    expect((await call('GET', `/v1/projects/${projectId}/material-requests`)).json().requests[0].photoCount).toBe(1);
+    // By identity, not by position: the list holds more than one request.
+    const listed = (await call('GET', `/v1/projects/${projectId}/material-requests`)).json().requests as { id: string; photoCount: number }[];
+    expect(listed.find((x) => x.id === requestId)?.photoCount).toBe(1);
   });
 
   it("a message posted by one member is read by another, with the request's tags", async () => {
