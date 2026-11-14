@@ -165,7 +165,7 @@ export async function spendFor(
           + coalesce((select sum(cost_usd) from design_request_concepts), 0)
           + coalesce((select sum(cost_usd) from moodboard_image_edits), 0))::text as usd`;
 
-  const sumOf = (list: typeof events): number | null => list.reduce<number | null>((sum, e) => {
+  const sumOf = (list: readonly { usd: string | null }[]): number | null => list.reduce<number | null>((sum, e) => {
     if (e.usd === null) return sum;
     return (sum ?? 0) + Number(e.usd);
   }, list.length === 0 ? null : 0);
