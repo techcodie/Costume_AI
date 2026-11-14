@@ -1565,3 +1565,101 @@ invents counts). Two things specific to these layers:
 
 ---
 ````
+
+---
+
+## Running Update 3 — in Ansh's session, branch `web/tailor-network-preview25`
+
+Ansh ran Update 3 himself (14 November 2026), in his own Claude Code session, on a branch
+cut from `design/preview25-reference` (4209a01, Step 0 already done: preview25 committed
+with Appendix A's changes). `origin/main` re-fetched first: still `f200d27`. Nothing here is
+pushed; Ritik reviews it as a pull request.
+
+**Ownership, said plainly.** `packages/**` (the migrations) and `apps/api/**` are Ritik's;
+on this branch they are proposals for his review, not merges. The shared surfaces this
+branch changes are listed under each prompt. Scene Studio's own files (`app/scene/`,
+`SceneStudio.tsx`, `SceneCard`, `SceneStrip`, `ScenePanel`) were not edited. The
+body-simulation surface was not edited and its specs were not run.
+
+**D8 (how a workshop signs in) is Ritik's to answer.** This run builds Prompt 4b on the
+recommended answer, A, in its own commits, so that B is a matter of dropping them.
+
+## Prompt 2b (Update 2, with Update 3's amendments a–d) — **done**
+
+### What changed
+
+- **One look, no switch (A, amendment a).** The approved design's values are in
+  `lib/tokens.ts` and the `:root` block (Prussian on cream, ochre, Fraunces and Inter,
+  rounded corners, a light rail); AA-darkened where the design's own colour fails small
+  text. Prompt 13's theme attribute, pre-paint script, parity.css theme block, Settings →
+  Appearance and `theme.spec` are removed. Errors use the warning ink and refusals the
+  ochre ink; decorative shadows are gone and floating panels share one overlay shadow.
+- **The shell (B, amendment d).** The sidebar is preview25's for the costume designer:
+  brand, + New Project, MY SPACE (Designer House, Tailor Requests — disabled until 3b),
+  OPERATIONS (Billing, Courier Partners, Inventory, Patterns), WORKSPACE, PRODUCTION,
+  INSPIRATION, and the profile with a role chip. The Menu bar replaces the Workspaces bar
+  (People, My Library, Create; Movie Merchandise, Freelancers, Costume Marketplace;
+  Search and Help). The production is the first breadcrumb, with its switcher. Header
+  Search/Share are gone; the context bar is Scene Studio's only.
+- **Nothing became unreachable.** Costume workspace is Scene Studio's fourth tab; Cast &
+  Mood a tab beside Characters; the budget plan a tab of Budgeting (BudgetTabs gained
+  "Across productions"); Summary, Revision History and the print exports are reports in
+  the Reports library; Embroidery Studio and Design Requests are in Create. Designer
+  House shows Overview · Research notes as tabs instead of its five-group rail; the rail's
+  counts sit on the Menu bar's entries.
+- **Banners and state lines.** Both banners are one 32px line with their honesty sentence
+  and a "Why?"; state lines are sentence case (outside `app/scene/`).
+- **A calm page (C).** 85 uppercase-monospace rules became kickers (`--ink-label`);
+  sentences set in mono are Inter; phrase labels keep their case; one level of box, the
+  design's buttons, inputs and warnings; stat figures in Fraunces 26px; 35 long
+  paragraphs folded behind "Why?" (warnings, refusals and model provenance never
+  folded); two internals sentences moved to `docs/what-is-built.md`. Home's checklist is
+  folded to one line and the tour is never offered on load.
+- **E.** `spendFor` counts every table a priced kind saves its work in, so a kept image
+  is no longer "spent on work that did not save"; `attribute_choice` is reported apart.
+
+### Deviations, with the reason
+
+| What | Why |
+|---|---|
+| The Students corner button sits at the right end of the breadcrumb row, not fixed at the top right | Fixed, it covered the Menu bar's Search and Help and the banner line, and the bar could not keep to one row at 1440px. preview25 has no such button for designers at all |
+| Search and Help are icon buttons (named "Search", "Help") at the Menu bar's end | So the bar keeps to one row at 1440px, as the design's does |
+| No tab strip on /summary and /history | Prompt 11's Reports library links every report; the Reports item stays current on both |
+| `app/scene/*` keep uppercase state lines; C.10 (one script panel on Scene Studio) not done | Scene Studio's files are Ritik's |
+| Body-simulation, moodboard-studio and print-sheet CSS families not swept; `.actorws__seg` (a body-simulation class reused by Embroidery) is still uppercase mono | Owned elsewhere, or paper |
+| The script book's page-gutter shadows kept | They draw paper, not chrome |
+
+### Shared-surface changes
+
+`lib/tokens.ts` + `:root` (values; new `highlight*`, `inkLabel`, `RADIUS.card/panel`,
+`SIZE.pageTitle`; `THEMES`/`PROTOTYPE` removed) · `lib/nav.ts` (groups, `MENU_*`,
+`sidebarKeyFor`/`menuKeyFor`; `WORKSPACES` removed) · `Sidebar.tsx`, `PageShell.tsx`,
+`DesignerFrame.tsx`, `StudentNav.tsx`, `HelpPanel.tsx` (a `compact` option), `NavIcon.tsx`
+(icons added), `BudgetTabs.tsx`, `SceneStudioTabs.tsx`, `DevBanner.tsx`, `DemoBanner.tsx` ·
+new `MenuBar.tsx`, `CornerSwitch.tsx`, `PageCrumbs.tsx`, `SectionTabs.tsx`, `Why.tsx` ·
+deleted `WorkspacesBar.tsx`, `HeaderActions.tsx`, `AppearanceSetting.tsx` ·
+`apps/api/src/spend/usage.ts` (additive: `uncomparedUsd`).
+
+### Commits
+
+`26da76c` look · `9f60c18` shell · `acd4c21` banners and state lines · `2db0793` Home ·
+`40a92c2` api spend · `94c0b28` calm page · `8aced19` one sentence per panel ·
+`4e1eb97` test.
+
+### Runner output (this session)
+
+```
+baseline, untouched branch:  db  Tests  896 passed (896)
+                             api Test Files  80 passed (80) · Tests  1481 passed (1481)
+apps/api spend.test           Tests  7 passed (7)      (the two new tests: 2 failed | 5 passed on the old code)
+playwright tokens-mirror mood-contrast class-prefixes breakpoints no-hardcoded-colour
+           navigation chrome getting-started                       30 passed (1.1m)
+playwright preview22-look cast-scope history settings summary-figures measurement-glossary
+           workspaces dashboard students designer-home designer-operations
+           workflow-index-pages production-houses failure-visibility reachability
+           wardrobe-spend getting-started                  1 failed · 239 passed (3.7m)
+           (the look spec on "Continue where you left off"; fixed, evidence copied first)
+playwright preview22-look                                          6 passed (42.6s)
+```
+
+The full web suite runs at the end of 4b, after every shell and tailor change is in.
