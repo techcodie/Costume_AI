@@ -315,11 +315,25 @@ export function registerTailorSends(app: FastifyInstance, orgRoute: OrgRouteWrap
         const s = breakdown?.scenes.find((x) => x.key === g.scene_key);
         return s === undefined ? 'a scene no longer in the breakdown' : `Scene ${s.number}`;
       })();
+    /*
+     * In the order the page lists them: garment types as the type list has
+     * them, points as their garment has them. The rows' ids are random uuids,
+     * so the query's order says nothing about either; a type or point no longer
+     * listed goes last, by name.
+     */
+    const types = await garmentTypes(tx);
+    const typeNames = types.map((t) => t.name);
+    const rank = (list: readonly string[], x: string): number => { const i = list.indexOf(x); return i === -1 ? list.length : i; };
     const lines = characters.map(([cid, name]) => {
       const mine = values.filter((v) => v.character_id === cid);
-      const garments = [...new Set(mine.map((v) => v.garment_type))];
-      const rows = garments.map((gt) => `  ${gt} — ${mine.filter((v) => v.garment_type === gt)
-        .map((v) => `${v.point} ${v.value_text}${v.source === 'size_chart' ? ' (size chart)' : ''}`).join(', ')}`);
+      const garments = [...new Set(mine.map((v) => v.garment_type))]
+        .sort((a, b) => rank(typeNames, a) - rank(typeNames, b) || a.localeCompare(b));
+      const rows = garments.map((gt) => {
+        const points = types.find((t) => t.name === gt)?.points ?? [];
+        const cells = mine.filter((v) => v.garment_type === gt)
+          .sort((a, b) => rank(points, a.point) - rank(points, b.point) || a.point.localeCompare(b.point));
+        return `  ${gt} — ${cells.map((v) => `${v.point} ${v.value_text}${v.source === 'size_chart' ? ' (size chart)' : ''}`).join(', ')}`;
+      });
       return [`${name}:`, ...(rows.length === 0 ? ['  No values; see the image.'] : rows)].join('\n');
     });
     const files: NewFile[] = images.map((i) => ({
@@ -744,13 +758,30 @@ export function registerTailorSends(app: FastifyInstance, orgRoute: OrgRouteWrap
            b.per_garment_minor::text, b.currency, b.request_id
     from tailor_budget_lines b left join characters c on c.id = b.character_id
     where b.vendor_id = ${vendorId}::uuid and b.project_id = ${projectId}::uuid
-      and (b.request_id is not null) = ${sent}
-    order by b.created_at asc, b.id asc`;
+      and (b.request_id is not null) = ${sent}`;
+
+  /**
+   * Scene by scene, character by character — the tab's own sentence: scenes in
+   * the breakdown's order, then the character's name. Not the rows' timestamps
+   * or ids: a save re-inserts every line in ONE transaction, so the timestamps
+   * tie and the ids are new on every save, and the page and the sent message
+   * would list the lines in a different order each time. A scene no longer in
+   * the breakdown goes last, by key.
+   */
+  const inScriptOrder = <L extends { scene_key: string; character_name: string | null; garments: number; per_garment_minor: string }>(
+    lines: readonly L[], scenes: readonly { key: string }[],
+  ): L[] => {
+    const rank = new Map(scenes.map((s, i) => [s.key, i]));
+    const at = (key: string): number => rank.get(key) ?? scenes.length;
+    return [...lines].sort((a, b) => at(a.scene_key) - at(b.scene_key) || a.scene_key.localeCompare(b.scene_key)
+      || (a.character_name ?? '').localeCompare(b.character_name ?? '')
+      || a.garments - b.garments || Number(a.per_garment_minor) - Number(b.per_garment_minor));
+  };
 
   app.get('/v1/vendors/:id/budget-lines', orgRoute(async ({ tx, request, reply }) => {
     const ctx = await contextOf(tx, request);
     if ('error' in ctx) return reply.code(ctx.status).send({ error: ctx.error });
-    const draft = await readLines(tx, ctx.vendorId, ctx.projectId, false);
+    const draft = inScriptOrder(await readLines(tx, ctx.vendorId, ctx.projectId, false), (await productionBreakdown(tx, ctx.projectId)).scenes);
     const sent = await tx<{ id: string; created_at: Date | string; budget_minor: string | null; currency: string | null; garments: string | null }[]>`
       select r.id, r.created_at, r.budget_minor::text, r.currency,
              (select sum(b.garments)::text from tailor_budget_lines b where b.request_id = r.id) as garments
@@ -826,15 +857,16 @@ export function registerTailorSends(app: FastifyInstance, orgRoute: OrgRouteWrap
   app.post('/v1/vendors/:id/budget-sends', orgRoute(async ({ tx, membership, request, reply }) => {
     const ctx = await contextOf(tx, request);
     if ('error' in ctx) return reply.code(ctx.status).send({ error: ctx.error });
-    const draft = await readLines(tx, ctx.vendorId, ctx.projectId, false);
-    if (draft.length === 0) {
+    const saved = await readLines(tx, ctx.vendorId, ctx.projectId, false);
+    if (saved.length === 0) {
       return reply.code(400).send({ error: 'Complete at least one row (scene, character, garments, budget)' });
     }
-    const currencies = [...new Set(draft.map((d) => d.currency))];
+    const currencies = [...new Set(saved.map((d) => d.currency))];
     if (currencies.length !== 1) return reply.code(400).send({ error: 'every line must be in one currency' });
     const currency = currencies[0] as string;
     const breakdown = await productionBreakdown(tx, ctx.projectId);
     const scenes = new Map(breakdown.scenes.map((s) => [s.key, s]));
+    const draft = inScriptOrder(saved, breakdown.scenes);
     const total = draft.reduce((n, d) => n + d.garments * Number(d.per_garment_minor), 0);
     const garments = draft.reduce((n, d) => n + d.garments, 0);
     const text = [
@@ -846,6 +878,7 @@ export function registerTailorSends(app: FastifyInstance, orgRoute: OrgRouteWrap
       }),
       `Total: ${money(total, currency)}`,
     ].join('\n');
+    const items: NewItem[] = [];
     const copies: string[] = [];
     try {
       for (const d of draft) {
@@ -857,14 +890,13 @@ export function registerTailorSends(app: FastifyInstance, orgRoute: OrgRouteWrap
           returning id`;
         if (c === undefined) throw new Error('impossible: the line copy returned no row');
         copies.push(c.id);
+        items.push({ kind: 'budget_line', refId: c.id, sceneKey: d.scene_key, characterId: d.character_id });
       }
       const requestId = await writeRequest(tx, {
         orgId: membership.orgId, projectId: ctx.projectId, vendorId: ctx.vendorId, kind: 'budget',
         subject: `Budget — ${draft.length} scene/character line${draft.length === 1 ? '' : 's'}`,
         budget: { minor: total, currency }, author: { kind: 'member', userId: membership.userId },
-        items: copies.map((id, i): NewItem => ({
-          kind: 'budget_line', refId: id, sceneKey: draft[i]?.scene_key ?? null, characterId: draft[i]?.character_id ?? null,
-        })),
+        items,
         message: text,
       });
       await tx`update tailor_budget_lines set request_id = ${requestId}::uuid where id = any(${copies}::uuid[])`;

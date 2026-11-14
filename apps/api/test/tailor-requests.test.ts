@@ -223,6 +223,31 @@ describe('each tab sends one request', () => {
     expect(listed).toHaveLength(1);
   });
 
+  it('Measurement Guide: points arrive in their garment\'s order and garments in the type list\'s, however they were stored', async () => {
+    // Given backwards: Shirt before Jacket, and Jacket's eight points last to first.
+    const jacket = ['Chest', 'Waist', 'Shoulder', 'Sleeve', 'Bicep', 'Cuff', 'Back length', 'Across back'];
+    const made = await call('POST', `/v1/vendors/${vendorId}/measurement-guides?projectId=${projectId}`, {
+      sceneKey: null, shot: null,
+      characters: [{ characterId: vesna, values: [
+        { garment: 'Shirt', point: 'Chest', value: '2 in', source: 'typed' },
+        { garment: 'Shirt', point: 'Neck', value: '1 in', source: 'typed' },
+        ...jacket.map((point, i) => ({ garment: 'Jacket', point, value: `${i + 1} in`, source: 'typed' })).reverse(),
+      ] }],
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const sent = await call('POST', `/v1/measurement-guides/${made.json().guideId as string}/send?projectId=${projectId}`);
+    expect(sent.statusCode, sent.body).toBe(201);
+    const detail = (await call('GET', `/v1/tailor-requests/${sent.json().requestId as string}`)).json();
+    expect(detail.messages).toHaveLength(1);
+    // Ordered by row id this came out shuffled: the ids are random uuids.
+    expect(detail.messages[0].body).toBe([
+      'All scenes',
+      'Vesna:',
+      `  Jacket — ${jacket.map((p, i) => `${p} ${i + 1} in`).join(', ')}`,
+      '  Shirt — Neck 1 in, Chest 2 in',
+    ].join('\n'));
+  });
+
   it('Measurement Glossary: the rows as they stand, numbered, and a description nobody wrote is not invented', async () => {
     const r = await call('POST', `/v1/vendors/${vendorId}/glossary-sends?projectId=${projectId}`);
     expect(r.statusCode, r.body).toBe(201);
@@ -347,6 +372,34 @@ describe('each tab sends one request', () => {
     await call('PUT', `/v1/vendors/${vendorId}/budget-lines?projectId=${projectId}`, { currency: 'INR', lines: [] });
     const after = (await call('GET', `/v1/tailor-requests/${card.id}`)).json();
     expect(after.items.filter((i: { missing: boolean }) => !i.missing)).toHaveLength(2);
+  });
+
+  it('Budgeting: lines come back and go out scene by scene, then character by character, however they were saved', async () => {
+    // A save re-inserts every line in one transaction: their timestamps tie and their ids are new each
+    // time, so neither can order them. Six lines saved out of order; the old reading had 1 chance in 720.
+    const url = `/v1/vendors/${vendorId}/budget-lines?projectId=${projectId}`;
+    const line = (fp: string, characterId: string, garments: number) => ({ sceneKey: `p:${fp}`, characterId, garments, perGarmentMinor: 100000 });
+    const put = await call('PUT', url, { currency: 'INR', lines: [
+      line(FP2, dragutin, 3), line(FP2, vesna, 2), line(FP1, vesna, 5), line(FP1, dragutin, 1), line(FP1, vesna, 2), line(FP2, dragutin, 1),
+    ] });
+    expect(put.statusCode, put.body).toBe(200);
+    const read = (await call('GET', url)).json() as { lines: { sceneKey: string; characterName: string; garments: number }[] };
+    expect(read.lines.map((l) => `${l.sceneKey === `p:${FP1}` ? 1 : 2} ${l.characterName} ${l.garments}`))
+      .toEqual(['1 Dragutin 1', '1 Vesna 2', '1 Vesna 5', '2 Dragutin 1', '2 Dragutin 3', '2 Vesna 2']);
+    const r = await call('POST', `/v1/vendors/${vendorId}/budget-sends?projectId=${projectId}`);
+    expect(r.statusCode, r.body).toBe(201);
+    const detail = (await call('GET', `/v1/tailor-requests/${r.json().requestId}`)).json();
+    // 1 + 2 + 5 + 1 + 3 + 2 = 14 garments × ₹1,000 = ₹14,000.
+    expect(detail.messages[0].body).toBe([
+      'Harbour Lights · Scene #1 · Dragutin: 1 garment × ₹1,000 = ₹1,000',
+      'Harbour Lights · Scene #1 · Vesna: 2 garments × ₹1,000 = ₹2,000',
+      'Harbour Lights · Scene #1 · Vesna: 5 garments × ₹1,000 = ₹5,000',
+      'Harbour Lights · Scene #2 · Dragutin: 1 garment × ₹1,000 = ₹1,000',
+      'Harbour Lights · Scene #2 · Dragutin: 3 garments × ₹1,000 = ₹3,000',
+      'Harbour Lights · Scene #2 · Vesna: 2 garments × ₹1,000 = ₹2,000',
+      'Total: ₹14,000',
+    ].join('\n'));
+    await call('PUT', url, { currency: 'INR', lines: [] });
   });
 
   it('Shipping: the box and the pickup are recorded; no AWB is invented and the courier assigns it', async () => {
