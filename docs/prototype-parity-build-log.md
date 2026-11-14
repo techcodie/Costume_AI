@@ -795,3 +795,773 @@ the project workspace, the top Menu bar, Tailor Desk v2 and cast space v2, the s
 that this build does not cover, and preview22 says "no shadows" where this build's theme gives
 buttons a raised shadow (Prompt 13 asked for raised buttons). `design/README.md`'s line saying
 everything is built was narrowed to "every section of preview17".
+
+---
+
+## Update 2 from Ansh, 12 Nov — the teacher's new design, preview22, and a calmer app
+
+**First, save this update.** Write all of it into the build log under "Update 2 from Ansh, 12 Nov" before doing anything else, so it survives a context summary.
+- Where it disagrees with the PDF or with Update 1, this update wins.
+- CLAUDE.md wins over all of them.
+
+### Why this update exists
+
+The teacher looked at the deployed app after the easy-to-use pass, said it is cluttered and does not look good, and sent a new design, `preview22.html`. Two lines in our own documents caused the problem, and this update reverses both.
+
+1. **The look.**
+   - The UI brief said to use the teacher's design "for ideas, don't copy it". It also said to keep the dark sidebar, the red accent and the sharp corners, and never to change a token's value.
+   - The PDF leaves the teacher's look until Prompt 13, as a theme behind a switch.
+   - **Now:** the look is preview22's, with the values given in section A. It goes in now, as Prompt 2b, not in Prompt 13.
+2. **The clutter.**
+   - The brief and Prompt 2 put more on every page: a Help button, a purpose line and an uppercase monospace state line in every header, a 9-row checklist, a tour pop-up, the Workspaces bar, a context bar, and Search and Share buttons.
+   - The pages also explain the app's internals in paragraphs, for example "needs a session model that does not exist yet".
+   - **Now:** every page carries less, by the rules in sections B and C.
+
+### Step 0: get preview22 into this branch
+
+1. Finish the prompt you are on, test it and commit it. Never stop halfway through a prompt.
+2. Run `git fetch origin`, then `git rev-parse origin/main:design/uploads/preview22.html`.
+   - It must print `86688598687c1509a29ffa51b23805acf8b39050`.
+   - If it prints an error or a different value, stop and tell me: "preview22 is not on main yet; Ansh has to merge the preview22 pull request."
+3. Run `git merge --no-edit origin/main`. Update 1 joined the history, so this is an ordinary merge. Re-run any tests the merge touched.
+4. Read the section "preview22 — the current design" in `design/README.md`. It maps every layer, screen and style block of the file to its line number.
+5. Don't read `design/uploads/preview22.html` whole; it is 15,884 lines. To see a screen:
+   - Open the file with Playwright from `apps/web`, at `file://<absolute path>` and 1440×900.
+   - Run `page.evaluate(() => enterDemo('designer'))` to sign in as the costume designer.
+   - Run `page.evaluate(() => showSection('<id>'))` to change screen. The ids are in the README, for example `dashboard`, `scene`, `characters`, `sizes`, `budget-analytics` and `vendors-page`.
+   - Save screenshots outside the repo.
+
+### Step 1: run Prompt 2b now, then continue the PDF
+
+Prompt 2b, below, replaces two things in the PDF:
+- **Prompt 13.** Skip it later; record it as "done by 2b". D3 is settled: preview22's look is the only look. There is no theme switch. If Prompt 13 has already run, remove its theme switch and its `THEMES` map, so that the values in section A are the only ones.
+- **Prompt 2's shell parts:** the Workspaces bar, the context bar on every page, and Search and Share in every header.
+
+How 2b fits with Prompt 2:
+- If Prompt 2 is already done, 2b converts what it built.
+- If Prompt 2 is not done, do its data parts inside 2b: `GET /v1/me`, `GET /v1/nav-counts`, `projects.director` and **+ New Project**.
+
+For every later prompt, preview22 is the UI direction. Read "preview22" wherever the PDF says "preview17".
+- The PDF's line numbers are preview17's. Find the same screen in preview22 by its `id="sec-…"`; the ids are unchanged.
+- Projects, Production Houses, Reports and Budgeting are drawn by script in preview22. For those four, follow the render function the README names, not the static markup.
+- **Prompt 9 (Students)** builds the student screens of preview22 (`st-*`, layer 22). Its sidebar has three groups: Learn (Assignments), Library (Budgeting, Patterns, Prints, Styling, Closet) and My work (Moodboard, My Gallery, Scene Studio). Its top menu is Assignments · Community · Chat · Fashion Laws · My Library. Do not build the college-ID sign-up: there are no roles to sign up into.
+- **Prompt 10:** "Graphic Designers" is labelled **Freelancers**, as preview22 labels it.
+- **Prompt 11:** Budgeting becomes preview22's "Budgeting · Analytics across projects" (`renderBA`), linking to the plan at `/budget`.
+
+**Not in this build.** These preview22 screens need user roles that do not exist (D5 already says no tailor logins):
+- the eight-role sign-in
+- Designer House
+- the production-house portal
+- the cast portal and Look Reviews
+- Tailor Requests, with tailors' replies
+- the project workspace with chat
+- the Proposal tab
+
+Don't build them, and don't add disabled placeholders for them. Ansh will send a separate prompt if the teacher asks for them.
+
+## Prompt 2b: preview22's look, and a calm app
+
+Apply the Common Rules, then everything below.
+
+#### A. The look: change token values, not token names
+
+**Where to change them.** Change `lib/tokens.ts` and the `:root` block in `globals.css` together; `tokens-mirror-the-stylesheet.spec` checks that they agree.
+
+**This is a shared-surface change.** CLAUDE.md asks for it to be said out loud first. This update is Ansh's agreement, and Ritik's is running it. Record it in the build log under "Shared-surface changes".
+
+**Rewrite the stale comments in `tokens.ts`.** These describe the old look and become false: "Oxblood. The only accent", "Sidebar is near-black ink" and "Effectively square".
+
+**Where the values come from.** Values are preview22's, except where marked *AA*. Those are preview22's colour darkened just enough for 4.5:1 on its own background, because the app keeps WCAG AA.
+
+| Token in `tokens.ts` (its `:root` variable changes with it) | Now | New | Note |
+|---|---|---|---|
+| `ground` | #efe9dd | **#efe8d8** | page |
+| `surface` | #faf7f0 | **#fffdf5** | cards and panels |
+| `inset` | #f1ebde | **#f5efe0** | fields |
+| `panel` | #f0e7d5 | **#faf5e8** | |
+| `onAccent` | #fdfaf4 | **#fffdf5** | |
+| `ink` | #1c1814 | **#1b2a3a** | |
+| `inkSecondary` | #2a241e | **#1b3a5c** | |
+| `inkBody` | #3c342c | **#3c4d60** | |
+| `inkMuted` | #463e34 | **#545a5b** | between body and tertiary |
+| `inkTertiary` | #655b4c | **#6d6756** | *AA* (preview22 #7b7461) |
+| `rule` / `ruleStrong` / `ruleSoft` / `ruleFaint` | | **#d9c9a3 / #c9b78e / #e0d3b4 / #e7dcc2** | |
+| `accent` | #b93c26 | **#1b3a5c** | Prussian blue; 394 uses on `main` move with it |
+| `accentHover` | #8f2c19 | **#2d5179** | |
+| `accentGradientFrom` / `To` | | **#1b3a5c / #1b3a5c** | flat; preview22 has no gradients |
+| `navGround` | #1a1611 | **#faf5e8** | the sidebar becomes light |
+| `navText` / `navItem` | | **#1b3a5c / #254a75** | |
+| `navRule` | #332a20 | **#d9c9a3** | |
+| `navMeta` / `navMetaDim` | | **#816c43 / #7c6334** | *AA* (preview22 #a68b56 / #8a6e3a) |
+| `warnInk` / `goodInk` | #8f3520 / #3f6638 | **#9b3b22 / #3f6b4a** | the backgrounds stay as they are |
+| `STATUS.analyzed` | #b93c26 | **#1b3a5c** | follows the accent |
+| `FONT.serif` / `FONT.sans` | Bodoni Moda / IBM Plex Sans | **Fraunces / Inter** | mono stays JetBrains Mono |
+| `SIZE.body` / `h2` | 13 / 22px | **14 / 24px** | Leave `meta` (12.5px) and `bodyLg` (13.5px) alone: a test guards them on purpose |
+| `RADIUS.base` / `sharp` | 2px / 1px | **10px / 6px** | controls / tags |
+| `LAYOUT.navWidth` | 272px | **260px** | |
+
+**New tokens,** added in both places:
+- `highlight` #c48a2c (ochre)
+- `highlightInk` #875d1b (*AA* ochre for small text)
+- `highlightTitle` #9c6c1f (only for 30px titles; 3.76:1 passes for large text)
+- `highlightSoft` #f3e6cc
+- `RADIUS.card` 16px, `RADIUS.panel` 18px
+- `SIZE.pageTitle` 30px
+
+**Leave alone:**
+- `MOOD` and `PIN` stay as they are; `mood-contrast.spec` must stay green on the new ground.
+- Never edit the moodboard studio's own files. It inherits the tokens; open one image in it and note anything that broke.
+
+**Fonts.** In `app/layout.tsx`, replace the Google Fonts link with exactly:
+`https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap`
+It includes a true italic Fraunces for the titles.
+
+**After the token change, five sweeps:**
+1. **Errors must stay red.** These rule blocks borrow `--accent` to mean an error or a refusal: `.panel--error`, `.glossary__failed`, `.editor__refs-failed`, `.wspend__error`, `.vendir__error, .vasg__error`, `.budgeting__refusal`, `.budgeting__refusal-head`, `.dash-tile[data-state="refused"]` and `.dash-refusal__head`. Find any others like them on this branch.
+   - Errors and failures move to `--warn-ink`.
+   - Refusals move to `--highlight-ink`: they are a stated limit, not a fault and not a link.
+2. **No shadows, no red tints.**
+   - Remove every `box-shadow` except on floating things (dialogs, the Help panel, the command palette, dropdown menus). Those get `0 18px 48px -18px rgba(15,39,67,.35)`.
+   - The drawer scrim becomes `rgba(15,39,67,.35)`.
+   - Any `rgba(` built from the old accent (185,60,38 · 168,52,32 · 205,74,50) becomes `rgba(27,58,92,` with the same alpha. `.button`'s red shadow goes with it.
+3. **Print routes follow the new tokens too.** If a print test fails because text reflowed, scope that route back to the old typefaces with one class on its root. Do not edit the test's expectation.
+4. **The sidebar hard-codes colours for its old dark look.** On `main`, 11 sidebar rules carry literal colours:
+   - `globals.css`: `.nav` (a warm shadow, twice) and `.nav::after` (a 3px strip down the right edge, red fading to `#2c241b`, twice).
+   - `globals.css`: `.nav__wordmark span`, `.nav__dash`, `.nav__status-head` and `.nav__status-dot` (all red, `#d9543c`).
+   - `globals.css`: `.nav__group-label` (`#7d6f5c`).
+   - `ux.css`: `.shell > .nav` (shadow) and `.shell > .nav::after` (the strip).
+
+   What to do with them:
+   - The strip becomes a 1px `#d9c9a3` rule on the sidebar's right edge, and the shadows go.
+   - The red marks and the label colour become nav tokens.
+   - The active item, `.nav__item.is-active`, is a solid accent block today. It becomes the tint with the ochre bar from section B.
+   - Look for more literal colours in the same rules on this branch, and in `StudentNav`'s.
+5. **The budget total box flips with the sidebar.** `.budget-total` and its ledger use the nav tokens as a dark panel, so they become a light one. Give them the panel style and check that they read correctly.
+
+#### B. The shell: sidebar, Menu bar, corner button and header
+
+**Sidebar** (`lib/nav.ts` and `Sidebar.tsx`), top to bottom:
+1. Brand block: a 42px Prussian square with an ivory "C", the name in Inter 17px/800, and the version line in Inter 11px uppercase `#7c6334`.
+2. **+ New Project**, a full-width primary button.
+3. The groups below.
+4. The profile block at the foot, from `GET /v1/me`: avatar initial, name, role chip.
+
+Nothing else goes in the sidebar:
+- The Designer/Students switch and its two description lines are replaced by the corner button.
+- The production block moves to the first breadcrumb, with its switcher when there is more than one production.
+- The search field moves to the Menu bar.
+- The PIPELINE box is removed; Home's checklist and the stage bar already show it.
+
+Keep every `data-testid` on the element that now does that job. `sidebar-production*` moves to the breadcrumb and `sidebar-search` to the Menu bar.
+
+**Item styles:**
+- **Group labels:** Inter 10.5px/700, uppercase, letter-spacing .12em, `#816c43`.
+- **Items:** Inter 13px/500, `#254a75`, padding 9px 11px, radius 10px. Hover background `rgba(27,58,92,.06)`.
+- **Active item:** background `rgba(27,58,92,.08)`, `#1b3a5c`, weight 700, `box-shadow: inset 3px 0 0 #c48a2c`.
+- **Counts:** Inter 10.5px/700 pills, background `rgba(27,58,92,.10)`, radius 999px.
+- **SOON tags:** the same pill shape on `#f3e6cc` with `#875d1b` text.
+- **Icons:** keep `NavIcon`'s SVGs, never emoji.
+
+| Where | Item, labelled exactly | Opens | Also marked current on | Until it is built |
+|---|---|---|---|---|
+| MY SPACE | Designer Home | `/designer` | `/designer/*` | disabled until Prompt 5 |
+| WORKSPACE | Dashboard | `/dashboard` | `/` | |
+| | Projects | `/projects` | | |
+| | Scene Studio | `/scene` | `/scene/*`, `/costume` | |
+| | Content Studio | `/content-studio` | `/content-studio/*` | disabled until Prompt 11 |
+| | Characters | `/characters` | `/characters/*`, `/cast` | |
+| | Sizes & Measurements | `/measurements` | `/measurements/*` | |
+| PRODUCTION | Production House Directory | `/houses` | | |
+| | Content Types | `/content` | | |
+| | Budgeting | `/budget`; Prompt 11 moves it to `/budget/overview` | `/budget/*` | |
+| | Tailor Network | `/vendors` | `/vendors/*` | |
+| INSPIRATION | Moodboards | `/moodboards` | | |
+| | Reports | `/summary`; Prompt 11 moves it to `/reports` | `/summary`, `/history`, `/breakdown/print*`, `/reports` | |
+| | Settings | `/settings` | | |
+
+**Pages that leave the sidebar become tabs** on the page they belong to, so nothing becomes unreachable:
+- **Scene Studio** (`SceneStudioTabs.tsx`): Contact sheet · Character scripts · Costume flow · **Costume workspace** (`/costume`).
+- **Characters:** a tab strip on `/characters` and `/cast`: Characters · **Cast & Mood**.
+- **Reports:** until Prompt 11, a tab strip on `/summary` and `/history`: Summary · Revision History · Breakdown export (which opens `/breakdown/print`).
+
+**Menu bar.** It is new, and it sits at the top of the main column on every Designer page. preview22: markup at line 6070, CSS at 5707–5720. It is not sticky.
+
+| Menu bar item | What it holds |
+|---|---|
+| **People** ▾ | Clients, Vendors. Designer Home tabs, disabled until Prompts 5–6 |
+| **My Library** ▾ | Closet, Brands, E-Commerce, Articles, Glossary. Designer Home tabs, disabled until Prompt 5 |
+| **Create** ▾ | Moodboard, Made to Measure, Measurements Library, Design & Styling, Tech Pack Creator (disabled until Prompt 7), plus **Embroidery Studio** (`/embroidery`) and **Design Requests** (`/design-requests`) |
+| a thin separator | |
+| **Movie Merchandise** | `/merchandise` |
+| **Freelancers** | disabled until Prompt 10 |
+| **Costume Marketplace** | disabled until Prompt 10 |
+| **Search ⌘K** and **Help**, at the right end | They open the existing command palette and the Help panel for this page. Help leaves the page header |
+
+Labels follow the design, except where a label claims something that does not exist. Write "Design & Styling", not "3D Design & Styling". Write "Moodboard", not "Pinterest Moodboard", unless Pinterest import works from that screen.
+
+Menu bar styles:
+- **Bar:** `#fffdf5`, 1px `#e0d3b4`, radius 14px, padding 8px.
+- **Buttons:** Inter 13px/600, `#1b3a5c`, 1px `#e0d3b4`, radius 10px, padding 8px 12px, with a ▾ in `#6d6756`.
+- **Open menu panel:** `#fffdf5`, 1px `#d9c9a3`, radius 14px, minimum width 250px, under a heading in Inter 10px uppercase `#875d1b`.
+
+Marking the current page:
+- Every route marks exactly one navigation item as current, in the sidebar **or** in the Menu bar.
+- A dropdown counts as current when one of its items is. Update `navigation.spec`'s `LIT` list to match.
+- Below 768px the bar scrolls sideways inside itself.
+
+**Corner button.**
+- **Placement and style:** preview22's CSS is at line 5269. A pill fixed at top 16px, right 20px. Background `#9c6c1f` with white text (4.59:1; preview22's lighter ochre fails AA with white). Inter 13px/700, radius 999px, padding 10px 16px.
+- **Label:** "Students Workspace" on Designer pages, with `data-testid="workspace-switch-students"`. Inside the Students workspace it reads "Designer Workspace", with `workspace-switch-designer`.
+- **Below 767px:** icon only, with the same accessible name.
+- **Remove** `workspace-about`.
+- **StudentNav:** gets the sidebar's style. Remove its "STUDENTS WORKSPACE · New. The navigation above reuses…" footnote. Prompt 9 regroups it.
+
+**Page header** (`PageShell`):
+- **Breadcrumb:** Inter 12px `#7c6334`, › separators in `#c9b78e`.
+- **Title:** Fraunces 30px/600, `#1b3a5c`, letter-spacing −.02em. Its `<em>` is italic 500 in `#9c6c1f`. Do not change any title's words.
+  - **Six titles start the `<em>` mid-word,** and in italic that reads as a typo: `Produc<em>tions</em>` (`app/projects`), `Set<em>tings</em>` (`app/settings`), `Glos<em>sary</em>`, `Lib<em>rary</em>`, `Mood<em>boards</em>` (all three under `app/students`), and `Stu<em>dents</em>` (`app/students`).
+  - Drop the `<em>` from a one-word title, and wrap only whole words elsewhere. The visible text stays exactly the same.
+- **Purpose line:** Inter 13px `#6d6756`, one sentence at most.
+- **State line (`.page-head__crumb`):** Inter 12px `#6d6756`. No uppercase, no monospace, no letter-spacing.
+- **Right-hand side:** only the page's one primary action.
+- **Next step:** stays at the foot, as a quiet text link.
+
+**Context bar:** only on Scene Studio, as in the design, with chips from real fields only. Never on other pages.
+
+**Banners:** the SAMPLE DATA and dev banners stay on every page, as one 32px line on `#f3e6cc` with Inter 12px `#875d1b`.
+
+#### C. A calm page: every route, both workspaces
+
+1. **Labels are kickers, not typewriter text.** A label is Inter 10.5px/700, uppercase, letter-spacing .08em, in `#7c6334` (or `#875d1b` for a section kicker). So `text-transform: uppercase` on monospace text is always a mistake.
+   - On `main`, 110 rule blocks (105 in `globals.css`, 5 in `ux.css`) set both `var(--font-mono)` and `text-transform: uppercase`.
+   - List them on this branch, every stylesheet included, with:
+     `node -e "const fs=require('fs');for(const f of process.argv.slice(1)){const c=fs.readFileSync(f,'utf8').replace(/\/\*[\s\S]*?\*\//g,'');for(const m of c.matchAll(/([^{}]+)\{([^{}]*)\}/g))if(m[2].includes('var(--font-mono)')&&/text-transform:\s*uppercase/.test(m[2]))console.log(f+': '+m[1].trim())}" apps/web/app/*.css`
+   - Convert every one to the kicker style.
+   - A sentence is never uppercase. `text-transform: uppercase` is only for labels of up to three words. For example, Home's closing line, "Every figure on this page is counted by the parser…", becomes a normal sentence in Inter 12px `#6d6756`. Keep its words.
+   - **What was left after the sweep.** On a copy of `main` with section A applied, these broke the rule (find the same on this branch):
+     - **Uppercase and monospace:** `.spend__label` ("Spent to date · all scripts in this organisation"). Its uppercase and its monospace come from different rules, which is why the finder above misses it.
+     - **Uppercase sentences or phrases:** `.dash__provenance`, `.dash-panel__label`, `.home__continue-label`, `.workspace-link`, `.continuity__title`, and `.panel__eyebrow` wherever it holds a phrase ("Where these numbers come from", "No tailors or suppliers yet").
+2. **Monospace only for values:** counts, money, dates, scene numbers, page ranges, eighths and codes. File names, production names, people and places are Inter. So is any sentence: in a line that mixes words and figures, only the figures stay mono.
+   - **Sentences found in monospace** on the same copy of `main`: `.drafts__meta`, `.home__check-detail`, `.dash-figure__provenance`, `.generator__hint`, `.profile-strip__meta`, `.panel-scene__mood.is-empty`, `.analyze-bar__fake`, `.continuity__count`, `.budget__readonly`, `.vendir__provenance`, and the "No costume metadata generated for this draft." line.
+   - Change their font, not their words. Several are honesty lines that CLAUDE.md protects, for example "FAKE provider — no spend, and nothing written by a model".
+   - **The script strip** ("SCRIPT <file> · N scenes · N pages · uploaded …") appears only on Scene Studio. Other pages already name the script in their state line, so the strip goes from Home and Costume Workspace.
+   - One exception, from the design: the large figure in a stat tile is Fraunces 26px/600 `#1b3a5c`. The unit or denominator line under it stays mono.
+3. **One level of box.**
+   - **Panels:** `#fffdf5`, 1px `#d9c9a3`, radius 18px, padding 18px.
+   - **Cards:** the same, with radius 16px and padding 14px.
+   - A bordered box never sits directly inside another; separate inner groups with 16px of space or a 1px dashed `#e7dcc2` line.
+   - **Stat tiles:** radius 14px, padding 14px 16px, and a 3px left border (Prussian first, ochre second, then green or red only where the figure means good or bad).
+   - **Tables:** header Inter 10.5px/700 uppercase in `#6d6756`; cells padded 10px with a dashed `#e7dcc2` line between rows.
+4. **One visible sentence of explanation per panel,** of at most about 20 words.
+   - Anything longer goes into a "Why?" toggle (`<details>`) in the same place, closed by default. Never delete it.
+   - Warnings, errors and the provenance line on model-written text are never folded. Each becomes one sentence.
+5. **No product internals on screen.** Remove sentences about what the app lacks or how it is built from the UI. Two live examples:
+   - "a student switcher between productions needs a session model that does not exist yet"
+   - "This product has no course, assignment or submission system yet — the filter below is real…"
+
+   Record each in `docs/what-is-built.md` if it is not there already. An empty state is a title, one line saying what goes here, and one button.
+6. **Warnings and errors stay fully visible,** in one compact style: `#fffdf5`, 1px `#d9c9a3`, a 3px left border (`#9b3b22` for an error, `#9c6c1f` for a warning), radius 12px, Inter 13px. A list of affected items sits under a "Which?" toggle. The Scene Studio "Close call" warning stays as it is, restyled only.
+7. **Home (`/dashboard`):**
+   - The checklist is folded by default into one line: "Getting started · 3 of 9 done", a thin progress bar and **Show steps**. Remember the choice in localStorage inside try/catch.
+   - The tour is never offered on load: remove the automatic `tour-offer` card. Start the tour from Help → "Show me around" (`help-start-tour`). Move the tour's step anchors to where the Help and Search controls now are.
+8. **Buttons:**
+   - **Primary:** `#1b3a5c` with `#fffdf5` text, 1px `#0f2743`, radius 11px, Inter 13px/600, padding 10px 14px. Flat, with hover `#2d5179`.
+   - **Secondary:** `#fffdf5`, 1px `#d9c9a3`, `#1b3a5c` text; hover border `#1b3a5c`.
+   - **Danger:** `#9b3b22` text.
+   - **Count:** at most one primary per page header and at most three actions on a card.
+   - **Inputs:** `#f5efe0`, 1px `#d9c9a3`, radius 10px. Focus: border `#1b3a5c` plus a 3px ring of `rgba(27,58,92,.15)`.
+   - **Focus outline:** everywhere, 2px solid `#1b3a5c`.
+9. **Grids at 1440px:**
+
+   | Cards | Per row |
+   |---|---|
+   | Characters | 3 |
+   | Sizes | 2 |
+   | Tailors | 3 |
+   | Projects | 4 (`minmax(250px,1fr)`) |
+
+   - **Breakpoints:** fewer per row at the allowed widths only.
+   - **Spacing:** main padding 18px 26px 60px.
+   - **Text width:** no paragraph wider than 72ch.
+10. **Scene Studio is Ritik's page, so these are his calls.** The goal: one script panel (file name, the parser's counts in mono, upload date, the detected format as one line with "Details", and **Attach another script**), then the warnings, then the contact sheet. "No costume metadata generated for this draft." becomes plain text in the contact-sheet header, not a box.
+
+#### D. What never comes over from preview22
+
+These are the same rules as before:
+- invented counts and figures
+- stock photographs (preview22 loads 362 from images.unsplash.com)
+- "AI Costume Breakdown", "Run AI Analysis", "Scene Generator … AI builds"
+- "Verified"
+- star ratings
+- actors' phone numbers, Instagram handles and follower counts
+- "Live sync"
+- "Six steps, fully automated"
+- emoji as icons
+- gradients
+
+The parser finds the scenes; never let a heading say otherwise.
+
+#### E. One false alarm to fix
+
+Costume Workspace shows "⚠ $… was spent on work that did not save" after saved AI images.
+
+**The cause:** `spendFor` (`apps/api/src/spend/usage.ts:121`) compares all recorded charges with `cost_usd` summed from `scene_analyses` and `costume_looks` only. Image charges are saved on `costume_images` (0026), `design_request_concepts` (0081) and `moodboard_image_edits` (0087), so a kept image counts as lost.
+
+**The fix:** trace every `recordUsage` kind to the table its work is saved in, and count those tables.
+
+**Acceptance:**
+- A kept image's charge is not "unaccounted".
+- `apps/api/test/spend.test.ts:115` still passes: a charge whose work did not save still shows.
+- Add an api test for the kept image.
+
+#### F. Tests, checks and the report
+
+**Expected test failures. Fix the following deliberately, giving the reason in each commit:**
+
+These were checked on a copy of `main` with section A applied. Exactly two tests in `tokens-mirror-the-stylesheet.spec.ts` failed, and `mood-contrast.spec` and `no-hardcoded-colour.spec` stayed green.
+- `tokens-mirror-the-stylesheet.spec.ts:118`: its non-vacuity value `'#efe9dd'` becomes `'#efe8d8'`.
+- The test at `tokens-mirror-the-stylesheet.spec.ts:149` ("the half-pixel sizes and the 2px radius survive") pins `RADIUS.base` 2px and `--radius: 2px`. Its comment says these values "are inherited from the approved design".
+  - The approved design is now preview22, which is rounded. Change those two assertions to 10px.
+  - Rewrite the comment to give that reason.
+  - Keep its 12.5px and 13.5px assertions; 2b does not change those sizes.
+- `navigation.spec` (`LIT`), `reachability.spec`, and the nav-count tripwire in `scene-studio.spec.ts`.
+- `getting-started.spec.ts`, `students.spec.ts`, `students-moodboards.spec.ts` and `failure-visibility.spec.ts`, wherever they expect the tour offer, the open checklist, the switch, or Help in the header.
+- Keep every `data-testid`. Never weaken an assertion about honesty or provenance.
+
+**Expected failure that is NOT yours:** `apps/web/tests/body-simulation.spec.ts:1215` pins the old accent, `rgb(185, 60, 38)`, as the focus-outline colour. It is Ansh's body-simulation area: don't edit it, run it or investigate it. Record it in the build log as expected; Ansh updates that line.
+
+**New spec `tests/preview22-look.spec.ts`:**
+- **Colours and type:** the body background is `rgb(239, 232, 216)`, the sidebar `rgb(250, 245, 232)`, and the primary button `rgb(27, 58, 92)`; the h1 font family starts with "Fraunces".
+- **Navigation:** the sidebar group labels appear in order, and each listed route marks exactly one item as current.
+- **Labels, on eight pages** (Dashboard, Scene Studio, Characters, Sizes & Measurements, Costume Workspace, Budgeting, Tailor Network and Students):
+  - No visible text element has a monospace computed font with `text-transform: uppercase`.
+  - None with `text-transform: uppercase` holds more than three words.
+  - None in monospace holds more than six words.
+  - Assert the page's h1 first, so the checks never run on an unrendered page. Count words from the element's own text nodes.
+- **Home:** on a fresh org there is no tour offer, and the checklist is folded with no visible `checklist-item` until **Show steps** is clicked.
+- **Header:** each page header has at most one primary button.
+- **Small screens:** at 390px, nothing scrolls sideways.
+
+**Commits** are small and in the repo's style:
+- `web: preview22 colours, type and corners`
+- `web: sidebar, Menu bar and corner button from preview22`
+- `web: page header, banners, panels and buttons`
+- `web: labels are kickers, not uppercase monospace`
+- `web: one sentence per panel; product internals off the screen`
+- `web: Home folds the checklist and never offers the tour`
+- `api: the spend warning counts kept images`
+- `test(web): preview22 look`
+
+**Verify:**
+1. Run `pnpm typecheck`, the specs above as paths, and then the full web suite with your ports, because a token change touches every page.
+2. Make screenshots at 1440×900 and 390×844 of ours against preview22's matching section, saved outside the repo, for 10 pages: Dashboard, Scene Studio, Characters, Sizes & Measurements, Costume Workspace, Budgeting, Tailor Network, Moodboards, Summary and Students. Look at each pair.
+3. In the build log, write what still differs and why. "Our data is real", "the design's photo" and "a role screen not in this build" are the usual reasons.
+
+**Report:**
+- the runner lines
+- the shared-surface changes
+- the expected body-simulation failure
+- that nothing is pushed
+
+Also say that this is a good point for Ritik to deploy, so the teacher sees the new look before the rest of the build. Then continue with the next prompt in the PDF.
+
+---
+
+## Update 3 from Ansh, 14 Nov — preview25, the Tailor Network, both sides
+
+**First, save this update.** Write all of it into `docs/prototype-parity-build-log.md` under "Update 3 from Ansh, 14 Nov" before doing anything else, so it survives a context summary.
+- Where it disagrees with Update 2, Update 1 or the PDF, this update wins.
+- CLAUDE.md wins over all of them.
+
+### Why this update exists
+
+The teacher sent a third design file on 14 November, `preview25.html`, and asked for the Tailor Network to work the way it works there. In preview25 the Tailor Network has two sides:
+
+1. **The designer's side.** A workshop's profile has nine tabs, and every tab is a way of *sending work to that workshop*: a measurement guide per character and garment, a measurement glossary, a moodboard pick, a pattern with a reference code, a raw-material list, inventory, a budget per scene and character, and a shipment. Above the tabs a "Working on" bar names the project, and everything sent "lands in the workshop's inbox".
+2. **The workshop's side.** The tailor signs in and runs a desk: an inbox of requests with a conversation on each, an orders board, a gallery of products, clientele split into "From CostumeAI" and private, their own vendors, their team of karigars, a notepad, proposals, and a private cost breakup against the designer's budget.
+
+What `main` has today is the Tailor Network of **preview17**, built by Prompts 3 and 4: a library, a hero, and nine tabs that are mostly *records about* a workshop (reviews, orders, study materials, a team-only thread). Those tables and routes stay. The screens change to preview25's, and the half the design calls the Tailor Desk is new.
+
+### Where things stand, checked on 14 November
+
+- `origin/main` is `f200d27` — your PR #47, merged 13 November. It carries Prompts 1–14 (12 skipped), migrations 0093–0110, and the Prototype theme as the default look (Prompt 13).
+- **Update 2 has not been applied.** `lib/tokens.ts` still says `accent: '#b93c26'`; the Prussian look comes from `parity.css` under `data-theme="prototype"`. Update 2 asked for the values to live in the tokens and for the theme switch to go. That still stands; see Step 1.
+- preview25 is preview22 plus three layers (`PREVIEW 23`, `24`, `25`). Lines 1–5946 are byte-identical to preview22, so Update 2's colour and type values are unchanged. Everything Update 2 says about the look, the sidebar, the Menu bar and calm pages still holds.
+- The Tailor Network on `main`: `apps/web/app/vendors/page.tsx`, `apps/web/app/vendors/[id]/{page,clientele,guide,moodboard,patterns,requests,inventory,budgeting,shipping}`, the components `Tailor*.tsx`, `lib/tailors.ts` (`TAILOR_TABS`), the API in `routes/vendors.ts`, `routes/tailor-network.ts`, `routes/tailor-network-2.ts`, migrations 0072 and 0094–0103, and the specs `tailor-network.spec.ts`, `tailor-profile.spec.ts`, `tailor-profile-2.spec.ts`.
+
+### Step 0: get preview25 into this branch
+
+Ritik gives you `preview25.html` directly, alongside this document. It is not on `main`; you commit it, the way preview22 was committed.
+
+1. Finish the prompt you are on, test it and commit it. Never stop halfway through a prompt.
+2. Check the file before anything reads it: `git hash-object <path to preview25.html>` must print `7197bb5df58f3a694bc59419cc54eeede1acfc2c` (and `md5` is `503bb4b5476abd594da63ec8e3fa69f8`). If it prints anything else, stop and tell Ritik: "this is not the preview25 Ansh analysed; ask Ansh for the file again."
+3. `git fetch origin && git merge --no-edit origin/main`, then copy the file to `design/uploads/preview25.html`. `git status` will show it as ignored; that is the directory doing its job. Make exactly the three changes in **Appendix A**, verbatim — the `.gitignore` lines and the two README changes — so that a later merge of Ansh's identical commit is clean. Stage the three files **by name**, check that a planted `touch design/uploads/x.pdf` still shows as ignored, and commit as `docs(design): preview25, the teacher's revision of 14 November, is the current design`. Re-run `navigation` and `chrome`, which read the README.
+4. Read the section "preview25 — the current design (14 November 2026)" that Appendix A adds to `design/README.md`. It maps every layer, tab and render function to a line number, and it lists the two sides of the Tailor Network tab by tab.
+5. Don't read `design/uploads/preview25.html` whole; it is 16,545 lines. To see a screen, open the file with Playwright from `apps/web` at `file://<absolute path>`, 1440×900, and:
+   - **Designer's side:** `page.evaluate(() => enterDemo('designer'))`, then `page.evaluate(() => { showSection('vendors-page'); openTailorProfile('t1'); })`, then `page.evaluate(() => tpGo('<key>'))` with a key from `catalogue`, `guide`, `mglossary`, `mood`, `patterns`, `raw`, `inv`, `budget`, `ship`. For the guide with characters filled: `page.evaluate(() => { tpGo('guide'); TP.g.chars = [DB.projects[0].characters[0].id]; tpR(); })`. For the designer's Tailor Requests: `showSection('tailor-desk')`.
+   - **Workshop's side:** `page.evaluate(() => enterDemo('tailor'))`, then `page.evaluate(() => { tdState.tab = '<key>'; tdState.reqId = null; renderTD(); })` with a key from `inbox`, `gallery`, `orders`, `clientele`, `vendors`, `team`, `notes`, `proposal`, `cost`, `profile`. Open a request with `viewGo(tdState, { reqId: DB.requests[0].id })`.
+   - Call these by their bare names inside `page.evaluate`; `tpR` and `TP` are `const`/`let`, so `window.tpR` is undefined.
+   - Save screenshots outside the repo.
+
+### Step 1: the order of work
+
+1. **Prompt 2b (Update 2) first**, with the four amendments below. The tailor screens are built in its style, and its new spec checks the Tailor Network page, so it goes before them.
+2. **Prompt 3b** — the designer's side (this document).
+3. **Prompt 4b** — the workshop's side (this document). It needs Decision D8, below. Ask me for D8's answer when you start 3b, so it is in hand by 4b.
+4. Deploy after 4b. If the teacher asks to see progress before that, deploying after 3b is fine; say in the report which state is deployed.
+
+**Amendments to Prompt 2b, because Prompt 13 has already run:**
+
+- a. Remove Prompt 13's mechanism entirely: the `data-theme="prototype"` attribute on `<html>`, the theme block in `parity.css`, the `beforeInteractive` script that reads `localStorage['costume-theme']`, the Settings → Appearance control, and `theme.spec`. Put section A's values into `lib/tokens.ts` and the `:root` block of `globals.css`. There is one look and no switch.
+- b. Update 2's list "Not in this build" changes in two places: **Tailor Requests with tailors' replies** and the **tailor's Proposals** are in this build, through Prompts 3b and 4b. The rest of that list stays out.
+- c. Read line numbers from the preview25 section of `design/README.md`. Update 2's CSS line numbers still hold, because the CSS before line 5947 is unchanged; its JS line numbers for layers 18–22 moved down by about 165 lines.
+- d. The sidebar is preview25's, which differs from Update 2's table in two groups. The designer sees:
+  - **MY SPACE:** Designer House (`/designer` — the label changes from "Designer Home" to "Designer House", nothing else), Tailor Requests (`/tailor-requests`, built in 3b; disabled until then).
+  - **OPERATIONS:** Billing (`/designer/billing`), Courier Partners (`/designer/couriers`), Inventory (`/designer/inventory`), Patterns (`/designer/patterns`). These pages exist; they move from the Designer Home rail into the sidebar, as preview25 did (layer 23, markup 6161).
+  - **WORKSPACE, PRODUCTION, INSPIRATION:** as Update 2's table.
+  - The ochre **Students Workspace** corner button stays as Update 2 describes it. preview25 removed it for designers because its students sign in on their own; ours do not. Record the reason in the build log.
+
+### Decision D8 — how a workshop signs in (Ritik answers; needed before Prompt 4b)
+
+The workshop's side needs an identity. Decision D5 said "no tailor logins", and that was right for preview17, where nothing was addressed to a tailor. preview25 is built around the tailor replying.
+
+The constraint is the auth design in `apps/api/src/routes/auth.ts`: `POST /v1/auth/login` is the only way to get a token, it reads a credential from configuration, it issues no query (`test/login-touches-no-database.test.ts` enforces that), and tokens live two hours. Members are rows in `memberships` with the roles `owner`, `admin`, `designer`, `viewer` (migration 0000).
+
+| D8 | What it means | What it costs |
+|---|---|---|
+| **A — an access link per workshop (recommended)** | A member opens **Workshop access** on the tailor's hero and gets a link once. The link is the credential: opening it gives the browser a two-hour workshop token, and the tailor opens it again when the token expires. The member can revoke it and issue a new one. Not a password system, not a membership. | One table, one unauthenticated endpoint that does query the database (the exception is named and rate-limited), a second token kind the API admits only to `/v1/tailor/*`. The whole of Prompt 4b. |
+| **B — no workshop sign-in** | Only Prompt 3b is built. Designers send everything exactly as preview25 shows, and `/tailor-requests` shows the outbox. Nothing ever comes back; the page says so plainly. | Nothing of the Tailor Desk exists. The teacher's inbox, conversation, cost breakup, notepad and proposals are absent. |
+
+I recommend **A**. The specification in Prompt 4b assumes A. If you choose B, skip 4b and record the choice; Prompt 3b is the same either way.
+
+### Rules that apply to both prompts
+
+- **Every send is a request.** One table, `tailor_requests`, holds everything a designer sends a workshop and everything a workshop adds by hand. Every tab's "Send" writes one row there with its items. The inbox, the orders board, the counts on cards and the conversation all read that table. Never a second place a sent thing can live.
+- **Identities.** A scene is `scene_key` in the `p:`/`m:`/`a:` vocabulary, with the same CHECK as `material_requests.scene_key`. A costume is its `change_key`, as `costume_vendor_assignments` stores it. A character is `characters.id`. A pattern's reference is derived from its id, the way `PO-XXXXXXXX` is derived for purchase orders — never a counter kept in a column.
+- **Money** is `_minor` bigint plus `currency`, like `purchase_orders`. Never a float.
+- **Every new table has RLS forced, with the org policy.** Tables that belong to a workshop also carry the workshop policy from Prompt 4b.
+- **Every CHECK touching a nullable column decides the NULL case first**, and the test for it is an INSERT refused by name. (CLAUDE.md, the three-valued logic rule.)
+- **Nothing is invented.** No "Verified", no star rating, no courier price unless a person entered one, no AWB unless the courier issued one, no count that is not a `count(*)`. preview25 fabricates all four; the README's "two more departures" names where.
+- **No photographs or seeded people from preview25.** Its names, phone numbers and images are its own. The demo seed invents its own, in the style of `scripts/seed-demo.mts` (marked rows, one transaction per tier, no screenplay material).
+- **Calm pages.** Update 2 sections B, C and D apply to every new screen: one sentence per panel, labels as kickers, mono only for values, one primary button per header.
+- **390px:** nothing scrolls sideways. Tables that are wider than the screen scroll inside their own panel.
+- **Migrations start at 0111.**
+
+---
+
+## Prompt 3b — Tailor Network, the designer's side, as preview25
+
+Apply the Common Rules of the PDF, then everything above, then this.
+
+#### Goal
+
+A workshop's profile becomes preview25's: a "Working on" bar, the nine tabs **Catalogue · Measurement Guide · Measurement Glossary · Moodboard · Patterns Library · Raw Material · Inventory · Budgeting · Shipping**, and a **Tailor Requests** page listing everything sent. The designer-side Clientele tab goes (preview25 moved clientele to the workshop). The hero, the library page and the onboarding form stay as Prompt 3 built them.
+
+Design: `openTailorProfile` 16160 (the bar and the tabs), `TP_TABS` 16357, and the tab table in the README. The designer's Tailor Requests is `renderTD` 16429 as a non-tailor, with `tdCard` 15542 and `tdRequestView` 15550.
+
+#### Data (0111 onwards)
+
+**The request, its items, its conversation.**
+
+- `tailor_requests` (production-scoped): `project_id`, `vendor_id`, `kind` in (`manual`, `looks`, `measurement_guide`, `glossary`, `moodboard`, `pattern`, `raw_material`, `inventory`, `budget`, `shipment`, `proposal`), `subject` ≤200, `note` ≤4000 nullable, `due_on` date nullable, `status` in (`new`, `in_progress`, `quoted`, `done`), `quantity` integer > 0 nullable, `budget_minor` ≥ 0 nullable with `currency` (CHECK: both or neither), `created_by` (a member) nullable, `created_by_vendor` boolean default false — CHECK exactly one of "created_by IS NOT NULL" and `created_by_vendor`. Timestamps.
+- `tailor_request_items`: `request_id`, `item_kind` in (`costume`, `character`, `moodboard_image`, `pattern`, `inventory_item`, `material_request`, `budget_line`, `shipment`, `measurement_guide`), `ref_id` uuid nullable, `change_key` nullable, `scene_key` nullable (derived-key CHECK), `character_id` nullable, `caption` ≤200 nullable, `sort_order`. CHECK per kind: `costume` has a `change_key`; `character` has a `character_id`; every other kind has a `ref_id`.
+- `tailor_request_messages`: `request_id`, `body` ≤4000, `author_user_id` nullable, `author_vendor_id` nullable — CHECK exactly one set; `created_at`.
+- `tailor_request_files`: `message_id`, `storage_key`, `sha256`, `media_type` (image/* or application/pdf), `byte_size`, with the whole-or-nothing CHECK the repo uses for uploads.
+- The first message of a request is written in the same transaction as the request; a request with zero messages is impossible, and the API test asserts it.
+
+**Catalogue.** `library_items` with `library = 'vendor_work'` already holds the pieces (0098: title, category, year, note, image). Add, nullable, usable only when `library = 'vendor_work'` (CHECK): `made_for` ≤40 (free text — Movie, Web series, Ad film, Wedding, Event, Personal order are the placeholder's suggestions, not an enum), `made_for_name` ≤120, `consumption` ≤120, `cost_minor` ≥ 0, `price_minor` ≥ 0, `currency` (required when either amount is set). Categories are `vendor_tags` rows: add `vendor_tags.kind` in (`category`, `service`), **not nullable, with no default** — backfill existing rows to `category` in the migration, and make every writer set it (the 0038 scar in CLAUDE.md is a default a writer forgot).
+
+**Measurement guide.** `measurement_guides` (production-scoped): `vendor_id`, `scene_key` nullable, `shot` ≤80 nullable, `request_id` nullable (set when sent), `created_by`. `measurement_guide_values`: `guide_id`, `character_id`, `garment_type` ≤40, `point` ≤40, `value_text` ≤20 (what was typed, with the unit the person used), `source` in (`typed`, `size_chart`), unique on (guide, character, garment_type, point). `measurement_guide_images`: one image per (guide, character). `garment_measure_types` (org-scoped): `name` ≤40 unique per org, `points text[]` (each ≤40, 1–24 of them), `builtin` boolean — the migration seeds preview25's nine (`GARMENT_MEAS` 16360: Trouser, Jeans, Jacket, Shirt, T-shirt, Hoodie, Blazer, Casual blazer, Tuxedo, with their points) **per org on first use by a person**, never by a request — follow `seed-demo.mts` rule 3, or seed them in the migration for existing orgs and in the org-creation path for new ones, and test the fresh-org path in e2e.
+
+**Measurement glossary.** The rows are `pom_definitions` (name, code, description) — the table the Measurement Guide tab already reads through `MeasurementGlossary`. Add `measurement_charts` (org-scoped): an uploaded chart image with `created_by`, latest wins. A glossary send snapshots the rows into the request's note and attaches the chart.
+
+**Patterns.** `patterns` exists (0099). Add `project_id` uuid nullable and `sizes` ≤40 nullable. The reference code is `PT-` plus the first eight hex characters of the id, upper-case, computed on read.
+
+**Raw material.** `material_requests` exists (0100) with status, urgency, spec, scene and character. Add `direction` in (`send`, `arrange`) **not nullable** (backfill `arrange`; every writer sets it), `unit` ≤20 nullable, `supplier_name` ≤120 nullable. Reference images stay `library_items` with `request_ref`.
+
+**Inventory.** `inventory_items` exists (0101) with `vendor_id` meaning "held at that workshop". Add `dispatch_vendor_id` uuid nullable and `dispatched_at` timestamptz nullable, CHECK `dispatched_at IS NULL OR dispatch_vendor_id IS NOT NULL`. "Inventory we have" is `vendor_id IS NULL AND dispatch_vendor_id IS NULL`; "we're sending" is `dispatch_vendor_id = this vendor AND dispatched_at IS NULL`; after "Send", `dispatched_at` is set and `vendor_id` becomes the workshop.
+
+**Budgeting.** `tailor_budget_lines` (production-scoped): `vendor_id`, `scene_key` (derived-key CHECK, not null), `character_id` not null, `change_key` nullable, `garments` integer > 0, `per_garment_minor` ≥ 0, `currency`, `request_id` nullable, `created_by`. `style_quotes` and its lines stay untouched; they are the tailor's figures and Prompt 4b's cost sheet summarises into them nothing — they remain readable under a fold.
+
+**Shipping.** `shipments` exists (0103). Add nullable `length_cm`, `width_cm`, `height_cm` numeric(6,1) ≥ 0, `weight_kg` numeric(6,2) ≥ 0, `pickup_on` date, `pickup_slot` ≤40, `pickup_address` ≤300, `deliver_address` ≤300. `tracking_ref` is the AWB **when the courier issued one**; nothing writes it otherwise.
+
+#### API
+
+All under the existing org context. Every list is scoped to the production in the session where the table is production-scoped.
+
+- `tailor_requests`: `GET /v1/projects/:id/tailor-requests?vendorId=&status=` (cards: subject, kind, status, due, counts of items by kind, message count, last message, budget), `GET /v1/tailor-requests/:id` (items resolved: costume names and characters from the breakdown, moodboard images, patterns with codes), `PATCH /v1/tailor-requests/:id` (status, due), `POST /v1/tailor-requests/:id/messages` (body + up to 6 files; images and PDFs), `GET /v1/vendors/:id/request-counts` (new / in progress / quoted / done, for the hero and the tab).
+- Each tab's **send** is its own endpoint, because each validates different things and writes the request in one transaction with its items:
+  - `POST /v1/vendors/:id/measurement-guides` and `POST /v1/measurement-guides/:id/send`
+  - `POST /v1/vendors/:id/glossary-sends` (snapshots `pom_definitions`, attaches the latest chart)
+  - `POST /v1/vendors/:id/moodboard-sends` (image ids from this production's `moodboard_images`, each with scene/character/caption)
+  - `POST /v1/patterns` extended with `projectId`, `sizes`, `vendorId`; attaching with a vendor writes the request
+  - `POST /v1/vendors/:id/raw-material-sends` (the two lists as they stand; `to` in `tailor` | `team`; `team` posts to the existing vendor `message_threads` thread instead of a request)
+  - `POST /v1/inventory/:id/dispatch` (sets `dispatch_vendor_id`), `POST /v1/vendors/:id/inventory-sends` (dispatches everything earmarked, writes the request)
+  - `GET/PUT /v1/vendors/:id/budget-lines?projectId=` and `POST /v1/vendors/:id/budget-sends`
+  - `POST /v1/projects/:id/shipments` extended with the new columns; a shipment from a workshop writes a `shipment` request
+- `GET /v1/vendors/:id/catalogue` (vendor_work with the new fields; category counts from `vendor_tags` kind `category`), `PATCH /v1/library-items/:id` extended.
+- `GET /v1/projects/:id/measurement-prefill?characterIds=` — for each character, the performer's measurements (`character_performers` → `performer_measurements`), converted to the performer's `preferred_unit`, keyed by point name through one mapping in code: Chest → `chest_cm`, Waist and Trouser waist → `waist_cm`, Hip → `hips_cm`, Shoulder → `shoulder_width_cm`, Sleeve → `sleeve_length_cm`, Inseam → `inseam_cm`, Neck → `neck_cm`, Thigh → `thigh_cm`. Points with no column are left empty. Nothing is estimated.
+- `GET/POST /v1/garment-measure-types`.
+- `GET/PUT /v1/measurement-charts/latest`.
+
+#### UI — the profile (`/vendors/[id]`)
+
+- **Tabs** (`lib/tailors.ts` `TAILOR_TABS`), in preview25's order and URLs: Catalogue `/vendors/[id]` · Measurement Guide `/guide` · Measurement Glossary `/glossary` · Moodboard `/moodboard` · Patterns Library `/patterns` · Raw Material `/raw-material` · Inventory `/inventory` · Budgeting `/budgeting` · Shipping `/shipping`. `/clientele` redirects to `/vendors/[id]`; `/requests` redirects to `/raw-material`. Counts on tabs from rows: Patterns N, Raw Material N open, Inventory N we're sending, Budgeting N lines.
+- **The "Working on" bar** (`.tp-ctx` 6100–6101 in CSS; `openTailorProfile` 16160): a kicker "Working on", a select of this organisation's productions defaulting to the session's project, and one sentence: "Everything you send from these tabs is tagged to this production and lands in <workshop>'s inbox." Changing it changes the session's project (the same cookie `PageShell` reads), so every tab below follows.
+- **Hero** stays; two changes. **Message** opens `/tailor-requests?vendorId=<id>` focused on the latest open request, or the "New request" form when there is none. The team-only thread Prompt 4 built is reachable from the Raw Material tab as **Team notes about this workshop** (a fold; its content is unchanged, and the fold says the workshop never sees it).
+- **Workshop details** (the old Profile tab's form, orders and reviews) move to a fold at the foot of the Catalogue tab, titled "Workshop details, orders and your team's reviews", closed by default. Nothing is removed.
+
+**Catalogue** (`tpCatalogue` 16177): header "<workshop> — catalogue", the sentence "N products · <services>", category tags, filter chips (All + each category with a count), the product grid — image, category tag, year, title, "<made for> · <made-for name>", and three rows Consumption / Cost price / Charged, each only when set; notes under. **+ Add piece** with the new fields. **Download catalogue PDF** is a print route `/vendors/[id]/catalogue/print` (A4, the workshop's name, city, categories, services, the grid).
+
+**Measurement Guide** (`tpGuide` 16365): the header sentence as the design; Project (the Working-on production, read-only here), Scene (a select from the breakdown, "All scenes" first, stored as a derived key), Shot (text). Characters as toggle chips — this production's characters, with the performer's name small. One card per chosen character: name, performer, "N garments measured"; garment-type chips from `garment_measure_types` (a tick on types with any value; **+ Add your product** opens a small dialog for a name and comma-separated points and stores the type for the org); the chosen type's points as a 4-column grid of inputs, prefilled from the size chart where a value exists and marked as such in the accessible name ("Chest, from the size chart"); **Upload image** per character. **Send N measurement guides to <workshop>** writes the guide, then the request (kind `measurement_guide`, one `character` item per character, the images attached to the first message, the values in the message body as text, one line per garment). Below: **Sent guides**, from `measurement_guides` with a request.
+
+**Measurement Glossary** (`tpMGlossary` 16187): left, the numbered figure (`mgFigure` 16185, redrawn as an inline SVG in tokens, numbered by row order) or the uploaded chart with **Remove image**; right, the table # · Measurement · How we measure from `pom_definitions`, editable in place (autosave through the existing `pom-definitions` routes), **+ Add measurement**, and **Log & send to <workshop>**. "Sent <date>" lines under the table from the requests of kind `glossary`.
+
+**Moodboard** (`tpMood` 16198): the header sentence; filter chips All · Moodboard · Project looks — **Moodboard** is this production's `moodboard_images`; **Project looks** is the costume images of this production (the same reader the Costume Workspace uses). A masonry of picks, each toggling a selection with a tick; **Lock N styles** (disabled at zero). Locked view: "Caption the locked styles", one card per pick with Scene, Character and a caption; **Send moodboard to <workshop>** writes the request (kind `moodboard`, one item per pick with its scene, character and caption). **← Change selection** goes back. Nothing is copied: the request's items reference the image rows.
+
+**Patterns Library** (`tpPatterns` 16217): the form Project (read-only, the Working-on production) · Character · Garment · Sizes · file, **+ Attach pattern**; below, **Linked patterns N**: Code (mono) · Garment · Project · character · Sizes · File · Download · Message. Attaching with a workshop writes a request (kind `pattern`, subject "Pattern <code> — <garment>", note "Please quote <code> in every message about it"). **Message** opens that request's conversation. The file rules from Prompt 4 stay (typed by extension and bytes, attachment-only download).
+
+**Raw Material** (`tpRaw` 16389): two sub-tabs with counts, **We are sending** and **Tailor to arrange**; the table image · Material · Qty · Unit · Vendor · Notes · remove, with an add-row at the foot (the image picker, a material name, qty, unit, a vendor name with a datalist of this workshop's and this production's known vendors, notes, **Add**). The share bar: **Share with <workshop>** (a request of kind `raw_material` with both lists in the body and the images attached), **Share with admin (records)** (posts the lists to the vendor's team thread, labelled "for records"), **Share with team…** (the same, after choosing members from `/v1/org/members`). "Shared <date> with …" lines under. The fold **Team notes about this workshop** holds Prompt 4's thread.
+
+**Inventory** (`tpInv` 16237): header sentence; **+ Add inventory** (the existing form, plus "Add to: we have / we're sending"); sub-tabs **Inventory we have N** and **Inventory we're sending N**; cards — image, category badge, "Sent <date>" when dispatched, name, "qty unit · note"; **Move to sending →** on the "have" side, **Remove**; **Send to <workshop> →** on the "sending" side when anything is undispatched. Sending writes the request (kind `inventory`, one item per row).
+
+**Budgeting** (`tpBudget` 16252): header "Budget for <workshop>" and the design's sentence, ending "<workshop> splits the cost in their own panel (Cost breakup)". The table Project (read-only) · Scene · Character · Looks in scene · Garments · Budget / garment · Total · remove; **+ Add scene / character**; the footer sums garments and the total; **Send budget to <workshop> →** (refused with a toast unless at least one row has scene, character, garments and a budget). "Looks in scene" lists the costumes of that character in that scene from the breakdown (`routes/costumes.ts` is the reader), and prefills Garments with the count of garments in those costumes where the app has a garment list; otherwise the cell is empty and the person types the number. Sending writes the request (kind `budget`, one `budget_line` item per row, the lines in the body, `budget_minor` = the total). Under the table, a fold **Quotes from <workshop>** with Prompt 4's quote panel unchanged, and the sentence that a quote is never added to the budget plan.
+
+**Shipping** (`tpShip` 16274): left, "Ship from <workshop>": **Pickup from** (the workshop's address from `vendors.address`, else "Address not on profile — add it under Workshop details"), **Deliver to** (a textarea, prefilled from the last shipment in this production), Length · Width · Height · Weight, the line "Volumetric weight X kg · chargeable Y kg" (L×W×H/5000, the industry divisor — cite it in a comment), **Courier partner** as cards from `couriers` (service and usual days; the usual cost **only when entered**, otherwise "no rate on file" — preview25's prices are arithmetic on invented constants, and none of it comes over), Pickup date and slot, the sentence "Courier API not connected — the label is a preview", **Assign & generate shipping label**. Right, **Shipments**: a label card per shipment — courier, "AWB <tracking_ref>" or "AWB to be assigned by <courier>", FROM and TO, dimensions and weight, pickup date and slot, status pill, **Print label** (a print route `/vendors/[id]/shipping/[shipmentId]/label`, A6 on A4). No barcode: a barcode drawn from digits that are not a real AWB is a picture of a claim.
+
+#### UI — Tailor Requests (`/tailor-requests`)
+
+The designer's view of `sec-tailor-desk` (`renderTD` 16429 as a non-tailor). Header "Tailor requests" with the sentence "Requests your team has sent to tailors, with their replies"; filter badges for the workshop and the production from the query string, with "all projects". KPI tiles New · In progress · Quoted · Done from `count(*)`. Tabs **Requests N**, **Gallery N** (that workshop's catalogue; hidden when no workshop is filtered), **Orders board** (the kanban by status). The card (`tdCard` 15542): production type and name, the house when known, the sender's name and "Lead designer" or "requested by <name>", the subject, Characters · Garments · Budget (each only when known), the status pill, "Due <date> · N msg", the last message in quotes. The open request (`tdRequestView` 15550): crumbs, hero (production, subject, lead designer, due, a status select), KPIs Characters · Garments · Quantity · Budget, **Conversation** (each message with author, role or "Workshop", time, attachments), the reply box with **Attach images** and **Reply to the tailor →**, and the right column **Items in this request** (costumes with their garments and the budget plan's estimate for each where one exists; otherwise the request's note and counts). Add **+ New request** (subject, note, due, costumes from the breakdown, quantity, budget) for a plain `looks` request — the design's `rq1…rq5` are this kind.
+
+#### Navigation
+
+- Sidebar: MY SPACE gains **Tailor Requests** (`/tailor-requests`), enabled in the commit that makes the route real. `nav-counts` gains `tailorRequestsOpen` (new + in progress + quoted) for its badge.
+- The command palette finds requests by subject.
+
+#### Demo seed — tier I in `scripts/seed-demo.mts`
+
+Against the existing workshops: 2 garment types added by hand, 1 measurement guide for 2 characters (values from the seeded size chart), 1 glossary send, 1 moodboard send of 3 images, 2 patterns with codes, 4 raw-material rows across both lists, 3 inventory items earmarked and 2 dispatched, 3 budget lines, 2 shipments with dimensions, and 6 requests across the four statuses with 2–4 messages each. Say the tier's line in the summary the way the others do.
+
+#### Tests
+
+- **DB:** every new CHECK refused by name; the `exactly one author` CHECKs on requests and messages; `direction` and `kind` on `vendor_tags` refuse NULL; a request cannot exist without a message (API test, in a transaction).
+- **API:** a send of each kind writes one request with the right items in one transaction (a failing item write leaves no request); `measurement-prefill` converts cm → in correctly for a performer whose unit is `in` (write the arithmetic out: 91.4 cm → 36.0 in); the pattern code is derived from the id and stable across reads; a non-derived `scene_key` is refused.
+- **Browser (update, with the reason in each commit):** `tailor-profile.spec.ts` — "all nine tabs are links to their own URLs" takes the new list; the two clientele tests go (the tab no longer exists on this side; the API keeps its tests); "a capability reference is added to the moodboard" becomes a pick-lock-send test. `tailor-profile-2.spec.ts` — "a request is sent and moved along" becomes the Raw Material flow; "Message on the hero opens the thread" opens `/tailor-requests`; the quote test opens the fold first; the shipment test records dimensions and asserts no price shows for a courier without one. `reachability.spec`, `navigation.spec` and the nav-count tripwire for the new route and item; `class-prefixes` for new prefixes; `unreadable-is-not-empty` markers on every new page.
+- **Browser (new) `tests/tailor-sends.spec.ts`:** one test per tab's send: the request appears at `/tailor-requests` with the right kind, subject and item count, the conversation shows the first message, and the tab count moved. The glossary test edits a definition first and finds the edit in the sent body. The budget send is refused on an incomplete row. At 390px nothing scrolls sideways on any of the nine tabs.
+- Keep every `data-testid`. Never weaken an assertion about honesty or provenance.
+
+#### Acceptance
+
+Every tab of preview25's designer-side profile exists and sends; every send is a row in `tailor_requests` visible at `/tailor-requests`; every number traces to rows; "Verified", star ratings, invented prices and fabricated AWBs appear nowhere; the old quote, order and review surfaces are still reachable.
+
+---
+
+## Prompt 4b — Tailor Desk: the workshop's side (D8 = A)
+
+Apply the Common Rules of the PDF, then everything above, then this. Skip this prompt if D8 is B.
+
+#### Goal
+
+A workshop opens its access link and sees preview25's Tailor Desk: a hero with its own name, categories and services; KPIs; the tabs **Inbox · My Gallery · Orders board · Clientele · Vendors · Team · Notepad · Proposals · Cost breakup · Services & categories**; a sidebar with a **Workshop** group; a top bar of Glossary and Notepad. The workshop sees only what was sent to it and what it wrote itself.
+
+Design: `renderTD` 16429, `TD_TABS_T` 16428, `SEC_ALIAS` and `ROLE_NAV.tailor` 16412–16415, sidebar markup 6155, top bar 6253–6255; the tab functions in the README's "two sides" section; `profileEditor` 15619; `openJobForm` 15568; `openProductForm` 15593; `printGallery` 15606.
+
+#### The sign-in (D8 = A), exactly
+
+- **Table `vendor_access_links`** (org-scoped): `vendor_id`, `token_sha256` text unique, `label` ≤80 (for example "Sent to the master tailor on WhatsApp"), `created_by`, `created_at`, `last_used_at` nullable, `revoked_at` nullable, `revoked_by` nullable (CHECK: both or neither). The token itself is 32 random bytes, base64url, shown to the member **once** in the dialog and never stored.
+- **Issuing:** `POST /v1/vendors/:id/access-links` (members only) returns the link `https://<host>/tailor/enter?t=<token>`; `GET` lists links by label, dates and state; `DELETE /v1/vendor-access-links/:id` revokes. The hero gets **Workshop access**: the list, **Issue a link**, **Revoke**. The dialog's sentence: "Whoever has this link can open the workshop's desk. Send it privately, and revoke it here if it leaks."
+- **Entering:** `POST /v1/tailor/enter` with `{ token }` is the **one unauthenticated path that queries the database**. It hashes the token, finds the live link, sets `last_used_at`, and returns a JWT whose payload is `{ kind: 'vendor', orgId, vendorId, linkId }`, two hours, like a member token. It runs behind the existing `LoginThrottle`. `test/login-touches-no-database.test.ts` keeps asserting that `/v1/auth/login` issues no query; it is not widened to cover this path, and a comment in `routes/tailor-enter.ts` says why this one does.
+- **Admitting:** the auth hook in `app.ts` recognises `kind: 'vendor'` and admits such a token **only** to paths under `/v1/tailor/`; any other path is 403. A member token on `/v1/tailor/*` is 403. The org context is set as for a member, and additionally `set_config('app.current_vendor', vendorId, true)` in the same transaction. Membership is not looked up for a vendor token; the live link row is looked up instead (so a revoked link stops working within one request, not two hours later).
+- **The workshop policy:** every table that belongs to a workshop (below) carries, besides the org policy, `USING (vendor_id = app.current_vendor()) WITH CHECK (vendor_id = app.current_vendor())`, where `app.current_vendor()` RAISES when the setting is absent, like `app.current_org()` (0003). A member's transaction never sets it, so a member cannot read a workshop's private rows through any route.
+- **Web:** `/tailor/*` under a `TailorShell` with its own cookie `costume_tailor`. `/tailor/enter` posts the token and redirects to `/tailor`. A member cookie on `/tailor/*` and a workshop cookie on any other route both land on a page that says which desk the browser is signed into, with a link to the other sign-in. **Sign out** at the foot of the sidebar clears the cookie.
+- **Tests that prove the boundary:** a vendor token on `GET /v1/vendors` is 403; a member token on `GET /v1/tailor/inbox` is 403; workshop A's token on workshop B's request is 404; a member reading `vendor_notes` directly in a test transaction gets the RAISE; a revoked link's token is refused on the next request; `/v1/tailor/enter` with an unknown token returns the same status and body as a malformed one.
+
+#### Data
+
+Workshop-owned tables (org policy + workshop policy):
+
+- `vendor_team_members`: `vendor_id`, `name` ≤120, `skill` ≤120 nullable, `phone` ≤40 nullable.
+- `vendor_contacts`: `vendor_id`, `name` ≤120, `relation` in (`buy_from`, `sell_to`), `items` ≤200 nullable, `phone` ≤40 nullable, `city` ≤80 nullable.
+- `vendor_private_clients`: `vendor_id`, `name` ≤120, `kind` ≤80 nullable, `phone` ≤40 nullable, `city` ≤80 nullable, `orders` integer ≥ 0 not null (no column default; the API writes 0), `value_minor` ≥ 0 nullable with `currency` (both or neither).
+- `vendor_linked_characters`: `vendor_id`, `project_id`, `character_id`, unique — a character the workshop linked by hand; only from productions that have sent this workshop a request (API check).
+- `vendor_notes`: `vendor_id`, `title` ≤200 nullable, `body` ≤20000 nullable, `project_id` nullable, `scene_key` nullable (derived-key CHECK), `character_id` nullable, `assignee_id` → `vendor_team_members` nullable, `locked_at` timestamptz nullable; CHECK: when `locked_at IS NOT NULL`, title or body is present.
+- `vendor_proposals`: `vendor_id`, `title` ≤200, `client_name` ≤120, `project_id` nullable, `delivery_days` integer > 0, `terms` ≤2000 nullable, `status` in (`draft`, `sent`), `sent_at` nullable (CHECK with status), `request_id` nullable. `vendor_proposal_lines`: `style` ≤200, `quantity` integer > 0, `rate_minor` ≥ 0, `currency`. `vendor_proposal_refs`: proposal, `library_item_id` (a `vendor_work` row of the same vendor — CHECK through a trigger or the API).
+- `vendor_cost_sheets`: `vendor_id`, `request_id` unique. `vendor_cost_lines`: `sheet_id`, `label` ≤200, `sub` ≤200 nullable, `change_key` nullable, `budget_minor` ≥ 0 nullable, the ten heads from `COST_HEADS` 16287 as `_minor` bigint ≥ 0 nullable (master, stitching, finishing, embroidery, raw_material, pattern, packaging, wastage, transport, other), `days` integer ≥ 0 nullable, `currency`. The total is computed on read.
+
+Workshop-writable rows in existing tables, through `/v1/tailor/*` only and with explicit `vendor_id = current vendor` in every statement: `tailor_requests` (create `manual`, change `status`), `tailor_request_messages` (reply), `library_items` where `library = 'vendor_work'` and `vendor_id` is the workshop (the gallery), `vendor_tags` (categories and services), and the columns `city`, `phone`, `email`, `about` on `vendors` — add `about` ≤1000 nullable. These tables keep their org policy only; the API's filter is the boundary, and the boundary tests above cover each one.
+
+#### API — `/v1/tailor/*`
+
+`GET /me` (the vendor row, categories, services) · `PATCH /me` (city, phone, email, about) · `GET /inbox?status=&projectId=` · `GET /requests/:id` · `PATCH /requests/:id` (status) · `POST /requests` (manual job) · `POST /requests/:id/messages` (body + files; a reply moves `new` to `in_progress` unless the status is set in the same call) · `GET/POST/PATCH/DELETE /gallery` · `GET /clientele` (derived: characters across this workshop's requests, with request count and the sum of request budgets; plus linked characters) · `POST /clientele/link` · `GET/POST/DELETE /private-clients` · `GET/POST/DELETE /contacts` · `GET/POST/DELETE /team` · `GET/POST/PATCH/DELETE /notes`, `POST /notes/:id/lock`, `POST /notes/:id/unlock` · `GET/POST/PATCH/DELETE /proposals` with lines and refs, `POST /proposals/:id/send` (sets `sent_at`; posts a message with the lines and total into the latest open request with that production, else creates a `proposal` request) · `GET/PUT /cost-sheets/:requestId` · `POST /cost-sheets/:requestId/share` (posts "Costing done for N styles — total ₹X. Detailed breakup available on request." as a message; the breakup itself is never sent) · `GET /glossary` (`pom_definitions`, read-only) · `GET /tags`, `PUT /tags`.
+
+#### UI — `/tailor`
+
+- **Shell.** Sidebar: MY SPACE — Tailor Desk (`/tailor`); WORKSHOP — Clientele (`/tailor/clientele`), My Gallery (`/tailor/gallery`), Vendors (`/tailor/vendors`), Proposals (`/tailor/proposals`), Team (`/tailor/team`); the profile block with the workshop's name, the kicker "Workshop", and **Sign out**. preview25 also shows the tailor "Sizes & Measurements 18" and "Tailor Network 24"; **not here** — those are the organisation's cast measurements and its other workshops, and a workshop may not read them. Record the deviation. Top bar: **Glossary** (`/tailor/glossary`, read-only, rendering the `TERMS` list in `lib/glossary.ts` the way `/students/glossary` does) and **Notepad** (`/tailor/notes`). preview25's "Articles" is a member's saved-articles library; omit and record.
+- **Hero** (`renderTD` head, tailor branch): the monogram, the workshop's name, "<city> · <phone>", category tags, service chips. KPIs New · In progress · Quoted · Done from the inbox, shown on Inbox, Orders board and Cost breakup only, as the design.
+- **Tabs** are URLs: `/tailor` Inbox · `/tailor/gallery` · `/tailor/orders` · `/tailor/clientele` · `/tailor/vendors` · `/tailor/team` · `/tailor/notes` · `/tailor/proposals` · `/tailor/costing` · `/tailor/services`. Counts from rows on Inbox, My Gallery, Clientele, Vendors, Team, Notepad and Proposals.
+- **Inbox:** **+ Add a job manually** (the design's form: project or movie, designer, production house, type, what the job is, characters, garments, budget, due — a `manual` request whose first message is "Job added manually: <subject>") and its sentence; then the cards (`tdCard`). Empty: "Inbox is empty — requests appear when a designer sends you a look." The open request (`tdRequestView`, tailor branch): status select, Conversation, reply with **Attach images** and "from gallery:" buttons for the first four gallery pieces, **Reply to team →**, and the items column.
+- **My Gallery:** **+ Add product** (photo, name, category, made for, name, consumption, year, cost price, charged, notes), **Download PDF catalogue** (the same print route as the designer's, signed as the workshop), category chips, the product grid.
+- **Orders board:** the four-column kanban of the inbox by status.
+- **Clientele** (`clienteleHTML` 16456): the header and sentence; **+ Link character** (project then character, from productions that have sent this workshop a request); sub-tabs **From CostumeAI N** and **Private clientele N**; cards with monogram, name, "<production> · <performer>" or "<kind> · <city>", a COSTUMEAI or PRIVATE tag, "N requests" and the value. The private side's add form inline: Name · Type · Phone · City · **Add**. The two lists never mix.
+- **Vendors** (`vendorsHTML` 16467): chips All · Buy from · Sell to; the table Vendor · Relation · What · Phone · City · remove, with the add-row.
+- **Team** (`teamHTML` 16474): cards with initial, name, skill · phone, **Remove**, "Notes assigned N" and up to three note titles that open the note; **+ Add team member** card.
+- **Notepad** (`notesHTML` 16481): left, the notes list with **+ New**; right, the title input, four selects (Project — only productions that have sent this workshop a request; Scene; Character; Assign to — the team), the lined textarea, and the microphone button. **Voice typing** uses the browser's Web Speech API only when `SpeechRecognition` exists; otherwise the button is absent and a line says "Voice typing needs Chrome." Nothing is sent to a server or a model. Footer: **Delete** and **Lock & generate PDF**; when locked, a "Locked <date>" badge, **Unlock**, **PDF**. The PDF is a print route `/tailor/notes/[id]/print` with the workshop's head, the note's tags and body, and "Locked <date> · <workshop>".
+- **Proposals** (`tProposalHTML` 16510): the list as cards (status, days, title, client · production, Styles N, Total); **+ New proposal**; the editor — Title, Client (a select of the designers who have sent requests plus private clients, or typed), Project, Delivery (days), the lines table Style · Qty · Rate · Amount with **+ Add style** and the total, Terms, **References from My Gallery** as a pick strip — beside a live **Preview** (the workshop's head, title, "For <client> · <production> · delivery in N days", the lines, total, reference thumbnails, terms), with **PDF** (`/tailor/proposals/[id]/print`) and **Send to <client>**.
+- **Cost breakup** (`costHTML` 16292): a Job select (open requests with a budget, budget lines or costumes); KPIs Designer budget · Your cost · Margin · Styles; the table Style (name and sub) · the ten heads · Days · Total · Budget, every cell an input, totals computed on read and refreshed on blur, a `Budget` cell in warn-ink when the total exceeds it; the sentence "visible only to you"; **Share summary with designer**. Rows come from the request: one per costume garment where the request has costumes with garment lists, else one per budget line, else one "Style 1" the workshop can rename and add to.
+- **Services & categories** (`profileEditor` 15619): product categories as toggle chips from the fixed list in `lib/tailors.ts` (the design's `CAT_COLORS` names, without the colours as data — the chip colour is a token per category index); services from the design's `TAILOR_SERVICES`; Workshop details — City, Phone, Email, About — autosaving, with the sentence "Changes save as you type and appear on your Tailor Network profile."
+
+#### Demo seed — tier J
+
+One access link for the first seeded workshop, with its token printed **once** in the seed's summary line so a person can open the desk (`pnpm dev --demo` prints it; nothing else does); 4 team members, 4 contacts across both relations, 2 private clients, 1 linked character, 2 notes (one locked), 1 proposal with 2 lines and 2 refs, 1 cost sheet with figures on 3 rows.
+
+#### Tests
+
+- **DB:** every new CHECK refused by name; `app.current_vendor()` RAISES when unset; the workshop policy refuses a row for another vendor on insert.
+- **API:** the boundary tests under "The sign-in", all of them; a reply moves `new` to `in_progress`; a share posts the summary and not the lines; a proposal send lands in the right request.
+- **Browser, new `tests/tailor-desk.spec.ts`:** open the desk through a link issued in the test; a request sent in a member context appears in the workshop's inbox in a second browser context, the reply appears back at `/tailor-requests`; the orders board moves with the status; a private client never appears in any member page (search the member's `/vendors/[id]` and `/tailor-requests` for the name); a locked note's print route renders; a proposal's total is the sum of its lines; the cost sheet's margin; a revoked link is refused; 390px on every tab.
+
+#### Acceptance
+
+A workshop can open its desk from a link, see every request sent to it and nothing else, reply, cost privately, and run its gallery, clientele, vendors, team, notepad and proposals; a member can issue and revoke the link and sees the replies; no member route returns a workshop's private rows and no workshop route returns another workshop's rows.
+
+---
+
+### What else changed in preview25, and what to do about it
+
+| Layer | Change | In this update? |
+|---|---|---|
+| 23 | "Designer House" is the name; Operations in the sidebar; no Students corner button for designers | The label and the Operations group: **yes**, in 2b's amendment d. The corner button stays (we have no student sign-in). |
+| 23 | Designer House home: a projects strip, tabs Overview · Projects · Team hierarchy · AI Research, "Prepare a proposal" | **No.** Later prompt; record as open. |
+| 23 | Project profile tabs: Team members, Cast, Locations, Songs, Scenes, Budget, Proposal, Vendors, Tailors, Brand deals, Merchandise, Glossary, Production house | **No.** Later prompt; needs a project workspace, which Update 2 keeps out. Record as open. |
+| 24 | The students' assignment draft as a paged, Word-like editor | **No.** Later prompt. |
+| 24–25 | The designer's tailor profile and the Tailor Desk | **Yes**: 3b and 4b. |
+
+### Commits
+
+Small, in the repo's style, one per concern:
+
+- `db: tailor requests, items, messages and files`
+- `db: catalogue fields, vendor tag kinds, measurement guides and charts`
+- `db: pattern projects and sizes, raw-material direction, inventory dispatch, budget lines, shipment boxes`
+- `api: tailor requests and every send`
+- `web: the Working-on bar and the nine tabs from preview25`
+- `web: Tailor Requests`
+- `seed: tier I`
+- `test(web): tailor sends`
+- then for 4b: `db: workshop access links and the workshop policy` · `db: the workshop's own tables` · `api: the workshop token and /v1/tailor` · `web: the Tailor Desk` · `seed: tier J` · `test: the workshop boundary` · `test(web): tailor desk`
+
+### Verify, then report
+
+1. `pnpm typecheck`; the specs named above as paths; then the full web suite with your ports, because the sidebar, the nav count and the auth hook touch every page.
+2. Screenshots at 1440×900 and 390×844 of ours against preview25's matching screen, saved outside the repo: the nine designer tabs, Tailor Requests (list and one open), and — after 4b — the ten Tailor Desk tabs and one open request. Look at each pair.
+3. In the build log, write what still differs and why. "Our data is real", "the design's photo", "the design's price was invented" and "a workshop may not read that" are the expected reasons.
+
+**Report:**
+- the runner lines, pasted
+- the shared-surface changes (tokens, `nav.ts`, `Sidebar.tsx`, the auth hook in `app.ts`)
+- D8 as answered, and the two deviations recorded (the workshop's sidebar; Articles)
+- the body-simulation specs that pin the old accent — `body-simulation.spec.ts` and `photo-body-simulation.spec.ts` as your Prompt 14 log names them — are Ansh's; record them as expected red, don't edit, run or investigate them
+- which state is deployed, if any
+- that nothing is pushed to `main`
+
+---
+
+### Appendix A — the three changes that commit preview25 (verbatim)
+
+**1. `.gitignore`.** Replace the comment block and the negation list for `design/` so they read:
+
+```
+# So the directory is closed by default and its real files are named:
+# preview17.html, preview22.html (the teacher's revision of 12 November 2026)
+# and preview25.html (the revision of 14 November 2026). Adding a negation here
+# for anything that is not part of the approved prototype is the mistake this
+# rule exists to prevent.
+# ---------------------------------------------------------------------------
+design/*
+!design/README.md
+!design/CostumeAI Studio.dc.html
+!design/support.js
+!design/.thumbnail
+!design/uploads/
+design/uploads/*
+!design/uploads/preview17.html
+!design/uploads/preview22.html
+!design/uploads/preview25.html
+```
+
+**2. `design/README.md`, the file table.** Replace the two rows for preview22 and preview17 with these three, and change the "To see the design" paragraph to open `uploads/preview25.html` ("Costume Designer" shows the most; "Tailor" shows the workshop side):
+
+```
+| `uploads/preview25.html` | 1.2 MB | **The design, since 14 November 2026.** preview22 plus three layers: Designer House merged with Designer Home, the designer's tailor profile rebuilt around sending work to a workshop, and the tailor's own admin desk. Open it in a browser directly and pick a role. See "preview25" below. |
+| `uploads/preview22.html` | 1.1 MB | The design from 12 to 14 November 2026. Kept because Update 2 and the README section below cite its line numbers. Everything in it is also in preview25, at the same line numbers up to 5946. |
+| `uploads/preview17.html` | 798 KB | The design before that. Kept because earlier documents cite its line numbers. Where the files disagree, the newest is the design. |
+```
+
+**3. `design/README.md`, a new section**, inserted after the line "Take its layout, order, labels and look, but never its data or its claims." and its `---`, before "## The pages that exist in the design". Paste it exactly, and keep one blank line after its closing `---`, so the file reads `---`, blank, `## The pages that exist in the design`:
+
+````markdown
+## preview25 — the current design (14 November 2026)
+
+The teacher gave us this revision on 14 November 2026. It is preview22 with
+three layers added after it: 16,545 lines (md5
+`503bb4b5476abd594da63ec8e3fa69f8`), committed unchanged. Lines 1–5946 are
+identical to preview22, so every line number in the preview22 section above
+still holds for the CSS; the JS of layers 18–22 moved down by about 165 lines.
+The look (colours, type, corners, shadows) is unchanged from preview22.
+
+### What changed
+
+| Layer | CSS line | JS line | What it adds |
+|---|---|---|---|
+| 23 | 5947 | 16011 | **Designer House = Designer Home merged.** A projects strip, then the tabs Overview · Projects · Team hierarchy · AI Research, with "Prepare a proposal". A project profile with the tabs Team members, Cast, Locations, Songs, Scenes, Budget, Proposal, Vendors, Tailors, Brand deals, Merchandise, Glossary, Production house (`projectProfile` 16094). The Operations group (Billing, Courier Partners, Inventory, Patterns) moves into the designer's sidebar (markup 6161). The floating Students button is removed; "Students Workspace" is a sidebar item instead (6144) |
+| 24 | 5977 | 16141 | **The designer's tailor profile, rebuilt.** The tabs become Catalogue · Measurement Guide · Measurement Glossary · Moodboard · Patterns Library · Raw Material · Inventory · Budgeting · Shipping (`TP_TABS` 16357). A "Working on" project bar above the tabs (`openTailorProfile` 16160). Everything a tab sends becomes a request in the tailor's inbox (`tpRequest` 16155). Tailor Desk gains **Cost breakup** (`COST_HEADS` 16287, `costHTML` 16292). The students' assignment draft becomes a paged, Word-like editor (16303–16347). Students Workspace leaves the designer's sidebar (16147) |
+| 25 | 6050 | 16351 | **No Clientele tab on the designer side** (the tailor owns it). The Measurement Guide is per character, per garment type (`GARMENT_MEAS` 16360, `tpGuide` 16365). Raw Material gets a Vendor column and two lists, "We are sending" and "Tailor to arrange" (`tpRaw` 16389). **The tailor's admin desk:** Clientele split into "From CostumeAI" and "Private" (`clienteleHTML` 16456), Vendors as buy-from / sell-to (`vendorsHTML` 16467), Team of karigars (`teamHTML` 16474), a Notepad with project/scene/character/assignee tags, voice typing and lock-to-PDF (`notesHTML` 16481, `notePDF` 16503), and Proposals with a live preview and PDF (`tProposalHTML` 16510). The tailor's sidebar gains a **Workshop** group (markup 6155) and a top bar of Articles · Glossary · Notepad (6253–6255) |
+
+### The two sides of the Tailor Network
+
+**The designer's side** is `sec-vendors-page` (markup 10710): the library of
+workshops, then `#tailorProfileView` (10729) with the hero, the nine tabs and
+the "Working on" bar. Each tab is drawn by a function:
+
+| Tab | Drawn by | What it does |
+|---|---|---|
+| Catalogue | `tpCatalogue` 16177 | The workshop's products with category chips and a PDF |
+| Measurement Guide | `tpGuide` 16365 | Project · scene · shot, then one card per chosen character with garment-type tabs (Trouser, Jeans, Jacket, Shirt, T-shirt, Hoodie, Blazer, Casual blazer, Tuxedo, + your own) and that garment's measurement points; values prefilled from the cast's size chart; an image per character; "Send N measurement guides" |
+| Measurement Glossary | `tpMGlossary` 16187, figure `mgFigure` 16185 | Numbered rows (measurement · how we measure) beside a numbered figure, or an uploaded chart; "Log & send" |
+| Moodboard | `tpMood` 16198 | Pick pins from the moodboard and project looks, lock them, caption each with project · scene · character · note, send |
+| Patterns Library | `tpPatterns` 16217 | Project · character · garment · sizes · file; each pattern gets a reference code `PT-…`; Download and Message per row |
+| Raw Material | `tpRaw` 16389 | Two lists, "We are sending" and "Tailor to arrange": image · material · qty · unit · vendor · notes; share with the tailor, with admin, or with the team |
+| Inventory | `tpInv` 16237 | "Inventory we have" and "Inventory we're sending"; move an item across; send |
+| Budgeting | `tpBudget` 16252 | Rows of project · scene · character · looks in scene · garments · budget per garment · total; send |
+| Shipping | `tpShip` 16274 | Pickup from the tailor's address, deliver-to, box size and weight, courier choice, pickup date and slot, a label preview; shipments list |
+
+The designer also sees **Tailor Requests** (`sec-tailor-desk` as a designer,
+`renderTD` 16429): every request sent, with the tailor's replies, in Requests ·
+Gallery · Orders board.
+
+**The tailor's side** is the same `sec-tailor-desk`, signed in as a tailor
+(`renderTD` 16429, tabs `TD_TABS_T` 16428): Inbox · My Gallery · Orders board ·
+Clientele · Vendors · Team · Notepad · Proposals · Cost breakup · Services &
+categories. The request card is `tdCard` 15542 and the open request is
+`tdRequestView` 15550 (conversation, attachments, status, the looks in the
+request). Manual jobs come from `openJobForm` 15568; the gallery's product
+form is `openProductForm` 15593 and its PDF `printGallery` 15606; services and
+categories are `profileEditor` 15619. The tailor's sidebar items alias into
+these tabs through `SEC_ALIAS` (16412) and `ROLE_NAV.tailor` (16415).
+
+### The departures still apply, and two more
+
+Everything in the preview22 list above holds here too (the file still loads
+its photographs from images.unsplash.com, still says "Verified", and still
+invents counts). Two things specific to these layers:
+
+- The shipping tab's courier prices are arithmetic on made-up constants
+  (`COURIERS` 16273) and its AWB is the clock (`tpCreateShipment` 16283). A
+  built shipping screen shows a price only when someone entered one, and a
+  tracking reference only when the courier issued one.
+- The seeded tailor data (`seedTailorAdmin` 16403) carries phone numbers and
+  people's names. They are the prototype's inventions; nothing of them is
+  copied.
+
+---
+````
