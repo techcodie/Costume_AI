@@ -6973,7 +6973,7 @@ describe('sections (0110): every CHECK refuses its bad row, by name', () => {
  * 0111–0113 — the Tailor Network as preview25 draws it (Update 3, Prompt 3b)
  * ──────────────────────────────────────────────────────────────────────────*/
 
-describe('the Tailor Network as preview25 draws it (0111–0113): every CHECK refuses its bad row, by name', () => {
+describe('the Tailor Network as preview25 draws it (0111–0114): every CHECK refuses its bad row, by name', () => {
   let vendorId = '';
   let requestId = '';
   let messageId = '';
@@ -7245,6 +7245,37 @@ describe('the Tailor Network as preview25 draws it (0111–0113): every CHECK re
     await expectCheckViolation('shipments_pickup_slot_usable', row('shipments', SHIP(), { pickup_slot: ' ' }));
     await expectCheckViolation('shipments_pickup_address_usable', row('shipments', SHIP(), { pickup_address: '' }));
     await expectCheckViolation('shipments_deliver_address_usable', row('shipments', SHIP(), { deliver_address: ' ' }));
+  });
+
+  /* 0114 — a rendered look as an item, and the raw-material share log. */
+
+  it('a rendered look is a request item of its own kind, and still needs its row', async () => {
+    await expect(row('tailor_request_items', ITEM(), { item_kind: 'costume_image' })()).resolves.toBeDefined();
+    await expectCheckViolation('tailor_request_items_kind_has_its_reference',
+      row('tailor_request_items', ITEM(), { item_kind: 'costume_image', ref_id: null }));
+  });
+
+  it('a raw-material share names its audience, its members only for a team, and where it landed', async () => {
+    const [t] = await sql<{ id: string }[]>`
+      insert into message_threads (org_id, kind, vendor_id, created_by) values (${ORG}, 'vendor', ${vendorId}, ${userId}) returning id`;
+    const [m] = await sql<{ id: string }[]>`
+      insert into messages (org_id, thread_id, body, created_by) values (${ORG}, ${t?.id ?? ''}, 'For records', ${userId}) returning id`;
+    const messageId2 = m?.id ?? '';
+    const share = (audience: string, members: (string | null)[], over: { request_id?: string | null; message_id?: string | null }) => () => sql`
+      insert into raw_material_shares (org_id, project_id, vendor_id, audience, member_ids, request_id, message_id, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, ${audience}, ${sql.array(members as string[], 2950)},
+        ${over.request_id ?? null}, ${over.message_id ?? null}, ${userId})`;
+    await expect(share('tailor', [], { request_id: requestId })()).resolves.toBeDefined();
+    await expect(share('admin', [], { message_id: messageId2 })()).resolves.toBeDefined();
+    await expect(share('team', [userId], { message_id: messageId2 })()).resolves.toBeDefined();
+    await expectCheckViolation('raw_material_shares_audience_valid', share('everyone', [], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_members_match', share('team', [], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_members_match', share('team', [userId, null], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_members_match', share('admin', [userId], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_lands_somewhere', share('tailor', [], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_lands_somewhere', share('admin', [], { request_id: requestId }));
+    await expectCheckViolation('raw_material_shares_lands_somewhere',
+      share('team', [userId], { request_id: requestId, message_id: messageId2 }));
   });
 });
 
@@ -7555,6 +7586,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['tailor_budget_lines', 'garments', 'tailor_budget_lines_garments_positive'],
     ['tailor_budget_lines', 'per_garment_minor', 'tailor_budget_lines_budget_non_negative'],
     ['tailor_budget_lines', 'currency', 'tailor_budget_lines_currency_shape'],
+    // 0114. `member_ids` NULL would make cardinality() NULL and both arms of
+    // _members_match UNKNOWN, admitting a team share that names nobody.
+    ['raw_material_shares', 'audience', 'raw_material_shares_audience_valid'],
+    ['raw_material_shares', 'audience', 'raw_material_shares_members_match'],
+    ['raw_material_shares', 'member_ids', 'raw_material_shares_members_match'],
+    ['raw_material_shares', 'audience', 'raw_material_shares_lands_somewhere'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -8978,6 +9015,16 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'shipments_pickup_slot_usable',
       'shipments_pickup_address_usable',
       'shipments_deliver_address_usable',
+
+      /*
+       * 0114. `tailor_request_items_kind_valid` was re-created with one more
+       * kind and keeps its name and its test. The share log's three CHECKs
+       * read NOT NULL columns and IS [NOT] NULL leaves only; each has a
+       * refusal test above.
+       */
+      'raw_material_shares_audience_valid',
+      'raw_material_shares_members_match',
+      'raw_material_shares_lands_somewhere',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

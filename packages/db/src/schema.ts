@@ -4505,3 +4505,17 @@ export const tailorBudgetLines = pgTable('tailor_budget_lines', {
   createdAt,
   updatedAt,
 }, (t) => [index('tailor_budget_lines_vendor_idx').on(t.vendorId, t.projectId)]);
+
+/** 0114. Who a raw-material list was shared with: the workshop, admin (records), or chosen members. */
+export const rawMaterialShares = pgTable('raw_material_shares', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  audience: text('audience').notNull(),
+  memberIds: uuid('member_ids').array().notNull(),
+  requestId: uuid('request_id').references(() => tailorRequests.id, { onDelete: 'cascade' }),
+  messageId: uuid('message_id').references(() => messages.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('raw_material_shares_vendor_idx').on(t.vendorId, t.projectId, t.createdAt)]);
