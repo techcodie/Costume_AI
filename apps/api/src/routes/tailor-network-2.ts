@@ -404,8 +404,8 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
       return reply.code(404).send({ error: 'character not found in this production' });
     }
     const [row] = await tx<{ id: string }[]>`
-      insert into material_requests (org_id, project_id, vendor_id, title, character_id, scene_key, quantity, urgency, spec, created_by)
-      values (${membership.orgId}::uuid, ${projectId}::uuid, ${vendorId}::uuid, ${read.values.get('title') as string},
+      insert into material_requests (org_id, project_id, vendor_id, title, direction, character_id, scene_key, quantity, urgency, spec, created_by)
+      values (${membership.orgId}::uuid, ${projectId}::uuid, ${vendorId}::uuid, ${read.values.get('title') as string}, 'arrange',
         ${characterId as string | null}, ${sceneKey as string | null}, ${(read.values.get('quantity') ?? null) as string | null},
         ${(read.values.get('urgency') as string | undefined) ?? 'standard'}, ${(read.values.get('spec') ?? null) as string | null},
         ${membership.userId}::uuid)

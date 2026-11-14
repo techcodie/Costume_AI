@@ -1114,8 +1114,8 @@ async function tierH(
     ];
     for (const [rid, title, character, qty, urgency, status] of REQUESTS) {
       await tx`
-        insert into material_requests (id, org_id, project_id, vendor_id, title, character_id, quantity, urgency, status, spec, created_by)
-        values (${rid}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, ${title}, ${character}::uuid, ${qty},
+        insert into material_requests (id, org_id, project_id, vendor_id, title, direction, character_id, quantity, urgency, status, spec, created_by)
+        values (${rid}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, ${title}, 'arrange', ${character}::uuid, ${qty},
           ${urgency}, ${status}, 'Match the sample sent last week.', ${DEV.userId}::uuid)
         on conflict (id) do nothing`;
       await tx`insert into library_items (org_id, library, request_id, title, storage_key, sha256, media_type, byte_size, created_by)

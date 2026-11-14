@@ -6325,8 +6325,8 @@ describe('the Tailor Network tables, part 2 (0099–0103): every CHECK refuses i
       insert into vendors (org_id, name, created_by) values (${ORG}, 'Bolt and Bale', ${userId}) returning id`;
     vendorId = v?.id ?? '';
     const [r] = await sql<{ id: string }[]>`
-      insert into material_requests (org_id, project_id, vendor_id, title, created_by)
-      values (${ORG}, ${projectId}, ${vendorId}, 'Wool', ${userId}) returning id`;
+      insert into material_requests (org_id, project_id, vendor_id, title, direction, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, 'Wool', 'arrange', ${userId}) returning id`;
     requestId = r?.id ?? '';
     const [t] = await sql<{ id: string }[]>`
       insert into message_threads (org_id, kind, vendor_id, created_by) values (${ORG}, 'vendor', ${vendorId}, ${userId}) returning id`;
@@ -6353,7 +6353,8 @@ describe('the Tailor Network tables, part 2 (0099–0103): every CHECK refuses i
     await expectCheckViolation('patterns_note_usable', row('patterns', PATTERN(), { note: '' }));
   });
 
-  const REQUEST = () => ({ project_id: projectId, vendor_id: vendorId, title: 'Brass buttons' });
+  // 0113 made `direction` NOT NULL with no default, so the base row names it.
+  const REQUEST = () => ({ project_id: projectId, vendor_id: vendorId, title: 'Brass buttons', direction: 'arrange' });
 
   it('material requests refuse each bad row, and a scene row id in place of a derived key', async () => {
     await expect(row('material_requests', REQUEST(), { scene_key: 'p:abc123', urgency: 'urgent' })()).resolves.toBeDefined();
@@ -7184,6 +7185,67 @@ describe('the Tailor Network as preview25 draws it (0111–0113): every CHECK re
     await expectCheckViolation('measurement_charts_is_whole', row('measurement_charts', CHART(), { media_type: 'image/svg+xml' }));
   });
 
+  /* 0113 — what the other tabs send. */
+
+  it('a pattern may name its production and the sizes it covers', async () => {
+    const PATTERN = () => ({ name: 'Greatcoat block', garment: 'coat', file_storage_key: 'k', file_sha256: SHA,
+      file_media_type: 'application/pdf', file_byte_size: 1000, file_name: 'coat.pdf', created_by: userId });
+    await expect(row('patterns', PATTERN(), { project_id: projectId, sizes: 'S to XL' })()).resolves.toBeDefined();
+    await expectCheckViolation('patterns_sizes_usable', row('patterns', PATTERN(), { sizes: ' ' }));
+    await expectCheckViolation('patterns_sizes_usable', row('patterns', PATTERN(), { sizes: 's'.repeat(41) }));
+  });
+
+  const RAW = () => ({ project_id: projectId, vendor_id: vendorId, title: 'Charcoal wool', direction: 'send',
+    created_by: userId });
+
+  it('a raw-material row is on one of two lists, named by every writer', async () => {
+    await expect(row('material_requests', RAW(), { unit: 'm', supplier_name: 'Mill Road Fabrics' })()).resolves.toBeDefined();
+    await expect(row('material_requests', RAW(), { direction: 'arrange' })()).resolves.toBeDefined();
+    await expectCheckViolation('material_requests_direction_valid', row('material_requests', RAW(), { direction: 'both' }));
+    await expectCheckViolation('material_requests_unit_usable', row('material_requests', RAW(), { unit: ' ' }));
+    await expectCheckViolation('material_requests_supplier_usable', row('material_requests', RAW(), { supplier_name: '' }));
+    // No default: a writer that forgets the list is refused, not quietly filed as "arrange".
+    await expect(sql`insert into material_requests (org_id, project_id, vendor_id, title, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, 'Buttons', ${userId})`)
+      .rejects.toMatchObject({ code: '23502', column_name: 'direction' });
+  });
+
+  it('an inventory dispatch has a workshop it went to', async () => {
+    const STOCK = () => ({ name: 'Charcoal wool', category: 'fabric', unit: 'm', on_hand: '12.5', created_by: userId });
+    await expect(row('inventory_items', STOCK(), { dispatch_vendor_id: vendorId })()).resolves.toBeDefined();
+    await expect(row('inventory_items', STOCK(),
+      { dispatch_vendor_id: vendorId, dispatched_at: '2026-11-14T10:00:00Z' })()).resolves.toBeDefined();
+    await expectCheckViolation('inventory_items_dispatch_has_a_workshop',
+      row('inventory_items', STOCK(), { dispatched_at: '2026-11-14T10:00:00Z' }));
+  });
+
+  const LINE = () => ({ project_id: projectId, vendor_id: vendorId, scene_key: 'p:0123456789abcdef',
+    character_id: characterId, garments: 2, per_garment_minor: 150000, currency: 'INR', created_by: userId });
+
+  it('a budget line names its scene by derived key, and its money is money', async () => {
+    await expect(row('tailor_budget_lines', LINE(), { change_key: CHANGE })()).resolves.toBeDefined();
+    await expectCheckViolation('tailor_budget_lines_scene_key_is_derived',
+      row('tailor_budget_lines', LINE(), { scene_key: sceneId }));
+    await expectCheckViolation('tailor_budget_lines_change_key_is_derived',
+      row('tailor_budget_lines', LINE(), { change_key: 'row-id' }));
+    await expectCheckViolation('tailor_budget_lines_garments_positive', row('tailor_budget_lines', LINE(), { garments: 0 }));
+    await expectCheckViolation('tailor_budget_lines_budget_non_negative',
+      row('tailor_budget_lines', LINE(), { per_garment_minor: -1 }));
+    await expectCheckViolation('tailor_budget_lines_currency_shape', row('tailor_budget_lines', LINE(), { currency: 'Rs' }));
+  });
+
+  it("a shipment's box and pickup are usable when given", async () => {
+    const SHIP = () => ({ project_id: projectId, title: 'Fittings to set', from_label: 'Workshop', to_label: 'Stage 4',
+      created_by: userId });
+    await expect(row('shipments', SHIP(), { length_cm: '60.0', width_cm: '40.0', height_cm: '30.5', weight_kg: '4.25',
+      pickup_on: '2026-11-20', pickup_slot: '10:00 to 13:00', pickup_address: 'Workshop, Unit 4',
+      deliver_address: 'Stage 4, gate 2' })()).resolves.toBeDefined();
+    await expectCheckViolation('shipments_box_non_negative', row('shipments', SHIP(), { length_cm: '-1' }));
+    await expectCheckViolation('shipments_box_non_negative', row('shipments', SHIP(), { weight_kg: '-0.5' }));
+    await expectCheckViolation('shipments_pickup_slot_usable', row('shipments', SHIP(), { pickup_slot: ' ' }));
+    await expectCheckViolation('shipments_pickup_address_usable', row('shipments', SHIP(), { pickup_address: '' }));
+    await expectCheckViolation('shipments_deliver_address_usable', row('shipments', SHIP(), { deliver_address: ' ' }));
+  });
 });
 
 describe('the NOT NULLs these constraints silently depend on', () => {
@@ -7487,6 +7549,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['measurement_charts', 'sha256', 'measurement_charts_is_whole'],
     ['measurement_charts', 'media_type', 'measurement_charts_is_whole'],
     ['measurement_charts', 'byte_size', 'measurement_charts_is_whole'],
+    // 0113.
+    ['material_requests', 'direction', 'material_requests_direction_valid'],
+    ['tailor_budget_lines', 'scene_key', 'tailor_budget_lines_scene_key_is_derived'],
+    ['tailor_budget_lines', 'garments', 'tailor_budget_lines_garments_positive'],
+    ['tailor_budget_lines', 'per_garment_minor', 'tailor_budget_lines_budget_non_negative'],
+    ['tailor_budget_lines', 'currency', 'tailor_budget_lines_currency_shape'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -8896,6 +8964,20 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'measurement_guide_values_source_valid',
       'measurement_guide_images_is_whole',
       'measurement_charts_is_whole',
+      'patterns_sizes_usable',
+      'material_requests_direction_valid',
+      'material_requests_unit_usable',
+      'material_requests_supplier_usable',
+      'inventory_items_dispatch_has_a_workshop',
+      'tailor_budget_lines_scene_key_is_derived',
+      'tailor_budget_lines_change_key_is_derived',
+      'tailor_budget_lines_garments_positive',
+      'tailor_budget_lines_budget_non_negative',
+      'tailor_budget_lines_currency_shape',
+      'shipments_box_non_negative',
+      'shipments_pickup_slot_usable',
+      'shipments_pickup_address_usable',
+      'shipments_deliver_address_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

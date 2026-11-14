@@ -3794,6 +3794,9 @@ export const patterns = pgTable('patterns', {
   previewMediaType: text('preview_media_type'),
   previewByteSize: integer('preview_byte_size'),
   note: text('note'),
+  /** 0113. The production a pattern is for, and the sizes it covers. */
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  sizes: text('sizes'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -3813,6 +3816,10 @@ export const materialRequests = pgTable('material_requests', {
   urgency: text('urgency').notNull().default('standard'),
   spec: text('spec'),
   status: text('status').notNull().default('open'),
+  /** 0113. "We are sending" or "Tailor to arrange"; no default — every writer names it. */
+  direction: text('direction').notNull(),
+  unit: text('unit'),
+  supplierName: text('supplier_name'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -3861,6 +3868,9 @@ export const inventoryItems = pgTable('inventory_items', {
   locationNote: text('location_note'),
   ...imageColumns(''),
   note: text('note'),
+  /** 0113. Earmarked for a workshop, then dispatched to it. */
+  dispatchVendorId: uuid('dispatch_vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  dispatchedAt: timestamp('dispatched_at', { withTimezone: true }),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -3931,6 +3941,15 @@ export const shipments = pgTable('shipments', {
   shippedOn: date('shipped_on'),
   dueOn: date('due_on'),
   deliveredOn: date('delivered_on'),
+  /** 0113. The box and the pickup. */
+  lengthCm: numeric('length_cm', { precision: 6, scale: 1 }),
+  widthCm: numeric('width_cm', { precision: 6, scale: 1 }),
+  heightCm: numeric('height_cm', { precision: 6, scale: 1 }),
+  weightKg: numeric('weight_kg', { precision: 6, scale: 2 }),
+  pickupOn: date('pickup_on'),
+  pickupSlot: text('pickup_slot'),
+  pickupAddress: text('pickup_address'),
+  deliverAddress: text('deliver_address'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -4468,3 +4487,21 @@ export const measurementCharts = pgTable('measurement_charts', {
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 });
+
+/** 0113. The budget a designer sets a workshop: scene, character, garments × budget per garment. */
+export const tailorBudgetLines = pgTable('tailor_budget_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  sceneKey: text('scene_key').notNull(),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  changeKey: text('change_key'),
+  garments: integer('garments').notNull(),
+  perGarmentMinor: bigint('per_garment_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  requestId: uuid('request_id').references(() => tailorRequests.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('tailor_budget_lines_vendor_idx').on(t.vendorId, t.projectId)]);
