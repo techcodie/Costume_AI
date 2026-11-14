@@ -145,7 +145,7 @@ export function ProductionIdentity({ projectId, contentType, productionHouseId, 
   return (
     <div className="pid" data-testid="pid-section">
       <div className="pid__field">
-        <label className="phx__label" htmlFor="pid-type">What this production is</label>
+        <label className="phx__label phx__label--phrase" htmlFor="pid-type">What this production is</label>
         <select
           id="pid-type" className="pid__select" data-testid="pid-content-type"
           value={contentType ?? ''} disabled={busy}
@@ -168,7 +168,7 @@ export function ProductionIdentity({ projectId, contentType, productionHouseId, 
       </div>
 
       <div className="pid__field">
-        <label className="phx__label" htmlFor="pid-house">Who it is for</label>
+        <label className="phx__label phx__label--phrase" htmlFor="pid-house">Who it is for</label>
         {live.length === 0 ? (
           <p className="pid__why" data-testid="pid-no-houses">
             There are no production houses on this organisation&rsquo;s list yet. Add one on

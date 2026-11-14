@@ -114,7 +114,7 @@ export function ProjectCards({ projects, currentProjectId }: { projects: Project
     if (r.ok) { const { coverUrl } = (await r.json()) as { coverUrl: string }; setRows((rs) => rs.map((p) => (p.id === id ? { ...p, coverUrl } : p))); }
   };
   return (
-    <ul className="cstud__cards" data-testid="project-cards">
+    <ul className="cstud__cards cstud__cards--projects" data-testid="project-cards">
       {rows.map((p) => (
         <li key={p.id} className="cstud__card" data-testid="project-card" data-project={p.id}>
           <div className="cstud__cover">{p.coverUrl === null ? <span className="cstud__type-cover">{p.title}</span> : <img src={p.coverUrl} alt="" />}</div>

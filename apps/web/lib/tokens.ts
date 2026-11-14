@@ -54,6 +54,9 @@ export const COLOR = {
   /** AA: the design's #7b7461 is below 4.5:1 for small text on its own
    *  ground; this is the same hue, darkened just enough to pass. */
   inkTertiary: '#6d6756',
+  /** A label is a kicker: Inter 10.5px/700, uppercase, .08em, in this warm
+   *  brown (Update 2, Prompt 2b, C.1) — AA on the ground and on a card. */
+  inkLabel: '#7c6334',
 
   rule: '#d9c9a3',
   ruleStrong: '#c9b78e',

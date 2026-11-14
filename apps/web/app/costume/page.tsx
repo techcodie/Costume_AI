@@ -76,7 +76,9 @@ export default async function Costume(
         </section>
       ) : null}
 
-      {drafts.length > 0 ? <DraftNav drafts={drafts as never} currentId={id} /> : null}
+      {/* The script strip is Scene Studio's (Prompt 2b, C.2); the state line names
+          the script, so the picker shows only when there is a draft to switch to. */}
+      {drafts.length > 1 ? <DraftNav drafts={drafts as never} currentId={id} /> : null}
 
       {session !== null && !unreachable ? <CostumeWorkspace scriptId={id} /> : null}
     </PageShell>

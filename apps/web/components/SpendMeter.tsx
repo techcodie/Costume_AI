@@ -89,7 +89,7 @@ export function SpendMeter(): React.ReactElement | null {
 
   return (
     <div className="spend" data-testid="spend-meter">
-      <span className="spend__label">SPENT TO DATE · ALL SCRIPTS IN THIS ORGANISATION</span>
+      <span className="spend__label">Spent to date · all scripts in this organisation</span>
       {spend.totalUsd === null ? (
         <span className="spend__total" data-testid="spend-total">
           nothing spent yet

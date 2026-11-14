@@ -214,7 +214,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
           </dd>
         </div>
         <div className="sizes-tiles__tile sizes-tiles__tile--accent">
-          <dt>Linked to an actor</dt>
+          <dt>Linked actor</dt>
           <dd>
             <span className="sizes-tiles__figure" data-testid="linked-count">
               {castingKnown ? `${linked} of ${total}` : 'Unknown'}

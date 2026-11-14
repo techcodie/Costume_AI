@@ -225,7 +225,10 @@ export default async function Dashboard(
 
       {/* THE PICKER FIRST, so switching away from an unanalysed draft is
           possible without leaving the page. */}
-      {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
+      {/* The script strip is Scene Studio's (Update 2, Prompt 2b, C.2); here the
+          state line names the script, so the picker shows only when there is a
+          second draft to switch to. */}
+      {drafts.length > 1 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
 
       {session !== null ? <ContinueCard /> : null}
 
