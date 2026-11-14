@@ -104,19 +104,46 @@ export interface SpendTotal {
   /**
    * WHAT THE DOMAIN ROWS SAY, for comparison.
    *
-   * `scene_analyses` and `costume_looks` each carry their own `cost_usd`. If
-   * this differs from `totalUsd`, money was spent whose work did not land —
-   * which is a real event with a §4 entry behind it, and the only place it can
-   * be seen. The two are reported side by side rather than reconciled, because
-   * a reconciliation would have to choose one, and the interesting fact is the
-   * gap.
+   * Every table a priced kind saves its work in carries its own `cost_usd`:
+   * `scene_analyses` (analysis), `costume_looks` (look), and for images
+   * `costume_images` (0026), `design_request_concepts` (0081) and
+   * `moodboard_image_edits` (0087). If the charges for those kinds differ from
+   * the sum on those rows, money was spent whose work did not land — a real
+   * event with a §4 entry behind it, and the only place it can be seen. The two
+   * are reported side by side rather than reconciled, because a reconciliation
+   * would have to choose one, and the interesting fact is the gap.
+   *
+   * Counting only the first two tables reported every KEPT image as "spent on
+   * work that did not save" (Update 2, Prompt 2b, E): the alarm fired on
+   * success, which teaches a person to ignore it.
    */
   recordedOnRowsUsd: number | null;
-  /** `totalUsd - recordedOnRowsUsd`, or null when either side is UNKNOWN. */
+  /**
+   * The compared charges minus `recordedOnRowsUsd`, or null when either side
+   * is UNKNOWN. Compared charges are the kinds in `KIND_HOMES`.
+   */
   unaccountedUsd: number | null;
+  /**
+   * Charges whose kind saves no cost on any row (`attribute_choice`: the
+   * proposal is stored as choices, not as a priced row), so they cannot be
+   * compared. Reported, never folded into the unaccounted gap — a gap the
+   * rows cannot close would be an alarm that is always on.
+   */
+  uncomparedUsd: number | null;
   /** Ledger begins when recording began. Null means nothing recorded yet. */
   since: string | null;
 }
+
+/**
+ * The kinds whose work is saved on a row that carries its own `cost_usd`, and
+ * where. A new kind goes here when its table records cost; until then it is
+ * reported as `uncomparedUsd`.
+ */
+export const KIND_HOMES: Readonly<Record<string, readonly string[]>> = {
+  analysis: ['scene_analyses'],
+  look: ['costume_looks'],
+  image: ['costume_images', 'design_request_concepts', 'moodboard_image_edits'],
+};
 
 export async function spendFor(
   tx: postgres.TransactionSql<Record<string, never>>,
@@ -133,12 +160,18 @@ export async function spendFor(
 
   const [rows] = await tx<{ usd: string | null }[]>`
     select (coalesce((select sum(cost_usd) from scene_analyses), 0)
-          + coalesce((select sum(cost_usd) from costume_looks), 0))::text as usd`;
+          + coalesce((select sum(cost_usd) from costume_looks), 0)
+          + coalesce((select sum(cost_usd) from costume_images), 0)
+          + coalesce((select sum(cost_usd) from design_request_concepts), 0)
+          + coalesce((select sum(cost_usd) from moodboard_image_edits), 0))::text as usd`;
 
-  const total = events.reduce<number | null>((sum, e) => {
+  const sumOf = (list: typeof events): number | null => list.reduce<number | null>((sum, e) => {
     if (e.usd === null) return sum;
     return (sum ?? 0) + Number(e.usd);
-  }, events.length === 0 ? null : 0);
+  }, list.length === 0 ? null : 0);
+  const total = sumOf(events);
+  const compared = sumOf(events.filter((e) => e.kind in KIND_HOMES));
+  const uncompared = sumOf(events.filter((e) => !(e.kind in KIND_HOMES)));
 
   const onRows = rows?.usd == null ? null : Number(rows.usd);
 
@@ -155,7 +188,8 @@ export async function spendFor(
       ? null
       // Rounded at the eighth decimal: cost_usd is numeric(12,8) and float
       // subtraction otherwise reports 3e-17 as an unaccounted charge.
-      : Number((total - onRows).toFixed(8)),
+      : Number(((compared ?? 0) - onRows).toFixed(8)),
+    uncomparedUsd: uncompared,
     since: span?.since ?? null,
   };
 }

@@ -126,6 +126,61 @@ it('a charge whose work did not save still counts, and shows as unaccounted', as
   expect(after.unaccountedUsd).toBeCloseTo(after.totalUsd ?? 0, 6);
 });
 
+/**
+ * A KEPT IMAGE IS NOT LOST MONEY (Update 2, Prompt 2b, E).
+ *
+ * Image charges are saved on `costume_images`, `design_request_concepts` and
+ * `moodboard_image_edits`, each with its own `cost_usd`. Counting only
+ * `scene_analyses` and `costume_looks` reported every kept image as "spent on
+ * work that did not save". Here a priced image is charged AND its concept row
+ * lands with the same cost: the unaccounted gap must not move.
+ */
+it('a kept image\'s charge is not unaccounted', async () => {
+  const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const before = await spend();
+    const [project] = await owner<{ id: string }[]>`
+      insert into projects (org_id, title) values (${ORG}, 'Kept image') returning id`;
+    const projectId = project?.id ?? '';
+    const [request] = await owner<{ id: string }[]>`
+      insert into design_requests (org_id, project_id, requested_changes, created_by)
+      values (${ORG}, ${projectId}::uuid, 'A kept concept', ${userId}::uuid) returning id`;
+    const requestId = request?.id ?? '';
+    await recordUsage(sql, {
+      orgId: ORG, kind: 'image', inputTokens: 40, outputTokens: 1200, costUsd: 0.042,
+    });
+    await owner`
+      insert into design_request_concepts
+        (org_id, design_request_id, storage_key, width, height, provider, model, prompt, cost_usd, created_by)
+      values (${ORG}, ${requestId}::uuid,
+              ${`orgs/${ORG}/projects/${projectId}/design-requests/${requestId}/${'d4'.repeat(32)}.png`},
+              512, 512, 'fake', 'fake-model', 'A kept concept', 0.042, ${userId}::uuid)`;
+    const after = await spend();
+
+    expect(after.totalUsd).toBeCloseTo((before.totalUsd ?? 0) + 0.042, 6);
+    expect(after.recordedOnRowsUsd).toBeCloseTo((before.recordedOnRowsUsd ?? 0) + 0.042, 6);
+    // The gap is exactly what it was: the image saved, so it is accounted for.
+    expect(after.unaccountedUsd).toBeCloseTo(before.unaccountedUsd ?? 0, 6);
+  } finally {
+    await owner.end({ timeout: 5 });
+  }
+});
+
+/**
+ * A kind whose work saves no cost on any row is reported apart, never folded
+ * into the gap, which no row could ever close.
+ */
+it('an attribute-choice charge is uncompared, not unaccounted', async () => {
+  const before = await spend();
+  await recordUsage(sql, {
+    orgId: ORG, kind: 'attribute_choice', inputTokens: 10, outputTokens: 10, costUsd: 0.003,
+  });
+  const after = await spend() as Awaited<ReturnType<typeof spend>> & { uncomparedUsd: number | null };
+  expect(after.unaccountedUsd).toBeCloseTo(before.unaccountedUsd ?? 0, 6);
+  expect(after.uncomparedUsd).toBeCloseTo(0.003, 6);
+  expect(after.totalUsd).toBeCloseTo((before.totalUsd ?? 0) + 0.003, 6);
+});
+
 it('is org-scoped — another org sees its own ledger, not this one', async () => {
   const other = 'b7b7b7b7-b7b7-4b7b-8b7b-b7b7b7b7b7b7';
   const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
