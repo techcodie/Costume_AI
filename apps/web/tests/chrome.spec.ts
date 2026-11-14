@@ -1,7 +1,12 @@
 /**
  * THE DESIGN'S CHROME — sidebar groups and counts, the profile, + New Project,
- * the Workspaces bar, the header's Search and Share, and the context bar
- * (preview17.html 5223–5339).
+ * the Menu bar, the corner button, the breadcrumb and the context bar
+ * (preview25.html 6129–6262; Update 2's Prompt 2b with Update 3's amendment).
+ *
+ * Rewritten for Prompt 2b: the Workspaces bar, and Search and Share in every
+ * header, were taken out by design (Update 2, B) — their links live in the
+ * sidebar, the Menu bar and the corner button now, and those are what is
+ * asserted. The context bar is Scene Studio's alone, as in the design.
  *
  * Every count is asserted against rows this file inserted. Rows are addressed
  * by test id, never by position, except where ORDER is the claim — and there
@@ -15,8 +20,8 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 
-import { BUILT_WORKSPACE_KEYS, GROUPS, NAV_ITEM_COUNT, WORKSPACES } from '../lib/nav';
-import { OWNER_URL, WEB_BASE, seedOrg, useSession, type Seeded } from './fixtures';
+import { BUILT_ITEM_KEYS, GROUPS, MENU_DROPDOWNS, MENU_LINKS, NAV_ITEM_COUNT } from '../lib/nav';
+import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'app');
 
@@ -59,22 +64,33 @@ test.describe('the sidebar', () => {
     const rendered = await items.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-testid')));
     expect(rendered).toEqual(GROUPS.flatMap((g) => g.items.map((i) => `nav-${i.key}`)));
 
+    // preview25's designer groups (markup 6140–6213). The labels are written
+    // in sentence case and drawn as uppercase kickers by CSS.
     const labels = page.locator('.nav__groups .nav__group-label > span:first-child');
     await expect(labels).toHaveCount(GROUPS.length);
-    await expect(labels).toHaveText(['WORKSPACE', 'PRODUCTION', 'INSPIRATION', 'STUDIO TOOLS']);
+    await expect(labels).toHaveText(['My Space', 'Operations', 'Workspace', 'Production', 'Inspiration']);
   });
 
-  test('nothing in the sidebar is disabled now; the last three items link to their routes', async ({ page, context }) => {
-    // Prompt 11 built Content Studio, the Budgeting overview and Reports — the last SOON items.
+  test('only an unbuilt item is disabled; Operations and the rest link to their routes', async ({ page, context }) => {
+    // Prompt 11 built Content Studio, the Budgeting overview and Reports. Prompt
+    // 2b (Update 3, amendment d) moved Operations into the sidebar; disabled is
+    // exactly the items lib/nav.ts gives no href.
     const org = await seedOrg('chrome-disabled');
     await useSession(context, org);
     await seedCounted(org);
     await page.goto('/scene');
     await expect(page.getByTestId('sidebar')).toBeVisible();
-    await expect(page.locator('[data-testid^="nav-"][aria-disabled="true"]')).toHaveCount(0);
-    for (const [key, href] of [['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports']] as const) {
+    await expect(page.locator('[data-testid^="nav-"][aria-disabled="true"]'))
+      .toHaveCount(NAV_ITEM_COUNT - BUILT_ITEM_KEYS.length);
+    for (const [key, href] of [
+      ['designer', '/designer'], ['billing', '/designer/billing'], ['couriers', '/designer/couriers'],
+      ['inventory', '/designer/inventory'], ['patterns', '/designer/patterns'],
+      ['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports'],
+    ] as const) {
       await expect(page.getByTestId(`nav-${key}`)).toHaveAttribute('href', href);
+      expect(existsSync(path.join(APP_DIR, href, 'page.tsx')), `${href} has no page.tsx`).toBe(true);
     }
+    await expect(page.getByTestId('nav-designer')).toContainText('Designer House');
   });
 
   test('the counts equal the stored rows', async ({ page, context }) => {
@@ -125,85 +141,95 @@ test.describe('the sidebar', () => {
   });
 });
 
-test.describe('the Workspaces bar', () => {
-  test('lists the six workspaces, built ones linking to real routes', async ({ page, context }) => {
-    const org = await seedOrg('chrome-ws-list');
+
+test.describe('the Menu bar and the corner button', () => {
+  test("lists the design's dropdowns and links, every destination a real route", async ({ page, context }) => {
+    const org = await seedOrg('chrome-menu-list');
     await useSession(context, org);
     await page.goto('/scene');
-    const items = page.locator('[data-testid^="workspace-"][data-built]');
-    await expect(items).toHaveCount(WORKSPACES.length);
-    for (const w of WORKSPACES) {
-      const item = page.getByTestId(`workspace-${w.key}`);
-      await expect(item).toContainText(w.name);
-      if (BUILT_WORKSPACE_KEYS.includes(w.key)) {
-        await expect(item).toHaveAttribute('href', w.href ?? '');
-        expect(existsSync(path.join(APP_DIR, w.href ?? '', 'page.tsx')), `${w.href} has no page.tsx`).toBe(true);
-      } else {
-        await expect(item).toHaveAttribute('aria-disabled', 'true');
-        await expect(item).not.toHaveAttribute('href', /./);
-        await expect(item).toContainText('SOON');
+    await expect(page.getByTestId('menubar')).toBeVisible();
+    expect(MENU_DROPDOWNS.length, 'the dropdown inventory was not imported').toBeGreaterThan(0);
+    for (const d of MENU_DROPDOWNS) {
+      const button = page.getByTestId(`menu-${d.key}`);
+      await expect(button).toContainText(d.name);
+      await button.click();
+      for (const e of d.entries) {
+        const entry = page.getByTestId(e.testid);
+        await expect(entry).toBeVisible();
+        await expect(entry).toHaveAttribute('href', e.href);
+        const route = e.href.split('?')[0] ?? e.href;
+        expect(existsSync(path.join(APP_DIR, route, 'page.tsx')), `${route} has no page.tsx`).toBe(true);
       }
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId(d.entries[0]?.testid ?? 'missing-entry')).toBeHidden();
+    }
+    for (const l of MENU_LINKS) {
+      await expect(page.getByTestId(l.testid)).toHaveAttribute('href', l.href);
+      expect(existsSync(path.join(APP_DIR, l.href, 'page.tsx')), `${l.href} has no page.tsx`).toBe(true);
     }
   });
 
-  test('lights the right workspace on each route, and none on a sidebar page', async ({ page, context }) => {
-    const org = await seedOrg('chrome-ws-lit');
+  test('a Menu page lights its dropdown or link, and no sidebar item', async ({ page, context }) => {
+    const org = await seedOrg('chrome-menu-lit');
     await useSession(context, org);
-    const current = page.locator('[data-testid="workspaces-bar"] [aria-current="page"]');
-    for (const [route, key] of [
-      ['/students', 'students'], ['/students/library', 'students'],
-      ['/budget', 'budget'], ['/budget/actuals', 'budget'], ['/merchandise', 'merchandise'],
-      ['/designer', 'designer'], ['/designer/research', 'designer'],
+    for (const [route, testid] of [
+      ['/designer/clients', 'menu-people'], ['/designer/closet', 'menu-library'],
+      ['/designer/styling', 'menu-create'], ['/embroidery', 'menu-create'],
+      ['/merchandise', 'workspace-merchandise'], ['/marketplace', 'workspace-marketplace'],
+      ['/graphic-designers', 'workspace-graphic-designers'],
     ] as const) {
       await page.goto(route);
-      await expect(current, route).toHaveCount(1);
-      await expect(current, route).toHaveAttribute('data-testid', `workspace-${key}`);
+      await expect(page.getByTestId('menubar'), route).toBeVisible();
+      await expect(page.locator('[data-testid="menubar"] [aria-current="page"]'), route).toHaveCount(1);
+      if (testid.startsWith('menu-')) {
+        await expect(page.getByTestId(testid), route).toHaveAttribute('data-current', 'true');
+      } else {
+        await expect(page.getByTestId(testid), route).toHaveAttribute('aria-current', 'page');
+      }
+      await expect(page.locator('.nav [aria-current="page"]'), `${route} lights no sidebar item`).toHaveCount(0);
     }
-    for (const route of ['/scene', '/characters', '/vendors']) {
-      await page.goto(route);
-      await expect(page.getByTestId('workspaces-bar')).toBeVisible();
-      await expect(current, route).toHaveCount(0);
-    }
+  });
+
+  test('the corner button goes between the two workspaces', async ({ page, context }) => {
+    const org = await seedOrg('chrome-corner');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await expect(page.getByTestId('workspace-switch-students')).toHaveText('Students Workspace');
+    await page.getByTestId('workspace-switch-students').click();
+    await expect(page).toHaveURL(/\/students$/);
+    await expect(page.getByTestId('workspace-switch-designer')).toHaveText('Designer Workspace');
+    await page.getByTestId('workspace-switch-designer').click();
+    await expect(page).toHaveURL(/\/dashboard$/);
   });
 });
 
-test.describe('the header and the context bar', () => {
-  test('Search opens the command palette', async ({ page, context }) => {
+test.describe("the Menu bar's search, the breadcrumb and the context bar", () => {
+  test('Search in the Menu bar opens the command palette', async ({ page, context }) => {
     const org = await seedOrg('chrome-search');
     await useSession(context, org);
     await page.goto('/characters');
-    await page.getByTestId('topbar-search').click();
+    await page.getByTestId('sidebar-search').click();
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  test('Share copies the page address and says so', async ({ page, context }) => {
-    const org = await seedOrg('chrome-share');
-    await useSession(context, org);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: WEB_BASE });
-    await page.goto('/characters');
-    await expect(page.getByTestId('topbar-share')).toBeEnabled();
-    await page.getByTestId('topbar-share').click();
-    await expect(page.getByText('Link copied')).toBeVisible();
-    const copied = await page.evaluate(() => navigator.clipboard.readText());
-    expect(new URL(copied).pathname).toBe('/characters');
-  });
-
-  test('the context bar shows only the fields that are set, and the director saves from /projects', async ({
+  test("the context bar is Scene Studio's alone, shows only the fields that are set, and the director saves from /projects", async ({
     page, context,
   }) => {
     const org = await seedOrg('chrome-ctx');
     await useSession(context, org);
     await page.goto('/projects');
-    // Nothing set but the member count: no house, type, genre or director chip.
-    await expect(page.getByTestId('ctxbar-members')).toHaveText(/Members\s*1/);
-    await expect(page.getByTestId('ctxbar-house')).toHaveCount(0);
-    await expect(page.getByTestId('ctxbar-director')).toHaveCount(0);
-    await expect(page.getByTestId('ctxbar-genre')).toHaveCount(0);
+    await expect(page.getByTestId('pid-director')).toBeVisible();
+    await expect(page.getByTestId('ctxbar')).toHaveCount(0);
 
     await page.getByTestId('pid-director').fill('M. Ferrante-Lowe');
     await page.getByTestId('pid-director-save').click();
     await expect(page.getByText('Saved')).toBeVisible();
+
+    await page.goto('/scene');
+    await expect(page.getByTestId('ctxbar-members')).toHaveText(/Members\s*1/);
     await expect(page.getByTestId('ctxbar-director')).toContainText('M. Ferrante-Lowe');
+    await expect(page.getByTestId('ctxbar-house')).toHaveCount(0);
+    await expect(page.getByTestId('ctxbar-genre')).toHaveCount(0);
 
     await withSql((sql) => sql`
       update projects set genre = ${'{Period,Drama}'}::text[] where id = ${org.projectId}::uuid`);
@@ -215,9 +241,9 @@ test.describe('the header and the context bar', () => {
     const org = await seedOrg('chrome-390');
     await useSession(context, org);
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const route of ['/scene', '/projects', '/students', '/budget']) {
+    for (const route of ['/scene', '/projects', '/students', '/budget', '/designer']) {
       await page.goto(route);
-      await expect(page.getByTestId('workspaces-bar')).toBeVisible();
+      await expect(page.getByTestId('breadcrumbs')).toBeVisible();
       const overflow = await page.evaluate(() => (
         document.documentElement.scrollWidth - document.documentElement.clientWidth
       ));

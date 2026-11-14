@@ -70,6 +70,27 @@ const PATHS: Record<string, string> = {
   check: 'M5 12l5 5L20 7',
   plus: 'M12 5v14M5 12h14',
   share: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  /* preview25: Designer House's sidebar groups and the Menu bar (Update 3). */
+  'tailor-requests': 'M3 13l3-8h12l3 8v6H3zM3 13h5l1.5 2.5h5L16 13h5',
+  billing: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  couriers: 'M3 6h11v10H3zM14 9h4l3 3v4h-7M7 19a2 2 0 100-.01M17 19a2 2 0 100-.01',
+  inventory: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+  patterns: 'M4 4h16v16H4zM4 12h16M12 4v16',
+  people: 'M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 8 1 8 5',
+  library: 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 2 15.5-3.5 1z',
+  create: 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
+  'dh-clients': 'M9 10a3 3 0 100-6 3 3 0 000 6zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.5a3 3 0 010 5.5M18 14.8c1.8.7 3 2.4 3 5.2',
+  'dh-vendors': 'M3 21V9l6-4v4l6-4v4l6-4v16zM7 17h2M12 17h2M17 17h2',
+  'dh-closet': 'M5 3h14v18H5zM12 3v18M9.5 11v2M14.5 11v2',
+  'dh-brands': 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z',
+  'dh-shops': 'M3 4h2l2.5 11h11l2-8H6.5M10 20h.01M17 20h.01',
+  'dh-articles': 'M4 5h13v14H6a2 2 0 01-2-2zM17 9h3v8a2 2 0 01-2 2M8 9h5M8 13h5',
+  'dh-glossary': 'M4 4h7a2 2 0 012 2v14a2 2 0 00-2-2H4zM20 4h-7a2 2 0 00-2 2v14a2 2 0 012-2h7z',
+  'dh-moodboards': 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
+  'dh-made-to-measure': 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
+  'dh-measurements': 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
+  'dh-styling': 'M12 19l7-7-3-3-7 7-1 4zM14 7l3 3M3 21h6',
+  'dh-tech-packs': 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
 };
 
 export function NavIcon({ name, size = 16 }: {

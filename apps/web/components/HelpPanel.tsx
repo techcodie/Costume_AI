@@ -31,7 +31,11 @@ export const SHOW_CHECKLIST_EVENT = 'home:show-checklist';
 export const START_TOUR_EVENT = 'tour:start';
 export const CHECKLIST_HIDDEN_KEY = 'costumeai.checklist.hidden';
 
-export function HelpButton({ page }: { page: string }): React.ReactElement | null {
+export function HelpButton({ page, compact = false }: {
+  page: string;
+  /** The Menu bar draws Help as an icon button; its name stays "Help". */
+  compact?: boolean;
+}): React.ReactElement | null {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -57,14 +61,16 @@ export function HelpButton({ page }: { page: string }): React.ReactElement | nul
       <button
         ref={button}
         type="button"
-        className="button button--ghost help__button"
+        className={compact ? 'help__button help__button--compact' : 'button button--ghost help__button'}
         data-testid="help-button"
         aria-expanded={open}
         aria-controls="help-panel"
+        aria-label={compact ? 'Help' : undefined}
+        title={compact ? 'Help on this page' : undefined}
         onClick={() => setOpen((v) => !v)}
       >
         <NavIcon name="help" />
-        <span>Help</span>
+        {compact ? null : <span>Help</span>}
       </button>
       {open ? (
         <div

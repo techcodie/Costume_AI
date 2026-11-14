@@ -5,6 +5,8 @@
  */
 import Link from 'next/link';
 
+import { BudgetTabs } from '../../../components/BudgetTabs';
+
 import { PageShell } from '../../../components/PageShell';
 import { NoSession } from '../../../components/StatePanels';
 import { money } from '../../../lib/budget-plan';
@@ -38,8 +40,9 @@ export default async function BudgetOverview(): Promise<React.ReactElement> {
   }
   const fig = (v: number | null | undefined, c: string | null): string => (v == null || c === null ? '—' : money(v, c));
   return (
-    <PageShell active="budget-overview" title={<><em>Budgeting</em></>} crumb={session === null ? 'NOT SIGNED IN' : 'Every production’s plan'}>
-      {session === null ? <NoSession /> : (
+    <PageShell active="budget-overview" title={<><em>Budgeting</em></>} crumb={session === null ? 'Not signed in' : 'Every production’s plan'}>
+      {session === null ? <NoSession /> : (<>
+        <BudgetTabs active="overview" scriptId={null} />
         <section className="tprof__panel" data-testid="budget-overview">
           <p className="tprof__muted">From each script&rsquo;s Budget Calculator. A dash means the plan has no figure there — no allocation set, or nothing it can project from.</p>
           <div className="phx__table-wrap">
@@ -64,7 +67,7 @@ export default async function BudgetOverview(): Promise<React.ReactElement> {
           </div>
           <p className="tprof__muted">Totals are not added across productions: each production plans in its own currency.</p>
         </section>
-      )}
+      </>)}
     </PageShell>
   );
 }

@@ -1,18 +1,28 @@
 /**
- * DESIGNER HOME'S FRAME — the left rail (design 5880–5917) and the screen
- * beside it, inside the shared page shell. Server-rendered: the rail's counts
- * are read here, once per page, from stored rows.
+ * DESIGNER HOUSE'S FRAME — the screen inside the shared page shell.
  *
- * A count shows only when its read succeeded; a failed read shows nothing
- * rather than a 0. Unbuilt entries are disabled, with no href. Below 1023px the
- * rail becomes a horizontal scroller, as the design does.
+ * ── NO RAIL ──
+ *
+ * Designer Home had a left rail of five groups. preview25 merged it into
+ * "Designer House" and moved its groups out (layer 23): Operations into the
+ * sidebar, People, My Library and Create into the Menu bar across the top of
+ * every page. So this frame no longer draws a rail; each screen passes its own
+ * key to `PageShell`, and the sidebar or the Menu bar marks it current. The
+ * two screens that are Designer House itself — Overview and Research notes —
+ * share a tab strip here.
+ *
+ * ── THE COUNTS ──
+ *
+ * The rail showed real counts beside Clients, Vendors, Closet and Brands. They
+ * are read here, once per page, from stored rows, and handed to the Menu bar's
+ * entries. A count shows only when its read succeeded; a failed read shows
+ * nothing rather than a 0.
  */
-import Link from 'next/link';
-
 import { DESIGNER_GROUPS } from '../lib/designer-nav';
 import { apiFetch, readSession } from '../lib/proxy';
 import { NoSession } from './StatePanels';
 import { PageShell } from './PageShell';
+import { SectionTabs } from './SectionTabs';
 
 async function counts(): Promise<Record<string, number | null>> {
   const session = await readSession();
@@ -33,12 +43,34 @@ async function counts(): Promise<Record<string, number | null>> {
     read('/v1/brands', (b) => Number(b['count'] ?? 0)),
   ]);
   return {
-    clients: houses === null || personal === null ? null : houses + personal,
-    vendors, closet, brands,
+    'dh-clients': houses === null || personal === null ? null : houses + personal,
+    'dh-vendors': vendors,
+    'dh-closet': closet,
+    'dh-brands': brands,
   };
 }
 
+const OPERATIONS = ['billing', 'couriers', 'inventory', 'patterns'];
+
+/**
+ * The page key each Designer screen passes to PageShell. Overview and Research
+ * notes are Designer House; Operations are sidebar items under their own keys;
+ * the rest are Menu bar entries (`dh-…`, see `MENU_DROPDOWNS` in lib/nav.ts).
+ */
+function pageKey(active: string): string {
+  if (active === 'overview') return 'designer';
+  if (active === 'research') return 'designer-research';
+  if (OPERATIONS.includes(active)) return active;
+  return `dh-${active}`;
+}
+
+const HOUSE_TABS = [
+  { key: 'overview', label: 'Overview', href: '/designer' },
+  { key: 'research', label: 'Research notes', href: '/designer/research' },
+] as const;
+
 export async function DesignerFrame({ active, title, children }: {
+  /** The screen: `overview`, `research`, `billing`, `clients`, … */
   active: string;
   title: React.ReactNode;
   children: React.ReactNode;
@@ -46,39 +78,25 @@ export async function DesignerFrame({ active, title, children }: {
   const session = await readSession();
   if (session === null) {
     return (
-      <PageShell active="designer" title={<>Designer <em>Home</em></>} crumb="NOT SIGNED IN">
+      <PageShell active="designer" title={<>Designer <em>House</em></>} crumb="Not signed in">
         <NoSession />
       </PageShell>
     );
   }
   const n = await counts();
+  const label = DESIGNER_GROUPS.flatMap((g) => g.entries).find((e) => e.key === active)?.label;
+  const house = active === 'overview' || active === 'research';
   return (
-    <PageShell active="designer" title={title} crumb="YOUR WORK ACROSS PRODUCTIONS" item={active === 'overview' ? undefined : DESIGNER_GROUPS.flatMap((g) => g.entries).find((e) => e.key === active)?.label}>
+    <PageShell
+      active={pageKey(active)}
+      title={title}
+      crumb="Your work across productions"
+      item={active === 'overview' || OPERATIONS.includes(active) ? undefined : label}
+      section={house || OPERATIONS.includes(active) ? undefined : { name: 'Designer House', href: '/designer' }}
+      menuCounts={n}
+    >
       <div className="dhome" data-testid="designer-home">
-        <nav className="dhome__rail" aria-label="Designer Home sections" data-testid="designer-rail">
-          {DESIGNER_GROUPS.map((g) => (
-            <div key={g.label} className="dhome__group">
-              <div className="dhome__label">{g.label}</div>
-              {g.entries.map((e) => {
-                const count = e.count === undefined ? null : n[e.count] ?? null;
-                if (e.href === undefined) {
-                  return (
-                    <span key={e.key} className="dhome__entry is-disabled" aria-disabled="true" data-testid={`designer-entry-${e.key}`}>
-                      {e.label}<span className="dhome__soon">SOON</span>
-                    </span>
-                  );
-                }
-                return (
-                  <Link key={e.key} href={e.href} className={`dhome__entry${active === e.key ? ' is-current' : ''}`}
-                    aria-current={active === e.key ? 'page' : undefined} data-testid={`designer-entry-${e.key}`}>
-                    {e.label}
-                    {count === null ? null : <span className="dhome__count" data-testid={`designer-count-${e.key}`}>{count}</span>}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
+        {house ? <SectionTabs tabs={HOUSE_TABS} active={active} label="Designer House" testid="designer-entry" /> : null}
         <div className="dhome__screen" data-testid={`designer-screen-${active}`}>{children}</div>
       </div>
     </PageShell>

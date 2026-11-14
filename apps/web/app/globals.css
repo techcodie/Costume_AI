@@ -241,65 +241,68 @@ html, body {
   /* dvh where supported: mobile browser chrome makes 100vh overshoot, which
      would hide the bottom nav items behind the address bar. */
   height: 100dvh;
-  box-shadow: 14px 0 40px -26px rgba(60, 44, 24, .55);
+  /* The design's rail: light, with one hairline on its right edge. No shadow
+     and no accent strip — preview22/25 has neither. */
+  border-right: 1px solid var(--rule-soft);
+  padding: var(--space-2xl) 14px 14px;
 }
-.nav::after {
-  content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 3px;
-  background: linear-gradient(180deg, var(--accent) 0%, var(--accent-hover) 28%, #2c241b 78%);
+/* The brand block (preview25 6130–6136): a Prussian square with an ivory "C",
+   the name, the version line. */
+.nav__head { display: flex; flex-direction: column; }
+.nav__brand {
+  display: flex; align-items: center; gap: var(--space-lg);
+  padding: 0 6px 18px; margin-bottom: 6px; border-bottom: 1px solid var(--nav-rule);
 }
-.nav__head { padding: var(--space-2xl) var(--space-xl) var(--space-xl); }
+.nav__logo {
+  flex: 0 0 42px; width: 42px; height: 42px; border-radius: 12px;
+  display: grid; place-items: center; background: var(--accent);
+}
+.nav__logo span { font-family: var(--font-serif); font-size: 22px; font-weight: 800; color: var(--on-accent); line-height: 1; }
+.nav__brand-text { display: flex; flex-direction: column; min-width: 0; }
 .nav__wordmark {
-  font-family: var(--font-serif); font-size: 25px; line-height: .94;
-  color: var(--nav-text); letter-spacing: -.2px;
+  font-family: var(--font-sans); font-size: var(--size-title); font-weight: 800;
+  line-height: 1.2; color: var(--nav-text); letter-spacing: -.02em;
 }
-.nav__wordmark span { color: #d9543c; }
-.nav__rule-row { display: flex; align-items: center; gap: var(--space-md); margin-top: var(--space-md); }
-.nav__dash { height: 1px; width: 16px; background: #d9543c; }
 .nav__version {
-  font-family: var(--font-mono); font-weight: 500; font-size: var(--size-meta);
-  color: var(--nav-meta); letter-spacing: .7px;
+  margin-top: 2px; font-family: var(--font-sans); font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .02em; color: var(--nav-meta-dim);
 }
 
-.nav__groups { flex: 1; overflow-y: auto; padding: var(--space-md) var(--space-lg) var(--space-lg); }
-.nav__group { margin-bottom: var(--space-xl); }
+.nav__groups { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px var(--space-lg); }
+.nav__group { margin-top: 14px; }
+/* A kicker: Inter 10.5px/700, uppercase, .12em. */
 .nav__group-label {
-  font-family: var(--font-mono); font-weight: 500; font-size: var(--size-meta);
-  letter-spacing: .75px; color: #7d6f5c; padding: 0 var(--space-md) var(--space-md);
+  font-family: var(--font-sans); font-weight: 700; font-size: 10.5px;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--nav-meta);
+  padding: var(--space-sm) 10px; margin-bottom: var(--space-sm);
   display: flex; align-items: center; gap: var(--space-md);
 }
-.nav__group-rule { flex: 1; height: 1px; background: var(--nav-rule); }
 
 .nav__item {
-  display: flex; align-items: center; gap: var(--space-lg);
-  padding: var(--space-md) var(--space-lg); margin-bottom: 1px;
-  font-size: var(--size-body-lg); color: var(--nav-item);
-  text-decoration: none; transition: all .16s ease;
+  position: relative;
+  display: flex; align-items: center; gap: 11px;
+  padding: 9px 11px; margin: 1px 0; border-radius: var(--radius);
+  font-size: 13px; font-weight: 500; color: var(--nav-item);
+  text-decoration: none; transition: background .16s ease, color .16s ease;
 }
-.nav__item:hover:not(.is-disabled) { color: var(--nav-text); }
-.nav__item.is-active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.nav__icon { width: 16px; flex: 0 0 16px; text-align: center; font-size: var(--size-body-lg); opacity: .85; }
+.nav__item:hover:not(.is-disabled) { background: rgba(27, 58, 92, .06); color: var(--nav-text); }
+/* The current item: a tint, and the ochre bar at the rail's edge (preview25
+   CSS 1592–1596). */
+.nav__item.is-active { background: rgba(27, 58, 92, .08); color: var(--nav-text); font-weight: 700; }
+.nav__item.is-active::before {
+  content: ''; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px;
+  background: var(--highlight); border-radius: 0 3px 3px 0;
+}
+.nav__icon { width: 18px; flex: 0 0 18px; display: grid; place-items: center; }
 
 /* Unbuilt. Visible so the shape of the product reads, unmistakably not a
    destination. No href, aria-disabled, and no hover response. */
-.nav__item.is-disabled { opacity: .38; cursor: not-allowed; }
+.nav__item.is-disabled { opacity: .55; cursor: not-allowed; }
 .nav__soon {
-  margin-left: auto; font-family: var(--font-mono); font-size: var(--size-micro);
-  letter-spacing: .7px; color: var(--nav-meta-dim); border: 1px solid var(--nav-rule);
-  padding: 1px 5px; border-radius: var(--radius-sharp);
+  margin-left: auto; font-family: var(--font-sans); font-size: 10.5px; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--highlight-ink);
+  background: var(--highlight-soft); padding: 2px 7px; border-radius: 999px;
 }
-
-.nav__status {
-  margin: var(--space-sm) var(--space-md) 0; padding: var(--space-lg);
-  border-top: 1px solid var(--nav-rule); border-bottom: 1px solid var(--nav-rule);
-}
-.nav__status-head {
-  display: flex; align-items: center; gap: var(--space-md); margin-bottom: var(--space-md);
-  font-family: var(--font-mono); font-weight: 500; font-size: var(--size-meta);
-  letter-spacing: .7px; color: #d9543c;
-}
-.nav__status-dot { width: 5px; height: 5px; border-radius: 50%; background: #d9543c; }
-.nav__status-body { font-size: var(--size-meta); color: var(--nav-meta-dim); line-height: 1.65; }
-.nav__status-body b { color: var(--nav-meta); font-weight: 600; }
 
 /*
  * ICON RAIL BELOW 700px (Phase 27; written at 640, moved UP to the chosen
@@ -324,14 +327,10 @@ html, body {
 @media (max-width: 700px) {
   .nav { width: 56px; flex-basis: 56px; }
   .nav__head { padding: var(--space-lg) var(--space-sm); }
-  .nav__wordmark { display: none; }
-  .nav__rule-row { display: none; }
-  /* `group.label` renders as a bare text node, not a span (see Sidebar.tsx) —
-     nothing short of hiding the whole row reaches it with CSS alone. */
+  .nav__brand-text { display: none; }
   .nav__group-label { display: none; }
   .nav__item { justify-content: center; padding: var(--space-md) var(--space-sm); gap: 0; }
   .nav__item > span:not(.nav__icon) { display: none; }
-  .nav__status { display: none; }
 }
 
 /* ── page header ────────────────────────────────────────────────────────── */
@@ -741,16 +740,10 @@ a.button {
        as a red-to-black bar lying across the measurements form a page further
        down. `relative` un-sticks it and keeps the edge attached. */
     position: relative; height: auto;
-    box-shadow: 0 10px 30px -22px rgba(60, 44, 24, .55);
   }
-  /* The accent edge was the rail's right-hand side; stacked, it is the seam
-     underneath, so it turns through ninety degrees rather than disappearing. */
-  .nav::after {
-    top: auto; right: 0; left: 0; bottom: 0; width: auto; height: 3px;
-    background: linear-gradient(90deg, var(--accent) 0%, var(--accent-hover) 28%, #2c241b 78%);
-  }
+  /* Stacked, the rail's right-hand hairline becomes the seam underneath. */
+  .nav { border-right: 0; border-bottom: 1px solid var(--rule-soft); }
   .nav__head { padding: var(--space-lg) var(--space-xl) var(--space-md); }
-  .nav__wordmark { font-size: 19px; }
   .nav__groups {
     flex: 0 0 auto; display: flex; flex-direction: row; gap: var(--space-md);
     /* min-width:0 is what lets the row actually overflow rather than pushing
@@ -762,10 +755,6 @@ a.button {
   .nav__group { display: flex; gap: var(--space-xs); margin-bottom: 0; flex: 0 0 auto; }
   .nav__group-label { display: none; }
   .nav__item { white-space: nowrap; }
-  /* The pipeline note is ambient status, not navigation. In a 272px column it
-     is three tidy lines; in a 390px strip it wrapped to nine and made the nav
-     480px tall — half a phone screen of chrome before any content. */
-  .nav__status { display: none; }
   .main { padding: var(--space-xl) var(--space-lg); }
 }
 

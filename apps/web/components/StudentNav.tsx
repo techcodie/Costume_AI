@@ -23,7 +23,7 @@ import { useEffect, useState } from 'react';
 
 import { STUDENT_GROUPS as GROUPS } from '../lib/student-nav';
 import { NavIcon } from './NavIcon';
-import { NavFrame, SearchButton } from './Sidebar';
+import { NavBrand, NavFrame, SearchButton } from './Sidebar';
 
 
 
@@ -40,11 +40,7 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
   return (
     <NavFrame label="Students workspace sections">
       <div className="nav__head">
-        <div className="nav__wordmark">Costume<span>AI</span></div>
-        <div className="nav__rule-row">
-          <span className="nav__dash" />
-          <span className="nav__version">ATELIER · STUDENTS</span>
-        </div>
+        <NavBrand version="Studio · Students" />
         <SearchButton />
       </div>
 
@@ -54,10 +50,7 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
       <nav className="nav__groups" aria-label="Students sections">
         {GROUPS.map((group) => (
           <div key={group.label} className="nav__group">
-            <div className="nav__group-label">
-              <span>{group.label}</span>
-              <span className="nav__group-rule" />
-            </div>
+            <div className="nav__group-label"><span>{group.label}</span></div>
             {group.items.map((item) => {
               const built = item.href !== undefined;
               if (!built) {
@@ -97,17 +90,6 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
           </div>
         ))}
 
-        <div className="nav__status">
-          <div className="nav__status-head">
-            <span className="nav__status-dot" />
-            <span>STUDENTS WORKSPACE</span>
-          </div>
-          <div className="nav__status-body">
-            Assignments, community, chat and the study libraries are this
-            workspace&rsquo;s own; everything else reuses the same real tools the
-            Designer workspace has — nothing here is a separate copy.
-          </div>
-        </div>
       </nav>
     </NavFrame>
   );

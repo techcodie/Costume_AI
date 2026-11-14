@@ -66,32 +66,41 @@
  *
  * ── WHAT EVERY PAGE NOW GETS FROM HERE ──
  *
- * A skip-to-content link; breadcrumbs (Production › Section › Item); one line
- * under the title saying what the page is for (`lib/help.ts`, by the same key
- * as `active`); a slot for the page's ONE primary button; a Help button that
- * opens a side panel; on pages along the main path, a "Next step →" link; and
- * the toast that confirms every save (`Toast.tsx`).
- * All of it is computed from `active`, so a page gets it by passing the key it
- * already passed.
+ * A skip-to-content link; the design's Menu bar (Designer pages), with Search
+ * and Help at its right end; the Students / Designer corner button;
+ * breadcrumbs (Back, then Production › Section › Item); one line under the
+ * title saying what the page is for (`lib/help.ts`, by the same key as
+ * `active`); a slot for the page's ONE primary button; on pages along the main
+ * path, a "Next step →" link; and the toast that confirms every save
+ * (`Toast.tsx`). All of it is computed from `active`, so a page gets it by
+ * passing the key it already passed.
+ *
+ * ── LESS THAN IT USED TO ──
+ *
+ * Update 2's Prompt 2b took out what made every page busier: the Workspaces
+ * bar (its six links are in the sidebar, the Menu bar and the corner button),
+ * Search and Share in every header (Search is in the Menu bar), and the context
+ * bar on every page (it stays on Scene Studio only, as in the design).
  *
  * The breadcrumb's production name is read here, once per render, from the
  * same `GET /v1/projects` the Productions page reads, and matched to the
  * session's project BY ID. A failed read leaves the name off rather than
  * guessing one — the crumb then starts at the section.
  */
+import { ContextBar, type ContextBarFacts } from './ContextBar';
+import { CornerSwitch } from './CornerSwitch';
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
-import { ContextBar, type ContextBarFacts } from './ContextBar';
-import { SearchAction, ShareAction } from './HeaderActions';
+import { MenuBar } from './MenuBar';
 import { NavIcon } from './NavIcon';
-import { Sidebar, type SidebarMe, type SidebarProduction } from './Sidebar';
-import { WorkspacesBar } from './WorkspacesBar';
+import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
+import { Sidebar, type SidebarMe } from './Sidebar';
 import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
 import { helpFor } from '../lib/help';
-import { navItem, nextOnPath, type NavCounts } from '../lib/nav';
+import { navItem, nextOnPath, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { studentItemName } from '../lib/student-nav';
 import { apiFetch, readSession } from '../lib/proxy';
 
@@ -106,13 +115,14 @@ interface ProjectFacts {
 
 /**
  * Everything the chrome reads, once per page, in parallel: the productions (for
- * the switcher and the context bar), the sidebar's counts, and who is signed in.
+ * the breadcrumb's switcher and the context bar), the sidebar's counts, and who
+ * is signed in.
  *
  * Each read fails on its own. A failed count read means no badges — never a 0 —
  * and a failed `me` means no profile block; neither takes the page down.
  */
-async function loadChrome(): Promise<{
-  production: SidebarProduction | null;
+async function loadChrome(withContext: boolean): Promise<{
+  production: CrumbProduction | null;
   current: ProjectFacts | null;
   counts: NavCounts | null;
   me: SidebarMe | null;
@@ -136,7 +146,7 @@ async function loadChrome(): Promise<{
   const all = projects?.projects ?? [];
   const current = all.find((p) => p.id === session.projectId) ?? null;
   let typeLabel: string | null = null;
-  if (current?.contentType != null) {
+  if (withContext && current?.contentType != null) {
     const types = await settle<{ contentTypes?: { key: string; label: string }[] }>('/v1/content-types');
     typeLabel = types?.contentTypes?.find((t) => t.key === current.contentType)?.label ?? null;
   }
@@ -152,10 +162,10 @@ async function loadChrome(): Promise<{
 }
 
 export async function PageShell({
-  active, title, crumb, children, item, action, workspace = 'designer', section,
+  active, title, crumb, children, item, action, workspace = 'designer', section, menuCounts,
 }: {
-  /** The nav key this route lights up. Matched by `Sidebar` against its own
-   *  inventory in `lib/nav.ts`, and by `lib/help.ts` for the page's help. */
+  /** The page key. Matched by `Sidebar` and `MenuBar` against `lib/nav.ts`,
+   *  and by `lib/help.ts` for the page's help. */
   active: string;
   /** The `<h1>`. A node, not a string: every page emphasises part of its own
    *  title (`Production <em>Houses</em>`). */
@@ -171,9 +181,14 @@ export async function PageShell({
   /** The breadcrumb's middle step when it is not the nav item itself — the
    *  Students pages, whose items live in StudentNav rather than lib/nav. */
   section?: { name: string; href: string };
+  /** Counts beside the Menu bar's entries (Designer House's screens). */
+  menuCounts?: Record<string, number | null>;
 }): Promise<React.ReactElement> {
-  const { production, current, counts, me, typeLabel } = await loadChrome();
-  const facts: ContextBarFacts | null = current === null ? null : {
+  const students = workspace === 'students';
+  /* The context bar is Scene Studio's, as in the design; nowhere else. */
+  const withContext = !students && active === 'scene';
+  const { production, current, counts, me, typeLabel } = await loadChrome(withContext);
+  const facts: ContextBarFacts | null = !withContext || current === null ? null : {
     house: current.productionHouse,
     typeLabel,
     genre: current.genre ?? [],
@@ -181,26 +196,30 @@ export async function PageShell({
     members: counts?.members ?? null,
   };
   const help = helpFor(active);
-  const nav = navItem(active);
   /*
-   * The Students workspace's items live in StudentNav, not lib/nav: its
-   * trail is Production › Students › <page>, with the front page as the
-   * section itself.
+   * The trail is Production › Section › Item. The section is the navigation
+   * item this page lights — so Cast & Mood reads Characters › Cast & Mood —
+   * and the Students pages' trail is Production › Students › <page>.
    */
-  const students = workspace === 'students';
+  const own = navItem(active);
+  const lit = sidebarKeyFor(active);
+  const litItem = lit === undefined ? undefined : navItem(lit);
+  const parent = litItem ?? own;
   const sec = section ?? (students
     ? { name: 'Students', href: '/students' }
-    : nav?.href === undefined ? undefined : { name: nav.name, href: nav.href });
+    : parent?.href === undefined ? undefined : { name: parent.name, href: parent.href });
+  const tabName = !students && litItem !== undefined && own !== undefined && own.key !== litItem.key
+    ? own.name : undefined;
   const studentItem = students && active !== 'students' ? studentItemName(active) : undefined;
-  const last = item ?? studentItem;
+  const last = item ?? tabName ?? studentItem;
   const next = workspace === 'designer' ? nextOnPath(active) : undefined;
 
   return (
     <div className="shell">
       <a className="pageshell__skip" href="#main">Skip to content</a>
-      {workspace === 'students'
+      {students
         ? <StudentNav active={active} />
-        : <Sidebar active={active} production={production} counts={counts} me={me} />}
+        : <Sidebar active={active} counts={counts} me={me} />}
       <main className="main" id="main" tabIndex={-1}>
         {/* GLOBAL, AND NOT WEAKENED. The shim announces itself on every page
             or it is a lie on the ones it does not. It renders null unless the
@@ -211,22 +230,14 @@ export async function PageShell({
             says so on every page or it is a lie on the ones it does not. Reads
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
-        <WorkspacesBar />
-        <nav className="pageshell__crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
-          <ol>
-            {production === null ? null : (
-              <li><a href="/projects">{production.title}</a></li>
-            )}
-            {sec === undefined ? null : (
-              <li>
-                {last === undefined
-                  ? <span aria-current="page">{sec.name}</span>
-                  : <a href={sec.href}>{sec.name}</a>}
-              </li>
-            )}
-            {last === undefined ? null : <li><span aria-current="page">{last}</span></li>}
-          </ol>
-        </nav>
+        {students ? null : <MenuBar active={active} counts={menuCounts} />}
+        <PageCrumbs
+          production={production}
+          section={sec}
+          item={last}
+          workspaceRoot={students ? '/students' : '/dashboard'}
+          aside={<CornerSwitch workspace={workspace} />}
+        />
         <header className="page-head pageshell__head">
           <div className="pageshell__titles">
             <h1 className="page-head__title">{title}</h1>
@@ -235,16 +246,16 @@ export async function PageShell({
             )}
             <div className="page-head__crumb">{crumb}</div>
           </div>
-          <div className="pageshell__actions">
-            <SearchAction />
-            {action}
-            <ShareAction />
-            <HelpButton page={active} />
-          </div>
+          {action === undefined && !students ? null : (
+            <div className="pageshell__actions">
+              {action}
+              {/* Designer pages have Help in the Menu bar; the Students
+                  workspace has no Menu bar, so its Help stays here. */}
+              {students ? <HelpButton page={active} /> : null}
+            </div>
+          )}
         </header>
-        {/* The production you are in. Designer pages only: the Students
-            workspace is about the student, not a production's crew. */}
-        {students || facts === null ? null : <ContextBar facts={facts} />}
+        {facts === null ? null : <ContextBar facts={facts} />}
         {children}
         {next === undefined || next.href === undefined ? null : (
           <a className="pageshell__next" href={next.href} data-testid="next-step">

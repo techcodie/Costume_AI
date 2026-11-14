@@ -368,25 +368,12 @@
 .tship__spend { margin: 0; color: var(--ink-body); }
 
 /* ── Designer Home ────────────────────────────────────────────────────── */
-.dhome { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-2xl); align-items: start; }
-.dhome__rail {
-  position: sticky; top: var(--space-3xl); display: flex; flex-direction: column; gap: var(--space-lg);
-  padding: var(--space-lg); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
-}
-.dhome__group { display: flex; flex-direction: column; gap: var(--space-xs); }
+.dhome { display: flex; flex-direction: column; gap: var(--space-lg); }
+/* A label, as a kicker — reused by several Designer screens. */
 .dhome__label {
-  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .8px; text-transform: uppercase;
-  color: var(--ink-tertiary); padding: 0 var(--space-md) var(--space-xs);
+  font-family: var(--font-sans); font-size: 10.5px; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--nav-meta-dim); padding: 0 0 var(--space-xs); margin: 0;
 }
-.dhome__entry {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-md);
-  padding: var(--space-sm) var(--space-md); border-radius: var(--radius); text-decoration: none;
-  color: var(--ink-secondary); font-size: var(--size-meta); white-space: nowrap;
-}
-a.dhome__entry:hover { background: var(--inset); color: var(--ink); }
-.dhome__entry.is-current { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.dhome__entry.is-disabled { opacity: .45; cursor: not-allowed; }
-.dhome__count, .dhome__soon { font-family: var(--font-mono); font-size: var(--size-micro); }
 .dhome__screen { display: flex; flex-direction: column; gap: var(--space-xl); min-width: 0; }
 .dhome__stack { display: flex; flex-direction: column; gap: var(--space-xl); }
 .dhome__hello { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-lg); }
@@ -452,9 +439,6 @@ a.dhome__jump-tile:hover { border-color: var(--ink-tertiary); }
   .libgrid--masonry .libgrid__items { column-count: 3; }
 }
 @media (max-width: 1023px) {
-  .dhome { grid-template-columns: 1fr; }
-  .dhome__rail { position: static; flex-direction: row; overflow-x: auto; overscroll-behavior-x: contain; }
-  .dhome__group { flex: 0 0 auto; }
   .dhome__tiles, .dhome__jump { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .treq, .tship { grid-template-columns: 1fr; }
   .treq__thread { position: static; }

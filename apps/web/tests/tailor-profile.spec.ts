@@ -273,7 +273,7 @@ test('the command palette finds a workshop', async ({ page, context }) => {
   const org = await signedIn(page, context, 'tl-palette');
   const id = await vendor(org, 'Lantern Garment Works');
   await page.goto('/vendors');
-  await page.getByTestId('topbar-search').click();
+  await page.getByTestId('sidebar-search').click(); // the Menu bar's Search (Prompt 2b)
   await page.getByRole('dialog').getByRole('combobox').fill('lantern');
   await expect(page.getByRole('dialog').getByText('Lantern Garment Works')).toBeVisible();
   await page.getByRole('dialog').getByText('Lantern Garment Works').click();

@@ -11,6 +11,7 @@ import { NoSession } from '../../components/StatePanels';
 import { PageShell } from '../../components/PageShell';
 import { CostumeWorkspace } from '../../components/CostumeWorkspace';
 import { DraftNav } from '../../components/DraftNav';
+import { SceneStudioTabs } from '../../components/SceneStudioTabs';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
@@ -61,9 +62,11 @@ export default async function Costume(
     <PageShell
       active="costume"
       title={<>Costume <em>Workspace</em></>}
-      crumb={filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
+      crumb={filename ?? (session === null ? 'Not signed in' : 'No script loaded')}
     >
       {session === null ? <NoSession /> : null}
+
+      {session === null ? null : <SceneStudioTabs active="costume" scriptId={id} />}
 
       {unreachable ? (
         <section className="panel panel--empty" data-testid="api-unreachable">

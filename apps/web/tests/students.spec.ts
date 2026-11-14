@@ -37,14 +37,12 @@ test.describe('students workspace', () => {
   });
 
   /*
-   * THE WORKSPACES BAR replaced the Designer / Students switch in the rail
-   * (prototype parity, design 5283–5291). The switch's own tests went with it:
-   * its `role="tab"` arrow-key behaviour belonged to a tablist that no longer
-   * exists — the bar is a list of links, which the keyboard already handles.
-   * Designer is disabled until /designer is built, so the way back to the
-   * designer pages from here is any built workspace that lives there.
+   * THE CORNER BUTTON replaced the Workspaces bar (Update 2, Prompt 2b): an
+   * ochre pill reading "Students Workspace" on the designer pages and
+   * "Designer Workspace" inside Students. It is a link, which the keyboard
+   * already handles.
    */
-  test('the Workspaces bar moves between Students and the designer pages, both directions, with no console errors', async ({
+  test('the corner button moves between Students and the designer pages, both directions, with no console errors', async ({
     page, context,
   }) => {
     const org = await seedOrg('students-switcher');
@@ -55,15 +53,15 @@ test.describe('students workspace', () => {
 
     await page.goto('/students');
     await expect(page.getByTestId('students-page')).toBeVisible();
-    await expect(page.getByTestId('workspace-students')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('workspace-switch-designer')).toHaveText('Designer Workspace');
 
-    await page.getByTestId('workspace-budget').click();
-    await expect(page).toHaveURL(/\/budget/);
+    await page.getByTestId('workspace-switch-designer').click();
+    await expect(page).toHaveURL(/\/dashboard/);
     // THE DESIGNER SIDEBAR IS UNTOUCHED -- its own nav, unchanged.
     await expect(page.getByTestId('nav-sizes')).toBeVisible();
-    await expect(page.getByTestId('workspace-students')).not.toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('workspace-switch-students')).toHaveText('Students Workspace');
 
-    await page.getByTestId('workspace-students').click();
+    await page.getByTestId('workspace-switch-students').click();
     await expect(page).toHaveURL(/\/students/);
     await expect(page.getByTestId('students-page')).toBeVisible();
 
@@ -172,14 +170,14 @@ test.describe('students workspace', () => {
   });
 
   /**
-   * AT 320px THE BAR SCROLLS INSIDE ITSELF, and the page never does.
+   * AT 320px THE MENU BAR SCROLLS INSIDE ITSELF, and the page never does.
    *
-   * The switch it replaced once painted past the edge of the 56px rail without
-   * growing the page's scroll width, which is why this measures the BAR'S OWN
-   * box against the viewport rather than trusting the page-level overflow
-   * test above alone.
+   * The Workspaces bar this once measured is gone (Update 2, Prompt 2b); the
+   * Menu bar is its successor on the designer pages, and the corner button on
+   * both workspaces shrinks to its icon. Measured as the BAR'S OWN box against
+   * the viewport, not trusting the page-level overflow test above alone.
    */
-  test('the Workspaces bar fits the viewport at 320px on both workspaces, scrolling inside itself', async (
+  test('the Menu bar and the corner button fit the viewport at 320px, the bar scrolling inside itself', async (
     { page, context },
   ) => {
     const org = await seedOrg('students-switcher-icon-rail');
@@ -188,22 +186,25 @@ test.describe('students workspace', () => {
 
     for (const route of ['/students', '/scene']) {
       await page.goto(route);
-      const bar = page.getByTestId('workspaces-bar');
-      await expect(bar).toBeVisible();
-      const box = await bar.boundingBox();
-      expect((box?.x ?? 999) + (box?.width ?? 999), `the bar overflows the viewport on ${route}`)
-        .toBeLessThanOrEqual(320);
+      const corner = page.getByTestId(route === '/students' ? 'workspace-switch-designer' : 'workspace-switch-students');
+      await expect(corner).toBeVisible();
+      const cbox = await corner.boundingBox();
+      expect((cbox?.x ?? 999) + (cbox?.width ?? 999), `the corner button overflows on ${route}`).toBeLessThanOrEqual(320);
       const overflow = await page.evaluate(() => (
         document.documentElement.scrollWidth - document.documentElement.clientWidth
       ));
       expect(overflow, `horizontal page overflow on ${route}`).toBeLessThanOrEqual(0);
-      // Its six items do not fit in 320px, so it scrolls; that is the design.
-      const scrolls = await bar.evaluate((el) => el.scrollWidth > el.clientWidth);
-      expect(scrolls, `the bar on ${route} should scroll inside itself`).toBe(true);
     }
+    const bar = page.getByTestId('menubar');
+    await expect(bar).toBeVisible();
+    const box = await bar.boundingBox();
+    expect((box?.x ?? 999) + (box?.width ?? 999), 'the Menu bar overflows the viewport').toBeLessThanOrEqual(320);
+    // Its items do not fit in 320px, so it scrolls; that is the design.
+    const scrolls = await bar.evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(scrolls, 'the Menu bar should scroll inside itself').toBe(true);
   });
 
-  test('the Designer pages are unaffected by the Workspaces bar: no overflow, nav intact, at the same widths', async (
+  test('the Designer pages are unaffected by the Students workspace: no overflow, nav intact, at the same widths', async (
     { page, context },
   ) => {
     const org = await seedOrg('students-designer-regression');
@@ -221,12 +222,12 @@ test.describe('students workspace', () => {
       expect(overflow, `Designer /scene horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
     }
 
-    // The Workspaces bar is present, and on a sidebar page no workspace is
-    // current — /scene belongs to the sidebar, not to a workspace.
+    // The Menu bar is present, and on a sidebar page nothing in it is current
+    // — /scene belongs to the sidebar.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/scene');
-    await expect(page.getByTestId('workspaces-bar')).toBeVisible();
-    await expect(page.locator('[data-testid="workspaces-bar"] [aria-current="page"]')).toHaveCount(0);
+    await expect(page.getByTestId('menubar')).toBeVisible();
+    await expect(page.locator('[data-testid="menubar"] [aria-current="page"]')).toHaveCount(0);
   });
 
   /**
