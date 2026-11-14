@@ -10,7 +10,6 @@
 import { NoSession } from '../../components/StatePanels';
 import { SettingsPanel } from '../../components/SettingsPanel';
 import { SchoolFields } from '../../components/StudentsWorkspace';
-import { AppearanceSetting } from '../../components/AppearanceSetting';
 import { PageShell } from '../../components/PageShell';
 import { readSession } from '../../lib/proxy';
 
@@ -25,7 +24,7 @@ export default async function Settings(): Promise<React.ReactElement> {
       title={<>Set<em>tings</em></>}
       crumb={session === null ? 'NOT SIGNED IN' : 'WHAT IS CONFIGURED, AND WHAT IS NOT'}
     >
-      {session === null ? <NoSession /> : <><SettingsPanel /><AppearanceSetting /><SchoolFields /></>}
+      {session === null ? <NoSession /> : <><SettingsPanel /><SchoolFields /></>}
     </PageShell>
   );
 }

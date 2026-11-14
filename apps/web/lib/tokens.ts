@@ -6,6 +6,13 @@
  * copies of one, and changing the accent colour there means 220 edits. This
  * file is the single place those values live; everything else references it.
  *
+ * THE LOOK IS THE APPROVED DESIGN'S (preview22, unchanged in preview25):
+ * Prussian blue on cream, ochre as the second colour, Fraunces and Inter,
+ * rounded flat cards, a light sidebar. Update 2's Prompt 2b moved its values
+ * here, where they are the only look — there is no theme switch. Where the
+ * design's own colour fails WCAG AA for small text on its own ground, the value
+ * here is the same hue darkened just enough to pass, and says so.
+ *
  * WHAT WAS CHANGED ON THE WAY ACROSS, and why:
  *
  *   SPACING was normalised to a 4px scale. The prototype used 1px granularity
@@ -27,50 +34,67 @@
  * ───────────────────────────────────────────────────────────────────────── */
 
 export const COLOR = {
-  /** Page ground. Warm paper, not white. */
-  ground: '#efe9dd',
+  /** Page ground. Warm cream, not white. */
+  ground: '#efe8d8',
   /** Cards, panels, anything raised off the ground. */
-  surface: '#faf7f0',
+  surface: '#fffdf5',
   /** Inset fields — inputs sit BELOW the surface, not on it. */
-  inset: '#f1ebde',
-  /** The generator panel, a shade warmer than a card. */
-  panel: '#f0e7d5',
+  inset: '#f5efe0',
+  /** The generator panel and quiet bands, a shade warmer than a card. */
+  panel: '#faf5e8',
   /** Text on the accent. */
-  onAccent: '#fdfaf4',
+  onAccent: '#fffdf5',
 
-  ink: '#1c1814',
-  inkSecondary: '#2a241e',
-  /** Body text. The most-used colour in the prototype: 299 occurrences. */
-  inkBody: '#3c342c',
-  inkMuted: '#463e34',
-  inkTertiary: '#655b4c',
+  ink: '#1b2a3a',
+  inkSecondary: '#1b3a5c',
+  /** Body text. */
+  inkBody: '#3c4d60',
+  /** Between body and tertiary. */
+  inkMuted: '#545a5b',
+  /** AA: the design's #7b7461 is below 4.5:1 for small text on its own
+   *  ground; this is the same hue, darkened just enough to pass. */
+  inkTertiary: '#6d6756',
 
-  rule: '#ddd2bc',
-  ruleStrong: '#d8ccb4',
-  ruleSoft: '#d2c5ac',
-  ruleFaint: '#c9bca2',
+  rule: '#d9c9a3',
+  ruleStrong: '#c9b78e',
+  ruleSoft: '#e0d3b4',
+  ruleFaint: '#e7dcc2',
 
-  /** Oxblood. The only accent, used 220 times. */
-  accent: '#b93c26',
-  accentHover: '#8f2c19',
-  accentGradientFrom: '#cd4a32',
-  accentGradientTo: '#a83420',
+  /** Prussian blue: links, primary buttons, the current item. Flat — the
+   *  design has no gradients, so both gradient stops are the accent itself. */
+  accent: '#1b3a5c',
+  accentHover: '#2d5179',
+  accentGradientFrom: '#1b3a5c',
+  accentGradientTo: '#1b3a5c',
 
-  /** Sidebar is near-black ink, not a dark grey. */
-  navGround: '#1a1611',
-  navText: '#f7f2e6',
-  navRule: '#332a20',
-  navMeta: '#a1927c',
-  navMetaDim: '#8d7f6a',
-  navItem: '#9c8f7a',
+  /** The sidebar is LIGHT: a panel-coloured rail with Prussian text. */
+  navGround: '#faf5e8',
+  navText: '#1b3a5c',
+  navRule: '#d9c9a3',
+  /** AA: the design's group-label ochre #a68b56 and its dimmer #8a6e3a are
+   *  below 4.5:1 on the rail; these are the same hues, darker. */
+  navMeta: '#816c43',
+  navMetaDim: '#7c6334',
+  navItem: '#254a75',
 
   /** From the prototype's intelligence ledger — the only semantic cell
    * treatments it defined. Reused for the warning strip, which is what they
-   * were the right shape for all along. */
+   * were the right shape for all along. Errors and failures are `warnInk`. */
   warnBg: '#f7ece4',
-  warnInk: '#8f3520',
+  warnInk: '#9b3b22',
   goodBg: '#eef2e8',
-  goodInk: '#3f6638',
+  goodInk: '#3f6b4a',
+
+  /** Ochre, the design's second colour: the active item's bar, kickers. */
+  highlight: '#c48a2c',
+  /** AA ochre for small text — section kickers, SOON tags, refusals (a
+   *  refusal is a stated limit, not a fault and not a link). */
+  highlightInk: '#875d1b',
+  /** For the italic half of a 30px page title only: 3.76:1 passes for large
+   *  text, and white on it is 4.59:1 (the Students corner button). */
+  highlightTitle: '#9c6c1f',
+  /** The banner and tag ground. */
+  highlightSoft: '#f3e6cc',
 } as const;
 
 /**
@@ -110,7 +134,8 @@ export const PIN = {
  */
 export const STATUS = {
   approved: '#4e7a44',
-  analyzed: '#b93c26',
+  /** Follows the accent. */
+  analyzed: '#1b3a5c',
   draft: '#3c342c',
   pending: '#a06a12',
   failed: '#8f3520',
@@ -127,8 +152,9 @@ export const STATUS = {
  * The two additions are chosen in the prototype's own idiom — muted, earthy,
  * nothing saturated — and against three constraints:
  *
- *   1. Legible on the paper ground (#efe9dd) at 12px monospace. Every value
- *      here clears 4.5:1 against it.
+ *   1. Legible on the page ground (#efe8d8) at 12px monospace. All but two
+ *      clear 4.5:1 against it; tense and laughter are recorded below AA in
+ *      tests/mood-contrast.spec.ts, and every one clears 3:1.
  *   2. Distinguishable from STATUS.approved (#4e7a44). A green mood beside a
  *      green "Approved" pill would read as one signal. `peaceful` is therefore
  *      a blue-grey slate, NOT a green — settled, not verdant.
@@ -159,10 +185,11 @@ export const MOOD_TAGS = Object.keys(MOOD) as MoodTag[];
  * ───────────────────────────────────────────────────────────────────────── */
 
 export const FONT = {
-  /** Scene titles, dialogue, ledger values. The editorial voice. */
-  serif: "'Bodoni Moda', serif",
-  /** Headings and UI chrome. */
-  sans: "'IBM Plex Sans', sans-serif",
+  /** Page titles, scene titles, ledger values. The editorial voice. Loaded
+   *  with a true italic for the emphasised half of a title. */
+  serif: "'Fraunces', serif",
+  /** Body text, labels and UI chrome. */
+  sans: "'Inter', sans-serif",
   /**
    * EVERY machine-generated value: scene numbers, page ranges, eighths,
    * statuses, moods, counts. If the parser produced it, it is monospace.
@@ -173,23 +200,26 @@ export const FONT = {
 } as const;
 
 /**
- * Kept at the prototype's values, half-pixels and all.
+ * Kept at the prototype's values, half-pixels and all, except body (14px) and
+ * h2 (24px), which are the approved design's.
  *
  * `meta` at 12.5px carries 595 of roughly 1,200 sized elements. Rounding it to
  * 12 or 13 would move the entire machine-generated layer, which is most of the
- * screen.
+ * screen. A test guards `meta` and `bodyLg` on purpose.
  */
 export const SIZE = {
   micro: '11.5px',
   meta: '12.5px',
-  body: '13px',
+  body: '14px',
   bodyLg: '13.5px',
   h4: '14px',
   title: '17px',
   ledger: '18px',
   h3: '19px',
-  h2: '22px',
+  h2: '24px',
   display: '30px',
+  /** The page title: Fraunces 30px/600. */
+  pageTitle: '30px',
 } as const;
 
 export const WEIGHT = { normal: 400, medium: 500, semibold: 600, bold: 700 } as const;
@@ -202,11 +232,13 @@ export const TRACKING = { label: '.7px', mono: '.5px', heading: '-.2px' } as con
  * ───────────────────────────────────────────────────────────────────────── */
 
 /**
- * Effectively square. 543 uses of 2px against 3 uses of 4px — the prototype is
- * emphatic about this and it is most of why the thing reads as a printed
- * document rather than a web app.
+ * Rounded, as the approved design is: 10px on controls, 6px on tags, 16px on
+ * cards and 18px on panels. (The first prototype was square — 2px on 543
+ * elements — and the design that replaced it is not.)
  */
-export const RADIUS = { sharp: '1px', base: '2px', pill: '999px' } as const;
+export const RADIUS = {
+  sharp: '6px', base: '10px', card: '16px', panel: '18px', pill: '999px',
+} as const;
 
 /**
  * 4px scale. The prototype's 1px granularity was not a system.
@@ -244,11 +276,11 @@ export const SPACING_ROUNDING: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /* ─────────────────────────────────────────────────────────────────────────
- * LAYOUT — 272 / fluid / 296, carried across unchanged
+ * LAYOUT — 260 / fluid / 296
  * ───────────────────────────────────────────────────────────────────────── */
 
 export const LAYOUT = {
-  navWidth: '272px',
+  navWidth: '260px',
   railWidth: '296px',
   /**
    * The scene card. 178px in the prototype, of which 134px was a stock
@@ -278,8 +310,10 @@ export const LAYOUT = {
  * `app/ux.css`'s own `:root` so `globals.css` is untouched by it.
  */
 export const OVERLAY = {
-  scrim: 'rgba(26, 22, 17, .45)',
-  shadow: '0 18px 48px -18px rgba(60, 44, 24, .55)',
+  scrim: 'rgba(15, 39, 67, .35)',
+  /** The only shadow in the product: floating things alone (dialogs, the Help
+   *  panel, the command palette, dropdown menus). Cards and buttons are flat. */
+  shadow: '0 18px 48px -18px rgba(15, 39, 67, .35)',
 } as const;
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -327,67 +361,4 @@ export const COPY = {
   generating: 'Reading…',
   /** NOT RENDERED. The prototype's loading line, which was never accurate for us. */
   thinking: 'Reading the script and finding scene boundaries, cast and page ranges…',
-} as const;
-
-
-/* ─────────────────────────────────────────────────────────────────────────
- * THEMES (prototype parity, Prompt 13 — D3).
- *
- * `prototype` is the approved design's look and the DEFAULT; `paper` is the
- * look this product shipped with, one click away in Settings → Appearance.
- * One attribute on <html> switches every screen; no component reads a theme.
- * The switch mechanism is copied from web/theme-funky (c0eb5c6); that branch's
- * own theme is not.
- *
- * PROTOTYPE is a DELTA over COLOR, mirrored in parity.css under
- * :root[data-theme="prototype"] (tokens-mirror-the-stylesheet.spec checks it).
- * Two of the design's values were darkened, measured: its muted #8a6e3a is
- * 3.94:1 on its own ground and its tertiary #a68b56 2.67:1 — both below AA for
- * the 12.5px text they colour. #6f5629 (5.66:1) and #7a5f2e (4.91:1) are the
- * same hue, darker. Print routes never carry a theme.
- * ───────────────────────────────────────────────────────────────────────── */
-
-export const THEMES = ['prototype', 'paper'] as const;
-export type ThemeName = (typeof THEMES)[number];
-export const DEFAULT_THEME: ThemeName = 'prototype';
-/** Where a choice other than the default is remembered. Read before first paint (layout.tsx). */
-export const THEME_STORAGE_KEY = 'costume-theme';
-
-export const PROTOTYPE: { [K in keyof typeof COLOR]?: string } = {
-  ground: '#efe8d8',
-  surface: '#faf5e8',
-  inset: '#f5efe0',
-  panel: '#f5efe0',
-  onAccent: '#faf5e8',
-  ink: '#1b3a5c',
-  inkSecondary: '#254a75',
-  inkBody: '#254a75',
-  inkMuted: '#6f5629',
-  inkTertiary: '#7a5f2e',
-  rule: '#d9c9a3',
-  ruleStrong: '#c9b78e',
-  ruleSoft: '#d9c9a3',
-  ruleFaint: '#e6dab9',
-  accent: '#1b3a5c',
-  accentHover: '#0f2743',
-  accentGradientFrom: '#254a75',
-  accentGradientTo: '#1b3a5c',
-  navGround: '#f5edda',
-  navText: '#1b3a5c',
-  navRule: '#d9c9a3',
-  navMeta: '#6f5629',
-  navMetaDim: '#7a5f2e',
-  navItem: '#254a75',
-  warnBg: '#f6e6d8',
-  warnInk: '#a64426',
-  goodBg: '#e6efdf',
-  goodInk: '#3a6b3a',
-};
-
-/** The design's type and corners, under the prototype theme only. */
-export const PROTOTYPE_TYPE = {
-  serif: "'Fraunces', serif",
-  sans: "'Inter', sans-serif",
-  radius: '10px',
-  radiusCard: '14px',
 } as const;

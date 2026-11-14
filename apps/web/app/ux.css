@@ -31,8 +31,8 @@
   --drawer-width: 300px;
   --help-width: 380px;
   --tap-target: 44px;
-  --overlay-scrim: rgba(26, 22, 17, .45);
-  --overlay-shadow: 0 18px 48px -18px rgba(60, 44, 24, .55);
+  --overlay-scrim: rgba(15, 39, 67, .35);
+  --overlay-shadow: 0 18px 48px -18px rgba(15, 39, 67, .35);
 }
 
 /* ── focus, motion, touch ────────────────────────────────────────────────
