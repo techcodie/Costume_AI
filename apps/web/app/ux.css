@@ -538,11 +538,15 @@
 .home__note { margin: var(--space-lg) 0 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
 
 .home__checklist { margin-top: var(--space-xl); }
-.home__checklist-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-lg); flex-wrap: wrap; }
-.home__checklist-count {
-  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
-  border: 1px solid var(--rule-soft); border-radius: var(--radius); padding: var(--space-xs) var(--space-md);
+/* Folded: one line — the title with its count, a thin bar, Show steps. */
+.home__checklist-head { display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap; }
+.home__checklist-title { margin: 0; font-family: var(--font-sans); font-size: 13px; font-weight: 600; color: var(--ink-secondary); }
+.home__checklist-title [data-testid='checklist-count'] { font-family: var(--font-mono); font-weight: 500; }
+.home__progress {
+  flex: 1 1 120px; max-width: 240px; height: 4px; border-radius: 999px;
+  background: var(--rule-faint); overflow: hidden;
 }
+.home__progress-fill { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .home__checklist-list { list-style: none; margin: var(--space-lg) 0; padding: 0; border-top: 1px solid var(--rule); }
 .home__check { display: flex; gap: var(--space-lg); align-items: flex-start; padding: var(--space-md) 0; border-bottom: 1px solid var(--rule); }
 .home__check-mark {
@@ -555,7 +559,7 @@
 .home__step-link { color: var(--ink); font-weight: 600; text-decoration: none; }
 .home__step-link:hover { color: var(--accent); text-decoration: underline; }
 .home__check[data-state='done'] .home__step-link { color: var(--ink-tertiary); font-weight: 500; }
-.home__check-detail { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.home__check-detail { font-family: var(--font-sans); font-size: 12px; color: var(--ink-tertiary); }
 .home__check[data-state='unknown'] .home__check-detail { color: var(--warn-ink); }
 .home__hidden-note { margin-top: var(--space-xl); font-size: var(--size-meta); color: var(--ink-tertiary); }
 

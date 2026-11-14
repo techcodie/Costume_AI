@@ -20,8 +20,12 @@
  * Each stage links where `StageBar` already sends it (`STAGE_WHERE`), so the
  * checklist and the stage bar can never point the same stage at two pages.
  *
- * Hideable, and brought back from Help. The hidden flag is browser storage,
- * read inside try/catch: a private window must still show the checklist.
+ * FOLDED BY DEFAULT (Update 2, Prompt 2b, C.7): one line — "Getting started ·
+ * N of M done", a thin bar and Show steps — so Home is calm on every visit
+ * after the first. Opening it is remembered.
+ *
+ * Hideable, and brought back from Help. Both flags are browser storage, read
+ * inside try/catch: a private window must still show the checklist.
  */
 'use client';
 
@@ -107,15 +111,26 @@ function rows(d: ChecklistData): Row[] {
   return out;
 }
 
+const OPEN_KEY = 'costumeai.checklist.open';
+
 export function GettingStarted({ data }: { data: ChecklistData }): React.ReactElement | null {
   const [hidden, setHidden] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    try { setHidden(window.localStorage.getItem(CHECKLIST_HIDDEN_KEY) === '1'); } catch { /* shown */ }
-    const show = (): void => setHidden(false);
+    try {
+      setHidden(window.localStorage.getItem(CHECKLIST_HIDDEN_KEY) === '1');
+      setOpen(window.localStorage.getItem(OPEN_KEY) === '1');
+    } catch { /* shown, folded */ }
+    const show = (): void => { setHidden(false); setOpen(true); };
     window.addEventListener(SHOW_CHECKLIST_EVENT, show);
     return () => window.removeEventListener(SHOW_CHECKLIST_EVENT, show);
   }, []);
+
+  const remember = (next: boolean): void => {
+    setOpen(next);
+    try { window.localStorage.setItem(OPEN_KEY, next ? '1' : '0'); } catch { /* not remembered */ }
+  };
 
   const list = rows(data);
   const done = list.filter((r) => r.state === 'done').length;
@@ -128,24 +143,37 @@ export function GettingStarted({ data }: { data: ChecklistData }): React.ReactEl
     );
   }
 
+  const percent = list.length === 0 ? 0 : Math.round((done / list.length) * 100);
   return (
     <section
-      className="panel home__checklist"
+      className={`panel home__checklist${open ? '' : ' is-folded'}`}
       id="getting-started"
       aria-labelledby="checklist-title"
       data-testid="checklist"
       data-tour="checklist"
+      data-open={open ? 'true' : 'false'}
     >
       <div className="home__checklist-head">
-        <div>
-          <div className="panel__eyebrow">GETTING STARTED</div>
-          <h2 className="panel__headline" id="checklist-title">What is done, and what is next</h2>
-        </div>
-        <span className="home__checklist-count" data-testid="checklist-count">
-          {done} of {list.length} done
+        <h2 className="home__checklist-title" id="checklist-title">
+          Getting started · <span data-testid="checklist-count">{done} of {list.length} done</span>
+        </h2>
+        <span className="home__progress" role="progressbar" aria-valuemin={0} aria-valuemax={list.length}
+          aria-valuenow={done} aria-label="Getting started">
+          <span className="home__progress-fill" style={{ width: `${percent}%` }} />
         </span>
+        <button
+          type="button"
+          className="button button--ghost button--small"
+          data-testid="checklist-toggle"
+          aria-expanded={open}
+          aria-controls="checklist-steps"
+          onClick={() => remember(!open)}
+        >
+          {open ? 'Hide steps' : 'Show steps'}
+        </button>
       </div>
-      <ol className="home__checklist-list">
+      {open ? (<>
+      <ol className="home__checklist-list" id="checklist-steps">
         {list.map((r) => (
           <li key={r.key} className="home__check" data-testid="checklist-item" data-item={r.key} data-state={r.state}>
             <span className={`home__check-mark is-${r.state}`} aria-hidden="true">
@@ -172,6 +200,7 @@ export function GettingStarted({ data }: { data: ChecklistData }): React.ReactEl
       >
         Hide checklist
       </button>
+      </>) : null}
     </section>
   );
 }
