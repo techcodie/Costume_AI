@@ -4328,3 +4328,73 @@ export const scriptLoglines = pgTable('script_loglines', {
   updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   updatedAt,
 });
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The Tailor Network as preview25 draws it (0111–0113). Every send to a
+ * workshop is one `tailor_requests` row with its items and its conversation.
+ * Columns and keys; constraints live in the migrations and are audited by
+ * constraints.test.ts.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/** 0111. Everything a designer sends a workshop, and every job a workshop adds. */
+export const tailorRequests = pgTable('tailor_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  kind: text('kind').notNull(),
+  subject: text('subject').notNull(),
+  note: text('note'),
+  dueOn: date('due_on'),
+  status: text('status').notNull(),
+  quantity: integer('quantity'),
+  budgetMinor: bigint('budget_minor', { mode: 'number' }),
+  currency: text('currency'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'restrict' }),
+  createdByVendor: boolean('created_by_vendor').notNull().default(false),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('tailor_requests_vendor_idx').on(t.vendorId, t.status),
+  index('tailor_requests_project_idx').on(t.projectId),
+]);
+
+/** 0111. What a request is about: a costume by change key, a character, or a row of the kind's table. */
+export const tailorRequestItems = pgTable('tailor_request_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  requestId: uuid('request_id').notNull().references(() => tailorRequests.id, { onDelete: 'cascade' }),
+  itemKind: text('item_kind').notNull(),
+  refId: uuid('ref_id'),
+  changeKey: text('change_key'),
+  sceneKey: text('scene_key'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  caption: text('caption'),
+  sortOrder: integer('sort_order').notNull(),
+  createdAt,
+}, (t) => [index('tailor_request_items_request_idx').on(t.requestId, t.sortOrder)]);
+
+/** 0111. The conversation on a request: by a member or by the workshop, exactly one. */
+export const tailorRequestMessages = pgTable('tailor_request_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  requestId: uuid('request_id').notNull().references(() => tailorRequests.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  authorUserId: uuid('author_user_id').references(() => users.id, { onDelete: 'restrict' }),
+  authorVendorId: uuid('author_vendor_id').references(() => vendors.id, { onDelete: 'cascade' }),
+  createdAt,
+}, (t) => [index('tailor_request_messages_request_idx').on(t.requestId, t.createdAt)]);
+
+/** 0111. A message's attachments: images and PDFs, by derived key. */
+export const tailorRequestFiles = pgTable('tailor_request_files', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  messageId: uuid('message_id').notNull().references(() => tailorRequestMessages.id, { onDelete: 'cascade' }),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  mediaType: text('media_type').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  fileName: text('file_name').notNull(),
+  createdAt,
+}, (t) => [index('tailor_request_files_message_idx').on(t.messageId)]);
