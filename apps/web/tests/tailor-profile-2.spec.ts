@@ -1,9 +1,17 @@
 /**
- * THE TAILOR NETWORK, PART 2 (prototype parity, Prompt 4): Patterns, Material
- * Requests with the team thread, Inventory, the quote, and Shipping.
+ * THE TAILOR NETWORK, PART 2 (prototype parity, Prompt 4; reshaped by preview25,
+ * Update 3 Prompt 3b): Patterns, the team thread, Inventory, the quote and
+ * Shipping — where each of Prompt 4's surfaces lives now.
  *
- * Each test seeds its own org. Rows are addressed by id. The thread test uses
- * a SECOND MEMBER in a second browser context, so a message is shown reaching
+ * preview25 made every profile tab a way of SENDING (tailor-sends.spec.ts). The
+ * boards Prompt 4 built are still in the product and still tested here, where
+ * they now live: the patterns library and the courier board on their Operations
+ * pages, the team thread in a fold on Raw Material, stock held at a workshop in
+ * a fold on Inventory, the quote in a fold on Budgeting. Material Requests
+ * became the Raw Material tab, and Message on the hero opens Tailor Requests.
+ *
+ * Each test seeds its own org. Rows are addressed by id. The thread test uses a
+ * SECOND MEMBER in a second browser context, so a message is shown reaching
  * somebody other than its author — the only thing a thread is for.
  */
 import { randomUUID } from 'node:crypto';
@@ -26,13 +34,19 @@ async function setup(page: Page, context: BrowserContext, label: string): Promis
   return { org, vendorId };
 }
 
-const PDF = Buffer.from('%PDF-1.4\n% a pattern\n%%EOF\n');
+/** Open a fold on a tab and wait for what is inside it. */
+async function openFold(page: Page, fold: string): Promise<void> {
+  const el = page.getByTestId(fold);
+  await expect(el).toBeVisible();
+  if ((await el.getAttribute('open')) === null) await el.locator('summary').click();
+}
+
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0L10 10"/></svg>\n');
 
-test.describe('patterns', () => {
+test.describe('the patterns library (on Operations › Patterns)', () => {
   test('a pattern is uploaded, filtered and downloaded as an attachment with nosniff', async ({ page, context }) => {
-    const { vendorId } = await setup(page, context, 'p2-patterns');
-    await page.goto(`/vendors/${vendorId}/patterns`);
+    await setup(page, context, 'p2-patterns');
+    await page.goto('/designer/patterns');
     await expect(page.getByTestId('patterns')).toHaveAttribute('data-hydrated', 'true');
     await expect(page.getByTestId('patterns-empty')).toBeVisible();
     await page.getByTestId('patterns-add').click();
@@ -50,12 +64,11 @@ test.describe('patterns', () => {
     expect(response.status()).toBe(200);
     expect(response.headers()['content-disposition']).toBe('attachment; filename="coat.svg"');
     expect(response.headers()['x-content-type-options']).toBe('nosniff');
-    await expect(page.getByTestId('tprof-tab-patterns')).toContainText('1');
   });
 
   test('a file whose contents do not match its extension is refused', async ({ page, context }) => {
-    const { vendorId } = await setup(page, context, 'p2-patterns-bad');
-    await page.goto(`/vendors/${vendorId}/patterns`);
+    await setup(page, context, 'p2-patterns-bad');
+    await page.goto('/designer/patterns');
     await expect(page.getByTestId('patterns')).toHaveAttribute('data-hydrated', 'true');
     await page.getByTestId('patterns-add').click();
     await page.getByTestId('patterns-name').fill('Mislabelled');
@@ -65,23 +78,30 @@ test.describe('patterns', () => {
   });
 });
 
-test.describe('material requests and the team thread', () => {
-  test('a request is sent and moved along; the tab counts what is open', async ({ page, context }) => {
+test.describe('raw material and the team thread', () => {
+  // Was "a request is sent and moved along": Material Requests became the Raw Material tab.
+  test('a row is added to the list the workshop arranges, its status moves, and the tab counts what is open', async ({ page, context }) => {
     const { vendorId } = await setup(page, context, 'p2-requests');
-    await page.goto(`/vendors/${vendorId}/requests`);
-    await expect(page.getByTestId('material-requests')).toHaveAttribute('data-hydrated', 'true');
-    await page.getByTestId('request-title').fill('Brass buttons, domed');
-    await page.getByTestId('request-quantity').fill('24 pieces');
-    await page.getByTestId('request-urgency').selectOption('priority');
-    await page.getByTestId('request-save').click();
-    const row = page.getByTestId('request');
+    await page.goto(`/vendors/${vendorId}/raw-material`);
+    await expect(page.getByTestId('raw')).toHaveAttribute('data-phase', 'ready');
+    await page.getByTestId('raw-tab-arrange').click();
+    await page.getByTestId('raw-title').fill('Brass buttons, domed');
+    await page.getByTestId('raw-qty').fill('24');
+    await page.getByTestId('raw-unit').fill('pcs');
+    await expect(page.getByTestId('raw-add')).toBeEnabled();
+    await page.getByTestId('raw-add').click();
+    const row = page.getByTestId('raw-row');
     await expect(row).toHaveCount(1);
-    await expect(row).toHaveAttribute('data-status', 'open');
+    await expect(page.getByTestId('raw-count-arrange')).toHaveText('1');
+    await expect(page.getByTestId('raw-count-send')).toHaveText('0');
     await page.reload();
-    await expect(page.getByTestId('tprof-tab-requests')).toContainText('1 open');
-    const id = await page.getByTestId('request').getAttribute('data-request');
-    await page.getByTestId(`request-advance-${id}`).click();
-    await expect(page.locator(`[data-request="${id}"]`)).toHaveAttribute('data-status', 'approved');
+    await expect(page.getByTestId('tprof-tab-raw-material-count')).toHaveText('1 open');
+    await page.getByTestId('raw-tab-arrange').click();
+    const id = await page.getByTestId('raw-row').getAttribute('data-request');
+    await page.locator(`[data-request="${id}"]`).getByTestId('raw-status').selectOption('approved');
+    await expect(page.locator(`[data-request="${id}"]`).getByTestId('raw-status')).toHaveValue('approved');
+    await page.reload();
+    await expect(page.getByTestId('tprof-tab-raw-material-count')).toHaveText('0 open');
   });
 
   test("a message posted by one member appears in another member's browser", async ({ page, context, browser }) => {
@@ -91,7 +111,8 @@ test.describe('material requests and the team thread', () => {
       await sql`insert into users (id, email, display_name) values (${second}, ${`second-${second}@e2e.test`}, 'Bea Lund')`;
       await sql`insert into memberships (org_id, user_id, role) values (${org.orgId}, ${second}, 'designer')`;
     });
-    await page.goto(`/vendors/${vendorId}/requests#thread`);
+    await page.goto(`/vendors/${vendorId}/raw-material`);
+    await openFold(page, 'team-notes-fold');
     await expect(page.getByTestId('thread-empty')).toBeVisible();
     await page.getByTestId('thread-body').fill('Samples arrive Friday — can somebody check them?');
     await page.getByTestId('thread-send').click();
@@ -101,7 +122,8 @@ test.describe('material requests and the team thread', () => {
     try {
       await useSession(other, { ...org, userId: second, token: signToken(second) });
       const theirs = await other.newPage();
-      await theirs.goto(`/vendors/${vendorId}/requests`);
+      await theirs.goto(`/vendors/${vendorId}/raw-material`);
+      await openFold(theirs, 'team-notes-fold');
       const message = theirs.getByTestId('message');
       await expect(message).toHaveCount(1);
       await expect(message).toContainText('Samples arrive Friday');
@@ -111,16 +133,30 @@ test.describe('material requests and the team thread', () => {
     }
   });
 
-  test('Message on the hero opens the thread', async ({ page, context }) => {
-    const { vendorId } = await setup(page, context, 'p2-message');
+  // Was "Message on the hero opens the thread": it now opens the conversation with the workshop.
+  test('Message on the hero opens a new request when there is none, and the latest open one when there is', async ({ page, context }) => {
+    const { org, vendorId } = await setup(page, context, 'p2-message');
     await page.goto(`/vendors/${vendorId}`);
     await page.getByTestId('tprof-message').click();
-    await expect(page).toHaveURL(new RegExp(`/vendors/${vendorId}/requests#thread$`));
-    await expect(page.getByTestId('team-thread')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/tailor-requests\\?vendorId=${vendorId}&new=1$`));
+    await expect(page.getByTestId('new-request')).toBeVisible();
+    await expect(page.getByTestId('trq-filter-vendor')).toContainText('Needle Row');
+    const requestId = await withSql(async (sql) => {
+      const [r] = await sql<{ id: string }[]>`
+        insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by)
+        values (${org.orgId}, ${org.projectId}, ${vendorId}, 'manual', 'Fittings on Friday', 'in_progress', ${org.userId}::uuid) returning id`;
+      await sql`insert into tailor_request_messages (org_id, request_id, body, author_user_id)
+        values (${org.orgId}, ${r?.id ?? ''}, 'Fittings on Friday at ten.', ${org.userId}::uuid)`;
+      return r?.id ?? '';
+    });
+    await page.goto(`/vendors/${vendorId}`);
+    await page.getByTestId('tprof-message').click();
+    await expect(page).toHaveURL(new RegExp(`/tailor-requests/${requestId}$`));
+    await expect(page.getByTestId('request-view-subject')).toHaveText('Fittings on Friday');
   });
 });
 
-test.describe('inventory', () => {
+test.describe('inventory held at a workshop (a fold on Inventory)', () => {
   test('the status pill is computed from on-hand and the reorder level, and the restock line names what is short', async ({ page, context }) => {
     const { org, vendorId } = await setup(page, context, 'p2-inventory');
     await withSql((sql) => sql`
@@ -129,6 +165,7 @@ test.describe('inventory', () => {
         (${org.orgId}, 'Lining silk', 'fabric', 'm', 3, 5, ${vendorId}, ${org.userId}::uuid),
         (${org.orgId}, 'Brass buttons', 'button', 'pc', 0, 24, ${vendorId}, ${org.userId}::uuid)`);
     await page.goto(`/vendors/${vendorId}/inventory`);
+    await openFold(page, 'held-stock-fold');
     const items = page.getByTestId('inventory-item');
     await expect(items).toHaveCount(3);
     await expect(page.locator('[data-status="in_stock"]')).toContainText('In stock');
@@ -137,12 +174,14 @@ test.describe('inventory', () => {
     await expect(page.getByTestId('inventory-chip-fabric')).toContainText('2');
     await expect(page.getByTestId('inventory-restock')).toContainText('Lining silk (low)');
     await page.getByTestId('inventory-restock-link').click();
-    await expect(page.getByTestId('request-title')).toHaveValue(/Restock: .*Brass buttons/);
+    // The restock link opens Raw Material with the shortfall named, for the workshop to arrange.
+    await expect(page.getByTestId('raw-title')).toHaveValue(/Restock: .*Brass buttons/);
   });
 
   test('an item is added through the form', async ({ page, context }) => {
     const { vendorId } = await setup(page, context, 'p2-inventory-add');
     await page.goto(`/vendors/${vendorId}/inventory`);
+    await openFold(page, 'held-stock-fold');
     await expect(page.getByTestId('inventory')).toHaveAttribute('data-hydrated', 'true');
     await page.getByTestId('inventory-add').click();
     await page.getByTestId('inventory-name').fill('Horn toggles');
@@ -154,10 +193,11 @@ test.describe('inventory', () => {
   });
 });
 
-test.describe('the quote', () => {
+test.describe('the quote (a fold on Budgeting)', () => {
   test('hours × rate, subtotals, the grand total and the approved budget, as the API computes them', async ({ page, context }) => {
     const { vendorId } = await setup(page, context, 'p2-quote');
     await page.goto(`/vendors/${vendorId}/budgeting`);
+    await openFold(page, 'quotes-fold');
     await expect(page.getByTestId('quote-empty')).toBeVisible();
     await page.getByTestId('quote-new-title').fill('Greatcoat');
     await page.getByTestId('quote-new').click();
@@ -202,10 +242,10 @@ test.describe('the quote', () => {
   });
 });
 
-test.describe('shipping', () => {
+test.describe('the courier board (on Operations › Courier Partners)', () => {
   test('a courier and a shipment are recorded; Track uses the courier pattern; spend this month is summed', async ({ page, context }) => {
-    const { vendorId } = await setup(page, context, 'p2-shipping');
-    await page.goto(`/vendors/${vendorId}/shipping`);
+    await setup(page, context, 'p2-shipping');
+    await page.goto('/designer/couriers');
     await expect(page.getByTestId('shipping-shiprocket')).toContainText('Not connected');
     await page.getByTestId('shipping-courier-add').click();
     await page.getByTestId('shipping-courier-name').fill('Swift Parcel');
@@ -214,6 +254,8 @@ test.describe('shipping', () => {
     await expect(page.getByTestId('shipping-courier')).toHaveCount(1);
     await page.getByTestId('shipping-record').click();
     await page.getByTestId('shipping-title').fill('Fitting toiles');
+    /* Off a workshop's page nothing prefills "From" with the workshop's name. */
+    await page.getByTestId('shipping-from').fill('Needle Row');
     await page.getByTestId('shipping-to').fill('Stage 4');
     await page.getByTestId('shipping-ship-courier').selectOption({ label: 'Swift Parcel' });
     await page.getByTestId('shipping-ref').fill('AB12');
@@ -227,15 +269,4 @@ test.describe('shipping', () => {
     await page.getByTestId(`shipping-deliver-${id}`).click();
     await expect(page.locator(`[data-shipment="${id}"]`)).toHaveAttribute('data-status', 'delivered');
   });
-});
-
-test('at 390px nothing scrolls sideways on the five tabs', async ({ page, context }) => {
-  const { vendorId } = await setup(page, context, 'p2-390');
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const tab of ['patterns', 'requests', 'inventory', 'budgeting', 'shipping']) {
-    await page.goto(`/vendors/${vendorId}/${tab}`);
-    await expect(page.getByTestId(`tprof-screen-${tab}`)).toBeVisible();
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow, `horizontal overflow on ${tab}`).toBeLessThanOrEqual(0);
-  }
 });

@@ -366,6 +366,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/graphic-designers', '/marketplace', '/marketplace/inbox',
   // Prompt 9.
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
+  // Update 3, Prompt 3b: every send to a workshop is a request, read here.
+  '/tailor-requests',
 ];
 
 /*
@@ -393,6 +395,9 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   // A measurement sheet and a tech pack, printed (Prompt 7).
   `/designer/measurements/sheet?character=${NOWHERE_ID}`,
   `/designer/tech-packs/${NOWHERE_ID}/print`,
+  // A workshop's catalogue and a shipping label, printed (Update 3, Prompt 3b).
+  `/vendors/${NOWHERE_ID}/catalogue/print`,
+  `/vendors/${NOWHERE_ID}/shipping/${NOWHERE_ID}/label`,
 ];
 
 test.describe('signed out, every route refuses rather than rendering empty', () => {
@@ -449,15 +454,20 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/students/moodboards/${NOWHERE_ID}/present`,
     // Prototype parity, Prompt 3: a tailor's profile and its tabs.
     `/vendors/${NOWHERE_ID}`,
-    `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/guide`,
     `/vendors/${NOWHERE_ID}/moodboard`,
     // Prompt 4: the other five tabs.
     `/vendors/${NOWHERE_ID}/patterns`,
-    `/vendors/${NOWHERE_ID}/requests`,
     `/vendors/${NOWHERE_ID}/inventory`,
     `/vendors/${NOWHERE_ID}/budgeting`,
     `/vendors/${NOWHERE_ID}/shipping`,
+    // Update 3, Prompt 3b: preview25's two new tabs, and one request opened.
+    `/vendors/${NOWHERE_ID}/glossary`,
+    `/vendors/${NOWHERE_ID}/raw-material`,
+    `/tailor-requests/${NOWHERE_ID}`,
+    // The old Clientele and Material Requests addresses redirect to tabs that are scanned here too.
+    `/vendors/${NOWHERE_ID}/clientele`,
+    `/vendors/${NOWHERE_ID}/requests`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -533,6 +543,12 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/vendors/[id]/budgeting',
       '/vendors/[id]/budgeting/print',
       '/vendors/[id]/shipping',
+      // Update 3, Prompt 3b: scanned above with a placeholder id.
+      '/vendors/[id]/glossary',
+      '/vendors/[id]/raw-material',
+      '/vendors/[id]/catalogue/print',
+      '/vendors/[id]/shipping/[shipmentId]/label',
+      '/tailor-requests/[id]',
       // Prompt 6: the two Designer Home print views, scanned above by id.
       '/designer/billing/sales/[id]/print',
       '/designer/billing/orders/[id]/print',
