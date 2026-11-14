@@ -93,15 +93,17 @@ The other six departures below are the ordinary kind.
 
 | File | Size | What it is |
 |---|---|---|
-| `uploads/preview22.html` | 1.1 MB | **The design, since 12 November 2026.** The teacher's revision of preview17, same shape: one self-contained page, markup, CSS and JS inline. Open it in a browser directly and pick a role. This is the file to read — see the next section. |
-| `uploads/preview17.html` | 798 KB | The design before that. Kept because earlier documents cite its line numbers. Where it and preview22 disagree, preview22 is the design. |
+| `uploads/preview25.html` | 1.2 MB | **The design, since 14 November 2026.** preview22 plus three layers: Designer House merged with Designer Home, the designer's tailor profile rebuilt around sending work to a workshop, and the tailor's own admin desk. Open it in a browser directly and pick a role. See "preview25" below. |
+| `uploads/preview22.html` | 1.1 MB | The design from 12 to 14 November 2026. Kept because Update 2 and the README section below cite its line numbers. Everything in it is also in preview25, at the same line numbers up to 5946. |
+| `uploads/preview17.html` | 798 KB | The design before that. Kept because earlier documents cite its line numbers. Where the files disagree, the newest is the design. |
 | `CostumeAI Studio.dc.html` | 615 KB | The design tool's own wrapper. A thin `<x-dc>` host element that loads `support.js`. Same design, wrapped in editor scaffolding. |
 | `support.js` | 68 KB | The wrapper's runtime. Belongs to the design tool, not to us. |
 | `.thumbnail` | 25 KB | WebP preview image the design tool generated. An export artefact; nothing references it. |
 
-To see the design: open `uploads/preview22.html` and click a role card
-("Costume Designer" shows the most). Ignore the wrapper, the runtime and the
-thumbnail unless you are curious about the tool; they belong to preview17.
+To see the design: open `uploads/preview25.html` and click a role card
+("Costume Designer" shows the most; "Tailor" shows the workshop side). Ignore
+the wrapper, the runtime and the thumbnail unless you are curious about the
+tool; they belong to preview17.
 
 ### One file was deliberately NOT committed
 
@@ -210,6 +212,71 @@ holds for preview22. preview22 repeats most of what those rules refuse:
 - "Live sync", "Pinterest Moodboard" and "Six steps, fully automated"
 
 Take its layout, order, labels and look, but never its data or its claims.
+
+---
+
+## preview25 — the current design (14 November 2026)
+
+The teacher gave us this revision on 14 November 2026. It is preview22 with
+three layers added after it: 16,545 lines (md5
+`503bb4b5476abd594da63ec8e3fa69f8`), committed unchanged. Lines 1–5946 are
+identical to preview22, so every line number in the preview22 section above
+still holds for the CSS; the JS of layers 18–22 moved down by about 165 lines.
+The look (colours, type, corners, shadows) is unchanged from preview22.
+
+### What changed
+
+| Layer | CSS line | JS line | What it adds |
+|---|---|---|---|
+| 23 | 5947 | 16011 | **Designer House = Designer Home merged.** A projects strip, then the tabs Overview · Projects · Team hierarchy · AI Research, with "Prepare a proposal". A project profile with the tabs Team members, Cast, Locations, Songs, Scenes, Budget, Proposal, Vendors, Tailors, Brand deals, Merchandise, Glossary, Production house (`projectProfile` 16094). The Operations group (Billing, Courier Partners, Inventory, Patterns) moves into the designer's sidebar (markup 6161). The floating Students button is removed; "Students Workspace" is a sidebar item instead (6144) |
+| 24 | 5977 | 16141 | **The designer's tailor profile, rebuilt.** The tabs become Catalogue · Measurement Guide · Measurement Glossary · Moodboard · Patterns Library · Raw Material · Inventory · Budgeting · Shipping (`TP_TABS` 16357). A "Working on" project bar above the tabs (`openTailorProfile` 16160). Everything a tab sends becomes a request in the tailor's inbox (`tpRequest` 16155). Tailor Desk gains **Cost breakup** (`COST_HEADS` 16287, `costHTML` 16292). The students' assignment draft becomes a paged, Word-like editor (16303–16347). Students Workspace leaves the designer's sidebar (16147) |
+| 25 | 6050 | 16351 | **No Clientele tab on the designer side** (the tailor owns it). The Measurement Guide is per character, per garment type (`GARMENT_MEAS` 16360, `tpGuide` 16365). Raw Material gets a Vendor column and two lists, "We are sending" and "Tailor to arrange" (`tpRaw` 16389). **The tailor's admin desk:** Clientele split into "From CostumeAI" and "Private" (`clienteleHTML` 16456), Vendors as buy-from / sell-to (`vendorsHTML` 16467), Team of karigars (`teamHTML` 16474), a Notepad with project/scene/character/assignee tags, voice typing and lock-to-PDF (`notesHTML` 16481, `notePDF` 16503), and Proposals with a live preview and PDF (`tProposalHTML` 16510). The tailor's sidebar gains a **Workshop** group (markup 6155) and a top bar of Articles · Glossary · Notepad (6253–6255) |
+
+### The two sides of the Tailor Network
+
+**The designer's side** is `sec-vendors-page` (markup 10710): the library of
+workshops, then `#tailorProfileView` (10729) with the hero, the nine tabs and
+the "Working on" bar. Each tab is drawn by a function:
+
+| Tab | Drawn by | What it does |
+|---|---|---|
+| Catalogue | `tpCatalogue` 16177 | The workshop's products with category chips and a PDF |
+| Measurement Guide | `tpGuide` 16365 | Project · scene · shot, then one card per chosen character with garment-type tabs (Trouser, Jeans, Jacket, Shirt, T-shirt, Hoodie, Blazer, Casual blazer, Tuxedo, + your own) and that garment's measurement points; values prefilled from the cast's size chart; an image per character; "Send N measurement guides" |
+| Measurement Glossary | `tpMGlossary` 16187, figure `mgFigure` 16185 | Numbered rows (measurement · how we measure) beside a numbered figure, or an uploaded chart; "Log & send" |
+| Moodboard | `tpMood` 16198 | Pick pins from the moodboard and project looks, lock them, caption each with project · scene · character · note, send |
+| Patterns Library | `tpPatterns` 16217 | Project · character · garment · sizes · file; each pattern gets a reference code `PT-…`; Download and Message per row |
+| Raw Material | `tpRaw` 16389 | Two lists, "We are sending" and "Tailor to arrange": image · material · qty · unit · vendor · notes; share with the tailor, with admin, or with the team |
+| Inventory | `tpInv` 16237 | "Inventory we have" and "Inventory we're sending"; move an item across; send |
+| Budgeting | `tpBudget` 16252 | Rows of project · scene · character · looks in scene · garments · budget per garment · total; send |
+| Shipping | `tpShip` 16274 | Pickup from the tailor's address, deliver-to, box size and weight, courier choice, pickup date and slot, a label preview; shipments list |
+
+The designer also sees **Tailor Requests** (`sec-tailor-desk` as a designer,
+`renderTD` 16429): every request sent, with the tailor's replies, in Requests ·
+Gallery · Orders board.
+
+**The tailor's side** is the same `sec-tailor-desk`, signed in as a tailor
+(`renderTD` 16429, tabs `TD_TABS_T` 16428): Inbox · My Gallery · Orders board ·
+Clientele · Vendors · Team · Notepad · Proposals · Cost breakup · Services &
+categories. The request card is `tdCard` 15542 and the open request is
+`tdRequestView` 15550 (conversation, attachments, status, the looks in the
+request). Manual jobs come from `openJobForm` 15568; the gallery's product
+form is `openProductForm` 15593 and its PDF `printGallery` 15606; services and
+categories are `profileEditor` 15619. The tailor's sidebar items alias into
+these tabs through `SEC_ALIAS` (16412) and `ROLE_NAV.tailor` (16415).
+
+### The departures still apply, and two more
+
+Everything in the preview22 list above holds here too (the file still loads
+its photographs from images.unsplash.com, still says "Verified", and still
+invents counts). Two things specific to these layers:
+
+- The shipping tab's courier prices are arithmetic on made-up constants
+  (`COURIERS` 16273) and its AWB is the clock (`tpCreateShipment` 16283). A
+  built shipping screen shows a price only when someone entered one, and a
+  tracking reference only when the courier issued one.
+- The seeded tailor data (`seedTailorAdmin` 16403) carries phone numbers and
+  people's names. They are the prototype's inventions; nothing of them is
+  copied.
 
 ---
 

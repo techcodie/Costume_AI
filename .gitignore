@@ -68,9 +68,10 @@ packages/screenplay-parser/test/real/*
 # was staged by `git add -A` with nothing to stop it.
 #
 # So the directory is closed by default and its real files are named:
-# preview17.html, and preview22.html, the teacher's revision of 12 November
-# 2026. Adding a negation here for anything that is not part of the approved
-# prototype is the mistake this rule exists to prevent.
+# preview17.html, preview22.html (the teacher's revision of 12 November 2026)
+# and preview25.html (the revision of 14 November 2026). Adding a negation here
+# for anything that is not part of the approved prototype is the mistake this
+# rule exists to prevent.
 # ---------------------------------------------------------------------------
 design/*
 !design/README.md
@@ -81,6 +82,7 @@ design/*
 design/uploads/*
 !design/uploads/preview17.html
 !design/uploads/preview22.html
+!design/uploads/preview25.html
 
 # ---------------------------------------------------------------------------
 # Local demo/reference material — never part of the codebase.
