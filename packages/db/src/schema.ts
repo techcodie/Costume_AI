@@ -3624,6 +3624,8 @@ export const vendorTags = pgTable('vendor_tags', {
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
   tag: text('tag').notNull(),
+  /** 0112. A product category or a service; no default — every writer names it. */
+  kind: text('kind').notNull(),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 });
@@ -3744,6 +3746,13 @@ export const libraryItems = pgTable('library_items', {
   category: text('category'),
   year: integer('year'),
   note: text('note'),
+  /** 0112. A catalogue piece (vendor_work only): what it was made for, its consumption, cost and price. */
+  madeFor: text('made_for'),
+  madeForName: text('made_for_name'),
+  consumption: text('consumption'),
+  costMinor: bigint('cost_minor', { mode: 'number' }),
+  priceMinor: bigint('price_minor', { mode: 'number' }),
+  currency: text('currency'),
   storageKey: text('storage_key'),
   sha256: text('sha256'),
   mediaType: text('media_type'),
@@ -4398,3 +4407,64 @@ export const tailorRequestFiles = pgTable('tailor_request_files', {
   fileName: text('file_name').notNull(),
   createdAt,
 }, (t) => [index('tailor_request_files_message_idx').on(t.messageId)]);
+
+/** 0112. An org's own garment types; the nine built-in ones are a constant in code. */
+export const garmentMeasureTypes = pgTable('garment_measure_types', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  points: text('points').array().notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+/** 0112. A measurement guide sent to a workshop: production, optional scene and shot. */
+export const measurementGuides = pgTable('measurement_guides', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  sceneKey: text('scene_key'),
+  shot: text('shot'),
+  requestId: uuid('request_id').references(() => tailorRequests.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('measurement_guides_vendor_idx').on(t.vendorId, t.projectId)]);
+
+/** 0112. One value per character, garment type and point — as typed, with its source. */
+export const measurementGuideValues = pgTable('measurement_guide_values', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  guideId: uuid('guide_id').notNull().references(() => measurementGuides.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  garmentType: text('garment_type').notNull(),
+  point: text('point').notNull(),
+  valueText: text('value_text').notNull(),
+  source: text('source').notNull(),
+});
+
+/** 0112. One image per character per guide. */
+export const measurementGuideImages = pgTable('measurement_guide_images', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  guideId: uuid('guide_id').notNull().references(() => measurementGuides.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  mediaType: text('media_type').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  createdAt,
+});
+
+/** 0112. The org's "how we measure" chart; the newest upload is the one in use unless removed. */
+export const measurementCharts = pgTable('measurement_charts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  mediaType: text('media_type').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  removedAt: timestamp('removed_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});

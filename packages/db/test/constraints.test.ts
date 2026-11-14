@@ -6172,14 +6172,16 @@ describe('the Tailor Network tables (0094–0098): every CHECK refuses its bad r
     await expectCheckViolation('vendor_branches_address_usable', () => sql`
       insert into vendor_branches (org_id, vendor_id, label, address, created_by)
       values (${ORG}, ${vendorId}, 'North', '', ${userId})`);
+    // 0112 made `kind` NOT NULL with no default, so every insert here names it.
     await expectCheckViolation('vendor_tags_tag_usable', () => sql`
-      insert into vendor_tags (org_id, vendor_id, tag, created_by) values (${ORG}, ${vendorId}, ${'x'.repeat(41)}, ${userId})`);
+      insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'category', ${'x'.repeat(41)}, ${userId})`);
   });
 
-  it('a tag is unique per vendor, case-insensitively', async () => {
-    await sql`insert into vendor_tags (org_id, vendor_id, tag, created_by) values (${ORG}, ${vendorId}, 'Military', ${userId})`;
-    await expect(sql`insert into vendor_tags (org_id, vendor_id, tag, created_by)
-      values (${ORG}, ${vendorId}, 'military', ${userId})`).rejects.toMatchObject({ code: '23505' });
+  it('a tag is unique per vendor and kind, case-insensitively', async () => {
+    await sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by) values (${ORG}, ${vendorId}, 'category', 'Military', ${userId})`;
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'category', 'military', ${userId})`).rejects.toMatchObject({ code: '23505' });
   });
 
   it('reviews need a subject, a rating from 1 to 5, and a usable comment', async () => {
@@ -6974,6 +6976,7 @@ describe('the Tailor Network as preview25 draws it (0111–0113): every CHECK re
   let vendorId = '';
   let requestId = '';
   let messageId = '';
+  let guideId = '';
   const SHA = 'c'.repeat(64);
   const CHANGE = 'c:THE CAPTAIN:p:0123456789abcdef';
   const ROW_ID = '3f2a9c1e-0000-4000-8000-000000000001';
@@ -6999,6 +7002,10 @@ describe('the Tailor Network as preview25 draws it (0111–0113): every CHECK re
       insert into tailor_request_messages (org_id, request_id, body, author_user_id)
       values (${ORG}, ${requestId}, 'Fitting on Friday', ${userId}) returning id`;
     messageId = m?.id ?? '';
+    const [g] = await sql<{ id: string }[]>`
+      insert into measurement_guides (org_id, project_id, vendor_id, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, ${userId}) returning id`;
+    guideId = g?.id ?? '';
   });
 
   /* 0111 — requests, their items, messages and files. */
@@ -7078,6 +7085,103 @@ describe('the Tailor Network as preview25 draws it (0111–0113): every CHECK re
     await expectCheckViolation('tailor_request_files_is_whole', row('tailor_request_files', FILE(), { sha256: 'abc' }));
     await expectCheckViolation('tailor_request_files_is_whole', row('tailor_request_files', FILE(), { storage_key: ' ' }));
     await expectCheckViolation('tailor_request_files_name_usable', row('tailor_request_files', FILE(), { file_name: ' ' }));
+  });
+
+  /* 0112 — catalogue fields, tag kinds, garment types, guides and charts. */
+
+  const WORK = () => ({ library: 'vendor_work', vendor_id: vendorId, title: 'Greatcoat', created_by: userId });
+
+  it("catalogue facts sit only on a workshop's own work, and its money is money", async () => {
+    await expect(row('library_items', WORK(), { made_for: 'Film', made_for_name: 'SCRIPT-A',
+      consumption: '3.5 m wool', cost_minor: 800000, price_minor: 1200000, currency: 'INR' })()).resolves.toBeDefined();
+    await expect(row('library_items', WORK(), { price_minor: 1200000, currency: 'INR' })()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_catalogue_only_on_work', row('library_items',
+      { library: 'vendor_capability', vendor_id: vendorId, title: 'Buttons', created_by: userId }, { made_for: 'Film' }));
+    await expectCheckViolation('library_items_made_for_usable', row('library_items', WORK(), { made_for: ' ' }));
+    await expectCheckViolation('library_items_made_for_name_usable', row('library_items', WORK(), { made_for_name: '' }));
+    await expectCheckViolation('library_items_consumption_usable', row('library_items', WORK(), { consumption: ' ' }));
+    await expectCheckViolation('library_items_catalogue_money', row('library_items', WORK(), { cost_minor: 1000 }));
+    await expectCheckViolation('library_items_catalogue_money', row('library_items', WORK(), { currency: 'INR' }));
+    await expectCheckViolation('library_items_catalogue_money',
+      row('library_items', WORK(), { price_minor: -1, currency: 'INR' }));
+    await expectCheckViolation('library_items_catalogue_money',
+      row('library_items', WORK(), { cost_minor: 1000, currency: 'rs' }));
+  });
+
+  it('a tag is a category or a service, named by every writer, and unique per kind', async () => {
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'category', 'Embroidery', ${userId})`).resolves.toBeDefined();
+    // The design lists "Embroidery" as both a category and a service.
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'service', 'Embroidery', ${userId})`).resolves.toBeDefined();
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'service', 'embroidery', ${userId})`).rejects.toMatchObject({ code: '23505' });
+    await expectCheckViolation('vendor_tags_kind_valid', () => sql`
+      insert into vendor_tags (org_id, vendor_id, kind, tag, created_by) values (${ORG}, ${vendorId}, 'colour', 'Red', ${userId})`);
+    // No default: a writer that forgets the kind is refused, not quietly filed as a category.
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, tag, created_by)
+      values (${ORG}, ${vendorId}, 'Tailoring', ${userId})`).rejects.toMatchObject({ code: '23502', column_name: 'kind' });
+  });
+
+  it("an org's own garment type has a name and one to twenty-four usable points", async () => {
+    const add = (name: string, points: (string | null)[]) => () => sql`
+      insert into garment_measure_types (org_id, name, points, created_by)
+      values (${ORG}, ${name}, ${sql.array(points as string[])}, ${userId})`;
+    await expect(add('Kurta', ['Chest', 'Length', 'Sleeve'])()).resolves.toBeDefined();
+    await expect(add('kurta', ['Chest'])()).rejects.toMatchObject({ code: '23505' });
+    await expectCheckViolation('garment_measure_types_name_usable', add(' ', ['Chest']));
+    await expectCheckViolation('garment_measure_types_points_counted', add('Sherwani', []));
+    await expectCheckViolation('garment_measure_types_points_counted',
+      add('Sherwani', Array.from({ length: 25 }, (_, i) => `Point ${i + 1}`)));
+    await expectCheckViolation('garment_measure_types_points_usable', add('Sherwani', ['Chest', ' ']));
+    await expectCheckViolation('garment_measure_types_points_usable', add('Sherwani', ['Chest', null]));
+    await expectCheckViolation('garment_measure_types_points_usable', add('Sherwani', ['Chest', 'x'.repeat(41)]));
+  });
+
+  it('a guide names its scene by derived key, and a shot if it has one', async () => {
+    const guide = (over: Record<string, unknown>) => row('measurement_guides',
+      { project_id: projectId, vendor_id: vendorId, created_by: userId }, over);
+    await expect(guide({ scene_key: 'p:0123456789abcdef', shot: 'Wide, walking' })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_guides_scene_key_is_derived', guide({ scene_key: sceneId }));
+    await expectCheckViolation('measurement_guides_shot_usable', guide({ shot: ' ' }));
+  });
+
+  const VALUE = () => ({ guide_id: guideId, character_id: characterId, garment_type: 'Trouser', point: 'Waist',
+    value_text: '32 in', source: 'typed' });
+
+  it('a guide value is kept as typed, says where it came from, and is one per point', async () => {
+    await expect(row('measurement_guide_values', VALUE())()).resolves.toBeDefined();
+    await expect(row('measurement_guide_values', VALUE(),
+      { point: 'Inseam', value_text: '81.3', source: 'size_chart' })()).resolves.toBeDefined();
+    await expect(row('measurement_guide_values', VALUE(), { value_text: '33 in' })()).rejects.toMatchObject({ code: '23505' });
+    await expectCheckViolation('measurement_guide_values_garment_usable',
+      row('measurement_guide_values', VALUE(), { garment_type: ' ' }));
+    await expectCheckViolation('measurement_guide_values_point_usable', row('measurement_guide_values', VALUE(), { point: '' }));
+    await expectCheckViolation('measurement_guide_values_value_usable',
+      row('measurement_guide_values', VALUE(), { value_text: ' ' }));
+    await expectCheckViolation('measurement_guide_values_value_usable',
+      row('measurement_guide_values', VALUE(), { value_text: '9'.repeat(21) }));
+    await expectCheckViolation('measurement_guide_values_source_valid',
+      row('measurement_guide_values', VALUE(), { source: 'guessed' }));
+  });
+
+  const IMAGE = () => ({ guide_id: guideId, character_id: characterId, storage_key: 'k', sha256: SHA,
+    media_type: 'image/png', byte_size: 100 });
+
+  it('a guide image is a whole image, one per character', async () => {
+    await expectCheckViolation('measurement_guide_images_is_whole',
+      row('measurement_guide_images', IMAGE(), { media_type: 'application/pdf' }));
+    await expectCheckViolation('measurement_guide_images_is_whole', row('measurement_guide_images', IMAGE(), { sha256: 'abc' }));
+    await expectCheckViolation('measurement_guide_images_is_whole', row('measurement_guide_images', IMAGE(), { byte_size: 0 }));
+    await expect(row('measurement_guide_images', IMAGE())()).resolves.toBeDefined();
+    await expect(row('measurement_guide_images', IMAGE(), { storage_key: 'k2' })()).rejects.toMatchObject({ code: '23505' });
+  });
+
+  it('a measurement chart is a whole image', async () => {
+    const CHART = () => ({ storage_key: 'k', sha256: SHA, media_type: 'image/jpeg', byte_size: 10, created_by: userId });
+    await expect(row('measurement_charts', CHART())()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_charts_is_whole', row('measurement_charts', CHART(), { byte_size: 0 }));
+    await expectCheckViolation('measurement_charts_is_whole', row('measurement_charts', CHART(), { media_type: 'image/svg+xml' }));
   });
 
 });
@@ -7364,6 +7468,25 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['tailor_request_files', 'media_type', 'tailor_request_files_is_whole'],
     ['tailor_request_files', 'byte_size', 'tailor_request_files_is_whole'],
     ['tailor_request_files', 'file_name', 'tailor_request_files_name_usable'],
+    // 0112. `points` is the subtle one: app.labels_usable(NULL) is TRUE (no
+    // rows to fail), so only the NOT NULL keeps an absent list out.
+    ['library_items', 'library', 'library_items_catalogue_only_on_work'],
+    ['vendor_tags', 'kind', 'vendor_tags_kind_valid'],
+    ['garment_measure_types', 'name', 'garment_measure_types_name_usable'],
+    ['garment_measure_types', 'points', 'garment_measure_types_points_counted'],
+    ['garment_measure_types', 'points', 'garment_measure_types_points_usable'],
+    ['measurement_guide_values', 'garment_type', 'measurement_guide_values_garment_usable'],
+    ['measurement_guide_values', 'point', 'measurement_guide_values_point_usable'],
+    ['measurement_guide_values', 'value_text', 'measurement_guide_values_value_usable'],
+    ['measurement_guide_values', 'source', 'measurement_guide_values_source_valid'],
+    ['measurement_guide_images', 'storage_key', 'measurement_guide_images_is_whole'],
+    ['measurement_guide_images', 'sha256', 'measurement_guide_images_is_whole'],
+    ['measurement_guide_images', 'media_type', 'measurement_guide_images_is_whole'],
+    ['measurement_guide_images', 'byte_size', 'measurement_guide_images_is_whole'],
+    ['measurement_charts', 'storage_key', 'measurement_charts_is_whole'],
+    ['measurement_charts', 'sha256', 'measurement_charts_is_whole'],
+    ['measurement_charts', 'media_type', 'measurement_charts_is_whole'],
+    ['measurement_charts', 'byte_size', 'measurement_charts_is_whole'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -8756,6 +8879,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'tailor_request_messages_one_author',
       'tailor_request_files_is_whole',
       'tailor_request_files_name_usable',
+      'library_items_catalogue_only_on_work',
+      'library_items_made_for_usable',
+      'library_items_made_for_name_usable',
+      'library_items_consumption_usable',
+      'library_items_catalogue_money',
+      'vendor_tags_kind_valid',
+      'garment_measure_types_name_usable',
+      'garment_measure_types_points_counted',
+      'garment_measure_types_points_usable',
+      'measurement_guides_scene_key_is_derived',
+      'measurement_guides_shot_usable',
+      'measurement_guide_values_garment_usable',
+      'measurement_guide_values_point_usable',
+      'measurement_guide_values_value_usable',
+      'measurement_guide_values_source_valid',
+      'measurement_guide_images_is_whole',
+      'measurement_charts_is_whole',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

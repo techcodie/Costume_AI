@@ -989,8 +989,8 @@ async function tierG(
       [3, 'Uniforms'], [3, 'Fittings'], [4, 'Multiples'], [4, 'Crowd'],
     ];
     for (const [vi, tag] of tags) {
-      await tx`insert into vendor_tags (org_id, vendor_id, tag, created_by)
-        values (${DEV.orgId}::uuid, ${vendors[vi]}::uuid, ${tag}, ${DEV.userId}::uuid) on conflict do nothing`;
+      await tx`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+        values (${DEV.orgId}::uuid, ${vendors[vi]}::uuid, 'category', ${tag}, ${DEV.userId}::uuid) on conflict do nothing`;
     }
     const [hasBranches] = await tx<{ n: string }[]>`select count(*)::text as n from vendor_branches where vendor_id = ${vendors[0]}::uuid`;
     if (Number(hasBranches?.n ?? 0) === 0) {

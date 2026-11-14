@@ -47,12 +47,20 @@ export const BRANCHES: LibrarySpec = {
   order: 't.created_at asc, t.id asc',
 };
 
+/**
+ * A tag is a CATEGORY (what the workshop makes) or a SERVICE (what it does),
+ * the two lists preview25's catalogue prints. The kind is required: the column
+ * has no default (0112), so a caller that forgets it is told, not filed.
+ */
 export const TAGS: LibrarySpec = {
   table: 'vendor_tags', noun: 'tag', owner: VENDOR,
   listPath: '/v1/vendors/:id/tags', itemPath: '/v1/vendor-tags/:id',
-  fields: [{ key: 'tag', column: 'tag', kind: 'text', max: 40, required: true }],
-  order: 'lower(t.tag) asc',
-  duplicate: 'this workshop already has that tag',
+  fields: [
+    { key: 'kind', column: 'kind', kind: 'enum', options: ['category', 'service'], required: true },
+    { key: 'tag', column: 'tag', kind: 'text', max: 40, required: true },
+  ],
+  order: 't.kind asc, lower(t.tag) asc',
+  duplicate: 'this workshop already has that tag in that list',
 };
 
 export const CLIENTS: LibrarySpec = {

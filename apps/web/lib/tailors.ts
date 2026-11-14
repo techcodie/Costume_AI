@@ -44,7 +44,10 @@ export interface TailorVendor {
   website: string | null;
   videoUrl: string | null;
   hasCover: boolean;
+  /** The workshop's categories — what it makes. */
   tags: string[];
+  /** The workshop's services — what it does. */
+  services: string[];
   stats: VendorStats;
 }
 
