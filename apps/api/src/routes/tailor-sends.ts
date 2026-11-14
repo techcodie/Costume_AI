@@ -98,6 +98,17 @@ function tooLong(error: unknown): string | null {
   return error instanceof MessageTooLong ? error.message : null;
 }
 
+/**
+ * ONE WRITER AT A TIME PER WORKSHOP AND PRODUCTION for the budget lines. A save
+ * replaces every draft line; two overlapping saves under READ COMMITTED would
+ * each delete only what was committed before they began and both insert, so
+ * the page's autosave and its Send could leave every line twice. The lock is
+ * released with the transaction.
+ */
+async function lockBudget(tx: OrgTx, vendorId: string, projectId: string): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtextextended(${`tailor_budget:${vendorId}:${projectId}`}, 0))`;
+}
+
 const fileNameFor = (base: string, mediaType: string): string => {
   const ext = mediaType === 'application/pdf' ? 'pdf' : mediaType.split('/')[1] ?? 'img';
   return `${base.replace(/[^A-Za-z0-9 ._-]/g, '_').slice(0, 180) || 'file'}.${ext === 'jpeg' ? 'jpg' : ext}`;
@@ -839,6 +850,7 @@ export function registerTailorSends(app: FastifyInstance, orgRoute: OrgRouteWrap
       }
       lines.push({ sceneKey, characterId, changeKey: (changeKey ?? null) as string | null, garments, per: perGarmentMinor });
     }
+    await lockBudget(tx, ctx.vendorId, ctx.projectId);
     await tx`delete from tailor_budget_lines where vendor_id = ${ctx.vendorId}::uuid and project_id = ${ctx.projectId}::uuid and request_id is null`;
     for (const l of lines) {
       await tx`
@@ -857,6 +869,7 @@ export function registerTailorSends(app: FastifyInstance, orgRoute: OrgRouteWrap
   app.post('/v1/vendors/:id/budget-sends', orgRoute(async ({ tx, membership, request, reply }) => {
     const ctx = await contextOf(tx, request);
     if ('error' in ctx) return reply.code(ctx.status).send({ error: ctx.error });
+    await lockBudget(tx, ctx.vendorId, ctx.projectId);
     const saved = await readLines(tx, ctx.vendorId, ctx.projectId, false);
     if (saved.length === 0) {
       return reply.code(400).send({ error: 'Complete at least one row (scene, character, garments, budget)' });

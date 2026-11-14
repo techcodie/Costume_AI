@@ -402,6 +402,23 @@ describe('each tab sends one request', () => {
     await call('PUT', url, { currency: 'INR', lines: [] });
   });
 
+  it('Budgeting: saves that overlap leave the page\'s one line once, never twice', async () => {
+    // A save deletes the draft and inserts the page's rows. Two at once under READ COMMITTED each delete
+    // only what was committed before they began, then both insert — unless they take turns. This file's
+    // server has ONE connection, so its requests can never overlap; this server has eight.
+    const wide = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 8, storage: TEST_STORAGE });
+    try {
+      const url = `/v1/vendors/${vendorId}/budget-lines?projectId=${projectId}`;
+      const payload = { currency: 'INR', lines: [{ sceneKey: `p:${FP1}`, characterId: vesna, garments: 1, perGarmentMinor: 100 }] };
+      const puts = await Promise.all(Array.from({ length: 8 }, () => wide.inject({ method: 'PUT', url, headers: as(alice), payload })));
+      expect(puts.map((p) => p.statusCode)).toEqual([200, 200, 200, 200, 200, 200, 200, 200]);
+      expect((await call('GET', url)).json().lines).toHaveLength(1);
+      await call('PUT', url, { currency: 'INR', lines: [] });
+    } finally {
+      await wide.close();
+    }
+  });
+
   it('Shipping: the box and the pickup are recorded; no AWB is invented and the courier assigns it', async () => {
     const r = await call('POST', `/v1/vendors/${vendorId}/shipments?projectId=${projectId}`, {
       deliverAddress: 'Wardrobe truck, Gate 2', lengthCm: 60, widthCm: 40, heightCm: 30, weightKg: 6,
