@@ -1,0 +1,106 @@
+/**
+ * TAILOR REQUESTS ON THE WEB — the shapes the API returns (apps/api/src/tailor/
+ * requests.ts) and the few words every surface uses for them, so a status or a
+ * kind is never spelled two ways between the inbox, a card and a profile tab.
+ */
+
+export type RequestStatus = 'new' | 'in_progress' | 'quoted' | 'done';
+export const STATUSES: readonly RequestStatus[] = ['new', 'in_progress', 'quoted', 'done'];
+export const STATUS_LABEL: Record<RequestStatus, string> = {
+  new: 'New', in_progress: 'In progress', quoted: 'Quoted', done: 'Done',
+};
+
+/** What was sent, in a word or two. */
+export const KIND_LABEL: Record<string, string> = {
+  manual: 'Request', looks: 'Costumes', measurement_guide: 'Measurement guide', glossary: 'Measurement glossary',
+  moodboard: 'Moodboard', pattern: 'Pattern', raw_material: 'Raw material', inventory: 'Inventory',
+  budget: 'Budget', shipment: 'Shipment', proposal: 'Proposal',
+};
+
+export interface RequestCard {
+  id: string;
+  kind: string;
+  subject: string;
+  note: string | null;
+  status: RequestStatus;
+  dueOn: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  project: { id: string; title: string; type: string | null; house: string | null };
+  vendor: { id: string; name: string };
+  sender: { kind: 'member'; name: string; role: string | null } | { kind: 'workshop'; name: string };
+  characters: number | null;
+  garments: number | null;
+  quantity: number | null;
+  budget: { minor: number; currency: string } | null;
+  itemCounts: Record<string, number>;
+  messageCount: number;
+  lastMessage: { body: string; author: string; at: string | null } | null;
+}
+
+export interface ResolvedItem {
+  id: string;
+  kind: string;
+  sortOrder: number;
+  caption: string | null;
+  sceneKey: string | null;
+  scene: string | null;
+  sceneMissing: boolean;
+  characterId: string | null;
+  characterName: string | null;
+  missing: boolean;
+  costume?: { changeKey: string; label: string; garments: string[]; described: boolean;
+    estimate: { currency: string; totalMinor: number }[] };
+  image?: { url: string | null; costumeImageId: string | null; title: string | null };
+  pattern?: { id: string; code: string; name: string; garment: string; sizes: string | null; fileName: string };
+  inventory?: { name: string; quantity: number; unit: string; note: string | null; imageUrl: string | null; dispatchedAt: string | null };
+  material?: { title: string; quantity: string | null; unit: string | null; supplier: string | null; direction: string;
+    spec: string | null; imageUrl: string | null };
+  budget?: { garments: number; perGarmentMinor: number; currency: string; totalMinor: number };
+  shipment?: { title: string; courierName: string | null; trackingRef: string | null; lengthCm: number | null; widthCm: number | null;
+    heightCm: number | null; weightKg: number | null; pickupOn: string | null; pickupSlot: string | null;
+    deliverAddress: string | null; status: string };
+  guide?: { shot: string | null; values: number; characters: string[] };
+}
+
+export interface RequestMessage {
+  id: string;
+  body: string;
+  createdAt: string | null;
+  author: { kind: 'member'; name: string; role: string | null; mine: boolean } | { kind: 'workshop'; name: string };
+  files: { id: string; fileName: string; mediaType: string; byteSize: number; url: string | null }[];
+}
+
+export interface RequestDetail {
+  request: RequestCard & { scriptId: string | null };
+  items: ResolvedItem[];
+  messages: RequestMessage[];
+}
+
+export interface RequestList {
+  requests: RequestCard[];
+  count: number;
+  statusCounts: Record<RequestStatus, number>;
+}
+
+/** "5 Dec 2026", or null. Dates are stored as `YYYY-MM-DD` and shown in the reader's day, not converted. */
+export function dayText(isoDate: string | null): string | null {
+  if (isoDate === null) return null;
+  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
+  if (y === undefined || m === undefined || d === undefined || Number.isNaN(y + m + d)) return isoDate;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** "15 Nov, 10:05" for a moment something happened. */
+export function momentText(iso: string | null): string {
+  if (iso === null) return '';
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** Who sent it: "Alice Ferro · Designer", or the workshop for a job it added itself. */
+export function senderText(card: RequestCard): string {
+  return card.sender.kind === 'workshop'
+    ? `${card.sender.name} · Workshop`
+    : `${card.sender.name}${card.sender.role === null ? '' : ` · ${card.sender.role}`}`;
+}

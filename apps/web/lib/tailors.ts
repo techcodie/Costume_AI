@@ -75,10 +75,15 @@ export const KIND_LABEL: Record<string, string> = {
   dyer: 'Dyer', other: 'Other', raw_material: 'Raw materials', factory: 'Factory',
 };
 
-/** "★ 4.5 · 6 reviews by your team", or null — the tile then says "No reviews yet". */
+/**
+ * "4.5 of 5 · 6 reviews by your team", or null — the tile then says "No reviews yet".
+ *
+ * No star glyphs (Update 3: star ratings appear nowhere). The figure is your own
+ * team's average over stored reviews, and it says so in words.
+ */
 export function teamRating(stats: VendorStats): string | null {
   if (stats.reviewAverage === null || stats.reviewCount === 0) return null;
-  return `★ ${stats.reviewAverage.toFixed(1)} · ${stats.reviewCount} review${stats.reviewCount === 1 ? '' : 's'} by your team`;
+  return `${stats.reviewAverage.toFixed(1)} of 5 · ${stats.reviewCount} review${stats.reviewCount === 1 ? '' : 's'} by your team`;
 }
 
 /** "Due in 3 days" / "Due today" / "Overdue 2 days", from the API's own day count. */
@@ -102,18 +107,77 @@ export const PO_STATUS_LABEL: Record<string, string> = {
   ready: 'Ready', delivered: 'Delivered', cancelled: 'Cancelled',
 };
 
-/** The tabs of a tailor's profile, in the design's order. `built` flips per prompt. */
-export const TAILOR_TABS: readonly { key: string; label: string; path: string; built: boolean }[] = [
-  { key: 'profile', label: 'Profile', path: '', built: true },
-  { key: 'clientele', label: 'Clientele', path: '/clientele', built: true },
-  { key: 'guide', label: 'Measurement Guide', path: '/guide', built: true },
-  { key: 'moodboard', label: 'Moodboard', path: '/moodboard', built: true },
-  { key: 'patterns', label: 'Patterns Library', path: '/patterns', built: true },
-  { key: 'requests', label: 'Material Requests', path: '/requests', built: true },
-  { key: 'inventory', label: 'Inventory', path: '/inventory', built: true },
-  { key: 'budgeting', label: 'Budgeting', path: '/budgeting', built: true },
-  { key: 'shipping', label: 'Shipping', path: '/shipping', built: true },
+/**
+ * The nine tabs of a workshop's profile, in preview25's order and at its URLs
+ * (`TP_TABS`, design line 16357; Update 3, Prompt 3b). Each is a way of SENDING
+ * work to the workshop. Icons are the product's own line icons, never emoji.
+ * `/clientele` and `/requests` redirect: clientele moved to the workshop's side,
+ * and material requests became the Raw Material tab.
+ */
+export const TAILOR_TABS: readonly { key: string; label: string; path: string; icon: string }[] = [
+  { key: 'catalogue', label: 'Catalogue', path: '', icon: 'library' },
+  { key: 'guide', label: 'Measurement Guide', path: '/guide', icon: 'sizes' },
+  { key: 'glossary', label: 'Measurement Glossary', path: '/glossary', icon: 'reports' },
+  { key: 'moodboard', label: 'Moodboard', path: '/moodboard', icon: 'moodboard' },
+  { key: 'patterns', label: 'Patterns Library', path: '/patterns', icon: 'patterns' },
+  { key: 'raw-material', label: 'Raw Material', path: '/raw-material', icon: 'embroidery' },
+  { key: 'inventory', label: 'Inventory', path: '/inventory', icon: 'inventory' },
+  { key: 'budgeting', label: 'Budgeting', path: '/budgeting', icon: 'budget' },
+  { key: 'shipping', label: 'Shipping', path: '/shipping', icon: 'couriers' },
 ];
+
+/** One catalogue piece as `GET /v1/vendors/:id/catalogue` returns it. */
+export interface CataloguePiece {
+  id: string;
+  title: string;
+  category: string | null;
+  year: number | null;
+  note: string | null;
+  madeFor: string | null;
+  madeForName: string | null;
+  consumption: string | null;
+  costMinor: number | null;
+  priceMinor: number | null;
+  currency: string | null;
+  imageUrl: string | null;
+  mediaType: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface Catalogue {
+  vendor: { id: string; name: string; city: string | null; address: string | null; phone: string | null; email: string | null };
+  products: CataloguePiece[];
+  productCount: number;
+  categories: { tag: string; count: number }[];
+  services: string[];
+}
+
+/** The Working-on production's breakdown, as the tabs read it (`GET /v1/projects/:id/tailor-breakdown`). */
+export interface TailorBreakdown {
+  script: { id: string; filename: string | null } | null;
+  scriptCount: number;
+  scenes: { key: string; number: string; numberIsPrinted: boolean; slug: string; characterIds: string[] }[];
+  characters: { id: string; name: string; normalized: string; performer: string | null }[];
+  costumes: { changeKey: string; characterId: string | null; characterName: string; label: string;
+    sceneKeys: string[]; garments: string[]; described: boolean }[];
+}
+
+/** "#3 · INT. DOCK - DAY": the number the breakdown gives (`#` marks our count) and the slug. */
+export function sceneLabel(scene: { number: string; slug: string }): string {
+  return `${scene.number} · ${scene.slug}`;
+}
+
+/**
+ * A category's colour, from the token palette, by its NAME — so one category
+ * is one colour on every card and every page. Deterministic; nothing stored.
+ */
+const CATEGORY_TONES = ['--monogram-1', '--monogram-2', '--monogram-3', '--monogram-4', '--monogram-5', '--monogram-6'] as const;
+export function categoryTone(tag: string): string {
+  let h = 0;
+  for (const ch of tag.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `var(${CATEGORY_TONES[h % CATEGORY_TONES.length] ?? '--monogram-1'})`;
+}
 
 /** Export exactly the rows on screen as CSV, quoting every cell. */
 export function downloadCsv(filename: string, header: readonly string[], rows: readonly (readonly (string | number | null)[])[]): void {

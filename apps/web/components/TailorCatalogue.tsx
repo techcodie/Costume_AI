@@ -1,0 +1,227 @@
+'use client';
+
+/**
+ * THE CATALOGUE TAB (preview25 `tpCatalogue`, design line 16177; Update 3,
+ * Prompt 3b): the workshop's own work, each piece with what it was made for,
+ * its consumption, what it cost and what it was charged — each row only when
+ * someone recorded it. Category tags and filter chips count the pieces on this
+ * page; nothing is a figure the page did not read.
+ *
+ * "Download catalogue PDF" is a print route, A4, like every printed sheet here.
+ */
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+
+import { money } from '../lib/money';
+import { categoryTone, type Catalogue, type CataloguePiece } from '../lib/tailors';
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
+import { Monogram } from './Monogram';
+
+type Phase = 'loading' | 'ready' | 'failed';
+
+/** The design's placeholder suggestions — free text, not a vocabulary. */
+const MADE_FOR = ['Movie', 'Web series', 'Ad film', 'Wedding', 'Event', 'Personal order'] as const;
+
+/** Rupees as typed to minor units, or null when blank; NaN when it is not a number. */
+function toMinor(v: string): number | null {
+  const t = v.trim().replace(/,/g, '');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : Number.NaN;
+}
+
+export function CategoryTag({ tag }: { tag: string }): React.ReactElement {
+  return <span className="tcat__tag" style={{ '--c': categoryTone(tag) } as React.CSSProperties}>{tag}</span>;
+}
+
+function PieceCard({ piece }: { piece: CataloguePiece }): React.ReactElement {
+  const madeFor = [piece.madeFor, piece.madeForName].filter((x): x is string => x !== null).join(' · ');
+  return (
+    <article className="tcat__card" data-testid="catalogue-piece" data-piece={piece.id}>
+      <div className="tcat__img">
+        {piece.imageUrl === null ? <Monogram name={piece.title} size="fill" /> : <img src={piece.imageUrl} alt={piece.title} />}
+      </div>
+      <div className="tcat__card-head">
+        {piece.category === null ? <span /> : <CategoryTag tag={piece.category} />}
+        {piece.year === null ? null : <span className="tcat__year">{piece.year}</span>}
+      </div>
+      <h4 className="tcat__title">{piece.title}</h4>
+      {madeFor === '' ? null : <p className="tcat__for" data-testid="piece-made-for">{madeFor}</p>}
+      {piece.consumption === null && piece.costMinor === null && piece.priceMinor === null ? null : (
+        <dl className="tcat__rows">
+          {piece.consumption === null ? null : <div><dt>Consumption</dt><dd data-testid="piece-consumption">{piece.consumption}</dd></div>}
+          {piece.costMinor === null || piece.currency === null ? null : <div><dt>Cost price</dt><dd data-testid="piece-cost">{money(piece.costMinor, piece.currency)}</dd></div>}
+          {piece.priceMinor === null || piece.currency === null ? null : <div><dt>Charged</dt><dd data-testid="piece-charged">{money(piece.priceMinor, piece.currency)}</dd></div>}
+        </dl>
+      )}
+      {piece.note === null ? null : <p className="tcat__note">{piece.note}</p>}
+    </article>
+  );
+}
+
+const EMPTY = { title: '', category: '', year: '', madeFor: '', madeForName: '', consumption: '', cost: '', charged: '', currency: 'INR', note: '' };
+
+function AddPiece({ vendorId, categories, onAdded }: {
+  vendorId: string; categories: readonly string[]; onAdded: () => void;
+}): React.ReactElement {
+  const [form, setForm] = useState(EMPTY);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof EMPTY, v: string): void => setForm((f) => ({ ...f, [k]: v }));
+
+  const submit = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setError(null);
+    if (form.title.trim() === '') { setError('Give the piece a title.'); return; }
+    const cost = toMinor(form.cost);
+    const charged = toMinor(form.charged);
+    if (Number.isNaN(cost) || Number.isNaN(charged)) { setError('Cost and charged are amounts in rupees, 0 or more.'); return; }
+    const year = form.year.trim() === '' ? null : Number(form.year.trim());
+    if (year !== null && (!Number.isInteger(year) || year < 1800 || year > 2100)) { setError('The year is a year, e.g. 2025.'); return; }
+    setBusy(true);
+    try {
+      let image: { sha256: string; mediaType: string } | null = null;
+      if (file !== null) {
+        const up = await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES);
+        if ('error' in up) { setError(up.error); return; }
+        image = up;
+      }
+      const text = (v: string): string | undefined => (v.trim() === '' ? undefined : v.trim());
+      const r = await fetch(`/api/tailors/${vendorId}/work`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: form.title.trim(), category: text(form.category), year: year ?? undefined, madeFor: text(form.madeFor),
+          madeForName: text(form.madeForName), consumption: text(form.consumption), note: text(form.note),
+          ...(cost === null ? {} : { costMinor: cost }), ...(charged === null ? {} : { priceMinor: charged }),
+          ...(cost === null && charged === null ? {} : { currency: form.currency }),
+          ...(image === null ? {} : image),
+        }),
+      });
+      if (!r.ok) {
+        setError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `Not saved (${r.status}).`);
+        return;
+      }
+      setForm(EMPTY);
+      setFile(null);
+      onAdded();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="tsend__form" onSubmit={(e) => { void submit(e); }} data-testid="piece-form">
+      <div className="tsend__grid">
+        <label className="tsend__field is-wide"><span className="tsend__label">Title</span>
+          <input className="phx__input" value={form.title} maxLength={120} required data-testid="piece-title"
+            onChange={(e) => set('title', e.target.value)} placeholder="e.g. Officer greatcoat" /></label>
+        <label className="tsend__field"><span className="tsend__label">Category</span>
+          <input className="phx__input" value={form.category} maxLength={60} list="piece-categories" data-testid="piece-category"
+            onChange={(e) => set('category', e.target.value)} />
+          <datalist id="piece-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist></label>
+        <label className="tsend__field"><span className="tsend__label">Year</span>
+          <input className="phx__input" value={form.year} inputMode="numeric" maxLength={4} data-testid="piece-year"
+            onChange={(e) => set('year', e.target.value)} /></label>
+        <label className="tsend__field"><span className="tsend__label">Made for</span>
+          <input className="phx__input" value={form.madeFor} maxLength={40} list="piece-made-for" data-testid="piece-made-for-input"
+            onChange={(e) => set('madeFor', e.target.value)} placeholder="Movie, Wedding…" />
+          <datalist id="piece-made-for">{MADE_FOR.map((c) => <option key={c} value={c} />)}</datalist></label>
+        <label className="tsend__field"><span className="tsend__label">Its name</span>
+          <input className="phx__input" value={form.madeForName} maxLength={120} data-testid="piece-made-for-name"
+            onChange={(e) => set('madeForName', e.target.value)} placeholder="The production or occasion" /></label>
+        <label className="tsend__field is-wide"><span className="tsend__label">Consumption</span>
+          <input className="phx__input" value={form.consumption} maxLength={120} data-testid="piece-consumption-input"
+            onChange={(e) => set('consumption', e.target.value)} placeholder="e.g. 6 m wool + 2 m lining" /></label>
+        <label className="tsend__field"><span className="tsend__label">Cost price</span>
+          <input className="phx__input" value={form.cost} inputMode="decimal" data-testid="piece-cost-input"
+            onChange={(e) => set('cost', e.target.value)} placeholder="₹" /></label>
+        <label className="tsend__field"><span className="tsend__label">Charged</span>
+          <input className="phx__input" value={form.charged} inputMode="decimal" data-testid="piece-charged-input"
+            onChange={(e) => set('charged', e.target.value)} placeholder="₹" /></label>
+        <label className="tsend__field"><span className="tsend__label">Currency</span>
+          <select className="phx__input" value={form.currency} data-testid="piece-currency" onChange={(e) => set('currency', e.target.value)}>
+            {['INR', 'USD', 'EUR', 'GBP'].map((c) => <option key={c} value={c}>{c}</option>)}
+          </select></label>
+        <label className="tsend__field"><span className="tsend__label">Photo</span>
+          <input type="file" accept={IMAGE_TYPES.join(',')} data-testid="piece-image"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+        <label className="tsend__field is-wide"><span className="tsend__label">Notes</span>
+          <input className="phx__input" value={form.note} maxLength={1000} data-testid="piece-note"
+            onChange={(e) => set('note', e.target.value)} /></label>
+      </div>
+      {error === null ? null : <p className="tsend__error" role="alert" data-testid="piece-error">{error}</p>}
+      <div className="tsend__foot">
+        <button type="submit" className="button" disabled={busy} data-testid="piece-save">{busy ? 'Saving…' : 'Add piece'}</button>
+      </div>
+    </form>
+  );
+}
+
+export function TailorCatalogue({ vendorId, vendorName }: { vendorId: string; vendorName: string }): React.ReactElement {
+  const [phase, setPhase] = useState<Phase>('loading');
+  const [data, setData] = useState<Catalogue | null>(null);
+  const [filter, setFilter] = useState<string>('All');
+  const [adding, setAdding] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
+
+  const load = useCallback(async () => {
+    const r = await fetch(`/api/tailors/${vendorId}/catalogue`).catch(() => null);
+    if (r === null || !r.ok) { setPhase('failed'); return; }
+    setData(await r.json() as Catalogue);
+    setPhase('ready');
+  }, [vendorId]);
+  useEffect(() => { void load(); }, [load]);
+
+  if (phase === 'failed') {
+    return <section className="tsend" data-testid="tcat-failed"><p className="tsend__error" role="alert">The catalogue could not be read. This is a failed request, not an empty catalogue.</p></section>;
+  }
+  const products = data?.products ?? [];
+  const shown = filter === 'All' ? products : products.filter((p) => (p.category ?? '').toLowerCase() === filter.toLowerCase());
+  return (
+    <section className="tsend" data-testid="catalogue" data-phase={phase}>
+      <div className="tsend__head">
+        <div>
+          <h3 className="tsend__title">{vendorName} — catalogue</h3>
+          <p className="tsend__lede" data-testid="catalogue-summary">
+            {data === null ? 'Reading the catalogue…'
+              : `${data.productCount} product${data.productCount === 1 ? '' : 's'}${data.services.length === 0 ? '' : ` · ${data.services.join(', ')}`}`}
+          </p>
+        </div>
+        <div className="tsend__actions">
+          <Link href={`/vendors/${vendorId}/catalogue/print`} className="button button--ghost" data-testid="catalogue-print">
+            Download catalogue PDF
+          </Link>
+          <button type="button" className="button" disabled={!hydrated} data-testid="piece-add"
+            aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+            + Add piece
+          </button>
+        </div>
+      </div>
+      {data === null || data.categories.length === 0 ? null : (
+        <div className="tcat__tags-row" data-testid="catalogue-categories">
+          {data.categories.map((c) => <CategoryTag key={c.tag} tag={c.tag} />)}
+        </div>
+      )}
+      {adding ? <AddPiece vendorId={vendorId} categories={(data?.categories ?? []).map((c) => c.tag)} onAdded={() => { setAdding(false); void load(); }} /> : null}
+      {data === null ? null : (
+        <div className="tsend__chips" role="group" aria-label="Filter by category" data-testid="catalogue-filters">
+          {[{ tag: 'All', count: data.productCount }, ...data.categories].map((c) => (
+            <button key={c.tag} type="button" className={`tsend__chip${filter === c.tag ? ' is-on' : ''}`} aria-pressed={filter === c.tag}
+              data-testid="catalogue-filter" data-filter={c.tag} onClick={() => setFilter(c.tag)}>
+              {c.tag} <span className="tsend__n">{c.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {phase === 'ready' && products.length === 0 ? (
+        <p className="tsend__empty" data-testid="catalogue-empty">No pieces yet. Add what this workshop has made, with a photo of each.</p>
+      ) : (
+        <div className="tcat__grid" data-testid="catalogue-grid">
+          {shown.map((p) => <PieceCard key={p.id} piece={p} />)}
+        </div>
+      )}
+    </section>
+  );
+}

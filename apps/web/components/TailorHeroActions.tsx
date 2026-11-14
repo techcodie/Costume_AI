@@ -3,8 +3,10 @@
 /**
  * The hero's four actions (design 9795–9800).
  *
- *   Message   — opens Material Requests and focuses the team thread about
- *               this tailor (members of your team; the tailor does not see it).
+ *   Message   — opens the conversation on this workshop's latest open request
+ *               at /tailor-requests, or the New request form when there is none
+ *               (Update 3, Prompt 3b). The team-only thread is a fold on the
+ *               Raw Material tab.
  *   Shortlist — sets the standing to preferred, attributed to you.
  *   New Order — opens the order form on the Profile tab.
  *   Suspend   — sets the standing to do-not-use, with a required reason, after
@@ -19,10 +21,12 @@ import { useState } from 'react';
 
 import { ConfirmAction } from './ConfirmAction';
 
-export function TailorHeroActions({ vendorId, vendorName, standing }: {
+export function TailorHeroActions({ vendorId, vendorName, standing, messageHref }: {
   vendorId: string;
   vendorName: string;
   standing: string;
+  /** Where Message opens: the latest open request, or the New request form. Worked out by the frame. */
+  messageHref: string;
 }): React.ReactElement {
   const router = useRouter();
   const [reason, setReason] = useState('');
@@ -44,7 +48,7 @@ export function TailorHeroActions({ vendorId, vendorName, standing }: {
 
   return (
     <div className="tprof__actions" data-testid="tprof-actions">
-      <Link href={`/vendors/${vendorId}/requests#thread`} className="button button--ghost button--sm" data-testid="tprof-message">
+      <Link href={messageHref} className="button button--ghost button--sm" data-testid="tprof-message">
         Message
       </Link>
       {standing === 'preferred' ? (

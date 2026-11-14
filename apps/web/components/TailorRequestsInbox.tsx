@@ -1,0 +1,250 @@
+'use client';
+
+/**
+ * TAILOR REQUESTS — everything your team has sent to workshops, with their
+ * replies (preview25 `renderTD` as a designer, design line 16429; Update 3,
+ * Prompt 3b).
+ *
+ * One list, read from one table: every tab of every workshop profile writes a
+ * request there, so this page, the orders board and the counts can never
+ * disagree with what was sent. The tiles are `count(*)` by status over the same
+ * filters; the board is the same cards by status.
+ *
+ * Filters come from the address: `?vendorId=` for one workshop and `?project=`
+ * for one production, each shown as a badge with a way back to everything.
+ */
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+
+import { STATUSES, STATUS_LABEL, type RequestList } from '../lib/tailor-requests';
+import type { TailorBreakdown } from '../lib/tailors';
+import { TailorCatalogue } from './TailorCatalogue';
+import { TailorRequestCard } from './TailorRequestCard';
+
+type Phase = 'loading' | 'ready' | 'failed';
+type Tab = 'requests' | 'gallery' | 'board';
+
+function NewRequest({ vendorId, vendors, productionTitle, onClose }: {
+  vendorId: string | null; vendors: readonly { id: string; name: string }[]; productionTitle: string | null; onClose: () => void;
+}): React.ReactElement {
+  const router = useRouter();
+  const [form, setForm] = useState({ vendorId: vendorId ?? '', subject: '', note: '', due: '', quantity: '', budget: '', currency: 'INR' });
+  const [keys, setKeys] = useState<string[]>([]);
+  const [breakdown, setBreakdown] = useState<TailorBreakdown | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void fetch('/api/tailor-breakdown').then((r) => (r.ok ? r.json() : null)).then((b: TailorBreakdown | null) => setBreakdown(b)).catch(() => undefined);
+  }, []);
+
+  const submit = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setError(null);
+    if (form.vendorId === '') { setError('Choose the workshop.'); return; }
+    if (form.subject.trim() === '') { setError('Give the request a subject.'); return; }
+    const quantity = form.quantity.trim() === '' ? null : Number(form.quantity.trim());
+    if (quantity !== null && (!Number.isInteger(quantity) || quantity < 1)) { setError('The quantity is a whole number from 1.'); return; }
+    const budget = form.budget.trim() === '' ? null : Math.round(Number(form.budget.replace(/,/g, '')) * 100);
+    if (budget !== null && (!Number.isFinite(budget) || budget < 0)) { setError('The budget is an amount, 0 or more.'); return; }
+    setBusy(true);
+    try {
+      const r = await fetch('/api/project-tailor-requests', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          vendorId: form.vendorId, subject: form.subject.trim(),
+          ...(form.note.trim() === '' ? {} : { note: form.note.trim() }),
+          ...(form.due === '' ? {} : { dueOn: form.due }),
+          ...(keys.length === 0 ? {} : { changeKeys: keys }),
+          ...(quantity === null ? {} : { quantity }),
+          ...(budget === null ? {} : { budgetMinor: budget, currency: form.currency }),
+        }),
+      });
+      const body = await r.json().catch(() => ({})) as { request?: { id: string }; error?: string };
+      if (!r.ok || body.request === undefined) { setError(body.error ?? `Not sent (${r.status}).`); return; }
+      router.push(`/tailor-requests/${body.request.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="tsend tsend__form" onSubmit={(e) => { void submit(e); }} data-testid="new-request">
+      <div className="tsend__head">
+        <div>
+          <h3 className="tsend__title">New request</h3>
+          <p className="tsend__lede">For {productionTitle ?? 'this production'}. It lands in the workshop&rsquo;s inbox with your note as the first message.</p>
+        </div>
+      </div>
+      <div className="tsend__grid">
+        {vendorId !== null ? null : (
+          <label className="tsend__field"><span className="tsend__label">Workshop</span>
+            <select className="phx__input" value={form.vendorId} data-testid="new-request-vendor" onChange={(e) => setForm((f) => ({ ...f, vendorId: e.target.value }))}>
+              <option value="">Choose…</option>
+              {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select></label>
+        )}
+        <label className="tsend__field is-wide"><span className="tsend__label">Subject</span>
+          <input className="phx__input" value={form.subject} maxLength={200} placeholder="e.g. Palace ball — full ensemble" data-testid="new-request-subject"
+            onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))} /></label>
+        <label className="tsend__field is-wide"><span className="tsend__label">Note</span>
+          <textarea className="phx__input" value={form.note} maxLength={4000} rows={3} data-testid="new-request-note"
+            onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} /></label>
+        <label className="tsend__field"><span className="tsend__label">Due</span>
+          <input type="date" className="phx__input" value={form.due} data-testid="new-request-due" onChange={(e) => setForm((f) => ({ ...f, due: e.target.value }))} /></label>
+        <label className="tsend__field"><span className="tsend__label">Quantity</span>
+          <input className="phx__input" value={form.quantity} inputMode="numeric" placeholder="1" data-testid="new-request-quantity"
+            onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))} /></label>
+        <label className="tsend__field"><span className="tsend__label">Budget</span>
+          <input className="phx__input" value={form.budget} inputMode="decimal" placeholder="₹" data-testid="new-request-budget"
+            onChange={(e) => setForm((f) => ({ ...f, budget: e.target.value }))} /></label>
+        <label className="tsend__field"><span className="tsend__label">Currency</span>
+          <select className="phx__input" value={form.currency} onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}>
+            {['INR', 'USD', 'EUR', 'GBP'].map((c) => <option key={c} value={c}>{c}</option>)}
+          </select></label>
+      </div>
+      <span className="tsend__label">Costumes from the breakdown</span>
+      {breakdown === null || breakdown.costumes.length === 0 ? (
+        <p className="tsend__hint" data-testid="new-request-no-costumes">
+          {breakdown === null ? 'Reading the breakdown…' : 'No costumes in this production’s breakdown yet; the request can still be sent.'}
+        </p>
+      ) : (
+        <div className="tsend__chips" role="group" aria-label="Costumes">
+          {breakdown.costumes.map((c) => (
+            <button key={c.changeKey} type="button" className={`tsend__chip${keys.includes(c.changeKey) ? ' is-on' : ''}`} aria-pressed={keys.includes(c.changeKey)}
+              data-testid="new-request-costume" onClick={() => setKeys((k) => (k.includes(c.changeKey) ? k.filter((x) => x !== c.changeKey) : [...k, c.changeKey]))}>
+              {c.label}{c.garments.length === 0 ? '' : ` · ${c.garments.length} garments`}
+            </button>
+          ))}
+        </div>
+      )}
+      {error === null ? null : <p className="tsend__error" role="alert" data-testid="new-request-error">{error}</p>}
+      <div className="tsend__foot">
+        <button type="button" className="button button--ghost" onClick={onClose}>Cancel</button>
+        <button type="submit" className="button" disabled={busy} data-testid="new-request-send">{busy ? 'Sending…' : 'Send request →'}</button>
+      </div>
+    </form>
+  );
+}
+
+export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitle, productionTitle, openNew }: {
+  vendorId: string | null;
+  vendorName: string | null;
+  /** The `?project=` filter, or null for every production. */
+  project: string | null;
+  projectTitle: string | null;
+  /** The session's production: where a new request is created. */
+  productionTitle: string | null;
+  openNew: boolean;
+}): React.ReactElement {
+  const [phase, setPhase] = useState<Phase>('loading');
+  const [data, setData] = useState<RequestList | null>(null);
+  const [tab, setTab] = useState<Tab>('requests');
+  const [creating, setCreating] = useState(openNew);
+  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  const [galleryCount, setGalleryCount] = useState<number | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
+
+  const query = new URLSearchParams();
+  if (vendorId !== null) query.set('vendorId', vendorId);
+  if (project !== null) query.set('project', project);
+  const qs = query.toString();
+
+  const load = useCallback(async () => {
+    const r = await fetch(`/api/tailor-requests${qs === '' ? '' : `?${qs}`}`).catch(() => null);
+    if (r === null || !r.ok) { setPhase('failed'); return; }
+    setData(await r.json() as RequestList);
+    setPhase('ready');
+  }, [qs]);
+
+  useEffect(() => {
+    void load();
+    void fetch('/api/vendors').then((r) => (r.ok ? r.json() : null))
+      .then((b: { vendors?: { id: string; name: string; retiredAt: string | null }[] } | null) =>
+        setVendors((b?.vendors ?? []).filter((v) => v.retiredAt === null).map((v) => ({ id: v.id, name: v.name }))))
+      .catch(() => undefined);
+    if (vendorId !== null) {
+      void fetch(`/api/tailors/${vendorId}/catalogue`).then((r) => (r.ok ? r.json() : null))
+        .then((b: { productCount?: number } | null) => setGalleryCount(b?.productCount ?? null)).catch(() => undefined);
+    }
+  }, [load, vendorId]);
+
+  const clear = (key: 'vendorId' | 'project'): string => {
+    const q = new URLSearchParams(qs);
+    q.delete(key);
+    const s = q.toString();
+    return `/tailor-requests${s === '' ? '' : `?${s}`}`;
+  };
+
+  if (phase === 'failed') {
+    return <section className="tsend" data-testid="trq-failed"><p className="tsend__error" role="alert">The requests could not be read. This is a failed request, not an empty inbox.</p></section>;
+  }
+  const requests = data?.requests ?? [];
+  return (
+    <div className="trq" data-testid="tailor-requests" data-phase={phase}>
+      <div className="trq__filters">
+        {vendorId === null ? null : (
+          <span className="tsend__badge" data-testid="trq-filter-vendor">{vendorName ?? 'This workshop'} <Link href={clear('vendorId')} aria-label="Show every workshop">×</Link></span>
+        )}
+        {project === null ? null : (
+          <>
+            <span className="tsend__badge is-ochre" data-testid="trq-filter-project">{projectTitle ?? 'This production'}</span>
+            <Link href={clear('project')} data-testid="trq-all-projects">all projects</Link>
+          </>
+        )}
+        <button type="button" className="button trq__new" disabled={!hydrated} aria-expanded={creating} data-testid="new-request-open"
+          onClick={() => setCreating((v) => !v)}>+ New request</button>
+      </div>
+      {creating ? <NewRequest vendorId={vendorId} vendors={vendors} productionTitle={productionTitle} onClose={() => setCreating(false)} /> : null}
+      <dl className="trq__kpis" data-testid="trq-kpis">
+        {STATUSES.map((s) => (
+          <div key={s} className={`trq__kpi is-${s}`} data-testid={`trq-kpi-${s}`}>
+            <dt>{STATUS_LABEL[s]}</dt>
+            <dd>{data === null ? '—' : data.statusCounts[s]}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="tsend__subtabs" role="tablist" aria-label="Views">
+        <button type="button" role="tab" aria-selected={tab === 'requests'} className={`tsend__subtab${tab === 'requests' ? ' is-on' : ''}`}
+          data-testid="trq-tab-requests" onClick={() => setTab('requests')}>
+          Requests <span className="tsend__n" data-testid="trq-count">{data === null ? '…' : data.count}</span>
+        </button>
+        {vendorId === null ? null : (
+          <button type="button" role="tab" aria-selected={tab === 'gallery'} className={`tsend__subtab${tab === 'gallery' ? ' is-on' : ''}`}
+            data-testid="trq-tab-gallery" onClick={() => setTab('gallery')}>
+            Gallery {galleryCount === null ? null : <span className="tsend__n">{galleryCount}</span>}
+          </button>
+        )}
+        <button type="button" role="tab" aria-selected={tab === 'board'} className={`tsend__subtab${tab === 'board' ? ' is-on' : ''}`}
+          data-testid="trq-tab-board" onClick={() => setTab('board')}>Orders board</button>
+      </div>
+      {tab === 'gallery' && vendorId !== null ? <TailorCatalogue vendorId={vendorId} vendorName={vendorName ?? 'This workshop'} /> : null}
+      {tab === 'requests' ? (
+        phase === 'ready' && requests.length === 0 ? (
+          <div className="tsend__empty" data-testid="trq-empty">
+            <b>No requests yet</b>
+            <p>A request appears here when your team sends a workshop a guide, a pattern, a budget, or anything else from its profile.</p>
+          </div>
+        ) : (
+          <div className="trq__grid">
+            {requests.map((c) => <TailorRequestCard key={c.id} card={c} href={`/tailor-requests/${c.id}`} />)}
+          </div>
+        )
+      ) : null}
+      {tab === 'board' ? (
+        <div className="trq__board" data-testid="trq-board">
+          {STATUSES.map((s) => {
+            const col = requests.filter((c) => c.status === s);
+            return (
+              <section key={s} className="trq__col" data-testid={`trq-col-${s}`}>
+                <h5><span>{STATUS_LABEL[s]}</span><span>{col.length}</span></h5>
+                {col.length === 0 ? <p className="tsend__hint">—</p> : col.map((c) => <TailorRequestCard key={c.id} card={c} href={`/tailor-requests/${c.id}`} />)}
+              </section>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}

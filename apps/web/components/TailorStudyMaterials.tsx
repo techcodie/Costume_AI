@@ -1,13 +1,15 @@
 'use client';
 
 /**
- * THE MEASUREMENT GUIDE TAB (design 9930–10054).
- *
- * Left: the measurement glossary — the drawings redrawn from the design in
- * token colours, and the library's own definitions (`MeasurementGlossary`,
- * which reads `pom_definitions`). Right: study materials — a link or an
+ * STUDY MATERIALS FOR A WORKSHOP — guides and references, a link or an
  * uploaded PDF, each with who added it and when. A PDF downloads as an
  * attachment; it is never opened inline.
+ *
+ * It was half of the old Measurement Guide tab (design 9930–10054). Since
+ * preview25 (Update 3, Prompt 3b) the Measurement Guide tab sends guides and
+ * the glossary has a tab of its own; these materials stay on the Measurement
+ * Guide, in a fold below the guide, because a sheet shared from Sizes &
+ * Measurements is said to land there. Nothing was removed.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,23 +18,13 @@ import { addedBy } from '../lib/tailors';
 import { uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { LineArt } from './LineArt';
-import { MeasurementGlossary } from './MeasurementGlossary';
-
-const DRAWN: readonly { key: string; term: string; how: string }[] = [
-  { key: 'chest', term: 'Chest', how: 'Around the fullest part of the chest, under the arms, tape level with the ground.' },
-  { key: 'waist', term: 'Waist', how: 'Around the natural waist — the narrowest point above the navel.' },
-  { key: 'sleeve', term: 'Sleeve', how: 'From the shoulder seam to the wrist bone, the arm slightly bent.' },
-  { key: 'inseam', term: 'Inseam', how: 'From the crotch to the ankle along the inside of the leg.' },
-  { key: 'shoulder', term: 'Shoulder', how: 'Seam point to seam point across the back.' },
-  { key: 'hip', term: 'Hip', how: 'Around the fullest part of the hips.' },
-];
 
 interface Doc {
   id: string; title: string; url: string | null; appPath: string | null; isFile: boolean; filename: string | null;
   byteSize: number | null; note: string | null; createdBy: string; createdAt: string;
 }
 
-function StudyMaterials({ vendorId }: { vendorId: string }): React.ReactElement {
+export function StudyMaterials({ vendorId }: { vendorId: string }): React.ReactElement {
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [title, setTitle] = useState('');
@@ -118,27 +110,5 @@ function StudyMaterials({ vendorId }: { vendorId: string }): React.ReactElement 
         ))}
       </ul>
     </section>
-  );
-}
-
-export function TailorGuide({ vendorId }: { vendorId: string }): React.ReactElement {
-  return (
-    <div className="tprof__two">
-      <section className="tprof__panel" data-testid="measurement-guide">
-        <div className="tprof__panel-head"><h3 className="tprof__panel-title">Measurement glossary</h3></div>
-        <p className="tprof__muted">A drawing for every term, so the costume team and the workshop measure the same way.</p>
-        <ul className="tprof__glossary">
-          {DRAWN.map((d) => (
-            <li key={d.key} className="tprof__gloss" data-testid="gloss" data-term={d.key}>
-              <LineArt name={d.key} />
-              <b>{d.term}</b>
-              <p>{d.how}</p>
-            </li>
-          ))}
-        </ul>
-        <MeasurementGlossary />
-      </section>
-      <StudyMaterials vendorId={vendorId} />
-    </div>
   );
 }

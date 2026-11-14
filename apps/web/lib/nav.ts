@@ -106,6 +106,8 @@ export interface NavCounts {
   vendors: number;
   moodboards: number;
   members: number;
+  /** Tailor requests in this production not yet done (Update 3, Prompt 3b). */
+  tailorRequestsOpen: number;
 }
 export type NavCountKey = keyof NavCounts;
 
@@ -141,7 +143,7 @@ export const GROUPS: NavGroup[] = [
     label: 'My Space',
     items: [
       { key: 'designer', icon: '⌂', name: 'Designer House', href: '/designer', also: ['designer-research'] },
-      { key: 'tailor-requests', icon: '✂', name: 'Tailor Requests' },
+      { key: 'tailor-requests', icon: '✂', name: 'Tailor Requests', href: '/tailor-requests', count: 'tailorRequestsOpen' },
     ],
   },
   {
