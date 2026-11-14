@@ -65,11 +65,7 @@ export function DevBanner(): React.ReactElement | null {
   return (
     <div className="dev-banner" role="note" data-testid="dev-banner">
       <b>DEVELOPMENT LOGIN</b>
-      <span>
-        You are signed in as a seeded user with no password and no authentication of any kind.
-        This shim exists so the app can be used before the auth service is built, and it refuses
-        to start under NODE_ENV=production.
-      </span>
+      <span>You are signed in as a seeded user, with no password.</span>
       {/*
         ── WHICH SERVER IS ANSWERING ──
 
@@ -93,6 +89,11 @@ export function DevBanner(): React.ReactElement | null {
           </time>
         </span>
       )}
+      <details className="dev-banner__why">
+        <summary>Why?</summary>
+        This shim exists so the app can be used before the auth service is built, and it
+        refuses to start under NODE_ENV=production.
+      </details>
     </div>
   );
 }

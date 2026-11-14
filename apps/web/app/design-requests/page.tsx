@@ -49,7 +49,7 @@ export default async function DesignRequestsPage(): Promise<React.ReactElement> 
     <PageShell
       active="design-requests"
       title={<>Design <em>Requests</em></>}
-      crumb={<span data-testid="design-requests-project-crumb">{session === null ? 'NOT SIGNED IN' : (
+      crumb={<span data-testid="design-requests-project-crumb">{session === null ? 'Not signed in' : (
               <>
                 <span data-testid="design-requests-project-name">{projectTitle}</span>
                 {' · reference → request → generated concept'}

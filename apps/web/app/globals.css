@@ -649,35 +649,34 @@ a.button {
 /* ── development login shim ─────────────────────────────────────────────
  * Loud on purpose. Every other guard around the shim is invisible in a
  * screenshot, and a stub that looks like the real thing is what becomes it. */
-.dev-banner {
-  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: baseline;
-  background: repeating-linear-gradient(
-    -45deg, #f6e3c9, #f6e3c9 10px, #f2dcbe 10px, #f2dcbe 20px);
-  border: 1px solid #c9a468; border-left: 4px solid #a06a12;
-  border-radius: var(--radius); padding: var(--space-lg) var(--space-xl);
-  margin-bottom: var(--space-xl);
+/* THE DEVELOPMENT SHIM, SAID ON EVERY PAGE — as Update 2 asks, one quiet
+   32px line on the ochre tint; the reason the shim exists is one click away
+   under "Why?". It still wraps rather than push a narrow window sideways. */
+.dev-banner, .demo-banner {
+  display: flex; flex-wrap: wrap; column-gap: var(--space-lg); row-gap: var(--space-xs); align-items: center;
+  min-height: 32px; margin-bottom: var(--space-lg); padding: 6px var(--space-lg);
+  background: var(--highlight-soft); border: 0; border-radius: var(--radius);
+  font-family: var(--font-sans); font-size: 12px; color: var(--highlight-ink);
 }
-.dev-banner b {
-  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .8px;
-  color: #7a4f0c; white-space: nowrap;
+.dev-banner b, .demo-banner b {
+  font-family: var(--font-sans); font-size: 10.5px; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--highlight-ink); white-space: nowrap;
 }
-.dev-banner span { font-size: var(--size-meta); line-height: 1.6; color: #6b4a17; max-width: 80ch; }
-/* WHICH SERVER IS ANSWERING. Monospace because the SHA is meant to be compared
-   against `git log`, and a proportional font makes that harder than it needs to
-   be. Quieter than the warning above it — this is orientation, not an alarm. */
-.dev-banner__server {
-  font-family: var(--font-mono); font-size: var(--size-meta);
-  color: #8a6a2f; font-variant-numeric: tabular-nums;
-}
+.dev-banner span, .demo-banner span { font-size: 12px; line-height: 1.5; color: var(--highlight-ink); }
+/* WHICH SERVER IS ANSWERING. The SHA stays monospace because it is meant to be
+   compared against `git log`; the words around it are Inter. */
+.dev-banner__server { color: var(--highlight-ink); }
 .dev-banner__server code {
-  font-family: inherit; font-weight: 600;
+  font-family: var(--font-mono); font-weight: 600;
   /* A 40-character branch name in an unbreakable monospace run was the last
      thing pushing a narrow window sideways — 93px of it at 390px, on every
      page, because this banner is on every page of a demo build. Monospace is
-     kept (the SHA is meant to be compared against `git log`); only the refusal
-     to wrap is given up. */
+     kept; only the refusal to wrap is given up. */
   overflow-wrap: anywhere;
 }
+.dev-banner__why, .demo-banner__why { font-size: 12px; }
+.dev-banner__why summary, .demo-banner__why summary { cursor: pointer; text-decoration: underline; }
+.dev-banner__why[open], .demo-banner__why[open] { flex-basis: 100%; }
 
 /*
  * ── BELOW 900px THE SHELL STACKS. THIS IS DEGRADATION, NOT A MOBILE BUILD. ──
@@ -8062,23 +8061,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
    literals for the same reason .dev-banner's are — a warning that borrows the
    body palette stops reading as a warning. Prefix grepped before use: no
    `.demo-` rule existed. */
-.demo-banner {
-  display: flex; gap: var(--space-lg); align-items: baseline;
-  background: repeating-linear-gradient(
-    -45deg, #e3e9f0, #e3e9f0 10px, #d8e1ea 10px, #d8e1ea 20px);
-  border: 1px solid #8ea4b8; border-left: 4px solid #2b5c86;
-  border-radius: var(--radius); padding: var(--space-lg) var(--space-xl);
-  margin-bottom: var(--space-xl);
-}
-.demo-banner b {
-  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .8px;
-  color: #1f4668; white-space: nowrap;
-}
-.demo-banner span { font-size: var(--size-meta); line-height: 1.6; color: #2e4a63; max-width: 80ch; }
-.demo-banner__org {
-  font-family: var(--font-mono); font-size: var(--size-meta); color: #4a6680;
-}
-.demo-banner__org code { font-family: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.demo-banner__org { color: var(--highlight-ink); }
+.demo-banner__org code { font-family: var(--font-mono); font-weight: 600; overflow-wrap: anywhere; }
 
 /* ── .print-sheet__sample · SAMPLE DATA on the printed surfaces ─────────────
    Rendered by components/SamplePrintNote.tsx on the four print/sheet routes,

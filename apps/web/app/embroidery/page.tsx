@@ -75,7 +75,7 @@ function Shell({ children }: { children: React.ReactNode }): React.ReactElement 
     <PageShell
       active="embroidery"
       title={<>Embroidery <em>Studio</em></>}
-      crumb={<>ARTWORK · THREAD · PLACEMENT</>}
+      crumb={<>Artwork · thread · placement</>}
     >
       {children}
     </PageShell>

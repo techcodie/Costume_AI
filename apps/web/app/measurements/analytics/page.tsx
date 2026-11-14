@@ -22,7 +22,7 @@ export default async function AnalyticsPage(): Promise<React.ReactElement> {
     <PageShell
       active="sizes"
       title={<>Sizes <em>&amp; Measurements</em></>}
-      crumb={session === null ? 'NOT SIGNED IN' : 'SIZE ANALYTICS'}
+      crumb={session === null ? 'Not signed in' : 'Size analytics'}
     >
       <SizesHeader active="analytics" counts={counts} />
       {session === null ? <NoSession /> : <SizesAnalytics />}

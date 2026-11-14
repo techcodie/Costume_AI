@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function Page(): Promise<React.ReactElement> {
   const session = await readSession();
   return (
-    <PageShell active="student-budgeting" workspace="students" title={<><em>Budgeting</em></>} crumb={session === null ? 'NOT SIGNED IN' : 'Students workspace'}>
+    <PageShell active="student-budgeting" workspace="students" title={<><em>Budgeting</em></>} crumb={session === null ? 'Not signed in' : 'Students workspace'}>
       {session === null ? <NoSession /> : (
         <section className="tprof__panel" data-testid="student-budgeting">
           <p className="tprof__muted">A budget plan belongs to a production&rsquo;s script. The current production&rsquo;s plan opens on the Budget page; switch production from the bar at the top to plan another.</p>

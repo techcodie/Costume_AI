@@ -76,9 +76,9 @@ export default async function ContentTypes(): Promise<React.ReactElement> {
     <PageShell
       active="content"
       title={<>Content <em>Types</em></>}
-      crumb={session === null ? 'NOT SIGNED IN'
-        : unreachable ? 'COULD NOT BE READ'
-          : 'THE VOCABULARY, AND WHO IS USING IT'}
+      crumb={session === null ? 'Not signed in'
+        : unreachable ? 'Could not be read'
+          : 'The vocabulary, and who is using it'}
     >
       {session === null ? <NoSession /> : null}
       {session !== null && unreachable ? (

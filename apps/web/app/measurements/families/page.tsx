@@ -22,7 +22,7 @@ export default async function FamiliesPage(): Promise<React.ReactElement> {
     <PageShell
       active="sizes"
       title={<>Sizes <em>&amp; Measurements</em></>}
-      crumb={session === null ? 'NOT SIGNED IN' : 'ACTORS AND FAMILIES · THIS PRODUCTION HOUSE'}
+      crumb={session === null ? 'Not signed in' : 'Actors and families · this production house'}
     >
       <SizesHeader active="families" counts={counts} />
       {session === null ? <NoSession /> : <FamiliesBoard />}

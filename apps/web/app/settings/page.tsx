@@ -22,7 +22,7 @@ export default async function Settings(): Promise<React.ReactElement> {
     <PageShell
       active="settings"
       title={<>Set<em>tings</em></>}
-      crumb={session === null ? 'NOT SIGNED IN' : 'WHAT IS CONFIGURED, AND WHAT IS NOT'}
+      crumb={session === null ? 'Not signed in' : 'What is configured, and what is not'}
     >
       {session === null ? <NoSession /> : <><SettingsPanel /><SchoolFields /></>}
     </PageShell>

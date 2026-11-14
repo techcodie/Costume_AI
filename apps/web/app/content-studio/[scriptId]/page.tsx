@@ -17,7 +17,7 @@ export default async function Page({ params }: { params: Promise<{ scriptId: str
   const shell = (body: React.ReactNode, crumb: string) => (
     <PageShell active="content-studio" title={<>Content <em>Studio</em></>} crumb={crumb}>{body}</PageShell>
   );
-  if (session === null) return shell(<NoSession />, 'NOT SIGNED IN');
+  if (session === null) return shell(<NoSession />, 'Not signed in');
   try {
     const list = await apiFetch<{ scripts?: StudioScript[] }>(session, '/v1/content-studio/scripts');
     if (!list.ok) throw new Error(String(list.status));

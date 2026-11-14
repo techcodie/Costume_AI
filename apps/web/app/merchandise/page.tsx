@@ -55,7 +55,7 @@ export default async function MerchandisePage({
     <PageShell
       active="merchandise"
       title={<>Movie <em>Merchandise</em></>}
-      crumb={<span data-testid="merchandise-project-crumb">{session === null ? 'NOT SIGNED IN' : (
+      crumb={<span data-testid="merchandise-project-crumb">{session === null ? 'Not signed in' : (
               <>
                 <span data-testid="merchandise-project-name">{projectTitle}</span>
                 {' · design workflow, not a storefront'}

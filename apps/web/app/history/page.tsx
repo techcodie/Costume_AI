@@ -73,7 +73,7 @@ export default async function History(
     <PageShell
       active="history"
       title={<>Revision <em>History</em></>}
-      crumb={filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
+      crumb={filename ?? (session === null ? 'Not signed in' : 'No script loaded')}
     >
       {session === null ? <NoSession /> : null}
 

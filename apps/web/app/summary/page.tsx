@@ -108,9 +108,9 @@ export default async function Summary(
               carries; the crumb just never asked.
             */}
             {summary?.filename
-              ?? (session === null ? 'NOT SIGNED IN'
-                : gap === 'failed' ? 'COULD NOT BE READ'
-                  : drafts.length === 0 ? 'NO SCRIPT YET'
+              ?? (session === null ? 'Not signed in'
+                : gap === 'failed' ? 'Could not be read'
+                  : drafts.length === 0 ? 'No script yet'
                     : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}</>}
     >
       {session === null ? <NoSession /> : null}

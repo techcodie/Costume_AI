@@ -33,7 +33,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
   const session = await readSession();
   if (session === null) {
     return (
-      <PageShell active="vendors" title={<>Tailor <em>Network</em></>} crumb="NOT SIGNED IN">
+      <PageShell active="vendors" title={<>Tailor <em>Network</em></>} crumb="Not signed in">
         <NoSession />
       </PageShell>
     );
@@ -65,7 +65,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
 
   if (unreachable || vendor === undefined) {
     return (
-      <PageShell active="vendors" title={<>Tailor <em>Network</em></>} crumb={unreachable ? 'COULD NOT BE READ' : 'NOT FOUND'}>
+      <PageShell active="vendors" title={<>Tailor <em>Network</em></>} crumb={unreachable ? 'Could not be read' : 'Not found'}>
         {unreachable ? <ApiUnreachable what="this workshop" /> : (
           <section className="panel" data-testid="tailor-not-found">
             <p>That workshop is not in this organisation&rsquo;s list. <Link href="/vendors">Back to the Tailor Network</Link></p>

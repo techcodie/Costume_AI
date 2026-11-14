@@ -102,9 +102,9 @@ export default async function BudgetPlanPage(
         </a>
       )}
       crumb={<>{filename
-        ?? (session === null ? 'NOT SIGNED IN'
-          : gap === 'failed' ? 'COULD NOT BE READ'
-            : drafts.length === 0 ? 'NO SCRIPT YET'
+        ?? (session === null ? 'Not signed in'
+          : gap === 'failed' ? 'Could not be read'
+            : drafts.length === 0 ? 'No script yet'
               : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}</>}
     >
       <BudgetTabs active="plan" scriptId={currentId} />

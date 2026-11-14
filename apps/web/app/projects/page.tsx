@@ -76,8 +76,8 @@ export default async function Projects(): Promise<React.ReactElement> {
     <PageShell
       active="projects"
       title={<>Produc<em>tions</em></>}
-      crumb={session === null ? 'NOT SIGNED IN'
-              : unreachable ? 'COULD NOT BE READ'
+      crumb={session === null ? 'Not signed in'
+              : unreachable ? 'Could not be read'
                 : `${projects.length} in this organisation`}
     >
       {session === null ? <NoSession /> : null}

@@ -133,8 +133,8 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
     <PageShell
       active="students" workspace="students"
       title={<>Stu<em>dents</em></>}
-      crumb={<span data-testid="students-crumb">{session === null ? 'NOT SIGNED IN'
-              : anyUnreachable ? 'SOME DATA COULD NOT BE READ'
+      crumb={<span data-testid="students-crumb">{session === null ? 'Not signed in'
+              : anyUnreachable ? 'Some data could not be read'
                 : 'Welcome back'}</span>}
     >
 

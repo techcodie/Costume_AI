@@ -36,7 +36,7 @@ export default async function Reports(): Promise<React.ReactElement> {
     } catch { counts = null; }
   }
   return (
-    <PageShell active="report-library" title={<><em>Reports</em></>} crumb={session === null ? 'NOT SIGNED IN' : 'Every printable document'}>
+    <PageShell active="report-library" title={<><em>Reports</em></>} crumb={session === null ? 'Not signed in' : 'Every printable document'}>
       {session === null ? <NoSession /> : counts === null ? <ApiUnreachable what="the report counts." /> : (
         <ul className="dbrand__grid" data-testid="reports">
           {REPORTS.map((r) => (

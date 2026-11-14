@@ -105,8 +105,8 @@ export default async function StudentsLibrary(): Promise<React.ReactElement> {
     <PageShell
       active="student-library" workspace="students"
       title={<>Lib<em>rary</em></>}
-      crumb={<span data-testid="students-library-crumb">{session === null ? 'NOT SIGNED IN'
-              : anyUnreachable ? 'SOME DATA COULD NOT BE READ'
+      crumb={<span data-testid="students-library-crumb">{session === null ? 'Not signed in'
+              : anyUnreachable ? 'Some data could not be read'
                 : 'Real resources from your current production'}</span>}
     >
 
