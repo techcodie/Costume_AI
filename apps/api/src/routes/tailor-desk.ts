@@ -31,7 +31,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { WorkshopRouteWrapper } from '../app.js';
-import { UUID, attachImage, listItems, readFields, toItem, unknownFields, type Field, type FieldValue } from '../library.js';
+import { UUID, attachImage, listItems, readFields, unknownFields, type Field, type FieldValue } from '../library.js';
 import type { OrgTx } from '../org-context.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import type { Workshop } from '../tailor/desk-context.js';
@@ -40,7 +40,7 @@ import {
   MAX_BODY, MAX_FILES, MessageTooLong, REQUEST_STATUSES, money, readCards, readDetail, writeMessage, writeRequest,
   type NewFile,
 } from '../tailor/requests.js';
-import { WORK } from './tailor-network.js';
+import { WORK, cataloguePiece } from './tailor-network.js';
 import { readAttachments } from './tailor-requests.js';
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -725,11 +725,16 @@ export function registerTailorDesk(app: FastifyInstance, workshopRoute: Workshop
 
   const GALLERY_KEYS = [...WORK.fields.map((f) => f.key), 'sha256', 'mediaType', 'projectId'];
 
+  /** In the member catalogue's shape (GET /v1/vendors/:id/catalogue), so one screen and one print read both. */
   const readGallery = async (tx: OrgTx, workshop: Workshop) => {
-    const products = (await listItems(tx, WORK, workshop.vendorId, '')).map((r) => toItem(WORK, r, storage));
+    const products = (await listItems(tx, WORK, workshop.vendorId, '')).map((r) => cataloguePiece(r, storage));
     const tags = await tx<{ kind: string; tag: string }[]>`
       select kind, tag from vendor_tags where vendor_id = ${workshop.vendorId}::uuid order by lower(tag) asc, id asc`;
+    const [v] = await tx<{ name: string; city: string | null; address: string | null; phone: string | null; email: string | null }[]>`
+      select name, city, address, phone, email from vendors where id = ${workshop.vendorId}::uuid`;
+    if (v === undefined) throw new Error('impossible: the workshop context names a vendor that is not readable');
     return {
+      vendor: { id: workshop.vendorId, name: v.name, city: v.city, address: v.address, phone: v.phone, email: v.email },
       products, productCount: products.length,
       categories: tags.filter((t) => t.kind === 'category').map((t) => ({
         tag: t.tag,
@@ -1165,8 +1170,8 @@ export function registerTailorDesk(app: FastifyInstance, workshopRoute: Workshop
     if (mine === undefined) return null;
     const [sheet] = await tx<{ id: string }[]>`
       select id from vendor_cost_sheets where request_id = ${requestId}::uuid and vendor_id = ${workshop.vendorId}::uuid`;
-    const budgetLines = await tx<{ total: string; currency: string; garments: number; character_name: string | null }[]>`
-      select (b.garments * b.per_garment_minor)::text as total, b.currency, b.garments, c.canonical_name as character_name
+    const budgetLines = await tx<{ total: string; currency: string; garments: number; character_name: string | null; change_key: string | null }[]>`
+      select (b.garments * b.per_garment_minor)::text as total, b.currency, b.garments, c.canonical_name as character_name, b.change_key
       from tailor_budget_lines b left join characters c on c.id = b.character_id
       where b.request_id = ${requestId}::uuid order by c.canonical_name asc nulls last, b.id asc`;
     let lines: Record<string, unknown>[];
@@ -1191,7 +1196,9 @@ export function registerTailorDesk(app: FastifyInstance, workshopRoute: Workshop
       lines = garments.length > 0
         ? garments.map((g) => blank(g.label, g.sub, g.changeKey, null))
         : budgetLines.length > 0
-          ? budgetLines.map((b, i) => blank(b.character_name === null ? `Line ${i + 1}` : `${b.character_name} — ${b.garments} garments`, null, null, Number(b.total)))
+          // Named by what the line is, never by where it sits; a character the script no longer has is said so.
+          ? budgetLines.map((b) => blank(`${b.character_name ?? 'A character no longer in the script'} — ${b.garments} garments`,
+            null, b.change_key, Number(b.total)))
           : [blank('Style 1', null, null, null)];
     }
     const designerBudget = mine.budget_minor !== null && mine.currency !== null

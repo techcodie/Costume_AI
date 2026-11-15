@@ -117,6 +117,16 @@ export const WORK: LibrarySpec = {
   },
 };
 
+/**
+ * A catalogue piece as JSON, saying who added it. `library_items_one_author`
+ * (0117) makes a NULL `created_by` mean exactly "the workshop added it on its
+ * desk", so `byWorkshop` reads that column — it is not guessed from an absent
+ * name — and `createdBy` is then null, never a member's name.
+ */
+export function cataloguePiece(row: Parameters<typeof toItem>[1], storage: Storage): Record<string, unknown> {
+  return { ...toItem(WORK, row, storage), byWorkshop: row['created_by'] === null };
+}
+
 /** Same table and item routes as WORK; only the collection differs, and a reference carries no catalogue facts. */
 export const CAPABILITIES: LibrarySpec = {
   ...WORK, noun: 'reference', listPath: '/v1/vendors/:id/capabilities', fields: LIBRARY_FIELDS, check: undefined,
@@ -270,7 +280,7 @@ export function registerTailorNetwork(app: FastifyInstance, orgRoute: OrgRouteWr
     const [v] = await tx<{ name: string; city: string | null; address: string | null; phone: string | null; email: string | null }[]>`
       select name, city, address, phone, email from vendors where id = ${id}::uuid`;
     if (v === undefined) return reply.code(404).send({ error: 'vendor not found' });
-    const products = (await listItems(tx, WORK, id, membership.userId)).map((r) => toItem(WORK, r, storage));
+    const products = (await listItems(tx, WORK, id, membership.userId)).map((r) => cataloguePiece(r, storage));
     const tags = await tx<{ kind: string; tag: string }[]>`
       select kind, tag from vendor_tags where vendor_id = ${id}::uuid order by lower(tag) asc, id asc`;
     const categories = tags.filter((t) => t.kind === 'category').map((t) => ({

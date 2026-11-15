@@ -289,6 +289,34 @@ describe('the desk', () => {
     expect(catalogue.products.map((p) => p.title)).toContain('Officer greatcoat');
   });
 
+  it('each piece says who added it — the workshop, or the member by name — on the desk and in the designer\'s catalogue alike', async () => {
+    const byShop = await as(desk(deskA), 'POST', '/v1/tailor/gallery', { title: 'Sash, gold fringe (by the workshop)' });
+    expect(byShop.statusCode, byShop.body).toBe(201);
+    const byMember = await as(member(alice), 'POST', `/v1/vendors/${vendorA}/work`, { title: 'Sash, plain (by a member)' });
+    expect(byMember.statusCode, byMember.body).toBe(201);
+    type Piece = { title: string; createdBy: string | null; byWorkshop: boolean };
+    const catalogue = (await as(member(alice), 'GET', `/v1/vendors/${vendorA}/catalogue`)).json() as { products: Piece[] };
+    const gallery = (await as(desk(deskA), 'GET', '/v1/tailor/gallery')).json() as { products: Piece[] };
+    for (const products of [catalogue.products, gallery.products]) {
+      expect(products.find((p) => p.title === 'Sash, gold fringe (by the workshop)')).toMatchObject({ createdBy: null, byWorkshop: true });
+      // Never credited to the workshop, and never to the member who issued its link: the one who added it.
+      expect(products.find((p) => p.title === 'Sash, plain (by a member)')).toMatchObject({ createdBy: 'Alice Ferro', byWorkshop: false });
+    }
+  });
+
+  it('the details the workshop writes on its desk are what the designer reads on its profile, and nothing else of the row is writable', async () => {
+    const details = { city: 'Pune', phone: '+91 20 2555 0101', email: 'desk@needle.test', about: 'Three generations of period and ceremonial work.' };
+    const saved = await as(desk(deskA), 'PATCH', '/v1/tailor/me', details);
+    expect(saved.statusCode, saved.body).toBe(200);
+    const list = (await as(member(alice), 'GET', '/v1/vendors')).json() as { vendors: { id: string; city: string | null; phone: string | null; email: string | null; about: string | null }[] };
+    expect(list.vendors.find((v) => v.id === vendorA)).toMatchObject(details);
+    expect((await as(desk(deskA), 'PATCH', '/v1/tailor/me', { name: 'Renamed by the desk' })).statusCode).toBe(400);
+    expect((await as(desk(deskA), 'PATCH', '/v1/tailor/me', { email: 'not an address' })).statusCode).toBe(400);
+    const [row] = await owner<{ name: string; email: string | null }[]>`select name, email from vendors where id = ${vendorA}`;
+    expect(row?.email).toBe('desk@needle.test');
+    expect(row?.name).not.toBe('Renamed by the desk');
+  });
+
   it('the workshop\'s categories and services replace its old ones, and a kept tag keeps who added it', async () => {
     await owner`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by) values (${ORG}, ${vendorA}, 'category', 'Coats', ${alice}::uuid)`;
     const put = await as(desk(deskA), 'PUT', '/v1/tailor/tags', { categories: ['Coats', 'Uniforms'], services: ['Stitching'] });
