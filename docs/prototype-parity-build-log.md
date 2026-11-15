@@ -1972,3 +1972,33 @@ was not re-run, edited or investigated further; the trace, screenshot and video 
 before anything else ran.
 
 CI did not run: the workflow is disabled on GitHub. Nothing is pushed.
+
+## After Update 3 — the Measurement Glossary's figure, redrawn (15 November)
+
+Ansh found the glossary's figure hard to read: the body barely visible and the numbers out of
+place. preview25's own figure is the idea, not the drawing, so this one was drawn here.
+
+**The defect underneath.** The old figure put its numbers at fixed spots for rows 1 to 12, so
+"1" sat on the chest whatever row 1 measured — on the demo, Inseam's number was on the chest and
+Waist's on a leg. The same positional mistake this repo's rules name, on a figure.
+
+**Now.** A filled front view drawn as one smooth outline, centred, arms and legs apart. Every row
+is drawn where it is taken — from its `bodyRegion`, else its name read against the same words —
+as a tape across the body (a girth) or a line along a limb or beside the body (a length), dashed
+when taken on the back; its number is the table's, and crowded numbers are pushed apart. A row
+nothing places is listed under the figure, never put at a guessed spot. "Taken at" on each row
+and in the add form sets the region (`PATCH /v1/pom-definitions/:id` takes `bodyRegion`; the list
+is `BODY_REGIONS`, exported once from `measurement-specs.ts`). Working on a row lights its mark.
+
+Commits `9900181` (api) · `c0180c4` (web and its test). Runner output:
+
+```
+tsc --noEmit                       api exit 0 · web exit 0
+apps/api tailor-requests.test      Tests  24 passed (24)
+playwright tailor-profile tailor-sends class-prefixes breakpoints no-hardcoded-colour
+                                   35 passed (1.2m)
+```
+
+Captured at 1440 and 390 on the demo stack, and with fifteen measurements at once (upper bust,
+chest and under bust together; height; a trouser length; knee and ankle): no two numbers
+overlap, and the page does not scroll sideways at either width.
