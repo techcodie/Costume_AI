@@ -51,7 +51,7 @@
  * in the project. Running twice must produce identical row counts, and §4 of
  * the design doc proves it did.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -119,6 +119,8 @@ export interface DemoOptions {
   /** Run the FAKE provider over every scene. Nothing is hand-written either way. */
   analyse: boolean;
   log?: (line: string) => void;
+  /** Where the web app answers, for the workshop link tier Q prints (`http://localhost:3000`). */
+  webOrigin?: string;
 }
 
 /** Row counts per table for the demo org, read from the database. */
@@ -186,6 +188,7 @@ export async function seedDemo(
     await tierN(sql, storage, core, log);
     await tierO(sql, storage, core, scriptId, log);
     await tierP(sql, storage, core, scriptId, leads, log);
+    await tierQ(sql, leads, options.webOrigin ?? null, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -916,7 +919,8 @@ if (invokedDirectly) {
   if (applied.length > 0) process.stdout.write(`  applied ${applied.length} migration(s)\n`);
   await ensureBucket(storageConfig);
 
-  const result = await seedDemo(ownerUrl, storageConfig, { analyse });
+  const webPort = process.env['WEB_PORT'];
+  const result = await seedDemo(ownerUrl, storageConfig, { analyse, ...(webPort === undefined ? {} : { webOrigin: `http://localhost:${webPort}` }) });
   process.stdout.write('\nrows for the demo org, read from the database:\n');
   process.stdout.write(`${formatCounts(result)}\n`);
 }
@@ -2022,4 +2026,143 @@ async function tierP(
   const by = (k: string): number => made.filter((x) => x === k).length;
   log(`  tier P  ${made.length} requests (${by('looks') + by('manual')} plain · ${made.length - by('looks') - by('manual')} sends) · 1 guide for 2 characters · 2 garment types · ` +
     '4 raw-material rows · 3 inventory items (2 sent) · 3 budget lines · 2 shipments with boxes · 7 catalogue tags · 3 priced pieces');
+}
+
+/* ── TIER Q · the workshop's own desk (Update 3, Prompt 4b) ─────────────────── */
+
+/**
+ * What a workshop keeps on its own desk, for the first demo workshop: its team,
+ * its contacts, two private clients, one character it linked by hand, two notes
+ * (one locked), a draft proposal with two styles and two gallery references,
+ * and a cost sheet with figures on three rows — written the way the desk's
+ * routes write them (routes/tailor-desk.ts), every row the workshop's own.
+ *
+ * And ONE ACCESS LINK, so a person can open that desk. Only its hash is stored,
+ * as POST /v1/vendors/:id/access-links stores it, so the link is printed here
+ * once — the only time anything can print it. It opens the DEMO org's sample
+ * workshop on this machine and nothing else. A re-run finds the tier present
+ * and prints no link; another is issued from the workshop's profile.
+ *
+ * Named tier Q rather than Update 3's "tier J", as tier P was.
+ */
+async function tierQ(sql: postgres.Sql, leads: Lead[], webOrigin: string | null, log: (s: string) => void): Promise<void> {
+  const vendor = DEMO.vendors[0];
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from vendor_team_members where vendor_id = ${vendor}::uuid`;
+  if (Number(present?.n ?? 0) > 0) {
+    log('  tier Q  already present (no link printed) — the one printed when it was seeded opens the desk until revoked; '
+      + 'issue another from the workshop\'s profile, Workshop access');
+    return;
+  }
+  const [alexei, maria, dubrov] = leads as [Lead, Lead, Lead];
+  // The API's token: `<org id>.<secret>`, the secret 32 random bytes, and only the SECRET's SHA-256 stored
+  // (apps/api/src/tailor/desk-context.ts, newLinkSecret and linkToken). Minted here because the seed runs
+  // before the API is built; the e2e suite opens the desk with a link the API itself issued.
+  const secret = randomBytes(32).toString('base64url');
+  const token = `${DEV.orgId}.${secret}`;
+  const tokenSha = createHash('sha256').update(secret).digest('hex');
+  let workshop = '';
+
+  await sql.begin(async (tx) => {
+    const [v] = await tx<{ name: string }[]>`select name from vendors where id = ${vendor}::uuid`;
+    const [me] = await tx<{ display_name: string | null }[]>`select display_name from users where id = ${DEV.userId}::uuid`;
+    if (v === undefined || me === undefined) throw new Error('fixture changed: the first demo workshop or the dev user is missing');
+    workshop = v.name;
+
+    await tx`insert into vendor_access_links (org_id, vendor_id, token_sha256, label, created_by)
+      values (${DEV.orgId}::uuid, ${vendor}::uuid, ${tokenSha}, 'Printed by the demo seed', ${DEV.userId}::uuid)`;
+
+    const team: { name: string; id: string }[] = [];
+    for (const [name, skill, phone] of [
+      ['Anil Rao', 'Master tailor', '+91 98200 10001'], ['Farida Khan', 'Embroidery (zardozi)', '+91 98200 10002'],
+      ['Lakshmi N.', 'Finishing & hand-stitching', '+91 98200 10003'], ['Joseph D’Souza', 'Cutting', '+91 98200 10004'],
+    ] as const) {
+      const [row] = await tx<{ id: string }[]>`insert into vendor_team_members (org_id, vendor_id, name, skill, phone)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${name}, ${skill}, ${phone}) returning id`;
+      if (row === undefined) throw new Error('impossible: the team insert returned no row');
+      team.push({ name, id: row.id });
+    }
+    const member = (name: string): string => {
+      const m = team.find((x) => x.name === name);
+      if (m === undefined) throw new Error(`impossible: no team member ${name}`);
+      return m.id;
+    };
+
+    for (const [name, relation, items, phone, city] of [
+      ['Bombay Wool House (demo)', 'buy_from', 'Wool, gabardine, lining', '+91 22 2345 0001', 'Mumbai'],
+      ['Zari Works (demo)', 'buy_from', 'Zari, bullion, sequins', '+91 261 245 0002', 'Surat'],
+      ['Brass & Button Co. (demo)', 'buy_from', 'Military buttons, buckles', '+91 98200 50003', 'Mumbai'],
+      ['Studio Kolam (demo)', 'sell_to', 'Uniform jackets', '+91 99300 20004', 'Chennai'],
+    ] as const) {
+      await tx`insert into vendor_contacts (org_id, vendor_id, name, relation, items, phone, city)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${name}, ${relation}, ${items}, ${phone}, ${city})`;
+    }
+
+    for (const [name, kind, phone, city, orders, value] of [
+      ['Mehra family (demo)', 'Wedding', '+91 98200 70001', 'Mumbai', 2, 18_000_000],
+      ['Seaside Theatre Company (demo)', 'Theatre', '+91 98200 70002', 'Pune', 1, 4_500_000],
+    ] as const) {
+      await tx`insert into vendor_private_clients (org_id, vendor_id, name, kind, phone, city, orders, value_minor, currency)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${name}, ${kind}, ${phone}, ${city}, ${orders}, ${value}, 'INR')`;
+    }
+
+    // A character the workshop linked by hand: one no request of tier P names.
+    await tx`insert into vendor_linked_characters (org_id, vendor_id, project_id, character_id)
+      values (${DEV.orgId}::uuid, ${vendor}::uuid, ${DEV.projectId}::uuid, ${dubrov.id}::uuid)`;
+
+    // Two notes, tagged to a production, a scene and a character, each assigned; the first locked.
+    for (const n of [
+      { title: 'Greatcoat — first fitting changes', body: 'Lift the back vent 2 cm. Age the epaulettes with a tea wash. Brass buttons from the Brass & Button Co. lot.',
+        lead: alexei, assignee: 'Anil Rao', locked: true, daysAgo: 2 },
+      { title: 'Evening dress — bodice toile', body: 'Toile in calico first. Check the neckline against the moodboard before the silk is cut.',
+        lead: maria, assignee: 'Farida Khan', locked: false, daysAgo: 1 },
+    ]) {
+      await tx`insert into vendor_notes (org_id, vendor_id, title, body, project_id, scene_key, character_id, assignee_id, locked_at, created_at, updated_at)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${n.title}, ${n.body}, ${DEV.projectId}::uuid, ${n.lead.firstSceneKey}, ${n.lead.id}::uuid,
+          ${member(n.assignee)}::uuid, ${n.locked ? new Date(Date.now() - 86_400_000) : null},
+          now() - make_interval(days => ${n.daysAgo}), now() - make_interval(days => ${n.daysAgo}))`;
+    }
+
+    // A draft proposal: two styles, and two of the workshop's own gallery pieces as references.
+    const pieces = await tx<{ id: string; title: string }[]>`
+      select id, title from library_items where vendor_id = ${vendor}::uuid and library = 'vendor_work' and title in ('Evening gown', 'Frock coat')`;
+    const piece = (title: string): string => {
+      const p = pieces.find((x) => x.title === title);
+      if (p === undefined) throw new Error(`fixture changed: the first demo workshop has no gallery piece "${title}"`);
+      return p.id;
+    };
+    const [proposal] = await tx<{ id: string }[]>`
+      insert into vendor_proposals (org_id, vendor_id, title, client_name, project_id, delivery_days, terms, status)
+      values (${DEV.orgId}::uuid, ${vendor}::uuid, 'Evening wear — two looks', ${me.display_name ?? 'The production'}, ${DEV.projectId}::uuid, 18,
+        '50% advance, balance on delivery. Fabric by the production unless stated.', 'draft')
+      returning id`;
+    if (proposal === undefined) throw new Error('impossible: the proposal insert returned no row');
+    for (const [i, [style, quantity, rate]] of ([['Evening gown', 1, 5_200_000], ['Frock coat', 2, 3_800_000]] as const).entries()) {
+      await tx`insert into vendor_proposal_lines (org_id, vendor_id, proposal_id, style, quantity, rate_minor, currency, sort_order)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${proposal.id}::uuid, ${style}, ${quantity}, ${rate}, 'INR', ${i})`;
+      await tx`insert into vendor_proposal_refs (org_id, vendor_id, proposal_id, library_item_id)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${proposal.id}::uuid, ${piece(style)}::uuid)`;
+    }
+
+    // A cost sheet on tier P's greatcoat job: figures on three rows, the rest of the heads left empty.
+    const [job] = await tx<{ id: string }[]>`
+      select id from tailor_requests where vendor_id = ${vendor}::uuid and subject = 'Lead greatcoat — full make' and created_by_vendor = false`;
+    if (job === undefined) throw new Error('fixture changed: tier P wrote no "Lead greatcoat — full make" request');
+    const [sheet] = await tx<{ id: string }[]>`
+      insert into vendor_cost_sheets (org_id, vendor_id, request_id) values (${DEV.orgId}::uuid, ${vendor}::uuid, ${job.id}::uuid) returning id`;
+    if (sheet === undefined) throw new Error('impossible: the cost sheet insert returned no row');
+    for (const [i, r] of [
+      { label: 'Greatcoat', sub: 'Lead greatcoat — full make', master: 300_000, stitching: 450_000, finishing: 120_000, raw: 900_000, transport: null, days: 6 },
+      { label: 'Lining', sub: null, master: null, stitching: 80_000, finishing: null, raw: 150_000, transport: null, days: 1 },
+      { label: 'Buttons & trims', sub: null, master: null, stitching: null, finishing: null, raw: 60_000, transport: 20_000, days: null },
+    ].entries()) {
+      await tx`insert into vendor_cost_lines (org_id, vendor_id, sheet_id, label, sub, master_minor, stitching_minor, finishing_minor,
+          raw_material_minor, transport_minor, days, currency, sort_order)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${sheet.id}::uuid, ${r.label}, ${r.sub}, ${r.master}, ${r.stitching}, ${r.finishing},
+          ${r.raw}, ${r.transport}, ${r.days}, 'INR', ${i})`;
+    }
+  });
+  log(`  tier Q  ${workshop}'s desk: 4 team members · 4 contacts · 2 private clients · 1 linked character · 2 notes (1 locked) · `
+    + '1 proposal (2 styles, 2 references) · 1 cost sheet (figures on 3 rows) · 1 access link');
+  const path = `/tailor/enter?t=${encodeURIComponent(token)}`;
+  log(`  tier Q  open ${workshop}'s desk with this link — printed this once, never stored: ${webOrigin === null ? path : `${webOrigin}${path}`}`);
 }

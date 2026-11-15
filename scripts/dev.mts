@@ -380,7 +380,10 @@ async function main(): Promise<void> {
     const counts = await seedDemo(OWNER_URL, {
       endpoint: S3_ENDPOINT, region: 'us-east-1', bucket: BUCKET,
       accessKeyId: 'costume', secretAccessKey: 'costume-secret',
-    }, { analyse: !process.argv.includes('--no-analyse'), log: (line) => process.stdout.write(dim(`${line}\n`)) });
+    }, {
+      analyse: !process.argv.includes('--no-analyse'), log: (line) => process.stdout.write(dim(`${line}\n`)),
+      webOrigin: `http://localhost:${WEB_PORT}`,
+    });
     const filled = Object.entries(counts).filter(([, n]) => n > 0).length;
     process.stdout.write(dim(`  ${filled} tables hold rows for the demo org\n`));
     void formatCounts;
