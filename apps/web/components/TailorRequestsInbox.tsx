@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { STATUSES, STATUS_LABEL, type RequestList } from '../lib/tailor-requests';
 import type { TailorBreakdown } from '../lib/tailors';
+import { RequestsComingUp } from './RequestsComingUp';
 import { TailorCatalogue } from './TailorCatalogue';
 import { TailorRequestCard } from './TailorRequestCard';
 
@@ -205,6 +206,10 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
           </div>
         ))}
       </dl>
+      {data === null || tab === 'gallery' ? null : (
+        <RequestsComingUp requests={requests} hrefOf={(c) => `/tailor-requests/${c.id}`} showVendor={vendorId === null}
+          partialOf={data.count > requests.length ? requests.length : null} />
+      )}
       <div className="tsend__subtabs" role="tablist" aria-label="Views">
         <button type="button" role="tab" aria-selected={tab === 'requests'} className={`tsend__subtab${tab === 'requests' ? ' is-on' : ''}`}
           data-testid="trq-tab-requests" onClick={() => setTab('requests')}>

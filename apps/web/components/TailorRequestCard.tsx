@@ -10,7 +10,7 @@
 import Link from 'next/link';
 
 import { money } from '../lib/money';
-import { KIND_LABEL, STATUS_LABEL, dayText, type RequestCard } from '../lib/tailor-requests';
+import { KIND_LABEL, STATUS_LABEL, dueWords, type RequestCard } from '../lib/tailor-requests';
 
 export function TailorRequestCard({ card, href, showVendor = true }: {
   card: RequestCard;
@@ -21,6 +21,7 @@ export function TailorRequestCard({ card, href, showVendor = true }: {
 }): React.ReactElement {
   const last = card.lastMessage;
   const who = card.sender.kind === 'workshop' ? (showVendor ? 'Added by the workshop' : 'Added by you') : (card.sender.role ?? 'Member');
+  const due = dueWords(card.dueOn, card.status);
   return (
     <Link href={href} className="trq__card" data-testid="request-card" data-request={card.id} data-status={card.status} data-kind={card.kind}>
       <div className="trq__top">
@@ -47,11 +48,13 @@ export function TailorRequestCard({ card, href, showVendor = true }: {
         <div className="trq__foot">
           <span className={`trq__pill is-${card.status}`} data-testid="request-status">{STATUS_LABEL[card.status]}</span>
           <span className="trq__meta">
-            {KIND_LABEL[card.kind] ?? card.kind} · {card.dueOn === null ? 'No due date' : `Due ${dayText(card.dueOn) ?? ''}`} · {card.messageCount} msg
+            {KIND_LABEL[card.kind] ?? card.kind} · <span className={`trq__when is-${due.tone}`} data-testid="request-due" data-tone={due.tone}>{due.text}</span> · {card.messageCount} msg
           </span>
         </div>
         {last === null ? null : (
-          <p className="trq__last" data-testid="request-last">&ldquo;{last.body.length > 80 ? `${last.body.slice(0, 80)}…` : last.body}&rdquo;</p>
+          <p className="trq__last" data-testid="request-last">
+            &ldquo;{last.body.length > 80 ? `${last.body.slice(0, 80)}…` : last.body}&rdquo; <small className="trq__last-who">— {last.author}</small>
+          </p>
         )}
       </div>
     </Link>

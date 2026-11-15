@@ -1054,6 +1054,31 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
 .trq__garments { margin: 2px 0 0; padding-left: 16px; font-size: 12px; color: var(--ink); }
 .trq__caption { font-style: italic; }
 
+/* How near a due date is, in words: late in the error ink, this week in ochre, the rest as before. */
+.trq__when.is-overdue { color: var(--warn-ink); font-weight: 700; }
+.trq__when.is-soon { color: var(--highlight-ink); font-weight: 700; }
+.trq__due-badge { background: var(--highlight-soft); color: var(--highlight-ink); }
+.trq__due-badge.is-overdue { background: var(--warn-bg); color: var(--warn-ink); }
+.trq__last-who { color: var(--ink-tertiary); font-size: 11.5px; white-space: nowrap; }
+.trq__soon {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); padding: 12px 16px;
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+}
+.trq__soon-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.trq__soon-head h3 { margin: 0; font: 600 17px var(--font-serif); color: var(--accent); }
+.trq__soon-head p { margin: 0; font-size: 12px; color: var(--ink-tertiary); }
+.trq__soon-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.trq__soon-list li {
+  background: var(--panel); border-radius: 10px; border-left: 3px solid var(--accent); padding: 8px 10px;
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.trq__soon-list li.is-overdue { border-left-color: var(--warn-ink); }
+.trq__soon-list li.is-soon { border-left-color: var(--highlight); }
+.trq__soon-list .trq__when { font-size: 11px; letter-spacing: .02em; }
+.trq__soon-list a { font: 600 13.5px var(--font-serif); color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+.trq__soon-list a:hover { text-decoration: underline; }
+.trq__soon-list small { font-size: 11px; color: var(--ink-tertiary); overflow-wrap: anywhere; }
+
 @media (max-width: 1023px) {
   .tgd__cards { grid-template-columns: 1fr; }
   .tshp__layout, .trq__open-grid { grid-template-columns: 1fr; }

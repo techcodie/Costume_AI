@@ -91,6 +91,46 @@ export function dayText(isoDate: string | null): string | null {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
+/**
+ * Whole calendar days from the reader's today to a `YYYY-MM-DD` date: 0 today,
+ * 1 tomorrow, -2 the day before yesterday. A due date is a day, not a moment,
+ * so it is compared with the reader's own date and never converted; null when
+ * the text is not a date.
+ */
+export function daysFromToday(isoDate: string, now: Date = new Date()): number | null {
+  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
+  if (y === undefined || m === undefined || d === undefined || Number.isNaN(y + m + d)) return null;
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+}
+
+export type DueTone = 'overdue' | 'soon' | 'later' | 'none';
+
+/**
+ * A request's due date in words, and how near it is: "2 days overdue", "Due
+ * today", "Due in 3 days", else the date. A done request is never late — it
+ * keeps its date and no urgency.
+ */
+export function dueWords(dueOn: string | null, status: RequestStatus, now?: Date): { text: string; tone: DueTone; days: number | null } {
+  if (dueOn === null) return { text: 'No due date', tone: 'none', days: null };
+  const date = `Due ${dayText(dueOn) ?? dueOn}`;
+  const days = daysFromToday(dueOn, now);
+  if (days === null || status === 'done') return { text: date, tone: 'none', days };
+  if (days < 0) return { text: `${-days} day${days === -1 ? '' : 's'} overdue`, tone: 'overdue', days };
+  if (days === 0) return { text: 'Due today', tone: 'soon', days };
+  if (days === 1) return { text: 'Due tomorrow', tone: 'soon', days };
+  if (days <= 3) return { text: `Due in ${days} days`, tone: 'soon', days };
+  return { text: date, tone: 'later', days };
+}
+
+/** The same, with the date always said: "Due 25 Nov 2026 · 2 days overdue", "Due 27 Nov 2026 · in 11 days". */
+export function dueLong(dueOn: string | null, status: RequestStatus, now?: Date): { text: string; tone: DueTone } {
+  const short = dueWords(dueOn, status, now);
+  if (dueOn === null || short.days === null || status === 'done') return { text: short.text, tone: short.tone };
+  const d = short.days;
+  const near = d < 0 ? `${-d} day${d === -1 ? '' : 's'} overdue` : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
+  return { text: `Due ${dayText(dueOn) ?? dueOn} · ${near}`, tone: short.tone };
+}
+
 /** "15 Nov, 10:05" for a moment something happened. */
 export function momentText(iso: string | null): string {
   if (iso === null) return '';

@@ -27,7 +27,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { money } from '../lib/money';
 import {
-  KIND_LABEL, STATUSES, STATUS_LABEL, dayText, momentText, senderText,
+  KIND_LABEL, STATUSES, STATUS_LABEL, dayText, dueLong, momentText, senderText,
   type RequestDetail, type ResolvedItem,
 } from '../lib/tailor-requests';
 import { DESK, uploadToDesk } from '../lib/desk';
@@ -206,6 +206,7 @@ export function TailorRequestView({ id, side = 'member' }: {
   }
   if (detail === null) return <section className="tsend" data-testid="trq-loading" aria-busy="true"><p className="tsend__hint">Reading the request…</p></section>;
   const r = detail.request;
+  const due = dueLong(r.dueOn, r.status);
   return (
     <div className="trq trq--open" data-testid="request-view" data-request={r.id}>
       <p className="trq__crumbs"><Link href={listHref}>{desk ? 'Inbox' : 'Tailor requests'}</Link> <span aria-hidden="true">›</span> <b>{r.subject}</b></p>
@@ -218,7 +219,7 @@ export function TailorRequestView({ id, side = 'member' }: {
           <div className="trq__badges">
             <span className="tsend__badge" data-testid="request-view-sender">Sent by {senderText(r)}</span>
             {desk ? null : <span className="tsend__badge">To {r.vendor.name}</span>}
-            <span className="tsend__badge is-ochre" data-testid="request-view-due">{r.dueOn === null ? 'No due date' : `Due ${dayText(r.dueOn) ?? ''}`}</span>
+            <span className={`tsend__badge trq__due-badge is-${due.tone}`} data-testid="request-view-due" data-tone={due.tone}>{due.text}</span>
             <span className="tsend__badge">{KIND_LABEL[r.kind] ?? r.kind}</span>
           </div>
         </div>

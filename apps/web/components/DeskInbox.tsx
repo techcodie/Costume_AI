@@ -18,9 +18,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { DESK, deskJson, type Production } from '../lib/desk';
 import { STATUSES, STATUS_LABEL, type RequestCard } from '../lib/tailor-requests';
+import { RequestsComingUp } from './RequestsComingUp';
 import { TailorRequestCard } from './TailorRequestCard';
 
 type Phase = 'loading' | 'ready' | 'failed';
+/** The inbox route answers the newest 500 (apps/api/src/tailor/requests.ts, `readCards`); a full page may be the newest of more. */
+const INBOX_CAP = 500;
 
 /** Rupees as typed to minor units, or null when blank; NaN when it is not a number. */
 function toMinor(v: string): number | null {
@@ -161,6 +164,10 @@ export function DeskInbox({ view }: { view: 'inbox' | 'orders' }): React.ReactEl
         <span className="tsend__hint">For a job a production here asked for outside a request — it goes on your board with the rest.</span>
       </div>
       {adding ? <ManualJob onDone={() => { setAdding(false); void load(); }} /> : null}
+      {phase === 'ready' ? (
+        <RequestsComingUp requests={requests} hrefOf={(c) => `/tailor/requests/${c.id}`} showVendor={false}
+          partialOf={requests.length >= INBOX_CAP ? requests.length : null} />
+      ) : null}
       {phase === 'ready' && requests.length === 0 ? (
         <div className="tsend__empty" data-testid="desk-inbox-empty">
           <b>Inbox is empty</b>
