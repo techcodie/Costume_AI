@@ -1157,6 +1157,57 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
 .trq__like-img img { width: 100%; height: 100%; object-fit: cover; }
 .trq__like-img .monogram--fill { font-size: 16px; }
 
+/* Comparing workshops: a toggle on each tile, a bar while some are picked, and a table side by side. */
+.tlib__cell { position: relative; display: flex; min-width: 0; }
+.tlib__cell > .tlib__tile { flex: 1; }
+.tlib__cell.is-picked > .tlib__tile { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tlib__compare-toggle {
+  position: absolute; z-index: 1; top: var(--space-md); right: var(--space-md); width: 104px; padding: 3px 0; text-align: center;
+  font: 600 11.5px var(--font-sans); color: var(--accent); background: var(--surface); border: 1px solid var(--rule); border-radius: 999px; cursor: pointer;
+}
+.tlib__compare-toggle.is-on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tlib__compare-toggle:disabled { opacity: .55; cursor: not-allowed; }
+.tlib__compare-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tlib__cell .tlib__video { right: calc(var(--space-md) + 112px); }
+.tlib__comparebar {
+  position: sticky; bottom: 16px; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.tlib__comparebar-label { font: 700 10.5px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--highlight-ink); }
+.tlib__comparebar ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; }
+.tlib__comparebar li { display: inline-flex; align-items: center; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--panel); font-size: 12.5px; color: var(--accent); }
+.tlib__compare {
+  position: relative; width: min(1040px, 100%); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; padding: 20px;
+  background: var(--surface); border-radius: var(--radius-panel); box-shadow: 0 24px 60px color-mix(in srgb, var(--ink) 35%, transparent);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.tlib__compare-head { padding-right: 44px; }
+.tlib__compare-head h3 { margin: 0; font: 600 22px var(--font-serif); color: var(--accent); }
+.tlib__compare-head p { margin: 4px 0 0; }
+.tlib__compare-table { width: 100%; border-collapse: collapse; min-width: 560px; table-layout: fixed; }
+.tlib__compare-table col.is-label { width: 20%; }
+.tlib__compare-table th, .tlib__compare-table td { padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px dashed var(--rule-faint); font-size: 13px; }
+.tlib__compare-table thead th { border-bottom: 1px solid var(--rule); vertical-align: bottom; }
+.tlib__compare-table thead b { display: block; margin-top: 6px; font: 600 15px var(--font-serif); color: var(--accent); }
+.tlib__compare-table tbody th { font: 700 10.5px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-tertiary); }
+.tlib__compare-table td { overflow-wrap: anywhere; }
+.tlib__compare-table td.is-best { background: var(--good-bg); }
+.tlib__compare-cover { display: flex; width: 100%; max-width: 220px; height: 84px; border-radius: 10px; overflow: hidden; background: var(--inset); }
+.tlib__compare-cover img { width: 100%; height: 100%; object-fit: cover; }
+.tlib__compare-cover .monogram--fill { font-size: 22px; }
+.tlib__best { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font: 700 10px var(--font-sans); letter-spacing: .04em; color: var(--good-ink); border: 1px solid var(--good-ink); }
+.tlib__compare-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Narrow: no columns to scroll sideways for — each figure is a block, every workshop named in it (the cell's data-name). */
+@media (max-width: 767px) {
+  .tlib__compare { padding: 14px; }
+  .tlib__compare-table { min-width: 0; table-layout: auto; }
+  .tlib__compare-table colgroup, .tlib__compare-table thead { display: none; }
+  .tlib__compare-table tr { display: block; padding: 8px 0; border-bottom: 1px dashed var(--rule-faint); }
+  .tlib__compare-table th, .tlib__compare-table td { display: block; border: 0; padding: 3px 0; }
+  .tlib__compare-table td.is-best { background: none; }
+  .tlib__compare-table td::before { content: attr(data-name); display: block; font: 600 11.5px var(--font-sans); color: var(--accent); }
+}
+
 /* The orders board: a card is dragged between columns, or moved with the control under it. */
 .trq__board-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .trq__board-hint { margin: 0; }
