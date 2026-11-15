@@ -400,6 +400,25 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/vendors/${NOWHERE_ID}/shipping/${NOWHERE_ID}/label`,
 ];
 
+/*
+ * THE WORKSHOP'S DESK (Update 3, Prompt 4b) is a second sign-in, by a link,
+ * with no password anywhere. Signed out of it, every /tailor page says how a
+ * desk is opened, and its three print pages refuse in words. Neither offers
+ * the member's form: a workshop has no member account to sign in to.
+ */
+const SIGNED_OUT_DESK_GATE = [
+  '/tailor', '/tailor/gallery', '/tailor/orders', '/tailor/clientele', '/tailor/vendors', '/tailor/team',
+  '/tailor/notes', '/tailor/proposals', '/tailor/costing', '/tailor/services', '/tailor/glossary',
+  // Without its `?t=`, the way in is the same gate.
+  '/tailor/enter',
+  `/tailor/requests/${NOWHERE_ID}`,
+];
+const SIGNED_OUT_DESK_PRINT = [
+  '/tailor/gallery/print',
+  `/tailor/notes/${NOWHERE_ID}/print`,
+  `/tailor/proposals/${NOWHERE_ID}/print`,
+];
+
 test.describe('signed out, every route refuses rather than rendering empty', () => {
   /*
    * NO `useSession`. This describe block deliberately never seeds a cookie —
@@ -426,6 +445,22 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* A print surface must not host a credential — it would print it. */
       await expect(page.locator('input[type="password"]'), `${route} renders a password field`)
         .toHaveCount(0);
+    });
+  }
+
+  for (const route of SIGNED_OUT_DESK_GATE) {
+    test(`${route} says how a workshop's desk is opened, and offers no password field`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('desk-no-session'), `${route} has no desk gate`).toBeVisible();
+      await expect(page.locator('input[type="password"]'), `${route} renders a password field`).toHaveCount(0);
+    });
+  }
+
+  for (const route of SIGNED_OUT_DESK_PRINT) {
+    test(`${route} refuses in print without a desk session, and offers no password field`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('desk-print-no-session'), `${route} does not refuse`).toBeVisible();
+      await expect(page.locator('input[type="password"]'), `${route} renders a password field`).toHaveCount(0);
     });
   }
 
@@ -555,9 +590,13 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       // Prompt 7: scanned above with a placeholder id.
       '/designer/measurements/sheet',
       '/designer/tech-packs/[id]/print',
+      // Update 3, Prompt 4b: the desk's three parameterised pages, scanned above with a placeholder id.
+      '/tailor/requests/[id]',
+      '/tailor/notes/[id]/print',
+      '/tailor/proposals/[id]/print',
     ];
     const covered = new Set([
-      ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,
+      ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,
     ]);
     const unscanned = found.filter((r) => !covered.has(r)).sort();
     expect(
