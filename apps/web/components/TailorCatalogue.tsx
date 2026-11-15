@@ -14,11 +14,11 @@
  * routes, and a piece it adds is the workshop's (0117).
  */
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { DESK, uploadToDesk } from '../lib/desk';
 import { money } from '../lib/money';
-import { categoryTone, type Catalogue, type CataloguePiece } from '../lib/tailors';
+import { categoryTone, pieceAuthor, type Catalogue, type CataloguePiece } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { Monogram } from './Monogram';
 
@@ -39,13 +39,14 @@ export function CategoryTag({ tag }: { tag: string }): React.ReactElement {
   return <span className="tcat__tag" style={{ '--c': categoryTone(tag) } as React.CSSProperties}>{tag}</span>;
 }
 
-function PieceCard({ piece }: { piece: CataloguePiece }): React.ReactElement {
+function PieceCard({ piece, onOpen }: { piece: CataloguePiece; onOpen: (id: string) => void }): React.ReactElement {
   const madeFor = [piece.madeFor, piece.madeForName].filter((x): x is string => x !== null).join(' · ');
   return (
     <article className="tcat__card" data-testid="catalogue-piece" data-piece={piece.id}>
-      <div className="tcat__img">
-        {piece.imageUrl === null ? <Monogram name={piece.title} size="fill" /> : <img src={piece.imageUrl} alt={piece.title} />}
-      </div>
+      <button type="button" className="tcat__img tcat__open" data-testid="catalogue-piece-open" data-piece={piece.id} onClick={() => onOpen(piece.id)}>
+        {piece.imageUrl === null ? <Monogram name={piece.title} size="fill" /> : <img src={piece.imageUrl} alt="" />}
+        <span className="visually-hidden">View {piece.title}</span>
+      </button>
       <div className="tcat__card-head">
         {piece.category === null ? <span /> : <CategoryTag tag={piece.category} />}
         {piece.year === null ? null : <span className="tcat__year">{piece.year}</span>}
@@ -61,6 +62,93 @@ function PieceCard({ piece }: { piece: CataloguePiece }): React.ReactElement {
       )}
       {piece.note === null ? null : <p className="tcat__note">{piece.note}</p>}
     </article>
+  );
+}
+
+/**
+ * ONE PIECE, LARGE. ← and → walk the pieces the page is showing (the category
+ * chosen above), Escape or the backdrop closes it, Tab stays inside it, and the
+ * page behind does not scroll. On a production's side it offers "a piece like
+ * this": a new request to the workshop that names the piece — by its id, so a
+ * piece renamed since is still the piece. Nothing is sent from here.
+ */
+function PieceLightbox({ pieces, openId, onClose, onGo, askHref, askLabel }: {
+  pieces: readonly CataloguePiece[];
+  openId: string;
+  onClose: () => void;
+  onGo: (id: string) => void;
+  /** Where "a piece like this" opens a request; null on the workshop's own desk. */
+  askHref: ((p: CataloguePiece) => string) | null;
+  askLabel: string;
+}): React.ReactElement | null {
+  const at = pieces.findIndex((p) => p.id === openId);
+  const piece = at < 0 ? undefined : pieces[at];
+  const prev = at > 0 ? pieces[at - 1] : undefined;
+  const next = at >= 0 ? pieces[at + 1] : undefined;
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => { close.current?.focus(); }, []);
+  useEffect(() => {
+    const was = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = was; };
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
+      if (e.key === 'ArrowLeft' && prev !== undefined) { e.preventDefault(); onGo(prev.id); return; }
+      if (e.key === 'ArrowRight' && next !== undefined) { e.preventDefault(); onGo(next.id); return; }
+      if (e.key !== 'Tab' || box.current === null) return;
+      const stops = [...box.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')];
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      if (first === undefined || last === undefined) return;
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, onGo, prev, next]);
+
+  if (piece === undefined) return null;
+  const madeFor = [piece.madeFor, piece.madeForName].filter((x): x is string => x !== null).join(' · ');
+  return (
+    <div className="tcat__lightbox" data-testid="piece-lightbox-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={box} className="tcat__lb" role="dialog" aria-modal="true" aria-labelledby="piece-lightbox-title"
+        data-testid="piece-lightbox" data-piece={piece.id}>
+        <div className="tcat__lb-img">
+          {piece.imageUrl === null ? <Monogram name={piece.title} size="fill" /> : <img src={piece.imageUrl} alt={piece.title} />}
+        </div>
+        <div className="tcat__lb-text">
+          <div className="tcat__card-head">
+            {piece.category === null ? <span /> : <CategoryTag tag={piece.category} />}
+            {piece.year === null ? null : <span className="tcat__year">{piece.year}</span>}
+          </div>
+          <h3 id="piece-lightbox-title" className="tcat__lb-title">{piece.title}</h3>
+          {madeFor === '' ? null : <p className="tcat__for">{madeFor}</p>}
+          {piece.consumption === null && piece.costMinor === null && piece.priceMinor === null ? null : (
+            <dl className="tcat__rows">
+              {piece.consumption === null ? null : <div><dt>Consumption</dt><dd>{piece.consumption}</dd></div>}
+              {piece.costMinor === null || piece.currency === null ? null : <div><dt>Cost price</dt><dd>{money(piece.costMinor, piece.currency)}</dd></div>}
+              {piece.priceMinor === null || piece.currency === null ? null : <div><dt>Charged</dt><dd>{money(piece.priceMinor, piece.currency)}</dd></div>}
+            </dl>
+          )}
+          {piece.note === null ? null : <p className="tcat__note">{piece.note}</p>}
+          <p className="tcat__lb-by">{pieceAuthor(piece)}</p>
+          {askHref === null ? null : <Link className="button" href={askHref(piece)} data-testid="piece-ask">{askLabel}</Link>}
+          <div className="tcat__lb-nav">
+            <button type="button" className="button button--ghost button--sm" disabled={prev === undefined} data-testid="piece-prev"
+              onClick={() => { if (prev !== undefined) onGo(prev.id); }}>← Previous</button>
+            <button type="button" className="button button--ghost button--sm" disabled={next === undefined} data-testid="piece-next"
+              onClick={() => { if (next !== undefined) onGo(next.id); }}>Next →</button>
+          </div>
+        </div>
+        <button ref={close} type="button" className="tcat__lb-close" data-testid="piece-close" onClick={onClose}>
+          <span aria-hidden="true">×</span><span className="visually-hidden">Close</span>
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -177,7 +265,14 @@ export function TailorCatalogue({ vendorId, vendorName, side = 'member' }: {
   const [filter, setFilter] = useState<string>('All');
   const [adding, setAdding] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   useEffect(() => { setHydrated(true); }, []);
+
+  /** Closed, focus goes back to the piece last shown — found by its id, wherever the grid has put it. */
+  const closeLightbox = useCallback((lastShown: string): void => {
+    setOpenId(null);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="catalogue-piece-open"][data-piece="${lastShown}"]`)?.focus());
+  }, []);
 
   const load = useCallback(async () => {
     const r = await fetch(listUrl).catch(() => null);
@@ -237,8 +332,13 @@ export function TailorCatalogue({ vendorId, vendorName, side = 'member' }: {
         </p>
       ) : (
         <div className="tcat__grid" data-testid="catalogue-grid">
-          {shown.map((p) => <PieceCard key={p.id} piece={p} />)}
+          {shown.map((p) => <PieceCard key={p.id} piece={p} onOpen={setOpenId} />)}
         </div>
+      )}
+      {openId === null || !shown.some((p) => p.id === openId) ? null : (
+        <PieceLightbox pieces={shown} openId={openId} onClose={() => closeLightbox(openId)} onGo={setOpenId}
+          askHref={desk ? null : (p) => `/tailor-requests?vendorId=${vendorId}&new=1&like=${p.id}`}
+          askLabel={`Ask ${vendorName} for a piece like this →`} />
       )}
     </section>
   );

@@ -20,7 +20,8 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   NO_FILTER, STATUSES, STATUS_LABEL, matchesFilter, type RequestCard, type RequestFilter, type RequestList, type RequestStatus,
 } from '../lib/tailor-requests';
-import type { TailorBreakdown } from '../lib/tailors';
+import type { Catalogue, CataloguePiece, TailorBreakdown } from '../lib/tailors';
+import { Monogram } from './Monogram';
 import { RequestBoard } from './RequestBoard';
 import { RequestFilterBar } from './RequestFilterBar';
 import { RequestsComingUp } from './RequestsComingUp';
@@ -30,8 +31,24 @@ import { TailorRequestCard } from './TailorRequestCard';
 type Phase = 'loading' | 'ready' | 'failed';
 type Tab = 'requests' | 'gallery' | 'board';
 
-function NewRequest({ vendorId, vendors, productionTitle, onClose }: {
-  vendorId: string | null; vendors: readonly { id: string; name: string }[]; productionTitle: string | null; onClose: () => void;
+/** The note a request "like this piece" starts with: what the catalogue recorded, one fact a line. */
+function likeNote(p: CataloguePiece): string {
+  const kind = [p.category, p.year === null ? null : String(p.year)].filter((x): x is string => x !== null).join(', ');
+  const madeFor = [p.madeFor, p.madeForName].filter((x): x is string => x !== null).join(' · ');
+  return [
+    `Like “${p.title}” from your catalogue${kind === '' ? '' : ` (${kind})`}.`,
+    madeFor === '' ? null : `Made for: ${madeFor}.`,
+    p.consumption === null ? null : `Consumption then: ${p.consumption}.`,
+  ].filter((x): x is string => x !== null).join('\n');
+}
+
+type Like = { state: 'reading' } | { state: 'found'; piece: CataloguePiece } | { state: 'gone' } | { state: 'unread' };
+
+function NewRequest({ vendorId, vendors, productionTitle, likePieceId, onClose }: {
+  vendorId: string | null; vendors: readonly { id: string; name: string }[]; productionTitle: string | null;
+  /** A piece of this workshop's catalogue the request is "like", by id; the form names it once it is found. */
+  likePieceId: string | null;
+  onClose: () => void;
 }): React.ReactElement {
   const router = useRouter();
   const [form, setForm] = useState({ vendorId: vendorId ?? '', subject: '', note: '', due: '', quantity: '', budget: '', currency: 'INR' });
@@ -39,9 +56,26 @@ function NewRequest({ vendorId, vendors, productionTitle, onClose }: {
   const [breakdown, setBreakdown] = useState<TailorBreakdown | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [like, setLike] = useState<Like | null>(null);
   useEffect(() => {
     void fetch('/api/tailor-breakdown').then((r) => (r.ok ? r.json() : null)).then((b: TailorBreakdown | null) => setBreakdown(b)).catch(() => undefined);
   }, []);
+  useEffect(() => {
+    if (likePieceId === null || vendorId === null) return;
+    setLike({ state: 'reading' });
+    void fetch(`/api/tailors/${vendorId}/catalogue`).then(async (r) => {
+      if (!r.ok) { setLike({ state: 'unread' }); return; }
+      const piece = ((await r.json()) as Catalogue).products.find((p) => p.id === likePieceId);
+      if (piece === undefined) { setLike({ state: 'gone' }); return; }
+      setLike({ state: 'found', piece });
+      // Only into empty fields: anything typed while the catalogue was being read stays as typed.
+      setForm((f) => ({
+        ...f,
+        subject: f.subject.trim() === '' ? `A piece like your ${piece.title}`.slice(0, 200) : f.subject,
+        note: f.note.trim() === '' ? likeNote(piece) : f.note,
+      }));
+    }).catch(() => setLike({ state: 'unread' }));
+  }, [likePieceId, vendorId]);
 
   const submit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
@@ -81,6 +115,20 @@ function NewRequest({ vendorId, vendors, productionTitle, onClose }: {
           <p className="tsend__lede">For {productionTitle ?? 'this production'}. It lands in the workshop&rsquo;s inbox with your note as the first message.</p>
         </div>
       </div>
+      {like === null ? null : like.state === 'found' ? (
+        <div className="trq__like" data-testid="new-request-like" data-piece={like.piece.id}>
+          <span className="trq__like-img">
+            {like.piece.imageUrl === null ? <Monogram name={like.piece.title} size="fill" /> : <img src={like.piece.imageUrl} alt="" />}
+          </span>
+          <span>A piece like <b>{like.piece.title}</b>, from the workshop&rsquo;s catalogue. An empty subject and note start from it; both are yours to change.</span>
+        </div>
+      ) : (
+        <p className="tsend__hint" data-testid="new-request-like" data-state={like.state}>
+          {like.state === 'reading' ? 'Reading the piece from the workshop’s catalogue…'
+            : like.state === 'gone' ? 'That piece is no longer in the workshop’s catalogue, so the request does not name it.'
+              : 'The workshop’s catalogue could not be read, so the piece is not named here. This is a failed read, not a missing piece.'}
+        </p>
+      )}
       <div className="tsend__grid">
         {vendorId !== null ? null : (
           <label className="tsend__field"><span className="tsend__label">Workshop</span>
@@ -132,7 +180,7 @@ function NewRequest({ vendorId, vendors, productionTitle, onClose }: {
   );
 }
 
-export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitle, productionTitle, openNew }: {
+export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitle, productionTitle, openNew, likePieceId = null }: {
   vendorId: string | null;
   vendorName: string | null;
   /** The `?project=` filter, or null for every production. */
@@ -141,6 +189,8 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
   /** The session's production: where a new request is created. */
   productionTitle: string | null;
   openNew: boolean;
+  /** `&like=`: the catalogue piece a new request is "like", by id. */
+  likePieceId?: string | null;
 }): React.ReactElement {
   const [phase, setPhase] = useState<Phase>('loading');
   const [data, setData] = useState<RequestList | null>(null);
@@ -217,7 +267,7 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
         <button type="button" className="button trq__new" disabled={!hydrated} aria-expanded={creating} data-testid="new-request-open"
           onClick={() => setCreating((v) => !v)}>+ New request</button>
       </div>
-      {creating ? <NewRequest vendorId={vendorId} vendors={vendors} productionTitle={productionTitle} onClose={() => setCreating(false)} /> : null}
+      {creating ? <NewRequest vendorId={vendorId} vendors={vendors} productionTitle={productionTitle} likePieceId={likePieceId} onClose={() => setCreating(false)} /> : null}
       <dl className="trq__kpis" data-testid="trq-kpis">
         {STATUSES.map((s) => {
           const on = filter.status === s;
