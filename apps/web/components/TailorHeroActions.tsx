@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The hero's four actions (design 9795–9800).
+ * The hero's actions (design 9795–9800, and Workshop access from Prompt 4b).
  *
  *   Message   — opens the conversation on this workshop's latest open request
  *               at /tailor-requests, or the New request form when there is none
@@ -9,6 +9,7 @@
  *               Raw Material tab.
  *   Shortlist — sets the standing to preferred, attributed to you.
  *   New Order — opens the order form on the Profile tab.
+ *   Workshop access — the links that open this workshop's own desk (Prompt 4b).
  *   Suspend   — sets the standing to do-not-use, with a required reason, after
  *               a confirmation.
  *
@@ -20,6 +21,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { ConfirmAction } from './ConfirmAction';
+import { WorkshopAccess } from './WorkshopAccess';
 
 export function TailorHeroActions({ vendorId, vendorName, standing, messageHref }: {
   vendorId: string;
@@ -65,6 +67,7 @@ export function TailorHeroActions({ vendorId, vendorName, standing, messageHref 
       <Link href={`/vendors/${vendorId}?order=new#orders`} className="button button--sm" data-testid="tprof-new-order">
         New Order
       </Link>
+      <WorkshopAccess vendorId={vendorId} vendorName={vendorName} />
       {standing === 'do_not_use' ? (
         <button type="button" className="button button--ghost button--sm" data-testid="tprof-unsuspend"
           onClick={() => { void setStanding('none', null); }}>

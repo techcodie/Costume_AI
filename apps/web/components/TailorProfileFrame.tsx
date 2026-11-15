@@ -29,6 +29,7 @@ import Link from 'next/link';
 import { apiFetch, readSession } from '../lib/proxy';
 import { KIND_LABEL, TAILOR_TABS, addedBy, type TailorProfile, type TailorVendor } from '../lib/tailors';
 import { ApiUnreachable, NoSession } from './StatePanels';
+import { CurrentTabInView } from './CurrentTabInView';
 import { Monogram } from './Monogram';
 import { NavIcon } from './NavIcon';
 import { PageShell } from './PageShell';
@@ -150,6 +151,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
             ) : null}
           </div>
           {vendor.tagline === null ? null : <p className="tprof__tagline">{vendor.tagline}</p>}
+          {vendor.about === null ? null : <p className="tprof__about" data-testid="tprof-about">{vendor.about}</p>}
           {vendor.city === null ? null : <span className="tprof__location">{vendor.city}</span>}
           {stats.length === 0 ? (
             <p className="tprof__nostats" data-testid="tprof-no-stats">
@@ -172,7 +174,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
           messageHref={latestOpenId === null ? `/tailor-requests?vendorId=${vendor.id}&new=1` : `/tailor-requests/${latestOpenId}`} />
       </section>
 
-      <nav className="tprof__tabs" aria-label="Workshop sections" data-testid="tprof-tabs">
+      <nav className="tprof__tabs" id="tprof-tabs" aria-label="Workshop sections" data-testid="tprof-tabs">
         {TAILOR_TABS.map((t) => {
           const n = counts[t.key] ?? null;
           return (
@@ -185,6 +187,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
           );
         })}
       </nav>
+      <CurrentTabInView stripId="tprof-tabs" />
 
       <TailorWorkingOn vendorName={vendor.name} projects={projects} projectId={session.projectId} />
 
