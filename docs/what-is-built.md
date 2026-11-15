@@ -95,6 +95,33 @@ preview25 moves it to the workshop's own desk. The old `/vendors/[id]/clientele`
 and `/vendors/[id]/requests` addresses redirect to the Catalogue and Raw
 Material tabs.
 
+## 0c · The workshop's own desk (Update 3's Prompt 4b, November 2026)
+
+A workshop opens its desk, `/tailor`, from a link a member issues on its
+profile (Workshop access). The link is the credential: only its hash is stored,
+so it is shown once; opening it gives that browser a two-hour workshop session
+in its own cookie; revoking it ends the desk on its next page, not when the two
+hours are up. The way in is throttled, and a link that does not open a desk —
+unknown, malformed, revoked — always gets the same refusal. A workshop's token
+is admitted to `/v1/tailor/*` and nothing else, and every table the workshop
+owns refuses a row for another workshop at the database (0115–0117).
+
+Where preview25 says something nothing here makes true, the desk says what is:
+
+| preview25 said | The desk says or shows | Why |
+|---|---|---|
+| "Measurements sync from the costume team" over the clientele | nothing about measurements | The desk shows no measurements |
+| Private clients are "never shared unless you tag it" | "They are on your desk only — no production can see them." | There is no tagging; a private client is behind a policy no member can pass |
+| Voice typing, with nothing said about where speech goes | "Voice typing is your browser's: in Chrome, speech is recognised by Google, and this app receives only the text." Where the browser has no speech recognition, no button | In Chrome the audio goes to Google |
+| An "AI Pipeline … fully automated" box in the sidebar | not shown | Nothing here is fully automated |
+| A new proposal's delivery already filled in | empty until the workshop types it | A figure nobody typed |
+| A cost row, with figures, for every garment of every job | a row per described garment, else per budget line, else "Style 1"; every cost cell starts empty; a style added by hand is saved only once it is named | Nothing on the sheet is a figure or a name the workshop did not enter |
+
+A piece the workshop adds to its gallery says "Added by the workshop" on both
+sides and on the printed catalogue; one a member added names them. The desk's
+counts are rows, and none is shown before it has been read; a list that could
+not be read says so rather than showing itself empty.
+
 ## 1 · Disabled is a state, not a gap
 
 **Four** sidebar items carry no `href` (`apps/web/components/Sidebar.tsx`,
