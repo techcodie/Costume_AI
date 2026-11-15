@@ -14,6 +14,13 @@
  *
  * Attachments: an image shows inline from a short-lived address; a PDF only
  * ever downloads.
+ *
+ * ── ONE VIEW, TWO SIDES ──
+ *
+ * The designer reads it at /tailor-requests/<id>; the workshop reads the same
+ * request on its own desk (Prompt 4b), through its own routes: there it replies
+ * "to team", can attach pieces from its gallery, moves the status, and cannot
+ * change the due date — that is the designer's.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -23,6 +30,7 @@ import {
   KIND_LABEL, STATUSES, STATUS_LABEL, dayText, momentText, senderText,
   type RequestDetail, type ResolvedItem,
 } from '../lib/tailor-requests';
+import { DESK, uploadToDesk } from '../lib/desk';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 
 type Phase = 'loading' | 'ready' | 'failed' | 'missing';
@@ -104,7 +112,15 @@ function Item({ item }: { item: ResolvedItem }): React.ReactElement {
   );
 }
 
-export function TailorRequestView({ id }: { id: string }): React.ReactElement {
+export function TailorRequestView({ id, side = 'member' }: {
+  id: string;
+  /** 'workshop' on the Tailor Desk: its routes, its words, and no due date to change. */
+  side?: 'member' | 'workshop';
+}): React.ReactElement {
+  const desk = side === 'workshop';
+  const base = desk ? `${DESK}/requests/${id}` : `/api/tailor-requests/${id}`;
+  const listHref = desk ? '/tailor' : '/tailor-requests';
+  const fileHref = (fileId: string): string => (desk ? `${DESK}/files/${fileId}` : `/api/tailor-request-files/${fileId}`);
   const [phase, setPhase] = useState<Phase>('loading');
   const [detail, setDetail] = useState<RequestDetail | null>(null);
   const [body, setBody] = useState('');
@@ -113,54 +129,77 @@ export function TailorRequestView({ id }: { id: string }): React.ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  /* The desk's "from gallery:" — the workshop's newest pieces with a photo, four of them as the design shows. */
+  const [gallery, setGallery] = useState<{ id: string; title: string }[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => { setHydrated(true); }, []);
 
   const load = useCallback(async () => {
-    const r = await fetch(`/api/tailor-requests/${id}`).catch(() => null);
+    const r = await fetch(base).catch(() => null);
     if (r !== null && r.status === 404) { setPhase('missing'); return; }
     if (r === null || !r.ok) { setPhase('failed'); return; }
     setDetail(await r.json() as RequestDetail);
     setPhase('ready');
-  }, [id]);
+  }, [base]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!desk) return;
+    void fetch(`${DESK}/gallery`).then(async (r) => {
+      if (!r.ok) return;
+      const body = await r.json() as { products: { id: string; title: string; imageUrl: string | null }[] };
+      setGallery(body.products.filter((p) => p.imageUrl !== null).slice(0, 4).map((p) => ({ id: p.id, title: p.title })));
+    }).catch(() => undefined);
+  }, [desk]);
 
   const patch = async (change: Record<string, unknown>): Promise<void> => {
     setError(null);
-    const r = await fetch(`/api/tailor-requests/${id}`, {
+    const r = await fetch(base, {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change),
     });
     const next = await r.json().catch(() => ({})) as RequestDetail & { error?: string };
     if (!r.ok) { setError(next.error ?? `Not changed (${r.status}).`); return; }
+    // The desk's PATCH answers with the card alone; the conversation is read again.
+    if (desk) { await load(); return; }
     setDetail(next);
   };
 
   const reply = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     setError(null);
-    if (body.trim() === '') { setError('Write a reply first.'); return; }
+    if (body.trim() === '' && files.length === 0 && picked.length === 0) { setError('Write a reply first.'); return; }
+    if (!desk && body.trim() === '') { setError('Write a reply first.'); return; }
     setBusy(true);
     try {
       const attached = [];
       for (const f of files) {
-        const up = await uploadFile(f, FILE_TYPES, f.type === 'application/pdf' ? MAX_FILE_BYTES : Math.min(MAX_IMAGE_BYTES, MAX_FILE_BYTES));
+        const max = f.type === 'application/pdf' ? MAX_FILE_BYTES : Math.min(MAX_IMAGE_BYTES, MAX_FILE_BYTES);
+        const up = desk ? await uploadToDesk(f, FILE_TYPES, max, id) : await uploadFile(f, FILE_TYPES, max);
         if ('error' in up) { setError(`${f.name}: ${up.error}`); return; }
         attached.push({ sha256: up.sha256, mediaType: up.mediaType, fileName: f.name.slice(0, 200) });
       }
-      const r = await fetch(`/api/tailor-requests/${id}/messages`, {
+      const r = await fetch(`${base}/messages`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ body: body.trim(), ...(attached.length === 0 ? {} : { files: attached }) }),
+        body: JSON.stringify({
+          body: body.trim(),
+          ...(attached.length === 0 ? {} : { files: attached }),
+          ...(desk && picked.length > 0 ? { galleryItemIds: picked } : {}),
+        }),
       });
       const next = await r.json().catch(() => ({})) as RequestDetail & { error?: string };
       if (!r.ok) { setError(next.error ?? `Not sent (${r.status}).`); return; }
       setDetail(next);
-      setBody(''); setFiles([]); setFileKey((k) => k + 1);
+      setBody(''); setFiles([]); setFileKey((k) => k + 1); setPicked([]);
     } finally {
       setBusy(false);
     }
   };
 
   if (phase === 'missing') {
-    return <section className="tsend" data-testid="trq-missing"><p>That request is not in this organisation. <Link href="/tailor-requests">Back to Tailor requests</Link></p></section>;
+    return (
+      <section className="tsend" data-testid="trq-missing">
+        <p>{desk ? 'That request is not on your desk.' : 'That request is not in this organisation.'} <Link href={listHref}>Back to {desk ? 'the Tailor Desk' : 'Tailor requests'}</Link></p>
+      </section>
+    );
   }
   if (phase === 'failed') {
     return <section className="tsend" data-testid="trq-failed"><p className="tsend__error" role="alert">The request could not be read. This is a failed request, not a missing one.</p></section>;
@@ -169,7 +208,7 @@ export function TailorRequestView({ id }: { id: string }): React.ReactElement {
   const r = detail.request;
   return (
     <div className="trq trq--open" data-testid="request-view" data-request={r.id}>
-      <p className="trq__crumbs"><Link href="/tailor-requests">Tailor requests</Link> <span aria-hidden="true">›</span> <b>{r.subject}</b></p>
+      <p className="trq__crumbs"><Link href={listHref}>{desk ? 'Inbox' : 'Tailor requests'}</Link> <span aria-hidden="true">›</span> <b>{r.subject}</b></p>
       <section className="trq__hero">
         <div className="trq__poster" aria-hidden="true" />
         <div className="trq__hero-text">
@@ -178,23 +217,25 @@ export function TailorRequestView({ id }: { id: string }): React.ReactElement {
           <p data-testid="request-view-subject">{r.subject}</p>
           <div className="trq__badges">
             <span className="tsend__badge" data-testid="request-view-sender">Sent by {senderText(r)}</span>
-            <span className="tsend__badge">To {r.vendor.name}</span>
+            {desk ? null : <span className="tsend__badge">To {r.vendor.name}</span>}
             <span className="tsend__badge is-ochre" data-testid="request-view-due">{r.dueOn === null ? 'No due date' : `Due ${dayText(r.dueOn) ?? ''}`}</span>
             <span className="tsend__badge">{KIND_LABEL[r.kind] ?? r.kind}</span>
           </div>
         </div>
         <div className="trq__hero-acts">
-          <Link className="button button--ghost" href="/tailor-requests">← Back</Link>
+          <Link className="button button--ghost" href={listHref}>← Back</Link>
           <label className="visually-hidden" htmlFor="request-status">Status</label>
           <select id="request-status" className="trq__status" value={r.status} disabled={!hydrated} data-testid="request-view-status"
             onChange={(e) => { void patch({ status: e.target.value }); }}>
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
-          <label className="trq__due">
-            <span className="tsend__label">Due</span>
-            <input type="date" className="phx__input" value={r.dueOn ?? ''} disabled={!hydrated} data-testid="request-view-due-input"
-              onChange={(e) => { void patch({ dueOn: e.target.value === '' ? null : e.target.value }); }} />
-          </label>
+          {desk ? null : (
+            <label className="trq__due">
+              <span className="tsend__label">Due</span>
+              <input type="date" className="phx__input" value={r.dueOn ?? ''} disabled={!hydrated} data-testid="request-view-due-input"
+                onChange={(e) => { void patch({ dueOn: e.target.value === '' ? null : e.target.value }); }} />
+            </label>
+          )}
         </div>
       </section>
       <dl className="trq__kpis">
@@ -209,8 +250,8 @@ export function TailorRequestView({ id }: { id: string }): React.ReactElement {
             <h3 className="tsend__title">Conversation</h3>
             <ol className="trq__thread">
               {detail.messages.map((m) => (
-                <li key={m.id} className={`trq__msg${m.author.kind === 'member' && m.author.mine ? ' is-mine' : ''}${m.author.kind === 'workshop' ? ' is-workshop' : ''}`}
-                  data-testid="request-message" data-message={m.id}>
+                <li key={m.id} className={`trq__msg${(desk ? m.author.kind === 'workshop' : m.author.kind === 'member' && m.author.mine) ? ' is-mine' : ''}${m.author.kind === 'workshop' ? ' is-workshop' : ''}`}
+                  data-testid="request-message" data-message={m.id} data-author={m.author.kind}>
                   <p className="trq__msg-head">
                     <b>{m.author.name}</b> · {m.author.kind === 'workshop' ? 'Workshop' : (m.author.role ?? 'Member')} · <time dateTime={m.createdAt ?? undefined}>{momentText(m.createdAt)}</time>
                   </p>
@@ -219,7 +260,7 @@ export function TailorRequestView({ id }: { id: string }): React.ReactElement {
                     <div className="trq__files">
                       {m.files.map((f) => (f.url !== null
                         ? <a key={f.id} href={f.url} target="_blank" rel="noopener noreferrer" data-testid="message-image"><img src={f.url} alt={f.fileName} /></a>
-                        : <a key={f.id} href={`/api/tailor-request-files/${f.id}`} download data-testid="message-file">{f.fileName}</a>))}
+                        : <a key={f.id} href={fileHref(f.id)} download data-testid="message-file">{f.fileName}</a>))}
                     </div>
                   )}
                 </li>
@@ -228,7 +269,7 @@ export function TailorRequestView({ id }: { id: string }): React.ReactElement {
           </section>
           <form className="trq__reply" onSubmit={(e) => { void reply(e); }} data-testid="reply-form">
             <label className="visually-hidden" htmlFor="reply-body">Reply</label>
-            <textarea id="reply-body" className="phx__input" rows={4} maxLength={4000} value={body} placeholder="Reply to the tailor…"
+            <textarea id="reply-body" className="phx__input" rows={4} maxLength={4000} value={body} placeholder={desk ? 'Reply to the team…' : 'Reply to the tailor…'}
               data-testid="reply-body" onChange={(e) => setBody(e.target.value)} />
             <div className="trq__reply-tools">
               <label className="button button--ghost button--sm">
@@ -237,8 +278,22 @@ export function TailorRequestView({ id }: { id: string }): React.ReactElement {
                   onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 6))} />
               </label>
               <span className="tsend__hint">{files.length === 0 ? 'Images or PDFs, up to six.' : files.map((f) => f.name).join(', ')}</span>
-              <button type="submit" className="button" disabled={busy || !hydrated} data-testid="reply-send">{busy ? 'Sending…' : 'Reply to the tailor →'}</button>
+              <button type="submit" className="button" disabled={busy || !hydrated} data-testid="reply-send">
+                {busy ? 'Sending…' : desk ? 'Reply to team →' : 'Reply to the tailor →'}
+              </button>
             </div>
+            {desk && gallery.length > 0 ? (
+              <div className="trq__from-gallery" data-testid="reply-gallery">
+                <span className="tsend__hint">from gallery:</span>
+                {gallery.map((g) => (
+                  <button key={g.id} type="button" className={`tsend__chip${picked.includes(g.id) ? ' is-on' : ''}`} aria-pressed={picked.includes(g.id)}
+                    data-testid="reply-gallery-piece" data-piece={g.id}
+                    onClick={() => setPicked((p) => (p.includes(g.id) ? p.filter((x) => x !== g.id) : [...p, g.id]))}>
+                    {g.title}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {error === null ? null : <p className="tsend__error" role="alert" data-testid="reply-error">{error}</p>}
           </form>
         </div>

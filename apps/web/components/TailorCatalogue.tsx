@@ -8,10 +8,15 @@
  * page; nothing is a figure the page did not read.
  *
  * "Download catalogue PDF" is a print route, A4, like every printed sheet here.
+ *
+ * The same screen is the workshop's own "My Gallery" on its desk (Prompt 4b,
+ * preview25 `galleryHTML`): there it reads and writes through the desk's
+ * routes, and a piece it adds is the workshop's (0117).
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
+import { DESK, uploadToDesk } from '../lib/desk';
 import { money } from '../lib/money';
 import { categoryTone, type Catalogue, type CataloguePiece } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
@@ -61,8 +66,9 @@ function PieceCard({ piece }: { piece: CataloguePiece }): React.ReactElement {
 
 const EMPTY = { title: '', category: '', year: '', madeFor: '', madeForName: '', consumption: '', cost: '', charged: '', currency: 'INR', note: '' };
 
-function AddPiece({ vendorId, categories, onAdded }: {
-  vendorId: string; categories: readonly string[]; onAdded: () => void;
+function AddPiece({ endpoint, desk, categories, onAdded }: {
+  /** Where a piece is posted: the member's /work route, or the desk's gallery. */
+  endpoint: string; desk: boolean; categories: readonly string[]; onAdded: () => void;
 }): React.ReactElement {
   const [form, setForm] = useState(EMPTY);
   const [file, setFile] = useState<File | null>(null);
@@ -81,14 +87,15 @@ function AddPiece({ vendorId, categories, onAdded }: {
     if (year !== null && (!Number.isInteger(year) || year < 1800 || year > 2100)) { setError('The year is a year, e.g. 2025.'); return; }
     setBusy(true);
     try {
-      let image: { sha256: string; mediaType: string } | null = null;
+      let image: { sha256: string; mediaType: string; projectId?: string } | null = null;
       if (file !== null) {
-        const up = await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES);
+        // The desk names the production its photo is stored with; the attach names it back.
+        const up = desk ? await uploadToDesk(file, IMAGE_TYPES, MAX_IMAGE_BYTES) : await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES);
         if ('error' in up) { setError(up.error); return; }
         image = up;
       }
       const text = (v: string): string | undefined => (v.trim() === '' ? undefined : v.trim());
-      const r = await fetch(`/api/tailors/${vendorId}/work`, {
+      const r = await fetch(endpoint, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           title: form.title.trim(), category: text(form.category), year: year ?? undefined, madeFor: text(form.madeFor),
@@ -152,13 +159,19 @@ function AddPiece({ vendorId, categories, onAdded }: {
       </div>
       {error === null ? null : <p className="tsend__error" role="alert" data-testid="piece-error">{error}</p>}
       <div className="tsend__foot">
-        <button type="submit" className="button" disabled={busy} data-testid="piece-save">{busy ? 'Saving…' : 'Add piece'}</button>
+        <button type="submit" className="button" disabled={busy} data-testid="piece-save">{busy ? 'Saving…' : desk ? 'Add product' : 'Add piece'}</button>
       </div>
     </form>
   );
 }
 
-export function TailorCatalogue({ vendorId, vendorName }: { vendorId: string; vendorName: string }): React.ReactElement {
+export function TailorCatalogue({ vendorId, vendorName, side = 'member' }: {
+  vendorId: string; vendorName: string;
+  /** 'workshop': the desk's My Gallery — its routes, its print, its words. */
+  side?: 'member' | 'workshop';
+}): React.ReactElement {
+  const desk = side === 'workshop';
+  const listUrl = desk ? `${DESK}/gallery` : `/api/tailors/${vendorId}/catalogue`;
   const [phase, setPhase] = useState<Phase>('loading');
   const [data, setData] = useState<Catalogue | null>(null);
   const [filter, setFilter] = useState<string>('All');
@@ -167,11 +180,11 @@ export function TailorCatalogue({ vendorId, vendorName }: { vendorId: string; ve
   useEffect(() => { setHydrated(true); }, []);
 
   const load = useCallback(async () => {
-    const r = await fetch(`/api/tailors/${vendorId}/catalogue`).catch(() => null);
+    const r = await fetch(listUrl).catch(() => null);
     if (r === null || !r.ok) { setPhase('failed'); return; }
     setData(await r.json() as Catalogue);
     setPhase('ready');
-  }, [vendorId]);
+  }, [listUrl]);
   useEffect(() => { void load(); }, [load]);
 
   if (phase === 'failed') {
@@ -183,19 +196,19 @@ export function TailorCatalogue({ vendorId, vendorName }: { vendorId: string; ve
     <section className="tsend" data-testid="catalogue" data-phase={phase}>
       <div className="tsend__head">
         <div>
-          <h3 className="tsend__title">{vendorName} — catalogue</h3>
+          <h3 className="tsend__title">{desk ? 'My Gallery' : `${vendorName} — catalogue`}</h3>
           <p className="tsend__lede" data-testid="catalogue-summary">
             {data === null ? 'Reading the catalogue…'
               : `${data.productCount} product${data.productCount === 1 ? '' : 's'}${data.services.length === 0 ? '' : ` · ${data.services.join(', ')}`}`}
           </p>
         </div>
         <div className="tsend__actions">
-          <Link href={`/vendors/${vendorId}/catalogue/print`} className="button button--ghost" data-testid="catalogue-print">
-            Download catalogue PDF
+          <Link href={desk ? '/tailor/gallery/print' : `/vendors/${vendorId}/catalogue/print`} className="button button--ghost" data-testid="catalogue-print">
+            Download {desk ? 'PDF catalogue' : 'catalogue PDF'}
           </Link>
           <button type="button" className="button" disabled={!hydrated} data-testid="piece-add"
             aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
-            + Add piece
+            {desk ? '+ Add product' : '+ Add piece'}
           </button>
         </div>
       </div>
@@ -204,7 +217,10 @@ export function TailorCatalogue({ vendorId, vendorName }: { vendorId: string; ve
           {data.categories.map((c) => <CategoryTag key={c.tag} tag={c.tag} />)}
         </div>
       )}
-      {adding ? <AddPiece vendorId={vendorId} categories={(data?.categories ?? []).map((c) => c.tag)} onAdded={() => { setAdding(false); void load(); }} /> : null}
+      {adding ? (
+        <AddPiece endpoint={desk ? `${DESK}/gallery` : `/api/tailors/${vendorId}/work`} desk={desk}
+          categories={(data?.categories ?? []).map((c) => c.tag)} onAdded={() => { setAdding(false); void load(); }} />
+      ) : null}
       {data === null ? null : (
         <div className="tsend__chips" role="group" aria-label="Filter by category" data-testid="catalogue-filters">
           {[{ tag: 'All', count: data.productCount }, ...data.categories].map((c) => (
@@ -216,7 +232,9 @@ export function TailorCatalogue({ vendorId, vendorName }: { vendorId: string; ve
         </div>
       )}
       {phase === 'ready' && products.length === 0 ? (
-        <p className="tsend__empty" data-testid="catalogue-empty">No pieces yet. Add what this workshop has made, with a photo of each.</p>
+        <p className="tsend__empty" data-testid="catalogue-empty">
+          {desk ? 'No products yet. Add what you have made, with a photo of each.' : 'No pieces yet. Add what this workshop has made, with a photo of each.'}
+        </p>
       ) : (
         <div className="tcat__grid" data-testid="catalogue-grid">
           {shown.map((p) => <PieceCard key={p.id} piece={p} />)}

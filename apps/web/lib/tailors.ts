@@ -36,6 +36,8 @@ export interface TailorVendor {
   assignmentCount: number;
   createdAt: string;
   tagline: string | null;
+  /** What the workshop wrote about itself on its desk (Prompt 4b); read-only here. */
+  about: string | null;
   speciality: string | null;
   masterTailor: string | null;
   teamSize: number | null;
@@ -126,6 +128,37 @@ export const TAILOR_TABS: readonly { key: string; label: string; path: string; i
   { key: 'shipping', label: 'Shipping', path: '/shipping', icon: 'couriers' },
 ];
 
+/**
+ * THE WORKSHOP'S OWN DESK (Update 3, Prompt 4b): preview25's `TD_TABS_T`
+ * (design line 16428), in its order, each a URL under /tailor. `count` names
+ * the figure /v1/tailor/me returns for the tab, where it has one.
+ */
+export const DESK_TABS: readonly { key: string; label: string; path: string; icon: string; count?: string }[] = [
+  { key: 'inbox', label: 'Inbox', path: '', icon: 'tailor-requests', count: 'inbox' },
+  { key: 'gallery', label: 'My Gallery', path: '/gallery', icon: 'library', count: 'gallery' },
+  { key: 'orders', label: 'Orders board', path: '/orders', icon: 'projects' },
+  { key: 'clientele', label: 'Clientele', path: '/clientele', icon: 'dh-clients', count: 'clientele' },
+  { key: 'vendors', label: 'Vendors', path: '/vendors', icon: 'dh-vendors', count: 'vendors' },
+  { key: 'team', label: 'Team', path: '/team', icon: 'people', count: 'team' },
+  { key: 'notes', label: 'Notepad', path: '/notes', icon: 'history', count: 'notes' },
+  { key: 'proposals', label: 'Proposals', path: '/proposals', icon: 'reports', count: 'proposals' },
+  { key: 'costing', label: 'Cost breakup', path: '/costing', icon: 'budget' },
+  { key: 'services', label: 'Services & categories', path: '/services', icon: 'settings' },
+];
+
+/**
+ * A workshop's product categories and services, as preview25 offers them
+ * (`CAT_COLORS` and `TAILOR_SERVICES`, design lines 15504–15505). The design's
+ * colours are not carried: a chip's colour is a token chosen by its place in
+ * this list.
+ */
+export const WORKSHOP_CATEGORIES = [
+  'Period wear', 'Uniforms', 'Bridal', 'Ethnic wear', 'Menswear', 'Womenswear', 'Embroidery', 'Leather', 'Kidswear', 'Rentals',
+] as const;
+export const WORKSHOP_SERVICES = [
+  'Stitching', 'Pattern making', 'Embroidery', 'Alterations', 'Ageing & distressing', 'Dyeing', 'Rentals', 'On-set fittings', 'Sourcing',
+] as const;
+
 /** One catalogue piece as `GET /v1/vendors/:id/catalogue` returns it. */
 export interface CataloguePiece {
   id: string;
@@ -142,7 +175,17 @@ export interface CataloguePiece {
   imageUrl: string | null;
   mediaType: string | null;
   createdAt: string;
-  createdBy: string;
+  /** The member who added it; null when the workshop added it on its desk. */
+  createdBy: string | null;
+  /** The workshop added it itself (Prompt 4b) — read from the row, not guessed from a missing name. */
+  byWorkshop: boolean;
+}
+
+/** "Added by Rana Osei" / "Added by the workshop" — who put a piece in the catalogue. */
+export function pieceAuthor(p: Pick<CataloguePiece, 'createdBy' | 'byWorkshop'>): string {
+  if (p.byWorkshop) return 'Added by the workshop';
+  // A member's row always names its author (users.email is NOT NULL); never credit it to the workshop.
+  return p.createdBy === null ? 'Added by a member' : `Added by ${p.createdBy}`;
 }
 
 export interface Catalogue {

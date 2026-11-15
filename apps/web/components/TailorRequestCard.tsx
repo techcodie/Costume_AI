@@ -16,11 +16,11 @@ export function TailorRequestCard({ card, href, showVendor = true }: {
   card: RequestCard;
   /** Where the card opens: the designer's /tailor-requests/<id>, or the workshop's own view. */
   href: string;
-  /** The workshop's name under the sender — off on a workshop's own desk, where it is always them. */
+  /** The workshop's name under the sender — off on a workshop's own desk, where it is always them (and a job it added is "yours"). */
   showVendor?: boolean;
 }): React.ReactElement {
   const last = card.lastMessage;
-  const who = card.sender.kind === 'workshop' ? 'Added by the workshop' : (card.sender.role ?? 'Member');
+  const who = card.sender.kind === 'workshop' ? (showVendor ? 'Added by the workshop' : 'Added by you') : (card.sender.role ?? 'Member');
   return (
     <Link href={href} className="trq__card" data-testid="request-card" data-request={card.id} data-status={card.status} data-kind={card.kind}>
       <div className="trq__top">
