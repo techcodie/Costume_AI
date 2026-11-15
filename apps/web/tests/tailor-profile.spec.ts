@@ -254,16 +254,78 @@ test.describe("a tailor's profile", () => {
  * keep their tests in apps/api/test/tailor-network.test.ts.
  */
 test.describe('the glossary and the catalogue folds', () => {
-  // The six drawings were the old guide's; the Glossary tab draws one numbered figure, numbered by row.
+  /*
+   * The figure draws each row WHERE IT IS TAKEN, carrying the row's number — never at a spot chosen by
+   * the row's position, which is what the first figure did ("1" sat on the chest whatever row 1 was).
+   * Each mark and number is found by its row's id; the number on the figure is checked against the
+   * number the table shows for that same row.
+   */
+  test('each measurement is drawn where it is taken, with its own row\'s number; one nothing places is listed, then placed', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'tg-figure');
+    const id = await vendor(org, 'Needle Row');
+    const poms = await withSql((sql) => sql<{ id: string; name: string }[]>`
+      insert into pom_definitions (org_id, name, code, description, body_region) values
+        (${org.orgId}, 'Chest', 'chest', 'Around the fullest part', null),
+        (${org.orgId}, 'Waist', 'waist', null, 'waist'),
+        (${org.orgId}, 'Under bust', 'under-bust', null, 'under-bust'),
+        (${org.orgId}, 'Inseam', 'inseam', null, null),
+        (${org.orgId}, 'Across back', 'across-back', null, null)
+      returning id, name`);
+    const idOf = (name: string): string => poms.find((p) => p.name === name)?.id ?? '';
+    await page.goto(`/vendors/${id}/glossary`);
+    await expect(page.getByTestId('glossary')).toHaveAttribute('data-phase', 'ready');
+    await expect(page.getByTestId('glossary-row')).toHaveCount(5);
+
+    // Where each is drawn: by its region where set, by its name where not — and the mark says which.
+    const mark = (name: string) => page.locator(`[data-testid="glossary-figure-mark"][data-pom="${idOf(name)}"]`);
+    await expect(page.getByTestId('glossary-figure-mark')).toHaveCount(4);
+    await expect(mark('Chest')).toHaveAttribute('data-region', 'chest');
+    await expect(mark('Chest')).toHaveAttribute('data-by-name', 'true');
+    await expect(mark('Waist')).toHaveAttribute('data-region', 'waist');
+    await expect(mark('Waist')).toHaveAttribute('data-by-name', 'false');
+    await expect(mark('Under bust')).toHaveAttribute('data-region', 'under-bust');
+    await expect(mark('Inseam')).toHaveAttribute('data-region', 'inseam');
+    await expect(mark('Across back')).toHaveCount(0);
+    await expect(page.getByTestId('glossary-figure-unplaced')).toContainText('Across back');
+
+    // The number on the figure is the number the table shows for that same row.
+    for (const name of ['Chest', 'Waist', 'Under bust', 'Inseam']) {
+      const shown = (await page.locator(`[data-testid="glossary-row"][data-pom="${idOf(name)}"] .tgl__n`).textContent()) ?? '';
+      expect(shown, `${name} has a row number`).toMatch(/^\d+$/);
+      await expect(page.locator(`[data-testid="glossary-figure-number"][data-pom="${idOf(name)}"]`)).toHaveText(shown);
+    }
+
+    // No two numbers sit on top of each other — the chest bands crowd, and are pushed apart.
+    const centres = await page.locator('[data-testid="glossary-figure-number"] circle').evaluateAll(
+      (cs) => cs.map((c) => [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]));
+    expect(centres).toHaveLength(4);
+    for (const [i, [ax, ay]] of centres.entries()) {
+      for (const [bx, by] of centres.slice(i + 1)) expect(Math.hypot((ax ?? 0) - (bx ?? 0), (ay ?? 0) - (by ?? 0))).toBeGreaterThanOrEqual(19);
+    }
+
+    // Working on a row lights its mark and fades the rest.
+    await page.locator(`[data-testid="glossary-row"][data-pom="${idOf('Chest')}"]`).hover();
+    await expect(mark('Chest')).toHaveClass(/is-active/);
+    await expect(mark('Waist')).not.toHaveClass(/is-active/);
+
+    // "Taken at" places the one nothing placed — drawn at once, and saved: it is there after a reload, and in the row.
+    const across = page.locator(`[data-testid="glossary-row"][data-pom="${idOf('Across back')}"]`);
+    await expect(across.getByTestId('glossary-where')).toHaveValue('');
+    await across.getByTestId('glossary-where').selectOption('upper-bust');
+    await expect(mark('Across back')).toHaveAttribute('data-region', 'upper-bust');
+    await expect(page.getByTestId('glossary-figure-unplaced')).toHaveCount(0);
+    await expect(across.getByTestId('glossary-save-state')).toHaveText('Saved');
+    await page.reload();
+    await expect(page.getByTestId('glossary-figure-mark')).toHaveCount(5);
+    await expect(mark('Across back')).toHaveAttribute('data-by-name', 'false');
+    const [stored] = await withSql((sql) => sql<{ body_region: string | null }[]>`select body_region from pom_definitions where id = ${idOf('Across back')}`);
+    expect(stored?.body_region).toBe('upper-bust');
+  });
+
   // The study materials stay on the Measurement Guide, in a fold, where a shared sheet is said to land.
-  test('the glossary figure is numbered by the rows, and a link is added as study material', async ({ page, context }) => {
+  test('a link is added as study material on the Measurement Guide', async ({ page, context }) => {
     const org = await signedIn(page, context, 'tg-guide');
     const id = await vendor(org, 'Needle Row');
-    await withSql((sql) => sql`insert into pom_definitions (org_id, name, code, description) values
-      (${org.orgId}, 'Chest', 'chest', 'Around the fullest part'), (${org.orgId}, 'Waist', 'waist', null), (${org.orgId}, 'Inseam', 'inseam', null)`);
-    await page.goto(`/vendors/${id}/glossary`);
-    await expect(page.getByTestId('glossary-row')).toHaveCount(3);
-    await expect(page.getByTestId('glossary-figure-number')).toHaveCount(3);
     await page.goto(`/vendors/${id}/guide`);
     await page.getByTestId('study-materials-fold').locator('summary').click();
     await expect(page.getByTestId('study-materials')).toHaveAttribute('data-hydrated', 'true');

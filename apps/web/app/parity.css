@@ -836,25 +836,51 @@ a.dhome__jump-tile:hover { border-color: var(--ink-tertiary); }
 .tgd__chart { color: var(--highlight-ink); font-weight: 700; }
 .tgd__image { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 
-/* ── Measurement glossary (design .mg-fig, .mg-table, .mg-no) ── */
-.tgl__layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
-.tgl__left { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+/* ── Measurement glossary: the figure (GlossaryFigure.tsx) beside the table ──
+ * The body is a filled front view whose outline is its stroke drawn behind the
+ * fill, so only the outer edge shows. Measurements are ochre — a tape across
+ * the body for a girth, a line along a limb for a length, dashed when taken on
+ * the back — and every number is the table's, in the same navy disc. */
+.tgl__layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; align-items: start; }
+.tgl__left { display: flex; flex-direction: column; gap: 8px; align-items: stretch; position: sticky; top: 12px; }
 .tgl__right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.tgl__fig { width: 100%; max-width: 260px; background: var(--panel); border: 1px solid var(--rule-faint); border-radius: 12px; }
-.tgl__outline { stroke: var(--rule-strong); }
-.tgl__dot { fill: var(--highlight); }
-.tgl__dot-n { fill: var(--on-accent); font: 700 10px var(--font-sans); }
+.tgl__figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.tgl__fig { display: block; width: 100%; max-width: 320px; margin: 0 auto; background: var(--panel); border-radius: 12px; }
+.tgl__body-line { fill: none; stroke: var(--accent); stroke-width: 3.4; stroke-linejoin: round; }
+.tgl__body-fill { fill: color-mix(in srgb, var(--accent) 8%, var(--surface)); stroke: none; }
+.tgl__caption { font: 700 9px var(--font-sans); letter-spacing: .14em; fill: var(--ink-tertiary); }
+.tgl__tape { fill: none; stroke: var(--highlight); stroke-width: 2.6; stroke-linecap: round; }
+.tgl__tape.is-back { stroke-dasharray: 5 4; }
+.tgl__end { fill: var(--highlight); }
+.tgl__tick { fill: none; stroke: var(--highlight); stroke-width: 2; stroke-linecap: round; }
+.tgl__ext { fill: none; stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 2 3; }
+.tgl__badge { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.tgl__badge-n { fill: var(--on-accent); font: 700 10px var(--font-sans); }
+.tgl__mark, .tgl__num { transition: opacity .15s ease; }
+.tgl__fig.has-active :is(.tgl__mark, .tgl__num):not(.is-active) { opacity: .22; }
+.tgl__mark.is-active .tgl__tape { stroke: var(--highlight-ink); stroke-width: 3.6; }
+.tgl__mark.is-active :is(.tgl__end, .tgl__tick) { fill: var(--highlight-ink); stroke: var(--highlight-ink); }
+.tgl__num.is-active .tgl__badge { fill: var(--highlight-ink); }
+.tgl__legend { display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.45; color: var(--ink-tertiary); }
+.tgl__key { display: inline-block; width: 18px; height: 0; border-top: 2.6px solid var(--highlight); vertical-align: middle; }
+.tgl__key.is-back { border-top-style: dashed; }
+.tgl__unplaced { color: var(--ink-body); }
 .tgl__chart { width: 100%; border-radius: 12px; border: 1px solid var(--rule-soft); }
 .tgl__n {
   display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
-  background: var(--highlight); color: var(--on-accent); font: 700 10.5px var(--font-sans);
+  background: var(--accent); color: var(--on-accent); font: 700 10.5px var(--font-sans);
 }
+.tgl__row.is-active td { background: color-mix(in srgb, var(--highlight) 10%, transparent); }
+.tgl__row.is-active .tgl__n { background: var(--highlight-ink); }
 .tgl__input {
   width: 100%; box-sizing: border-box; border: 1px solid var(--rule-faint); border-radius: 8px; padding: 6px 8px;
   font: 500 12.5px var(--font-sans); color: var(--ink); background: var(--surface);
 }
-textarea.tgl__input { min-height: 46px; resize: vertical; }
-.tgl__add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; }
+textarea.tgl__input { min-height: 68px; resize: vertical; }
+.tgl__what { width: 34%; }
+.tgl__where { margin-top: 6px; font-size: 12px; color: var(--ink-body); }
+.tgl__add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.2fr) auto; gap: 8px; }
+.tgl__add .tgl__where { margin-top: 0; }
 
 /* ── Moodboard (design .mb-masonry, .mood-pick, .cap-grid) ── */
 .tmood__masonry { column-count: 4; column-gap: 12px; }
@@ -1034,11 +1060,16 @@ textarea.tgl__input { min-height: 46px; resize: vertical; }
   .tmood__masonry { column-count: 3; }
   .trq__kpis, .trq__board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tsend__grid.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tgl__add { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
   .tsend { padding: 14px; }
   .tsend__grid, .tsend__grid.is-three, .tsend__grid.is-four { grid-template-columns: 1fr; }
   .tgl__layout { grid-template-columns: 1fr; }
+  /* Stacked, the figure scrolls away with the page rather than sitting over the table. */
+  .tgl__left { position: static; }
+  /* Names and "Taken at" stay readable; the table scrolls inside its panel, the page never does. */
+  .tgl__table { min-width: 560px; }
   .tgl__add { grid-template-columns: 1fr; }
   .tgd__points { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tshp__addr, .tshp__label-body { grid-template-columns: 1fr; }
