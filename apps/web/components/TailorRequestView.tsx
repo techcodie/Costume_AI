@@ -23,25 +23,35 @@
  * change the due date — that is the designer's.
  */
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { money } from '../lib/money';
 import {
-  KIND_LABEL, STATUSES, STATUS_LABEL, dayText, dueLong, momentText, senderText,
+  ITEM_KIND_LABEL, KIND_LABEL, STATUSES, STATUS_LABEL, dayText, dueLong, momentText, senderText,
   type RequestDetail, type ResolvedItem,
 } from '../lib/tailor-requests';
 import { DESK, uploadToDesk } from '../lib/desk';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
+import { Monogram } from './Monogram';
 
 type Phase = 'loading' | 'ready' | 'failed' | 'missing';
 const FILE_TYPES = [...IMAGE_TYPES, 'application/pdf'] as const;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
+/**
+ * The sentences each side writes most, a tap away. A tap puts the words in the
+ * reply box — it never sends — so each can be finished or changed first.
+ */
+const QUICK_REPLIES: Record<'member' | 'workshop', readonly string[]> = {
+  workshop: ['Received — we start this week.', 'The quote is on its way.', 'Ready for the fitting.', 'Ready for pickup.', 'Please send the measurements.'],
+  member: ['Approved — please go ahead.', 'Could you send a photo?', 'The fitting is confirmed.', 'Please send the quote.'],
+};
+
 function Item({ item }: { item: ResolvedItem }): React.ReactElement {
   const where = [item.scene ?? (item.sceneMissing ? 'a scene no longer in the breakdown' : null), item.characterName]
     .filter((x): x is string => x !== null).join(' · ');
   if (item.missing) {
-    return <li className="trq__item is-missing" data-testid="request-item" data-kind={item.kind}>This {KIND_LABEL[item.kind]?.toLowerCase() ?? 'item'} no longer exists.</li>;
+    return <li className="trq__item is-missing" data-testid="request-item" data-kind={item.kind}>This {ITEM_KIND_LABEL[item.kind]?.toLowerCase() ?? 'item'} no longer exists.</li>;
   }
   return (
     <li className="trq__item" data-testid="request-item" data-kind={item.kind}>
@@ -132,7 +142,17 @@ export function TailorRequestView({ id, side = 'member' }: {
   /* The desk's "from gallery:" — the workshop's newest pieces with a photo, four of them as the design shows. */
   const [gallery, setGallery] = useState<{ id: string; title: string }[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
+  const replyBox = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { setHydrated(true); }, []);
+
+  const quick = (words: string): void => {
+    setBody((b) => (b.trim() === '' ? words : `${b.trimEnd()} ${words}`));
+    const box = replyBox.current;
+    if (box === null) return;
+    box.focus();
+    // The caret after the words, so typing carries straight on.
+    requestAnimationFrame(() => { box.setSelectionRange(box.value.length, box.value.length); });
+  };
 
   const load = useCallback(async () => {
     const r = await fetch(base).catch(() => null);
@@ -207,11 +227,15 @@ export function TailorRequestView({ id, side = 'member' }: {
   if (detail === null) return <section className="tsend" data-testid="trq-loading" aria-busy="true"><p className="tsend__hint">Reading the request…</p></section>;
   const r = detail.request;
   const due = dueLong(r.dueOn, r.status);
+  // The request's own first picture, in its own item order; else the production's monogram, its colour the same everywhere.
+  const poster = detail.items.find((it) => !it.missing && (it.image?.url ?? null) !== null)?.image?.url ?? null;
   return (
     <div className="trq trq--open" data-testid="request-view" data-request={r.id}>
       <p className="trq__crumbs"><Link href={listHref}>{desk ? 'Inbox' : 'Tailor requests'}</Link> <span aria-hidden="true">›</span> <b>{r.subject}</b></p>
       <section className="trq__hero">
-        <div className="trq__poster" aria-hidden="true" />
+        <div className="trq__poster" aria-hidden="true" data-testid="request-poster" data-poster={poster === null ? 'monogram' : 'image'}>
+          {poster === null ? <Monogram name={r.project.title} size="fill" /> : <img src={poster} alt="" />}
+        </div>
         <div className="trq__hero-text">
           <span className="trq__kicker">{r.project.type ?? 'Production'}{r.project.house === null ? '' : ` · ${r.project.house}`}</span>
           <h3>{r.project.title}</h3>
@@ -225,6 +249,8 @@ export function TailorRequestView({ id, side = 'member' }: {
         </div>
         <div className="trq__hero-acts">
           <Link className="button button--ghost" href={listHref}>← Back</Link>
+          <Link className="button button--ghost" href={desk ? `/tailor/requests/${r.id}/print` : `/tailor-requests/${r.id}/print`}
+            data-testid="request-print">Print job card</Link>
           <label className="visually-hidden" htmlFor="request-status">Status</label>
           <select id="request-status" className="trq__status" value={r.status} disabled={!hydrated} data-testid="request-view-status"
             onChange={(e) => { void patch({ status: e.target.value }); }}>
@@ -269,8 +295,15 @@ export function TailorRequestView({ id, side = 'member' }: {
             </ol>
           </section>
           <form className="trq__reply" onSubmit={(e) => { void reply(e); }} data-testid="reply-form">
+            <div className="trq__quick" role="group" aria-label="Quick replies" data-testid="quick-replies">
+              {QUICK_REPLIES[side].map((words) => (
+                <button key={words} type="button" className="tsend__chip" disabled={!hydrated} data-testid="quick-reply" onClick={() => quick(words)}>
+                  {words}
+                </button>
+              ))}
+            </div>
             <label className="visually-hidden" htmlFor="reply-body">Reply</label>
-            <textarea id="reply-body" className="phx__input" rows={4} maxLength={4000} value={body} placeholder={desk ? 'Reply to the team…' : 'Reply to the tailor…'}
+            <textarea id="reply-body" ref={replyBox} className="phx__input" rows={4} maxLength={4000} value={body} placeholder={desk ? 'Reply to the team…' : 'Reply to the tailor…'}
               data-testid="reply-body" onChange={(e) => setBody(e.target.value)} />
             <div className="trq__reply-tools">
               <label className="button button--ghost button--sm">

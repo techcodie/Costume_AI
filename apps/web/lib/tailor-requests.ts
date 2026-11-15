@@ -17,6 +17,17 @@ export const KIND_LABEL: Record<string, string> = {
   budget: 'Budget', shipment: 'Shipment', proposal: 'Proposal',
 };
 
+/**
+ * What an ITEM of a request is, in a word or two — the items' own vocabulary
+ * (`ITEM_KINDS` in apps/api/src/tailor/requests.ts), which is not the
+ * requests' one above: a budget request carries `budget_line` items.
+ */
+export const ITEM_KIND_LABEL: Record<string, string> = {
+  costume: 'Costume', character: 'Character', moodboard_image: 'Moodboard', costume_image: 'Image', pattern: 'Pattern',
+  inventory_item: 'Inventory', material_request: 'Material', budget_line: 'Budget line', shipment: 'Shipment',
+  measurement_guide: 'Guide',
+};
+
 export interface RequestCard {
   id: string;
   kind: string;

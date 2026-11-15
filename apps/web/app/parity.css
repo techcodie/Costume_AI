@@ -1079,6 +1079,42 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
 .trq__soon-list a:hover { text-decoration: underline; }
 .trq__soon-list small { font-size: 11px; color: var(--ink-tertiary); overflow-wrap: anywhere; }
 
+/* The request's poster — its first picture, else the production's monogram — and the reply box's quick replies. */
+.trq__poster { overflow: hidden; display: grid; }
+.trq__poster img { width: 100%; height: 100%; object-fit: cover; }
+.trq__poster .monogram--fill { font-size: 22px; letter-spacing: .04em; }
+.trq__quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.trq__quick .tsend__chip { font-size: 12px; }
+
+/* A request as a job card (A4): known facts printed, the floor's work left for a pen. */
+.jobcard__head { display: flex; justify-content: space-between; gap: var(--space-lg); align-items: flex-start; }
+.jobcard__head-text { min-width: 0; }
+.jobcard__ref { flex: none; border: 2px solid var(--ink); border-radius: 8px; padding: 6px 12px; text-align: center; }
+.jobcard__ref small { display: block; font: 700 9px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-tertiary); }
+.jobcard__ref b { font: 700 16px var(--font-mono); letter-spacing: .04em; color: var(--ink); }
+.jobcard__brief { margin: 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.jobcard__n { font: 600 12px var(--font-sans); color: var(--ink-tertiary); }
+.jobcard__items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
+.jobcard__items li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: start; break-inside: avoid; }
+.jobcard__items img { width: 56px; height: 70px; object-fit: cover; border: 1px solid var(--rule); border-radius: 4px; }
+.jobcard__kind {
+  box-sizing: border-box; width: 56px; min-height: 40px; display: grid; place-items: center; border: 1px dashed var(--rule-strong); border-radius: 4px;
+  font: 700 7.5px var(--font-sans); letter-spacing: .02em; text-transform: uppercase; color: var(--ink-tertiary); text-align: center; padding: 2px;
+}
+.jobcard__items b { display: block; font-size: 12.5px; color: var(--ink); }
+.jobcard__items small { display: block; font-size: 11px; color: var(--ink-tertiary); overflow-wrap: anywhere; }
+.jobcard__stages td { height: 28px; }
+.jobcard__stages td:first-child { font-weight: 600; white-space: nowrap; width: 22%; }
+.jobcard__stages td:nth-child(2) { width: 8%; text-align: center; }
+.jobcard__box { display: inline-block; width: 14px; height: 14px; border: 1.5px solid var(--ink); border-radius: 3px; vertical-align: middle; }
+.jobcard__fill { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 24px; }
+.jobcard__fill div { border-bottom: 1px solid var(--ink); padding-top: 26px; }
+.jobcard__fill span { display: block; transform: translateY(18px); font-size: 10.5px; color: var(--ink-tertiary); }
+@media (max-width: 700px) {
+  .jobcard__items, .jobcard__fill { grid-template-columns: 1fr; }
+  .jobcard__head { flex-direction: column; }
+}
+
 @media (max-width: 1023px) {
   .tgd__cards { grid-template-columns: 1fr; }
   .tshp__layout, .trq__open-grid { grid-template-columns: 1fr; }

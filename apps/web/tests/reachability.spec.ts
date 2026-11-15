@@ -398,6 +398,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   // A workshop's catalogue and a shipping label, printed (Update 3, Prompt 3b).
   `/vendors/${NOWHERE_ID}/catalogue/print`,
   `/vendors/${NOWHERE_ID}/shipping/${NOWHERE_ID}/label`,
+  // One request as a job card.
+  `/tailor-requests/${NOWHERE_ID}/print`,
 ];
 
 /*
@@ -417,6 +419,7 @@ const SIGNED_OUT_DESK_PRINT = [
   '/tailor/gallery/print',
   `/tailor/notes/${NOWHERE_ID}/print`,
   `/tailor/proposals/${NOWHERE_ID}/print`,
+  `/tailor/requests/${NOWHERE_ID}/print`,
 ];
 
 test.describe('signed out, every route refuses rather than rendering empty', () => {
@@ -594,6 +597,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/tailor/requests/[id]',
       '/tailor/notes/[id]/print',
       '/tailor/proposals/[id]/print',
+      // A request as a job card, on either side: scanned above with a placeholder id.
+      '/tailor-requests/[id]/print',
+      '/tailor/requests/[id]/print',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,
