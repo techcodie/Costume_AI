@@ -348,7 +348,7 @@
 .tinv__pill.is-out { background: var(--ink); color: var(--on-accent); }
 
 /* ── Quote ────────────────────────────────────────────────────────────── */
-.tquote__bar, .tquote__status { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: end; }
+.tquote__bar, .tquote__status { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: flex-end; }
 .tquote__section { display: flex; flex-direction: column; gap: var(--space-sm); }
 .tquote__section-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--rule); padding-bottom: var(--space-xs); }
 .tquote__table { width: 100%; border-collapse: collapse; font-size: var(--size-meta); }
