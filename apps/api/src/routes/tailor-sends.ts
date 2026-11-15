@@ -32,6 +32,7 @@ import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { productionBreakdown, productionCharacters } from '../tailor/production.js';
 import { MessageTooLong, money, subjectOf, writeRequest, type NewFile, type NewItem } from '../tailor/requests.js';
+import { BODY_REGIONS } from './measurement-specs.js';
 
 const SCENE_KEY = /^(p|m|a):[0-9a-z]+$/;
 const CHANGE_KEY = /^c:[^:]+:(p|m|a):[0-9a-z]+$/;
@@ -420,18 +421,21 @@ export function registerTailorSends(app: FastifyInstance, orgRoute: OrgRouteWrap
 
   /**
    * Edit a glossary row in place. The existing library routes (GET and POST in
-   * measurement-specs.ts) cannot change a description; this can. The CODE is the
-   * row's identity and does not follow a rename.
+   * measurement-specs.ts) cannot change a description or say where a row is
+   * taken; this can. The CODE is the row's identity and does not follow a rename.
+   * The region is the library's own vocabulary — the same list
+   * `pom_definitions_body_region_valid` allows — and null says "not set".
    */
   app.patch('/v1/pom-definitions/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'measurement id must be a uuid' });
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const extra = unknownFields(body, ['name', 'description']);
+    const extra = unknownFields(body, ['name', 'description', 'bodyRegion']);
     if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
     const read = readFields([
       { key: 'name', column: 'name', kind: 'text', max: 80, required: true },
       { key: 'description', column: 'description', kind: 'text', max: 300 },
+      { key: 'bodyRegion', column: 'body_region', kind: 'enum', options: [...BODY_REGIONS] },
     ], body, 'update');
     if ('error' in read) return reply.code(400).send({ error: read.error });
     if (read.values.size === 0) return reply.code(400).send({ error: 'nothing to change' });
@@ -439,8 +443,9 @@ export function registerTailorSends(app: FastifyInstance, orgRoute: OrgRouteWrap
     const values: unknown[] = [];
     for (const [c, v] of read.values) { values.push(v); sets.push(`"${c}" = $${values.length}`); }
     values.push(id);
-    const rows = await tx.unsafe<{ id: string; name: string; code: string; description: string | null }[]>(
-      `update pom_definitions set ${sets.join(', ')} where id = $${values.length}::uuid returning id, name, code, description`,
+    const rows = await tx.unsafe<{ id: string; name: string; code: string; description: string | null; bodyRegion: string | null }[]>(
+      `update pom_definitions set ${sets.join(', ')} where id = $${values.length}::uuid
+       returning id, name, code, description, body_region as "bodyRegion"`,
       values as never[]);
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'measurement not found' });

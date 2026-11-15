@@ -542,6 +542,13 @@ describe('the catalogue, garment types and the glossary', () => {
     const r = await call('PATCH', `/v1/pom-definitions/${waist?.id ?? ''}`, { description: 'At the natural waist.' });
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json().pom.description).toBe('At the natural waist.');
+    // Where it is taken: the library's own regions, set and cleared; anything else refused.
+    const placed = await call('PATCH', `/v1/pom-definitions/${waist?.id ?? ''}`, { bodyRegion: 'waist' });
+    expect(placed.statusCode, placed.body).toBe(200);
+    expect(placed.json().pom).toMatchObject({ bodyRegion: 'waist', description: 'At the natural waist.' });
+    expect((await call('PATCH', `/v1/pom-definitions/${waist?.id ?? ''}`, { bodyRegion: 'elbow' })).statusCode).toBe(400);
+    const cleared = await call('PATCH', `/v1/pom-definitions/${waist?.id ?? ''}`, { bodyRegion: null });
+    expect(cleared.json().pom.bodyRegion).toBeNull();
     expect((await call('GET', '/v1/measurement-charts/latest')).json().chart).toBeNull();
     const sha256 = await upload(PNG);
     expect((await call('PUT', `/v1/measurement-charts/latest?projectId=${projectId}`, { sha256, mediaType: 'image/png' })).statusCode).toBe(201);
