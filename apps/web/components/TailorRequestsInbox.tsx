@@ -17,9 +17,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { STATUSES, STATUS_LABEL, type RequestCard, type RequestList, type RequestStatus } from '../lib/tailor-requests';
+import {
+  NO_FILTER, STATUSES, STATUS_LABEL, matchesFilter, type RequestCard, type RequestFilter, type RequestList, type RequestStatus,
+} from '../lib/tailor-requests';
 import type { TailorBreakdown } from '../lib/tailors';
 import { RequestBoard } from './RequestBoard';
+import { RequestFilterBar } from './RequestFilterBar';
 import { RequestsComingUp } from './RequestsComingUp';
 import { TailorCatalogue } from './TailorCatalogue';
 import { TailorRequestCard } from './TailorRequestCard';
@@ -146,6 +149,7 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
   const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
   const [galleryCount, setGalleryCount] = useState<number | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [filter, setFilter] = useState<RequestFilter>(NO_FILTER);
   useEffect(() => { setHydrated(true); }, []);
 
   const query = new URLSearchParams();
@@ -197,6 +201,7 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
     return <section className="tsend" data-testid="trq-failed"><p className="tsend__error" role="alert">The requests could not be read. This is a failed request, not an empty inbox.</p></section>;
   }
   const requests = data?.requests ?? [];
+  const shown = requests.filter((c) => matchesFilter(c, filter));
   return (
     <div className="trq" data-testid="tailor-requests" data-phase={phase}>
       <div className="trq__filters">
@@ -214,12 +219,21 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
       </div>
       {creating ? <NewRequest vendorId={vendorId} vendors={vendors} productionTitle={productionTitle} onClose={() => setCreating(false)} /> : null}
       <dl className="trq__kpis" data-testid="trq-kpis">
-        {STATUSES.map((s) => (
-          <div key={s} className={`trq__kpi is-${s}`} data-testid={`trq-kpi-${s}`}>
-            <dt>{STATUS_LABEL[s]}</dt>
-            <dd>{data === null ? '—' : data.statusCounts[s]}</dd>
-          </div>
-        ))}
+        {STATUSES.map((s) => {
+          const on = filter.status === s;
+          return (
+            <div key={s} className={`trq__kpi is-${s}${on ? ' is-on' : ''}`} data-testid={`trq-kpi-${s}`}>
+              <dt>
+                {/* A tile shows only its status, in the list; pressed again, every status. */}
+                <button type="button" className="trq__kpi-hit" aria-pressed={on} disabled={!hydrated} data-testid={`trq-kpi-${s}-toggle`}
+                  onClick={() => { setFilter((f) => ({ ...f, status: on ? null : s })); setTab('requests'); }}>
+                  {STATUS_LABEL[s]}<span className="visually-hidden"> — show only these</span>
+                </button>
+              </dt>
+              <dd>{data === null ? '—' : data.statusCounts[s]}</dd>
+            </div>
+          );
+        })}
       </dl>
       {data === null || tab === 'gallery' ? null : (
         <RequestsComingUp requests={requests} hrefOf={(c) => `/tailor-requests/${c.id}`} showVendor={vendorId === null}
@@ -240,15 +254,24 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
           data-testid="trq-tab-board" onClick={() => setTab('board')}>Orders board</button>
       </div>
       {tab === 'gallery' && vendorId !== null ? <TailorCatalogue vendorId={vendorId} vendorName={vendorName ?? 'This workshop'} /> : null}
+      {tab === 'requests' && phase === 'ready' && requests.length > 0 ? (
+        <RequestFilterBar requests={requests} shown={shown.length} filter={filter} onChange={setFilter}
+          clearStatus={() => setFilter((f) => ({ ...f, status: null }))} placeholder="Search subject, production, workshop, messages…" />
+      ) : null}
       {tab === 'requests' ? (
         phase === 'ready' && requests.length === 0 ? (
           <div className="tsend__empty" data-testid="trq-empty">
             <b>No requests yet</b>
             <p>A request appears here when your team sends a workshop a guide, a pattern, a budget, or anything else from its profile.</p>
           </div>
+        ) : phase === 'ready' && shown.length === 0 ? (
+          <div className="tsend__empty" data-testid="trq-no-match">
+            <b>Nothing here matches</b>
+            <p>No request {filter.status === null ? '' : `marked “${STATUS_LABEL[filter.status]}” `}has these words or this production.</p>
+          </div>
         ) : (
           <div className="trq__grid">
-            {requests.map((c) => <TailorRequestCard key={c.id} card={c} href={`/tailor-requests/${c.id}`} />)}
+            {shown.map((c) => <TailorRequestCard key={c.id} card={c} href={`/tailor-requests/${c.id}`} />)}
           </div>
         )
       ) : null}

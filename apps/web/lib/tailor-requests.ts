@@ -94,6 +94,29 @@ export interface RequestList {
   statusCounts: Record<RequestStatus, number>;
 }
 
+/** A status from an address (`?status=quoted`), or null when it names none of the four. */
+export function parseStatus(v: string | null | undefined): RequestStatus | null {
+  return STATUSES.find((s) => s === v) ?? null;
+}
+
+/** What an inbox is narrowed to: one status, one production (by id), and words to look for. */
+export interface RequestFilter { status: RequestStatus | null; projectId: string | null; q: string }
+export const NO_FILTER: RequestFilter = { status: null, projectId: null, q: '' };
+
+export function isFiltered(f: RequestFilter): boolean {
+  return f.status !== null || f.projectId !== null || f.q.trim() !== '';
+}
+
+/** A card passes when it has the status and the production, and the words appear in what the card says. */
+export function matchesFilter(c: RequestCard, f: RequestFilter): boolean {
+  if (f.status !== null && c.status !== f.status) return false;
+  if (f.projectId !== null && c.project.id !== f.projectId) return false;
+  const q = f.q.trim().toLocaleLowerCase();
+  if (q === '') return true;
+  return [c.subject, c.project.title, c.project.house ?? '', c.vendor.name, c.sender.name, c.note ?? '', c.lastMessage?.body ?? '']
+    .some((t) => t.toLocaleLowerCase().includes(q));
+}
+
 /** "5 Dec 2026", or null. Dates are stored as `YYYY-MM-DD` and shown in the reader's day, not converted. */
 export function dayText(isoDate: string | null): string | null {
   if (isoDate === null) return null;

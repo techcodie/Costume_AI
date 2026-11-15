@@ -67,11 +67,13 @@ export async function setupDesk(browser: Browser, context: BrowserContext, label
 export async function insertRequest(w: Workshop, r: {
   subject: string; status: 'new' | 'in_progress' | 'quoted' | 'done'; dueOn: string | null; budgetMinor?: number;
   quantity?: number; note?: string;
+  /** Another production of the same org; the org's own when left out. */
+  projectId?: string;
 }): Promise<string> {
   return withSql(async (sql) => {
     const [row] = await sql<{ id: string }[]>`
       insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, note, status, due_on, quantity, budget_minor, currency, created_by)
-      values (${w.org.orgId}, ${w.org.projectId}, ${w.vendorId}, 'manual', ${r.subject}, ${r.note ?? null}, ${r.status}, ${r.dueOn}::date,
+      values (${w.org.orgId}, ${r.projectId ?? w.org.projectId}, ${w.vendorId}, 'manual', ${r.subject}, ${r.note ?? null}, ${r.status}, ${r.dueOn}::date,
         ${r.quantity ?? null}, ${r.budgetMinor ?? null}, ${r.budgetMinor === undefined ? null : 'INR'}, ${w.org.userId}::uuid)
       returning id`;
     if (row === undefined) throw new Error('impossible: the request insert returned no row');

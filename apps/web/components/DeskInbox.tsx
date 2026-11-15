@@ -18,8 +18,9 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
 import { DESK, deskJson, type Production } from '../lib/desk';
-import type { RequestCard, RequestStatus } from '../lib/tailor-requests';
+import { STATUS_LABEL, matchesFilter, type RequestCard, type RequestFilter, type RequestStatus } from '../lib/tailor-requests';
 import { RequestBoard } from './RequestBoard';
+import { RequestFilterBar } from './RequestFilterBar';
 import { RequestsComingUp } from './RequestsComingUp';
 import { TailorRequestCard } from './TailorRequestCard';
 
@@ -123,10 +124,15 @@ function ManualJob({ onDone }: { onDone: () => void }): React.ReactElement {
   );
 }
 
-export function DeskInbox({ view }: { view: 'inbox' | 'orders' }): React.ReactElement {
+export function DeskInbox({ view, status = null }: {
+  view: 'inbox' | 'orders';
+  /** The inbox's `?status=`, from the address; the tiles above set it. */
+  status?: RequestStatus | null;
+}): React.ReactElement {
   const [phase, setPhase] = useState<Phase>('loading');
   const [requests, setRequests] = useState<RequestCard[]>([]);
   const [adding, setAdding] = useState(false);
+  const [narrow, setNarrow] = useState<{ projectId: string | null; q: string }>({ projectId: null, q: '' });
   const [hydrated, setHydrated] = useState(false);
   const router = useRouter();
   useEffect(() => { setHydrated(true); }, []);
@@ -152,6 +158,8 @@ export function DeskInbox({ view }: { view: 'inbox' | 'orders' }): React.ReactEl
     return <section className="tsend" data-testid="desk-inbox-failed"><p className="tsend__error" role="alert">The inbox could not be read. This is a failed request, not an empty inbox.</p></section>;
   }
   const card = (c: RequestCard) => <TailorRequestCard key={c.id} card={c} href={`/tailor/requests/${c.id}`} showVendor={false} />;
+  const filter: RequestFilter = { status, ...narrow };
+  const shown = requests.filter((c) => matchesFilter(c, filter));
   if (view === 'orders') {
     return (
       <RequestBoard requests={requests} ready={phase === 'ready'} prefix="desk" hrefOf={(c) => `/tailor/requests/${c.id}`}
@@ -170,13 +178,22 @@ export function DeskInbox({ view }: { view: 'inbox' | 'orders' }): React.ReactEl
         <RequestsComingUp requests={requests} hrefOf={(c) => `/tailor/requests/${c.id}`} showVendor={false}
           partialOf={requests.length >= INBOX_CAP ? requests.length : null} />
       ) : null}
+      {phase === 'ready' && requests.length > 0 ? (
+        <RequestFilterBar requests={requests} shown={shown.length} filter={filter} placeholder="Search subject, production, who sent it, messages…"
+          onChange={(f) => setNarrow({ projectId: f.projectId, q: f.q })} clearStatus={() => router.push('/tailor')} />
+      ) : null}
       {phase === 'ready' && requests.length === 0 ? (
         <div className="tsend__empty" data-testid="desk-inbox-empty">
           <b>Inbox is empty</b>
           <p>Requests appear when a designer sends you a look.</p>
         </div>
+      ) : phase === 'ready' && shown.length === 0 ? (
+        <div className="tsend__empty" data-testid="desk-no-match">
+          <b>Nothing here matches</b>
+          <p>No request on your desk has {status === null ? 'these words or this production' : `the status “${STATUS_LABEL[status]}” with these words or this production`}.</p>
+        </div>
       ) : (
-        <div className="trq__grid">{requests.map(card)}</div>
+        <div className="trq__grid">{shown.map(card)}</div>
       )}
     </div>
   );

@@ -1079,6 +1079,21 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
 .trq__soon-list a:hover { text-decoration: underline; }
 .trq__soon-list small { font-size: 11px; color: var(--ink-tertiary); overflow-wrap: anywhere; }
 
+/* Status tiles that narrow the inbox: the whole tile is the control (a stretched link or button in its <dt>). */
+.trq__kpi { position: relative; transition: border-color .15s ease, background-color .15s ease; }
+.trq__kpi-hit { all: unset; cursor: pointer; }
+.trq__kpi-hit:disabled { cursor: default; }
+.trq__kpi-hit::after { content: ''; position: absolute; inset: 0; border-radius: 14px; }
+.trq__kpi-hit:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.trq__kpi:has(.trq__kpi-hit):hover { border-color: var(--accent); }
+.trq__kpi.is-on { background: var(--highlight-soft); border-color: var(--accent); }
+.trq__filterbar { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.trq__search { display: block; max-width: 460px; }
+.trq__search input { width: 100%; box-sizing: border-box; }
+.trq__showing { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-tertiary); }
+.trq__unfilter { all: unset; cursor: pointer; margin-left: 6px; font-weight: 700; padding: 0 2px; border-radius: 4px; }
+.trq__unfilter:focus-visible { outline: 2px solid var(--accent); }
+
 /* The orders board: a card is dragged between columns, or moved with the control under it. */
 .trq__board-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .trq__board-hint { margin: 0; }

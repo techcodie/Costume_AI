@@ -20,7 +20,7 @@
  */
 import Link from 'next/link';
 
-import { STATUSES, STATUS_LABEL } from '../lib/tailor-requests';
+import { STATUSES, STATUS_LABEL, type RequestStatus } from '../lib/tailor-requests';
 import { DESK_TABS } from '../lib/tailors';
 import { hasMemberCookie, deskFetch, readTailorSession } from '../lib/tailor-session';
 import type { DeskMe } from '../lib/desk';
@@ -79,11 +79,13 @@ export function DeskPrintFailed({ what }: { what: string }): React.ReactElement 
   );
 }
 
-export async function TailorShell({ tab, kpis = false, item, children }: {
+export async function TailorShell({ tab, kpis = false, activeStatus = null, item, children }: {
   /** Which tab this page is — a DESK_TABS key, or 'request' / 'glossary'. */
   tab: string;
-  /** The status tiles: on Inbox, Orders board and Cost breakup, as the design shows them. */
+  /** The status tiles: on Inbox, Orders board and Cost breakup, as the design shows them. Each opens the inbox at that status. */
   kpis?: boolean;
+  /** The inbox's `?status=`: its tile is lit, and opens the whole inbox again. */
+  activeStatus?: RequestStatus | null;
   /** The last breadcrumb, on an open request. */
   item?: string;
   children: (me: DeskMe) => React.ReactNode;
@@ -163,11 +165,20 @@ export async function TailorShell({ tab, kpis = false, item, children }: {
         </section>
         {kpis ? (
           <dl className="trq__kpis" data-testid="desk-kpis">
-            {STATUSES.map((s) => (
-              <div key={s} className={`trq__kpi is-${s}`} data-testid={`desk-kpi-${s}`}>
-                <dt>{STATUS_LABEL[s]}</dt><dd>{me.statuses[s] ?? 0}</dd>
-              </div>
-            ))}
+            {STATUSES.map((s) => {
+              const on = activeStatus === s;
+              return (
+                <div key={s} className={`trq__kpi is-${s}${on ? ' is-on' : ''}`} data-testid={`desk-kpi-${s}`}>
+                  <dt>
+                    <Link className="trq__kpi-hit" href={on ? '/tailor' : `/tailor?status=${s}`} aria-current={on ? 'true' : undefined}
+                      data-testid={`desk-kpi-${s}-link`}>
+                      {STATUS_LABEL[s]}<span className="visually-hidden">{on ? ' — showing only these; show every status' : ' — show only these'}</span>
+                    </Link>
+                  </dt>
+                  <dd>{me.statuses[s] ?? 0}</dd>
+                </div>
+              );
+            })}
           </dl>
         ) : null}
         <nav className="tprof__tabs desk__tabs" id="desk-tabs" aria-label="Desk sections" data-testid="desk-tabs">
