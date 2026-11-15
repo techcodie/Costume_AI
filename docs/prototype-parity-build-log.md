@@ -2002,3 +2002,45 @@ playwright tailor-profile tailor-sends class-prefixes breakpoints no-hardcoded-c
 Captured at 1440 and 390 on the demo stack, and with fifteen measurements at once (upper bust,
 chest and under bust together; height; a trouser length; knee and ankle): no two numbers
 overlap, and the page does not scroll sideways at either width.
+
+## After Update 3 — demo data a workshop would recognise (16 November)
+
+Ansh found the Tailor Network still felt unused on the demo. Every cover, catalogue piece,
+moodboard and pattern preview was a flat colour square; the designer was "Dev Designer" at "Dev
+Atelier"; the only production was "Untitled Development Project"; and every workshop's catalogue
+held the same kinds of piece whatever its trade.
+
+**Now** — seed tier R, run after Q, changes rows in place, and only rows still as an earlier tier
+left them:
+
+- **Drawings, not squares.** `scripts/demo-art.mts` (new, no dependencies) draws garments, fabric
+  bolts, swatches, rail covers, mood tiles, pattern sheets and a guide figure as PNGs. A row is
+  re-pointed only while it still holds the exact flat PNG an earlier tier drew — the hash is
+  recomputed from the `FLAT` constants those tiers now share — so an uploaded picture is never
+  replaced.
+- **Names.** The placeholders become Ananya Iyer, Ananya Iyer Studio, Studio Pravah and *The Long
+  Winter*, only while they still hold the placeholder text. That includes the title tier P wrote
+  into request subjects and messages, and the client on tier Q's proposal.
+- **Each workshop's own trade.** The 40 tier-G pieces become what that workshop makes: tailoring
+  at Vesna, fabric by the metre at Dragutin, zari and aari at Milosavljević, hire stock at Harbour
+  (priced per week, no cost), crowd batches at Lantern — each with consumption, cost and charge.
+- **A slate, not one production.** Two colleagues, two houses, and two productions (a series and
+  an ad film) with six requests across them; reviews from three members; and on the newest open
+  job, the workshop's cost sheet and the proposal it sent.
+- **Two re-run defects, found on the way.** Tier E re-inserted its flat images into boards tier R
+  had redrawn (a unique-key failure on the second run); it now skips boards that already have
+  images. Tier G filed "Fittings" as a category; it is a service, and tier R moves a misfiled copy.
+
+Commit `0b92fce`. Runner output, at that commit:
+
+```
+seed:demo, empty database, run 1   tier R  20 pictures drawn in place of flat colour · 40 catalogue
+                                    pieces rewritten for their workshop · 43 rows added · 10 placeholders named — …
+seed:demo, empty database, run 2   tier R  already in place — nothing changed
+seed:demo, dev database            tier R  already in place — nothing changed
+pg_dump | grep placeholder names   0 (empty database) · 0 (dev database)
+```
+
+The desk was captured at 1440 for Vesna Tailoring: eleven desk pages answer 200, and they and one
+opened request show no console errors and no sideways scroll; Cost breakup opens on the newest
+job's sheet.
