@@ -19,6 +19,7 @@ import { COST_HEADS, deskJson, type CostHead, type CostLine, type Costing } from
 import { money } from '../lib/money';
 import type { RequestCard } from '../lib/tailor-requests';
 import { useEditAutosave } from '../lib/use-edit-autosave';
+import { CostBreakupChart } from './CostBreakupChart';
 
 type Phase = 'loading' | 'ready' | 'failed';
 interface Row { rid: string; label: string; sub: string | null; changeKey: string | null; budgetMinor: number | null; heads: Record<CostHead, string>; days: string }
@@ -134,6 +135,7 @@ function Sheet({ requestId }: { requestId: string }): React.ReactElement {
         <div className="trq__kpi is-quoted"><dt>Margin</dt><dd data-testid="desk-costing-margin">{k.marginMinor === null ? '—' : money(k.marginMinor, cur)}</dd></div>
         <div className="trq__kpi is-done"><dt>Styles</dt><dd>{k.styles}</dd></div>
       </dl>
+      <CostBreakupChart costing={costing} currency={cur} />
       <section className="tsend">
         <div className="tsend__head">
           <h4 className="tsend__title">Cost breakup by style <span className="tsend__hint">· visible only to you</span></h4>

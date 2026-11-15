@@ -1094,6 +1094,33 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
 .trq__unfilter { all: unset; cursor: pointer; margin-left: 6px; font-weight: 700; padding: 0 2px; border-radius: 4px; }
 .trq__unfilter:focus-visible { outline: 2px solid var(--accent); }
 
+/* Where the money goes: the saved cost against the budget, and split by head. One token per head. */
+.dcost { display: flex; flex-direction: column; gap: 12px; }
+.dcost__meter { display: flex; flex-direction: column; gap: 6px; }
+.dcost__meter p { margin: 0; font-size: 12.5px; color: var(--ink-body); }
+.dcost__meter.is-over p { color: var(--warn-ink); font-weight: 700; }
+.dcost__track { height: 10px; border-radius: 999px; background: var(--good-bg); overflow: hidden; box-shadow: inset 0 0 0 1px var(--rule-soft); }
+.dcost__fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .4s ease; }
+.dcost__meter.is-over .dcost__fill { background: var(--warn-ink); }
+.dcost__bar { display: flex; height: 18px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--surface); }
+.dcost__seg { display: block; min-width: 3px; flex-basis: 0; transition: flex-grow .4s ease; }
+.dcost__legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 16px; }
+.dcost__legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; font-size: 12.5px; }
+.dcost__legend b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.dcost__legend small { color: var(--ink-tertiary); min-width: 32px; text-align: right; }
+.dcost__swatch { width: 12px; height: 12px; border-radius: 3px; align-self: center; }
+:is(.dcost__seg, .dcost__swatch).is-master { background: var(--accent); }
+:is(.dcost__seg, .dcost__swatch).is-stitching { background: var(--highlight); }
+:is(.dcost__seg, .dcost__swatch).is-finishing { background: var(--good-ink); }
+:is(.dcost__seg, .dcost__swatch).is-embroidery { background: var(--monogram-5); }
+:is(.dcost__seg, .dcost__swatch).is-raw_material { background: var(--monogram-1); }
+:is(.dcost__seg, .dcost__swatch).is-pattern { background: var(--monogram-3); }
+:is(.dcost__seg, .dcost__swatch).is-packaging { background: var(--monogram-4); }
+:is(.dcost__seg, .dcost__swatch).is-wastage { background: var(--ink-tertiary); }
+:is(.dcost__seg, .dcost__swatch).is-transport { background: var(--monogram-6); }
+:is(.dcost__seg, .dcost__swatch).is-other { background: var(--rule-strong); }
+@media (prefers-reduced-motion: reduce) { .dcost__fill, .dcost__seg { transition: none; } }
+
 /* The orders board: a card is dragged between columns, or moved with the control under it. */
 .trq__board-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .trq__board-hint { margin: 0; }
