@@ -69,6 +69,32 @@ true and findable:
 Longer explanations that were not about the app's internals were not removed:
 they sit behind a "Why?" fold in the same place (`components/Why.tsx`).
 
+## 0b · The Tailor Network as preview25 (Update 3's Prompt 3b, November 2026)
+
+Every send from a workshop's nine tabs is one row in `tailor_requests`, with
+its items and its first message written in the same transaction, and every one
+of them is listed at `/tailor-requests`. Where preview25 showed a figure that
+nothing records, this build shows what is recorded and says so:
+
+| preview25 showed | This build shows | Why |
+|---|---|---|
+| A price on every courier card, worked out from constants | The courier's usual cost only when your team entered one; otherwise "no rate on file" | A price nobody quoted is an invented number |
+| An AWB number and a barcode on every shipping label | "AWB to be assigned by <courier>" until the courier issues one, and no barcode | A barcode drawn from digits that are not a real AWB is a picture of a claim |
+| Measurements filled in on every garment | Values only from the performer linked to that character, in the performer's own unit, marked "from the size chart" in the field's accessible name; points with no stored measurement stay empty | Nothing is estimated |
+| A description on every glossary row | "No description recorded" where nobody wrote one, and the same words in what is sent | A plausible sentence nobody wrote would be sent to a workshop as fact |
+| "Lead designer" on every request | The sender's role in this organisation | There is no lead-designer field |
+| Scene numbers on every budget line | The script's printed number, or `#N` — our count — where the script prints none | A spec script has no scene numbers, and the parser does not invent them |
+
+On the Budgeting and Measurement Glossary tabs, "Saved" means the last edit is
+saved. Leaving a field sends a save straight away, and the next field is often
+typed into before it comes back, so "Saved" waits for the save that read the
+last edit (`lib/use-edit-autosave.ts`).
+
+Clientele is no longer on the designer's side of a workshop's profile;
+preview25 moves it to the workshop's own desk. The old `/vendors/[id]/clientele`
+and `/vendors/[id]/requests` addresses redirect to the Catalogue and Raw
+Material tabs.
+
 ## 1 · Disabled is a state, not a gap
 
 **Four** sidebar items carry no `href` (`apps/web/components/Sidebar.tsx`,

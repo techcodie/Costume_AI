@@ -1663,3 +1663,174 @@ playwright preview22-look                                          6 passed (42.
 ```
 
 The full web suite runs at the end of 4b, after every shell and tailor change is in.
+
+## Prompt 3b (Update 3) — the designer's side of the Tailor Network, as preview25 — **done**
+
+### Built on Ritik's Tailor Network, not beside it
+
+Checked before the work began (14 November) and again on 15 November, when Ansh asked
+whether Ritik's pushed Tailor Network had been looked at: `origin/main` is `f200d27`,
+Ritik's #47, and nothing of his on GitHub is newer — his latest branch is
+`web/prototype-parity` (12 November) and his fork is 24 commits behind `main`. This
+branch starts from that commit, so 3b changes his Prompts 3 and 4; it is not a second
+build of them.
+
+| Ritik's (Prompts 3 and 4, preview17) | Since 3b |
+|---|---|
+| `/vendors` library, onboarding, the hero and its stats | unchanged |
+| Profile tab: details, branches, orders, reviews | the fold "Workshop details, orders and your team's reviews" at the foot of Catalogue; "What this workshop can make" is a second fold there |
+| Clientele tab | gone from this side — preview25 moves clientele to the workshop's desk. `/clientele` redirects to Catalogue. `TailorClientele.tsx` and its API are kept for Prompt 4b |
+| Measurement Guide: six drawings, the glossary, study materials | preview25's garment chart (`TailorMeasurementGuide`); the glossary is its own tab (`TailorGlossary`); study materials are a fold under the guide (`TailorStudyMaterials`), because "Share with tailor" says a sheet lands on the Measurement Guide. `TailorGuide.tsx` deleted |
+| Material Requests and the team thread | Raw Material (`TailorRawMaterial`); the thread is the fold "Team notes about this workshop" (`TailorTeamThread`, lifted out unchanged in what it shows). `TailorRequests.tsx` deleted; `/requests` redirects to Raw Material |
+| Patterns tab (the library) | the Patterns Library tab attaches and sends; the library itself stays on Operations › Patterns |
+| Inventory board | the fold `Stock recorded as held at <workshop>`, under what is being sent |
+| Budgeting: the tailor's quote | the fold `Quotes from <workshop>`, unchanged |
+| Shipping board and courier partners | the Shipping tab ships from the workshop; the courier board stays on Operations › Courier Partners |
+| Tables 0094–0103, `tailor-network.ts`, `tailor-network-2.ts` | kept and extended: 0111–0114, `tailor-sends.ts`, `tailor-requests.ts` |
+
+### What changed
+
+- **Data (0111–0114).** Requests with their items, messages and files; catalogue facts,
+  tag kinds, measurement guides and charts; pattern productions and sizes, the two
+  raw-material lists, inventory dispatch, budget lines, shipment boxes; a rendered look
+  as a request item, and the raw-material share log. Every CHECK is refused by name in
+  `constraints.test.ts`.
+- **API.** `routes/tailor-requests.ts` (list, read, status and due, replies with files, a
+  new request), `routes/tailor-sends.ts` (one send per tab, each writing its request,
+  items and first message in one transaction), `tailor/requests.ts`,
+  `tailor/production.ts` (the breakdown the tabs read), and the nav count.
+- **Web.** The Working-on bar, the nine tabs, `/tailor-requests` and
+  `/tailor-requests/[id]`, print routes for the catalogue and a shipping label, Tailor
+  Requests in MY SPACE with its open count, and the new class prefixes in
+  `app/parity.css`.
+- **Demo seed: tier P** (Update 3 called it I; tiers I to O were taken by Prompts 5–11).
+
+### Found and fixed on the way
+
+| What | Fix |
+|---|---|
+| The guide sent every garment the size chart could fill — a Shirt, a Hoodie and a Tuxedo nobody opened | only the garments opened on the card are sent, as preview25 does (design 16360–16385) |
+| A sent guide listed a garment's points in any order | garments in the type list's order, points in their garment's (`84bddf0`) |
+| A budget's lines came back and went out in a different order after every save | scene by scene in the breakdown's order, then by character (`84bddf0`) |
+| Two budget saves at once left every line twice | they take turns per workshop and production (`cbff88b`) |
+| "Saved" showed while the last edit was still waiting, and a reload then lost a budget line | `lib/use-edit-autosave.ts`: "Saved" waits for the save that read the last edit, and saves go one at a time |
+| A save coming back wiped the send's refusal ("Complete at least one row …") | the save's sentence and the send's have their own places |
+| The team notes waited for their 10 s poll after a raw-material share | they read again at once |
+| A shipment recorded on Operations › Courier Partners needs a "From"; the moved test did not give one | the test gives one |
+| The command palette test searched for "Budget Calc", which 2b renamed "Budget plan"; the budget-plan test counted two Budgeting tabs where 2b made three | both tests updated, with the reason in each |
+
+### Reported, not changed: `useAutosave` keeps a result its header says it drops
+
+`lib/use-autosave.ts` says an in-flight result "whose result arrives after a newer one
+has already been triggered is discarded". The code discards it only once the newer save
+has STARTED: `trigger` does not advance the sequence, so between an edit and its
+debounced save an older save's result still sets "saved" and still reaches `onSuccess`.
+The Tailor tabs avoid it with `use-edit-autosave.ts`. The hook itself is unchanged
+because other screens render it — `ActorReferenceWorkspace` (the body-simulation work,
+active), `MeasurementSpecEditor`, `MoodboardStudio`, `TailorProfileTab` and
+`studio/PinEditor`. It is for their owners to decide.
+
+### Deviations, with the reason
+
+| What | Why |
+|---|---|
+| preview25's nine garment types live in code; only an organisation's own types are rows | No seed per organisation and no `builtin` column, so a fresh organisation cannot be missing them (the 0038 scar) |
+| 0114 adds a `costume_image` item kind and `raw_material_shares` | A rendered look is sent as itself; `Shared <date> with …` needs a row |
+| A glossary send belongs to the Working-on production (preview25 shows "All projects") | Every request is production-scoped |
+| A shipment from a profile goes through `POST /v1/vendors/:id/shipments` | It writes the shipment and its request together |
+| A budget send copies its lines into the request | What was sent stays as sent while the draft stays editable |
+| The sender is shown by their role in this organisation | There is no "Lead designer" field |
+| Scene labels are the printed number, or `#N` where the script prints none | `#` marks our count; the parser never invents a scene number |
+| The pattern form has a Type select beside preview25's free-text Garment | The patterns library files every pattern under one of its garment types (0099) |
+| Raw-material rows keep Prompt 4's status | It is what the workshop moves along |
+| Tier P, not I | I–O were taken |
+| Clientele, Material Requests and the six drawings are gone from this side | preview25 removed them; nothing they held was deleted (see the table above) |
+| Request cards have one colour on top | preview25 paints them by production type with gradients. Update 2 rules out gradients, and its five types (TV, OTT and Web Series, Commercial) are not this app's content types; mapping them would mean inventing a colour per type |
+| A designer can still add catalogue pieces | Until the workshop's own desk (4b) exists, it is the only way a piece gets there |
+
+### Shared-surface changes
+
+`lib/nav.ts` (Tailor Requests enabled in the same change that makes `/tailor-requests`
+real; the `tailorRequestsOpen` count) · Ritik's `TailorProfileFrame.tsx`,
+`TailorProfileTab.tsx`, `TailorHeroActions.tsx` (Message opens Tailor Requests) and
+`lib/tailors.ts` (the nine tabs) · `TailorGuide.tsx` and `TailorRequests.tsx` deleted ·
+`app/parity.css` (new prefixes, registered) · `lib/help.ts` · in `apps/api`:
+`tailor-network.ts`, `tailor-network-2.ts`, `vendors.ts`, `app.ts`, `routes/nav.ts` · in
+`packages/db`: 0111–0114 and `schema.ts`. Not changed: `lib/tokens.ts`, `Sidebar.tsx`,
+`lib/use-autosave.ts`.
+
+### What still differs from preview25, from the screenshots
+
+Our nine tabs, Tailor Requests and one open request were captured at 1440×900 and 390×844
+from the demo stack (`pnpm dev --demo`) and looked at beside preview25's own captures of the
+same screens. All 24 pages returned 200 with nothing scrolling sideways. Two differences were
+fixed (`456b7b3`): the Measurement Guide's three fields now share one height, and the
+Suspend placeholder no longer gets cut off. What remains, and why:
+
+| Screen | preview25 | Here | Why |
+|---|---|---|---|
+| Profile header | "Tailor Network · Verified workshops"; a LIVE WORKSHOP badge; "✓ Verified workshop" | the workshop's own name; no badge | Nothing here verifies a workshop |
+| Hero figures | ★ 4.8 · 142 reviews · 96% on time | your team's average, your team's reviews, "1 of 2" on time, each with where it came from | The design's figures are invented |
+| Tabs and buttons | emoji icons | line icons | Update 2: no emoji as icons |
+| Request card tops | a gradient by production type | one colour | See the deviations above |
+| Open request, items | a picture and prices for every garment of a look | the costume's garments where somebody described them, otherwise "Not described yet — no garment list" | The design's pictures and prices are invented |
+| Budgeting and the guide | a Project select | the Working-on production, read-only | Update 3: the bar chooses the production |
+| Phone width | — | the budget table scrolls inside its panel | Seven columns do not fit in 390px; the page itself never scrolls sideways |
+
+### Two failures in the body-simulation area, reported and left
+
+The full web suite failed two tests that belong to the body-simulation work. They were not
+re-run, edited or investigated:
+
+- `tests/actor-anchors.spec.ts:645`, "dragging point B rewrites its actor-space anchor and
+  leaves point A alone": `expect.poll(() => labelCm(page, 'AB')).toBeCloseTo(120, 0)` at line
+  660 received 120.5.
+- `tests/garment-fit.spec.ts:387`, "thigh moves the garment's thigh and no other": the test
+  timed out at line 106, in `page.waitForResponse` for the PATCH to `/api/measurement-specs/`
+  after clicking `bodysim-fit-<fit>`.
+
+Neither was run on `main` for comparison, so whether this branch caused them is not
+established. The first is a half-centimetre on a drag, which a layout shift from 2b's look
+could produce. Their evidence (trace, screenshot, video) was copied before anything re-ran.
+
+### Commits
+
+db `a867340` · `53685e2` · `c90df6c` · `63034ae` — api `28e25b6` · `e88d689` · `72f5782` ·
+`84bddf0` (what a guide and a budget send are listed in the page's order) · `cbff88b` (budget
+saves take turns) — web `2e3b4e9` · `456b7b3` — tests `ba47536` · `537f9a2` (2b's page name
+and tabs) — seed `7806f53` — this log.
+
+### Runner output (this session)
+
+```
+pnpm --filter @costume/db test     Test Files  8 passed (8)    Tests  954 passed (954)
+pnpm --filter @costume/api test    Test Files  81 passed (81)  Tests  1509 passed (1509)
+tsc --noEmit                       api exit 0 · web exit 0
+
+apps/api tailor-requests.test      Tests  24 passed (24)
+  the old order put back           Tests  1 failed | 23 passed (24)
+  the lock taken out               expected [ … ] to have a length of 1 but got 4
+
+playwright, the full web suite (107 files; body-* and photo-body-simulation left out)
+                                   5 failed · 1091 passed (33.5m)
+  budget-plan, designer-create     2b's tabs and the study materials' move — fixed
+  tailor-sends Budgeting           Send clicked before the saved lines were read — fixed
+  actor-anchors, garment-fit       body simulation — reported above
+playwright tailor-sends tailor-profile tailor-profile-2 budget-plan designer-create
+                                   51 passed (1.7m)
+playwright reachability navigation class-prefixes unreadable-is-not-empty breakpoints
+  no-model-claims tokens-mirror preview22-look chrome places-are-named command-palette
+                                   1 failed · 153 passed (2.6m)  (the palette, fixed:)
+playwright command-palette         2 passed (42.8s)
+playwright after 456b7b3           27 passed (1.1m)
+  "Saved" rule taken out           1 failed — "0 lines" after a reload
+  Send not waiting                 1 failed — budget-sent never shown
+
+pnpm seed:demo on a fresh database tier P  16 requests (6 plain · 10 sends) · 1 guide for 2 characters · …
+                                   16 requests, 0 without their first message
+```
+
+The full suite ran before four later changes: the budget order in the API (`84bddf0`), the
+study materials' move and the Send that waits (both in `2e3b4e9`), and `456b7b3`. Every spec
+those touch was run again afterwards (the 51 and the 27).
+CI did not run: the workflow is disabled on GitHub. Nothing is pushed.
