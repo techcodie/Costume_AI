@@ -2044,3 +2044,62 @@ pg_dump | grep placeholder names   0 (empty database) · 0 (dev database)
 The desk was captured at 1440 for Vesna Tailoring: eleven desk pages answer 200, and they and one
 opened request show no console errors and no sideways scroll; Cost breakup opens on the newest
 job's sheet.
+
+## After Update 3 — the Tailor Network, made to work like a tool (16 November)
+
+Ansh asked for the Tailor Network to impress, small things included. Seven additions follow,
+each on both sides where it applies. None needs a migration or a new API route. Every figure on
+them is read or worked out from rows, and the tests check each one by id against what the test
+itself wrote.
+
+| Addition | Where | What it does |
+|---|---|---|
+| Due dates in words | every request card; the request page | "2 days overdue", "Due today", "Due tomorrow", "Due in 3 days", else the date. A done request is never late. |
+| Coming up | the desk's inbox; Tailor Requests | The open requests that have a due date, late first, then nearest. Counts what is late, due this week, and open with no date. |
+| Job card (A4) | `/tailor-requests/[id]/print`, `/tailor/requests/[id]/print` | What is known is printed; the stages, fittings and hand-over are left for a pen. Ref `JOB-<id8>`, the same on both sides. |
+| Quick replies, poster | the request page | A tap fills the reply box and never sends. The empty navy block shows the request's first picture, else the production's monogram. |
+| Drag-and-drop board | both orders boards | Drag a card, or use "Move to…" under it. A refused save puts the card back and says why. |
+| Inbox filters | both inboxes | Status tiles (on the desk an address, `?status=`), production chips by id, a search; "Showing N of M". |
+| Where the money goes | the desk's Cost breakup | The cost against the designer's budget, and the cost split by head. The shares add up to 100. |
+| Lightbox, "a piece like this" | a catalogue; My Gallery | ← → walk the pieces shown, Escape returns focus. `&like=<id>` starts a request that names the piece. |
+| Compare workshops | the Tailor Network | Up to three side by side. "Highest", "Fastest" and so on mark a workshop only when two or more have the figure and they differ. |
+
+**Found and fixed on the way.**
+
+- **Timestamps.** `dayText` was given timestamps, and it takes their UTC day: a request sent at
+  01:41 on 14 November in India printed as 13 November. `ReaderDay` now shows a timestamp in the
+  reader's own day, in the browser. A due date (`YYYY-MM-DD`) is a day already.
+- **Item kinds.** Request items had no words of their own, so paper said `BUDGET_LINE` and the
+  screen said "this item". They now have `ITEM_KIND_LABEL`.
+- **"Per piece".** A fabric shop prices by the metre and a rental house by the week, so the
+  comparison row is "Charged", not "Charged, per piece".
+- **One word on a line of Ritik's.** `.tquote__bar` used `align-items: end`, and autoprefixer
+  warned about it on every compile; Next's dev overlay showed the warning as "1 Issue" on every
+  page. It is now `flex-end`, which aligns the same in a flex row, in its own commit (`887f7f8`)
+  so it can be dropped.
+
+**Shared surfaces, said out loud.**
+
+- Changed: `TailorRequestCard`, `TailorRequestView`, `TailorShell` (its status tiles are now
+  links), `TailorCatalogue` (a piece's picture is now a button), `TailorLibrary` (each tile is
+  wrapped, with a compare toggle beside its link), `DeskInbox`, `TailorRequestsInbox` and
+  `DeskCosting`.
+- New: `RequestBoard`, `RequestFilterBar`, `RequestsComingUp`, `JobCardSheet`, `ReaderDay`,
+  `CostBreakupChart` and `CompareWorkshops`.
+- `parity.css` gains rules for all of these.
+- `reachability.spec.ts` lists the two job-card routes in its signed-out scan.
+- The desk spec's session helpers moved, unchanged, to `tests/desk-session.ts`.
+
+Commits `b443d22` `12656c7` `ae2dca0` `887f7f8` `e684e2e` `9d6acb8` `66ce218` `eceb9cd` `daa018a`. Runner output:
+
+```
+playwright, 112 spec files — every one but the body-simulation area's     1 failed · 1093 passed (20.9m)
+  the failure: class-prefixes-are-registered — `dcost` and `jobcard` were not in parity.css's
+  @prefix block; named in daa018a
+playwright, after it: class-prefixes, breakpoints, no-hardcoded-colour   6 passed (37.4s)
+tsc --noEmit (web)                                                        exit 0
+```
+
+The body-simulation area's specs (`body-*`, `actor-anchors`, `garment-fit`,
+`measurement-drag-commits`, `photo-body-simulation`) were not run: that area is reported and left.
+Nothing here touches it.
