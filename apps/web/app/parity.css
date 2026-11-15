@@ -697,6 +697,8 @@ a.dhome__jump-tile:hover { border-color: var(--ink-tertiary); }
 .tsend__field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .tsend__field.is-wide { grid-column: 1 / -1; }
 .tsend__field .phx__input { width: 100%; min-width: 0; box-sizing: border-box; flex: 0 0 auto; }
+/* One height for a field, a select and a read-only value side by side (preview25's inputs). */
+.tsend__field .phx__input, .tsend__readonly { min-height: 42px; box-sizing: border-box; padding: 10px 12px; font-size: 14px; }
 .tsend__label {
   display: block; font: 700 10.5px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-body);
 }

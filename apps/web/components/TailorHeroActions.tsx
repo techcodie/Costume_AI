@@ -73,7 +73,8 @@ export function TailorHeroActions({ vendorId, vendorName, standing, messageHref 
       ) : (
         <div className="tprof__suspend">
           <label className="visually-hidden" htmlFor="tprof-suspend-reason">Reason for suspending {vendorName}</label>
-          <input id="tprof-suspend-reason" className="phx__input" placeholder="Reason (required to suspend)"
+          {/* Short enough for the hero's column; Suspend stays disabled until a reason is typed. */}
+          <input id="tprof-suspend-reason" className="phx__input" placeholder="Reason to suspend"
             value={reason} maxLength={300} data-testid="tprof-suspend-reason" onChange={(e) => setReason(e.target.value)} />
           <ConfirmAction
             label="Suspend" confirmLabel="Suspend this workshop"
