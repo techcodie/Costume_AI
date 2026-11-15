@@ -39,6 +39,9 @@ let requestB = '';
 let deskA = '';
 let deskB = '';
 
+const PNG = Uint8Array.from(Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', 'base64'));
+
 const member = (sub: string) => ({ authorization: `Bearer ${app.jwt.sign({ sub })}`, 'x-org-id': ORG });
 const desk = (token: string) => ({ authorization: `Bearer ${token}` });
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -222,6 +225,38 @@ describe('the desk', () => {
     expect(seen.request.status).toBe('in_progress');
     const reply = seen.messages.find((m) => m.body === 'Toile cut; fitting Friday.');
     expect(reply?.author).toEqual({ kind: 'workshop', name: 'Needle Row' });
+  });
+
+  it('a gallery photo goes up through the desk, and a reply can carry it from the gallery', async () => {
+    const sha256 = createHash('sha256').update(PNG).digest('hex');
+    const presigned = await as(desk(deskA), 'POST', '/v1/tailor/uploads', { sha256 });
+    expect(presigned.statusCode, presigned.body).toBe(200);
+    const { url, projectId: into } = presigned.json() as { url: string; projectId: string };
+    // The only production that has sent workshop A a request.
+    expect(into).toBe(projectId);
+    expect((await fetch(url, { method: 'PUT', body: PNG })).ok).toBe(true);
+    const made = await as(desk(deskA), 'POST', '/v1/tailor/gallery', { title: 'Zardozi cuff', sha256, mediaType: 'image/png', projectId: into });
+    expect(made.statusCode, made.body).toBe(201);
+    const piece = (made.json() as { products: { id: string; title: string; imageUrl: string | null }[] }).products
+      .find((p) => p.title === 'Zardozi cuff');
+    expect(piece?.imageUrl ?? null).not.toBeNull();
+    const r = await as(desk(deskA), 'POST', `/v1/tailor/requests/${requestA}/messages`, { body: 'Like this cuff?', galleryItemIds: [piece?.id ?? ''] });
+    expect(r.statusCode, r.body).toBe(201);
+    const sent = (r.json() as { messages: { body: string; files: { fileName: string; mediaType: string }[] }[] }).messages
+      .find((m) => m.body === 'Like this cuff?');
+    expect(sent?.files).toEqual([expect.objectContaining({ fileName: 'Zardozi cuff.png', mediaType: 'image/png' })]);
+    // Another workshop cannot attach it.
+    expect((await as(desk(deskB), 'POST', `/v1/tailor/requests/${requestB}/messages`, { body: 'Mine?', galleryItemIds: [piece?.id ?? ''] })).statusCode).toBe(404);
+  });
+
+  it('the desk says when its organisation is sample data, as every member screen does', async () => {
+    expect((await as(desk(deskA), 'GET', '/v1/tailor/me')).json()).toMatchObject({ demo: false });
+    await owner`update orgs set source = 'demo' where id = ${ORG}`;
+    try {
+      expect((await as(desk(deskA), 'GET', '/v1/tailor/me')).json()).toMatchObject({ demo: true });
+    } finally {
+      await owner`update orgs set source = 'user' where id = ${ORG}`;
+    }
   });
 
   it('a reply that sets the status keeps the status it set', async () => {

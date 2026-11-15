@@ -33,11 +33,12 @@ import type { FastifyInstance } from 'fastify';
 import type { WorkshopRouteWrapper } from '../app.js';
 import { UUID, attachImage, listItems, readFields, toItem, unknownFields, type Field, type FieldValue } from '../library.js';
 import type { OrgTx } from '../org-context.js';
-import type { Storage } from '../storage.js';
+import { storageKeyFor, type Storage } from '../storage.js';
 import type { Workshop } from '../tailor/desk-context.js';
 import { productionBreakdown, productionCharacters } from '../tailor/production.js';
 import {
-  MAX_BODY, MessageTooLong, REQUEST_STATUSES, money, readCards, readDetail, writeMessage, writeRequest,
+  MAX_BODY, MAX_FILES, MessageTooLong, REQUEST_STATUSES, money, readCards, readDetail, writeMessage, writeRequest,
+  type NewFile,
 } from '../tailor/requests.js';
 import { WORK } from './tailor-network.js';
 import { readAttachments } from './tailor-requests.js';
@@ -437,7 +438,10 @@ export function registerTailorDesk(app: FastifyInstance, workshopRoute: Workshop
              (select count(*)::int from vendor_notes where vendor_id = ${workshop.vendorId}::uuid) as notes,
              (select count(*)::int from vendor_proposals where vendor_id = ${workshop.vendorId}::uuid) as proposals`;
     const clientele = await readClientele(tx, workshop.vendorId);
+    // An organisation filled by the demo seed says so on every screen — the desk's too.
+    const [org] = await tx<{ source: string | null }[]>`select source from orgs where id = ${workshop.orgId}::uuid`;
     return {
+      demo: org?.source === 'demo',
       workshop: { id: v.id, name: v.name, kind: v.kind, city: v.city, phone: v.phone, email: v.email, about: v.about,
         address: v.address, tagline: v.tagline, speciality: v.speciality },
       categories: tags.filter((t) => t.kind === 'category').map((t) => t.tag),
@@ -594,26 +598,57 @@ export function registerTailorDesk(app: FastifyInstance, workshopRoute: Workshop
     }
   }));
 
-  /** A reply. It moves a new request to "in progress" unless the reply sets the status itself. */
+  /**
+   * A reply. It moves a new request to "in progress" unless the reply sets the
+   * status itself. `galleryItemIds` attaches up to four of the workshop's own
+   * gallery photos (preview25's "from gallery:"): each is copied into the
+   * request's production — storage keys are named by production — so the file
+   * on the message reads exactly like an uploaded one.
+   */
   app.post('/v1/tailor/requests/:id/messages', workshopRoute(async ({ tx, workshop, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'request id must be a uuid' });
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const extra = unknownFields(body, ['body', 'files', 'status']);
+    const extra = unknownFields(body, ['body', 'files', 'status', 'galleryItemIds']);
     if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
     const mine = await myRequest(tx, workshop.vendorId, id);
     if (mine === undefined) return reply.code(404).send({ error: 'request not found' });
     const text = typeof body['body'] === 'string' ? body['body'].trim() : '';
     const files = await readAttachments(tx, storage, workshop.orgId, mine.project_id, body['files']);
     if ('error' in files) return reply.code(files.status).send({ error: files.error });
-    if (text === '' && files.files.length === 0) return reply.code(400).send({ error: 'Write a reply or attach a file.' });
+    const fromGallery: NewFile[] = [];
+    if (body['galleryItemIds'] !== undefined) {
+      const raw = body['galleryItemIds'];
+      if (!Array.isArray(raw) || raw.length > 4 || !raw.every((x) => typeof x === 'string' && UUID.test(x))) {
+        return reply.code(400).send({ error: 'galleryItemIds must be up to four of your gallery pieces' });
+      }
+      const ids = [...new Set(raw as string[])];
+      const pieces = await tx<{ id: string; title: string; storage_key: string; sha256: string; media_type: string; byte_size: number }[]>`
+        select id, title, storage_key, sha256, media_type, byte_size from library_items
+        where id = any(${ids}::uuid[]) and vendor_id = ${workshop.vendorId}::uuid and library = 'vendor_work'
+          and storage_key is not null
+        order by title asc, id asc`;
+      if (pieces.length !== ids.length) return reply.code(404).send({ error: 'a gallery piece is not yours, or has no photo' });
+      for (const p of pieces) {
+        const key = storageKeyFor(workshop.orgId, mine.project_id, p.sha256);
+        if (key !== p.storage_key && (await storage.head(key)) === null) {
+          await storage.put(key, await storage.get(p.storage_key), p.media_type);
+        }
+        const ext = p.media_type === 'image/jpeg' ? 'jpg' : p.media_type.split('/')[1] ?? 'img';
+        fromGallery.push({ storageKey: key, sha256: p.sha256, mediaType: p.media_type, byteSize: p.byte_size,
+          fileName: `${p.title.replace(/[^A-Za-z0-9 ._-]/g, '_').slice(0, 180)}.${ext}` });
+      }
+    }
+    const allFiles = [...files.files, ...fromGallery];
+    if (allFiles.length > MAX_FILES) return reply.code(400).send({ error: `a message carries up to ${MAX_FILES} files` });
+    if (text === '' && allFiles.length === 0) return reply.code(400).send({ error: 'Write a reply or attach a file.' });
     const status = body['status'];
     if (status !== undefined && (typeof status !== 'string' || !(REQUEST_STATUSES as readonly string[]).includes(status))) {
       return reply.code(400).send({ error: `status must be one of ${REQUEST_STATUSES.join(', ')}` });
     }
     try {
       await writeMessage(tx, { orgId: workshop.orgId, requestId: id, author: { kind: 'workshop', vendorId: workshop.vendorId },
-        body: text === '' ? 'Files attached.' : text, files: files.files });
+        body: text === '' ? 'Files attached.' : text, files: allFiles });
     } catch (error) {
       if (error instanceof MessageTooLong) return reply.code(400).send({ error: error.message });
       throw error;
