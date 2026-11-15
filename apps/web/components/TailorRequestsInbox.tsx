@@ -17,8 +17,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { STATUSES, STATUS_LABEL, type RequestList } from '../lib/tailor-requests';
+import { STATUSES, STATUS_LABEL, type RequestCard, type RequestList, type RequestStatus } from '../lib/tailor-requests';
 import type { TailorBreakdown } from '../lib/tailors';
+import { RequestBoard } from './RequestBoard';
 import { RequestsComingUp } from './RequestsComingUp';
 import { TailorCatalogue } from './TailorCatalogue';
 import { TailorRequestCard } from './TailorRequestCard';
@@ -171,6 +172,20 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
     }
   }, [load, vendorId]);
 
+  /** A move on the board: saved, written into the list, and the tiles — counts over the same filters — read again. */
+  const move = useCallback(async (id: string, status: RequestStatus): Promise<string | null> => {
+    const r = await fetch(`/api/tailor-requests/${id}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }),
+    }).catch(() => null);
+    if (r === null) return 'the server could not be reached. Nothing changed — try again.';
+    const body = await r.json().catch(() => ({})) as { request?: RequestCard; error?: string };
+    if (!r.ok || body.request === undefined) return body.error ?? `not saved (${r.status}).`;
+    const saved = body.request;
+    setData((d) => (d === null ? d : { ...d, requests: d.requests.map((c) => (c.id === id ? { ...c, ...saved } : c)) }));
+    void load();
+    return null;
+  }, [load]);
+
   const clear = (key: 'vendorId' | 'project'): string => {
     const q = new URLSearchParams(qs);
     q.delete(key);
@@ -238,17 +253,8 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
         )
       ) : null}
       {tab === 'board' ? (
-        <div className="trq__board" data-testid="trq-board">
-          {STATUSES.map((s) => {
-            const col = requests.filter((c) => c.status === s);
-            return (
-              <section key={s} className="trq__col" data-testid={`trq-col-${s}`}>
-                <h5><span>{STATUS_LABEL[s]}</span><span>{col.length}</span></h5>
-                {col.length === 0 ? <p className="tsend__hint">—</p> : col.map((c) => <TailorRequestCard key={c.id} card={c} href={`/tailor-requests/${c.id}`} />)}
-              </section>
-            );
-          })}
-        </div>
+        <RequestBoard requests={requests} ready={phase === 'ready'} prefix="trq" hrefOf={(c) => `/tailor-requests/${c.id}`}
+          showVendor move={move} />
       ) : null}
     </div>
   );

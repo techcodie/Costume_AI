@@ -1079,6 +1079,27 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
 .trq__soon-list a:hover { text-decoration: underline; }
 .trq__soon-list small { font-size: 11px; color: var(--ink-tertiary); overflow-wrap: anywhere; }
 
+/* The orders board: a card is dragged between columns, or moved with the control under it. */
+.trq__board-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.trq__board-hint { margin: 0; }
+.trq__col { transition: background-color .15s ease, outline-color .15s ease; outline: 2px dashed transparent; outline-offset: -4px; }
+.trq__col.is-over { background: var(--highlight-soft); outline-color: var(--highlight); }
+.trq__col-empty { margin: 0; padding: 14px 8px; text-align: center; border: 1px dashed var(--rule); border-radius: 10px; }
+.trq__board-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; cursor: grab; border-radius: var(--radius-card); }
+.trq__board-item:active { cursor: grabbing; }
+.trq__board-item.is-dragging { opacity: .45; }
+.trq__board-item.is-saving { opacity: .75; }
+.trq__board-item.is-landed .trq__card { box-shadow: 0 0 0 2px var(--highlight); }
+@media (prefers-reduced-motion: no-preference) {
+  .trq__board-item.is-landed .trq__card { animation: trq-landed 1.5s ease-out forwards; }
+}
+@keyframes trq-landed { from { box-shadow: 0 0 0 3px var(--highlight); } to { box-shadow: 0 0 0 0 transparent; } }
+.trq__move select {
+  width: 100%; box-sizing: border-box; font: 500 11.5px var(--font-sans); padding: 4px 8px; color: var(--ink-tertiary);
+  background: transparent; border: 1px dashed var(--rule); border-radius: 8px; cursor: pointer;
+}
+.trq__move select:hover, .trq__move select:focus-visible { border-style: solid; border-color: var(--accent); color: var(--accent); }
+
 /* The request's poster — its first picture, else the production's monogram — and the reply box's quick replies. */
 .trq__poster { overflow: hidden; display: grid; }
 .trq__poster img { width: 100%; height: 100%; object-fit: cover; }

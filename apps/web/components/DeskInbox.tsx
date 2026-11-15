@@ -14,10 +14,12 @@
  * organisation is not stored here — the form says so rather than offering a
  * free "project or movie" box that would have nowhere honest to go.
  */
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
 import { DESK, deskJson, type Production } from '../lib/desk';
-import { STATUSES, STATUS_LABEL, type RequestCard } from '../lib/tailor-requests';
+import type { RequestCard, RequestStatus } from '../lib/tailor-requests';
+import { RequestBoard } from './RequestBoard';
 import { RequestsComingUp } from './RequestsComingUp';
 import { TailorRequestCard } from './TailorRequestCard';
 
@@ -126,6 +128,7 @@ export function DeskInbox({ view }: { view: 'inbox' | 'orders' }): React.ReactEl
   const [requests, setRequests] = useState<RequestCard[]>([]);
   const [adding, setAdding] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const router = useRouter();
   useEffect(() => { setHydrated(true); }, []);
 
   const load = useCallback(async () => {
@@ -136,24 +139,23 @@ export function DeskInbox({ view }: { view: 'inbox' | 'orders' }): React.ReactEl
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  /** A move on the board: saved, written into the list, and the status tiles above (the server's) read again. */
+  const move = useCallback(async (id: string, status: RequestStatus): Promise<string | null> => {
+    const r = await deskJson<{ request: RequestCard }>(`/requests/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    if (!r.ok) return r.error;
+    setRequests((rs) => rs.map((c) => (c.id === id ? r.body.request : c)));
+    router.refresh();
+    return null;
+  }, [router]);
+
   if (phase === 'failed') {
     return <section className="tsend" data-testid="desk-inbox-failed"><p className="tsend__error" role="alert">The inbox could not be read. This is a failed request, not an empty inbox.</p></section>;
   }
   const card = (c: RequestCard) => <TailorRequestCard key={c.id} card={c} href={`/tailor/requests/${c.id}`} showVendor={false} />;
   if (view === 'orders') {
     return (
-      <div className="trq__board" data-testid="desk-board" data-phase={phase}>
-        {STATUSES.map((s) => {
-          const col = requests.filter((c) => c.status === s);
-          return (
-            <section key={s} className="trq__col" data-testid={`desk-col-${s}`}>
-              {/* A count is a claim: none is shown until the inbox has been read. */}
-              <h5><span>{STATUS_LABEL[s]}</span><span>{phase === 'ready' ? col.length : ''}</span></h5>
-              {phase !== 'ready' ? null : col.length === 0 ? <p className="tsend__hint">—</p> : col.map(card)}
-            </section>
-          );
-        })}
-      </div>
+      <RequestBoard requests={requests} ready={phase === 'ready'} prefix="desk" hrefOf={(c) => `/tailor/requests/${c.id}`}
+        showVendor={false} move={move} />
     );
   }
   return (
