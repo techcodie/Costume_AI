@@ -7279,6 +7279,182 @@ describe('the Tailor Network as preview25 draws it (0111–0114): every CHECK re
   });
 });
 
+describe("the workshop's own desk (0115–0117): every CHECK refuses its bad row, by name", () => {
+  let vendorId = '';
+  let requestId = '';
+  let proposalId = '';
+  let sheetId = '';
+  let links = 0;
+  /** A different SHA-256 for every link: the column is unique. */
+  const sha = (): string => { links += 1; return links.toString(16).padStart(64, '0'); };
+  const CHANGE = 'c:THE CAPTAIN:p:0123456789abcdef';
+
+  /** One row into `table`: `base` with `over` applied, and org_id. */
+  const row = (table: string, base: Record<string, unknown>, over: Record<string, unknown> = {}) => () => {
+    const r = { org_id: ORG, ...base, ...over };
+    const cols = Object.keys(r);
+    return sql.unsafe(
+      `insert into "${table}" (${cols.map((c) => `"${c}"`).join(', ')}) values (${cols.map((_, i) => `$${i + 1}`).join(', ')})`,
+      Object.values(r) as never[]);
+  };
+
+  beforeAll(async () => {
+    const [v] = await sql<{ id: string }[]>`
+      insert into vendors (org_id, name, created_by) values (${ORG}, 'Stitch Lane', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    const [r] = await sql<{ id: string }[]>`
+      insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, 'manual', 'Waistcoats', 'new', ${userId}) returning id`;
+    requestId = r?.id ?? '';
+    const [p] = await sql<{ id: string }[]>`
+      insert into vendor_proposals (org_id, vendor_id, title, client_name, delivery_days, status)
+      values (${ORG}, ${vendorId}, 'Waistcoats for the ball', 'A designer', 10, 'draft') returning id`;
+    proposalId = p?.id ?? '';
+    const [s] = await sql<{ id: string }[]>`
+      insert into vendor_cost_sheets (org_id, vendor_id, request_id) values (${ORG}, ${vendorId}, ${requestId}) returning id`;
+    sheetId = s?.id ?? '';
+  });
+
+  /* 0115 — the access link, and what a workshop says about itself. */
+
+  const LINK = () => ({ vendor_id: vendorId, token_sha256: sha(), label: 'Sent to the master tailor', created_by: userId });
+
+  it('an access link stores a SHA-256, a usable label, and a revocation whole or not at all', async () => {
+    await expect(row('vendor_access_links', LINK())()).resolves.toBeDefined();
+    await expect(row('vendor_access_links', LINK(), { revoked_at: new Date(), revoked_by: userId })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_access_links_sha256_shape', row('vendor_access_links', LINK(), { token_sha256: 'A'.repeat(64) }));
+    await expectCheckViolation('vendor_access_links_sha256_shape', row('vendor_access_links', LINK(), { token_sha256: 'abc' }));
+    await expectCheckViolation('vendor_access_links_label_usable', row('vendor_access_links', LINK(), { label: '  ' }));
+    await expectCheckViolation('vendor_access_links_label_usable', row('vendor_access_links', LINK(), { label: 'l'.repeat(81) }));
+    await expectCheckViolation('vendor_access_links_revoked_whole', row('vendor_access_links', LINK(), { revoked_at: new Date() }));
+    await expectCheckViolation('vendor_access_links_revoked_whole', row('vendor_access_links', LINK(), { revoked_by: userId }));
+  });
+
+  it("a workshop's about is up to 1,000 characters, or nothing", async () => {
+    await expect(sql`update vendors set about = 'Period coats since 1998' where id = ${vendorId}`).resolves.toBeDefined();
+    await expectCheckViolation('vendors_about_usable', () => sql`update vendors set about = ' ' where id = ${vendorId}`);
+    await expectCheckViolation('vendors_about_usable', () => sql`update vendors set about = ${'a'.repeat(1001)} where id = ${vendorId}`);
+  });
+
+  /* 0116 — the workshop's own tables. */
+
+  it('a team member, a contact and a private client have usable names, and a client\'s money is whole', async () => {
+    const TEAM = () => ({ vendor_id: vendorId, name: 'Master Iqbal' });
+    await expect(row('vendor_team_members', TEAM(), { skill: 'Cutting', phone: '+91 98200 11111' })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_team_members_name_usable', row('vendor_team_members', TEAM(), { name: ' ' }));
+    await expectCheckViolation('vendor_team_members_name_usable', row('vendor_team_members', TEAM(), { name: 'n'.repeat(121) }));
+    await expectCheckViolation('vendor_team_members_skill_usable', row('vendor_team_members', TEAM(), { skill: '' }));
+    await expectCheckViolation('vendor_team_members_phone_usable', row('vendor_team_members', TEAM(), { phone: '9'.repeat(41) }));
+
+    const CONTACT = () => ({ vendor_id: vendorId, name: 'Mill Road Fabrics', relation: 'buy_from' });
+    await expect(row('vendor_contacts', CONTACT(), { items: 'Wool, lining', phone: '+91 22 0000 0000', city: 'Mumbai' })())
+      .resolves.toBeDefined();
+    await expect(row('vendor_contacts', CONTACT(), { relation: 'sell_to' })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_contacts_name_usable', row('vendor_contacts', CONTACT(), { name: ' ' }));
+    await expectCheckViolation('vendor_contacts_relation_valid', row('vendor_contacts', CONTACT(), { relation: 'friend' }));
+    await expectCheckViolation('vendor_contacts_items_usable', row('vendor_contacts', CONTACT(), { items: '' }));
+    await expectCheckViolation('vendor_contacts_phone_usable', row('vendor_contacts', CONTACT(), { phone: ' ' }));
+    await expectCheckViolation('vendor_contacts_city_usable', row('vendor_contacts', CONTACT(), { city: '' }));
+
+    const CLIENT = () => ({ vendor_id: vendorId, name: 'A wedding party', orders: 2 });
+    await expect(row('vendor_private_clients', CLIENT(), { kind: 'Wedding', phone: '+91 98200 22222', city: 'Pune',
+      value_minor: 1200000, currency: 'INR' })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_private_clients_name_usable', row('vendor_private_clients', CLIENT(), { name: ' ' }));
+    await expectCheckViolation('vendor_private_clients_kind_usable', row('vendor_private_clients', CLIENT(), { kind: '' }));
+    await expectCheckViolation('vendor_private_clients_phone_usable', row('vendor_private_clients', CLIENT(), { phone: '' }));
+    await expectCheckViolation('vendor_private_clients_city_usable', row('vendor_private_clients', CLIENT(), { city: ' ' }));
+    await expectCheckViolation('vendor_private_clients_orders_non_negative', row('vendor_private_clients', CLIENT(), { orders: -1 }));
+    await expectCheckViolation('vendor_private_clients_value_is_money', row('vendor_private_clients', CLIENT(), { value_minor: 1000 }));
+    await expectCheckViolation('vendor_private_clients_value_is_money', row('vendor_private_clients', CLIENT(), { currency: 'INR' }));
+    await expectCheckViolation('vendor_private_clients_value_is_money',
+      row('vendor_private_clients', CLIENT(), { value_minor: -1, currency: 'INR' }));
+    await expectCheckViolation('vendor_private_clients_value_is_money',
+      row('vendor_private_clients', CLIENT(), { value_minor: 1000, currency: 'inr' }));
+  });
+
+  it("a private client's order count has no default: a writer that forgets it is refused", async () => {
+    await expect(sql`insert into vendor_private_clients (org_id, vendor_id, name) values (${ORG}, ${vendorId}, 'Walk-in')`)
+      .rejects.toMatchObject({ code: '23502', column_name: 'orders' });
+  });
+
+  it('a note has a usable title and body, names a scene by its derived key, and a locked note has something in it', async () => {
+    const NOTE = () => ({ vendor_id: vendorId });
+    await expect(row('vendor_notes', NOTE(), { title: 'Cutting list', body: 'Two waistcoats, then the coat.',
+      project_id: projectId, scene_key: 'p:0123456789abcdef', character_id: characterId })()).resolves.toBeDefined();
+    await expect(row('vendor_notes', NOTE(), { body: 'Locked for the record.', locked_at: new Date() })()).resolves.toBeDefined();
+    await expect(row('vendor_notes', NOTE())()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_notes_title_usable', row('vendor_notes', NOTE(), { title: ' ' }));
+    await expectCheckViolation('vendor_notes_title_usable', row('vendor_notes', NOTE(), { title: 't'.repeat(201) }));
+    await expectCheckViolation('vendor_notes_body_usable', row('vendor_notes', NOTE(), { body: '  ' }));
+    await expectCheckViolation('vendor_notes_body_usable', row('vendor_notes', NOTE(), { body: 'b'.repeat(20001) }));
+    await expectCheckViolation('vendor_notes_scene_key_is_derived', row('vendor_notes', NOTE(), { scene_key: sceneId }));
+    await expectCheckViolation('vendor_notes_locked_has_content', row('vendor_notes', NOTE(), { locked_at: new Date() }));
+  });
+
+  it('a proposal is a draft with no sent time or sent with one, and its lines are whole', async () => {
+    const PROPOSAL = () => ({ vendor_id: vendorId, title: 'Ball waistcoats', client_name: 'A designer', delivery_days: 12, status: 'draft' });
+    await expect(row('vendor_proposals', PROPOSAL(), { terms: 'Half on order.', project_id: projectId })()).resolves.toBeDefined();
+    await expect(row('vendor_proposals', PROPOSAL(), { status: 'sent', sent_at: new Date(), request_id: requestId })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_proposals_title_usable', row('vendor_proposals', PROPOSAL(), { title: ' ' }));
+    await expectCheckViolation('vendor_proposals_client_usable', row('vendor_proposals', PROPOSAL(), { client_name: '' }));
+    await expectCheckViolation('vendor_proposals_days_positive', row('vendor_proposals', PROPOSAL(), { delivery_days: 0 }));
+    await expectCheckViolation('vendor_proposals_terms_usable', row('vendor_proposals', PROPOSAL(), { terms: ' ' }));
+    await expectCheckViolation('vendor_proposals_status_valid', row('vendor_proposals', PROPOSAL(), { status: 'accepted' }));
+    await expectCheckViolation('vendor_proposals_sent_whole', row('vendor_proposals', PROPOSAL(), { status: 'sent' }));
+    await expectCheckViolation('vendor_proposals_sent_whole', row('vendor_proposals', PROPOSAL(), { sent_at: new Date() }));
+
+    const LINE = () => ({ vendor_id: vendorId, proposal_id: proposalId, style: 'Waistcoat', quantity: 4, rate_minor: 250000,
+      currency: 'INR', sort_order: 0 });
+    await expect(row('vendor_proposal_lines', LINE())()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_proposal_lines_style_usable', row('vendor_proposal_lines', LINE(), { style: ' ' }));
+    await expectCheckViolation('vendor_proposal_lines_quantity_positive', row('vendor_proposal_lines', LINE(), { quantity: 0 }));
+    await expectCheckViolation('vendor_proposal_lines_rate_non_negative', row('vendor_proposal_lines', LINE(), { rate_minor: -1 }));
+    await expectCheckViolation('vendor_proposal_lines_currency_valid', row('vendor_proposal_lines', LINE(), { currency: 'inr' }));
+    await expectCheckViolation('vendor_proposal_lines_sort_non_negative', row('vendor_proposal_lines', LINE(), { sort_order: -1 }));
+  });
+
+  it('a proposal has no default status: a writer that forgets it is refused', async () => {
+    await expect(sql`insert into vendor_proposals (org_id, vendor_id, title, client_name, delivery_days)
+      values (${ORG}, ${vendorId}, 'Capes', 'A designer', 5)`)
+      .rejects.toMatchObject({ code: '23502', column_name: 'status' });
+  });
+
+  it('a cost line: every figure 0 or more or not entered, days 0 or more, and a derived costume key', async () => {
+    const COST = () => ({ vendor_id: vendorId, sheet_id: sheetId, label: 'Waistcoat', currency: 'INR', sort_order: 0 });
+    await expect(row('vendor_cost_lines', COST(), { sub: 'Wool, lined', change_key: CHANGE, budget_minor: 100000,
+      master_minor: 50000, stitching_minor: 0, days: 3 })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_cost_lines_label_usable', row('vendor_cost_lines', COST(), { label: ' ' }));
+    await expectCheckViolation('vendor_cost_lines_sub_usable', row('vendor_cost_lines', COST(), { sub: '' }));
+    await expectCheckViolation('vendor_cost_lines_change_key_is_derived', row('vendor_cost_lines', COST(), { change_key: sceneId }));
+    await expectCheckViolation('vendor_cost_lines_figures_non_negative', row('vendor_cost_lines', COST(), { stitching_minor: -1 }));
+    await expectCheckViolation('vendor_cost_lines_figures_non_negative', row('vendor_cost_lines', COST(), { other_minor: -5 }));
+    await expectCheckViolation('vendor_cost_lines_figures_non_negative', row('vendor_cost_lines', COST(), { budget_minor: -1 }));
+    await expectCheckViolation('vendor_cost_lines_days_non_negative', row('vendor_cost_lines', COST(), { days: -1 }));
+    await expectCheckViolation('vendor_cost_lines_currency_valid', row('vendor_cost_lines', COST(), { currency: 'rupees' }));
+    await expectCheckViolation('vendor_cost_lines_sort_non_negative', row('vendor_cost_lines', COST(), { sort_order: -1 }));
+  });
+
+  /* 0117 — what a workshop writes in two shared tables. */
+
+  it('a workshop authors its own gallery piece and its tags, and every other row keeps its member author', async () => {
+    const PIECE = () => ({ library: 'vendor_work', vendor_id: vendorId, title: 'Frock coat' });
+    await expect(row('library_items', PIECE(), { created_by: userId })()).resolves.toBeDefined();
+    await expect(row('library_items', PIECE(), { created_by: null, created_by_vendor: true })()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_one_author', row('library_items', PIECE(), { created_by: null }));
+    await expectCheckViolation('library_items_one_author', row('library_items', PIECE(), { created_by: userId, created_by_vendor: true }));
+    // Only its gallery: a capability reference is a member's record of the workshop.
+    await expectCheckViolation('library_items_one_author',
+      row('library_items', PIECE(), { library: 'vendor_capability', created_by: null, created_by_vendor: true }));
+
+    const TAG = () => ({ vendor_id: vendorId, tag: 'Coats', kind: 'category' });
+    await expect(row('vendor_tags', TAG(), { created_by: userId })()).resolves.toBeDefined();
+    await expect(row('vendor_tags', TAG(), { tag: 'Stitching', kind: 'service', created_by: null, created_by_vendor: true })())
+      .resolves.toBeDefined();
+    await expectCheckViolation('vendor_tags_one_author', row('vendor_tags', TAG(), { created_by: null }));
+    await expectCheckViolation('vendor_tags_one_author', row('vendor_tags', TAG(), { created_by: userId, created_by_vendor: true }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -7592,6 +7768,32 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['raw_material_shares', 'audience', 'raw_material_shares_members_match'],
     ['raw_material_shares', 'member_ids', 'raw_material_shares_members_match'],
     ['raw_material_shares', 'audience', 'raw_material_shares_lands_somewhere'],
+    // 0115–0117 (Prompt 4b). Bare predicates over NOT NULL columns; and the two
+    // authorship CHECKs, where `= false` / `= true` on a NULL `created_by_vendor`
+    // would leave both arms UNKNOWN and admit a row with no author at all.
+    ['vendor_access_links', 'token_sha256', 'vendor_access_links_sha256_shape'],
+    ['vendor_access_links', 'label', 'vendor_access_links_label_usable'],
+    ['vendor_team_members', 'name', 'vendor_team_members_name_usable'],
+    ['vendor_contacts', 'name', 'vendor_contacts_name_usable'],
+    ['vendor_contacts', 'relation', 'vendor_contacts_relation_valid'],
+    ['vendor_private_clients', 'name', 'vendor_private_clients_name_usable'],
+    ['vendor_private_clients', 'orders', 'vendor_private_clients_orders_non_negative'],
+    ['vendor_proposals', 'title', 'vendor_proposals_title_usable'],
+    ['vendor_proposals', 'client_name', 'vendor_proposals_client_usable'],
+    ['vendor_proposals', 'delivery_days', 'vendor_proposals_days_positive'],
+    ['vendor_proposals', 'status', 'vendor_proposals_status_valid'],
+    ['vendor_proposals', 'status', 'vendor_proposals_sent_whole'],
+    ['vendor_proposal_lines', 'style', 'vendor_proposal_lines_style_usable'],
+    ['vendor_proposal_lines', 'quantity', 'vendor_proposal_lines_quantity_positive'],
+    ['vendor_proposal_lines', 'rate_minor', 'vendor_proposal_lines_rate_non_negative'],
+    ['vendor_proposal_lines', 'currency', 'vendor_proposal_lines_currency_valid'],
+    ['vendor_proposal_lines', 'sort_order', 'vendor_proposal_lines_sort_non_negative'],
+    ['vendor_cost_lines', 'label', 'vendor_cost_lines_label_usable'],
+    ['vendor_cost_lines', 'currency', 'vendor_cost_lines_currency_valid'],
+    ['vendor_cost_lines', 'sort_order', 'vendor_cost_lines_sort_non_negative'],
+    ['library_items', 'created_by_vendor', 'library_items_one_author'],
+    ['library_items', 'library', 'library_items_one_author'],
+    ['vendor_tags', 'created_by_vendor', 'vendor_tags_one_author'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -9025,6 +9227,56 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'raw_material_shares_audience_valid',
       'raw_material_shares_members_match',
       'raw_material_shares_lands_somewhere',
+
+      /*
+       * 0115–0117 — the workshop's own desk (Prompt 4b). Every nullable column
+       * is tested `IS NULL OR …` first; every bare predicate reads a NOT NULL
+       * column pinned in LOAD_BEARING above; the both-or-neither and
+       * exactly-one CHECKs use IS [NOT] NULL leaves only. Each has a refusal
+       * test above.
+       */
+      'vendor_access_links_sha256_shape',
+      'vendor_access_links_label_usable',
+      'vendor_access_links_revoked_whole',
+      'vendors_about_usable',
+      'vendor_team_members_name_usable',
+      'vendor_team_members_skill_usable',
+      'vendor_team_members_phone_usable',
+      'vendor_contacts_name_usable',
+      'vendor_contacts_relation_valid',
+      'vendor_contacts_items_usable',
+      'vendor_contacts_phone_usable',
+      'vendor_contacts_city_usable',
+      'vendor_private_clients_name_usable',
+      'vendor_private_clients_kind_usable',
+      'vendor_private_clients_phone_usable',
+      'vendor_private_clients_city_usable',
+      'vendor_private_clients_orders_non_negative',
+      'vendor_private_clients_value_is_money',
+      'vendor_notes_title_usable',
+      'vendor_notes_body_usable',
+      'vendor_notes_scene_key_is_derived',
+      'vendor_notes_locked_has_content',
+      'vendor_proposals_title_usable',
+      'vendor_proposals_client_usable',
+      'vendor_proposals_days_positive',
+      'vendor_proposals_terms_usable',
+      'vendor_proposals_status_valid',
+      'vendor_proposals_sent_whole',
+      'vendor_proposal_lines_style_usable',
+      'vendor_proposal_lines_quantity_positive',
+      'vendor_proposal_lines_rate_non_negative',
+      'vendor_proposal_lines_currency_valid',
+      'vendor_proposal_lines_sort_non_negative',
+      'vendor_cost_lines_label_usable',
+      'vendor_cost_lines_sub_usable',
+      'vendor_cost_lines_change_key_is_derived',
+      'vendor_cost_lines_figures_non_negative',
+      'vendor_cost_lines_days_non_negative',
+      'vendor_cost_lines_currency_valid',
+      'vendor_cost_lines_sort_non_negative',
+      'library_items_one_author',
+      'vendor_tags_one_author',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

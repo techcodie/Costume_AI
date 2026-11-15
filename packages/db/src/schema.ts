@@ -2714,6 +2714,8 @@ export const vendors = pgTable('vendors', {
   foundedYear: integer('founded_year'),
   address: text('address'),
   website: text('website'),
+  /** 0115. What the workshop says about itself on its desk (Services & categories). */
+  about: text('about'),
   /** A link to a workshop video, never an upload; attributed like a standing. */
   videoUrl: text('video_url'),
   videoSetBy: uuid('video_set_by').references(() => users.id, { onDelete: 'restrict' }),
@@ -3626,7 +3628,9 @@ export const vendorTags = pgTable('vendor_tags', {
   tag: text('tag').notNull(),
   /** 0112. A product category or a service; no default — every writer names it. */
   kind: text('kind').notNull(),
-  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  /** 0117. A member, or the workshop on its own desk, exactly one (`vendor_tags_one_author`). */
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'restrict' }),
+  createdByVendor: boolean('created_by_vendor').notNull().default(false),
   createdAt,
 });
 
@@ -3757,7 +3761,9 @@ export const libraryItems = pgTable('library_items', {
   sha256: text('sha256'),
   mediaType: text('media_type'),
   byteSize: integer('byte_size'),
-  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  /** 0117. A member, or — on its own gallery — the workshop, exactly one (`library_items_one_author`). */
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'restrict' }),
+  createdByVendor: boolean('created_by_vendor').notNull().default(false),
   createdAt,
   updatedAt,
 }, (t) => [index('library_items_vendor_idx').on(t.vendorId, t.library)]);
@@ -4519,3 +4525,192 @@ export const rawMaterialShares = pgTable('raw_material_shares', {
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [index('raw_material_shares_vendor_idx').on(t.vendorId, t.projectId, t.createdAt)]);
+
+/* ── Update 3, Prompt 4b (D8 = A): the workshop's own desk ─────────────────── */
+
+/**
+ * 0115. A link a member issues so a workshop can open its own desk. Only the
+ * SHA-256 of the secret is stored; a link is revoked, never deleted.
+ */
+export const vendorAccessLinks = pgTable('vendor_access_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  tokenSha256: text('token_sha256').notNull(),
+  label: text('label').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  revokedBy: uuid('revoked_by').references(() => users.id, { onDelete: 'restrict' }),
+}, (t) => [
+  uniqueIndex('vendor_access_links_token_unique').on(t.tokenSha256),
+  index('vendor_access_links_vendor_idx').on(t.vendorId),
+]);
+
+/*
+ * 0116. The workshop's own rows. Each table's one policy requires the org AND
+ * app.current_vendor(), so a member's transaction never reads them. Child rows
+ * name their workshop and reference their parent by (id, vendor_id).
+ */
+
+export const vendorTeamMembers = pgTable('vendor_team_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  skill: text('skill'),
+  phone: text('phone'),
+  createdAt,
+}, (t) => [
+  unique('vendor_team_members_id_vendor_unique').on(t.id, t.vendorId),
+  index('vendor_team_members_vendor_idx').on(t.vendorId),
+]);
+
+export const vendorContacts = pgTable('vendor_contacts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  /** 'buy_from' or 'sell_to'. */
+  relation: text('relation').notNull(),
+  items: text('items'),
+  phone: text('phone'),
+  city: text('city'),
+  createdAt,
+}, (t) => [index('vendor_contacts_vendor_idx').on(t.vendorId)]);
+
+export const vendorPrivateClients = pgTable('vendor_private_clients', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  kind: text('kind'),
+  phone: text('phone'),
+  city: text('city'),
+  /** No default: the writer says how many. */
+  orders: integer('orders').notNull(),
+  valueMinor: bigint('value_minor', { mode: 'number' }),
+  currency: text('currency'),
+  createdAt,
+}, (t) => [index('vendor_private_clients_vendor_idx').on(t.vendorId)]);
+
+export const vendorLinkedCharacters = pgTable('vendor_linked_characters', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  createdAt,
+}, (t) => [unique('vendor_linked_characters_once').on(t.vendorId, t.characterId)]);
+
+export const vendorNotes = pgTable('vendor_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  title: text('title'),
+  body: text('body'),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  /** A derived scene key, never a scene row id. */
+  sceneKey: text('scene_key'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  /** A member of the SAME workshop's team: (assignee_id, vendor_id) references vendor_team_members. */
+  assigneeId: uuid('assignee_id'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  foreignKey({ name: 'vendor_notes_assignee_same_workshop_fk', columns: [t.assigneeId, t.vendorId],
+    foreignColumns: [vendorTeamMembers.id, vendorTeamMembers.vendorId] }),
+  index('vendor_notes_vendor_idx').on(t.vendorId),
+]);
+
+export const vendorProposals = pgTable('vendor_proposals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  clientName: text('client_name').notNull(),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  deliveryDays: integer('delivery_days').notNull(),
+  terms: text('terms'),
+  /** 'draft' or 'sent'; no default. */
+  status: text('status').notNull(),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  requestId: uuid('request_id').references(() => tailorRequests.id, { onDelete: 'set null' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('vendor_proposals_id_vendor_unique').on(t.id, t.vendorId),
+  index('vendor_proposals_vendor_idx').on(t.vendorId),
+]);
+
+export const vendorProposalLines = pgTable('vendor_proposal_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull(),
+  proposalId: uuid('proposal_id').notNull(),
+  style: text('style').notNull(),
+  quantity: integer('quantity').notNull(),
+  rateMinor: bigint('rate_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  sortOrder: integer('sort_order').notNull(),
+}, (t) => [
+  foreignKey({ name: 'vendor_proposal_lines_proposal_same_workshop_fk', columns: [t.proposalId, t.vendorId],
+    foreignColumns: [vendorProposals.id, vendorProposals.vendorId] }).onDelete('cascade'),
+  index('vendor_proposal_lines_proposal_idx').on(t.proposalId),
+]);
+
+export const vendorProposalRefs = pgTable('vendor_proposal_refs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull(),
+  proposalId: uuid('proposal_id').notNull(),
+  /** One of the same workshop's gallery pieces; the API checks the library and the workshop. */
+  libraryItemId: uuid('library_item_id').notNull().references(() => libraryItems.id, { onDelete: 'cascade' }),
+}, (t) => [
+  foreignKey({ name: 'vendor_proposal_refs_proposal_same_workshop_fk', columns: [t.proposalId, t.vendorId],
+    foreignColumns: [vendorProposals.id, vendorProposals.vendorId] }).onDelete('cascade'),
+  unique('vendor_proposal_refs_once').on(t.proposalId, t.libraryItemId),
+]);
+
+export const vendorCostSheets = pgTable('vendor_cost_sheets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  requestId: uuid('request_id').notNull().references(() => tailorRequests.id, { onDelete: 'cascade' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('vendor_cost_sheets_one_per_request').on(t.requestId),
+  unique('vendor_cost_sheets_id_vendor_unique').on(t.id, t.vendorId),
+]);
+
+/** The ten heads are preview25's COST_HEADS; the total is computed on read, never stored. */
+export const vendorCostLines = pgTable('vendor_cost_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull(),
+  sheetId: uuid('sheet_id').notNull(),
+  label: text('label').notNull(),
+  sub: text('sub'),
+  changeKey: text('change_key'),
+  budgetMinor: bigint('budget_minor', { mode: 'number' }),
+  masterMinor: bigint('master_minor', { mode: 'number' }),
+  stitchingMinor: bigint('stitching_minor', { mode: 'number' }),
+  finishingMinor: bigint('finishing_minor', { mode: 'number' }),
+  embroideryMinor: bigint('embroidery_minor', { mode: 'number' }),
+  rawMaterialMinor: bigint('raw_material_minor', { mode: 'number' }),
+  patternMinor: bigint('pattern_minor', { mode: 'number' }),
+  packagingMinor: bigint('packaging_minor', { mode: 'number' }),
+  wastageMinor: bigint('wastage_minor', { mode: 'number' }),
+  transportMinor: bigint('transport_minor', { mode: 'number' }),
+  otherMinor: bigint('other_minor', { mode: 'number' }),
+  days: integer('days'),
+  currency: text('currency').notNull(),
+  sortOrder: integer('sort_order').notNull(),
+}, (t) => [
+  foreignKey({ name: 'vendor_cost_lines_sheet_same_workshop_fk', columns: [t.sheetId, t.vendorId],
+    foreignColumns: [vendorCostSheets.id, vendorCostSheets.vendorId] }).onDelete('cascade'),
+  index('vendor_cost_lines_sheet_idx').on(t.sheetId),
+]);
