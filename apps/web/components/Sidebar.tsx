@@ -5,9 +5,11 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { CARRIES_SCRIPT, GROUPS, sidebarKeyFor, type NavCounts } from '../lib/nav';
+import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
 import { NewProjectDialog } from './NewProjectDialog';
+import { ThemePicker } from './ThemePicker';
 
 /**
  * Navigation — the RENDERING ONLY. The inventory it draws, and the derived
@@ -35,7 +37,57 @@ import { NewProjectDialog } from './NewProjectDialog';
  *
  * `reachability.spec.ts` counts every element whose test id starts `nav-` and
  * expects exactly NAV_ITEM_COUNT. Every other control here is `sidebar-…`.
+ *
+ * ── preview36: SWATCHES, A RAIL ON DEMAND, GROUPS THAT FOLD ──
+ *
+ * The theme swatches sit above + New Project (layer 31). A wide screen can
+ * fold the rail to icons with the button beside the brand (layer 33), and each
+ * group folds under its label (layer 34). Both are this browser's preference:
+ * `THEME_BOOT` in the root layout sets `data-nav` and `data-nav-folds` on
+ * <html> before the first paint, and the CSS below hides a folded group's
+ * items, so a folded group does not flash open on load. A folded group still
+ * shows itself while you are on one of its pages: a fold never hides where
+ * you are.
  */
+
+/** The slug a group is known by in `data-nav-folds` and in its test ids. */
+function slugOf(label: string): string {
+  return label.toLowerCase().replace(/[^a-z]+/g, '-');
+}
+
+/** Folded groups' items, hidden by CSS built from GROUPS, so no slug is spelled twice. */
+const FOLD_CSS = GROUPS.map((g) => {
+  const slug = slugOf(g.label);
+  return `html[data-nav-folds~="${slug}"] .nav__group[data-group="${slug}"]:not(:has(.is-active)) .nav__item{display:none}`;
+}).join('\n');
+
+function readFolds(): Set<string> {
+  const raw = document.documentElement.getAttribute('data-nav-folds') ?? '';
+  return new Set(raw.split(' ').filter((s) => s !== ''));
+}
+
+function writeFolds(folds: Set<string>): void {
+  const value = [...folds].join(' ');
+  if (value === '') document.documentElement.removeAttribute('data-nav-folds');
+  else document.documentElement.setAttribute('data-nav-folds', value);
+  try {
+    if (value === '') window.localStorage.removeItem(NAV_FOLDS_STORAGE_KEY);
+    else window.localStorage.setItem(NAV_FOLDS_STORAGE_KEY, value);
+  } catch {
+    /* Storage refused: the fold holds for this page view and is not remembered. */
+  }
+}
+
+function writeRail(rail: boolean): void {
+  if (rail) document.documentElement.setAttribute('data-nav', 'rail');
+  else document.documentElement.removeAttribute('data-nav');
+  try {
+    if (rail) window.localStorage.setItem(NAV_RAIL_STORAGE_KEY, '1');
+    else window.localStorage.removeItem(NAV_RAIL_STORAGE_KEY);
+  } catch {
+    /* As above: applied now, not remembered. */
+  }
+}
 
 /** `GET /v1/me`, read once per page by PageShell. */
 export interface SidebarMe {
@@ -164,6 +216,26 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
   const params = useSearchParams();
   const script = params.get('script');
   const current = sidebarKeyFor(active);
+  /* Folds and the rail are read from <html> once hydrated; until then every
+     control here is disabled, so nothing is pressed before it can answer. */
+  const [hydrated, setHydrated] = useState(false);
+  const [folds, setFolds] = useState<Set<string>>(new Set());
+  const [rail, setRail] = useState(false);
+  useEffect(() => {
+    setFolds(readFolds());
+    setRail(document.documentElement.getAttribute('data-nav') === 'rail');
+    setHydrated(true);
+  }, []);
+  const toggleFold = (slug: string): void => {
+    const next = new Set(folds);
+    if (next.has(slug)) next.delete(slug); else next.add(slug);
+    writeFolds(next);
+    setFolds(next);
+  };
+  const toggleRail = (): void => {
+    writeRail(!rail);
+    setRail(!rail);
+  };
   /*
    * Built from the CURRENT url each render, so it follows a draft switch made
    * on the page without the nav needing to be told about it.
@@ -176,8 +248,24 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
 
   return (
     <NavFrame label="Sections">
+      <style>{FOLD_CSS}</style>
       <div className="nav__head">
-        <NavBrand version="Studio · v2.1" />
+        <div className="sidebar__brand-row">
+          <NavBrand version="Studio · v2.1" />
+          <button
+            type="button"
+            className="sidebar__rail"
+            aria-pressed={rail}
+            aria-label={rail ? 'Expand the sidebar' : 'Collapse the sidebar'}
+            title={rail ? 'Expand the sidebar' : 'Collapse the sidebar'}
+            data-testid="sidebar-rail"
+            disabled={!hydrated}
+            onClick={toggleRail}
+          >
+            <NavIcon name="chevron" />
+          </button>
+        </div>
+        <ThemePicker />
         <NewProjectDialog />
       </div>
 
@@ -229,7 +317,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
             );
           });
 
-          const slug = group.label.toLowerCase().replace(/[^a-z]+/g, '-');
+          const slug = slugOf(group.label);
           if (group.collapsed === true) {
             const holdsActive = group.items.some((i) => i.key === current);
             return (
@@ -242,10 +330,26 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
               </details>
             );
           }
+          const folded = folds.has(slug) && !group.items.some((i) => i.key === current);
           return (
-            <div key={group.label} className="nav__group" data-testid={`sidebar-group-${slug}`}>
-              <div className="nav__group-label"><span>{group.label}</span></div>
-              {items}
+            <div key={group.label} className="nav__group" data-group={slug} data-testid={`sidebar-group-${slug}`}>
+              <div className="nav__group-label">
+                <span>{group.label}</span>
+                <button
+                  type="button"
+                  className="navfold__btn"
+                  aria-expanded={!folded}
+                  aria-controls={`navgroup-${slug}`}
+                  aria-label={`${folded ? 'Show' : 'Hide'} ${group.label}`}
+                  title={`${folded ? 'Show' : 'Hide'} ${group.label}`}
+                  data-testid={`sidebar-fold-${slug}`}
+                  disabled={!hydrated}
+                  onClick={() => toggleFold(slug)}
+                >
+                  <span aria-hidden="true">{folded ? '+' : '−'}</span>
+                </button>
+              </div>
+              <div className="navfold__items" id={`navgroup-${slug}`}>{items}</div>
             </div>
           );
         })}

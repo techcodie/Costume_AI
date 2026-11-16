@@ -26,10 +26,10 @@ export const DESIGNER_GROUPS: DesignerGroup[] = [
     { key: 'closet', label: 'Closet', href: '/designer/closet', count: 'closet' },
     { key: 'brands', label: 'Brands', href: '/designer/brands', count: 'brands' },
     { key: 'shops', label: 'E-Commerce', href: '/designer/shops' },
-    { key: 'articles', label: 'Articles & Glossary', href: '/designer/articles' },
+    { key: 'articles', label: 'Articles & knowledge', href: '/designer/articles' },
   ] },
   { label: 'Create', entries: [
-    { key: 'moodboards', label: 'Moodboards', href: '/designer/moodboards' },
+    { key: 'moodboards', label: 'All boards', href: '/designer/moodboards' },
     { key: 'made-to-measure', label: 'Made to Measure', href: '/designer/made-to-measure' },
     { key: 'measurements', label: 'Measurements Library', href: '/designer/measurements' },
     { key: 'styling', label: 'Design & Styling', href: '/designer/styling' },
@@ -44,3 +44,16 @@ export const DESIGNER_GROUPS: DesignerGroup[] = [
 ];
 
 export const DESIGNER_BUILT = DESIGNER_GROUPS.flatMap((g) => g.entries.filter((e) => e.href !== undefined).map((e) => e.key));
+
+/**
+ * DESIGNER HOUSE'S OWN TABS. Production Home (`/dashboard`) joined them when
+ * preview36 took Dashboard out of the designer's sidebar (layer 26): the page
+ * lights Designer House, so it is reached from Designer House's tab strip,
+ * which it also shows. Overview is across productions; Production Home is the
+ * production you are in.
+ */
+export const HOUSE_TABS = [
+  { key: 'overview', label: 'Overview', href: '/designer' },
+  { key: 'home', label: 'Production Home', href: '/dashboard' },
+  { key: 'research', label: 'Research notes', href: '/designer/research' },
+] as const;

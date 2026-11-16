@@ -266,6 +266,228 @@ export const HELP: Record<string, PageHelp> = {
     ],
     terms: [],
   },
+
+  /* ── preview36: the pages that had no help, so they get their guide too ── */
+  designer: {
+    purpose: 'Your work across productions, in one place.',
+    about: 'Designer House counts what your team has recorded — productions, characters, orders and spend — and links each figure to its list. A count of zero says so; a figure that could not be read says that instead.',
+    steps: [
+      'Read the line of counts; each one opens its list.',
+      'Jot a research note while it is in your head.',
+      'Jump to the page you need from the cards below.',
+    ],
+    terms: [],
+  },
+  'designer-research': {
+    purpose: 'Research notes, private to you.',
+    about: 'Notes on a period, a fabric or a reference, seen only by the person who wrote them.',
+    steps: [
+      'Write the note.',
+      'Tag it to a production if it belongs to one.',
+      'Find it again here, newest first.',
+    ],
+    terms: [],
+  },
+  billing: {
+    purpose: 'The bills your productions recorded, and what is paid.',
+    about: 'Purchase bills are recorded on each production’s budget and listed here with paid, pending and overdue, beside sales bills, purchase orders, vouchers and expenses. Every amount is one somebody entered.',
+    steps: [
+      'Open the tab for the kind of bill.',
+      'Mark a bill paid when it is settled.',
+      'Print a purchase order or a voucher when it has to go out.',
+    ],
+    terms: [],
+  },
+  couriers: {
+    purpose: 'Couriers you use, and the shipments sent with them.',
+    about: 'Courier partners and this production’s shipments, then shipments across productions. No courier service is connected: a tracking reference shows only once the courier gave you one.',
+    steps: [
+      'Add a courier you use.',
+      'Record a shipment against it.',
+      'Update its status as it moves.',
+    ],
+    terms: [],
+  },
+  inventory: {
+    purpose: 'What the organisation holds in stock.',
+    about: 'Fabric, trims and accessories you hold, across productions, and where each one is. Restocking raises a purchase order with a vendor.',
+    steps: [
+      'Add an item and how much of it you hold.',
+      'Check which items are low or out.',
+      'Raise a purchase order with a vendor to restock.',
+    ],
+    terms: [],
+  },
+  patterns: {
+    purpose: 'The organisation’s pattern library.',
+    about: 'Patterns across workshops, each for a character and a workshop, with its file. A workshop’s own Patterns tab gives each one a reference code when it is sent.',
+    steps: [
+      'Upload a pattern for a character and a workshop.',
+      'Filter by character or by workshop.',
+      'Download its PDF when it has to go out.',
+    ],
+    terms: [],
+  },
+  'report-library': {
+    purpose: 'Every printable document, and how many of each exist.',
+    about: 'Each report says what it contains and what it reads. The count beside it is counted from the rows it would print.',
+    steps: [
+      'Pick a report.',
+      'Read what it contains.',
+      'Open it to print or save as PDF.',
+    ],
+    terms: [],
+  },
+  'budget-overview': {
+    purpose: 'Every production’s budget, projection and spend.',
+    about: 'Read from each script’s own budget plan. Where a plan cannot make a projection, none is shown, and amounts in different currencies are never added together.',
+    steps: [
+      'Find the production.',
+      'Compare its budget with what is paid.',
+      'Open its plan to change rates or allocations.',
+    ],
+    terms: [],
+  },
+  'content-studio': {
+    purpose: 'Your scripts, read page by page.',
+    about: 'My Canvas lists every script in the organisation with the parser’s scene and page counts. A logline is one your team writes; nothing here is written by a model.',
+    steps: [
+      'Pick a script.',
+      'Read it as a book, or print it.',
+      'Send the current production’s script to Scene Studio.',
+    ],
+    terms: ['draft'],
+  },
+  'dh-moodboards': {
+    purpose: 'Every production’s mood boards, side by side.',
+    about: 'The boards of every production you work on. A board opens in Mood board, where it is edited.',
+    steps: [
+      'Find the board by its production.',
+      'Open it in Mood board.',
+      'Edit the board there.',
+    ],
+    terms: [],
+  },
+  'dh-made-to-measure': {
+    purpose: 'One person’s measurements and reference images.',
+    about: 'Characters of this production, actors and personal clients, each with their stored measurements and reference images.',
+    steps: [
+      'Pick a person on the left.',
+      'Check or record their measurements.',
+      'Add reference images for the fitting.',
+    ],
+    terms: [],
+  },
+  'dh-styling': {
+    purpose: 'Try a design or a print on a garment, in 2D.',
+    about: 'A flat preview on the merchandise garment shapes, with this production’s references or an image you upload. It is not a 3D render.',
+    steps: [
+      'Pick a reference image, or upload one.',
+      'Choose the garment shape and its colour.',
+      'Check the 2D preview beside them.',
+    ],
+    terms: [],
+  },
+  'dh-tech-packs': {
+    purpose: 'Specifications to send to a workshop.',
+    about: 'A tech pack gathers the chosen designs and their specification, with who it is for and how urgent it is.',
+    steps: [
+      'Choose the designs.',
+      'Write the specification and set its priority.',
+      'Send it, or save it as a draft.',
+    ],
+    terms: [],
+  },
+  'dh-measurements': {
+    purpose: 'Measurement sheets for characters and actors.',
+    about: 'The stored measurement fields for each person, saved to the character or the actor record.',
+    steps: [
+      'Pick the person.',
+      'Fill in or check each field.',
+      'Export the sheet as a PDF or share it with a tailor.',
+    ],
+    terms: [],
+  },
+  'dh-articles': {
+    purpose: 'Articles you keep, and the glossary.',
+    about: 'Articles worth keeping, tagged by production, and the glossary of the words this app uses.',
+    steps: [
+      'Save an article’s link and tag its production.',
+      'Open it in a new tab to read.',
+      'Switch to Glossary to look a word up.',
+    ],
+    terms: [],
+  },
+  'dh-clients': {
+    purpose: 'The production houses and private clients you work for.',
+    about: 'Production houses come from the directory; private clients are people you dress outside a production.',
+    steps: [
+      'Switch between production houses and personal clients.',
+      'Open a house to see its productions.',
+      'Add a personal client on their tab.',
+    ],
+    terms: [],
+  },
+  'dh-vendors': {
+    purpose: 'Every vendor by category, and what each was paid.',
+    about: 'Workshops and suppliers with what was paid to each. Raise a purchase order in one click, or import a list from a CSV after previewing it.',
+    steps: [
+      'Find the vendor by category.',
+      'Check what they were paid.',
+      'Raise a purchase order.',
+    ],
+    terms: [],
+  },
+  'dh-closet': {
+    purpose: 'Reference pieces you keep.',
+    about: 'Garments and accessories you refer back to, each with a photo or a line drawing.',
+    steps: [
+      'Add a piece.',
+      'Give it a photo or a drawing.',
+      'Find it again by its type.',
+    ],
+    terms: [],
+  },
+  'dh-brands': {
+    purpose: 'Brands you return to.',
+    about: 'Brands you work with, and the productions each one was used on.',
+    steps: [
+      'Add a brand.',
+      'Note where it is based.',
+      'See the productions it worked with.',
+    ],
+    terms: [],
+  },
+  'dh-shops': {
+    purpose: 'Shops you buy from, saved as links.',
+    about: 'Bookmarks your team saved. Each opens the shop in a new tab; nothing is read from the shop.',
+    steps: [
+      'Save a shop’s link.',
+      'Say what you buy there.',
+      'Open it when you need it.',
+    ],
+    terms: [],
+  },
+  'graphic-designers': {
+    purpose: 'Freelancers your team works with.',
+    about: 'Graphic designers, stylists, pattern makers and editors your team has worked with, the jobs you post, and the reviews your team wrote.',
+    steps: [
+      'Find a freelancer, or add one.',
+      'Open their profile and past work.',
+      'Post a job, or hire them for one.',
+    ],
+    terms: [],
+  },
+  marketplace: {
+    purpose: 'Pieces listed by members of this organisation.',
+    about: 'Costumes and materials listed to sell or rent within the organisation. Enquiries come to your inbox; there is no online payment.',
+    steps: [
+      'Browse the listings.',
+      'Send an enquiry about a piece.',
+      'List a piece of your own.',
+    ],
+    terms: [],
+  },
 };
 
 export function helpFor(key: string): PageHelp | undefined {

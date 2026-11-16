@@ -6,10 +6,14 @@
  * Designer Home had a left rail of five groups. preview25 merged it into
  * "Designer House" and moved its groups out (layer 23): Operations into the
  * sidebar, People, My Library and Create into the Menu bar across the top of
- * every page. So this frame no longer draws a rail; each screen passes its own
- * key to `PageShell`, and the sidebar or the Menu bar marks it current. The
- * two screens that are Designer House itself — Overview and Research notes —
- * share a tab strip here.
+ * every page. preview36 moved more of them into the sidebar: Clients and
+ * Vendors into Resources, Articles as "Articles & knowledge", and the Create
+ * screens into the Design Studio group. So this frame draws no rail; each
+ * screen passes its own key to `PageShell`, and the sidebar or the Menu bar
+ * marks it current. A screen that is a sidebar item of its own takes its
+ * breadcrumb from that item; a Menu-only screen reads "Designer House › …".
+ * The two screens that are Designer House itself — Overview and Research
+ * notes — share a tab strip here.
  *
  * ── THE COUNTS ──
  *
@@ -18,7 +22,8 @@
  * entries. A count shows only when its read succeeded; a failed read shows
  * nothing rather than a 0.
  */
-import { DESIGNER_GROUPS } from '../lib/designer-nav';
+import { DESIGNER_GROUPS, HOUSE_TABS } from '../lib/designer-nav';
+import { sidebarKeyFor } from '../lib/nav';
 import { apiFetch, readSession } from '../lib/proxy';
 import { NoSession } from './StatePanels';
 import { PageShell } from './PageShell';
@@ -64,11 +69,6 @@ function pageKey(active: string): string {
   return `dh-${active}`;
 }
 
-const HOUSE_TABS = [
-  { key: 'overview', label: 'Overview', href: '/designer' },
-  { key: 'research', label: 'Research notes', href: '/designer/research' },
-] as const;
-
 export async function DesignerFrame({ active, title, children }: {
   /** The screen: `overview`, `research`, `billing`, `clients`, … */
   active: string;
@@ -86,13 +86,17 @@ export async function DesignerFrame({ active, title, children }: {
   const n = await counts();
   const label = DESIGNER_GROUPS.flatMap((g) => g.entries).find((e) => e.key === active)?.label;
   const house = active === 'overview' || active === 'research';
+  const key = pageKey(active);
+  /* A sidebar item of its own (Billing, Clients, Design & styling, …): the
+     breadcrumb is that item, as on any other sidebar page. */
+  const ownItem = sidebarKeyFor(key) === key;
   return (
     <PageShell
-      active={pageKey(active)}
+      active={key}
       title={title}
       crumb="Your work across productions"
-      item={active === 'overview' || OPERATIONS.includes(active) ? undefined : label}
-      section={house || OPERATIONS.includes(active) ? undefined : { name: 'Designer House', href: '/designer' }}
+      item={active === 'overview' || ownItem ? undefined : label}
+      section={house || ownItem ? undefined : { name: 'Designer House', href: '/designer' }}
       menuCounts={n}
     >
       <div className="dhome" data-testid="designer-home">

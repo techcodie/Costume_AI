@@ -52,6 +52,8 @@
  */
 import { NoSession } from '../../components/StatePanels';
 import { PageShell } from '../../components/PageShell';
+import { SectionTabs } from '../../components/SectionTabs';
+import { HOUSE_TABS } from '../../lib/designer-nav';
 import { DraftNav } from '../../components/DraftNav';
 import { NoBreakdown, type BreakdownGap } from '../../components/NoBreakdown';
 import {
@@ -221,6 +223,9 @@ export default async function Dashboard(
                   : drafts.length === 0 ? 'No script yet'
                     : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}</>}
     >
+      {/* Designer House's tabs: preview36 took Dashboard out of the sidebar, so
+          Production Home is reached as one of them (lib/designer-nav.ts). */}
+      {session === null ? null : <SectionTabs tabs={HOUSE_TABS} active="home" label="Designer House" testid="designer-entry" />}
       {session === null ? <NoSession /> : <DashboardTiles />}
 
       {/* THE PICKER FIRST, so switching away from an unanalysed draft is

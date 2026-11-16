@@ -44,27 +44,31 @@
  * href. A screen reader announces it as unavailable rather than as a
  * destination. It gains its href in the same commit that makes its route real.
  *
- * ── THE DESIGN'S GROUPS: preview25 ──
+ * ── THE DESIGN'S GROUPS: preview36 ──
  *
- * The sidebar is the approved design's, for the costume designer
- * (`preview25.html` markup 6129–6224): MY SPACE, OPERATIONS, WORKSPACE,
- * PRODUCTION, INSPIRATION. preview25 merged Designer Home into "Designer House"
- * and moved its Operations group into the sidebar; Update 3's amendment to
- * Prompt 2b takes both.
+ * The sidebar is the approved design's, for the costume designer, as
+ * `preview36.html` draws it once every layer has run (layers 26, 30, 31 and
+ * 34 regroup it): MY SPACE, DESIGN STUDIO, OPERATIONS, RESOURCES, INSPIRATION.
+ * Dashboard left the designer's menu in layer 26; `/dashboard` lights
+ * Designer House. An item the design lists whose page is not built yet is
+ * added in the commit that builds the page, not before.
  *
  * ── THE MENU BAR CARRIES THE REST ──
  *
- * Pages the sidebar does not list are not orphaned. The design's Menu bar
- * across the top of every Designer page (`MENU` below, drawn by
- * `MenuBar.tsx`) holds People, My Library and Create as dropdowns, and Movie
- * Merchandise, Freelancers and Costume Marketplace as links. Pages that left
- * the sidebar for a tab — Cast & Mood under Characters, Costume Workspace under
- * Scene Studio, Summary and Revision History under Reports, the budget plan
- * under Budgeting — are named in their parent's `also`, so the parent stays
- * current while you are on them.
+ * The design's Menu bar across the top of every Designer page (`MENU` below,
+ * drawn by `MenuBar.tsx`) holds My Library and Design Studio as dropdowns,
+ * then Merchandise, Community and Marketplace as links. preview36 lists some
+ * pages in BOTH places — the Design Studio dropdown repeats the sidebar's
+ * Design Studio group, and Merchandise is in both. Pages that left the sidebar
+ * for a tab — Cast & Mood under Characters, Costume Workspace under Scene
+ * Studio, Summary and Revision History under Reports, the budget plan under
+ * Budgeting — are named in their parent's `also`, so the parent stays current
+ * while you are on them.
  *
  * EVERY ROUTE MARKS EXACTLY ONE ITEM CURRENT, in the sidebar or in the Menu
- * bar, never both. `navigation.spec` walks the routes and checks it.
+ * bar, never both. Where a page is in both, the sidebar's item is the one
+ * marked, and its Menu bar entry is not. `navigation.spec` walks the routes
+ * and checks it.
  *
  * ── WHAT IS STILL NOT COPIED FROM THE DESIGN ──
  *
@@ -142,8 +146,31 @@ export const GROUPS: NavGroup[] = [
   {
     label: 'My Space',
     items: [
-      { key: 'designer', icon: '⌂', name: 'Designer House', href: '/designer', also: ['designer-research'] },
+      { key: 'designer', icon: '⌂', name: 'Designer House', href: '/designer', also: ['designer-research', 'dashboard'] },
       { key: 'tailor-requests', icon: '✂', name: 'Tailor Requests', href: '/tailor-requests', count: 'tailorRequestsOpen' },
+      { key: 'projects', icon: '▣', name: 'Projects', href: '/projects', count: 'projects' },
+      { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
+      { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
+      { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
+      { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
+    ],
+  },
+  {
+    /* preview36 labels it "Design Studio / Create"; the slash is the design
+       tool's, and the Menu bar's dropdown of the same pages is "Design Studio". */
+    label: 'Design Studio',
+    items: [
+      { key: 'content-studio', icon: '▤', name: 'My Canvas', href: '/content-studio', count: 'scripts' },
+      { key: 'merchandise', icon: '◫', name: 'Movie Merchandise', href: '/merchandise' },
+      { key: 'moodboard', icon: '⌘', name: 'Mood board', href: '/moodboards', count: 'moodboards' },
+      /* The design's "Pinterest board". Nothing here syncs with Pinterest:
+         the page is every production's boards, side by side. */
+      { key: 'dh-moodboards', icon: '⌘', name: 'All boards', href: '/designer/moodboards' },
+      { key: 'dh-made-to-measure', icon: '◹', name: 'Made to measure', href: '/designer/made-to-measure' },
+      /* The design's "3D design & styling". The preview is drawn in 2D. */
+      { key: 'dh-styling', icon: '✎', name: 'Design & styling', href: '/designer/styling' },
+      { key: 'dh-tech-packs', icon: '▣', name: 'Tech pack creator', href: '/designer/tech-packs' },
+      { key: 'dh-measurements', icon: '◹', name: 'Measurements library', href: '/designer/measurements' },
     ],
   },
   {
@@ -153,51 +180,43 @@ export const GROUPS: NavGroup[] = [
       { key: 'couriers', icon: '⇄', name: 'Courier Partners', href: '/designer/couriers' },
       { key: 'inventory', icon: '▤', name: 'Inventory', href: '/designer/inventory' },
       { key: 'patterns', icon: '✂', name: 'Patterns', href: '/designer/patterns' },
+      { key: 'report-library', icon: '▢', name: 'Reports', href: '/reports', also: ['reports', 'history', 'breakdown'] },
     ],
   },
   {
-    label: 'Workspace',
-    items: [
-      { key: 'dashboard', icon: '▦', name: 'Dashboard', href: '/dashboard' },
-      { key: 'projects', icon: '▣', name: 'Projects', href: '/projects', count: 'projects' },
-      { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
-      { key: 'content-studio', icon: '▤', name: 'Content Studio', href: '/content-studio', count: 'scripts' },
-      { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
-      { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
-    ],
-  },
-  {
-    label: 'Production',
+    label: 'Resources',
     items: [
       { key: 'houses', icon: '▤', name: 'Production House Directory', href: '/houses', count: 'houses' },
-      { key: 'content', icon: '▥', name: 'Content Types', href: '/content' },
-      { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
       { key: 'vendors', icon: '✂', name: 'Tailor Network', href: '/vendors', count: 'vendors' },
+      { key: 'dh-articles', icon: '▤', name: 'Articles & knowledge', href: '/designer/articles' },
+      { key: 'dh-clients', icon: '▣', name: 'Clients', href: '/designer/clients' },
+      { key: 'dh-vendors', icon: '▤', name: 'Vendors', href: '/designer/vendors' },
     ],
   },
   {
     label: 'Inspiration',
     items: [
-      { key: 'moodboard', icon: '⌘', name: 'Moodboards', href: '/moodboards', count: 'moodboards' },
-      { key: 'report-library', icon: '▢', name: 'Reports', href: '/reports', also: ['reports', 'history', 'breakdown'] },
+      { key: 'content', icon: '▥', name: 'Content Types', href: '/content' },
       { key: 'settings', icon: '⚙', name: 'Settings', href: '/settings' },
     ],
   },
 ];
 
 /**
- * THE MENU BAR (preview25 markup 6228–6262; CSS 5707–5713). Dropdowns of
- * Designer House's own screens, then three links. Each entry's `key` is the
- * page key that page passes to `PageShell`.
+ * THE MENU BAR (preview36 markup 6856; layers 31, 33 and 35 reshape it). Two
+ * dropdowns, then three links. Each entry's `key` is the page key that page
+ * passes to `PageShell`. preview35 removed the People dropdown: Clients and
+ * Vendors are in the sidebar's Resources group.
  *
  * Labels are the design's except where a label claims something that does not
- * exist: "Moodboard", not "Pinterest Moodboard"; "Design & Styling", not "3D
+ * exist: "All boards", not "Pinterest Moodboard"; "Design & Styling", not "3D
  * Design & Styling".
  *
- * Test ids: a dropdown is `menu-<key>`; a Designer House entry keeps the
- * `designer-entry-<rail key>` it had on the rail it replaced, because it does
- * that job now; a link keeps the `workspace-<key>` it had on the Workspaces bar
- * it replaced. `nav-` stays reserved for sidebar items, which
+ * Test ids: a dropdown is `menu-<key>`, and the Design Studio dropdown keeps
+ * `menu-create` from when it was called Create; a Designer House entry keeps
+ * the `designer-entry-<rail key>` it had on the rail it replaced, because it
+ * does that job now; a link keeps the `workspace-<key>` it had on the
+ * Workspaces bar it replaced. `nav-` stays reserved for sidebar items, which
  * `reachability.spec` counts.
  */
 export interface MenuEntry { key: string; name: string; href: string; icon: string; testid: string }
@@ -205,13 +224,6 @@ export interface MenuDropdown { key: string; name: string; icon: string; entries
 export interface MenuLink { key: string; name: string; href: string; icon: string; testid: string; prefix: string }
 
 export const MENU_DROPDOWNS: MenuDropdown[] = [
-  {
-    key: 'people', name: 'People', icon: '◎',
-    entries: [
-      { key: 'dh-clients', name: 'Clients', href: '/designer/clients', icon: '▣', testid: 'designer-entry-clients' },
-      { key: 'dh-vendors', name: 'Vendors', href: '/designer/vendors', icon: '▤', testid: 'designer-entry-vendors' },
-    ],
-  },
   {
     key: 'library', name: 'My Library', icon: '▥',
     entries: [
@@ -223,9 +235,9 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
     ],
   },
   {
-    key: 'create', name: 'Create', icon: '✎',
+    key: 'create', name: 'Design Studio', icon: '✎',
     entries: [
-      { key: 'dh-moodboards', name: 'Moodboard', href: '/designer/moodboards', icon: '⌘', testid: 'designer-entry-moodboards' },
+      { key: 'dh-moodboards', name: 'All boards', href: '/designer/moodboards', icon: '⌘', testid: 'designer-entry-moodboards' },
       { key: 'dh-made-to-measure', name: 'Made to Measure', href: '/designer/made-to-measure', icon: '◹', testid: 'designer-entry-made-to-measure' },
       { key: 'dh-measurements', name: 'Measurements Library', href: '/designer/measurements', icon: '◹', testid: 'designer-entry-measurements' },
       { key: 'dh-styling', name: 'Design & Styling', href: '/designer/styling', icon: '✎', testid: 'designer-entry-styling' },
@@ -237,9 +249,10 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
 ];
 
 export const MENU_LINKS: MenuLink[] = [
-  { key: 'merchandise', name: 'Movie Merchandise', href: '/merchandise', icon: '◫', testid: 'workspace-merchandise', prefix: '/merchandise' },
-  { key: 'graphic-designers', name: 'Freelancers', href: '/graphic-designers', icon: '✎', testid: 'workspace-graphic-designers', prefix: '/graphic-designers' },
-  { key: 'marketplace', name: 'Costume Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },
+  { key: 'merchandise', name: 'Merchandise', href: '/merchandise', icon: '◫', testid: 'workspace-merchandise', prefix: '/merchandise' },
+  /* preview35 renames Freelancers "Community": portfolios, hiring and messages. */
+  { key: 'graphic-designers', name: 'Community', href: '/graphic-designers', icon: '✎', testid: 'workspace-graphic-designers', prefix: '/graphic-designers' },
+  { key: 'marketplace', name: 'Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },
 ];
 
 /**
@@ -248,6 +261,9 @@ export const MENU_LINKS: MenuLink[] = [
  * them by key.
  */
 const TAB_PAGES: NavItem[] = [
+  /* Left the designer's sidebar in preview36 (layer 26); lights Designer House,
+     and is the Production Home tab there. Named as its page is titled. */
+  { key: 'dashboard', icon: '▦', name: 'Production Home', href: '/dashboard' },
   { key: 'cast', icon: '◑', name: 'Cast & Mood', href: '/cast' },
   { key: 'costume', icon: '◫', name: 'Costume Workspace', href: '/costume' },
   { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
@@ -285,13 +301,16 @@ export const MENU_HREFS: readonly string[] = [
 ];
 
 /** Every destination — sidebar, Menu bar and tab pages — flat, for lookups by
- *  key: the breadcrumb, the next-step link and the command palette read this. */
+ *  key: the breadcrumb, the next-step link and the command palette read this.
+ *  ONE ENTRY PER KEY: a page the design lists in both the sidebar and the Menu
+ *  bar is found once, under the sidebar's name, so the palette does not offer
+ *  the same place twice. */
 export const NAV_ITEMS: readonly NavItem[] = [
   ...GROUPS.flatMap((g) => g.items),
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => ({ key: e.key, icon: e.icon, name: e.name, href: e.href }))),
   ...MENU_LINKS.map((l) => ({ key: l.key, icon: l.icon, name: l.name, href: l.href })),
   ...TAB_PAGES,
-];
+].filter((item, i, all) => all.findIndex((other) => other.key === item.key) === i);
 
 export function navItem(key: string): NavItem | undefined {
   return NAV_ITEMS.find((i) => i.key === key);

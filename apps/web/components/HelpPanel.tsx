@@ -24,6 +24,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { term } from '../lib/glossary';
 import { helpFor } from '../lib/help';
+import { sidebarKeyFor } from '../lib/nav';
+import { setGuideHidden } from '../lib/themes';
 import { MeasurementGlossary } from './MeasurementGlossary';
 import { NavIcon } from './NavIcon';
 
@@ -126,6 +128,17 @@ export function HelpButton({ page, compact = false }: {
 
           <section className="help__section help__again">
             <h3 className="help__subtitle">Getting started</h3>
+            {/* Scene Studio and its tabs carry no guide (PageShell), so no button to bring one back. */}
+            {sidebarKeyFor(page) === 'scene' ? null : (
+              <button
+                type="button"
+                className="button button--ghost"
+                data-testid="help-show-guide"
+                onClick={() => setGuideHidden(page, false)}
+              >
+                Show this page’s guide
+              </button>
+            )}
             <a
               className="button button--ghost"
               href="/dashboard#getting-started"

@@ -25,8 +25,10 @@ test.describe('what a person can now reach', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
+    /* Dashboard left the designer's sidebar in preview36 (layer 26); it is
+       Designer House's Production Home tab, reached that way in dashboard.spec. */
     for (const [key, href] of [
-      ['dashboard', '/dashboard'],
+      ['merchandise', '/merchandise'], ['dh-styling', '/designer/styling'], ['dh-clients', '/designer/clients'],
       ['vendors', '/vendors'],
       ['scene', '/scene'], ['characters', '/characters'],
       ['projects', '/projects'],

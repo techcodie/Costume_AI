@@ -64,11 +64,11 @@ test.describe('the sidebar', () => {
     const rendered = await items.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-testid')));
     expect(rendered).toEqual(GROUPS.flatMap((g) => g.items.map((i) => `nav-${i.key}`)));
 
-    // preview25's designer groups (markup 6140–6213). The labels are written
-    // in sentence case and drawn as uppercase kickers by CSS.
+    // preview36's designer groups (layers 26, 30, 31 and 34). The labels are
+    // written in sentence case and drawn as uppercase kickers by CSS.
     const labels = page.locator('.nav__groups .nav__group-label > span:first-child');
     await expect(labels).toHaveCount(GROUPS.length);
-    await expect(labels).toHaveText(['My Space', 'Operations', 'Workspace', 'Production', 'Inspiration']);
+    await expect(labels).toHaveText(['My Space', 'Design Studio', 'Operations', 'Resources', 'Inspiration']);
   });
 
   test('only an unbuilt item is disabled; Operations and the rest link to their routes', async ({ page, context }) => {
@@ -172,10 +172,13 @@ test.describe('the Menu bar and the corner button', () => {
   test('a Menu page lights its dropdown or link, and no sidebar item', async ({ page, context }) => {
     const org = await seedOrg('chrome-menu-lit');
     await useSession(context, org);
+    /* Menu-only pages. Clients, Design & styling and Merchandise are in the
+       sidebar too since preview36, so the sidebar lights them
+       (navigation.spec's LIT list), not this bar. */
     for (const [route, testid] of [
-      ['/designer/clients', 'menu-people'], ['/designer/closet', 'menu-library'],
-      ['/designer/styling', 'menu-create'], ['/embroidery', 'menu-create'],
-      ['/merchandise', 'workspace-merchandise'], ['/marketplace', 'workspace-marketplace'],
+      ['/designer/closet', 'menu-library'], ['/designer/shops', 'menu-library'],
+      ['/design-requests', 'menu-create'], ['/embroidery', 'menu-create'],
+      ['/marketplace', 'workspace-marketplace'],
       ['/graphic-designers', 'workspace-graphic-designers'],
     ] as const) {
       await page.goto(route);

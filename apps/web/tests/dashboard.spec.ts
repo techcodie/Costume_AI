@@ -314,21 +314,27 @@ test.describe('the dashboard', () => {
   });
 
   /**
-   * THE NAV ITEM IS REAL NOW. It was the first item in the sidebar and disabled
+   * REACHABLE BY CLICKING. It was the first item in the sidebar and disabled
    * since the repo began; a visible item that is a dead link costs the trust of
-   * the working part.
+   * the working part. preview36 took it out of the designer's sidebar (layer
+   * 26), so it is Designer House's "Production Home" tab now — and a page
+   * nothing links to is the same failure as a dead link.
    */
   test('the dashboard is reachable by clicking, not only by knowing the URL', async ({ page, context }) => {
     const org = await seedOrg('dash-nav');
     await useSession(context, org);
     await page.goto('/scene');
 
-    const item = page.getByTestId('nav-dashboard');
-    await expect(item).toBeVisible({ timeout: 15_000 });
-    await expect(item).toHaveAttribute('data-built', 'true');
-    await item.click();
+    await page.getByTestId('nav-designer').click();
+    await expect(page).toHaveURL(/\/designer$/);
+    const tab = page.getByTestId('designer-entry-home');
+    await expect(tab).toHaveAttribute('href', '/dashboard');
+    await tab.click();
 
     await expect(page).toHaveURL(/\/dashboard/);
+    // The tab strip is on Production Home too, with this tab current, and the sidebar lights Designer House.
+    await expect(page.getByTestId('designer-entry-home')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('nav-designer')).toHaveAttribute('aria-current', 'page');
     /* A signed-in user with no script lands on the empty state, which is the
        page rendering correctly rather than a failure. */
     await expect(page.getByTestId('breakdown-no-scripts')).toBeVisible({ timeout: 15_000 });

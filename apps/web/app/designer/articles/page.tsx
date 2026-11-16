@@ -1,6 +1,7 @@
 /**
- * Designer Home — Articles & Glossary. Saved articles with chips per production
- * (real counts, and "Untagged"), each opened in a new tab; and a Glossary tab
+ * Articles & knowledge (preview36's name, layer 29; it was Designer Home's
+ * Articles & Glossary). Saved articles with chips per production (real
+ * counts, and "Untagged"), each opened in a new tab; and a Glossary tab
  * showing the product's own terms and this production's measurement library.
  */
 import Link from 'next/link';
@@ -18,7 +19,7 @@ export default async function Articles({ searchParams }: { searchParams: Promise
   const projects = await productionsForPickers();
   const glossary = tab === 'glossary';
   return (
-    <DesignerFrame active="articles" title={<>Articles &amp; <em>Glossary</em></>}>
+    <DesignerFrame active="articles" title={<>Articles &amp; <em>knowledge</em></>}>
       <div className="tprof__subtabs" role="group" aria-label="Articles or glossary">
         <Link href="/designer/articles" aria-current={glossary ? undefined : 'page'} className={`dhome__tab${glossary ? '' : ' is-current'}`} data-testid="articles-tab-articles">Articles</Link>
         <Link href="/designer/articles?tab=glossary" aria-current={glossary ? 'page' : undefined} className={`dhome__tab${glossary ? ' is-current' : ''}`} data-testid="articles-tab-glossary">Glossary</Link>

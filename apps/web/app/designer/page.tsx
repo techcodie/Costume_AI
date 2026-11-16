@@ -14,7 +14,7 @@ import { DesignerFrame } from '../../components/DesignerFrame';
 import { DesignerGreeting, QuickNote } from '../../components/DesignerGreeting';
 import { ApiUnreachable } from '../../components/StatePanels';
 import { money } from '../../lib/money';
-import type { NavCounts } from '../../lib/nav';
+import { navItem, type NavCounts } from '../../lib/nav';
 import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +24,8 @@ interface Overview {
   tiles: { productions: number; characters: number; openOrders: number; overdueOrders: number;
     spendThisMonth: { currency: string; totalMinor: number; invoices: number }[] };
 }
-interface Event { kind: string; label: string; detail: string | null; href: string | null; at: string; who: string | null }
+/** `kind` and `id` together are the event's identity: the id of the row it reports. */
+interface Event { kind: string; id: string; label: string; detail: string | null; href: string | null; at: string; who: string | null }
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
@@ -48,15 +49,18 @@ export default async function DesignerOverview(): Promise<React.ReactElement> {
   }
 
   const today = overview?.today;
+  /* Each card is named by the navigation item it opens, read by key, so a
+     renamed item cannot leave a card using its old name. */
+  const named = (key: string): string => navItem(key)?.name ?? key;
   const jump: { href: string | null; title: string; sub: string; testid: string }[] = [
-    { href: '/scene', title: 'Scene Studio', sub: 'Break down a script; every scene’s costume plan', testid: 'scene' },
-    { href: '/vendors', title: 'Tailor Network', sub: counts === null ? 'Workshops and suppliers' : plural(counts.vendors, 'workshop'), testid: 'vendors' },
-    { href: '/characters', title: 'Characters', sub: counts === null ? 'Profiles, measurements and looks' : plural(counts.characters, 'character'), testid: 'characters' },
-    { href: '/content', title: 'Content Types', sub: 'Film, series, commercial and more', testid: 'content' },
-    { href: '/content-studio', title: 'Content Studio', sub: counts === null ? 'A script library and reader' : plural(counts.scripts, 'script'), testid: 'content-studio' },
-    { href: '/measurements', title: 'Sizes & Measurements', sub: counts === null ? 'The cast’s sizes' : `${plural(counts.characters, 'character')} to measure`, testid: 'sizes' },
-    { href: '/moodboards', title: 'Moodboards', sub: counts === null ? 'Boards for this production' : plural(counts.moodboards, 'board'), testid: 'moodboards' },
-    { href: '/houses', title: 'Production Houses', sub: counts === null ? 'The studios you work with' : plural(counts.houses, 'house'), testid: 'houses' },
+    { href: '/scene', title: named('scene'), sub: 'Break down a script; every scene’s costume plan', testid: 'scene' },
+    { href: '/vendors', title: named('vendors'), sub: counts === null ? 'Workshops and suppliers' : plural(counts.vendors, 'workshop'), testid: 'vendors' },
+    { href: '/characters', title: named('characters'), sub: counts === null ? 'Profiles, measurements and looks' : plural(counts.characters, 'character'), testid: 'characters' },
+    { href: '/content', title: named('content'), sub: 'Film, series, commercial and more', testid: 'content' },
+    { href: '/content-studio', title: named('content-studio'), sub: counts === null ? 'A script library and reader' : plural(counts.scripts, 'script'), testid: 'content-studio' },
+    { href: '/measurements', title: named('sizes'), sub: counts === null ? 'The cast’s sizes' : `${plural(counts.characters, 'character')} to measure`, testid: 'sizes' },
+    { href: '/moodboards', title: named('moodboard'), sub: counts === null ? 'Boards for this production' : plural(counts.moodboards, 'board'), testid: 'moodboards' },
+    { href: '/houses', title: named('houses'), sub: counts === null ? 'The studios you work with' : plural(counts.houses, 'house'), testid: 'houses' },
   ];
 
   return (
@@ -115,7 +119,7 @@ export default async function DesignerOverview(): Promise<React.ReactElement> {
       {events !== null && events.length === 0 ? <p className="tprof__muted" data-testid="designer-activity-empty">Nothing has happened here yet. Records appear as your team adds them.</p> : null}
       <ol className="dhome__activity" data-testid="designer-activity">
         {(events ?? []).map((e) => (
-          <li key={`${e.kind}:${e.at}:${e.label}`} className="dhome__event" data-testid="designer-event" data-kind={e.kind}>
+          <li key={`${e.kind}:${e.id}`} className="dhome__event" data-testid="designer-event" data-kind={e.kind}>
             <span className="dhome__event-kind">{e.kind}</span>
             <span className="dhome__event-what">
               {e.href === null ? <b>{e.label}</b> : <Link href={e.href}><b>{e.label}</b></Link>}

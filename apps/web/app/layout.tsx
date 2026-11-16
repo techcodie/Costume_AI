@@ -5,6 +5,10 @@ import './globals.css';
 import './ux.css';
 /* The prototype parity build's screens. Its own file — see its header. */
 import './parity.css';
+/* preview36's five other themes: token blocks only, last so they win. */
+import './themes.css';
+
+import { THEME_BOOT } from '../lib/themes';
 
 /*
  * The title said "Scene Generator" while the description one line below said
@@ -19,18 +23,28 @@ export const metadata: Metadata = {
 };
 
 /*
- * ONE LOOK, NO SWITCH. The approved design's values live in lib/tokens.ts and
- * the :root block of globals.css (Update 2, Prompt 2b). The theme attribute,
- * its pre-paint script and the Settings control that Prompt 13 added are gone:
- * a second look is a second thing to keep true on every screen.
+ * THE DEFAULT LOOK, AND FIVE OTHERS. The approved design's values live in
+ * lib/tokens.ts and the :root block of globals.css (Update 2, Prompt 2b), and
+ * they are the default. Update 3 took the theme switch out ("one look"); the
+ * teacher's preview36 puts six themes back, picked from swatches in the
+ * sidebar, so the other five are token blocks in app/themes.css.
+ *
+ * THEME_BOOT runs before the first paint: it sets `data-theme` (and the
+ * folded rail and groups) from this browser's storage, so no page flashes in
+ * the default colours first. The attributes are set on the client only, hence
+ * `suppressHydrationWarning` on <html>, which covers that element's own
+ * attributes and nothing below it.
  *
  * The fonts are the design's: Fraunces (with a true italic, for the emphasised
- * half of a page title), Inter, and JetBrains Mono for values.
+ * half of a page title), Inter, and JetBrains Mono for values. A theme's own
+ * faces load only when that theme is chosen.
  */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* A fixed string from lib/themes.ts; nothing in it comes from a user. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link

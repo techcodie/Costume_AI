@@ -95,6 +95,7 @@ import { HelpButton } from './HelpPanel';
 import { MenuBar } from './MenuBar';
 import { NavIcon } from './NavIcon';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
+import { SectionGuide } from './SectionGuide';
 import { Sidebar, type SidebarMe } from './Sidebar';
 import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
@@ -213,6 +214,15 @@ export async function PageShell({
   const studentItem = students && active !== 'students' ? studentItemName(active) : undefined;
   const last = item ?? tabName ?? studentItem;
   const next = workspace === 'designer' ? nextOnPath(active) : undefined;
+  /*
+   * preview36's section guide, on Designer pages that have help. Not on Scene
+   * Studio or its tabs: those screens are Ritik's, and a band above the
+   * contact sheet would change them from here. The key goes into a CSS
+   * attribute selector, so only a plain key is accepted.
+   */
+  const guide = !students && help !== undefined && lit !== 'scene' && /^[a-z0-9-]+$/.test(active)
+    ? { title: own?.name ?? litItem?.name ?? '', steps: help.steps }
+    : null;
 
   return (
     <div className="shell">
@@ -255,6 +265,7 @@ export async function PageShell({
             </div>
           )}
         </header>
+        {guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} />}
         {facts === null ? null : <ContextBar facts={facts} />}
         {children}
         {next === undefined || next.href === undefined ? null : (

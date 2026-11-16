@@ -4,9 +4,10 @@
  * THE MENU BAR (preview25 markup 6228–6262; CSS 5707–5713) — at the top of
  * the main column on every Designer page. Not sticky.
  *
- * People, My Library and Create are dropdowns of Designer House's own screens;
- * Movie Merchandise, Freelancers and Costume Marketplace are links; Search ⌘K
- * and Help sit at the right end. The inventory is `MENU_DROPDOWNS` and
+ * My Library and Design Studio are dropdowns of Designer House's own screens;
+ * Merchandise, Community and Marketplace are links (preview36: layers 31, 33
+ * and 35 renamed and thinned the bar, and People left it); Search ⌘K and Help
+ * sit at the right end. The inventory is `MENU_DROPDOWNS` and
  * `MENU_LINKS` in lib/nav.ts, which a spec can import; this file only draws it.
  *
  * ── CURRENT ──
@@ -14,7 +15,9 @@
  * A route marks exactly one navigation item current, in the sidebar OR here.
  * Here that is the entry link itself (`aria-current="page"`, present in the
  * DOM even while its panel is closed) and, for a reader scanning the bar, its
- * dropdown button is drawn as current too.
+ * dropdown button is drawn as current too. preview36 lists some pages in both
+ * places; for those the sidebar's item is current and the entry here is not,
+ * which is what `menuKeyFor` returning undefined means.
  *
  * ── PANELS ARE FIXED, NOT ABSOLUTE ──
  *
@@ -112,12 +115,13 @@ export function MenuBar({ active, counts = {} }: {
                 <div className="menubar__panel-head">{d.name}</div>
                 {d.entries.map((e) => {
                   const count = counts[e.key];
+                  const entryCurrent = isCurrent && active === e.key;
                   return (
                     <Link
                       key={e.key}
                       href={e.href}
-                      className={`menubar__entry${active === e.key ? ' is-current' : ''}`}
-                      aria-current={active === e.key ? 'page' : undefined}
+                      className={`menubar__entry${entryCurrent ? ' is-current' : ''}`}
+                      aria-current={entryCurrent ? 'page' : undefined}
                       data-testid={e.testid}
                       onClick={() => close()}
                     >

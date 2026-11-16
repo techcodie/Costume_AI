@@ -18,6 +18,7 @@
  * @prefix tsend        tcat         tgd          tgl          tmood
  * @prefix traw         tstock       tbud         tshp         trq
  * @prefix desk         dcost        jobcard
+ * @prefix ntheme       navfold      sguide
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -1511,4 +1512,96 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
   .desk__issue-row { grid-template-columns: 1fr; }
   .desk__gen-row { align-items: stretch; flex-direction: column; }
   .desk__gen-row select.phx__input { flex: 0 0 auto; width: 100%; }
+}
+
+/* ══ preview36 · the shell (layers 30, 31, 33, 34, 35) ══════════════════════
+ * The theme swatches, the rail button beside the brand, groups that fold, the
+ * utility row under the Menu bar with Customer care, and a page's guide. */
+
+/* The brand and the rail button share a row. */
+.sidebar__brand-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); }
+.sidebar__rail {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; margin-top: 4px; padding: 0; cursor: pointer;
+  background: transparent; color: var(--nav-meta); border: 1px solid var(--nav-rule); border-radius: 8px;
+}
+.sidebar__rail:hover:not(:disabled) { color: var(--nav-text); border-color: var(--nav-text); }
+.sidebar__rail:disabled { opacity: .5; cursor: default; }
+.sidebar__rail svg { transform: rotate(180deg); }
+
+/* The six swatches: each shows its theme's two colours, whatever theme is on. */
+.ntheme {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--space-lg); padding: 6px;
+  background: var(--surface); border: 1px solid var(--nav-rule); border-radius: 12px;
+}
+.ntheme__swatch {
+  display: inline-flex; padding: 2px; width: 30px; height: 30px; cursor: pointer;
+  background: transparent; border: 2px solid transparent; border-radius: 50%;
+}
+.ntheme__swatch.is-on { border-color: var(--nav-text); }
+.ntheme__swatch:disabled { cursor: default; }
+.ntheme__swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ntheme__fill { display: block; width: 100%; height: 100%; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.ntheme__swatch--prussian .ntheme__fill { background: linear-gradient(135deg, #1b3a5c 0 50%, #c48a2c 50% 100%); }
+.ntheme__swatch--studio .ntheme__fill { background: linear-gradient(135deg, #0f2a5c 0 50%, #d62839 50% 100%); }
+.ntheme__swatch--mist .ntheme__fill { background: linear-gradient(135deg, #dfe3e9 0 50%, #0f2a5c 50% 100%); }
+.ntheme__swatch--atelier .ntheme__fill { background: linear-gradient(135deg, #7a4b2a 0 50%, #2e1a0f 50% 100%); }
+.ntheme__swatch--noir .ntheme__fill { background: linear-gradient(135deg, #0e141d 0 50%, #5b8def 50% 100%); }
+.ntheme__swatch--pastel .ntheme__fill { background: linear-gradient(135deg, #f7a8c4 0 50%, #b7a3f0 50% 100%); }
+
+/* A group's label carries its fold button at the right (layer 34: "+ / −"). */
+.nav__group-label:has(.navfold__btn) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+.navfold__btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 20px; height: 20px; padding: 0; cursor: pointer;
+  background: transparent; color: var(--nav-meta); border: 1px solid var(--nav-rule); border-radius: 50%;
+  font: 600 13px/1 var(--font-sans);
+}
+.navfold__btn:hover:not(:disabled) { color: var(--nav-text); border-color: var(--nav-text); }
+.navfold__btn:disabled { opacity: .5; cursor: default; }
+.navfold__items { display: contents; }
+
+/* A page's tab bar stays in view while the page scrolls (layer 30: "sticky
+   horizontal sub-menu"). It sits below the page's own overlays (the study
+   viewer is 30), as the drawer's menu button does. */
+.ptabs { position: sticky; top: var(--space-sm); z-index: 20; }
+
+/* A page's guide: the Help panel's three steps, in a band under the title. */
+.sguide {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-lg) var(--space-xl);
+  margin: 0 0 var(--space-xl); padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px;
+}
+.sguide__head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sguide__kicker { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
+.sguide__title { font-family: var(--font-serif); font-size: 15px; font-weight: 600; color: var(--ink-secondary); white-space: nowrap; }
+.sguide__steps {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md);
+  margin: 0; padding: 0; list-style: none; counter-reset: sguide;
+}
+.sguide__step {
+  position: relative; min-width: 0; padding: 6px 10px 6px 34px; counter-increment: sguide;
+  background: var(--panel); border-radius: 10px;
+  font-size: 12px; line-height: 1.4; color: var(--ink-body);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sguide__step::before {
+  content: counter(sguide); position: absolute; left: 9px; top: 7px;
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
+  border-radius: 50%; background: var(--accent); color: var(--on-accent);
+  font: 700 10.5px/1 var(--font-sans);
+}
+.sguide__hide {
+  align-self: start; padding: 4px 10px; cursor: pointer;
+  background: transparent; color: var(--ink-tertiary); border: 1px solid var(--rule-soft); border-radius: 999px;
+  font: 600 12px var(--font-sans);
+}
+.sguide__hide:hover:not(:disabled) { color: var(--ink-secondary); border-color: var(--rule-strong); }
+.sguide__hide:disabled { opacity: .5; cursor: default; }
+@media (max-width: 1023px) {
+  .sguide { grid-template-columns: 1fr auto; }
+  .sguide__steps { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 767px) {
+  .sguide__steps { grid-template-columns: 1fr; }
 }
