@@ -155,4 +155,12 @@ describe('the overview and the activity feed', () => {
     const theirs = (await call('GET', '/v1/activity', undefined, as(ben))).json().events as { kind: string }[];
     expect(theirs.some((e) => e.kind === 'note')).toBe(false);
   });
+
+  it('every event in the feed has its own identity, so a page can key on it', async () => {
+    const events = (await call('GET', '/v1/activity')).json().events as { kind: string; id: string }[];
+    // Non-vacuous: the fixture above writes more than five events.
+    expect(events.length).toBeGreaterThan(5);
+    expect(events.every((e) => typeof e.id === 'string' && e.id !== '')).toBe(true);
+    expect(new Set(events.map((e) => `${e.kind}:${e.id}`)).size).toBe(events.length);
+  });
 });
