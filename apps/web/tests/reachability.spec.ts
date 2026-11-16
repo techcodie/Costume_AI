@@ -370,6 +370,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
   // Update 3, Prompt 3b: every send to a workshop is a request, read here.
   '/tailor-requests',
+  // Update 4, Phase 2: a new production's full-page setup.
+  '/projects/new',
 ];
 
 /*
@@ -402,6 +404,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/vendors/${NOWHERE_ID}/shipping/${NOWHERE_ID}/label`,
   // One request as a job card.
   `/tailor-requests/${NOWHERE_ID}/print`,
+  // Update 4, Phase 2: a production's merchandise plan on letterhead.
+  `/projects/${NOWHERE_ID}/merch/print`,
 ];
 
 /*
@@ -508,6 +512,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     // The old Clientele and Material Requests addresses redirect to tabs that are scanned here too.
     `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/requests`,
+    // Update 4, Phase 2: a production's profile, every tab, and its setup.
+    ...['', '/cast', '/locations', '/songs', '/scenes', '/budget', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit']
+      .map((tab) => `/projects/${NOWHERE_ID}${tab}`),
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -602,6 +609,11 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       // A request as a job card, on either side: scanned above with a placeholder id.
       '/tailor-requests/[id]/print',
       '/tailor/requests/[id]/print',
+      // Update 4, Phase 2: a production's profile, its tabs, setup and printed plan, scanned above by id.
+      '/projects/[id]', '/projects/[id]/cast', '/projects/[id]/locations', '/projects/[id]/songs',
+      '/projects/[id]/scenes', '/projects/[id]/budget', '/projects/[id]/vendors', '/projects/[id]/tailors',
+      '/projects/[id]/brands', '/projects/[id]/merch', '/projects/[id]/glossary', '/projects/[id]/house',
+      '/projects/[id]/edit', '/projects/[id]/merch/print',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

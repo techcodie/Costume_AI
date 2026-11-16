@@ -125,15 +125,19 @@ test.describe('the sidebar', () => {
     await expect(page).toHaveURL(/\/settings$/);
   });
 
+  /* preview36 layer 27: + New Project opens the full-page setup rather than a
+     dialog. What it must still do is the same: create the production, and make
+     it the one you are in. */
   test('+ New Project creates a production and switches to it', async ({ page, context }) => {
     const org = await seedOrg('chrome-new-project');
     await useSession(context, org);
     await page.goto('/scene');
     await page.getByTestId('sidebar-new-project').click();
-    await expect(page.getByTestId('new-project-dialog')).toBeVisible();
-    await page.getByTestId('new-project-name').fill('Harbour Lights');
-    await page.getByTestId('new-project-create').click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/projects\/new$/);
+    await expect(page.getByTestId('setup-save')).toBeEnabled();
+    await page.getByTestId('setup-title').fill('Harbour Lights');
+    await page.getByTestId('setup-save').click();
+    await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
     await expect(page.getByTestId('sidebar-production')).toContainText('Harbour Lights');
     const created = await withSql((sql) => sql<{ n: string }[]>`
       select count(*)::text as n from projects where org_id = ${org.orgId}::uuid and title = 'Harbour Lights'`);

@@ -267,6 +267,28 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: one production's profile and its setup (Phase 2) ── */
+  project: {
+    purpose: 'One production: its people, places, plans and the work sent out.',
+    about: 'The banner holds the production’s details. Each tab is one part of it: its team, cast, locations, songs, scenes, budget, vendors, tailors, brand deals, merchandise, glossary and production house. Cast, scenes, budget, vendors and tailors are your team’s records; the rest is kept in this browser until it can be saved for your team.',
+    steps: [
+      'Read the banner for the production’s details.',
+      'Open a tab for its team, cast, places or plans.',
+      'Change anything from Edit project details.',
+    ],
+    terms: [],
+  },
+  'project-setup': {
+    purpose: 'Set up a production: its details, script, people, places and plans.',
+    about: 'Only the name is needed to start. The name, type, production house, director and poster are saved for your team; the other details, the team, locations, songs, merchandise plan, brand deals and fees are kept in this browser until they can be saved for your team.',
+    steps: [
+      'Fill in the overview; only the name is needed.',
+      'Go through the tabs in order with Next.',
+      'Save, then open the production from its profile.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: the pages that had no help, so they get their guide too ── */
   designer: {
     purpose: 'Your work across productions, in one place.',

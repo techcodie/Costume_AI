@@ -8,7 +8,6 @@ import { CARRIES_SCRIPT, GROUPS, sidebarKeyFor, type NavCounts } from '../lib/na
 import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
-import { NewProjectDialog } from './NewProjectDialog';
 import { ThemePicker } from './ThemePicker';
 
 /**
@@ -266,7 +265,13 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
           </button>
         </div>
         <ThemePicker />
-        <NewProjectDialog />
+        {/* preview36 layer 27: + New Project opens the full-page setup. The
+            quick dialog stays where a short form is enough (the Students
+            workspace). */}
+        <Link href="/projects/new" className="sidebar__new-project" data-testid="sidebar-new-project" data-tip="New Project">
+          <NavIcon name="plus" />
+          <span className="sidebar__new-project-label">New Project</span>
+        </Link>
       </div>
 
       {/* Phase 46: an unlabeled `nav` nested inside the already-labeled

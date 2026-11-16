@@ -148,7 +148,7 @@ export const GROUPS: NavGroup[] = [
     items: [
       { key: 'designer', icon: '⌂', name: 'Designer House', href: '/designer', also: ['designer-research', 'dashboard'] },
       { key: 'tailor-requests', icon: '✂', name: 'Tailor Requests', href: '/tailor-requests', count: 'tailorRequestsOpen' },
-      { key: 'projects', icon: '▣', name: 'Projects', href: '/projects', count: 'projects' },
+      { key: 'projects', icon: '▣', name: 'Projects', href: '/projects', count: 'projects', also: ['project', 'project-setup'] },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
       { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
@@ -271,6 +271,10 @@ const TAB_PAGES: NavItem[] = [
   { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
   { key: 'budget', icon: '₹', name: 'Budget plan', href: '/budget' },
   { key: 'designer-research', icon: '¶', name: 'Research notes', href: '/designer/research' },
+  /* preview36 layers 23 and 27: one production's profile, and its full-page
+     setup. Both light Projects; the profile's own tabs are in lib/project-tabs.ts. */
+  { key: 'project', icon: '▣', name: 'Project', href: '/projects' },
+  { key: 'project-setup', icon: '▣', name: 'Project setup', href: '/projects/new' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */
