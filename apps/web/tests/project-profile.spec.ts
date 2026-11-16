@@ -123,6 +123,24 @@ test.describe("a production's profile", () => {
     await expect(page.getByTestId('project-script-places')).toContainText('REVISED ROOM 0');
   });
 
+  test('a production past the first page of the list still opens', async ({ page, context }) => {
+    const org = await seedOrg('prj-paged');
+    await useSession(context, org);
+    /* The list is 200 a page, oldest first. With the seed's production, two
+       hundred more and this one created last, this one is on page two. Read
+       from page one alone, it was "not found". */
+    const late = await withSql(async (sql) => {
+      await sql`insert into projects (org_id, title, created_at)
+                select ${org.orgId}, 'Filler ' || n, now() + make_interval(secs => n) from generate_series(1, 200) as n`;
+      const [p] = await sql<{ id: string }[]>`
+        insert into projects (org_id, title, created_at) values (${org.orgId}, 'Page Two Feature', now() + interval '1 hour') returning id`;
+      return p?.id ?? '';
+    });
+    await page.goto(`/projects/${late}`);
+    await expect(page.getByTestId('project-banner')).toHaveAttribute('data-project', late);
+    await expect(page.getByTestId('project-not-found')).toHaveCount(0);
+  });
+
   test("the production house tab names the house's place, and says when none was recorded", async ({ page, context }) => {
     const org = await seedOrg('prj-house');
     await useSession(context, org);

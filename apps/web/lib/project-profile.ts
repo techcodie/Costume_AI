@@ -45,33 +45,59 @@ async function read<T>(session: Session, path: string): Promise<Loaded<T>> {
   }
 }
 
-/** The production by id, joined from the two listings that hold its columns. 404 when it is not in this organisation. */
-export async function loadProject(session: Session, id: string): Promise<Loaded<ProjectSummary>> {
-  const [list, overview] = await Promise.all([
-    read<{ projects?: ListRow[] }>(session, '/v1/projects?limit=200'),
-    read<{ projects?: OverviewRow[] }>(session, '/v1/projects/overview'),
-  ]);
-  if (!list.ok) return list;
-  const row = (list.value.projects ?? []).find((p) => p.id === id);
-  if (row === undefined) return { ok: false, status: 404 };
-  const more = overview.ok ? (overview.value.projects ?? []).find((p) => p.id === id) : undefined;
+function summarise(row: ListRow, more: OverviewRow | undefined): ProjectSummary {
   return {
-    ok: true,
-    value: {
-      id: row.id,
-      title: row.title,
-      status: more?.status ?? null,
-      director: row.director ?? more?.director ?? null,
-      contentType: row.contentType ?? null,
-      contentLabel: more?.contentLabel ?? null,
-      houseId: row.productionHouseId ?? null,
-      houseName: more?.houseName ?? null,
-      genre: row.genre ?? [],
-      coverUrl: more?.coverUrl ?? null,
-      scenes: more?.scenes ?? null,
-      scripts: more?.scripts ?? 0,
-    },
+    id: row.id,
+    title: row.title,
+    status: more?.status ?? null,
+    director: row.director ?? more?.director ?? null,
+    contentType: row.contentType ?? null,
+    contentLabel: more?.contentLabel ?? null,
+    houseId: row.productionHouseId ?? null,
+    houseName: more?.houseName ?? null,
+    genre: row.genre ?? [],
+    coverUrl: more?.coverUrl ?? null,
+    scenes: more?.scenes ?? null,
+    scripts: more?.scripts ?? 0,
   };
+}
+
+/**
+ * Every production in this organisation, in the list's order (oldest first),
+ * joined with the overview's columns.
+ *
+ * The list is paged (200 a page, `apps/api/src/routes/projects.ts`); every
+ * page is read, and one that fails is a failed read, not a shorter list. The
+ * overview is needed too: without it a production's type and house would
+ * read as "not set" when they were only not read.
+ */
+export async function loadProjects(session: Session): Promise<Loaded<ProjectSummary[]>> {
+  const overview = read<{ projects?: OverviewRow[] }>(session, '/v1/projects/overview');
+  const rows: ListRow[] = [];
+  let cursor: string | null = null;
+  let complete = false;
+  for (let guard = 0; guard < 50 && !complete; guard += 1) {
+    const path: string = `/v1/projects?limit=200${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`;
+    const r: Loaded<{ projects?: ListRow[]; nextCursor?: string | null }> = await read(session, path);
+    if (!r.ok) return r;
+    rows.push(...(r.value.projects ?? []));
+    cursor = r.value.nextCursor ?? null;
+    complete = cursor === null;
+  }
+  // Fifty pages of two hundred is past any organisation; stopping is a failed read, said as one.
+  if (!complete) return { ok: false, status: 507 };
+  const more = await overview;
+  if (!more.ok) return more;
+  const byId = new Map((more.value.projects ?? []).map((p) => [p.id, p]));
+  return { ok: true, value: rows.map((row) => summarise(row, byId.get(row.id))) };
+}
+
+/** The production by id. 404 when it is not in this organisation. */
+export async function loadProject(session: Session, id: string): Promise<Loaded<ProjectSummary>> {
+  const all = await loadProjects(session);
+  if (!all.ok) return all;
+  const p = all.value.find((x) => x.id === id);
+  return p === undefined ? { ok: false, status: 404 } : { ok: true, value: p };
 }
 
 export interface ProjectScript {

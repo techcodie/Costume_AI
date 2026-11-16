@@ -14,7 +14,7 @@ import type { Scene } from '../lib/api';
 import { sceneLabel } from '../lib/character-script';
 import { money } from '../lib/money';
 import {
-  currentScript, housePlaceLine, loadActors, loadCharacters, loadContact, loadHouses, loadScenes, loadScripts,
+  currentScript, housePlaceLine, loadActors, loadCharacters, loadContact, loadHouses, loadProjects, loadScenes, loadScripts,
   type ActorContact, type Loaded,
 } from '../lib/project-profile';
 import { mailtoLink, telLink, whatsappLink } from '../lib/project-preview';
@@ -329,15 +329,11 @@ export async function ProjectHouse({ projectId, houseId }: { projectId: string; 
   }
   const session = await readSession();
   if (session === null) return <Unreadable what="The production house" />;
-  const [houses, list] = await Promise.all([
-    loadHouses(session),
-    apiFetch<{ projects?: { id: string; title: string; productionHouseId?: string | null }[] }>(session, '/v1/projects?limit=200')
-      .then((r) => (r.ok ? r.body.projects ?? [] : null), () => null),
-  ]);
+  const [houses, list] = await Promise.all([loadHouses(session), loadProjects(session)]);
   if (!houses.ok) return <Unreadable what="The production house" />;
   const house = houses.value.find((h) => h.id === houseId);
   if (house === undefined) return <Unreadable what="The production house" />;
-  const theirs = list === null ? null : list.filter((p) => p.productionHouseId === houseId);
+  const theirs = list.ok ? list.value.filter((p) => p.houseId === houseId) : null;
   return (
     <section className="prj__card" data-testid="project-house">
       <h3 className="prj__card-title">{house.name}</h3>
