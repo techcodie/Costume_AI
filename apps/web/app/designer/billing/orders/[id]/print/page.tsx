@@ -6,6 +6,7 @@
 import type { Metadata } from 'next';
 
 import { PrintButtonClient } from '../../../../../../app/measurements/specs/[id]/print/PrintButtonClient';
+import { PrintTemplatePicker } from '../../../../../../components/PrintTemplatePicker';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../../components/SamplePrintNote';
 import { ApiUnreachable, NoSessionPrint } from '../../../../../../components/StatePanels';
 import { amountInWords } from '../../../../../../lib/amount-words';
@@ -48,7 +49,7 @@ export default async function OrderPrint({ params }: { params: Promise<{ id: str
   const stamp = STAMP[order.status];
   return (
     <main className="print-sheet" data-testid="po-print" data-status={order.status}>
-      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref="/designer/billing/orders" backLabel="Back to purchase orders" /></div>
+      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref="/designer/billing/orders" backLabel="Back to purchase orders" /><PrintTemplatePicker /></div>
       <SamplePrintNote demo={demo} />
       {stamp === undefined ? null : <p className="budget-voucher__stamp" data-testid="po-print-stamp">{stamp}</p>}
       <header className="print-sheet__header">

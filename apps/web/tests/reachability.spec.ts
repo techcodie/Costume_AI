@@ -378,6 +378,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/discussion',
   // Update 4, Phase 4: the Library.
   '/library',
+  // Update 4, Phase 5: Billing's bank statements, and bills kept from paper.
+  '/designer/billing/statements', '/designer/billing/upload',
 ];
 
 /*

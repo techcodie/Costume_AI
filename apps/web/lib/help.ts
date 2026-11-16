@@ -366,11 +366,11 @@ export const HELP: Record<string, PageHelp> = {
   },
   billing: {
     purpose: 'The bills your productions recorded, and what is paid.',
-    about: 'Purchase bills are recorded on each production’s budget and listed here with paid, pending and overdue, beside sales bills, purchase orders, vouchers and expenses. Every amount is one somebody entered.',
+    about: 'Purchase bills are recorded on each production’s budget and listed here with paid, pending and overdue, beside sales bills, purchase orders, vouchers and expenses. Every amount is one somebody entered. Bills kept from paper and bank statements are kept in this browser for now, and a paper bill counts only once it is recorded on a budget.',
     steps: [
       'Open the tab for the kind of bill.',
-      'Mark a bill paid when it is settled.',
-      'Print a purchase order or a voucher when it has to go out.',
+      'Mark a bill paid when it is settled, or keep a bill from paper and record it on its budget.',
+      'Print a purchase order or a sales bill in the look you want.',
     ],
     terms: [],
   },
