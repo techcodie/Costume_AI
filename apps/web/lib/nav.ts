@@ -99,6 +99,12 @@ interface NavItem {
   count?: NavCountKey;
   /** Page keys that are this item's tabs: the item is current on them too. */
   also?: readonly string[];
+  /**
+   * Its page keeps its data in this browser until its tables exist (Update 4's
+   * first rule, docs/prototype-parity-build-log.md): the sidebar tags it
+   * "Preview". The flag goes when the backend lands.
+   */
+  preview?: boolean;
 }
 
 /** The figures `GET /v1/nav-counts` returns. Mirrors `NavCounts` in apps/api. */
@@ -152,6 +158,8 @@ export const GROUPS: NavGroup[] = [
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
       { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
+      /* preview36 layer 29: groups, messages and picture approvals. Kept in this browser for now. */
+      { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion', preview: true },
       { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
     ],
   },

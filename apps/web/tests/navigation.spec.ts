@@ -22,14 +22,14 @@ test.describe("the navigation is the design's", () => {
    * an entry in the Menu bar (Embroidery Studio, Design Requests), so nothing
    * that existed became unreachable. Read from the inventory itself, so a
    * regroup is reviewed here. Items the design lists whose pages are not built
-   * yet (Video transcription, Size Universe, Discussion room, Image workspace)
-   * join in the commit that builds them.
+   * yet (Video transcription, Size Universe, Image workspace) join in the
+   * commit that builds them; the Discussion room joined with its page (Phase 3).
    */
   test('the groups are My Space, Design Studio, Operations, Resources and Inspiration', async () => {
     expect(GROUPS.map((g) => g.label)).toEqual(['My Space', 'Design Studio', 'Operations', 'Resources', 'Inspiration']);
     const keysOf = (label: string): string[] =>
       GROUPS.find((g) => g.label === label)?.items.map((i) => i.key) ?? [];
-    expect(keysOf('My Space')).toEqual(['designer', 'tailor-requests', 'projects', 'scene', 'characters', 'sizes', 'budget-overview']);
+    expect(keysOf('My Space')).toEqual(['designer', 'tailor-requests', 'projects', 'scene', 'characters', 'sizes', 'discussion', 'budget-overview']);
     expect(keysOf('Design Studio')).toEqual([
       'content-studio', 'merchandise', 'moodboard', 'dh-moodboards', 'dh-made-to-measure', 'dh-styling', 'dh-tech-packs', 'dh-measurements',
     ]);

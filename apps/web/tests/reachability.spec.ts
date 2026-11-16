@@ -374,6 +374,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/projects/new',
   // Update 4, Phase 2: Designer House's Projects and Team hierarchy tabs, and "Prepare a proposal".
   '/designer/projects', '/designer/hierarchy', '/designer/proposal',
+  // Update 4, Phase 3: the Discussion room.
+  '/discussion',
 ];
 
 /*

@@ -311,10 +311,11 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
                 aria-current={isActive ? 'page' : undefined}
                 data-testid={`nav-${item.key}`}
                 data-built="true"
-                data-tip={item.name}
+                data-tip={item.preview === true ? `${item.name} · Preview` : item.name}
               >
                 <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
                 <span>{item.name}</span>
+                {item.preview === true ? <span className="sidebar__preview" data-testid={`sidebar-preview-${item.key}`}>Preview</span> : null}
                 {figure === null || figure === undefined ? null : (
                   <span className="sidebar__count" data-testid={`sidebar-count-${item.key}`}>{figure}</span>
                 )}

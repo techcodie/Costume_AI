@@ -289,6 +289,18 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: the Discussion room (Phase 3) ── */
+  discussion: {
+    purpose: 'Groups for a production: messages, and pictures to approve or reject.',
+    about: 'Start a group for the costume team, the director, the producer, the cast or your tailors, or name your own. Share a picture and anyone can approve, reject or comment on it; each decision keeps who made it and when. Not connected yet: everything here stays in this browser, and nobody in a group receives it.',
+    steps: [
+      'Start a group with + New, and pick its people.',
+      'Write a message, or attach a picture with a caption.',
+      'Approve, reject or comment on a picture.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: the pages that had no help, so they get their guide too ── */
   designer: {
     purpose: 'Your work across productions, in one place.',
