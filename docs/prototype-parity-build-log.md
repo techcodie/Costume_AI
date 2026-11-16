@@ -2390,3 +2390,73 @@ playwright, 10 spec files — discussion-room (new),            226 passed (3.1m
   navigation, chrome, reachability, scene-studio, the CSS,
   colour and copy guards, themes
 ```
+
+## Phase 4 (Update 4) — knowledge, library and inspiration — **done, except Size Universe**
+
+**What changed.**
+
+- **Articles & knowledge** is preview36's seven tabs, in its order (layer 29): Knowledge base,
+  Saved links, E-commerce bookmarks, Favourite brands, Glossary, Videos, References. Saved
+  links are the saved articles table, as before. E-commerce bookmarks and Favourite brands stay
+  their own pages with their tables and show the same strip. The knowledge base comes first,
+  as the Menu bar's "Articles" opens it there.
+  - **Knowledge base:** folders of articles the designer writes, with tags; edited, deleted,
+    searched by any word ("Matching articles") and filtered by letter. A folder and an article
+    are in the address by id.
+  - **Glossary:** preview36's starter costume glossary, 43 terms in ten categories, labelled as
+    starter definitions to check, plus your own terms. On any term, your notes and reference
+    pictures are held by the term's key. The product's own words stay on the tab.
+  - **Videos** in folders, each a link or a file kept in this browser. A YouTube video shows its
+    thumbnail and plays in place through youtube-nocookie, only when asked. **References** are
+    pictures with a title and a note.
+- **The Inspiration board** is Content Types' second tab (layer 36; D18's recommendation): links
+  saved with a caption and a category, the site read from the host, filters by site and
+  category, a search, YouTube in place, and a video from this computer.
+- **The Library**, `/library`, from My Library's new first entry "All folders": every kind of
+  thing saved, as a folder that opens its page. Tables' folders show the API's count or "Could
+  not be read"; browser-kept folders count what is kept and carry the Preview tag.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Glossary terms in two lists, Zardozi and Chikankari in both | Each term once, with both lists' on-set notes | The design's board drew them twice |
+| Sample folders, articles, links, brands and videos in the knowledge base | Empty until you add them | Sample records, not yours |
+| An uploaded video kept for the session only | Kept in this browser until removed | Losing it on reload was the design's limit, not a choice |
+| The board's three "Example —" cards | Not copied | Not anybody's saved links |
+| Brand colours on site badges | The theme's colours | Colours here come from the tokens |
+| Library in a strip under the menu, with a "Training videos" folder | In My Library, no training folder | The strip comes with Customer care and Post a lead; the training videos are the business's (D19) |
+| Size Universe in the sidebar | Not built | The design's page is empty: "this page is ready and waiting. Tell me how you'd like it laid out" |
+
+**Decision needed.** D21, new: what Size Universe holds. Size guides, body types and
+conversions, as the design's banner says, need a source the team trusts; a conversion table
+nobody checked would be a claim. Until then it is not in the sidebar.
+
+**Found, not fixed: a production past the first page of the projects list is missing from
+pages that list productions.** The list is paged, 50 by default and 200 at most. The profile
+reads every page now (Phase 2). These read only the first page and act as if it were all of
+them:
+
+| Reads | Where | What it costs past that page |
+|---|---|---|
+| 50 (no limit) | `app/projects/page.tsx`, `app/moodboards/page.tsx`, `app/merchandise/page.tsx`, `app/merchandise/designs/page.tsx`, `app/students/page.tsx`, `app/design-requests/page.tsx` | The production is not listed or offered |
+| 200 | `components/PageShell.tsx` (the breadcrumb's switcher), `app/api/projects/switch/route.ts` | Switching to it is refused |
+| 200 | `app/content/page.tsx`, `app/tailor-requests/page.tsx`, `app/designer/projects.ts`, `components/TailorProfileFrame.tsx` | Missing from the type grouping, pickers and counts |
+
+`PageShell.tsx` and the switch route are shared surfaces, and several of the pages are not
+this branch's, so this is reported here rather than changed in passing. The fix is one shared
+loader that follows the cursor, as `loadProjects` does.
+
+Runner output, this turn:
+
+```
+tsc --noEmit (web)                                            exit 0 (after each of 4a and 4b–c)
+playwright, 9 spec files — knowledge (new), designer-home,    193 passed (2.6m)
+  designer-create, reachability, the CSS, colour and copy
+  guards, themes
+playwright, 14 spec files — inspiration and library (new),    214 passed (3.3m)
+  knowledge, chrome, navigation, reachability,
+  production-houses, unreadable-is-not-empty,
+  no-page-scrolls-sideways, the CSS, colour and copy guards,
+  themes
+```
