@@ -93,14 +93,15 @@ The other six departures below are the ordinary kind.
 
 | File | Size | What it is |
 |---|---|---|
-| `uploads/preview25.html` | 1.2 MB | **The design, since 14 November 2026.** preview22 plus three layers: Designer House merged with Designer Home, the designer's tailor profile rebuilt around sending work to a workshop, and the tailor's own admin desk. Open it in a browser directly and pick a role. See "preview25" below. |
+| `uploads/preview36.html` | 1.6 MB | **The design, since 16 November 2026.** preview25 plus eleven layers: a regrouped menu and six themes, a full-page Project Setup, a fuller Billing, the knowledge base, Shop, Discussion room, Freelance gigs, an assistant and a research panel, Image workspace, Video transcription, Library, and Plans & pricing. Open it in a browser directly and pick a role. See "preview36" below. |
+| `uploads/preview25.html` | 1.2 MB | The design from 14 to 16 November 2026. Kept because Update 3 and the section below cite its line numbers. Everything in it is also in preview36, at the same line numbers up to 6049, with its colours moved onto theme variables. |
 | `uploads/preview22.html` | 1.1 MB | The design from 12 to 14 November 2026. Kept because Update 2 and the README section below cite its line numbers. Everything in it is also in preview25, at the same line numbers up to 5946. |
 | `uploads/preview17.html` | 798 KB | The design before that. Kept because earlier documents cite its line numbers. Where the files disagree, the newest is the design. |
 | `CostumeAI Studio.dc.html` | 615 KB | The design tool's own wrapper. A thin `<x-dc>` host element that loads `support.js`. Same design, wrapped in editor scaffolding. |
 | `support.js` | 68 KB | The wrapper's runtime. Belongs to the design tool, not to us. |
 | `.thumbnail` | 25 KB | WebP preview image the design tool generated. An export artefact; nothing references it. |
 
-To see the design: open `uploads/preview25.html` and click a role card
+To see the design: open `uploads/preview36.html` and click a role card
 ("Costume Designer" shows the most; "Tailor" shows the workshop side). Ignore
 the wrapper, the runtime and the thumbnail unless you are curious about the
 tool; they belong to preview17.
@@ -277,6 +278,121 @@ invents counts). Two things specific to these layers:
 - The seeded tailor data (`seedTailorAdmin` 16403) carries phone numbers and
   people's names. They are the prototype's inventions; nothing of them is
   copied.
+
+---
+
+## preview36 — the current design (16 November 2026)
+
+The teacher sent this revision on 16 November 2026 as the complete design. It
+is one file of 18,327 lines (md5 `3f31cae919c6221ad6dd135ac4c743ba`),
+committed unchanged: preview25 with eleven layers added after it, marked
+`PREVIEW 26` … `PREVIEW 36` in the JS.
+
+What it changes in preview25's own lines is small:
+
+- 1,091 lines move a colour onto a theme variable whose fallback is the colour
+  the line had, so the default look keeps its colours.
+- The research panel is renamed "Costume AI Research".
+- A Google Fonts link loads the faces the new themes use.
+
+Line numbers up to 6049 are preview25's. Layers 26–28 have no CSS marker of
+their own: their 158 lines were added at the end of the layer-25 block, which
+now ends at 6259. Layers 29–36 are marked in the CSS.
+
+### The look
+
+The default colours and fonts are preview25's. There are six themes, picked
+from swatches in the sidebar: Prussian & Ochre (the default, no attribute),
+Studio, Mist, Atelier, Noir and Pastel, defined in `html[data-theme="…"]`
+blocks at 6294–6299 and 6360. Their fonts (Manrope, DM Sans, Jost with
+Playfair Display, Inter, Nunito) apply only inside a theme.
+
+Layers 30–35 also restyle shared parts in every theme:
+
+- an icon on every sidebar item, a collapsible sidebar and collapsible groups
+- tab bars that stay in view while scrolling
+- a banner with a short guide at the top of each section
+- flat buttons tinted with the theme colour, and dark pill buttons with a
+  round icon (layer 33, CSS 6456–6625)
+- a top menu with a centre button and a colour for each level
+
+### What changed
+
+| Layer | CSS line | JS line | What it adds |
+|---|---|---|---|
+| 26 | in the layer-25 block | 17165 | The sidebar regrouped into My Space · Resources · Operations · Inspiration; Dashboard leaves the designer's menu. **Billing** with Purchase bills, Sales bills, Purchase orders, Vouchers, Expenses and Bank statements: upload a bill as an image or PDF and tag it, or fill a template (`renderBilling` 17184). **Freelancer portfolios** with About, Messages and Hire (`renderFreelancers` 17239) |
+| 27 | in the layer-25 block | 17268 | **A full-page Project Setup**: details, script PDF, team with a timeline, cast, locations with a Google Maps link, songs, scenes, merchandise, brand deals and budget; a project banner with a cast carousel; team cards with call, WhatsApp and message; the hierarchy (`renderDH` 17301) |
+| 28 | in the layer-25 block | 17388 | KYC documents for the team (Aadhaar, GST certificate, PAN), the script viewer in a side pane, songs with a YouTube reference and audio, the map box, the merchandise planner, brand deals with the line of dialogue that carries the brand, and fees with GST and a PDF on letterhead |
+| 29 | 6260 | 17524 | **Articles & knowledge**: articles, links, e-commerce sites, glossary, videos and reference images (`renderKnowledge` 17575). **Shop**, with saved items and a cart sent as a purchase order (`renderShop` 17665). **Discussion room**, with groups and image approvals (`renderRoom` 17694). The themes (`setTheme` 17527) |
+| 30 | 6316 | 17734 | Sidebar icons (`decorateNav` 17741), the sticky sub-menu, section banners with a guide (`renderBanner` 17784), the **Ask Costume AI** assistant with voice and "book a call" (`aiToggle` 17797), a Scripts tab, the Pastel theme |
+| 31 | 6369 | 17860 | Theme swatches in the sidebar; **Costume AI Research** in the top menu, with web sources, citations and export to PDF, HTML, DOC and PPT (`crToggle` 17873); "Prepare a proposal"; Size Universe; the merchandise studio's planner (`renderMerch` 17945) |
+| 32 | 6421 | 17964 | **The merchandise editor**: print library, versions, garment and print colour, placement, embroidery, print type, pieces per size, cost per piece and mockup notes (`renderEditor` 17997) |
+| 33 | 6456 | 18014 | Top-menu changes (a Proposal button, Freelancers under People), dropdown arrows, the collapsible sidebar, and the button restyle (33b–33e) |
+| 34 | 6626 | 18046 | **Customer care** with training videos, **Leads** (`renderLeads` 18073), freelancer cards, production-house cards with a profile (`openHouseProfile` 18052), sidebar groups that collapse |
+| 35 | 6694 | 18133 | A slimmer top menu: People removed, Community and Freelance gigs added; the care strip under the menu |
+| 36 | 6705 | 18152, 18225 | **The Inspiration board** (Content types; `renderInsp` 18165), **Video transcription** (`renderVT` 18181), **Library** (`renderLib` 18200), **Plans & pricing** (`renderPricing` 18209), **Image workspace** (`renderIW` 18238), the gig detail page and the shop's product view |
+
+### The navigation, by role
+
+The designer, as the page draws it once every layer has run:
+
+- **Sidebar.** *My Space:* Designer House, Tailor Requests, Video
+  transcription, Projects, Scene Studio, Characters, Sizes & Measurements, Size
+  Universe, Discussion room, Budgeting. *Design Studio / Create:* My Canvas
+  (Content Studio), Movie Merchandise, Mood board, Pinterest board, Made to
+  measure, 3D design & styling, Tech pack creator, Measurements library.
+  *Operations:* Billing, Courier Partners, Inventory, Patterns, Reports.
+  *Resources:* Production House Directory, Tailor Network, Articles &
+  knowledge, Clients, Vendors, Image workspace. *Inspiration:* Content Types,
+  Settings.
+- **Top menu.** My Library (Closet, Brands, E-Commerce, Articles, Glossary) ·
+  Design Studio (Pinterest Moodboard, Made to Measure, Measurements Library, 3D
+  Design & Styling, Tech Pack Creator) · Merchandise · Community · Costume AI
+  Research · Marketplace · Shop · Freelance gigs · Proposal.
+- **Under the menu.** Customer care · Post a lead · Library.
+
+Every role's `ROLE_NAV` now ends with the same eight sections: Articles &
+knowledge, Discussion room, Size Universe, Freelance gigs, Video
+transcription, Library, Plans & pricing and Image workspace.
+
+### New sections
+
+| Section | Label | Drawn by |
+|---|---|---|
+| `sec-knowledge` | Articles & knowledge | `renderKnowledge` |
+| `sec-shop` | Shop | `renderShop` |
+| `sec-discuss` | Discussion room | `renderRoom` |
+| `sec-size-universe` | Size Universe | nothing yet: the page says it "is reserved and will be built next", under three headings (Size guides, Body types, Conversions) |
+| `sec-leads` | Freelance gigs | `renderLeads` |
+| `sec-vtrans` | Video transcription | `renderVT` |
+| `sec-library` | Library | `renderLib` |
+| `sec-pricing` | Plans & pricing | `renderPricing` |
+| `sec-imgws` | Image workspace | `renderIW` |
+
+`sec-content` keeps its id and becomes the Inspiration board (`renderInsp`).
+
+To open one with Playwright: load the file from `file://`, block every request
+that is not `file:`, then `page.evaluate(() => enterDemo('designer'))` and
+`page.evaluate(() => showSection('<id>'))`.
+
+### The departures still apply, and these are new
+
+Everything listed for preview22 and preview25 holds. New in these layers:
+
+- More invented counts: Designer House 4, Projects 4, Scene Studio 8,
+  Characters 8, Sizes & Measurements 8, Billing 6, Production House Directory
+  6, Tailor Network 24, Closet 28, Brands 12, Assignments 4.
+- The Tailor Network is still labelled "Verified workshops" (`SECTION_META`).
+- Simulated work shown as done. A transcript is made up from the video's title
+  (`vtRun`); a generated image is a drawing made from the prompt's words
+  (`iwGen`); the assistant answers from keyword matches (`aiReply`); the image
+  library shows sample pictures for Freepik and Envato, as its own toast says.
+- Placeholders shaped like business facts: plan prices of ₹999, ₹2,999 and
+  ₹5,999 with storage and image limits (`PLANS`), a customer-care number
+  +91 98200 00000 and two email addresses (`CARE`), and the training videos'
+  running times (`TRAIN`).
+- KYC uploads (Aadhaar, PAN) sit in page state. A built screen treats them as
+  sensitive personal data.
 
 ---
 
