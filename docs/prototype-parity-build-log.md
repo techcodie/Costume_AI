@@ -1568,9 +1568,9 @@ invents counts). Two things specific to these layers:
 
 ---
 
-## Running Update 3 — in Ansh's session, branch `web/tailor-network-preview25`
+## Running Update 3 — Ansh's run, branch `web/tailor-network-preview25`
 
-Ansh ran Update 3 himself (14 November 2026), in his own Claude Code session, on a branch
+Ansh ran Update 3 himself (14 November 2026), on a branch
 cut from `design/preview25-reference` (4209a01, Step 0 already done: preview25 committed
 with Appendix A's changes). `origin/main` re-fetched first: still `f200d27`. Nothing here is
 pushed; Ritik reviews it as a pull request.
