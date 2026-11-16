@@ -2103,3 +2103,149 @@ tsc --noEmit (web)                                                        exit 0
 The body-simulation area's specs (`body-*`, `actor-anchors`, `garment-fit`,
 `measurement-drag-commits`, `photo-body-simulation`) were not run: that area is reported and left.
 Nothing here touches it.
+
+---
+
+## Update 4 — preview36, every feature, frontend first (16 November)
+
+**Why.** On 16 November the teacher sent `preview36.html` as the complete design: preview25 plus
+eleven layers (26–36). The direction from Ansh: build every feature in it, the frontend of all of
+it first, the backend beside it afterwards; then a new look — modern, a touch of Bollywood, fit
+for large Indian and foreign studios — as a theme, so the teacher's look stays one click away.
+The plan is ten phases: 0 groundwork · 1 the shell · 2 projects end to end · 3 Discussion room ·
+4 knowledge, library and inspiration · 5 operations and merchandise · 6 community, gigs and shop ·
+7 the AI features · 8 accounts, roles and plans · 9 the new look.
+
+**Where it started.** `origin/main` at `a6969b0` (#48), fetched on 16 November. Branch
+`web/preview36-frontend` in its own worktree (`costume-ai-p36`), with its own stack.
+
+### How "frontend first" is kept honest
+
+The rules every phase follows, so a screen built before its tables is never a stub that looks
+like the real thing:
+
+1. A screen whose data has no table yet keeps that data **in this browser**, says so in one
+   line, and its menu item carries a **Preview** tag. When the backend lands, the store is
+   replaced, the tag goes, and the screen does not change.
+2. Anything that would **reach another person** — send, apply, hire, invite, generate — shows
+   its whole screen, and its last step says it is not connected yet. Nothing pretends to have
+   been sent.
+3. **Nothing of the design's sample data** is copied: no counts, no "Verified", no stock
+   photos, no simulated transcript or image, no plan prices or phone number it invented.
+4. Data that already has a table is read and written through the API as usual.
+
+### Decisions for this update (D9–D20)
+
+Asked of the people named; none answered yet. D9 is built on its recommended answer and is
+the first thing to confirm.
+
+| | Decision | Who | Needed before |
+|---|---|---|---|
+| D9 | Themes back (Update 3 made one look). **Built on "yes"**: the default is unchanged, the others are switchable | Ritik (tokens are shared) | Phase 1 |
+| D10 | Scenes tab: the parser's scenes, with typed "planned scenes" only for a project with no script | Ritik | Phase 2b |
+| D11 | Locations: a Google Maps link, an embedded map once a key exists | Ansh | Phase 2a |
+| D12 | KYC (Aadhaar is sensitive): optional, private, masked — or left out | Ansh, with legal | Phase 2b |
+| D13 | AI services for research, images and transcription | Ritik | Phase 7 |
+| D14 | Payments and real plan prices | Ansh and the business | Phases 6, 8 |
+| D15 | What is shared across organisations (gigs, community, shop) | Ritik | Phases 3, 6 |
+| D16 | YouTube transcription (its terms forbid downloading) and stock libraries | Ansh | Phase 7 |
+| D17 | Accounts for the eight roles | Ritik | Phase 8 |
+| D18 | Content Types and the Inspiration board: two tabs of one page | Ansh | Phase 4 |
+| D19 | Real customer-care details and training videos | Ansh | Phase 8 |
+| D20 | The new look as a theme, then the default | Ansh and the teacher | Phase 9 |
+
+## Phase 0 (Update 4) — groundwork — **done**
+
+- preview36 committed unchanged as `design/uploads/preview36.html` (md5
+  `3f31cae919c6221ad6dd135ac4c743ba`), with its `.gitignore` line and a README section mapping
+  layers 26–36, the navigation by role, the nine new sections and what the file invents
+  (`1ef4f52`).
+- Not done here, and said: the two body-simulation specs that still expect the old red accent
+  (Ansh's area) and the LLM price check (Ritik's package) are as #48 left them.
+
+## Phase 1 (Update 4) — the shell, as preview36 — **done**
+
+**What changed.**
+
+- **The sidebar's groups are preview36's**: My Space · Design Studio · Operations · Resources ·
+  Inspiration (`lib/nav.ts`). Dashboard left the designer's sidebar (layer 26); `/dashboard`
+  lights Designer House and is its **Production Home** tab, beside Overview and Research notes,
+  on all three pages. Clients and Vendors moved from the Menu bar's People into Resources;
+  Articles is there as **Articles & knowledge**; the Create screens are the Design Studio group.
+- **The Menu bar is preview36's**: My Library and **Design Studio** (it was Create; its test id
+  stays `menu-create`) as dropdowns, then Merchandise, **Community** (Freelancers) and
+  Marketplace. The People dropdown is gone (layer 35). Where the design lists a page in both
+  places, the sidebar's item is the one lit and the Menu entry is not.
+- **Six themes** (layers 29–31): Prussian & Ochre, the default, plus Studio, Mist, Atelier,
+  Noir and Pastel, picked from swatches above + New Project. Each is a block of tokens in
+  `app/themes.css`; a pre-paint script in the root layout applies the choice before the first
+  frame, and loads the theme's own fonts only when it is chosen. Pages holding a print sheet
+  keep the default colours. Every text/ground pair is measured at 4.5:1 in every theme
+  (`tests/themes.spec.ts`); design colours below that were darkened, or on Noir lightened.
+- **The sidebar folds** to its icon rail on a wide screen (layer 33), and **each group folds**
+  under its label (layer 34). Both are this browser's preference, applied before the first
+  paint; a folded group still shows the item for the page you are on.
+- **A guide on each page** (layer 30): the page's three steps, under its title, which can be
+  hidden; the Help panel brings it back. The words are the Help panel's (`lib/help.ts`), not
+  the design's banner text, several of which describe things the app does not do. Twenty-two
+  Designer pages that had no help got it, each step checked against the page's real controls.
+  Scene Studio and its tabs carry no guide: those screens are Ritik's.
+- **Tab bars stay in view** while a page scrolls (layer 30: "sticky sub-menu").
+- Content Studio is titled **My Canvas**, Graphic Designers **Freelancer Community**, Articles &
+  Glossary **Articles & knowledge**, as the design names them. Designer House's "Jump to" cards
+  take their names from the navigation, so a rename cannot leave one behind.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Emoji icons in the sidebar | The app's own line icons | Every item already had one, drawn the same on every system |
+| "Pinterest board" | All boards | Nothing syncs with Pinterest; the page is every production's boards |
+| "3D design & styling" | Design & styling | The preview is 2D |
+| Customer care, Post a lead and Library under the menu | Not yet | Customer care needs real details (D19); Post a lead and Library arrive with their pages (Phases 6 and 4) |
+| Costume AI Research, Shop, Freelance gigs and Proposal in the menu | Not yet | Each arrives with its page (Phases 7, 6 and 2) |
+| Layer 33's button restyle (flat tints, dark pills) | Not copied | The new look (Phase 9) restyles every button once |
+| The design's section banner text | `lib/help.ts`'s steps | Several design sentences claim features that do not exist |
+
+**Found and fixed on the way.**
+
+- **Designer House dropped or repeated feed rows.** The activity feed was keyed on kind, time
+  and label; the demo data writes rows that share all three (two reviews of one workshop in the
+  same second), and React then drops or repeats one — the dev overlay's "6 Issues" on that page.
+  `GET /v1/activity` now returns each event's source row `id` and breaks ties in its order by
+  it, so the thirty shown are the same thirty on every read; the page keys on kind and id. This
+  is an additive change to a route of Ritik's, said here; `designer-home.test.ts` asserts every
+  event's identity is unique.
+- **The Students corner button on a dark theme.** It painted a literal white on the theme's
+  highlight; on Noir that is 2.3:1. It uses `--on-accent` now.
+
+**Shared surfaces, said out loud.**
+
+- `lib/nav.ts` (groups, Menu bar, one entry per key), `Sidebar.tsx` (swatches, rail button, fold
+  buttons), `MenuBar.tsx` (an entry is current only when the sidebar does not own the page),
+  `PageShell.tsx` (the guide), `HelpPanel.tsx` (show the guide again), `DesignerFrame.tsx`
+  (breadcrumbs for screens that are sidebar items), `app/layout.tsx` (the pre-paint script and
+  `themes.css`), `ux.css` (the rail on a wide screen; the corner button's text).
+- New: `lib/themes.ts`, `app/themes.css`, `components/ThemePicker.tsx`,
+  `components/SectionGuide.tsx`; `parity.css` registers `ntheme`, `navfold` and `sguide`.
+- Tests changed for the new shape, each saying why: `navigation`, `chrome`, `designer-home`,
+  `designer-operations`, `dashboard`. New: `themes`.
+
+Runner output (this session, `web/preview36-frontend` in `costume-ai-p36`):
+
+```
+tsc --noEmit (web)                                            exit 0
+tsc --noEmit (api)                                            exit 0
+apps/api vitest run test/designer-home.test.ts                Tests  11 passed (11)
+playwright, 15 spec files — the shell's, the CSS and copy     3 failed · 242 passed (4.9m)
+  guards, getting-started, the palette, Scene Studio's nav
+  the three: chrome's group labels, reachability's Dashboard
+  item, and scene-studio's sidebar-count tripwire (19); each
+  now asserts preview36's shape, with the reason beside it
+playwright, chrome + reachability + scene-studio after it     185 passed (2.6m)
+```
+
+Two earlier attempts at the 15-file run never started a test: the e2e build is a cold
+`next build` in a new worktree, and screenshots were being taken beside it, so the web server
+missed its 180-second start. With the build cache warm and nothing beside it, it starts in
+about a minute. The body-simulation area's specs were not run; nothing here touches it.
