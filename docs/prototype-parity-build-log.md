@@ -2249,3 +2249,106 @@ Two earlier attempts at the 15-file run never started a test: the e2e build is a
 `next build` in a new worktree, and screenshots were being taken beside it, so the web server
 missed its 180-second start. With the build cache warm and nothing beside it, it starts in
 about a minute. The body-simulation area's specs were not run; nothing here touches it.
+
+## Phase 2 (Update 4) — projects, end to end — **done**
+
+**What changed.**
+
+- **A production's profile**, `/projects/<id>` (layers 23, 27): a banner (cover or initials,
+  type, house, genre, director, its script and the parser's scene count), the cast strip, and
+  thirteen tabs, each its own address: Team, Cast, Locations, Songs, Scenes, Budget, Proposal,
+  Vendors, Tailors, Brand deals, Merchandise, Glossary, Production house. What the app already
+  stores is read from the API: the cast with each actor's contact (Call, WhatsApp, Email), the
+  scenes (the script's number, or `#N` marked as ours), the places the headings name, the
+  budget plan's totals, purchase orders by vendor, requests by workshop, the house.
+- **What has no table yet is kept in this browser**, with the Preview note: the logline and
+  other details, the team and who reports to whom (by id), pinned locations with a Maps link,
+  songs and brand deals that point at a scene by its breakdown key (a key the script no longer
+  has says so), the merchandise plan with its printed sheet, the glossary, and the fees with
+  GST.
+- **The full-page setup**, `/projects/new` and `/projects/<id>/edit` (layer 27): ten tabs with
+  Next; only the name is needed. Name, type, house (or a new one with its city), director and
+  poster are saved for the team. + New Project in the sidebar opens it.
+- **Designer House** (layer 23): every Designer House screen, Production Home included, opens
+  with a strip of the productions and + New project, then its tabs — Overview, **Projects**
+  (with the count it read), **Team hierarchy**, Production Home, Research notes — and **Prepare a
+  proposal** at the end of the row. Team hierarchy draws each production's house, itself and the
+  team kept for it, by who reports to whom.
+- **The proposal** (layers 20, 23), the profile's Proposal tab and its printed sheet: the
+  design's nine sections, each switched on or off. The production's parts are read fresh each
+  time; the designer's note, the references picked (by image id), the timeline and "sent" are
+  kept in this browser. **Prepare a proposal** is a page that picks the production, reached from
+  the tab row and from a new Menu bar link (layer 31).
+- The sidebar's Projects page, its cards and the house cards now link each production to its
+  profile.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| The proposal picker is a dialog | Its own page, `/designer/proposal` | The Menu bar and Designer House both link to it, and it survives a reload |
+| "Send to <house>" posts it and marks it sent | The panel says sending is not connected; "Mark as sent" is the designer's own record | Rule 2: nothing pretends to have been sent |
+| A default intro: "every look traceable to the script, with a clear budget and team" | Empty, with a hint | It was a claim about work nobody had done |
+| A timeline of "Week 1", "Week 2–3", "Week 4" | The usual phases' names, added only when asked; when each happens is left blank | A schedule nobody set |
+| A cost per character; garments per scene and per character; "To review" | Not shown | The page does not add plan lines up itself; no route read here sends garment counts; a costume look has no review state |
+| "Scene Generator" scenes in the proposal | Not yet | The generator arrives with Phase 7 |
+| Team hierarchy opens a workspace of team, scenes, looks, review, script and chat | It opens the profile's Team tab | That workspace is the Discussion room, Phase 3 |
+| The profile's house tab is the house's full profile | The house's name, place and its productions here | The directory's house profiles are not built yet |
+
+**Decisions this phase needed (none answered yet), and what was built meanwhile.**
+
+- D10, Scenes: the parser's scenes only; no typed "planned scenes" for a production without a
+  script.
+- D11, Locations: a Google Maps link per pinned place; no embedded map.
+- D12, KYC: not collected; the setup's Team tab says so in one line.
+
+**Found and fixed on the way.** The first and the last were caught before their code was
+committed. The loop, the paging and the store each have their own commit, with a test shown
+failing on the old code; the first has a test too, though its defect is certain from the
+route's source alone.
+
+- **A house's city and founding year never showed.** The profile read them from
+  `/v1/production-houses`, which carries neither; only its overview does. Every house read "not
+  recorded", and the setup's picker never showed a city. Both read the overview now.
+- **Members who report to each other in a loop were drawn twice on the team tree.** The setup's
+  "Reports to" offers everyone but the member, so A → B → A can be made there. Old tree:
+  `Expected: 3, Received: 5`.
+- **A production past the first page of the projects list was "not found".** The list is 200 a
+  page; the loader read one. It follows the cursor now. Old loader: the banner never appears.
+- **A preview screen re-read its own writes.** A write is announced on a BroadcastChannel, and a
+  channel hears every other channel of its name in the same tab, so the reader that wrote it
+  re-read it, and while a field saved on every key was typed in, older text came back under the
+  caret. Old store, the proposal spec three times: one failure in six runs, `"1ber"` for
+  `"1 to 7 December"`; fixed store, five times: ten of ten.
+- **A test typed in front of a name.** A field focused by the test has its caret at the start,
+  and on a Mac End does not move it (it scrolls), so " Iyer" became " IyerMeera". The test puts
+  the caret at the end itself now; the app was right.
+
+**Shared surfaces, said out loud.** `lib/nav.ts` (Projects lights the profile and setup; two
+Designer House tab pages; the Menu bar's Prepare a proposal), `lib/designer-nav.ts`,
+`Sidebar.tsx` (+ New Project is a link), `DesignerFrame.tsx`, `Sections.tsx` (two links),
+`lib/help.ts` (five entries), `parity.css` (`prj`, `psu`, `pvw`, `dhp`, `prop`). New:
+`lib/preview-store.ts`, `lib/use-preview-doc.ts`, `lib/scene-keys.ts`, `lib/project-preview.ts`,
+`lib/project-profile.ts`, `lib/project-tabs.ts`, `lib/proposal.ts`, and the profile, setup,
+Designer House and proposal components.
+
+Runner output, `web/preview36-frontend` in `costume-ai-p36`:
+
+```
+carried forward from the previous turn of this session (Phase 2a):
+playwright, 13 spec files                                     1 failed · 215 passed (3.3m)
+  the one: the setup test's caret (above); the app was right
+playwright, project-profile after each fix                    8 passed (43.4s), then 9 passed
+                                                              (48.7s), then 10 passed (47.6s)
+this turn (Phase 2b):
+tsc --noEmit (web)                                            exit 0
+playwright, 15 spec files — the two new, project-profile,     229 passed (3.0m)
+  reachability, designer-home, dashboard, navigation, chrome,
+  the CSS, colour and copy guards, themes, preview22-look,
+  scene-keys
+playwright, project-proposal --repeat-each=3, old store       1 failed · 5 passed (1.3m)
+playwright, project-proposal --repeat-each=5, fixed store     10 passed (53.6s)
+```
+
+Not run: the body-simulation area's specs (nothing here touches it). CI did not run: the branch
+is not pushed, and the workflow is disabled on GitHub.
