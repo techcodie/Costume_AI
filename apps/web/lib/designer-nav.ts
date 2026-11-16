@@ -68,3 +68,20 @@ export function houseTabs(projects: number | null): { key: string; label: string
 
 /** The screens that are Designer House itself: they show its projects strip and its tabs. */
 export const HOUSE_SCREENS: readonly string[] = ['overview', 'projects', 'hierarchy', 'research'];
+
+/**
+ * ARTICLES & KNOWLEDGE'S TABS, in preview36's order (layer 29 `KN_TABS`). The
+ * knowledge base comes first, as the Menu bar's "Articles" opens it there.
+ * E-commerce bookmarks and Favourite brands were pages of their own with
+ * their tables before preview36 made them tabs; they stay those pages and
+ * show this strip.
+ */
+export const KNOWLEDGE_TABS = [
+  { key: 'kb', label: 'Knowledge base', href: '/designer/articles' },
+  { key: 'links', label: 'Saved links', href: '/designer/articles?tab=links' },
+  { key: 'ecom', label: 'E-commerce bookmarks', href: '/designer/shops' },
+  { key: 'brands', label: 'Favourite brands', href: '/designer/brands' },
+  { key: 'glossary', label: 'Glossary', href: '/designer/articles?tab=glossary' },
+  { key: 'videos', label: 'Videos', href: '/designer/articles?tab=videos' },
+  { key: 'refs', label: 'References', href: '/designer/articles?tab=refs' },
+] as const;

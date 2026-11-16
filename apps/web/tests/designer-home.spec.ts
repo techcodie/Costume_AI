@@ -192,7 +192,8 @@ test.describe('the libraries', () => {
     await withSql((sql) => sql`insert into saved_articles (org_id, project_id, title, url, created_by) values
       (${org.orgId}, ${org.projectId}, 'Ageing wool by hand', 'https://notes.example/a', ${org.userId}::uuid),
       (${org.orgId}, null, 'Bias cutting basics', 'https://notes.example/b', ${org.userId}::uuid)`);
-    await page.goto('/designer/articles');
+    // preview36 made the knowledge base Articles & knowledge's first tab; saved articles are "Saved links".
+    await page.goto('/designer/articles?tab=links');
     await expect(page.getByTestId('articles-item')).toHaveCount(2);
     await expect(page.getByTestId(`articles-chip-${org.projectId}`)).toContainText('1');
     await page.getByTestId('articles-chip-none').click();

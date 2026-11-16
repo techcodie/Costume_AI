@@ -20,7 +20,7 @@
  * @prefix desk         dcost        jobcard
  * @prefix ntheme       navfold      sguide
  * @prefix prj          psu          pvw
- * @prefix dhp          prop         room
+ * @prefix dhp          prop         room         know
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -1984,4 +1984,63 @@ a.sidebar__new-project { text-decoration: none; }
 .room__link { padding: 0; cursor: pointer; font: inherit; color: var(--accent); background: none; border: 0; text-decoration: underline; }
 @media (max-width: 767px) {
   .room__wrap { grid-template-columns: 1fr; }
+}
+
+/* ── Articles & knowledge: the knowledge base, glossary, videos and references (Update 4, Phase 4) ── */
+.know { display: flex; flex-direction: column; gap: var(--space-md); }
+.know__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.know__bar .phx__input { flex: 0 1 280px; min-width: 0; }
+.know__search { flex: 1 1 280px; }
+.know__hint { margin: 0; font-size: 12.5px; color: var(--ink-muted); }
+.know__h { margin: 6px 0 0; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-label); }
+.know__crumbs { font-size: 12.5px; color: var(--ink-muted); }
+.know__crumbs a { color: var(--accent); }
+.know__form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; align-items: start; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--rule-soft); }
+.know__form--article { grid-template-columns: 1fr; max-width: 640px; }
+.know__form--ref { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.know__form .phx__input { flex: 0 0 auto; min-width: 0; }
+.know__letters { display: flex; flex-wrap: wrap; gap: 3px; }
+.know__letter { min-width: 26px; padding: 3px 6px; cursor: pointer; border-radius: 6px; font: 600 11.5px var(--font-sans); color: var(--ink-secondary); background: var(--panel); border: 1px solid var(--rule-faint); }
+.know__letter.is-on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.know__letter:disabled { cursor: default; opacity: .4; }
+.know__chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.know__chip { display: inline-flex; gap: 6px; padding: 4px 11px; cursor: pointer; border-radius: 999px; text-decoration: none; font: 600 12px var(--font-sans); color: var(--ink-secondary); background: var(--panel); border: 1px solid var(--rule-soft); }
+.know__chip.is-on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.know__chip-n { opacity: .65; }
+.know__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.know__grid--media { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.know__card { display: flex; flex-direction: column; gap: 4px; height: 100%; padding: 12px; border-radius: 12px; text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--rule-soft); }
+.know__card:hover { border-color: var(--accent); }
+.know__card b { font-size: 14px; overflow-wrap: anywhere; }
+.know__card small { font-size: 12px; color: var(--ink-muted); }
+.know__badge { align-self: flex-start; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--ink-secondary); background: var(--panel); border: 1px solid var(--rule-faint); }
+.know__panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
+.know__fhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.know__fhead .phx__input { flex: 0 1 220px; min-width: 0; }
+.know__title-input { font-family: var(--font-serif); font-size: 16px; }
+.know__panel .phx__input { flex: 0 0 auto; }
+.know__body-input { min-height: 160px; resize: vertical; }
+.know__read { max-width: 760px; }
+.know__article-title { margin: 0; font-family: var(--font-serif); font-size: 24px; font-weight: 600; color: var(--ink); }
+.know__tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.know__tags li { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; color: var(--ink-secondary); background: var(--panel); }
+.know__text { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.know__acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.know__term { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.know__side { display: flex; flex-direction: column; gap: var(--space-md); }
+.know__pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.know__pictures li { display: flex; flex-direction: column; gap: 4px; }
+.know__picture { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+.know__remove { align-self: flex-start; padding: 0; cursor: pointer; font: 12px var(--font-sans); color: var(--accent); background: none; border: 0; text-decoration: underline; }
+.know__upload { position: relative; align-self: flex-start; cursor: pointer; }
+.know__media { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--rule-soft); }
+.know__media b { font-size: 14px; color: var(--ink); }
+.know__media small { font-size: 12px; color: var(--ink-muted); }
+.know__player { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 10px; background: var(--ink); }
+.know__thumb { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; cursor: pointer; border: 0; border-radius: 10px; background: var(--panel); }
+.know__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.know__thumb-play { position: absolute; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; font-size: 18px; color: var(--on-accent); background: var(--accent); }
+.know__thumb--link { cursor: default; font-size: 22px; color: var(--ink-tertiary); }
+@media (max-width: 767px) {
+  .know__term { grid-template-columns: 1fr; }
 }

@@ -473,12 +473,12 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
   'dh-articles': {
-    purpose: 'Articles you keep, and the glossary.',
-    about: 'Articles worth keeping, tagged by production, and the glossary of the words this app uses.',
+    purpose: 'How your team does things, and the links, terms, videos and pictures it relies on.',
+    about: 'Seven tabs: a knowledge base of articles you write, in folders; saved links, tagged by production; e-commerce bookmarks; favourite brands; a costume glossary with your own notes and pictures; videos in folders; and reference pictures. Saved links, bookmarks and brands are saved for your team; the rest is kept in this browser until it can be.',
     steps: [
-      'Save an article’s link and tag its production.',
-      'Open it in a new tab to read.',
-      'Switch to Glossary to look a word up.',
+      'Make a folder, and write down how a thing is done.',
+      'Look a term up in the glossary, and add what you know.',
+      'Keep the videos and pictures worth coming back to.',
     ],
     terms: [],
   },
