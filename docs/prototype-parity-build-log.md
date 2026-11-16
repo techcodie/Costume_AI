@@ -2352,3 +2352,41 @@ playwright, project-proposal --repeat-each=5, fixed store     10 passed (53.6s)
 
 Not run: the body-simulation area's specs (nothing here touches it). CI did not run: the branch
 is not pushed, and the workflow is disabled on GitHub.
+
+## Phase 3 (Update 4) — the Discussion room — **done, as a preview**
+
+**What changed.** `/discussion`, in My Space after Sizes & Measurements (layer 29): groups for
+the production the session is in. A group holds people by a stable key — you, the team the
+setup keeps, the actors linked to its characters, the workshops it has sent work to — chosen
+one by one or with preview36's quick add (Costume team, Director, Producer, Star cast, Tailors,
+by the team's departments). In a group: messages, and pictures with a caption that anyone can
+approve, reject or comment on. Every decision is kept, in order, with who made it and when. A
+member who leaves the team stays in the group, named as gone.
+
+**Kept in this browser, and said.** Nothing in the room reaches anyone. The page says so at the
+top and under the composer, and the sidebar item carries a **Preview** tag, a new flag on a
+sidebar item that goes when the backend lands.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Three groups with messages already in them | No group until you start one | Its messages and the people in them were invented |
+| Groups across every project | Groups belong to a production, the one the session is in | The roadmap's Phase 3: groups per project, from its people |
+| The Discussion room in the top menu too | Only in the sidebar | Layer 34 removes it from the menu |
+| Its own people list from the design's team, cast and tailors | You, the kept team, the linked actors and the workshops sent work | The same three kinds, read from what the app holds |
+
+**For the backend, when it comes.** The Students workspace's chat API (`/v1/chat/*`,
+`message_threads`) was read and not used. Its threads are the organisation's, between signed-in
+members, with no production, pictures or decisions. Whether production groups extend it or get
+their own tables is Ritik's call. People outside the organisation wait for D15 and Phase 8. Two
+tabs writing the same room at once keep the later write; that goes with the shared tables.
+
+Runner output, this turn:
+
+```
+tsc --noEmit (web)                                            exit 0
+playwright, 10 spec files — discussion-room (new),            226 passed (3.1m)
+  navigation, chrome, reachability, scene-studio, the CSS,
+  colour and copy guards, themes
+```
