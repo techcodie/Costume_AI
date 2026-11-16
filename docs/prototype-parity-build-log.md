@@ -2460,3 +2460,46 @@ playwright, 14 spec files — inspiration and library (new),    214 passed (3.3m
   no-page-scrolls-sideways, the CSS, colour and copy guards,
   themes
 ```
+
+## Phase 5 (Update 4) — operations and merchandise — **done**
+
+**What changed.**
+
+- **Billing** (layer 26) gains its sixth tab, **Bank statements**: the bank, the account's last
+  four digits only, the period, and the file (a PDF, an image or a CSV), shown in place where
+  it can be.
+- **Bills from paper**, from "Keep a bill from paper" on Purchase bills and Sales bills. The
+  page keeps the picture or PDF of a bill with what is on it and what it is for, tagged to a
+  production by id, a scene by its breakdown key and a character by id. A new route,
+  `/api/project-refs/<id>`, gives a production's scenes and characters; a failed read is a 503,
+  never an empty list. A paper bill is not a purchase bill and never adds to a total; its card
+  opens the tagged production's budget, where it would be recorded.
+- **A printed bill's look**: Classic, Minimal or Studio on the sales bill and purchase order print
+  pages, the viewer's choice, remembered and not printed.
+- **Merchandise** (layer 32): the design editor already had colour, front and back, prints,
+  embroidery and saved designs. A saved design now gets the print type, a character and scene of
+  the collection's production, pieces per size, cost per piece and its total, the lead time the
+  printer gave, mockup notes, a mockup sheet that prints alone, and **Add to planner**, which
+  puts it on the production's merchandise plan (Phase 2) with its mockup.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| "Upload" makes the upload a purchase or sales bill | A paper bill is kept beside the bills, and recorded on a budget to count | Purchase bills are a production's records, corrected on its budget; a picture is not a figure |
+| Its sample bills, POs, vouchers and expenses | Not copied | Sample records |
+| Lead time by quantity: 5–7, 7–10, 12–15 days | The lead time the designer's printer gave | The design's figures were made up |
+| A drawn print library (crest, wordmark, laurel…) and design versions | Not added | Prints here come from the mood boards and design concepts, with real provenance; a saved design is a version, and they are listed beside the editor |
+| The Movie Merchandise layout pass | Left for Phase 9 | The new look restyles every screen at once |
+
+Runner output, this turn:
+
+```
+tsc --noEmit (web)                                            exit 0 (after each of 5a and 5b)
+playwright, 8 spec files — billing-preview (new),             181 passed (2.3m)
+  designer-operations, reachability, the CSS, colour and
+  copy guards, no-page-scrolls-sideways
+playwright, 7 spec files — merch-production (new),            45 passed (2.1m)
+  merchandise, merchandise-bundles, the CSS, colour and
+  copy guards
+```
