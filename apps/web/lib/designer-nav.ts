@@ -46,14 +46,25 @@ export const DESIGNER_GROUPS: DesignerGroup[] = [
 export const DESIGNER_BUILT = DESIGNER_GROUPS.flatMap((g) => g.entries.filter((e) => e.href !== undefined).map((e) => e.key));
 
 /**
- * DESIGNER HOUSE'S OWN TABS. Production Home (`/dashboard`) joined them when
- * preview36 took Dashboard out of the designer's sidebar (layer 26): the page
- * lights Designer House, so it is reached from Designer House's tab strip,
- * which it also shows. Overview is across productions; Production Home is the
- * production you are in.
+ * DESIGNER HOUSE'S OWN TABS, in preview36's order (layer 23: Overview ·
+ * Projects · Team hierarchy · AI Research). Production Home (`/dashboard`)
+ * joined them when preview36 took Dashboard out of the designer's sidebar
+ * (layer 26): the page lights Designer House, so it is reached from Designer
+ * House's tab strip, which it also shows. Overview is across productions;
+ * Production Home is the production you are in.
  */
 export const HOUSE_TABS = [
   { key: 'overview', label: 'Overview', href: '/designer' },
+  { key: 'projects', label: 'Projects', href: '/designer/projects' },
+  { key: 'hierarchy', label: 'Team hierarchy', href: '/designer/hierarchy' },
   { key: 'home', label: 'Production Home', href: '/dashboard' },
   { key: 'research', label: 'Research notes', href: '/designer/research' },
 ] as const;
+
+/** The house tabs, with the Projects tab's count beside it only when it was read. */
+export function houseTabs(projects: number | null): { key: string; label: string; href: string; count?: number | null }[] {
+  return HOUSE_TABS.map((t) => (t.key === 'projects' ? { ...t, count: projects } : { ...t }));
+}
+
+/** The screens that are Designer House itself: they show its projects strip and its tabs. */
+export const HOUSE_SCREENS: readonly string[] = ['overview', 'projects', 'hierarchy', 'research'];

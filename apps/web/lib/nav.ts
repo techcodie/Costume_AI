@@ -146,7 +146,7 @@ export const GROUPS: NavGroup[] = [
   {
     label: 'My Space',
     items: [
-      { key: 'designer', icon: '⌂', name: 'Designer House', href: '/designer', also: ['designer-research', 'dashboard'] },
+      { key: 'designer', icon: '⌂', name: 'Designer House', href: '/designer', also: ['designer-research', 'dashboard', 'designer-projects', 'designer-hierarchy'] },
       { key: 'tailor-requests', icon: '✂', name: 'Tailor Requests', href: '/tailor-requests', count: 'tailorRequestsOpen' },
       { key: 'projects', icon: '▣', name: 'Projects', href: '/projects', count: 'projects', also: ['project', 'project-setup'] },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
@@ -253,6 +253,9 @@ export const MENU_LINKS: MenuLink[] = [
   /* preview35 renames Freelancers "Community": portfolios, hiring and messages. */
   { key: 'graphic-designers', name: 'Community', href: '/graphic-designers', icon: '✎', testid: 'workspace-graphic-designers', prefix: '/graphic-designers' },
   { key: 'marketplace', name: 'Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },
+  /* preview36 layer 31: "Prepare a proposal" at the right of the menu. The
+     design opens a picker over the page; here the picker is its own page. */
+  { key: 'designer-proposal', name: 'Prepare a proposal', href: '/designer/proposal', icon: '✎', testid: 'workspace-proposal', prefix: '/designer/proposal' },
 ];
 
 /**
@@ -271,6 +274,10 @@ const TAB_PAGES: NavItem[] = [
   { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
   { key: 'budget', icon: '₹', name: 'Budget plan', href: '/budget' },
   { key: 'designer-research', icon: '¶', name: 'Research notes', href: '/designer/research' },
+  /* preview36 layer 23: Designer House's Projects and Team hierarchy tabs.
+     Named for the palette, where "Projects" alone is the sidebar's list. */
+  { key: 'designer-projects', icon: '⌂', name: 'Designer House · Projects', href: '/designer/projects' },
+  { key: 'designer-hierarchy', icon: '⌂', name: 'Designer House · Team hierarchy', href: '/designer/hierarchy' },
   /* preview36 layers 23 and 27: one production's profile, and its full-page
      setup. Both light Projects; the profile's own tabs are in lib/project-tabs.ts. */
   { key: 'project', icon: '▣', name: 'Project', href: '/projects' },

@@ -25,7 +25,64 @@ export const PROJECT_COLLECTIONS = {
   merch: 'merch-plan',
   brands: 'brand-deals',
   terms: 'glossary',
+  proposal: 'proposal',
 } as const;
+
+/* ── The costume design proposal (preview36 layers 20 and 23) ─────────────── */
+
+/** Its sections, in the design's order (`PROP_SECTIONS`). */
+export const PROPOSAL_SECTIONS = [
+  { key: 'cover', label: 'Cover' },
+  { key: 'house', label: 'Production house' },
+  { key: 'characters', label: 'Characters' },
+  { key: 'team', label: 'Team' },
+  { key: 'refs', label: 'Design references' },
+  { key: 'tailors', label: 'Tailors' },
+  { key: 'scenes', label: 'Scenes & script' },
+  { key: 'budget', label: 'Budget' },
+  { key: 'timeline', label: 'Timeline' },
+] as const;
+export type ProposalSection = (typeof PROPOSAL_SECTIONS)[number]['key'];
+
+export interface TimelineStep { id: string; when: string; what: string; detail: string }
+
+/**
+ * A production's proposal as this browser keeps it: the designer's own words
+ * and choices. Everything it shows about the production is read fresh from
+ * the API each time; none of that is kept here.
+ */
+export interface ProposalDoc {
+  /** The sections switched OFF, so a section added later starts on. */
+  off: ProposalSection[];
+  intro: string;
+  /** Moodboard image ids, in the order they were picked. */
+  refs: string[];
+  timeline: TimelineStep[];
+  /** YYYY-MM-DD when it was marked as sent; '' while it is a draft. */
+  sentOn: string;
+}
+
+export const EMPTY_PROPOSAL: ProposalDoc = { off: [], intro: '', refs: [], timeline: [], sentOn: '' };
+
+/** A kept YYYY-MM-DD as "16 Nov 2026"; anything else as it was kept. */
+export function dayLabel(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (m === null) return iso;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/**
+ * A costume department's usual phases, offered as a starting timeline when the
+ * designer asks for it. Names only: the design's "Week 1", "Week 2–3" were a
+ * schedule nobody set, so when each happens is left for the designer to fill.
+ */
+export const USUAL_PHASES: readonly { what: string; detail: string }[] = [
+  { what: 'Concept & moodboards', detail: 'Character briefs, references, palette' },
+  { what: 'Sketches & sourcing', detail: 'Fabric sourcing, tailor quotes' },
+  { what: 'Fittings', detail: 'First and final fittings, director sign-off' },
+  { what: 'On set', detail: 'Continuity, dressers, maintenance' },
+  { what: 'Returns & archive', detail: 'Rentals returned, costumes archived' },
+];
 
 /** The project's own details that no column holds yet. All optional: an empty field is not shown. */
 export interface ProjectDetails {

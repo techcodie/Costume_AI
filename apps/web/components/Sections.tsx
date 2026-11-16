@@ -127,6 +127,7 @@ export function ProjectCards({ projects, currentProjectId }: { projects: Project
           <span className="tprof__muted" data-testid={`project-progress-${p.id}`}>{p.progress === null ? 'Progress: no single script to measure' : `Stages ${p.progress.done} of ${p.progress.of}`}</span>
           <div className="tlib__actions">
             <label className="button button--ghost button--sm">Cover<input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void setCover(p.id, f); }} /></label>
+            <Link className="button button--ghost button--sm" href={`/projects/${p.id}`} data-testid="project-card-profile">Profile</Link>
             {p.id === currentProjectId ? <Link className="button button--primary button--sm" href="/scene">Open Studio</Link> : null}
           </div>
         </li>
@@ -154,7 +155,7 @@ export function HouseCards({ houses }: { houses: HouseCard[] }): React.ReactElem
           <div className="tlib__heading"><Monogram name={h.name} /> <strong>{h.name}</strong></div>
           <span className="tprof__muted">{[h.city, h.foundedYear === null ? null : `est. ${h.foundedYear}`].filter((x) => x !== null).join(' · ') || 'City and year not recorded'}</span>
           <span data-testid={`house-stats-${h.id}`}>{h.productions} production{h.productions === 1 ? '' : 's'} · {h.wrapped} wrapped</span>
-          {h.projects.length === 0 ? null : <ul className="tprof__muted">{h.projects.map((p) => <li key={p.id}>{p.title}</li>)}</ul>}
+          {h.projects.length === 0 ? null : <ul className="tprof__muted">{h.projects.map((p) => <li key={p.id}><Link href={`/projects/${p.id}`} data-testid="house-card-project" data-project={p.id}>{p.title}</Link></li>)}</ul>}
           {edit?.id === h.id ? (
             <div className="tlib__form-row">
               <input className="phx__input" placeholder="City" aria-label="City" value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })} />

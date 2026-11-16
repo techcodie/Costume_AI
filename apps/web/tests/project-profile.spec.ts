@@ -18,11 +18,12 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 
 import { PROJECT_TABS } from '../lib/project-tabs';
 import { OWNER_URL, seedOrg, seedWarnedScript, useSession, type Seeded } from './fixtures';
+import { keep } from './preview-helpers';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -51,33 +52,12 @@ async function seedCast(org: Seeded): Promise<{ vesna: string; dragutin: string;
   });
 }
 
-/** Writes a browser-kept collection directly, as `lib/preview-store.ts` would. */
-async function keep(page: Page, key: string, value: unknown): Promise<void> {
-  await page.evaluate(async ([k, v]) => {
-    await new Promise<void>((resolve, reject) => {
-      const open = indexedDB.open('costume-preview', 1);
-      open.onupgradeneeded = () => {
-        const db = open.result;
-        if (!db.objectStoreNames.contains('docs')) db.createObjectStore('docs');
-        if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
-      };
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const tx = open.result.transaction('docs', 'readwrite');
-        tx.objectStore('docs').put(v, k);
-        tx.oncomplete = () => { open.result.close(); resolve(); };
-        tx.onerror = () => reject(tx.error);
-      };
-    });
-  }, [key, value] as const);
-}
-
 test.describe("a production's profile", () => {
   test('every tab is its own address, lights itself, and lights Projects in the sidebar', async ({ page, context }) => {
     const org = await seedOrg('prj-tabs');
     await useSession(context, org);
-    // Non-vacuous: the list is the twelve the design draws, less the Proposal tab until it is built.
-    expect(PROJECT_TABS.length).toBe(12);
+    // Non-vacuous: the list is the thirteen the design draws (layer 23's PROFILE_TABS).
+    expect(PROJECT_TABS.length).toBe(13);
     for (const t of PROJECT_TABS) {
       await page.goto(`/projects/${org.projectId}${t.path}`);
       await expect(page.getByTestId(`project-tab-${t.key}`), t.key).toHaveAttribute('aria-current', 'page');

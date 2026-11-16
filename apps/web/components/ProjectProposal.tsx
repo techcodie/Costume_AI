@@ -1,0 +1,521 @@
+'use client';
+
+/**
+ * THE COSTUME DESIGN PROPOSAL (preview36 layer 20 `pwProposal`; a tab of the
+ * production's profile since layer 23, and printable).
+ *
+ * What it says about the production — its house, cast, scenes, budget,
+ * tailors, mood board images and palette — arrives from the server, read
+ * fresh each time (lib/proposal.ts). What the designer adds — a note to the
+ * house, the sections switched off, the references picked, the timeline and
+ * whether it was sent — is kept in this browser, and the tab says so. The Team
+ * section is the team kept for the production in this browser too.
+ *
+ * ── SENDING ──
+ *
+ * The design's "Send to <house>" posted the proposal and marked it sent.
+ * Nothing here can deliver it yet, so the button opens what sending would be,
+ * to whom, and says plainly that it is not connected: print it or save it as a
+ * PDF and send it yourself, then mark it sent, so the tab says where it
+ * stands. Nothing claims the app sent it.
+ *
+ * ── IDENTITY ──
+ *
+ * A picked reference is its image's id; a timeline step has an id minted when
+ * it is made, and its fields are keyed on it, never on what is typed in them.
+ * A reference whose image has left its board is said, not dropped.
+ */
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+
+import {
+  EMPTY_PROPOSAL, PROJECT_COLLECTIONS, PROPOSAL_SECTIONS, USUAL_PHASES, dayLabel, feeWithGst,
+  type ProjectDetails, type ProposalDoc, type ProposalSection, type TeamMember, type TimelineStep,
+} from '../lib/project-preview';
+import { newId, projectKey } from '../lib/preview-store';
+import type { Part, ProposalData } from '../lib/proposal';
+import { usePreviewDoc, type PreviewState } from '../lib/use-preview-doc';
+import { PreviewNote } from './Preview';
+
+/* ── dates: read on the client after it mounts, so the server's clock and
+      time zone never disagree with the reader's ── */
+
+function useToday(): string {
+  const [today, setToday] = useState('');
+  useEffect(() => { setToday(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })); }, []);
+  return today;
+}
+
+function isoToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/* ── the parts of the production, read or not ── */
+
+function PartView<T>({ part, children }: { part: Part<T>; children: (value: T) => React.ReactNode }): React.ReactElement {
+  if (part.state === 'unread') {
+    return <p className="prop__note" role="alert" data-testid="proposal-unread">This could not be read. Nothing here is guessed; reload to try again.</p>;
+  }
+  if (part.state === 'none') return <p className="prop__note" data-testid="proposal-none">{part.why}</p>;
+  return <>{children(part.value)}</>;
+}
+
+function Section({ k, title, children }: { k: ProposalSection; title: string; children: React.ReactNode }): React.ReactElement {
+  return (
+    <section className="prop__sec" aria-label={title} data-testid={`proposal-section-${k}`}>
+      <h3 className="prop__kicker">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function KeptWaiting({ state }: { state: PreviewState }): React.ReactElement | null {
+  if (state === 'loading') return <p className="prop__note" aria-live="polite">Reading what this browser keeps…</p>;
+  if (state === 'unavailable') return <p className="prop__note" role="alert" data-testid="preview-refused">This browser could not read what it keeps for this proposal.</p>;
+  return null;
+}
+
+/** What the proposal keeps in this browser, and the team and details it shows. */
+function useKept(projectId: string): {
+  doc: ProposalDoc;
+  docState: PreviewState;
+  save: (next: ProposalDoc) => Promise<boolean>;
+  team: TeamMember[];
+  teamState: PreviewState;
+  details: ProjectDetails;
+} {
+  const proposal = usePreviewDoc<ProposalDoc | null>(projectKey(projectId, PROJECT_COLLECTIONS.proposal), null);
+  const team = usePreviewDoc<TeamMember[]>(projectKey(projectId, PROJECT_COLLECTIONS.team), []);
+  const details = usePreviewDoc<ProjectDetails>(projectKey(projectId, PROJECT_COLLECTIONS.details), {});
+  return {
+    doc: proposal.value ?? EMPTY_PROPOSAL,
+    docState: proposal.state,
+    save: proposal.save,
+    team: team.value,
+    teamState: team.state,
+    details: details.value,
+  };
+}
+
+type Kept = ReturnType<typeof useKept>;
+
+/* ── the tab ─────────────────────────────────────────────────────────────── */
+
+export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactElement {
+  const kept = useKept(data.project.id);
+  const { doc, docState } = kept;
+  const [sending, setSending] = useState(false);
+  const ready = docState === 'ready';
+  const change = (next: Partial<ProposalDoc>): void => { void kept.save({ ...doc, ...next }); };
+  const isOn = (k: ProposalSection): boolean => !doc.off.includes(k);
+  const houseName = data.house.state === 'ok' ? data.house.value.name : null;
+  const printHref = `/projects/${data.project.id}/proposal/print`;
+
+  return (
+    <div className="prop" data-testid="proposal">
+      <div className="prj__row-head">
+        <PreviewNote state={docState} what="Your note, the team, the references you pick, the timeline, the sections you choose and whether it was sent" />
+      </div>
+      <div className="prop__bar">
+        <div className="prop__chips" role="group" aria-label="Sections in the proposal">
+          {PROPOSAL_SECTIONS.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              className={`prop__chip${isOn(s.key) ? ' is-on' : ''}`}
+              aria-pressed={isOn(s.key)}
+              disabled={!ready}
+              onClick={() => change({ off: isOn(s.key) ? [...doc.off, s.key] : doc.off.filter((x) => x !== s.key) })}
+              data-testid={`proposal-toggle-${s.key}`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <div className="prop__acts">
+          {ready ? (
+            <span className={`prop__status${doc.sentOn === '' ? '' : ' is-sent'}`} data-testid="proposal-status">
+              {doc.sentOn === '' ? 'Draft' : `Sent ${dayLabel(doc.sentOn)}`}
+            </span>
+          ) : null}
+          <Link className="button button--ghost button--sm" href={printHref} data-testid="proposal-print">Print or save as PDF</Link>
+          <button type="button" className="button button--primary button--sm" onClick={() => setSending(true)} disabled={!ready} data-testid="proposal-send">
+            {houseName === null ? 'Send' : `Send to ${houseName}`}
+          </button>
+        </div>
+      </div>
+
+      {sending ? (
+        <section className="prop__send" aria-label="Sending the proposal" data-testid="proposal-send-panel">
+          {houseName === null ? (
+            <p>
+              This production has no production house to send it to.{' '}
+              <Link href={`/projects/${data.project.id}/edit`}>Choose one in Edit project details</Link>.
+            </p>
+          ) : (
+            <p>
+              Sending a proposal to {houseName} from here is not connected yet. Print it or save it as a PDF and send it
+              yourself; then mark it as sent, so this tab says where it stands.
+            </p>
+          )}
+          <div className="prop__send-acts">
+            <Link className="button button--ghost button--sm" href={printHref}>Print or save as PDF</Link>
+            {doc.sentOn === '' ? (
+              <button type="button" className="button button--primary button--sm" onClick={() => { change({ sentOn: isoToday() }); setSending(false); }} data-testid="proposal-mark-sent">
+                Mark as sent
+              </button>
+            ) : (
+              <button type="button" className="button button--ghost button--sm" onClick={() => { change({ sentOn: '' }); setSending(false); }} data-testid="proposal-mark-draft">
+                Mark as a draft again
+              </button>
+            )}
+            <button type="button" className="button button--ghost button--sm" onClick={() => setSending(false)}>Close</button>
+          </div>
+        </section>
+      ) : null}
+
+      <ProposalDocument data={data} kept={kept} edit={ready ? change : null} />
+    </div>
+  );
+}
+
+/* ── the printed sheet ───────────────────────────────────────────────────── */
+
+export function ProposalSheet({ data }: { data: ProposalData }): React.ReactElement {
+  const kept = useKept(data.project.id);
+  useEffect(() => { document.title = `${data.project.title} — costume design proposal`; }, [data.project.title]);
+  const ours = data.scenes.state === 'ok' && data.scenes.value.scenes.some((s) => s.ours) && !kept.doc.off.includes('scenes');
+  return (
+    <main className="print-sheet pvw__sheet prop__sheet" data-testid="proposal-sheet">
+      <div className="pvw__sheet-bar no-print">
+        <button type="button" className="button button--primary" onClick={() => window.print()}>Print or save as PDF</button>
+        <a className="button button--ghost" href={`/projects/${data.project.id}/proposal`}>Back to the proposal</a>
+      </div>
+      <ProposalDocument data={data} kept={kept} edit={null} />
+      <p className="pvw__sheet-foot">
+        The note, the team and the timeline were kept in the designer&rsquo;s browser; everything else is the
+        production&rsquo;s records as they stood when this was printed.
+        {ours ? ' A scene number with # is our own count: the script prints no number for it.' : ''}
+      </p>
+    </main>
+  );
+}
+
+/* ── the document, shared ────────────────────────────────────────────────── */
+
+function ProposalDocument({ data, kept, edit }: {
+  data: ProposalData;
+  kept: Kept;
+  /** Null on the printed sheet, and while what is kept is still being read. */
+  edit: ((next: Partial<ProposalDoc>) => void) | null;
+}): React.ReactElement {
+  const { doc } = kept;
+  const today = useToday();
+  const isOn = (k: ProposalSection): boolean => !doc.off.includes(k);
+  const p = data.project;
+  const houseName = data.house.state === 'ok' ? data.house.value.name : null;
+  const anyOn = PROPOSAL_SECTIONS.some((s) => isOn(s.key));
+
+  /* Until the kept choices are read, the sections switched off are not known:
+     drawing every section meanwhile would show, for a moment, ones the designer
+     removed. If the browser refuses, every section is drawn and the note says why. */
+  if (kept.docState === 'loading') return <KeptWaiting state="loading" />;
+  if (!anyOn) return <p className="prop__note" data-testid="proposal-empty">Switch on at least one section above.</p>;
+
+  return (
+    <article className="prop__doc" data-testid="proposal-document">
+      {isOn('cover') ? (
+        <>
+          <section className="prop__cover" aria-label="Cover" data-testid="proposal-section-cover">
+            {p.coverUrl === null ? null : <img className="prop__cover-art" src={p.coverUrl} alt="" />}
+            <span className="prop__kicker">Costume design proposal</span>
+            <h2 className="prop__title">{p.title}</h2>
+            <p className="prop__sub">{[p.typeLabel, p.genre.join(', ')].filter((x): x is string => x !== null && x !== '').join(' · ')}</p>
+            <dl className="prop__cover-meta">
+              <div><dt>For</dt><dd>{houseName ?? (data.house.state === 'unread' ? 'Not read' : 'No production house set')}</dd></div>
+              <div><dt>Prepared by</dt><dd>{data.preparedBy ?? 'Not read'}</dd></div>
+              {p.director === null || p.director === '' ? null : <div><dt>Director</dt><dd>{p.director}</dd></div>}
+              <div><dt>Date</dt><dd>{today}</dd></div>
+            </dl>
+          </section>
+          <section className="prop__sec" aria-label="Note to the production house">
+            {edit !== null ? (
+              <textarea
+                className="phx__input prop__intro-input"
+                aria-label="Note to the production house"
+                placeholder="A few lines to the production house: how you mean to dress this production."
+                value={doc.intro}
+                onChange={(e) => edit({ intro: e.target.value })}
+                data-testid="proposal-intro"
+              />
+            ) : doc.intro.trim() === '' ? null : <p className="prop__intro" data-testid="proposal-intro-text">{doc.intro}</p>}
+          </section>
+        </>
+      ) : null}
+
+      {isOn('house') ? (
+        <Section k="house" title="Production house">
+          <PartView part={data.house}>
+            {(h) => <p className="prop__house"><b>{h.name}</b><small>{h.place}</small></p>}
+          </PartView>
+        </Section>
+      ) : null}
+
+      {isOn('characters') ? (
+        <Section k="characters" title="Characters">
+          <PartView part={data.cast}>
+            {(cast) => (
+              <ul className="prop__grid">
+                {cast.map((c) => (
+                  <li key={c.id} className="prop__card" data-testid="proposal-character" data-character={c.id}>
+                    <b>{c.name}</b>
+                    <small>{c.actor ?? 'Cast to be confirmed'}</small>
+                    <span className="prop__meta">
+                      {c.scenes} scene{c.scenes === 1 ? '' : 's'} · {c.costumes} costume{c.costumes === 1 ? '' : 's'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PartView>
+        </Section>
+      ) : null}
+
+      {isOn('team') ? (
+        <Section k="team" title="Team">
+          <KeptWaiting state={kept.teamState} />
+          {kept.teamState !== 'ready' ? null : kept.team.length === 0 ? (
+            <p className="prop__note" data-testid="proposal-no-team">
+              No team kept in this browser yet.{edit === null ? null : <> <Link href={`/projects/${p.id}/edit?tab=team`}>Add the team</Link>.</>}
+            </p>
+          ) : (
+            <ul className="prop__grid prop__grid--people">
+              {kept.team.map((m) => (
+                <li key={m.id} className="prop__person" data-testid="proposal-member" data-member={m.id}>
+                  <b>{m.name || 'Unnamed'}</b>
+                  <small>{[m.role, m.department].filter((x) => x !== '').join(' · ') || 'No designation'}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      ) : null}
+
+      {isOn('refs') ? (
+        <Section k="refs" title="Design references">
+          <References data={data} doc={doc} edit={edit} />
+        </Section>
+      ) : null}
+
+      {isOn('tailors') ? (
+        <Section k="tailors" title="Tailors">
+          <PartView part={data.tailors}>
+            {(tailors) => (
+              <ul className="prop__grid prop__grid--people">
+                {tailors.map((t) => (
+                  <li key={t.id} className="prop__person" data-testid="proposal-tailor" data-vendor={t.id}>
+                    <b>{t.name}</b>
+                    <small>{t.requests} request{t.requests === 1 ? '' : 's'} for this production</small>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PartView>
+        </Section>
+      ) : null}
+
+      {isOn('scenes') ? (
+        <Section k="scenes" title="Scenes & script">
+          <PartView part={data.scenes}>
+            {({ scriptName, scenes }) => (
+              <>
+                <p className="prop__meta">
+                  {scenes.length} scene{scenes.length === 1 ? '' : 's'} in {scriptName}, as the parser found them
+                  {data.cast.state === 'ok' ? ` · ${data.cast.value.length} character${data.cast.value.length === 1 ? '' : 's'}` : ''}
+                </p>
+                <ol className="prop__scenes">
+                  {scenes.map((s) => (
+                    <li key={s.key} data-testid="proposal-scene" data-scene={s.key}>
+                      <span className={`prop__scene-n${s.ours ? ' prj__ours' : ''}`}>
+                        {s.label}{s.ours ? <span className="visually-hidden"> (our count; the script prints no number)</span> : null}
+                      </span>
+                      <b>{s.slug}</b>
+                      {s.speaking.length === 0 ? null : <small>Speaking: {s.speaking.join(', ')}</small>}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+          </PartView>
+        </Section>
+      ) : null}
+
+      {isOn('budget') ? (
+        <Section k="budget" title="Budget">
+          <PartView part={data.budget}>
+            {(b) => (
+              <>
+                <dl className="prop__figures" data-testid="proposal-budget">
+                  <div><dt>Allocated</dt><dd>{b.allocated ?? 'Not set'}</dd></div>
+                  <div><dt>Planned</dt><dd>{b.planned}</dd></div>
+                  <div><dt>Projected</dt><dd>{b.projected ?? 'Cannot project yet'}</dd></div>
+                  <div><dt>Invoiced so far</dt><dd>{b.invoiced}</dd></div>
+                </dl>
+                <ul className="prop__lines">
+                  {b.byCategory.map((c) => <li key={c.label}><span>{c.label}</span><b>{c.amount}</b></li>)}
+                </ul>
+                <p className="prop__meta">From the costume budget plan: {b.costumes} costume{b.costumes === 1 ? '' : 's'} in it.</p>
+              </>
+            )}
+          </PartView>
+          <Fee details={kept.details} />
+        </Section>
+      ) : null}
+
+      {isOn('timeline') ? (
+        <Section k="timeline" title="Timeline">
+          <Timeline doc={doc} edit={edit} />
+        </Section>
+      ) : null}
+    </article>
+  );
+}
+
+function Fee({ details }: { details: ProjectDetails }): React.ReactElement | null {
+  const fee = feeWithGst(details.designerFee, details.designerFeeExclGst, details.gstPercent);
+  if (fee === null) return null;
+  return (
+    <p className="prop__fee" data-testid="proposal-fee">
+      Designer&rsquo;s fee: {fee.gst === null ? fee.fee : `${fee.fee} + ${fee.gst} = ${fee.total ?? ''}`}
+    </p>
+  );
+}
+
+function References({ data, doc, edit }: {
+  data: ProposalData;
+  doc: ProposalDoc;
+  edit: ((next: Partial<ProposalDoc>) => void) | null;
+}): React.ReactElement {
+  const images = data.images.state === 'ok' ? data.images.value : [];
+  const byId = new Map(images.map((i) => [i.id, i]));
+  const picked = new Set(doc.refs);
+  const missing = data.images.state === 'unread' ? 0 : doc.refs.filter((id) => !byId.has(id)).length;
+  const toggle = (id: string): void => {
+    if (edit === null) return;
+    edit({ refs: picked.has(id) ? doc.refs.filter((x) => x !== id) : [...doc.refs, id] });
+  };
+  return (
+    <>
+      <PartView part={data.palette}>
+        {(colours) => (
+          <ul className="prop__palette" aria-label="The production’s palette">
+            {colours.map((c) => (
+              <li key={c.word}>
+                {c.hex === null ? null : <i className="prop__swatch" style={{ background: c.hex }} aria-hidden="true" />}
+                {c.word}
+              </li>
+            ))}
+          </ul>
+        )}
+      </PartView>
+
+      {doc.refs.length === 0 ? (
+        <p className="prop__note">{edit === null ? 'No references picked.' : 'No references picked yet: choose them from your mood boards below.'}</p>
+      ) : (
+        <ul className="prop__refs">
+          {doc.refs.map((id) => {
+            const img = byId.get(id);
+            return img === undefined ? null : (
+              <li key={id} className="prop__ref" data-testid="proposal-ref" data-image={id}>
+                <img src={img.url} alt={img.note ?? `From ${img.board}`} />
+                <small>{img.note ?? img.board}</small>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {missing === 0 ? null : (
+        <p className="prop__note" data-testid="proposal-ref-missing">
+          {missing} picked reference{missing === 1 ? ' is' : 's are'} no longer on {missing === 1 ? 'its board' : 'their boards'}.
+        </p>
+      )}
+      {data.images.state === 'unread' && doc.refs.length > 0 ? (
+        <p className="prop__note" role="alert" data-testid="proposal-unread">The mood board images could not be read, so the references cannot be shown.</p>
+      ) : null}
+
+      {edit === null ? null : (
+        <div className="prop__pick">
+          <span className="prop__meta">Add from this production&rsquo;s mood boards:</span>
+          <PartView part={data.images}>
+            {(all) => (
+              <ul className="prop__pick-list">
+                {all.map((img) => (
+                  <li key={img.id}>
+                    <button
+                      type="button"
+                      className={`prop__pick-item${picked.has(img.id) ? ' is-on' : ''}`}
+                      aria-pressed={picked.has(img.id)}
+                      onClick={() => toggle(img.id)}
+                      data-testid="proposal-ref-pick"
+                      data-image={img.id}
+                    >
+                      <img src={img.url} alt="" />
+                      <small>{img.note ?? img.board}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PartView>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Timeline({ doc, edit }: { doc: ProposalDoc; edit: ((next: Partial<ProposalDoc>) => void) | null }): React.ReactElement {
+  const steps = doc.timeline;
+  const set = (id: string, patch: Partial<TimelineStep>): void => {
+    edit?.({ timeline: steps.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+  };
+  if (edit === null) {
+    return steps.length === 0 ? <p className="prop__note">No timeline yet.</p> : (
+      <ol className="prop__time">
+        {steps.map((s) => (
+          <li key={s.id} data-testid="proposal-step" data-step={s.id}>
+            <b>{s.when === '' ? 'When to be set' : s.when}</b>
+            <span>{s.what}</span>
+            {s.detail === '' ? null : <small>{s.detail}</small>}
+          </li>
+        ))}
+      </ol>
+    );
+  }
+  return (
+    <div className="prop__time-edit">
+      {steps.length === 0 ? <p className="prop__note">No timeline yet. Add the steps, or start from the usual phases and set when each happens.</p> : (
+        <ol className="prop__time">
+          {steps.map((s) => (
+            <li key={s.id} data-testid="proposal-step" data-step={s.id}>
+              <input className="phx__input" aria-label="When" placeholder="When" value={s.when} onChange={(e) => set(s.id, { when: e.target.value })} data-testid="proposal-step-when" />
+              <input className="phx__input" aria-label="What" placeholder="What" value={s.what} onChange={(e) => set(s.id, { what: e.target.value })} data-testid="proposal-step-what" />
+              <input className="phx__input" aria-label="Details" placeholder="Details" value={s.detail} onChange={(e) => set(s.id, { detail: e.target.value })} />
+              <button type="button" className="button button--ghost button--sm" onClick={() => edit({ timeline: steps.filter((x) => x.id !== s.id) })}>Remove</button>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="prop__time-acts">
+        <button type="button" className="button button--ghost button--sm" onClick={() => edit({ timeline: [...steps, { id: newId(), when: '', what: '', detail: '' }] })} data-testid="proposal-add-step">
+          + Add a step
+        </button>
+        {steps.length === 0 ? (
+          <button type="button" className="button button--ghost button--sm" onClick={() => edit({ timeline: USUAL_PHASES.map((ph) => ({ id: newId(), when: '', what: ph.what, detail: ph.detail })) })} data-testid="proposal-usual-phases">
+            Start from the usual phases
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}

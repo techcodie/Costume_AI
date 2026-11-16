@@ -14,7 +14,7 @@
 import Link from 'next/link';
 
 import {
-  currentScript, loadActors, loadCharacters, loadProject, loadScripts,
+  PROJECT_STATUS_LABEL, currentScript, loadActors, loadCharacters, loadProject, loadScripts,
   type CastActor, type Loaded, type ProjectScript, type ProjectSummary, type RosterCharacter,
 } from '../lib/project-profile';
 import { projectTabs } from '../lib/project-tabs';
@@ -30,10 +30,6 @@ export function emphasisedTitle(title: string): React.ReactNode {
   if (at <= 0) return <em>{title}</em>;
   return <>{title.slice(0, at + 1)}<em>{title.slice(at + 1)}</em></>;
 }
-
-const STATUS_LABEL: Record<string, string> = {
-  development: 'Development', pre_production: 'Pre-production', shooting: 'Shooting', post: 'Post', wrapped: 'Wrapped',
-};
 
 /** What a tab is given: the production, read once here, and whether it is the session's. */
 export interface ProjectContext { project: ProjectSummary; current: boolean }
@@ -94,7 +90,7 @@ function ProjectBanner({ project: p, script, scripts, current }: {
   current: boolean;
 }): React.ReactElement {
   const facts: [string, string][] = [];
-  if (p.status !== null) facts.push(['Status', STATUS_LABEL[p.status] ?? p.status]);
+  if (p.status !== null) facts.push(['Status', PROJECT_STATUS_LABEL[p.status] ?? p.status]);
   if (p.genre.length > 0) facts.push(['Genre', p.genre.join(', ')]);
   if (p.director !== null && p.director !== '') facts.push(['Director', p.director]);
   if (script !== undefined) {

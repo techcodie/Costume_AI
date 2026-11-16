@@ -270,7 +270,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: one production's profile and its setup (Phase 2) ── */
   project: {
     purpose: 'One production: its people, places, plans and the work sent out.',
-    about: 'The banner holds the production’s details. Each tab is one part of it: its team, cast, locations, songs, scenes, budget, vendors, tailors, brand deals, merchandise, glossary and production house. Cast, scenes, budget, vendors and tailors are your team’s records; the rest is kept in this browser until it can be saved for your team.',
+    about: 'The banner holds the production’s details. Each tab is one part of it: its team, cast, locations, songs, scenes, budget, proposal, vendors, tailors, brand deals, merchandise, glossary and production house. Cast, scenes, budget, vendors and tailors are your team’s records; the rest, and your own words on the proposal, are kept in this browser until they can be saved for your team.',
     steps: [
       'Read the banner for the production’s details.',
       'Open a tab for its team, cast, places or plans.',
@@ -297,6 +297,36 @@ export const HELP: Record<string, PageHelp> = {
       'Read the line of counts; each one opens its list.',
       'Jot a research note while it is in your head.',
       'Jump to the page you need from the cards below.',
+    ],
+    terms: [],
+  },
+  'designer-projects': {
+    purpose: 'Every production, as a card that opens its profile.',
+    about: 'Each card shows the production’s type, status, house and how many scenes the parser found in its script. Open one for its team, cast, places, plans and proposal.',
+    steps: [
+      'Find the production.',
+      'Open its card for the profile.',
+      'Start a new one from + New project.',
+    ],
+    terms: [],
+  },
+  'designer-hierarchy': {
+    purpose: 'Each production’s team, by who reports to whom.',
+    about: 'The house, the production, and the team kept for it in this browser: the people at the top and the people who report to each. The scenes and characters beside it are the parser’s counts.',
+    steps: [
+      'Find the production.',
+      'Read who leads and who reports to them.',
+      'Open the team to change it.',
+    ],
+    terms: [],
+  },
+  'designer-proposal': {
+    purpose: 'Prepare a costume design proposal for a production.',
+    about: 'Pick the production and its Proposal tab opens: its house, characters, scenes, budget, tailors and mood boards, read as they stand, with your own note, the team, references and a timeline. Print it or save it as a PDF to send.',
+    steps: [
+      'Pick the production.',
+      'Choose the sections and add your note, references and timeline.',
+      'Print it or save it as a PDF, then mark it as sent.',
     ],
     terms: [],
   },

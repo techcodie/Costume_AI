@@ -31,6 +31,20 @@ export interface ProjectSummary {
   scripts: number;
 }
 
+/** `projects.status` as the screens name it (`STATUSES` in apps/api/src/routes/sections.ts). */
+export const PROJECT_STATUS_LABEL: Record<string, string> = {
+  development: 'Development', pre_production: 'Pre-production', shooting: 'Shooting', post: 'Post', wrapped: 'Wrapped',
+};
+
+/** What a card says of its scenes: the parser's count, or why there is none. */
+export function scenesLine(p: Pick<ProjectSummary, 'scenes' | 'scripts'>): string {
+  if (p.scripts === 0) return 'No script yet';
+  if (p.scenes === null) return 'No scenes read from its script yet';
+  return p.scripts === 1
+    ? `${p.scenes} scene${p.scenes === 1 ? '' : 's'}, as the parser read them`
+    : `${p.scripts} scripts · up to ${p.scenes} scenes, as the parser read them`;
+}
+
 interface ListRow { id: string; title: string; productionHouseId?: string | null; contentType?: string | null; genre?: string[] | null; director?: string | null }
 interface OverviewRow { id: string; title: string; status?: string | null; director?: string | null; contentLabel?: string | null; houseName?: string | null; scenes?: number | null; scripts?: number; coverUrl?: string | null }
 

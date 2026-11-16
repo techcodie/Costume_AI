@@ -372,6 +372,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/tailor-requests',
   // Update 4, Phase 2: a new production's full-page setup.
   '/projects/new',
+  // Update 4, Phase 2: Designer House's Projects and Team hierarchy tabs, and "Prepare a proposal".
+  '/designer/projects', '/designer/hierarchy', '/designer/proposal',
 ];
 
 /*
@@ -404,8 +406,9 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/vendors/${NOWHERE_ID}/shipping/${NOWHERE_ID}/label`,
   // One request as a job card.
   `/tailor-requests/${NOWHERE_ID}/print`,
-  // Update 4, Phase 2: a production's merchandise plan on letterhead.
+  // Update 4, Phase 2: a production's merchandise plan on letterhead, and its proposal.
   `/projects/${NOWHERE_ID}/merch/print`,
+  `/projects/${NOWHERE_ID}/proposal/print`,
 ];
 
 /*
@@ -513,7 +516,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/requests`,
     // Update 4, Phase 2: a production's profile, every tab, and its setup.
-    ...['', '/cast', '/locations', '/songs', '/scenes', '/budget', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit']
+    ...['', '/cast', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit']
       .map((tab) => `/projects/${NOWHERE_ID}${tab}`),
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
@@ -614,6 +617,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/projects/[id]/scenes', '/projects/[id]/budget', '/projects/[id]/vendors', '/projects/[id]/tailors',
       '/projects/[id]/brands', '/projects/[id]/merch', '/projects/[id]/glossary', '/projects/[id]/house',
       '/projects/[id]/edit', '/projects/[id]/merch/print',
+      '/projects/[id]/proposal', '/projects/[id]/proposal/print',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

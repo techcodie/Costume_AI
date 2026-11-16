@@ -16,6 +16,7 @@ export const PROJECT_TABS: readonly ProjectTab[] = [
   { key: 'songs', label: 'Songs', path: '/songs' },
   { key: 'scenes', label: 'Scenes', path: '/scenes' },
   { key: 'budget', label: 'Budget', path: '/budget' },
+  { key: 'proposal', label: 'Proposal', path: '/proposal' },
   { key: 'vendors', label: 'Vendors', path: '/vendors' },
   { key: 'tailors', label: 'Tailors', path: '/tailors' },
   { key: 'brands', label: 'Brand deals', path: '/brands' },
