@@ -136,7 +136,7 @@ describe('the overview and the activity feed', () => {
       (${ORG}, ${projectId}, ${vendorId}, 'Due soon', 'sent', ${day(-3)}, ${day(3)}, null, 'INR', ${ana}::uuid),
       (${ORG}, ${projectId}, ${vendorId}, 'Overdue', 'in_progress', ${day(-20)}, ${day(-2)}, null, 'INR', ${ana}::uuid),
       (${ORG}, ${projectId}, ${vendorId}, 'Done', 'delivered', ${day(-30)}, ${day(-10)}, ${day(-11)}, 'INR', ${ana}::uuid)`;
-    await owner`insert into material_requests (org_id, project_id, vendor_id, title, created_by) values (${ORG}, ${projectId}, ${vendorId}, 'Buttons', ${ana}::uuid)`;
+    await owner`insert into material_requests (org_id, project_id, vendor_id, title, direction, created_by) values (${ORG}, ${projectId}, ${vendorId}, 'Buttons', 'arrange', ${ana}::uuid)`;
     await owner`insert into shipments (org_id, project_id, title, from_label, to_label, status, created_by)
       values (${ORG}, ${projectId}, 'Toiles', 'Workshop', 'Set', 'in_transit', ${ana}::uuid)`;
     const r = await call('GET', `/v1/designer/overview?projectId=${projectId}`);

@@ -224,8 +224,9 @@ const STATUSES = ['draft', 'final'] as const;
  *
  * `knee` and `ankle` are measured constantly and the croquis can resize
  * neither; the figure narrows this list to what it can draw rather than this
- * list shrinking to what the figure knows. See 0060. */
-const BODY_REGIONS = [
+ * list shrinking to what the figure knows. See 0060. Exported for the
+ * glossary's own edit (routes/tailor-sends.ts), so there is one list. */
+export const BODY_REGIONS = [
   'neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh',
   'knee', 'ankle', 'length',
   /* 0068. Where a tape goes — height is stature, the bust bands are the

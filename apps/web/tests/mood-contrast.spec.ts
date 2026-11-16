@@ -52,7 +52,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { COLOR, MOOD, PROTOTYPE } from '../lib/tokens';
+import { COLOR, MOOD } from '../lib/tokens';
 
 /** WCAG relative luminance. */
 function luminance(hex: string): number {
@@ -75,14 +75,16 @@ const AA_TEXT = 4.5;
 const FLOOR = 3;
 
 /**
- * Known below AA, with the ratio measured at the time of writing.
+ * Known below AA, with the ratio measured on the ground in use — the approved
+ * design's #efe8d8 since Update 2's Prompt 2b (on the old #efe9dd they were
+ * 3.8 and 4.13; the same two moods, a hair lower).
  *
  * Enumerated so the list cannot rot in either direction: a third failure
  * fails, and fixing one of these two without removing it from here also fails.
  */
 const BELOW_AA: Record<string, number> = {
-  tense: 3.8,
-  laughter: 4.13,
+  tense: 3.77,
+  laughter: 4.09,
 };
 
 test.describe('the mood colours are legible on the paper ground', () => {
@@ -130,15 +132,4 @@ test.describe('the mood colours are legible on the paper ground', () => {
       .sort((a, b) => a.ratio - b.ratio)
       .map((m) => `${m.name} ${m.ratio.toFixed(2)}:1`).join(', ')}`);
   });
-});
-
-
-/* The same bar on the prototype theme's ground (D3, the default since Prompt 13). */
-test('every mood clears the 3:1 floor on the prototype ground too, and the same two miss 4.5:1', () => {
-  const ground = PROTOTYPE.ground ?? '';
-  expect(ground, 'PROTOTYPE.ground was not imported').toMatch(/^#[0-9a-f]{6}$/);
-  const measured = Object.entries(MOOD).map(([name, hex]) => ({ name, ratio: contrast(hex, ground) }));
-  expect(measured.length).toBeGreaterThan(0);
-  for (const { name, ratio } of measured) expect(ratio, `${name} on the prototype ground`).toBeGreaterThanOrEqual(FLOOR);
-  expect(measured.filter((m) => m.ratio < AA_TEXT).map((m) => m.name).sort()).toEqual(Object.keys(BELOW_AA).sort());
 });

@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function Page(): Promise<React.ReactElement> {
   const session = await readSession();
   return (
-    <PageShell active="student-closet" workspace="students" title={<><em>Closet</em></>} crumb={session === null ? 'NOT SIGNED IN' : 'Students workspace'}>
+    <PageShell active="student-closet" workspace="students" title={<><em>Closet</em></>} crumb={session === null ? 'Not signed in' : 'Students workspace'}>
       {session === null ? <NoSession /> : (
         <section className="tprof__panel">
           <LibraryGrid listUrl="/api/closet" itemBase="/api/closet" noun="piece" image layout="grid" search testid="closet" exportName="closet.csv"

@@ -235,18 +235,21 @@ test.describe('the Budgeting page', () => {
    * disabled since 2026-09-06 and a visible dead link costs the trust of the
    * working part.
    */
-  // /budget is the design's Budget Calc, a WORKSPACE since the prototype
-  // parity regroup: it is reached from the Workspaces bar, not the sidebar.
-  test('the Workspaces bar reaches Budget Calc, and it is not disabled', async ({ page, context }) => {
+  // /budget is the design's Budget Calc. Prompt 2b took the Workspaces bar
+  // out; the sidebar's Budgeting opens the overview, whose first tabs are the
+  // overview itself and this production's Plan.
+  test('the sidebar\'s Budgeting reaches the plan, and it is not disabled', async ({ page, context }) => {
     const org = await seedOrg('spend-nav');
     await useSession(context, org);
     await page.goto('/scene');
 
-    const item = page.getByTestId('workspace-budget');
+    const item = page.getByTestId('nav-budget-overview');
     await expect(item).toBeVisible({ timeout: 15_000 });
     await expect(item).toHaveAttribute('data-built', 'true');
     await item.click();
-    await expect(page).toHaveURL(/\/budget/);
+    await expect(page).toHaveURL(/\/budget\/overview/);
+    await page.locator('[data-testid="budget-tab"][data-tab="plan"]').click();
+    await expect(page).toHaveURL(/\/budget$/);
   });
 
   /**

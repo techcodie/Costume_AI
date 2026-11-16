@@ -1,0 +1,148 @@
+/**
+ * THE APPROVED DESIGN'S LOOK, AND A CALM PAGE (Update 2's Prompt 2b, F).
+ *
+ * The look is preview22's (unchanged in preview25): cream ground, a light
+ * rail, Prussian primary buttons, Fraunces titles. Its labels are kickers —
+ * Inter, uppercase, three words at most — and monospace is for values only.
+ * These are asserted on computed styles, on real pages with a real breakdown,
+ * because a token can be right in tokens.ts and wrong on the screen.
+ *
+ * Every read here waits on the page's h1 first, so no check runs on a page
+ * that has not rendered; and every collection is counted before it is
+ * checked, so an empty one cannot pass.
+ */
+import { expect, test, type Page } from '@playwright/test';
+
+import { GROUPS } from '../lib/nav';
+import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+
+/** The eight pages Update 2 names for the label checks. */
+const PAGES: readonly (readonly [string, string])[] = [
+  ['Dashboard', '/dashboard'],
+  ['Scene Studio', '/scene'],
+  ['Characters', '/characters'],
+  ['Sizes & Measurements', '/measurements'],
+  ['Costume Workspace', '/costume'],
+  ['Budgeting', '/budget/overview'],
+  ['Tailor Network', '/vendors'],
+  ['Students', '/students'],
+];
+
+interface Offender { rule: string; text: string; cls: string }
+
+/** Visible elements breaking a label rule. Words come from each element's OWN text nodes. */
+async function labelOffenders(page: Page): Promise<{ scanned: number; offenders: Offender[] }> {
+  return page.evaluate(() => {
+    const out: Offender[] = [];
+    let scanned = 0;
+    const own = (el: Element): string => [...el.childNodes]
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent ?? '').join(' ').replace(/\s+/g, ' ').trim();
+    for (const el of document.querySelectorAll('main *, .nav *')) {
+      const text = own(el);
+      if (text === '') continue;
+      const box = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      if (box.width === 0 || box.height === 0 || cs.visibility === 'hidden' || cs.display === 'none') continue;
+      scanned += 1;
+      const mono = /mono/i.test(cs.fontFamily);
+      const upper = cs.textTransform === 'uppercase';
+      const words = text.split(' ').filter((w) => /[A-Za-z]/.test(w)).length;
+      const cls = typeof el.className === 'string' && el.className !== '' ? el.className : el.tagName.toLowerCase();
+      if (mono && upper) out.push({ rule: 'monospace and uppercase', text, cls });
+      else if (upper && words > 3) out.push({ rule: 'uppercase over three words', text, cls });
+      else if (mono && words > 6) out.push({ rule: 'monospace over six words', text, cls });
+    }
+    return { scanned, offenders: out };
+  });
+}
+
+async function withBreakdown(page: Page, label: string, context: import('@playwright/test').BrowserContext): Promise<void> {
+  const org = await seedOrg(label);
+  await useSession(context, org);
+  await page.goto('/scene');
+  await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+  await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+  await expectBreakdown(page);
+}
+
+test.describe("the approved design's look", () => {
+  test('colours and type: cream ground, light rail, Prussian primary, Fraunces titles', async ({ page, context }) => {
+    const org = await seedOrg('look-colours');
+    await useSession(context, org);
+    await page.goto('/characters');
+    await expect(page.locator('h1')).toBeVisible();
+    const style = await page.evaluate(() => ({
+      body: getComputedStyle(document.body).backgroundColor,
+      rail: getComputedStyle(document.querySelector('.nav') as Element).backgroundColor,
+      h1: getComputedStyle(document.querySelector('h1') as Element).fontFamily,
+    }));
+    expect(style.body).toBe('rgb(239, 232, 216)');
+    expect(style.rail).toBe('rgb(250, 245, 232)');
+    expect(style.h1.startsWith('Fraunces'), `h1 is set in ${style.h1}`).toBe(true);
+    const primary = page.getByTestId('sidebar-new-project');
+    await expect(primary).toBeVisible();
+    expect(await primary.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(27, 58, 92)');
+  });
+
+  test('the sidebar groups appear in order, and listed routes mark exactly one item current', async ({ page, context }) => {
+    const org = await seedOrg('look-nav');
+    await useSession(context, org);
+    await page.goto('/dashboard');
+    const labels = page.locator('.nav__groups .nav__group-label > span:first-child');
+    await expect(labels).toHaveCount(GROUPS.length);
+    await expect(labels).toHaveText(GROUPS.map((g) => g.label));
+    for (const [, route] of PAGES) {
+      await page.goto(route);
+      await expect(page.locator('h1')).toBeVisible();
+      await expect(
+        page.locator('.nav [aria-current="page"], [data-testid="menubar"] [aria-current="page"]'),
+        `${route} marks exactly one navigation item current`,
+      ).toHaveCount(1);
+    }
+  });
+
+  test('labels are kickers, and monospace is for values, on the eight pages', async ({ page, context }) => {
+    await withBreakdown(page, 'look-labels', context);
+    for (const [name, route] of PAGES) {
+      await page.goto(route);
+      await expect(page.locator('h1'), `${name} rendered its title`).toBeVisible();
+      const { scanned, offenders } = await labelOffenders(page);
+      expect(scanned, `${name}: nothing was scanned, so nothing was checked`).toBeGreaterThan(10);
+      expect(offenders, `${name} breaks a label rule`).toEqual([]);
+    }
+  });
+
+  test('each page header has at most one primary button', async ({ page, context }) => {
+    await withBreakdown(page, 'look-primary', context);
+    for (const [name, route] of PAGES) {
+      await page.goto(route);
+      await expect(page.locator('h1'), `${name} rendered its title`).toBeVisible();
+      const primaries = await page.locator('.pageshell__head .button:not(.button--ghost):not(.button--danger)').count();
+      expect(primaries, `${name} has ${primaries} primary buttons in its header`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('Home on a fresh org offers no tour, and its checklist is folded until Show steps', async ({ page, context }) => {
+    const org = await seedOrg('look-home');
+    await useSession(context, org);
+    await page.goto('/dashboard');
+    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByTestId('checklist')).toBeVisible();
+    await expect(page.getByTestId('tour-offer')).toHaveCount(0);
+    await expect(page.getByTestId('checklist-item')).toHaveCount(0);
+    await page.getByTestId('checklist-toggle').click();
+    await expect(page.getByTestId('checklist-item').first()).toBeVisible();
+  });
+
+  test('at 390px nothing scrolls sideways on the eight pages', async ({ page, context }) => {
+    await withBreakdown(page, 'look-390', context);
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [name, route] of PAGES) {
+      await page.goto(route);
+      await expect(page.locator('h1'), `${name} rendered its title`).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `horizontal overflow on ${name} at 390px`).toBeLessThanOrEqual(0);
+    }
+  });
+});

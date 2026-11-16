@@ -28,12 +28,11 @@ test.describe('what a person can now reach', () => {
     for (const [key, href] of [
       ['dashboard', '/dashboard'],
       ['vendors', '/vendors'],
-      ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],
-      ['costume', '/costume'], ['cast', '/cast'], ['characters', '/characters'],
-      ['projects', '/projects'], ['breakdown', '/breakdown/print'],
+      ['scene', '/scene'], ['characters', '/characters'],
+      ['projects', '/projects'],
       ['moodboard', '/moodboards'],
-      ['design-requests', '/design-requests'],
       ['houses', '/houses'], ['settings', '/settings'],
+      ['designer', '/designer'], ['billing', '/designer/billing'],
     ] as const) {
       const item = page.getByTestId(`nav-${key}`);
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
@@ -41,60 +40,46 @@ test.describe('what a person can now reach', () => {
     }
 
     /*
-     * STILL UNBUILT, AND STILL HONEST ABOUT IT: visible, disabled, no href.
-     *
-     * THIS USED TO POINT AT `nav-settings`, which is now built. Repointed to
-     * `content-studio`, and that choice is not arbitrary — it is the one item
-     * in this product that is staying dark PERMANENTLY rather than pending
-     * somebody's time. The prototype's "✨ Content Studio" generates marketing
-     * copy with a model, which is the single claim this product exists to
-     * refuse, so there will never be a commit that enables it and this
-     * assertion will never need repointing again.
-     *
-     * `marketplace` joins it, and for a different reason again. It was ADDED
-     * to the rail disabled rather than cut from it: techcodie asked for it as
-     * its own item, and `CLAUDE.md` says an item flips to enabled in the same
-     * commit that makes its route real. It has no table behind it — no
-     * listings, no sellers, no payments — so until it does, this is what keeps
-     * it honest. If somebody gives it an href without building the route, this
-     * is what notices. Movie Merch stood here beside it until `/merchandise`
-     * was built; it is in the list above now, under its route's key.
-     *
-     * `content` USED TO BE ASSERTED HERE TOO, on the reasoning that Content
-     * Types is a vocabulary built as a section of /projects rather than a
-     * route — and with the caveat that this is what would notice "if somebody
-     * later gives it an href without giving it something only it can say".
-     *
-     * It has something only it can say now. `lib/nav.ts` recorded the
-     * condition as well as the verdict — a route once "more than one
-     * production can exist" — and creating and switching landed with the
-     * login, so /content shows the vocabulary beside the productions using
-     * each term. It moved to the built list above, and
-     * production-houses.spec.ts asserts the consumer column rather than merely
-     * that the page exists, which is the caveat being honoured rather than
-     * dropped.
+     * PAGES THAT LEFT THE SIDEBAR ARE STILL ONE CLICK AWAY (Update 2, Prompt
+     * 2b). Summary, Revision History and the Master Breakdown are reports in
+     * the Reports library; the Costume Workspace is Scene Studio's fourth tab;
+     * Cast & Mood is a tab beside Characters; the budget plan is reached from
+     * Budgeting; Embroidery Studio, Design Requests and Movie Merchandise are
+     * in the Menu bar. Each is asserted where it now lives, so a page cannot
+     * fall out of reach without this going red.
      */
-    /*
-     * THE PROTOTYPE PARITY BUILD REVERSED THE REFUSALS ABOVE (D1, D2): Content
-     * Studio, Budgeting (the cross-production overview) and Reports are back as
-     * disabled items, each built later on the same branch. Marketplace, Budget
-     * Calc and Movie Merch moved to the Workspaces bar, which chrome.spec checks
-     * the same way: built ones at their route, unbuilt ones dark.
-     */
-    await expect(page.getByTestId('workspace-budget')).toHaveAttribute('href', '/budget');
+    await page.getByTestId('menu-create').click();
+    await expect(page.getByTestId('menu-entry-embroidery')).toHaveAttribute('href', '/embroidery');
+    await expect(page.getByTestId('menu-entry-design-requests')).toHaveAttribute('href', '/design-requests');
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('workspace-merchandise')).toHaveAttribute('href', '/merchandise');
+
+    await page.goto('/reports');
+    for (const href of ['/summary', '/history', '/breakdown/print']) {
+      await expect(page.locator(`main a[href="${href}"]`).first(), `/reports links ${href}`).toBeVisible();
+    }
+    await page.goto('/characters');
+    await expect(page.getByTestId('characters-tab-cast')).toHaveAttribute('href', '/cast');
+    await page.goto('/costume');
+    await expect(page.locator('[data-testid="scene-tab"][data-tab="costume"]')).toHaveAttribute('aria-current', 'page');
+
     /*
-     * AND PROMPT 11 KEPT THOSE PROMISES: all three are built now, so the
-     * honest assertion is that they link to their routes and that nothing in
-     * the rail is dark at all. If an item is ever added unbuilt again, it
-     * belongs back in a list like the old one, by key.
+     * AND STILL HONEST ABOUT WHAT IS UNBUILT: visible, disabled, no href — and
+     * exactly the items `lib/nav.ts` gives no href. Prompt 11 built the last
+     * three that waited (Content Studio, Budgeting, Reports); Tailor Requests
+     * waits on Update 3's Prompt 3b and gets its href in the commit that
+     * builds its route.
      */
+    await page.goto('/scene');
     for (const [key, href] of [['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports']] as const) {
       const item = page.getByTestId(`nav-${key}`);
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
       await expect(item).toHaveAttribute('href', href);
     }
-    await expect(page.locator('[data-testid^="nav-"][data-built="false"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="nav-"][data-built="false"]'))
+      .toHaveCount(NAV_ITEM_COUNT - BUILT_ITEM_KEYS.length);
+    await expect(page.locator('[data-testid^="nav-"][data-built="false"]:not([href])'))
+      .toHaveCount(NAV_ITEM_COUNT - BUILT_ITEM_KEYS.length);
   });
 
   /**
@@ -381,6 +366,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/graphic-designers', '/marketplace', '/marketplace/inbox',
   // Prompt 9.
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
+  // Update 3, Prompt 3b: every send to a workshop is a request, read here.
+  '/tailor-requests',
 ];
 
 /*
@@ -408,6 +395,31 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   // A measurement sheet and a tech pack, printed (Prompt 7).
   `/designer/measurements/sheet?character=${NOWHERE_ID}`,
   `/designer/tech-packs/${NOWHERE_ID}/print`,
+  // A workshop's catalogue and a shipping label, printed (Update 3, Prompt 3b).
+  `/vendors/${NOWHERE_ID}/catalogue/print`,
+  `/vendors/${NOWHERE_ID}/shipping/${NOWHERE_ID}/label`,
+  // One request as a job card.
+  `/tailor-requests/${NOWHERE_ID}/print`,
+];
+
+/*
+ * THE WORKSHOP'S DESK (Update 3, Prompt 4b) is a second sign-in, by a link,
+ * with no password anywhere. Signed out of it, every /tailor page says how a
+ * desk is opened, and its three print pages refuse in words. Neither offers
+ * the member's form: a workshop has no member account to sign in to.
+ */
+const SIGNED_OUT_DESK_GATE = [
+  '/tailor', '/tailor/gallery', '/tailor/orders', '/tailor/clientele', '/tailor/vendors', '/tailor/team',
+  '/tailor/notes', '/tailor/proposals', '/tailor/costing', '/tailor/services', '/tailor/glossary',
+  // Without its `?t=`, the way in is the same gate.
+  '/tailor/enter',
+  `/tailor/requests/${NOWHERE_ID}`,
+];
+const SIGNED_OUT_DESK_PRINT = [
+  '/tailor/gallery/print',
+  `/tailor/notes/${NOWHERE_ID}/print`,
+  `/tailor/proposals/${NOWHERE_ID}/print`,
+  `/tailor/requests/${NOWHERE_ID}/print`,
 ];
 
 test.describe('signed out, every route refuses rather than rendering empty', () => {
@@ -439,6 +451,22 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     });
   }
 
+  for (const route of SIGNED_OUT_DESK_GATE) {
+    test(`${route} says how a workshop's desk is opened, and offers no password field`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('desk-no-session'), `${route} has no desk gate`).toBeVisible();
+      await expect(page.locator('input[type="password"]'), `${route} renders a password field`).toHaveCount(0);
+    });
+  }
+
+  for (const route of SIGNED_OUT_DESK_PRINT) {
+    test(`${route} refuses in print without a desk session, and offers no password field`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('desk-print-no-session'), `${route} does not refuse`).toBeVisible();
+      await expect(page.locator('input[type="password"]'), `${route} renders a password field`).toHaveCount(0);
+    });
+  }
+
   /*
    * The parameterised DATA screens, same placeholder reasoning. They render the
    * shared panel rather than refusing, because they are not print surfaces.
@@ -464,15 +492,20 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/students/moodboards/${NOWHERE_ID}/present`,
     // Prototype parity, Prompt 3: a tailor's profile and its tabs.
     `/vendors/${NOWHERE_ID}`,
-    `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/guide`,
     `/vendors/${NOWHERE_ID}/moodboard`,
     // Prompt 4: the other five tabs.
     `/vendors/${NOWHERE_ID}/patterns`,
-    `/vendors/${NOWHERE_ID}/requests`,
     `/vendors/${NOWHERE_ID}/inventory`,
     `/vendors/${NOWHERE_ID}/budgeting`,
     `/vendors/${NOWHERE_ID}/shipping`,
+    // Update 3, Prompt 3b: preview25's two new tabs, and one request opened.
+    `/vendors/${NOWHERE_ID}/glossary`,
+    `/vendors/${NOWHERE_ID}/raw-material`,
+    `/tailor-requests/${NOWHERE_ID}`,
+    // The old Clientele and Material Requests addresses redirect to tabs that are scanned here too.
+    `/vendors/${NOWHERE_ID}/clientele`,
+    `/vendors/${NOWHERE_ID}/requests`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -548,15 +581,28 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/vendors/[id]/budgeting',
       '/vendors/[id]/budgeting/print',
       '/vendors/[id]/shipping',
+      // Update 3, Prompt 3b: scanned above with a placeholder id.
+      '/vendors/[id]/glossary',
+      '/vendors/[id]/raw-material',
+      '/vendors/[id]/catalogue/print',
+      '/vendors/[id]/shipping/[shipmentId]/label',
+      '/tailor-requests/[id]',
       // Prompt 6: the two Designer Home print views, scanned above by id.
       '/designer/billing/sales/[id]/print',
       '/designer/billing/orders/[id]/print',
       // Prompt 7: scanned above with a placeholder id.
       '/designer/measurements/sheet',
       '/designer/tech-packs/[id]/print',
+      // Update 3, Prompt 4b: the desk's three parameterised pages, scanned above with a placeholder id.
+      '/tailor/requests/[id]',
+      '/tailor/notes/[id]/print',
+      '/tailor/proposals/[id]/print',
+      // A request as a job card, on either side: scanned above with a placeholder id.
+      '/tailor-requests/[id]/print',
+      '/tailor/requests/[id]/print',
     ];
     const covered = new Set([
-      ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,
+      ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,
     ]);
     const unscanned = found.filter((r) => !covered.has(r)).sort();
     expect(

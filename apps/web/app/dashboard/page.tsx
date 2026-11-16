@@ -216,16 +216,19 @@ export default async function Dashboard(
       crumb={<>{/* THE CRUMB MUST NOT CONTRADICT THE PANEL BELOW IT. `drafts` is
                 empty both when there are none and when the read FAILED. */}
             {filename
-              ?? (session === null ? 'NOT SIGNED IN'
-                : gap === 'failed' ? 'COULD NOT BE READ'
-                  : drafts.length === 0 ? 'NO SCRIPT YET'
+              ?? (session === null ? 'Not signed in'
+                : gap === 'failed' ? 'Could not be read'
+                  : drafts.length === 0 ? 'No script yet'
                     : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}</>}
     >
       {session === null ? <NoSession /> : <DashboardTiles />}
 
       {/* THE PICKER FIRST, so switching away from an unanalysed draft is
           possible without leaving the page. */}
-      {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
+      {/* The script strip is Scene Studio's (Update 2, Prompt 2b, C.2); here the
+          state line names the script, so the picker shows only when there is a
+          second draft to switch to. */}
+      {drafts.length > 1 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
 
       {session !== null ? <ContinueCard /> : null}
 

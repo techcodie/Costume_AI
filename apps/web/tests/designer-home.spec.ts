@@ -25,14 +25,25 @@ async function signedIn(page: Page, context: BrowserContext, label: string): Pro
 }
 
 test.describe('the frame', () => {
-  test('the Workspaces bar opens Designer Home; the rail is the design\'s, with unbuilt entries disabled', async ({ page, context }) => {
+  /*
+   * preview25 merged Designer Home into "Designer House" and moved its rail
+   * out (layer 23): the sidebar's MY SPACE opens it, Overview and Research
+   * notes are its tabs, and People and My Library are Menu bar dropdowns whose
+   * entries kept the rail's `designer-entry-*` test ids (Prompt 2b).
+   */
+  test('the sidebar opens Designer House; its screens are its tabs and the Menu bar\'s entries, none disabled', async ({ page, context }) => {
     await signedIn(page, context, 'dh-frame');
     await page.goto('/scene');
-    await page.getByTestId('workspace-designer').click();
+    await page.getByTestId('nav-designer').click();
     await expect(page).toHaveURL(/\/designer$/);
-    await expect(page.getByTestId('workspace-designer')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('nav-designer')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('designer-entry-overview')).toHaveAttribute('aria-current', 'page');
-    for (const key of ['research', 'clients', 'closet', 'brands', 'shops', 'articles']) {
+    await expect(page.getByTestId('designer-entry-research')).toHaveAttribute('href', '/designer/research');
+    await page.getByTestId('menu-people').click();
+    await expect(page.getByTestId('designer-entry-clients')).toHaveAttribute('href', /\/designer\//);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('menu-library').click();
+    for (const key of ['closet', 'brands', 'shops', 'articles']) {
       await expect(page.getByTestId(`designer-entry-${key}`)).toHaveAttribute('href', /\/designer\//);
     }
     // Every entry is built now (Prompt 7): none is disabled.
@@ -131,6 +142,7 @@ test.describe('the libraries', () => {
     await expect(page.getByTestId('closet-item')).toHaveCount(1);
     // The select showed "Outerwear" untouched; that is what was saved and counted.
     await expect(page.getByTestId('closet-chip-outerwear')).toContainText('1');
+    // The count sits on the Menu bar's Closet entry now (it was the rail's).
     await expect(page.getByTestId('designer-count-closet')).toHaveText('0'); // server-rendered before the add
     await page.reload();
     await expect(page.getByTestId('designer-count-closet')).toHaveText('1');
@@ -194,7 +206,7 @@ test('at 390px nothing scrolls sideways on Designer Home', async ({ page, contex
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ['/designer', '/designer/research', '/designer/clients', '/designer/closet', '/designer/brands', '/designer/shops', '/designer/articles']) {
     await page.goto(route);
-    await expect(page.getByTestId('designer-rail')).toBeVisible();
+    await expect(page.getByTestId('designer-home')).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(0);
   }

@@ -55,6 +55,73 @@ are built (`reachability.spec.ts` and `chrome.spec.ts` now assert that no item i
 convention below still holds for any item added unbuilt in future. What the new screens refuse
 is listed in `design/README.md` and, per screen, in `docs/prototype-parity-build-log.md`.
 
+## 0a · Off the screen, kept here (Update 2's Prompt 2b, November 2026)
+
+A calm page carries no sentences about what the app lacks or how it is built
+(Prompt 2b, C.5). Those sentences are recorded here instead, where they stay
+true and findable:
+
+| Was on | The sentence | Why it is still true |
+|---|---|---|
+| `/students` | "a student switcher between productions needs a session model that does not exist yet" | One production per session, in both workspaces; the page still says that much. |
+| `/costume`, the Wardrobe header | "read-only — corrections are not built yet" | The wardrobe estimate is still read-only except for splitting and joining a costume's scene range (recorded in the edit log); the header now says "read-only". |
+
+Longer explanations that were not about the app's internals were not removed:
+they sit behind a "Why?" fold in the same place (`components/Why.tsx`).
+
+## 0b · The Tailor Network as preview25 (Update 3's Prompt 3b, November 2026)
+
+Every send from a workshop's nine tabs is one row in `tailor_requests`, with
+its items and its first message written in the same transaction, and every one
+of them is listed at `/tailor-requests`. Where preview25 showed a figure that
+nothing records, this build shows what is recorded and says so:
+
+| preview25 showed | This build shows | Why |
+|---|---|---|
+| A price on every courier card, worked out from constants | The courier's usual cost only when your team entered one; otherwise "no rate on file" | A price nobody quoted is an invented number |
+| An AWB number and a barcode on every shipping label | "AWB to be assigned by <courier>" until the courier issues one, and no barcode | A barcode drawn from digits that are not a real AWB is a picture of a claim |
+| Measurements filled in on every garment | Values only from the performer linked to that character, in the performer's own unit, marked "from the size chart" in the field's accessible name; points with no stored measurement stay empty | Nothing is estimated |
+| A description on every glossary row | "No description recorded" where nobody wrote one, and the same words in what is sent | A plausible sentence nobody wrote would be sent to a workshop as fact |
+| "Lead designer" on every request | The sender's role in this organisation | There is no lead-designer field |
+| Scene numbers on every budget line | The script's printed number, or `#N` — our count — where the script prints none | A spec script has no scene numbers, and the parser does not invent them |
+
+On the Budgeting and Measurement Glossary tabs, "Saved" means the last edit is
+saved. Leaving a field sends a save straight away, and the next field is often
+typed into before it comes back, so "Saved" waits for the save that read the
+last edit (`lib/use-edit-autosave.ts`).
+
+Clientele is no longer on the designer's side of a workshop's profile;
+preview25 moves it to the workshop's own desk. The old `/vendors/[id]/clientele`
+and `/vendors/[id]/requests` addresses redirect to the Catalogue and Raw
+Material tabs.
+
+## 0c · The workshop's own desk (Update 3's Prompt 4b, November 2026)
+
+A workshop opens its desk, `/tailor`, from a link a member issues on its
+profile (Workshop access). The link is the credential: only its hash is stored,
+so it is shown once; opening it gives that browser a two-hour workshop session
+in its own cookie; revoking it ends the desk on its next page, not when the two
+hours are up. The way in is throttled, and a link that does not open a desk —
+unknown, malformed, revoked — always gets the same refusal. A workshop's token
+is admitted to `/v1/tailor/*` and nothing else, and every table the workshop
+owns refuses a row for another workshop at the database (0115–0117).
+
+Where preview25 says something nothing here makes true, the desk says what is:
+
+| preview25 said | The desk says or shows | Why |
+|---|---|---|
+| "Measurements sync from the costume team" over the clientele | nothing about measurements | The desk shows no measurements |
+| Private clients are "never shared unless you tag it" | "They are on your desk only — no production can see them." | There is no tagging; a private client is behind a policy no member can pass |
+| Voice typing, with nothing said about where speech goes | "Voice typing is your browser's: in Chrome, speech is recognised by Google, and this app receives only the text." Where the browser has no speech recognition, no button | In Chrome the audio goes to Google |
+| An "AI Pipeline … fully automated" box in the sidebar | not shown | Nothing here is fully automated |
+| A new proposal's delivery already filled in | empty until the workshop types it | A figure nobody typed |
+| A cost row, with figures, for every garment of every job | a row per described garment, else per budget line, else "Style 1"; every cost cell starts empty; a style added by hand is saved only once it is named | Nothing on the sheet is a figure or a name the workshop did not enter |
+
+A piece the workshop adds to its gallery says "Added by the workshop" on both
+sides and on the printed catalogue; one a member added names them. The desk's
+counts are rows, and none is shown before it has been read; a list that could
+not be read says so rather than showing itself empty.
+
 ## 1 · Disabled is a state, not a gap
 
 **Four** sidebar items carry no `href` (`apps/web/components/Sidebar.tsx`,

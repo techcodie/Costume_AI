@@ -89,6 +89,8 @@ interface VendorRow {
   assignment_count: string;
   // 0094 — the workshop's own details.
   tagline: string | null;
+  /** 0115 — what the workshop writes about itself on its own desk. */
+  about: string | null;
   speciality: string | null;
   master_tailor: string | null;
   team_size: number | null;
@@ -98,6 +100,7 @@ interface VendorRow {
   video_url: string | null;
   has_cover: boolean;
   tags: string[];
+  services: string[];
   // Computed from stored rows (0095, 0096). Null where there is nothing to compute from.
   active_orders: string;
   delivered_orders: string;
@@ -150,6 +153,7 @@ function toVendor(r: VendorRow) {
     assignmentCount: Number(r.assignment_count),
     createdAt: r.created_at,
     tagline: r.tagline,
+    about: r.about,
     speciality: r.speciality,
     masterTailor: r.master_tailor,
     teamSize: r.team_size,
@@ -158,7 +162,10 @@ function toVendor(r: VendorRow) {
     website: r.website,
     videoUrl: r.video_url,
     hasCover: r.has_cover,
+    // Categories (what the workshop makes) and services (what it does): the
+    // two rows preview25's directory card prints, kept apart since 0112.
     tags: r.tags,
+    services: r.services,
     /*
      * THE STATS, EACH WITH WHAT IT IS FROM. Computed in SQL from purchase
      * orders and your team's reviews; null where there is nothing to compute
@@ -187,10 +194,12 @@ async function readVendors(tx: OrgTx): Promise<VendorRow[]> {
            v.retired_at, v.retired_reason, v.created_at,
            (select count(*) from costume_vendor_assignments a
              where a.vendor_id = v.id)::text as assignment_count,
-           v.tagline, v.speciality, v.master_tailor, v.team_size, v.founded_year,
+           v.tagline, v.about, v.speciality, v.master_tailor, v.team_size, v.founded_year,
            v.address, v.website, v.video_url, v.cover_storage_key is not null as has_cover,
            coalesce((select array_agg(t.tag order by lower(t.tag)) from vendor_tags t
-                     where t.vendor_id = v.id), '{}') as tags,
+                     where t.vendor_id = v.id and t.kind = 'category'), '{}') as tags,
+           coalesce((select array_agg(t.tag order by lower(t.tag)) from vendor_tags t
+                     where t.vendor_id = v.id and t.kind = 'service'), '{}') as services,
            (select count(*) from purchase_orders po where po.vendor_id = v.id
               and po.status in ('sent','accepted','in_progress','ready'))::text as active_orders,
            (select count(*) from purchase_orders po where po.vendor_id = v.id

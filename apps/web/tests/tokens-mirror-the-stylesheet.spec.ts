@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { COLOR, PROTOTYPE, PROTOTYPE_TYPE, RADIUS, SIZE, SPACE } from '../lib/tokens';
+import { COLOR, RADIUS, SIZE, SPACE } from '../lib/tokens';
 
 const CSS_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)), '../app/globals.css',
@@ -69,33 +69,24 @@ function rootValues(css: string): Set<string> {
  * ── TOKENS THAT ARE VOCABULARY AND NOT IN USE ──
  *
  * `tokens.ts` is the design vocabulary; `:root` declares what the product
- * actually renders. Those are allowed to differ, and these four are the whole
- * of the difference — found by this guard on its first run, then established
- * rather than assumed: none of the four is referenced by any `.tsx` in the app,
- * and the stylesheet already carries a comment at the Production Houses block
- * recording that two of them were deliberately checked for and left out.
+ * actually renders. Those are allowed to differ, and these two are the whole
+ * of the difference. There were four until the approved design's values came
+ * in (Update 2, Prompt 2b): its 14px body and 30px page title made `SIZE.h4`
+ * and `SIZE.display` real values in `:root`, and this guard's own "unused
+ * allowance" check is what said so.
  *
- * ENUMERATED, so a FIFTH divergence fails here. That is the whole point of
- * writing them down instead of relaxing the comparison: an allow-list of four
- * named entries keeps the guard, where "ignore sizes" would have thrown it
- * away.
+ * ENUMERATED, so a THIRD divergence fails here. That is the whole point of
+ * writing them down instead of relaxing the comparison: an allow-list of named
+ * entries keeps the guard, where "ignore sizes" would have thrown it away.
  *
- * `RADIUS.pill` deserves its own sentence. 999px is a fully rounded corner in
- * the token module of a product whose design law reads "GEOMETRY IS A 4px SCALE
- * and --radius IS 2px ... Do not soften corners to make things feel modern."
- * The stylesheet is right not to declare it. It is REPORTED, not deleted —
- * `tokens.ts` is a shared surface — and `tokens.ts` makes exactly this argument
- * about its own unrendered COPY strings: an unused value "is a false one
- * waiting for somebody to render it, and it reads as approved when they do".
+ * `RADIUS.pill` is drawn where a pill is drawn — counts, tags, the corner
+ * button — as a literal 999px in the rule that needs it. No custom property
+ * carries it, so it stays vocabulary.
  */
 const VOCABULARY_ONLY = new Set([
-  /* 14px. No heading at this size exists; h3 is 19px and title is 17px. */
-  'SIZE.h4',
-  /* 30px. Nothing in the product renders display type. */
-  'SIZE.display',
   /* 40px. The scale tops out at --space-3xl, 28px, in use. */
   'SPACE.4xl',
-  /* 999px. Refused by design law 7, and the stylesheet says so. */
+  /* 999px. Written where a pill is drawn; see above. */
   'RADIUS.pill',
 ]);
 
@@ -115,7 +106,7 @@ test.describe('the tokens module and the stylesheet agree', () => {
      * lookup fail, but a parse that returned the wrong block could still look
      * plausible — so a known declaration is asserted present by value.
      */
-    expect(declared, 'the :root block parsed to nothing').toContain('#efe9dd');
+    expect(declared, 'the :root block parsed to nothing').toContain('#efe8d8');
     expect(declared, 'the half-pixel sizes are not in the parsed block')
       .toContain('12.5px');
 
@@ -146,13 +137,14 @@ test.describe('the tokens module and the stylesheet agree', () => {
     ).toEqual([]);
   });
 
-  test('the half-pixel sizes and the 2px radius survive, because they are deliberate', () => {
+  test('the half-pixel sizes and the 10px radius survive, because they are deliberate', () => {
     /*
      * These are the values most likely to be "tidied". 12.5px carries 595 of
      * roughly 1,200 sized elements, so rounding it moves the entire
-     * machine-generated layer; --radius 2px is what makes this a sharp-cornered
-     * document rather than a rounded SaaS product. Both are inherited from the
-     * approved design.
+     * machine-generated layer. --radius is the approved design's: it was 2px
+     * while the approved design was the square first prototype, and it is 10px
+     * since the approved design became preview22 (unchanged in preview25),
+     * which rounds every control. Both are inherited from the approved design.
      *
      * Asserted on BOTH sides, because a guard that checked only the module
      * would pass while the stylesheet rounded them, which is the half that
@@ -160,35 +152,12 @@ test.describe('the tokens module and the stylesheet agree', () => {
      */
     expect(SIZE.meta, 'SIZE.meta was rounded').toBe('12.5px');
     expect(SIZE.bodyLg, 'SIZE.bodyLg was rounded').toBe('13.5px');
-    expect(RADIUS.base, 'RADIUS.base was softened').toBe('2px');
+    expect(RADIUS.base, 'RADIUS.base moved off the design').toBe('10px');
 
     const css = readFileSync(CSS_PATH, 'utf8');
     expect(css, '--size-meta was rounded in the stylesheet').toContain('--size-meta: 12.5px');
     expect(css, '--size-body-lg was rounded in the stylesheet')
       .toContain('--size-body-lg: 13.5px');
-    expect(css, '--radius was softened in the stylesheet').toContain('--radius: 2px');
+    expect(css, '--radius moved off the design in the stylesheet').toContain('--radius: 10px;');
   });
-});
-
-
-/*
- * THE PROTOTYPE THEME (Prompt 13, D3) is mirrored in parity.css, by NAME.
- * Matching values alone would pass with two tokens swapped; this pairs each
- * PROTOTYPE key with its own custom property inside the theme block.
- */
-test('every PROTOTYPE token is declared, by name and value, in the theme block', () => {
-  const css = readFileSync(path.join(path.dirname(CSS_PATH), 'parity.css'), 'utf8');
-  const open = css.indexOf(':root[data-theme="prototype"]:not(:has(.print-sheet)) {');
-  expect(open, 'no prototype theme block in parity.css').toBeGreaterThan(-1);
-  const block = css.slice(open, css.indexOf('\n}', open));
-  const entries = Object.entries(PROTOTYPE);
-  expect(entries.length, 'PROTOTYPE was not imported').toBeGreaterThan(10);
-  const varOf = (k: string): string => ({ accentGradientFrom: '--accent-from', accentGradientTo: '--accent-to' } as Record<string, string>)[k]
-    ?? `--${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
-  for (const [key, value] of entries) {
-    expect(key in COLOR, `PROTOTYPE.${key} is not a COLOR token`).toBe(true);
-    expect(block, `${varOf(key)} should be ${value ?? ''} in the theme block`).toContain(`${varOf(key)}: ${value ?? ''};`);
-  }
-  expect(block).toContain(`--font-serif: ${PROTOTYPE_TYPE.serif};`);
-  expect(block).toContain(`--radius: ${PROTOTYPE_TYPE.radius};`);
 });

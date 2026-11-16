@@ -80,6 +80,13 @@ beforeAll(async () => {
       (${ORG_A}, 'Gone', 'tailor', ${alice}::uuid, now(), 'closed')`;
     await sql`insert into scripts (org_id, project_id, sha256, source_format, parser_version, page_count)
       values (${ORG_A}, ${projectA}, 'sha-nav-1', 'text', '1.0.0', 2)`;
+    // Tailor requests (0111): one of each kind of state, and one in the other production.
+    const [stitch] = await sql<{ id: string }[]>`select id from vendors where name = 'Stitch One'`;
+    await sql`insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by) values
+      (${ORG_A}, ${projectA}, ${stitch?.id ?? ''}, 'manual', 'Open one', 'new', ${alice}::uuid),
+      (${ORG_A}, ${projectA}, ${stitch?.id ?? ''}, 'manual', 'Quoted one', 'quoted', ${alice}::uuid),
+      (${ORG_A}, ${projectA}, ${stitch?.id ?? ''}, 'manual', 'Finished one', 'done', ${alice}::uuid),
+      (${ORG_A}, ${projectA2}, ${stitch?.id ?? ''}, 'manual', 'Elsewhere', 'new', ${alice}::uuid)`;
   });
 
   await inOrg(ORG_B, async (sql) => {
@@ -146,6 +153,7 @@ describe('GET /v1/nav-counts', () => {
       vendors: 2, // Gone is retired
       moodboards: 0,
       members: 2, // Alice, Carol
+      tailorRequestsOpen: 2, // new + quoted in Alpha One; done is not open, Alpha Two is another production
     });
   });
 

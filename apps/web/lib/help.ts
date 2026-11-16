@@ -136,6 +136,16 @@ export const HELP: Record<string, PageHelp> = {
     ],
     terms: [],
   },
+  'tailor-requests': {
+    purpose: 'Everything your team has sent to workshops, with their replies.',
+    about: 'Every guide, glossary, moodboard pick, pattern, raw-material list, inventory dispatch, budget and shipment sent from a workshop’s profile is a request here, with its conversation. Counts are of the requests listed; nothing is estimated.',
+    steps: [
+      'Open a workshop in the Tailor Network and send from one of its tabs, or start a new request here.',
+      'Open a request to read the conversation and reply, with images or PDFs attached.',
+      'Move its status along as the workshop works, or use the orders board.',
+    ],
+    terms: [],
+  },
   breakdown: {
     purpose: 'Print the master breakdown and each character’s costume plot.',
     about: 'Printable sheets built from the parsed script and your costume records. Scene numbers are the script’s own; where the script has none, the sheet says the number is a position.',

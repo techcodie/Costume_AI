@@ -65,9 +65,9 @@ export default async function StudentMoodboardsPage(): Promise<React.ReactElemen
     <PageShell
       active="student-moodboards" workspace="students"
       title={<>Mood<em>boards</em></>}
-      crumb={<span data-testid="student-moodboards-crumb">{session === null ? 'NOT SIGNED IN'
+      crumb={<span data-testid="student-moodboards-crumb">{session === null ? 'Not signed in'
               : load?.kind === 'ok' ? 'Study boards for your coursework'
-                : 'YOUR STUDY BOARDS COULD NOT BE READ'}</span>}
+                : 'Your study boards could not be read'}</span>}
     >
 
     {session === null ? <NoSession /> : null}

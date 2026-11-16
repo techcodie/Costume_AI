@@ -6172,14 +6172,16 @@ describe('the Tailor Network tables (0094–0098): every CHECK refuses its bad r
     await expectCheckViolation('vendor_branches_address_usable', () => sql`
       insert into vendor_branches (org_id, vendor_id, label, address, created_by)
       values (${ORG}, ${vendorId}, 'North', '', ${userId})`);
+    // 0112 made `kind` NOT NULL with no default, so every insert here names it.
     await expectCheckViolation('vendor_tags_tag_usable', () => sql`
-      insert into vendor_tags (org_id, vendor_id, tag, created_by) values (${ORG}, ${vendorId}, ${'x'.repeat(41)}, ${userId})`);
+      insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'category', ${'x'.repeat(41)}, ${userId})`);
   });
 
-  it('a tag is unique per vendor, case-insensitively', async () => {
-    await sql`insert into vendor_tags (org_id, vendor_id, tag, created_by) values (${ORG}, ${vendorId}, 'Military', ${userId})`;
-    await expect(sql`insert into vendor_tags (org_id, vendor_id, tag, created_by)
-      values (${ORG}, ${vendorId}, 'military', ${userId})`).rejects.toMatchObject({ code: '23505' });
+  it('a tag is unique per vendor and kind, case-insensitively', async () => {
+    await sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by) values (${ORG}, ${vendorId}, 'category', 'Military', ${userId})`;
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'category', 'military', ${userId})`).rejects.toMatchObject({ code: '23505' });
   });
 
   it('reviews need a subject, a rating from 1 to 5, and a usable comment', async () => {
@@ -6323,8 +6325,8 @@ describe('the Tailor Network tables, part 2 (0099–0103): every CHECK refuses i
       insert into vendors (org_id, name, created_by) values (${ORG}, 'Bolt and Bale', ${userId}) returning id`;
     vendorId = v?.id ?? '';
     const [r] = await sql<{ id: string }[]>`
-      insert into material_requests (org_id, project_id, vendor_id, title, created_by)
-      values (${ORG}, ${projectId}, ${vendorId}, 'Wool', ${userId}) returning id`;
+      insert into material_requests (org_id, project_id, vendor_id, title, direction, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, 'Wool', 'arrange', ${userId}) returning id`;
     requestId = r?.id ?? '';
     const [t] = await sql<{ id: string }[]>`
       insert into message_threads (org_id, kind, vendor_id, created_by) values (${ORG}, 'vendor', ${vendorId}, ${userId}) returning id`;
@@ -6351,7 +6353,8 @@ describe('the Tailor Network tables, part 2 (0099–0103): every CHECK refuses i
     await expectCheckViolation('patterns_note_usable', row('patterns', PATTERN(), { note: '' }));
   });
 
-  const REQUEST = () => ({ project_id: projectId, vendor_id: vendorId, title: 'Brass buttons' });
+  // 0113 made `direction` NOT NULL with no default, so the base row names it.
+  const REQUEST = () => ({ project_id: projectId, vendor_id: vendorId, title: 'Brass buttons', direction: 'arrange' });
 
   it('material requests refuse each bad row, and a scene row id in place of a derived key', async () => {
     await expect(row('material_requests', REQUEST(), { scene_key: 'p:abc123', urgency: 'urgent' })()).resolves.toBeDefined();
@@ -6966,6 +6969,492 @@ describe('sections (0110): every CHECK refuses its bad row, by name', () => {
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0111–0113 — the Tailor Network as preview25 draws it (Update 3, Prompt 3b)
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('the Tailor Network as preview25 draws it (0111–0114): every CHECK refuses its bad row, by name', () => {
+  let vendorId = '';
+  let requestId = '';
+  let messageId = '';
+  let guideId = '';
+  const SHA = 'c'.repeat(64);
+  const CHANGE = 'c:THE CAPTAIN:p:0123456789abcdef';
+  const ROW_ID = '3f2a9c1e-0000-4000-8000-000000000001';
+
+  /** One row into `table`: `base` with `over` applied. Only org_id is added — not every table here has created_by. */
+  const row = (table: string, base: Record<string, unknown>, over: Record<string, unknown> = {}) => () => {
+    const r = { org_id: ORG, ...base, ...over };
+    const cols = Object.keys(r);
+    return sql.unsafe(
+      `insert into "${table}" (${cols.map((c) => `"${c}"`).join(', ')}) values (${cols.map((_, i) => `$${i + 1}`).join(', ')})`,
+      Object.values(r) as never[]);
+  };
+
+  beforeAll(async () => {
+    const [v] = await sql<{ id: string }[]>`
+      insert into vendors (org_id, name, created_by) values (${ORG}, 'Hem and Hollow', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    const [r] = await sql<{ id: string }[]>`
+      insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, 'manual', 'Coat fitting', 'new', ${userId}) returning id`;
+    requestId = r?.id ?? '';
+    const [m] = await sql<{ id: string }[]>`
+      insert into tailor_request_messages (org_id, request_id, body, author_user_id)
+      values (${ORG}, ${requestId}, 'Fitting on Friday', ${userId}) returning id`;
+    messageId = m?.id ?? '';
+    const [g] = await sql<{ id: string }[]>`
+      insert into measurement_guides (org_id, project_id, vendor_id, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, ${userId}) returning id`;
+    guideId = g?.id ?? '';
+  });
+
+  /* 0111 — requests, their items, messages and files. */
+
+  const REQ = () => ({ project_id: projectId, vendor_id: vendorId, kind: 'pattern', subject: 'Greatcoat block',
+    status: 'new', created_by: userId });
+
+  it('a request names its kind, a subject, a status and exactly one author', async () => {
+    await expect(row('tailor_requests', REQ(), { note: 'Two sizes', due_on: '2026-12-01', quantity: 3,
+      budget_minor: 450000, currency: 'INR' })()).resolves.toBeDefined();
+    // A job the workshop added itself (Prompt 4b): no member author, and the row says so.
+    await expect(row('tailor_requests', REQ(), { created_by: null, created_by_vendor: true })()).resolves.toBeDefined();
+    await expectCheckViolation('tailor_requests_kind_valid', row('tailor_requests', REQ(), { kind: 'letter' }));
+    await expectCheckViolation('tailor_requests_subject_usable', row('tailor_requests', REQ(), { subject: ' ' }));
+    await expectCheckViolation('tailor_requests_subject_usable', row('tailor_requests', REQ(), { subject: 's'.repeat(201) }));
+    await expectCheckViolation('tailor_requests_note_usable', row('tailor_requests', REQ(), { note: '' }));
+    await expectCheckViolation('tailor_requests_status_valid', row('tailor_requests', REQ(), { status: 'sent' }));
+    await expectCheckViolation('tailor_requests_quantity_positive', row('tailor_requests', REQ(), { quantity: 0 }));
+    await expectCheckViolation('tailor_requests_budget_is_money', row('tailor_requests', REQ(), { budget_minor: 1000 }));
+    await expectCheckViolation('tailor_requests_budget_is_money', row('tailor_requests', REQ(), { currency: 'INR' }));
+    await expectCheckViolation('tailor_requests_budget_is_money',
+      row('tailor_requests', REQ(), { budget_minor: -1, currency: 'INR' }));
+    await expectCheckViolation('tailor_requests_budget_is_money',
+      row('tailor_requests', REQ(), { budget_minor: 1000, currency: 'inr' }));
+    await expectCheckViolation('tailor_requests_one_author', row('tailor_requests', REQ(), { created_by: null }));
+    await expectCheckViolation('tailor_requests_one_author', row('tailor_requests', REQ(), { created_by_vendor: true }));
+  });
+
+  it('a request has no default status: a writer that forgets it is refused', async () => {
+    await expect(sql`insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, 'manual', 'Buttons', ${userId})`)
+      .rejects.toMatchObject({ code: '23502', column_name: 'status' });
+  });
+
+  const ITEM = () => ({ request_id: requestId, item_kind: 'pattern', ref_id: ROW_ID, sort_order: 0 });
+
+  it('a request item carries what its kind needs, and refuses a row id where a derived key belongs', async () => {
+    await expect(row('tailor_request_items', ITEM(), { caption: 'Greatcoat block' })()).resolves.toBeDefined();
+    await expect(row('tailor_request_items', { request_id: requestId, item_kind: 'costume', change_key: CHANGE,
+      scene_key: 'p:0123456789abcdef', sort_order: 1 })()).resolves.toBeDefined();
+    await expect(row('tailor_request_items', { request_id: requestId, item_kind: 'character',
+      character_id: characterId, sort_order: 2 })()).resolves.toBeDefined();
+    await expectCheckViolation('tailor_request_items_kind_valid', row('tailor_request_items', ITEM(), { item_kind: 'scene' }));
+    await expectCheckViolation('tailor_request_items_kind_has_its_reference',
+      row('tailor_request_items', ITEM(), { ref_id: null }));
+    await expectCheckViolation('tailor_request_items_kind_has_its_reference',
+      row('tailor_request_items', ITEM(), { item_kind: 'costume' }));
+    await expectCheckViolation('tailor_request_items_kind_has_its_reference',
+      row('tailor_request_items', ITEM(), { item_kind: 'character' }));
+    await expectCheckViolation('tailor_request_items_change_key_is_derived',
+      row('tailor_request_items', ITEM(), { item_kind: 'costume', change_key: ROW_ID }));
+    await expectCheckViolation('tailor_request_items_scene_key_is_derived',
+      row('tailor_request_items', ITEM(), { scene_key: sceneId }));
+    await expectCheckViolation('tailor_request_items_caption_usable', row('tailor_request_items', ITEM(), { caption: ' ' }));
+    await expectCheckViolation('tailor_request_items_sort_non_negative', row('tailor_request_items', ITEM(), { sort_order: -1 }));
+  });
+
+  it('a message has a body and exactly one author — a member or the workshop', async () => {
+    await expect(row('tailor_request_messages', { request_id: requestId, body: 'Received, thank you',
+      author_vendor_id: vendorId })()).resolves.toBeDefined();
+    await expectCheckViolation('tailor_request_messages_body_usable',
+      row('tailor_request_messages', { request_id: requestId, body: ' ', author_user_id: userId }));
+    await expectCheckViolation('tailor_request_messages_one_author',
+      row('tailor_request_messages', { request_id: requestId, body: 'x', author_user_id: userId, author_vendor_id: vendorId }));
+    await expectCheckViolation('tailor_request_messages_one_author',
+      row('tailor_request_messages', { request_id: requestId, body: 'x' }));
+  });
+
+  const FILE = () => ({ message_id: messageId, storage_key: 'k', sha256: SHA, media_type: 'application/pdf',
+    byte_size: 1000, file_name: 'guide.pdf' });
+
+  it('an attachment is whole: a hash, at most 20 MB, an image or a PDF, and a name', async () => {
+    await expect(row('tailor_request_files', FILE())()).resolves.toBeDefined();
+    await expect(row('tailor_request_files', FILE(), { media_type: 'image/jpeg', file_name: 'fit.jpg' })()).resolves.toBeDefined();
+    await expectCheckViolation('tailor_request_files_is_whole', row('tailor_request_files', FILE(), { media_type: 'text/html' }));
+    await expectCheckViolation('tailor_request_files_is_whole', row('tailor_request_files', FILE(), { byte_size: 20971521 }));
+    await expectCheckViolation('tailor_request_files_is_whole', row('tailor_request_files', FILE(), { sha256: 'abc' }));
+    await expectCheckViolation('tailor_request_files_is_whole', row('tailor_request_files', FILE(), { storage_key: ' ' }));
+    await expectCheckViolation('tailor_request_files_name_usable', row('tailor_request_files', FILE(), { file_name: ' ' }));
+  });
+
+  /* 0112 — catalogue fields, tag kinds, garment types, guides and charts. */
+
+  const WORK = () => ({ library: 'vendor_work', vendor_id: vendorId, title: 'Greatcoat', created_by: userId });
+
+  it("catalogue facts sit only on a workshop's own work, and its money is money", async () => {
+    await expect(row('library_items', WORK(), { made_for: 'Film', made_for_name: 'SCRIPT-A',
+      consumption: '3.5 m wool', cost_minor: 800000, price_minor: 1200000, currency: 'INR' })()).resolves.toBeDefined();
+    await expect(row('library_items', WORK(), { price_minor: 1200000, currency: 'INR' })()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_catalogue_only_on_work', row('library_items',
+      { library: 'vendor_capability', vendor_id: vendorId, title: 'Buttons', created_by: userId }, { made_for: 'Film' }));
+    await expectCheckViolation('library_items_made_for_usable', row('library_items', WORK(), { made_for: ' ' }));
+    await expectCheckViolation('library_items_made_for_name_usable', row('library_items', WORK(), { made_for_name: '' }));
+    await expectCheckViolation('library_items_consumption_usable', row('library_items', WORK(), { consumption: ' ' }));
+    await expectCheckViolation('library_items_catalogue_money', row('library_items', WORK(), { cost_minor: 1000 }));
+    await expectCheckViolation('library_items_catalogue_money', row('library_items', WORK(), { currency: 'INR' }));
+    await expectCheckViolation('library_items_catalogue_money',
+      row('library_items', WORK(), { price_minor: -1, currency: 'INR' }));
+    await expectCheckViolation('library_items_catalogue_money',
+      row('library_items', WORK(), { cost_minor: 1000, currency: 'rs' }));
+  });
+
+  it('a tag is a category or a service, named by every writer, and unique per kind', async () => {
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'category', 'Embroidery', ${userId})`).resolves.toBeDefined();
+    // The design lists "Embroidery" as both a category and a service.
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'service', 'Embroidery', ${userId})`).resolves.toBeDefined();
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+      values (${ORG}, ${vendorId}, 'service', 'embroidery', ${userId})`).rejects.toMatchObject({ code: '23505' });
+    await expectCheckViolation('vendor_tags_kind_valid', () => sql`
+      insert into vendor_tags (org_id, vendor_id, kind, tag, created_by) values (${ORG}, ${vendorId}, 'colour', 'Red', ${userId})`);
+    // No default: a writer that forgets the kind is refused, not quietly filed as a category.
+    await expect(sql`insert into vendor_tags (org_id, vendor_id, tag, created_by)
+      values (${ORG}, ${vendorId}, 'Tailoring', ${userId})`).rejects.toMatchObject({ code: '23502', column_name: 'kind' });
+  });
+
+  it("an org's own garment type has a name and one to twenty-four usable points", async () => {
+    const add = (name: string, points: (string | null)[]) => () => sql`
+      insert into garment_measure_types (org_id, name, points, created_by)
+      values (${ORG}, ${name}, ${sql.array(points as string[])}, ${userId})`;
+    await expect(add('Kurta', ['Chest', 'Length', 'Sleeve'])()).resolves.toBeDefined();
+    await expect(add('kurta', ['Chest'])()).rejects.toMatchObject({ code: '23505' });
+    await expectCheckViolation('garment_measure_types_name_usable', add(' ', ['Chest']));
+    await expectCheckViolation('garment_measure_types_points_counted', add('Sherwani', []));
+    await expectCheckViolation('garment_measure_types_points_counted',
+      add('Sherwani', Array.from({ length: 25 }, (_, i) => `Point ${i + 1}`)));
+    await expectCheckViolation('garment_measure_types_points_usable', add('Sherwani', ['Chest', ' ']));
+    await expectCheckViolation('garment_measure_types_points_usable', add('Sherwani', ['Chest', null]));
+    await expectCheckViolation('garment_measure_types_points_usable', add('Sherwani', ['Chest', 'x'.repeat(41)]));
+  });
+
+  it('a guide names its scene by derived key, and a shot if it has one', async () => {
+    const guide = (over: Record<string, unknown>) => row('measurement_guides',
+      { project_id: projectId, vendor_id: vendorId, created_by: userId }, over);
+    await expect(guide({ scene_key: 'p:0123456789abcdef', shot: 'Wide, walking' })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_guides_scene_key_is_derived', guide({ scene_key: sceneId }));
+    await expectCheckViolation('measurement_guides_shot_usable', guide({ shot: ' ' }));
+  });
+
+  const VALUE = () => ({ guide_id: guideId, character_id: characterId, garment_type: 'Trouser', point: 'Waist',
+    value_text: '32 in', source: 'typed' });
+
+  it('a guide value is kept as typed, says where it came from, and is one per point', async () => {
+    await expect(row('measurement_guide_values', VALUE())()).resolves.toBeDefined();
+    await expect(row('measurement_guide_values', VALUE(),
+      { point: 'Inseam', value_text: '81.3', source: 'size_chart' })()).resolves.toBeDefined();
+    await expect(row('measurement_guide_values', VALUE(), { value_text: '33 in' })()).rejects.toMatchObject({ code: '23505' });
+    await expectCheckViolation('measurement_guide_values_garment_usable',
+      row('measurement_guide_values', VALUE(), { garment_type: ' ' }));
+    await expectCheckViolation('measurement_guide_values_point_usable', row('measurement_guide_values', VALUE(), { point: '' }));
+    await expectCheckViolation('measurement_guide_values_value_usable',
+      row('measurement_guide_values', VALUE(), { value_text: ' ' }));
+    await expectCheckViolation('measurement_guide_values_value_usable',
+      row('measurement_guide_values', VALUE(), { value_text: '9'.repeat(21) }));
+    await expectCheckViolation('measurement_guide_values_source_valid',
+      row('measurement_guide_values', VALUE(), { source: 'guessed' }));
+  });
+
+  const IMAGE = () => ({ guide_id: guideId, character_id: characterId, storage_key: 'k', sha256: SHA,
+    media_type: 'image/png', byte_size: 100 });
+
+  it('a guide image is a whole image, one per character', async () => {
+    await expectCheckViolation('measurement_guide_images_is_whole',
+      row('measurement_guide_images', IMAGE(), { media_type: 'application/pdf' }));
+    await expectCheckViolation('measurement_guide_images_is_whole', row('measurement_guide_images', IMAGE(), { sha256: 'abc' }));
+    await expectCheckViolation('measurement_guide_images_is_whole', row('measurement_guide_images', IMAGE(), { byte_size: 0 }));
+    await expect(row('measurement_guide_images', IMAGE())()).resolves.toBeDefined();
+    await expect(row('measurement_guide_images', IMAGE(), { storage_key: 'k2' })()).rejects.toMatchObject({ code: '23505' });
+  });
+
+  it('a measurement chart is a whole image', async () => {
+    const CHART = () => ({ storage_key: 'k', sha256: SHA, media_type: 'image/jpeg', byte_size: 10, created_by: userId });
+    await expect(row('measurement_charts', CHART())()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_charts_is_whole', row('measurement_charts', CHART(), { byte_size: 0 }));
+    await expectCheckViolation('measurement_charts_is_whole', row('measurement_charts', CHART(), { media_type: 'image/svg+xml' }));
+  });
+
+  /* 0113 — what the other tabs send. */
+
+  it('a pattern may name its production and the sizes it covers', async () => {
+    const PATTERN = () => ({ name: 'Greatcoat block', garment: 'coat', file_storage_key: 'k', file_sha256: SHA,
+      file_media_type: 'application/pdf', file_byte_size: 1000, file_name: 'coat.pdf', created_by: userId });
+    await expect(row('patterns', PATTERN(), { project_id: projectId, sizes: 'S to XL' })()).resolves.toBeDefined();
+    await expectCheckViolation('patterns_sizes_usable', row('patterns', PATTERN(), { sizes: ' ' }));
+    await expectCheckViolation('patterns_sizes_usable', row('patterns', PATTERN(), { sizes: 's'.repeat(41) }));
+  });
+
+  const RAW = () => ({ project_id: projectId, vendor_id: vendorId, title: 'Charcoal wool', direction: 'send',
+    created_by: userId });
+
+  it('a raw-material row is on one of two lists, named by every writer', async () => {
+    await expect(row('material_requests', RAW(), { unit: 'm', supplier_name: 'Mill Road Fabrics' })()).resolves.toBeDefined();
+    await expect(row('material_requests', RAW(), { direction: 'arrange' })()).resolves.toBeDefined();
+    await expectCheckViolation('material_requests_direction_valid', row('material_requests', RAW(), { direction: 'both' }));
+    await expectCheckViolation('material_requests_unit_usable', row('material_requests', RAW(), { unit: ' ' }));
+    await expectCheckViolation('material_requests_supplier_usable', row('material_requests', RAW(), { supplier_name: '' }));
+    // No default: a writer that forgets the list is refused, not quietly filed as "arrange".
+    await expect(sql`insert into material_requests (org_id, project_id, vendor_id, title, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, 'Buttons', ${userId})`)
+      .rejects.toMatchObject({ code: '23502', column_name: 'direction' });
+  });
+
+  it('an inventory dispatch has a workshop it went to', async () => {
+    const STOCK = () => ({ name: 'Charcoal wool', category: 'fabric', unit: 'm', on_hand: '12.5', created_by: userId });
+    await expect(row('inventory_items', STOCK(), { dispatch_vendor_id: vendorId })()).resolves.toBeDefined();
+    await expect(row('inventory_items', STOCK(),
+      { dispatch_vendor_id: vendorId, dispatched_at: '2026-11-14T10:00:00Z' })()).resolves.toBeDefined();
+    await expectCheckViolation('inventory_items_dispatch_has_a_workshop',
+      row('inventory_items', STOCK(), { dispatched_at: '2026-11-14T10:00:00Z' }));
+  });
+
+  const LINE = () => ({ project_id: projectId, vendor_id: vendorId, scene_key: 'p:0123456789abcdef',
+    character_id: characterId, garments: 2, per_garment_minor: 150000, currency: 'INR', created_by: userId });
+
+  it('a budget line names its scene by derived key, and its money is money', async () => {
+    await expect(row('tailor_budget_lines', LINE(), { change_key: CHANGE })()).resolves.toBeDefined();
+    await expectCheckViolation('tailor_budget_lines_scene_key_is_derived',
+      row('tailor_budget_lines', LINE(), { scene_key: sceneId }));
+    await expectCheckViolation('tailor_budget_lines_change_key_is_derived',
+      row('tailor_budget_lines', LINE(), { change_key: 'row-id' }));
+    await expectCheckViolation('tailor_budget_lines_garments_positive', row('tailor_budget_lines', LINE(), { garments: 0 }));
+    await expectCheckViolation('tailor_budget_lines_budget_non_negative',
+      row('tailor_budget_lines', LINE(), { per_garment_minor: -1 }));
+    await expectCheckViolation('tailor_budget_lines_currency_shape', row('tailor_budget_lines', LINE(), { currency: 'Rs' }));
+  });
+
+  it("a shipment's box and pickup are usable when given", async () => {
+    const SHIP = () => ({ project_id: projectId, title: 'Fittings to set', from_label: 'Workshop', to_label: 'Stage 4',
+      created_by: userId });
+    await expect(row('shipments', SHIP(), { length_cm: '60.0', width_cm: '40.0', height_cm: '30.5', weight_kg: '4.25',
+      pickup_on: '2026-11-20', pickup_slot: '10:00 to 13:00', pickup_address: 'Workshop, Unit 4',
+      deliver_address: 'Stage 4, gate 2' })()).resolves.toBeDefined();
+    await expectCheckViolation('shipments_box_non_negative', row('shipments', SHIP(), { length_cm: '-1' }));
+    await expectCheckViolation('shipments_box_non_negative', row('shipments', SHIP(), { weight_kg: '-0.5' }));
+    await expectCheckViolation('shipments_pickup_slot_usable', row('shipments', SHIP(), { pickup_slot: ' ' }));
+    await expectCheckViolation('shipments_pickup_address_usable', row('shipments', SHIP(), { pickup_address: '' }));
+    await expectCheckViolation('shipments_deliver_address_usable', row('shipments', SHIP(), { deliver_address: ' ' }));
+  });
+
+  /* 0114 — a rendered look as an item, and the raw-material share log. */
+
+  it('a rendered look is a request item of its own kind, and still needs its row', async () => {
+    await expect(row('tailor_request_items', ITEM(), { item_kind: 'costume_image' })()).resolves.toBeDefined();
+    await expectCheckViolation('tailor_request_items_kind_has_its_reference',
+      row('tailor_request_items', ITEM(), { item_kind: 'costume_image', ref_id: null }));
+  });
+
+  it('a raw-material share names its audience, its members only for a team, and where it landed', async () => {
+    const [t] = await sql<{ id: string }[]>`
+      insert into message_threads (org_id, kind, vendor_id, created_by) values (${ORG}, 'vendor', ${vendorId}, ${userId}) returning id`;
+    const [m] = await sql<{ id: string }[]>`
+      insert into messages (org_id, thread_id, body, created_by) values (${ORG}, ${t?.id ?? ''}, 'For records', ${userId}) returning id`;
+    const messageId2 = m?.id ?? '';
+    const share = (audience: string, members: (string | null)[], over: { request_id?: string | null; message_id?: string | null }) => () => sql`
+      insert into raw_material_shares (org_id, project_id, vendor_id, audience, member_ids, request_id, message_id, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, ${audience}, ${sql.array(members as string[], 2950)},
+        ${over.request_id ?? null}, ${over.message_id ?? null}, ${userId})`;
+    await expect(share('tailor', [], { request_id: requestId })()).resolves.toBeDefined();
+    await expect(share('admin', [], { message_id: messageId2 })()).resolves.toBeDefined();
+    await expect(share('team', [userId], { message_id: messageId2 })()).resolves.toBeDefined();
+    await expectCheckViolation('raw_material_shares_audience_valid', share('everyone', [], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_members_match', share('team', [], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_members_match', share('team', [userId, null], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_members_match', share('admin', [userId], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_lands_somewhere', share('tailor', [], { message_id: messageId2 }));
+    await expectCheckViolation('raw_material_shares_lands_somewhere', share('admin', [], { request_id: requestId }));
+    await expectCheckViolation('raw_material_shares_lands_somewhere',
+      share('team', [userId], { request_id: requestId, message_id: messageId2 }));
+  });
+});
+
+describe("the workshop's own desk (0115–0117): every CHECK refuses its bad row, by name", () => {
+  let vendorId = '';
+  let requestId = '';
+  let proposalId = '';
+  let sheetId = '';
+  let links = 0;
+  /** A different SHA-256 for every link: the column is unique. */
+  const sha = (): string => { links += 1; return links.toString(16).padStart(64, '0'); };
+  const CHANGE = 'c:THE CAPTAIN:p:0123456789abcdef';
+
+  /** One row into `table`: `base` with `over` applied, and org_id. */
+  const row = (table: string, base: Record<string, unknown>, over: Record<string, unknown> = {}) => () => {
+    const r = { org_id: ORG, ...base, ...over };
+    const cols = Object.keys(r);
+    return sql.unsafe(
+      `insert into "${table}" (${cols.map((c) => `"${c}"`).join(', ')}) values (${cols.map((_, i) => `$${i + 1}`).join(', ')})`,
+      Object.values(r) as never[]);
+  };
+
+  beforeAll(async () => {
+    const [v] = await sql<{ id: string }[]>`
+      insert into vendors (org_id, name, created_by) values (${ORG}, 'Stitch Lane', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    const [r] = await sql<{ id: string }[]>`
+      insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by)
+      values (${ORG}, ${projectId}, ${vendorId}, 'manual', 'Waistcoats', 'new', ${userId}) returning id`;
+    requestId = r?.id ?? '';
+    const [p] = await sql<{ id: string }[]>`
+      insert into vendor_proposals (org_id, vendor_id, title, client_name, delivery_days, status)
+      values (${ORG}, ${vendorId}, 'Waistcoats for the ball', 'A designer', 10, 'draft') returning id`;
+    proposalId = p?.id ?? '';
+    const [s] = await sql<{ id: string }[]>`
+      insert into vendor_cost_sheets (org_id, vendor_id, request_id) values (${ORG}, ${vendorId}, ${requestId}) returning id`;
+    sheetId = s?.id ?? '';
+  });
+
+  /* 0115 — the access link, and what a workshop says about itself. */
+
+  const LINK = () => ({ vendor_id: vendorId, token_sha256: sha(), label: 'Sent to the master tailor', created_by: userId });
+
+  it('an access link stores a SHA-256, a usable label, and a revocation whole or not at all', async () => {
+    await expect(row('vendor_access_links', LINK())()).resolves.toBeDefined();
+    await expect(row('vendor_access_links', LINK(), { revoked_at: new Date(), revoked_by: userId })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_access_links_sha256_shape', row('vendor_access_links', LINK(), { token_sha256: 'A'.repeat(64) }));
+    await expectCheckViolation('vendor_access_links_sha256_shape', row('vendor_access_links', LINK(), { token_sha256: 'abc' }));
+    await expectCheckViolation('vendor_access_links_label_usable', row('vendor_access_links', LINK(), { label: '  ' }));
+    await expectCheckViolation('vendor_access_links_label_usable', row('vendor_access_links', LINK(), { label: 'l'.repeat(81) }));
+    await expectCheckViolation('vendor_access_links_revoked_whole', row('vendor_access_links', LINK(), { revoked_at: new Date() }));
+    await expectCheckViolation('vendor_access_links_revoked_whole', row('vendor_access_links', LINK(), { revoked_by: userId }));
+  });
+
+  it("a workshop's about is up to 1,000 characters, or nothing", async () => {
+    await expect(sql`update vendors set about = 'Period coats since 1998' where id = ${vendorId}`).resolves.toBeDefined();
+    await expectCheckViolation('vendors_about_usable', () => sql`update vendors set about = ' ' where id = ${vendorId}`);
+    await expectCheckViolation('vendors_about_usable', () => sql`update vendors set about = ${'a'.repeat(1001)} where id = ${vendorId}`);
+  });
+
+  /* 0116 — the workshop's own tables. */
+
+  it('a team member, a contact and a private client have usable names, and a client\'s money is whole', async () => {
+    const TEAM = () => ({ vendor_id: vendorId, name: 'Master Iqbal' });
+    await expect(row('vendor_team_members', TEAM(), { skill: 'Cutting', phone: '+91 98200 11111' })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_team_members_name_usable', row('vendor_team_members', TEAM(), { name: ' ' }));
+    await expectCheckViolation('vendor_team_members_name_usable', row('vendor_team_members', TEAM(), { name: 'n'.repeat(121) }));
+    await expectCheckViolation('vendor_team_members_skill_usable', row('vendor_team_members', TEAM(), { skill: '' }));
+    await expectCheckViolation('vendor_team_members_phone_usable', row('vendor_team_members', TEAM(), { phone: '9'.repeat(41) }));
+
+    const CONTACT = () => ({ vendor_id: vendorId, name: 'Mill Road Fabrics', relation: 'buy_from' });
+    await expect(row('vendor_contacts', CONTACT(), { items: 'Wool, lining', phone: '+91 22 0000 0000', city: 'Mumbai' })())
+      .resolves.toBeDefined();
+    await expect(row('vendor_contacts', CONTACT(), { relation: 'sell_to' })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_contacts_name_usable', row('vendor_contacts', CONTACT(), { name: ' ' }));
+    await expectCheckViolation('vendor_contacts_relation_valid', row('vendor_contacts', CONTACT(), { relation: 'friend' }));
+    await expectCheckViolation('vendor_contacts_items_usable', row('vendor_contacts', CONTACT(), { items: '' }));
+    await expectCheckViolation('vendor_contacts_phone_usable', row('vendor_contacts', CONTACT(), { phone: ' ' }));
+    await expectCheckViolation('vendor_contacts_city_usable', row('vendor_contacts', CONTACT(), { city: '' }));
+
+    const CLIENT = () => ({ vendor_id: vendorId, name: 'A wedding party', orders: 2 });
+    await expect(row('vendor_private_clients', CLIENT(), { kind: 'Wedding', phone: '+91 98200 22222', city: 'Pune',
+      value_minor: 1200000, currency: 'INR' })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_private_clients_name_usable', row('vendor_private_clients', CLIENT(), { name: ' ' }));
+    await expectCheckViolation('vendor_private_clients_kind_usable', row('vendor_private_clients', CLIENT(), { kind: '' }));
+    await expectCheckViolation('vendor_private_clients_phone_usable', row('vendor_private_clients', CLIENT(), { phone: '' }));
+    await expectCheckViolation('vendor_private_clients_city_usable', row('vendor_private_clients', CLIENT(), { city: ' ' }));
+    await expectCheckViolation('vendor_private_clients_orders_non_negative', row('vendor_private_clients', CLIENT(), { orders: -1 }));
+    await expectCheckViolation('vendor_private_clients_value_is_money', row('vendor_private_clients', CLIENT(), { value_minor: 1000 }));
+    await expectCheckViolation('vendor_private_clients_value_is_money', row('vendor_private_clients', CLIENT(), { currency: 'INR' }));
+    await expectCheckViolation('vendor_private_clients_value_is_money',
+      row('vendor_private_clients', CLIENT(), { value_minor: -1, currency: 'INR' }));
+    await expectCheckViolation('vendor_private_clients_value_is_money',
+      row('vendor_private_clients', CLIENT(), { value_minor: 1000, currency: 'inr' }));
+  });
+
+  it("a private client's order count has no default: a writer that forgets it is refused", async () => {
+    await expect(sql`insert into vendor_private_clients (org_id, vendor_id, name) values (${ORG}, ${vendorId}, 'Walk-in')`)
+      .rejects.toMatchObject({ code: '23502', column_name: 'orders' });
+  });
+
+  it('a note has a usable title and body, names a scene by its derived key, and a locked note has something in it', async () => {
+    const NOTE = () => ({ vendor_id: vendorId });
+    await expect(row('vendor_notes', NOTE(), { title: 'Cutting list', body: 'Two waistcoats, then the coat.',
+      project_id: projectId, scene_key: 'p:0123456789abcdef', character_id: characterId })()).resolves.toBeDefined();
+    await expect(row('vendor_notes', NOTE(), { body: 'Locked for the record.', locked_at: new Date() })()).resolves.toBeDefined();
+    await expect(row('vendor_notes', NOTE())()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_notes_title_usable', row('vendor_notes', NOTE(), { title: ' ' }));
+    await expectCheckViolation('vendor_notes_title_usable', row('vendor_notes', NOTE(), { title: 't'.repeat(201) }));
+    await expectCheckViolation('vendor_notes_body_usable', row('vendor_notes', NOTE(), { body: '  ' }));
+    await expectCheckViolation('vendor_notes_body_usable', row('vendor_notes', NOTE(), { body: 'b'.repeat(20001) }));
+    await expectCheckViolation('vendor_notes_scene_key_is_derived', row('vendor_notes', NOTE(), { scene_key: sceneId }));
+    await expectCheckViolation('vendor_notes_locked_has_content', row('vendor_notes', NOTE(), { locked_at: new Date() }));
+  });
+
+  it('a proposal is a draft with no sent time or sent with one, and its lines are whole', async () => {
+    const PROPOSAL = () => ({ vendor_id: vendorId, title: 'Ball waistcoats', client_name: 'A designer', delivery_days: 12, status: 'draft' });
+    await expect(row('vendor_proposals', PROPOSAL(), { terms: 'Half on order.', project_id: projectId })()).resolves.toBeDefined();
+    await expect(row('vendor_proposals', PROPOSAL(), { status: 'sent', sent_at: new Date(), request_id: requestId })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_proposals_title_usable', row('vendor_proposals', PROPOSAL(), { title: ' ' }));
+    await expectCheckViolation('vendor_proposals_client_usable', row('vendor_proposals', PROPOSAL(), { client_name: '' }));
+    await expectCheckViolation('vendor_proposals_days_positive', row('vendor_proposals', PROPOSAL(), { delivery_days: 0 }));
+    await expectCheckViolation('vendor_proposals_terms_usable', row('vendor_proposals', PROPOSAL(), { terms: ' ' }));
+    await expectCheckViolation('vendor_proposals_status_valid', row('vendor_proposals', PROPOSAL(), { status: 'accepted' }));
+    await expectCheckViolation('vendor_proposals_sent_whole', row('vendor_proposals', PROPOSAL(), { status: 'sent' }));
+    await expectCheckViolation('vendor_proposals_sent_whole', row('vendor_proposals', PROPOSAL(), { sent_at: new Date() }));
+
+    const LINE = () => ({ vendor_id: vendorId, proposal_id: proposalId, style: 'Waistcoat', quantity: 4, rate_minor: 250000,
+      currency: 'INR', sort_order: 0 });
+    await expect(row('vendor_proposal_lines', LINE())()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_proposal_lines_style_usable', row('vendor_proposal_lines', LINE(), { style: ' ' }));
+    await expectCheckViolation('vendor_proposal_lines_quantity_positive', row('vendor_proposal_lines', LINE(), { quantity: 0 }));
+    await expectCheckViolation('vendor_proposal_lines_rate_non_negative', row('vendor_proposal_lines', LINE(), { rate_minor: -1 }));
+    await expectCheckViolation('vendor_proposal_lines_currency_valid', row('vendor_proposal_lines', LINE(), { currency: 'inr' }));
+    await expectCheckViolation('vendor_proposal_lines_sort_non_negative', row('vendor_proposal_lines', LINE(), { sort_order: -1 }));
+  });
+
+  it('a proposal has no default status: a writer that forgets it is refused', async () => {
+    await expect(sql`insert into vendor_proposals (org_id, vendor_id, title, client_name, delivery_days)
+      values (${ORG}, ${vendorId}, 'Capes', 'A designer', 5)`)
+      .rejects.toMatchObject({ code: '23502', column_name: 'status' });
+  });
+
+  it('a cost line: every figure 0 or more or not entered, days 0 or more, and a derived costume key', async () => {
+    const COST = () => ({ vendor_id: vendorId, sheet_id: sheetId, label: 'Waistcoat', currency: 'INR', sort_order: 0 });
+    await expect(row('vendor_cost_lines', COST(), { sub: 'Wool, lined', change_key: CHANGE, budget_minor: 100000,
+      master_minor: 50000, stitching_minor: 0, days: 3 })()).resolves.toBeDefined();
+    await expectCheckViolation('vendor_cost_lines_label_usable', row('vendor_cost_lines', COST(), { label: ' ' }));
+    await expectCheckViolation('vendor_cost_lines_sub_usable', row('vendor_cost_lines', COST(), { sub: '' }));
+    await expectCheckViolation('vendor_cost_lines_change_key_is_derived', row('vendor_cost_lines', COST(), { change_key: sceneId }));
+    await expectCheckViolation('vendor_cost_lines_figures_non_negative', row('vendor_cost_lines', COST(), { stitching_minor: -1 }));
+    await expectCheckViolation('vendor_cost_lines_figures_non_negative', row('vendor_cost_lines', COST(), { other_minor: -5 }));
+    await expectCheckViolation('vendor_cost_lines_figures_non_negative', row('vendor_cost_lines', COST(), { budget_minor: -1 }));
+    await expectCheckViolation('vendor_cost_lines_days_non_negative', row('vendor_cost_lines', COST(), { days: -1 }));
+    await expectCheckViolation('vendor_cost_lines_currency_valid', row('vendor_cost_lines', COST(), { currency: 'rupees' }));
+    await expectCheckViolation('vendor_cost_lines_sort_non_negative', row('vendor_cost_lines', COST(), { sort_order: -1 }));
+  });
+
+  /* 0117 — what a workshop writes in two shared tables. */
+
+  it('a workshop authors its own gallery piece and its tags, and every other row keeps its member author', async () => {
+    const PIECE = () => ({ library: 'vendor_work', vendor_id: vendorId, title: 'Frock coat' });
+    await expect(row('library_items', PIECE(), { created_by: userId })()).resolves.toBeDefined();
+    await expect(row('library_items', PIECE(), { created_by: null, created_by_vendor: true })()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_one_author', row('library_items', PIECE(), { created_by: null }));
+    await expectCheckViolation('library_items_one_author', row('library_items', PIECE(), { created_by: userId, created_by_vendor: true }));
+    // Only its gallery: a capability reference is a member's record of the workshop.
+    await expectCheckViolation('library_items_one_author',
+      row('library_items', PIECE(), { library: 'vendor_capability', created_by: null, created_by_vendor: true }));
+
+    const TAG = () => ({ vendor_id: vendorId, tag: 'Coats', kind: 'category' });
+    await expect(row('vendor_tags', TAG(), { created_by: userId })()).resolves.toBeDefined();
+    await expect(row('vendor_tags', TAG(), { tag: 'Stitching', kind: 'service', created_by: null, created_by_vendor: true })())
+      .resolves.toBeDefined();
+    await expectCheckViolation('vendor_tags_one_author', row('vendor_tags', TAG(), { created_by: null }));
+    await expectCheckViolation('vendor_tags_one_author', row('vendor_tags', TAG(), { created_by: userId, created_by_vendor: true }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -7232,6 +7721,79 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['tech_packs', 'quantity', 'tech_packs_quantity_positive'],
     ['tech_packs', 'priority', 'tech_packs_priority_valid'],
     ['tech_packs', 'status', 'tech_packs_sent_is_dated'],
+    // 0111: bare predicates over NOT NULL columns. `created_by_vendor` is the
+    // load-bearing one — `= false` / `= true` on a NULL is UNKNOWN in both arms
+    // of _one_author, which would admit a request with no author at all.
+    ['tailor_requests', 'kind', 'tailor_requests_kind_valid'],
+    ['tailor_requests', 'subject', 'tailor_requests_subject_usable'],
+    ['tailor_requests', 'status', 'tailor_requests_status_valid'],
+    ['tailor_requests', 'created_by_vendor', 'tailor_requests_one_author'],
+    ['tailor_request_items', 'item_kind', 'tailor_request_items_kind_valid'],
+    ['tailor_request_items', 'item_kind', 'tailor_request_items_kind_has_its_reference'],
+    ['tailor_request_items', 'sort_order', 'tailor_request_items_sort_non_negative'],
+    ['tailor_request_messages', 'body', 'tailor_request_messages_body_usable'],
+    ['tailor_request_files', 'storage_key', 'tailor_request_files_is_whole'],
+    ['tailor_request_files', 'sha256', 'tailor_request_files_is_whole'],
+    ['tailor_request_files', 'media_type', 'tailor_request_files_is_whole'],
+    ['tailor_request_files', 'byte_size', 'tailor_request_files_is_whole'],
+    ['tailor_request_files', 'file_name', 'tailor_request_files_name_usable'],
+    // 0112. `points` is the subtle one: app.labels_usable(NULL) is TRUE (no
+    // rows to fail), so only the NOT NULL keeps an absent list out.
+    ['library_items', 'library', 'library_items_catalogue_only_on_work'],
+    ['vendor_tags', 'kind', 'vendor_tags_kind_valid'],
+    ['garment_measure_types', 'name', 'garment_measure_types_name_usable'],
+    ['garment_measure_types', 'points', 'garment_measure_types_points_counted'],
+    ['garment_measure_types', 'points', 'garment_measure_types_points_usable'],
+    ['measurement_guide_values', 'garment_type', 'measurement_guide_values_garment_usable'],
+    ['measurement_guide_values', 'point', 'measurement_guide_values_point_usable'],
+    ['measurement_guide_values', 'value_text', 'measurement_guide_values_value_usable'],
+    ['measurement_guide_values', 'source', 'measurement_guide_values_source_valid'],
+    ['measurement_guide_images', 'storage_key', 'measurement_guide_images_is_whole'],
+    ['measurement_guide_images', 'sha256', 'measurement_guide_images_is_whole'],
+    ['measurement_guide_images', 'media_type', 'measurement_guide_images_is_whole'],
+    ['measurement_guide_images', 'byte_size', 'measurement_guide_images_is_whole'],
+    ['measurement_charts', 'storage_key', 'measurement_charts_is_whole'],
+    ['measurement_charts', 'sha256', 'measurement_charts_is_whole'],
+    ['measurement_charts', 'media_type', 'measurement_charts_is_whole'],
+    ['measurement_charts', 'byte_size', 'measurement_charts_is_whole'],
+    // 0113.
+    ['material_requests', 'direction', 'material_requests_direction_valid'],
+    ['tailor_budget_lines', 'scene_key', 'tailor_budget_lines_scene_key_is_derived'],
+    ['tailor_budget_lines', 'garments', 'tailor_budget_lines_garments_positive'],
+    ['tailor_budget_lines', 'per_garment_minor', 'tailor_budget_lines_budget_non_negative'],
+    ['tailor_budget_lines', 'currency', 'tailor_budget_lines_currency_shape'],
+    // 0114. `member_ids` NULL would make cardinality() NULL and both arms of
+    // _members_match UNKNOWN, admitting a team share that names nobody.
+    ['raw_material_shares', 'audience', 'raw_material_shares_audience_valid'],
+    ['raw_material_shares', 'audience', 'raw_material_shares_members_match'],
+    ['raw_material_shares', 'member_ids', 'raw_material_shares_members_match'],
+    ['raw_material_shares', 'audience', 'raw_material_shares_lands_somewhere'],
+    // 0115–0117 (Prompt 4b). Bare predicates over NOT NULL columns; and the two
+    // authorship CHECKs, where `= false` / `= true` on a NULL `created_by_vendor`
+    // would leave both arms UNKNOWN and admit a row with no author at all.
+    ['vendor_access_links', 'token_sha256', 'vendor_access_links_sha256_shape'],
+    ['vendor_access_links', 'label', 'vendor_access_links_label_usable'],
+    ['vendor_team_members', 'name', 'vendor_team_members_name_usable'],
+    ['vendor_contacts', 'name', 'vendor_contacts_name_usable'],
+    ['vendor_contacts', 'relation', 'vendor_contacts_relation_valid'],
+    ['vendor_private_clients', 'name', 'vendor_private_clients_name_usable'],
+    ['vendor_private_clients', 'orders', 'vendor_private_clients_orders_non_negative'],
+    ['vendor_proposals', 'title', 'vendor_proposals_title_usable'],
+    ['vendor_proposals', 'client_name', 'vendor_proposals_client_usable'],
+    ['vendor_proposals', 'delivery_days', 'vendor_proposals_days_positive'],
+    ['vendor_proposals', 'status', 'vendor_proposals_status_valid'],
+    ['vendor_proposals', 'status', 'vendor_proposals_sent_whole'],
+    ['vendor_proposal_lines', 'style', 'vendor_proposal_lines_style_usable'],
+    ['vendor_proposal_lines', 'quantity', 'vendor_proposal_lines_quantity_positive'],
+    ['vendor_proposal_lines', 'rate_minor', 'vendor_proposal_lines_rate_non_negative'],
+    ['vendor_proposal_lines', 'currency', 'vendor_proposal_lines_currency_valid'],
+    ['vendor_proposal_lines', 'sort_order', 'vendor_proposal_lines_sort_non_negative'],
+    ['vendor_cost_lines', 'label', 'vendor_cost_lines_label_usable'],
+    ['vendor_cost_lines', 'currency', 'vendor_cost_lines_currency_valid'],
+    ['vendor_cost_lines', 'sort_order', 'vendor_cost_lines_sort_non_negative'],
+    ['library_items', 'created_by_vendor', 'library_items_one_author'],
+    ['library_items', 'library', 'library_items_one_author'],
+    ['vendor_tags', 'created_by_vendor', 'vendor_tags_one_author'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -8596,6 +9158,125 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'production_houses_city_usable',
       'production_houses_founded_in_range',
       'script_loglines_logline_usable',
+
+      /*
+       * 0111–0113 — the Tailor Network as preview25 draws it. Each has a
+       * refusal test above, named. Every nullable column opens on IS NULL
+       * (note, quantity, budget, change_key, scene_key, caption, shot, the
+       * catalogue's five facts, sizes, unit, supplier, the box and pickup);
+       * the either-or CHECKs (_budget_is_money, _one_author, the catalogue's
+       * money, a dispatch's workshop) are built only from IS [NOT] NULL leaves
+       * and comparisons over NOT NULL columns, so they are TRUE or FALSE.
+       * The bare predicates' columns are pinned in LOAD_BEARING above.
+       */
+      'tailor_requests_kind_valid',
+      'tailor_requests_subject_usable',
+      'tailor_requests_note_usable',
+      'tailor_requests_status_valid',
+      'tailor_requests_quantity_positive',
+      'tailor_requests_budget_is_money',
+      'tailor_requests_one_author',
+      'tailor_request_items_kind_valid',
+      'tailor_request_items_kind_has_its_reference',
+      'tailor_request_items_change_key_is_derived',
+      'tailor_request_items_scene_key_is_derived',
+      'tailor_request_items_caption_usable',
+      'tailor_request_items_sort_non_negative',
+      'tailor_request_messages_body_usable',
+      'tailor_request_messages_one_author',
+      'tailor_request_files_is_whole',
+      'tailor_request_files_name_usable',
+      'library_items_catalogue_only_on_work',
+      'library_items_made_for_usable',
+      'library_items_made_for_name_usable',
+      'library_items_consumption_usable',
+      'library_items_catalogue_money',
+      'vendor_tags_kind_valid',
+      'garment_measure_types_name_usable',
+      'garment_measure_types_points_counted',
+      'garment_measure_types_points_usable',
+      'measurement_guides_scene_key_is_derived',
+      'measurement_guides_shot_usable',
+      'measurement_guide_values_garment_usable',
+      'measurement_guide_values_point_usable',
+      'measurement_guide_values_value_usable',
+      'measurement_guide_values_source_valid',
+      'measurement_guide_images_is_whole',
+      'measurement_charts_is_whole',
+      'patterns_sizes_usable',
+      'material_requests_direction_valid',
+      'material_requests_unit_usable',
+      'material_requests_supplier_usable',
+      'inventory_items_dispatch_has_a_workshop',
+      'tailor_budget_lines_scene_key_is_derived',
+      'tailor_budget_lines_change_key_is_derived',
+      'tailor_budget_lines_garments_positive',
+      'tailor_budget_lines_budget_non_negative',
+      'tailor_budget_lines_currency_shape',
+      'shipments_box_non_negative',
+      'shipments_pickup_slot_usable',
+      'shipments_pickup_address_usable',
+      'shipments_deliver_address_usable',
+
+      /*
+       * 0114. `tailor_request_items_kind_valid` was re-created with one more
+       * kind and keeps its name and its test. The share log's three CHECKs
+       * read NOT NULL columns and IS [NOT] NULL leaves only; each has a
+       * refusal test above.
+       */
+      'raw_material_shares_audience_valid',
+      'raw_material_shares_members_match',
+      'raw_material_shares_lands_somewhere',
+
+      /*
+       * 0115–0117 — the workshop's own desk (Prompt 4b). Every nullable column
+       * is tested `IS NULL OR …` first; every bare predicate reads a NOT NULL
+       * column pinned in LOAD_BEARING above; the both-or-neither and
+       * exactly-one CHECKs use IS [NOT] NULL leaves only. Each has a refusal
+       * test above.
+       */
+      'vendor_access_links_sha256_shape',
+      'vendor_access_links_label_usable',
+      'vendor_access_links_revoked_whole',
+      'vendors_about_usable',
+      'vendor_team_members_name_usable',
+      'vendor_team_members_skill_usable',
+      'vendor_team_members_phone_usable',
+      'vendor_contacts_name_usable',
+      'vendor_contacts_relation_valid',
+      'vendor_contacts_items_usable',
+      'vendor_contacts_phone_usable',
+      'vendor_contacts_city_usable',
+      'vendor_private_clients_name_usable',
+      'vendor_private_clients_kind_usable',
+      'vendor_private_clients_phone_usable',
+      'vendor_private_clients_city_usable',
+      'vendor_private_clients_orders_non_negative',
+      'vendor_private_clients_value_is_money',
+      'vendor_notes_title_usable',
+      'vendor_notes_body_usable',
+      'vendor_notes_scene_key_is_derived',
+      'vendor_notes_locked_has_content',
+      'vendor_proposals_title_usable',
+      'vendor_proposals_client_usable',
+      'vendor_proposals_days_positive',
+      'vendor_proposals_terms_usable',
+      'vendor_proposals_status_valid',
+      'vendor_proposals_sent_whole',
+      'vendor_proposal_lines_style_usable',
+      'vendor_proposal_lines_quantity_positive',
+      'vendor_proposal_lines_rate_non_negative',
+      'vendor_proposal_lines_currency_valid',
+      'vendor_proposal_lines_sort_non_negative',
+      'vendor_cost_lines_label_usable',
+      'vendor_cost_lines_sub_usable',
+      'vendor_cost_lines_change_key_is_derived',
+      'vendor_cost_lines_figures_non_negative',
+      'vendor_cost_lines_days_non_negative',
+      'vendor_cost_lines_currency_valid',
+      'vendor_cost_lines_sort_non_negative',
+      'library_items_one_author',
+      'vendor_tags_one_author',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

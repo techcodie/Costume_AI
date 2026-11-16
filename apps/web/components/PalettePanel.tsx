@@ -29,6 +29,7 @@
  */
 'use client';
 
+import { Why } from './Why';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -409,9 +410,11 @@ export function PalettePanel({ scriptId, onSaved }: {
       <h2 className="panel__headline">A palette, and why each colour is in it</h2>
       <p className="panel__detail">
         This governs what we <b>choose</b> for a garment the script says nothing about.
-        It never touches what the script <b>specified</b> — a red coat stays red against
-        an all-blue palette, because the writer&apos;s word is not a suggestion.
       </p>
+      <Why>
+        It never touches what the script <b>specified</b> — a red coat stays red against an
+        all-blue palette, because the writer&apos;s word is not a suggestion.
+      </Why>
 
       {notice !== null ? (
         <p className="sheet-bar__merge-error" role="alert" data-testid="palette-notice">{notice}</p>
@@ -599,7 +602,7 @@ export function PalettePanel({ scriptId, onSaved }: {
         into one `attributes` array could not produce the sentence at all.
       */}
       <div className="palette__conflicts" data-testid="palette-conflicts">
-        <div className="panel__eyebrow">WHERE THE SCRIPT DISAGREES</div>
+        <div className="panel__eyebrow panel__eyebrow--phrase">Where the script disagrees</div>
         {data.palette === null ? (
           <p className="summary__unset">Set a palette to see this.</p>
         ) : data.conflicts.length === 0 ? (

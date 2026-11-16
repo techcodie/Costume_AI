@@ -241,6 +241,13 @@ export interface LibrarySpec {
    * create before anything is written. Returns the sentence a 400 carries, or null.
    */
   check?: (values: ReadonlyMap<string, FieldValue>, hasImage: boolean) => string | null;
+  /**
+   * A CHECK the database enforces across fields (or across a stored row and an
+   * update), and the sentence a 400 carries when it refuses. Keyed by the
+   * constraint's name, so a refusal by a DIFFERENT constraint is still a 500
+   * that somebody looks at, never a misleading sentence.
+   */
+  refusals?: Readonly<Record<string, string>>;
 }
 
 interface Row extends Record<string, unknown> {
@@ -261,6 +268,8 @@ export function toItem(spec: LibrarySpec, row: Row, storage: Storage | null): Re
   const out: Record<string, unknown> = { id: row.id };
   for (const f of spec.fields) {
     const v = row[f.column];
+    // A bigint column (money in minor units) arrives as a string; a whole number goes out as a number.
+    if (f.kind === 'int' && typeof v === 'string') { out[f.key] = Number(v); continue; }
     out[f.key] = f.kind === 'date' ? iso(v)?.slice(0, 10) ?? null : (v ?? (f.kind === 'list' ? [] : null));
   }
   out['createdAt'] = iso(row.created_at);
@@ -309,6 +318,13 @@ async function readItem(tx: OrgTx, spec: LibrarySpec, id: string, userId: string
 
 function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === '23505';
+}
+
+/** The spec's sentence for a CHECK it names, or null. */
+function refusalOf(spec: LibrarySpec, error: unknown): string | null {
+  const e = error as { code?: string; constraint_name?: string } | null;
+  if (e?.code !== '23514' || e.constraint_name === undefined) return null;
+  return spec.refusals?.[e.constraint_name] ?? null;
 }
 
 /** Every `ref` field's row must be visible through RLS; another org's id is a 404. */
@@ -390,6 +406,8 @@ export function registerLibrary(
       if (isUniqueViolation(error) && spec.duplicate !== undefined) {
         return reply.code(409).send({ error: spec.duplicate });
       }
+      const refused = refusalOf(spec, error);
+      if (refused !== null) return reply.code(400).send({ error: refused });
       throw error;
     }
     const row = await readItem(tx, spec, id, membership.userId);
@@ -434,6 +452,8 @@ export function registerLibrary(
       if (isUniqueViolation(error) && spec.duplicate !== undefined) {
         return reply.code(409).send({ error: spec.duplicate });
       }
+      const refused = refusalOf(spec, error);
+      if (refused !== null) return reply.code(400).send({ error: refused });
       throw error;
     }
     const row = await readItem(tx, spec, id, membership.userId);

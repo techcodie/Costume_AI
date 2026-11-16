@@ -28,7 +28,7 @@ export default async function StudentsGlossary(): Promise<React.ReactElement> {
     <PageShell
       active="student-glossary" workspace="students"
       title={<>Glos<em>sary</em></>}
-      crumb={<span data-testid="students-glossary-crumb">{session === null ? 'NOT SIGNED IN' : 'Screenplay and costume-breakdown vocabulary'}</span>}
+      crumb={<span data-testid="students-glossary-crumb">{session === null ? 'Not signed in' : 'Screenplay and costume-breakdown vocabulary'}</span>}
     >
 
     {session === null ? <NoSession /> : null}

@@ -1,8 +1,10 @@
 'use client';
 
 /**
- * THE PROFILE TAB (design 9815–9856): Workshop details, autosaving; branches as
- * chips; the catalogue of past work; this workshop's orders; your team's reviews.
+ * WORKSHOP DETAILS, ORDERS AND YOUR TEAM'S REVIEWS — what was the Profile tab
+ * (design 9815–9856). Since preview25 (Update 3, Prompt 3b) it sits in a fold
+ * at the foot of the Catalogue tab, closed by default; nothing was removed. The
+ * catalogue of past work it used to hold is the Catalogue tab itself.
  *
  * ── AUTOSAVE SENDS THE WHOLE FORM ──
  *
@@ -20,7 +22,6 @@ import {
 import { useAutosave } from '../lib/use-autosave';
 import { money } from '../lib/money';
 import { ConfirmAction } from './ConfirmAction';
-import { LibraryGrid } from './LibraryGrid';
 
 /* ── workshop details ─────────────────────────────────────────────────────── */
 
@@ -363,7 +364,7 @@ function VendorReviews({ vendorId }: { vendorId: string }): React.ReactElement {
         <label className="visually-hidden" htmlFor="review-rating">Your rating</label>
         <select id="review-rating" className="pid__select" value={rating} data-testid="review-rating" onChange={(e) => setRating(e.target.value)}>
           <option value="">Your rating…</option>
-          {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{'★'.repeat(n)} {n}</option>)}
+          {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} of 5</option>)}
         </select>
         <label className="visually-hidden" htmlFor="review-comment">Your comment</label>
         <input id="review-comment" className="phx__input" placeholder="What was it like to work with them? (optional)"
@@ -376,7 +377,7 @@ function VendorReviews({ vendorId }: { vendorId: string }): React.ReactElement {
       <ul className="tprof__reviews">
         {(reviews ?? []).map((r) => (
           <li key={r.id} className="tprof__review" data-testid="review" data-review={r.id}>
-            <span className="tprof__mono">{'★'.repeat(r.rating)}<span className="visually-hidden">{r.rating} of 5</span></span>
+            <span className="tprof__mono" data-testid="review-rating-value">{r.rating} of 5</span>
             {r.comment === null ? null : <p>{r.comment}</p>}
             <span className="tprof__who">{addedBy(r.author, r.updatedAt)}</span>
           </li>
@@ -391,24 +392,7 @@ function VendorReviews({ vendorId }: { vendorId: string }): React.ReactElement {
 export function TailorProfileTab({ vendor, projectId }: { vendor: TailorVendor; projectId: string }): React.ReactElement {
   return (
     <div className="tprof__profile">
-      <div className="tprof__two">
-        <WorkshopDetails vendor={vendor} />
-        <section className="tprof__panel" data-testid="catalogue">
-          <div className="tprof__panel-head"><h3 className="tprof__panel-title">Catalogue · Past work</h3></div>
-          <p className="tprof__muted">Garments this workshop has produced — used as reference when assigning new work.</p>
-          <LibraryGrid
-            listUrl={`/api/tailors/${vendor.id}/work`} itemBase="/api/library-items"
-            noun="piece" image layout="grid" limit={8} testid="catalogue-grid" exportName="catalogue.csv"
-            empty={{ line: 'Pieces this workshop has made go here, with a photo of each.', lineArt: 'coat' }}
-            fields={[
-              { key: 'title', label: 'Title', kind: 'text', required: true, max: 120 },
-              { key: 'category', label: 'Category', kind: 'text', max: 60 },
-              { key: 'year', label: 'Year', kind: 'int' },
-            ]}
-            metaKeys={['category', 'year']}
-          />
-        </section>
-      </div>
+      <WorkshopDetails vendor={vendor} />
       <VendorOrders vendorId={vendor.id} projectId={projectId} />
       <VendorReviews vendorId={vendor.id} />
     </div>

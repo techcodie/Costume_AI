@@ -1,9 +1,9 @@
 /**
- * THE REGROUPED NAVIGATION, AND WHICH ITEM IS LIT.
+ * THE NAVIGATION, AND WHICH ITEM IS LIT.
  *
- * Every route lights up exactly ONE nav item, and detail pages light up their
- * list's section. Asserted by test id and `aria-current`, never by position
- * in the rail — the order of the groups is the thing that changed.
+ * Every route lights up exactly ONE navigation item — in the sidebar OR in the
+ * Menu bar, never both — and detail pages light up their list's section.
+ * Asserted by test id and `aria-current`, never by position in the rail.
  */
 import { expect, test } from '@playwright/test';
 
@@ -12,67 +12,75 @@ import { seedOrg, useSession } from './fixtures';
 
 test.describe("the navigation is the design's", () => {
   /*
-   * WORKSPACE / PRODUCTION / INSPIRATION are the design's own groups
-   * (preview17.html 5223–5278), restored for the prototype parity build after
-   * the teacher's review; they replaced Script / Wardrobe / Budget & makers /
-   * Paperwork / Setup / Shop. STUDIO TOOLS holds every page the design never
-   * had, so nothing that existed became unreachable. Read from the inventory
-   * itself, so a regroup is reviewed here.
+   * MY SPACE / OPERATIONS / WORKSPACE / PRODUCTION / INSPIRATION are preview25's
+   * own groups for the costume designer (markup 6140–6213), taken by Update 2's
+   * Prompt 2b with Update 3's amendment. They replaced preview17's three groups
+   * and the STUDIO TOOLS group; every page that left the sidebar is a tab on its
+   * parent (Cast & Mood, Costume Workspace, Summary, Revision History) or an
+   * entry in the Menu bar (Embroidery Studio, Design Requests), so nothing that
+   * existed became unreachable. Read from the inventory itself, so a regroup is
+   * reviewed here.
    */
-  test('the groups are Workspace, Production, Inspiration and Studio tools', async () => {
-    expect(GROUPS.map((g) => g.label)).toEqual(['Workspace', 'Production', 'Inspiration', 'Studio tools']);
+  test('the groups are My Space, Operations, Workspace, Production and Inspiration', async () => {
+    expect(GROUPS.map((g) => g.label)).toEqual(['My Space', 'Operations', 'Workspace', 'Production', 'Inspiration']);
     const keysOf = (label: string): string[] =>
       GROUPS.find((g) => g.label === label)?.items.map((i) => i.key) ?? [];
+    expect(keysOf('My Space')).toEqual(['designer', 'tailor-requests']);
+    expect(keysOf('Operations')).toEqual(['billing', 'couriers', 'inventory', 'patterns']);
     expect(keysOf('Workspace')).toEqual(['dashboard', 'projects', 'scene', 'content-studio', 'characters', 'sizes']);
     expect(keysOf('Production')).toEqual(['houses', 'content', 'budget-overview', 'vendors']);
     expect(keysOf('Inspiration')).toEqual(['moodboard', 'report-library', 'settings']);
-    expect(keysOf('Studio tools')).toEqual(
-      ['cast', 'costume', 'embroidery', 'design-requests', 'reports', 'breakdown', 'history'],
-    );
     // No group is folded: every page stays one click away.
     expect(GROUPS.filter((g) => g.collapsed === true)).toEqual([]);
     // The design's labels, exactly.
     const nameOf = (key: string): string | undefined =>
       GROUPS.flatMap((g) => g.items).find((i) => i.key === key)?.name;
-    expect([nameOf('dashboard'), nameOf('projects'), nameOf('report-library'), nameOf('vendors')])
-      .toEqual(['Dashboard', 'Projects', 'Reports', 'Tailor Network']);
+    expect([nameOf('designer'), nameOf('dashboard'), nameOf('houses'), nameOf('report-library'), nameOf('vendors')])
+      .toEqual(['Designer House', 'Dashboard', 'Production House Directory', 'Reports', 'Tailor Network']);
   });
 
   /*
-   * Sidebar routes light exactly one sidebar item.
-   *
-   * WORKSPACE routes are the exception, deliberately: Budget Calc and Movie
-   * Merch moved from the sidebar to the design's Workspaces bar, so their
-   * routes light the bar item and NO sidebar item — lighting an unrelated
-   * sidebar item would point at the wrong place. They are asserted below.
+   * Sidebar routes light exactly one sidebar item. A page that became a tab
+   * lights its parent: Cast & Mood lights Characters, the Costume Workspace
+   * lights Scene Studio, Summary and Revision History light Reports, the
+   * budget plan lights Budgeting.
    */
   const LIT: readonly (readonly [string, string])[] = [
     ['/dashboard', 'dashboard'],
     ['/scene', 'scene'],
     ['/scene/flow', 'scene'],
+    ['/costume', 'scene'],
     ['/characters', 'characters'],
-    ['/cast', 'cast'],
-    ['/costume', 'costume'],
+    ['/cast', 'characters'],
     ['/measurements', 'sizes'],
     ['/measurements/families', 'sizes'],
     ['/measurements/analytics', 'sizes'],
     ['/measurements/specs', 'sizes'],
     ['/moodboards', 'moodboard'],
-    ['/design-requests', 'design-requests'],
     ['/vendors', 'vendors'],
-    ['/summary', 'reports'],
-    ['/history', 'history'],
+    ['/summary', 'report-library'],
+    ['/history', 'report-library'],
+    ['/reports', 'report-library'],
+    ['/budget', 'budget-overview'],
+    ['/budget/actuals', 'budget-overview'],
+    ['/budget/overview', 'budget-overview'],
     ['/projects', 'projects'],
     ['/settings', 'settings'],
+    ['/designer', 'designer'],
+    ['/designer/research', 'designer'],
+    ['/designer/billing', 'billing'],
+    ['/designer/couriers', 'couriers'],
+    ['/designer/inventory', 'inventory'],
+    ['/designer/patterns', 'patterns'],
   ];
 
-  const WORKSPACE_LIT: readonly (readonly [string, string])[] = [
-    ['/budget', 'budget'],
-    ['/budget/actuals', 'budget'],
-    ['/merchandise', 'merchandise'],
-    // Designer Home (Prompt 5) is a workspace too.
-    ['/designer', 'designer'],
-    ['/designer/closet', 'designer'],
+  /* Menu bar routes light their dropdown (by its current entry) or their link. */
+  const MENU_LIT: readonly (readonly [string, string])[] = [
+    ['/design-requests', 'menu-create'],
+    ['/embroidery', 'menu-create'],
+    ['/designer/closet', 'menu-library'],
+    ['/designer/clients', 'menu-people'],
+    ['/merchandise', 'workspace-merchandise'],
   ];
 
   test('every route lights exactly one item, and it is the right one', async ({ page, context }) => {
@@ -85,14 +93,17 @@ test.describe("the navigation is the design's", () => {
       await expect(lit, `${route} should light nav-${key}`).toHaveAttribute('data-testid', `nav-${key}`);
       // The breadcrumb names the same section the nav lit.
       await expect(page.getByTestId('breadcrumbs')).toBeVisible();
-      // And no workspace claims a sidebar page.
-      await expect(page.locator('[data-testid="workspaces-bar"] [aria-current="page"]')).toHaveCount(0);
+      // And nothing in the Menu bar claims a sidebar page.
+      await expect(page.locator('[data-testid="menubar"] [aria-current="page"]'), `${route} lights no Menu item`).toHaveCount(0);
     }
-    for (const [route, key] of WORKSPACE_LIT) {
+    for (const [route, testid] of MENU_LIT) {
       await page.goto(route);
-      const current = page.locator('[data-testid="workspaces-bar"] [aria-current="page"]');
-      await expect(current, `${route} should light workspace-${key}`).toHaveCount(1);
-      await expect(current).toHaveAttribute('data-testid', `workspace-${key}`);
+      await expect(page.locator('[data-testid="menubar"] [aria-current="page"]'), `${route} lights one Menu item`).toHaveCount(1);
+      if (testid.startsWith('menu-')) {
+        await expect(page.getByTestId(testid), route).toHaveAttribute('data-current', 'true');
+      } else {
+        await expect(page.getByTestId(testid), route).toHaveAttribute('aria-current', 'page');
+      }
       await expect(page.locator('.nav [aria-current="page"]'), `${route} lights no sidebar item`).toHaveCount(0);
       await expect(page.getByTestId('breadcrumbs')).toBeVisible();
     }

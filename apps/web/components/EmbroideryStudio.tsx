@@ -33,6 +33,7 @@
  */
 'use client';
 
+import { Why } from './Why';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import {
@@ -1452,7 +1453,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
           </section>
 
           <section className="emb__block">
-            <Step n={5} label="Save to a costume" />
+            <Step n={5} label="Save to costume" />
             <label className="emb__field">
               <span className="emb__field-label">Character</span>
               <select
@@ -1748,9 +1749,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
             </span>
           </div>
           <p className="emb__caption">
-            <b>Preview PNG — not a DST/PES machine file.</b> A machine file is a
-            separate digitising step this does not do, so the export must not be
-            sent to a machine shop as though it were one.{' '}
+            <b>Preview PNG — not a DST/PES machine file.</b>{' '}
             <span data-testid="emb-count-caveat">
               The stitch count above is this preview&rsquo;s, not a
               machine&rsquo;s: the fill is drawn more openly than it would be
@@ -1758,6 +1757,10 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               quote from it.
             </span>
           </p>
+          <Why>
+            A machine file is a separate digitising step this does not do, so the export must not
+            be sent to a machine shop as though it were one.
+          </Why>
         </section>
 
         {/* ── RIGHT · the threads, the placement, the costume ── */}

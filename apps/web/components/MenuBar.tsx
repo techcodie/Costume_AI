@@ -1,0 +1,166 @@
+'use client';
+
+/**
+ * THE MENU BAR (preview25 markup 6228–6262; CSS 5707–5713) — at the top of
+ * the main column on every Designer page. Not sticky.
+ *
+ * People, My Library and Create are dropdowns of Designer House's own screens;
+ * Movie Merchandise, Freelancers and Costume Marketplace are links; Search ⌘K
+ * and Help sit at the right end. The inventory is `MENU_DROPDOWNS` and
+ * `MENU_LINKS` in lib/nav.ts, which a spec can import; this file only draws it.
+ *
+ * ── CURRENT ──
+ *
+ * A route marks exactly one navigation item current, in the sidebar OR here.
+ * Here that is the entry link itself (`aria-current="page"`, present in the
+ * DOM even while its panel is closed) and, for a reader scanning the bar, its
+ * dropdown button is drawn as current too.
+ *
+ * ── PANELS ARE FIXED, NOT ABSOLUTE ──
+ *
+ * Below 768px the bar scrolls sideways inside itself, and a scrolling box
+ * clips anything absolutely positioned inside it. So an open panel is placed
+ * with `position: fixed` at the button's own rectangle: it is never clipped,
+ * and the page never scrolls sideways.
+ */
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { MENU_DROPDOWNS, MENU_LINKS, menuKeyFor } from '../lib/nav';
+import { OPEN_PALETTE_EVENT } from './CommandPalette';
+import { HelpButton } from './HelpPanel';
+import { NavIcon } from './NavIcon';
+
+interface Place { top: number; left: number }
+
+export function MenuBar({ active, counts = {} }: {
+  /** The page key PageShell was given. */
+  active: string;
+  /** Counts beside Menu entries, keyed by entry key; a missing or null count shows nothing. */
+  counts?: Record<string, number | null>;
+}): React.ReactElement {
+  const current = menuKeyFor(active);
+  const [open, setOpen] = useState<string | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
+  const bar = useRef<HTMLElement>(null);
+  const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const close = useCallback((focusKey?: string) => {
+    setOpen(null);
+    setPlace(null);
+    if (focusKey !== undefined) buttons.current[focusKey]?.focus();
+  }, []);
+
+  const toggle = (key: string): void => {
+    if (open === key) { close(); return; }
+    const rect = buttons.current[key]?.getBoundingClientRect();
+    if (rect !== undefined) {
+      const width = 260;
+      const left = Math.max(16, Math.min(rect.left, window.innerWidth - width - 16));
+      setPlace({ top: rect.bottom + 6, left });
+    }
+    setOpen(key);
+  };
+
+  useEffect(() => {
+    if (open === null) return undefined;
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') close(open); };
+    const onDown = (e: MouseEvent): void => {
+      if (bar.current !== null && !bar.current.contains(e.target as Node)) close();
+    };
+    const onMove = (): void => close();
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
+    };
+  }, [open, close]);
+
+  return (
+    <nav className="menubar" aria-label="Menu" data-testid="menubar" ref={bar}>
+      <div className="menubar__items">
+        {MENU_DROPDOWNS.map((d) => {
+          const isOpen = open === d.key;
+          const isCurrent = current === d.key;
+          return (
+            <div key={d.key} className={`menubar__dd${isOpen ? ' is-open' : ''}${isCurrent ? ' is-current' : ''}`}>
+              <button
+                ref={(el) => { buttons.current[d.key] = el; }}
+                type="button"
+                className="menubar__button"
+                aria-expanded={isOpen}
+                aria-controls={`menubar-panel-${d.key}`}
+                data-testid={`menu-${d.key}`}
+                data-current={isCurrent ? 'true' : undefined}
+                onClick={() => toggle(d.key)}
+              >
+                <NavIcon name={d.key} />
+                <span>{d.name}</span>
+                <span className="menubar__caret" aria-hidden="true">▾</span>
+              </button>
+              <div
+                id={`menubar-panel-${d.key}`}
+                className="menubar__panel"
+                hidden={!isOpen}
+                style={isOpen && place !== null ? { top: place.top, left: place.left } : undefined}
+              >
+                <div className="menubar__panel-head">{d.name}</div>
+                {d.entries.map((e) => {
+                  const count = counts[e.key];
+                  return (
+                    <Link
+                      key={e.key}
+                      href={e.href}
+                      className={`menubar__entry${active === e.key ? ' is-current' : ''}`}
+                      aria-current={active === e.key ? 'page' : undefined}
+                      data-testid={e.testid}
+                      onClick={() => close()}
+                    >
+                      <NavIcon name={e.key} />
+                      <span className="menubar__entry-name">{e.name}</span>
+                      {count === undefined || count === null ? null : (
+                        <span className="menubar__count" data-testid={e.testid.replace('designer-entry-', 'designer-count-')}>{count}</span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+        <span className="menubar__sep" aria-hidden="true" />
+        {MENU_LINKS.map((l) => (
+          <Link
+            key={l.key}
+            href={l.href}
+            className={`menubar__link${current === l.key ? ' is-current' : ''}`}
+            aria-current={current === l.key ? 'page' : undefined}
+            data-testid={l.testid}
+          >
+            <NavIcon name={l.key} />
+            <span>{l.name}</span>
+          </Link>
+        ))}
+      </div>
+      <div className="menubar__tools">
+        <button
+          type="button"
+          className="menubar__icon"
+          data-testid="sidebar-search"
+          aria-label="Search"
+          title="Search or jump to… (⌘K)"
+          onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
+        >
+          <NavIcon name="search" />
+          <kbd className="menubar__kbd" aria-hidden="true">⌘K</kbd>
+        </button>
+        <HelpButton page={active} compact />
+      </div>
+    </nav>
+  );
+}

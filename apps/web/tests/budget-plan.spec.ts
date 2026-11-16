@@ -60,11 +60,15 @@ async function addLine(page: Page, costume: Locator, line: {
 }
 
 test.describe('the budget plan', () => {
-  test('Budgeting opens on the plan, with the actuals as its second tab', async ({ page, context }) => {
+  test('Budgeting opens on the plan, with the overview and the actuals as its other tabs', async ({ page, context }) => {
     const org = await seedOrg('plan-tabs');
     await useSession(context, org);
     await page.goto('/budget');
-    await expect(page.getByTestId('budget-tab')).toHaveCount(2);
+    // Three since Prompt 2b (preview25): "Across productions" left the sidebar and became a tab here.
+    await expect(page.getByTestId('budget-tab')).toHaveCount(3);
+    for (const tab of ['overview', 'plan', 'actuals']) {
+      await expect(page.locator(`[data-testid="budget-tab"][data-tab="${tab}"]`)).toHaveCount(1);
+    }
     await expect(page.locator('[data-testid="budget-tab"][data-tab="plan"]')).toHaveAttribute('aria-current', 'page');
     // A brand-new production: told what to do, not shown an empty calculator.
     await expect(page.getByTestId('breakdown-no-scripts')).toBeVisible();

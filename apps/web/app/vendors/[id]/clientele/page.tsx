@@ -1,14 +1,9 @@
-/** A tailor's Clientele tab: from this production (derived) and other clients (noted by your team). */
-import { TailorClientele } from '../../../../components/TailorClientele';
-import { TailorProfileFrame } from '../../../../components/TailorProfileFrame';
+/** Clientele moved to the workshop's own side in preview25 (Update 3, Prompt 3b); the old address opens the catalogue. */
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
-export default async function TailorClienteleTab({ params }: { params: Promise<{ id: string }> }): Promise<React.ReactElement> {
+export default async function TailorClienteleMoved({ params }: { params: Promise<{ id: string }> }): Promise<never> {
   const { id } = await params;
-  return (
-    <TailorProfileFrame id={id} tab="clientele">
-      {(vendor) => <TailorClientele vendorId={vendor.id} />}
-    </TailorProfileFrame>
-  );
+  redirect(`/vendors/${encodeURIComponent(id)}`);
 }

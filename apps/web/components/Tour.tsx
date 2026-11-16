@@ -1,8 +1,10 @@
 /**
  * "SHOW ME AROUND" — an optional tour of at most five steps, on Home.
  *
- * Offered ONCE: a small card asks, and either answer is remembered in browser
- * storage, so it never asks again. Reopened from Help at any time.
+ * NEVER OFFERED ON LOAD (Update 2, Prompt 2b, C.7): a card asking on the first
+ * visit was one more thing on a page the teacher found cluttered. The tour
+ * starts only from Help → "Show me around" (`help-start-tour`), or from the
+ * `?tour=1` link a page may give.
  *
  * It never blocks the page. There is no overlay, nothing is dimmed and focus
  * is not trapped; each step is a card in the corner that outlines the thing it
@@ -16,13 +18,11 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { START_TOUR_EVENT } from './HelpPanel';
 
-const OFFERED_KEY = 'costumeai.tour.offered';
-
 interface Step { target: string; title: string; body: string }
 
 /** Selectors are test ids and `data-tour` hooks — identities, not positions. */
 const STEPS: readonly Step[] = [
-  { target: '[data-testid="sidebar"]', title: 'The work, in order', body: 'The sidebar runs top to bottom in the order a breakdown is done: Script, then Wardrobe, then Budget & makers, then Paperwork.' },
+  { target: '[data-testid="sidebar"]', title: 'Where things are', body: 'The sidebar holds Designer House, its operations and this production\'s pages. The Menu bar above the page holds your people, your library and what you create.' },
   { target: '[data-testid="sidebar-search"]', title: 'Jump anywhere', body: 'Search pages, scenes by number or heading, characters and costumes. Press ⌘K or Ctrl+K from any page.' },
   { target: '[data-tour="checklist"]', title: 'What is next', body: 'The checklist shows which steps this production has done, and links each one to the page where it is done.' },
   { target: '[data-testid="help-button"]', title: 'Help on every page', body: 'What the page is for, how to do its main task, and the words it uses. Dotted-underlined words explain themselves when you hover or tab to them.' },
@@ -34,26 +34,16 @@ function present(selector: string): boolean {
 }
 
 export function Tour({ autostart = false }: { autostart?: boolean }): React.ReactElement | null {
-  const [offer, setOffer] = useState(false);
   const [step, setStep] = useState<number | null>(null);
   const steps = STEPS.slice(0, 5);
 
-  const remember = (): void => {
-    try { window.localStorage.setItem(OFFERED_KEY, '1'); } catch { /* asks again next time */ }
-  };
-
   const start = useCallback(() => {
-    setOffer(false);
-    remember();
     const first = steps.findIndex((s) => present(s.target));
     setStep(first < 0 ? null : first);
   }, [steps]);
 
   useEffect(() => {
     if (autostart) { start(); return undefined; }
-    let offered = false;
-    try { offered = window.localStorage.getItem(OFFERED_KEY) === '1'; } catch { offered = true; }
-    setOffer(!offered);
     window.addEventListener(START_TOUR_EVENT, start);
     return () => window.removeEventListener(START_TOUR_EVENT, start);
   }, [autostart, start]);
@@ -73,19 +63,6 @@ export function Tour({ autostart = false }: { autostart?: boolean }): React.Reac
     const after = steps.findIndex((s, i) => i > step && present(s.target));
     setStep(after < 0 ? null : after);
   };
-
-  if (offer) {
-    return (
-      <aside className="tour__card" aria-label="Tour" data-testid="tour-offer">
-        <p className="tour__title">New here?</p>
-        <p className="tour__body">A four-step look at where things are. You can skip it, and start it again from Help.</p>
-        <div className="tour__actions">
-          <button type="button" className="button button--small" onClick={start} data-testid="tour-start">Show me around</button>
-          <button type="button" className="button button--ghost button--small" onClick={() => { setOffer(false); remember(); }} data-testid="tour-dismiss">No thanks</button>
-        </div>
-      </aside>
-    );
-  }
 
   if (step === null) return null;
   const current = steps[step];

@@ -65,7 +65,7 @@ export default async function MoodboardsPage(): Promise<React.ReactElement> {
     <PageShell
       active="moodboard"
       title={<>Moodboards <em>Reference Images</em></>}
-      crumb={session === null ? 'NOT SIGNED IN' : (
+      crumb={session === null ? 'Not signed in' : (
         <span data-testid="moodboards-project-crumb">
           <span data-testid="moodboards-project-name">{projectTitle}</span>
           {' · references added by your team'}

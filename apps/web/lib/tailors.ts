@@ -36,6 +36,8 @@ export interface TailorVendor {
   assignmentCount: number;
   createdAt: string;
   tagline: string | null;
+  /** What the workshop wrote about itself on its desk (Prompt 4b); read-only here. */
+  about: string | null;
   speciality: string | null;
   masterTailor: string | null;
   teamSize: number | null;
@@ -44,7 +46,10 @@ export interface TailorVendor {
   website: string | null;
   videoUrl: string | null;
   hasCover: boolean;
+  /** The workshop's categories — what it makes. */
   tags: string[];
+  /** The workshop's services — what it does. */
+  services: string[];
   stats: VendorStats;
 }
 
@@ -72,10 +77,15 @@ export const KIND_LABEL: Record<string, string> = {
   dyer: 'Dyer', other: 'Other', raw_material: 'Raw materials', factory: 'Factory',
 };
 
-/** "★ 4.5 · 6 reviews by your team", or null — the tile then says "No reviews yet". */
+/**
+ * "4.5 of 5 · 6 reviews by your team", or null — the tile then says "No reviews yet".
+ *
+ * No star glyphs (Update 3: star ratings appear nowhere). The figure is your own
+ * team's average over stored reviews, and it says so in words.
+ */
 export function teamRating(stats: VendorStats): string | null {
   if (stats.reviewAverage === null || stats.reviewCount === 0) return null;
-  return `★ ${stats.reviewAverage.toFixed(1)} · ${stats.reviewCount} review${stats.reviewCount === 1 ? '' : 's'} by your team`;
+  return `${stats.reviewAverage.toFixed(1)} of 5 · ${stats.reviewCount} review${stats.reviewCount === 1 ? '' : 's'} by your team`;
 }
 
 /** "Due in 3 days" / "Due today" / "Overdue 2 days", from the API's own day count. */
@@ -99,18 +109,118 @@ export const PO_STATUS_LABEL: Record<string, string> = {
   ready: 'Ready', delivered: 'Delivered', cancelled: 'Cancelled',
 };
 
-/** The tabs of a tailor's profile, in the design's order. `built` flips per prompt. */
-export const TAILOR_TABS: readonly { key: string; label: string; path: string; built: boolean }[] = [
-  { key: 'profile', label: 'Profile', path: '', built: true },
-  { key: 'clientele', label: 'Clientele', path: '/clientele', built: true },
-  { key: 'guide', label: 'Measurement Guide', path: '/guide', built: true },
-  { key: 'moodboard', label: 'Moodboard', path: '/moodboard', built: true },
-  { key: 'patterns', label: 'Patterns Library', path: '/patterns', built: true },
-  { key: 'requests', label: 'Material Requests', path: '/requests', built: true },
-  { key: 'inventory', label: 'Inventory', path: '/inventory', built: true },
-  { key: 'budgeting', label: 'Budgeting', path: '/budgeting', built: true },
-  { key: 'shipping', label: 'Shipping', path: '/shipping', built: true },
+/**
+ * The nine tabs of a workshop's profile, in preview25's order and at its URLs
+ * (`TP_TABS`, design line 16357; Update 3, Prompt 3b). Each is a way of SENDING
+ * work to the workshop. Icons are the product's own line icons, never emoji.
+ * `/clientele` and `/requests` redirect: clientele moved to the workshop's side,
+ * and material requests became the Raw Material tab.
+ */
+export const TAILOR_TABS: readonly { key: string; label: string; path: string; icon: string }[] = [
+  { key: 'catalogue', label: 'Catalogue', path: '', icon: 'library' },
+  { key: 'guide', label: 'Measurement Guide', path: '/guide', icon: 'sizes' },
+  { key: 'glossary', label: 'Measurement Glossary', path: '/glossary', icon: 'reports' },
+  { key: 'moodboard', label: 'Moodboard', path: '/moodboard', icon: 'moodboard' },
+  { key: 'patterns', label: 'Patterns Library', path: '/patterns', icon: 'patterns' },
+  { key: 'raw-material', label: 'Raw Material', path: '/raw-material', icon: 'embroidery' },
+  { key: 'inventory', label: 'Inventory', path: '/inventory', icon: 'inventory' },
+  { key: 'budgeting', label: 'Budgeting', path: '/budgeting', icon: 'budget' },
+  { key: 'shipping', label: 'Shipping', path: '/shipping', icon: 'couriers' },
 ];
+
+/**
+ * THE WORKSHOP'S OWN DESK (Update 3, Prompt 4b): preview25's `TD_TABS_T`
+ * (design line 16428), in its order, each a URL under /tailor. `count` names
+ * the figure /v1/tailor/me returns for the tab, where it has one.
+ */
+export const DESK_TABS: readonly { key: string; label: string; path: string; icon: string; count?: string }[] = [
+  { key: 'inbox', label: 'Inbox', path: '', icon: 'tailor-requests', count: 'inbox' },
+  { key: 'gallery', label: 'My Gallery', path: '/gallery', icon: 'library', count: 'gallery' },
+  { key: 'orders', label: 'Orders board', path: '/orders', icon: 'projects' },
+  { key: 'clientele', label: 'Clientele', path: '/clientele', icon: 'dh-clients', count: 'clientele' },
+  { key: 'vendors', label: 'Vendors', path: '/vendors', icon: 'dh-vendors', count: 'vendors' },
+  { key: 'team', label: 'Team', path: '/team', icon: 'people', count: 'team' },
+  { key: 'notes', label: 'Notepad', path: '/notes', icon: 'history', count: 'notes' },
+  { key: 'proposals', label: 'Proposals', path: '/proposals', icon: 'reports', count: 'proposals' },
+  { key: 'costing', label: 'Cost breakup', path: '/costing', icon: 'budget' },
+  { key: 'services', label: 'Services & categories', path: '/services', icon: 'settings' },
+];
+
+/**
+ * A workshop's product categories and services, as preview25 offers them
+ * (`CAT_COLORS` and `TAILOR_SERVICES`, design lines 15504–15505). The design's
+ * colours are not carried: a chip's colour is a token chosen by its place in
+ * this list.
+ */
+export const WORKSHOP_CATEGORIES = [
+  'Period wear', 'Uniforms', 'Bridal', 'Ethnic wear', 'Menswear', 'Womenswear', 'Embroidery', 'Leather', 'Kidswear', 'Rentals',
+] as const;
+export const WORKSHOP_SERVICES = [
+  'Stitching', 'Pattern making', 'Embroidery', 'Alterations', 'Ageing & distressing', 'Dyeing', 'Rentals', 'On-set fittings', 'Sourcing',
+] as const;
+
+/** One catalogue piece as `GET /v1/vendors/:id/catalogue` returns it. */
+export interface CataloguePiece {
+  id: string;
+  title: string;
+  category: string | null;
+  year: number | null;
+  note: string | null;
+  madeFor: string | null;
+  madeForName: string | null;
+  consumption: string | null;
+  costMinor: number | null;
+  priceMinor: number | null;
+  currency: string | null;
+  imageUrl: string | null;
+  mediaType: string | null;
+  createdAt: string;
+  /** The member who added it; null when the workshop added it on its desk. */
+  createdBy: string | null;
+  /** The workshop added it itself (Prompt 4b) — read from the row, not guessed from a missing name. */
+  byWorkshop: boolean;
+}
+
+/** "Added by Rana Osei" / "Added by the workshop" — who put a piece in the catalogue. */
+export function pieceAuthor(p: Pick<CataloguePiece, 'createdBy' | 'byWorkshop'>): string {
+  if (p.byWorkshop) return 'Added by the workshop';
+  // A member's row always names its author (users.email is NOT NULL); never credit it to the workshop.
+  return p.createdBy === null ? 'Added by a member' : `Added by ${p.createdBy}`;
+}
+
+export interface Catalogue {
+  vendor: { id: string; name: string; city: string | null; address: string | null; phone: string | null; email: string | null };
+  products: CataloguePiece[];
+  productCount: number;
+  categories: { tag: string; count: number }[];
+  services: string[];
+}
+
+/** The Working-on production's breakdown, as the tabs read it (`GET /v1/projects/:id/tailor-breakdown`). */
+export interface TailorBreakdown {
+  script: { id: string; filename: string | null } | null;
+  scriptCount: number;
+  scenes: { key: string; number: string; numberIsPrinted: boolean; slug: string; characterIds: string[] }[];
+  characters: { id: string; name: string; normalized: string; performer: string | null }[];
+  costumes: { changeKey: string; characterId: string | null; characterName: string; label: string;
+    sceneKeys: string[]; garments: string[]; described: boolean }[];
+}
+
+/** "#3 · INT. DOCK - DAY": the number the breakdown gives (`#` marks our count) and the slug. */
+export function sceneLabel(scene: { number: string; slug: string }): string {
+  return `${scene.number} · ${scene.slug}`;
+}
+
+/**
+ * A category's colour, from the token palette, by its NAME — so one category
+ * is one colour on every card and every page. Deterministic; nothing stored.
+ */
+const CATEGORY_TONES = ['--monogram-1', '--monogram-2', '--monogram-3', '--monogram-4', '--monogram-5', '--monogram-6'] as const;
+export function categoryTone(tag: string): string {
+  let h = 0;
+  for (const ch of tag.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `var(${CATEGORY_TONES[h % CATEGORY_TONES.length] ?? '--monogram-1'})`;
+}
 
 /** Export exactly the rows on screen as CSV, quoting every cell. */
 export function downloadCsv(filename: string, header: readonly string[], rows: readonly (readonly (string | number | null)[])[]): void {

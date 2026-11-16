@@ -45,15 +45,24 @@ async function seedBills(org: Seeded): Promise<{ scriptId: string; vendorId: str
   });
 }
 
-test('the Operations entries and Vendors are reachable from the rail', async ({ page, context }) => {
+/*
+ * preview25 moved Operations from Designer Home's rail into the sidebar
+ * (layer 23, markup 6161), and Vendors into the Menu bar's People (Prompt 2b
+ * with Update 3's amendment d). Sidebar items are `nav-<key>`, which
+ * reachability.spec counts; the Menu entry kept its `designer-entry-vendors`.
+ */
+test('the Operations entries and Vendors are reachable from the sidebar and the Menu bar', async ({ page, context }) => {
   await signedIn(page, context, 'dop-rail');
   await page.goto('/designer');
-  for (const [key, href] of [['vendors', '/designer/vendors'], ['billing', '/designer/billing'], ['couriers', '/designer/couriers'],
+  for (const [key, href] of [['billing', '/designer/billing'], ['couriers', '/designer/couriers'],
     ['inventory', '/designer/inventory'], ['patterns', '/designer/patterns']]) {
-    await expect(page.getByTestId(`designer-entry-${key}`)).toHaveAttribute('href', href ?? '');
+    await expect(page.getByTestId(`nav-${key}`)).toHaveAttribute('href', href ?? '');
   }
-  await page.getByTestId('designer-entry-billing').click();
-  await expect(page.getByTestId('designer-entry-billing')).toHaveAttribute('aria-current', 'page');
+  await page.getByTestId('menu-people').click();
+  await expect(page.getByTestId('designer-entry-vendors')).toHaveAttribute('href', '/designer/vendors');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('nav-billing').click();
+  await expect(page.getByTestId('nav-billing')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('billing-tab-purchase')).toHaveAttribute('aria-current', 'page');
 });
 
@@ -216,7 +225,7 @@ test('at 390px nothing scrolls sideways on the Operations screens', async ({ pag
   for (const route of ['/designer/billing', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
     '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns']) {
     await page.goto(route);
-    await expect(page.getByTestId('designer-rail')).toBeVisible();
+    await expect(page.getByTestId('designer-home')).toBeVisible();
     await expect(page.getByTestId('billing-summary').or(page.getByTestId('designer-vendors')).or(page.getByTestId('shipments-across'))
       .or(page.getByTestId('inventory')).or(page.getByTestId('patterns')).first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

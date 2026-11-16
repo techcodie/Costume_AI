@@ -40,7 +40,7 @@ export default async function Houses(): Promise<React.ReactElement> {
     <PageShell
       active="houses"
       title={<>Production <em>Houses</em></>}
-      crumb={session === null ? 'NOT SIGNED IN' : 'WHO THIS PRODUCTION WORKS FOR'}
+      crumb={session === null ? 'Not signed in' : 'Who this production works for'}
     >
       {session === null ? <NoSession /> : <><HouseCardsLoader /><ProductionHouses /></>}
     </PageShell>

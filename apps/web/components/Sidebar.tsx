@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { CARRIES_SCRIPT, GROUPS, type NavCounts } from '../lib/nav';
+import { CARRIES_SCRIPT, GROUPS, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
 import { NewProjectDialog } from './NewProjectDialog';
@@ -14,6 +14,13 @@ import { NewProjectDialog } from './NewProjectDialog';
  * NAV_ITEM_COUNT / BUILT_ITEM_KEYS a test reads, are in `lib/nav.ts`, which
  * has no React in it so a Playwright spec can import them. That file's header
  * says why the split exists, and why the groups are in the order they are.
+ *
+ * ── THE DESIGN'S SIDEBAR (preview25 markup 6129–6224) ──
+ *
+ * Top to bottom: the brand block, + New Project, the groups, and the profile
+ * block. Nothing else: the production you are in is the first breadcrumb, the
+ * search is in the Menu bar, and the pipeline box is gone — Home's checklist
+ * and the stage bar already say what runs.
  *
  * ── THREE WIDTHS, ONE COMPONENT ──
  *
@@ -27,8 +34,7 @@ import { NewProjectDialog } from './NewProjectDialog';
  * ── `[data-testid^="nav-"]` IS RESERVED FOR NAV ITEMS ──
  *
  * `reachability.spec.ts` counts every element whose test id starts `nav-` and
- * expects exactly NAV_ITEM_COUNT. The new controls here — search, menu, group
- * toggles, the production — are `sidebar-…` for that reason.
+ * expects exactly NAV_ITEM_COUNT. Every other control here is `sidebar-…`.
  */
 
 /** `GET /v1/me`, read once per page by PageShell. */
@@ -40,17 +46,10 @@ export interface SidebarMe {
   orgName: string | null;
 }
 
-export interface SidebarProduction {
-  currentId: string;
-  title: string;
-  /** Every production in the org, for the switcher. */
-  all: { id: string; title: string }[];
-}
-
 /**
- * The frame both workspaces' sidebars share: the drawer button, its scrim, the
- * search button and the command palette. Each workspace supplies its own head
- * and groups as children.
+ * The frame both workspaces' sidebars share: the drawer button, its scrim and
+ * the command palette. Each workspace supplies its own head and groups as
+ * children.
  */
 export function NavFrame({ label, children }: {
   label: string;
@@ -109,6 +108,7 @@ export function NavFrame({ label, children }: {
   );
 }
 
+/** The search button the Students sidebar keeps; Designer pages have it in the Menu bar. */
 export function SearchButton(): React.ReactElement {
   return (
     <button
@@ -124,77 +124,46 @@ export function SearchButton(): React.ReactElement {
   );
 }
 
-/**
- * THE PRODUCTION YOU ARE IN, at the top of the rail.
- *
- * A switcher, because switching already works: `POST /api/projects/switch`
- * sets the session cookie, and the page reloads so every server-rendered route
- * re-reads it — the same thing `ProductionSwitcher` on /projects does, for the
- * same reason (see its header). With one production there is nothing to switch
- * to, so the name links to Productions, where a second one is created.
- */
-function ProductionBlock({ production }: { production: SidebarProduction }): React.ReactElement {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const switchTo = async (projectId: string): Promise<void> => {
-    if (projectId === production.currentId) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      const response = await fetch('/api/projects/switch', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ projectId }),
-      });
-      if (!response.ok) throw new Error(String(response.status));
-      window.location.assign('/dashboard');
-    } catch {
-      setBusy(false);
-      setFailed(true);
-    }
-  };
-
+/** The design's brand block: a Prussian square with an ivory "C", the name, the version. */
+export function NavBrand({ version }: { version: string }): React.ReactElement {
   return (
-    <div className="sidebar__production" data-testid="sidebar-production">
-      <div className="sidebar__production-label">PRODUCTION</div>
-      {production.all.length > 1 ? (
-        <>
-          <label className="visually-hidden" htmlFor="sidebar-production-select">Switch production</label>
-          <select
-            id="sidebar-production-select"
-            className="sidebar__production-select"
-            data-testid="sidebar-production-select"
-            value={production.currentId}
-            disabled={busy}
-            onChange={(e) => { void switchTo(e.target.value); }}
-          >
-            {production.all.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-          </select>
-        </>
-      ) : (
-        <Link href="/projects" className="sidebar__production-name" data-testid="sidebar-production-name">
-          {production.title}
-        </Link>
-      )}
-      {failed ? (
-        <p className="sidebar__production-error" role="alert">
-          Could not switch. Nothing changed — try again, or use the Productions page.
-        </p>
-      ) : null}
+    <div className="nav__brand">
+      <span className="nav__logo" aria-hidden="true"><span>C</span></span>
+      <span className="nav__brand-text">
+        <span className="nav__wordmark">CostumeAI</span>
+        <span className="nav__version">{version}</span>
+      </span>
     </div>
   );
 }
 
-export function Sidebar({ active, production = null, counts = null, me = null }: {
+/** The profile block at the foot of the rail: avatar initial, name, role chip. */
+export function NavProfile({ me }: { me: SidebarMe }): React.ReactElement {
+  const name = me.displayName ?? me.email;
+  return (
+    <Link href="/settings" className="sidebar__profile" data-testid="sidebar-profile" data-tip="Settings">
+      <span className="sidebar__avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
+      <span className="sidebar__profile-info">
+        <b className="sidebar__profile-name" data-testid="sidebar-profile-name">{name}</b>
+        <span className="sidebar__profile-meta" data-testid="sidebar-profile-meta">
+          <span className="sidebar__role">{me.role}</span>{me.orgName === null ? '' : ` · ${me.orgName}`}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: {
   active: string;
-  production?: SidebarProduction | null;
   /** Null when the read failed or there is no production: then no badge at all, never a 0. */
   counts?: NavCounts | null;
   me?: SidebarMe | null;
+  /** Counts that are not `GET /v1/nav-counts` figures, keyed by item key. */
+  extraCounts?: Record<string, number | null>;
 }): React.ReactElement {
   const params = useSearchParams();
   const script = params.get('script');
+  const current = sidebarKeyFor(active);
   /*
    * Built from the CURRENT url each render, so it follows a draft switch made
    * on the page without the nav needing to be told about it.
@@ -208,14 +177,8 @@ export function Sidebar({ active, production = null, counts = null, me = null }:
   return (
     <NavFrame label="Sections">
       <div className="nav__head">
-        <div className="nav__wordmark">Costume<span>AI</span></div>
-        <div className="nav__rule-row">
-          <span className="nav__dash" />
-          <span className="nav__version">ATELIER · V2.1</span>
-        </div>
+        <NavBrand version="Studio · v2.1" />
         <NewProjectDialog />
-        {production === null ? null : <ProductionBlock production={production} />}
-        <SearchButton />
       </div>
 
       {/* Phase 46: an unlabeled `nav` nested inside the already-labeled
@@ -243,7 +206,10 @@ export function Sidebar({ active, production = null, counts = null, me = null }:
                 </div>
               );
             }
-            const isActive = active === item.key;
+            const isActive = current === item.key;
+            const figure = item.count !== undefined && counts !== null
+              ? counts[item.count]
+              : extraCounts[item.key] ?? null;
             return (
               <Link
                 key={item.key}
@@ -256,26 +222,20 @@ export function Sidebar({ active, production = null, counts = null, me = null }:
               >
                 <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
                 <span>{item.name}</span>
-                {counts === null || item.count === undefined ? null : (
-                  <span className="sidebar__count" data-testid={`sidebar-count-${item.key}`}>
-                    {counts[item.count]}
-                  </span>
+                {figure === null || figure === undefined ? null : (
+                  <span className="sidebar__count" data-testid={`sidebar-count-${item.key}`}>{figure}</span>
                 )}
               </Link>
             );
           });
 
-          if (group.label === '') {
-            return <div key="top" className="nav__group">{items}</div>;
-          }
           const slug = group.label.toLowerCase().replace(/[^a-z]+/g, '-');
           if (group.collapsed === true) {
-            const holdsActive = group.items.some((i) => i.key === active);
+            const holdsActive = group.items.some((i) => i.key === current);
             return (
               <details key={group.label} className="nav__group sidebar__fold" open={holdsActive}>
                 <summary className="nav__group-label sidebar__fold-summary" data-testid={`sidebar-group-${slug}`}>
-                  <span>{group.label.toUpperCase()}</span>
-                  <span className="nav__group-rule" />
+                  <span>{group.label}</span>
                   <span className="sidebar__fold-mark" aria-hidden="true"><NavIcon name="chevron" /></span>
                 </summary>
                 {items}
@@ -283,43 +243,14 @@ export function Sidebar({ active, production = null, counts = null, me = null }:
             );
           }
           return (
-            <div key={group.label} className="nav__group">
-              <div className="nav__group-label">
-                <span>{group.label.toUpperCase()}</span>
-                <span className="nav__group-rule" />
-              </div>
+            <div key={group.label} className="nav__group" data-testid={`sidebar-group-${slug}`}>
+              <div className="nav__group-label"><span>{group.label}</span></div>
               {items}
             </div>
           );
         })}
-
-        {/* What the prototype's AI PIPELINE panel becomes: one working stage,
-            named, with the rest described as pending rather than automated. */}
-        <div className="nav__status">
-          <div className="nav__status-head">
-            <span className="nav__status-dot" />
-            <span>PIPELINE</span>
-          </div>
-          <div className="nav__status-body">
-            <b>Parsing is live</b> — scenes, page ranges, eighths and speaking cast, deterministic
-            and with no model involved. Costumes and measurements are entered by hand.
-            Mood, AI costume briefs and budget are not yet running.
-          </div>
-        </div>
       </nav>
-      {me === null ? null : (
-        <Link href="/settings" className="sidebar__profile" data-testid="sidebar-profile" data-tip="Settings">
-          <span className="sidebar__avatar" aria-hidden="true">
-            {(me.displayName ?? me.email).trim().charAt(0).toUpperCase()}
-          </span>
-          <span className="sidebar__profile-info">
-            <b className="sidebar__profile-name" data-testid="sidebar-profile-name">{me.displayName ?? me.email}</b>
-            <span className="sidebar__profile-meta" data-testid="sidebar-profile-meta">
-              {me.role}{me.orgName === null ? '' : ` · ${me.orgName}`}
-            </span>
-          </span>
-        </Link>
-      )}
+      {me === null ? null : <NavProfile me={me} />}
     </NavFrame>
   );
 }

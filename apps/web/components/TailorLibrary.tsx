@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { CATEGORIES, KIND_LABEL, downloadCsv, teamRating, type TailorVendor } from '../lib/tailors';
+import { COMPARE_MAX, CompareBar, CompareDialog } from './CompareWorkshops';
 import { LineArt } from './LineArt';
 import { Monogram } from './Monogram';
 import { NavIcon } from './NavIcon';
@@ -40,8 +41,18 @@ export function TailorLibrary({ assigned }: {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [view, setView] = useState<'cards' | 'table'>('cards');
+  /** Workshops picked to compare, by id, in the order they were picked. */
+  const [compare, setCompare] = useState<string[]>([]);
+  const [comparing, setComparing] = useState(false);
 
   useEffect(() => { setView(readView()); }, []);
+  const toggleCompare = useCallback((id: string): void => {
+    setCompare((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= COMPARE_MAX ? c : [...c, id]));
+  }, []);
+  const closeCompare = useCallback((): void => {
+    setComparing(false);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="compare-open"]')?.focus());
+  }, []);
 
   const load = useCallback(async (): Promise<void> => {
     setPhase('loading');
@@ -180,35 +191,51 @@ export function TailorLibrary({ assigned }: {
               const cover = covers[v.id] ?? null;
               const standing = v.standing === 'preferred'
                 ? `Preferred — set by ${v.standingSetBy ?? 'a member'}` : null;
+              const picked = compare.includes(v.id);
+              const full = !picked && compare.length >= COMPARE_MAX;
               return (
-                <Link key={v.id} href={`/vendors/${v.id}`} className="tlib__tile" data-testid="tlib-tile" data-vendor={v.id}>
-                  <div className="tlib__hero">
-                    {cover === null ? <Monogram name={v.name} size="fill" /> : (
-                      <img src={cover} alt="" className="tlib__cover" />
-                    )}
-                    {standing === null ? null : (
-                      <span className="tlib__standing" title={standing} aria-label={standing}>Preferred</span>
-                    )}
-                    {v.videoUrl === null ? null : (
-                      <span className="tlib__video" title="Workshop video linked" aria-label="Workshop video linked">▶</span>
-                    )}
-                    <div className="tlib__name">
-                      <b>{v.name}</b>
-                      {v.city === null ? null : <small>{v.city}</small>}
+                <div key={v.id} className={`tlib__cell${picked ? ' is-picked' : ''}`}>
+                  {/* Beside the tile's link, not inside it: a control inside a link is two controls in one. */}
+                  <button type="button" className={`tlib__compare-toggle${picked ? ' is-on' : ''}`} aria-pressed={picked} disabled={full}
+                    title={full ? `Compare up to ${COMPARE_MAX} at a time` : undefined} data-testid="compare-toggle" data-vendor={v.id}
+                    onClick={() => toggleCompare(v.id)}>
+                    {picked ? '✓ Comparing' : '+ Compare'}<span className="visually-hidden"> {v.name}</span>
+                  </button>
+                  <Link href={`/vendors/${v.id}`} className="tlib__tile" data-testid="tlib-tile" data-vendor={v.id}>
+                    <div className="tlib__hero">
+                      {cover === null ? <Monogram name={v.name} size="fill" /> : (
+                        <img src={cover} alt="" className="tlib__cover" />
+                      )}
+                      {standing === null ? null : (
+                        <span className="tlib__standing" title={standing} aria-label={standing}>Preferred</span>
+                      )}
+                      {v.videoUrl === null ? null : (
+                        <span className="tlib__video" title="Workshop video linked" aria-label="Workshop video linked">▶</span>
+                      )}
+                      <div className="tlib__name">
+                        <b>{v.name}</b>
+                        {v.city === null ? null : <small>{v.city}</small>}
+                      </div>
                     </div>
-                  </div>
-                  <div className="tlib__body">
-                    <p className="tlib__rating" data-testid="tlib-rating">{rating ?? 'No reviews yet'}</p>
-                    {v.tagline === null ? null : <p className="tlib__tagline">{v.tagline}</p>}
-                    {meta.length === 0 ? null : <p className="tlib__meta" data-testid="tlib-meta">{meta.join(' · ')}</p>}
-                  </div>
-                  {v.tags.length === 0 ? null : (
-                    <div className="tlib__tags">{v.tags.slice(0, 3).map((t) => <span key={t}>{t}</span>)}</div>
-                  )}
-                </Link>
+                    <div className="tlib__body">
+                      <p className="tlib__rating" data-testid="tlib-rating">{rating ?? 'No reviews yet'}</p>
+                      {v.tagline === null ? null : <p className="tlib__tagline">{v.tagline}</p>}
+                      {meta.length === 0 ? null : <p className="tlib__meta" data-testid="tlib-meta">{meta.join(' · ')}</p>}
+                    </div>
+                    {v.tags.length === 0 ? null : (
+                      <div className="tlib__tags">{v.tags.slice(0, 3).map((t) => <span key={t}>{t}</span>)}</div>
+                    )}
+                  </Link>
+                </div>
               );
             })}
           </div>
+          <CompareBar
+            picked={compare.flatMap((id) => vendors.filter((v) => v.id === id))}
+            onRemove={toggleCompare} onClear={() => setCompare([])} onOpen={() => setComparing(true)} />
+          {comparing && compare.length >= 2 ? (
+            <CompareDialog vendors={compare.flatMap((id) => vendors.filter((v) => v.id === id))} covers={covers} onClose={closeCompare} />
+          ) : null}
         </>
       )}
     </div>

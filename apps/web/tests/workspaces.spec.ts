@@ -129,14 +129,17 @@ test.describe('scene studio and the costume workspace are separate', () => {
     await expect(page.getByTestId('analyze-cost')).toBeVisible();
   });
 
+  // The Costume Workspace left the sidebar for Scene Studio's fourth tab
+  // (Update 2, Prompt 2b); the sidebar's Scene Studio stays lit on it.
   test('the nav reaches both, and both are built', async ({ page, context }) => {
     const org = await seedOrg('split-nav');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto('/costume');
 
-    const costume = page.getByTestId('nav-costume');
-    await expect(costume).toHaveAttribute('data-built', 'true');
-    await expect(costume).toHaveAttribute('href', '/costume');
+    const costume = page.locator('[data-testid="scene-tab"][data-tab="costume"]');
+    await expect(costume).toHaveAttribute('href', /^\/costume/);
+    await expect(costume).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('nav-scene')).toHaveAttribute('href', '/scene');
+    await expect(page.getByTestId('nav-scene')).toHaveAttribute('aria-current', 'page');
   });
 });

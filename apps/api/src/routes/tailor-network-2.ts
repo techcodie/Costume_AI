@@ -26,6 +26,7 @@ import {
 } from '../library.js';
 import type { OrgTx } from '../org-context.js';
 import { storageKeyFor, type Storage } from '../storage.js';
+import { MessageTooLong, patternCode, writeRequest, type NewItem } from '../tailor/requests.js';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const SCENE_KEY = /^(p|m|a):[0-9a-z]+$/;
@@ -62,11 +63,17 @@ interface PatternRow {
   vendor_name: string | null; character_id: string | null; character_name: string | null;
   file_name: string; file_media_type: string; file_byte_size: number; preview_storage_key: string | null;
   note: string | null; updated_at: Date | string; created_at: Date | string; who: string | null; email: string;
+  project_id: string | null; project_title: string | null; sizes: string | null; request_id: string | null;
 }
 
 function toPattern(r: PatternRow, storage: Storage): Record<string, unknown> {
   return {
     id: r.id, name: r.name, garment: r.garment, versionLabel: r.version_label,
+    /** "PT-1A2B3C4D", derived from the id on every read (Update 3): the code a workshop quotes. */
+    code: patternCode(r.id),
+    projectId: r.project_id, projectTitle: r.project_title, sizes: r.sizes,
+    /** The request this pattern was sent in, when it was attached for a workshop: where "Message" opens. */
+    requestId: r.request_id,
     vendorId: r.vendor_id, vendorName: r.vendor_name, characterId: r.character_id, characterName: r.character_name,
     fileName: r.file_name, fileMediaType: r.file_media_type, fileByteSize: r.file_byte_size,
     previewUrl: r.preview_storage_key === null ? null : storage.presignDownload(r.preview_storage_key).url,
@@ -77,9 +84,13 @@ function toPattern(r: PatternRow, storage: Storage): Record<string, unknown> {
 const PATTERN_SELECT = `
   select p.id, p.name, p.garment, p.version_label, p.vendor_id, v.name as vendor_name,
          p.character_id, c.canonical_name as character_name, p.file_name, p.file_media_type, p.file_byte_size,
-         p.preview_storage_key, p.note, p.updated_at, p.created_at, u.display_name as who, u.email
+         p.preview_storage_key, p.note, p.updated_at, p.created_at, u.display_name as who, u.email,
+         p.project_id, pr.title as project_title, p.sizes,
+         (select ri.request_id from tailor_request_items ri join tailor_requests tr on tr.id = ri.request_id
+            where ri.item_kind = 'pattern' and ri.ref_id = p.id order by tr.created_at desc, tr.id desc limit 1) as request_id
   from patterns p left join vendors v on v.id = p.vendor_id
-  left join characters c on c.id = p.character_id left join users u on u.id = p.created_by`;
+  left join characters c on c.id = p.character_id left join users u on u.id = p.created_by
+  left join projects pr on pr.id = p.project_id`;
 
 /* ── quotes ─────────────────────────────────────────────────────────────── */
 
@@ -174,7 +185,8 @@ const SHIPMENT_SELECT = `
          s.courier_id, c.name as courier_name, c.tracking_url_pattern, s.purchase_order_id, s.tracking_ref,
          s.cost_minor::text, s.currency, s.status, s.shipped_on::text, s.due_on::text, s.delivered_on::text,
          case when s.due_on is null or s.status in ('delivered','cancelled') then null else (s.due_on - current_date) end as due_in_days,
-         s.created_at, u.display_name as who, u.email
+         s.length_cm::text, s.width_cm::text, s.height_cm::text, s.weight_kg::text, s.pickup_on::text, s.pickup_slot,
+         s.pickup_address, s.deliver_address, s.created_at, u.display_name as who, u.email
   from shipments s left join vendors v on v.id = s.vendor_id left join couriers c on c.id = s.courier_id
   left join users u on u.id = s.created_by`;
 
@@ -190,7 +202,15 @@ function toShipment(r: Record<string, unknown>): Record<string, unknown> {
     costMinor: r['cost_minor'] === null ? null : Number(r['cost_minor']), currency: r['currency'],
     status: r['status'], shippedOn: r['shipped_on'], dueOn: r['due_on'], deliveredOn: r['delivered_on'],
     dueInDays: r['due_in_days'], createdAt: iso(r['created_at'] as Date | string), createdBy: (r['who'] as string | null) ?? r['email'],
+    /** The box and the pickup (0113). Each null when nobody entered it. */
+    lengthCm: dec(r['length_cm']), widthCm: dec(r['width_cm']), heightCm: dec(r['height_cm']), weightKg: dec(r['weight_kg']),
+    pickupOn: r['pickup_on'] ?? null, pickupSlot: r['pickup_slot'] ?? null,
+    pickupAddress: r['pickup_address'] ?? null, deliverAddress: r['deliver_address'] ?? null,
   };
+}
+
+function dec(v: unknown): number | null {
+  return v === null || v === undefined ? null : Number(v);
 }
 
 /* ── inventory ──────────────────────────────────────────────────────────── */
@@ -219,7 +239,7 @@ function readQuantities(body: Record<string, unknown>): Map<string, number | nul
 const INVENTORY_SELECT = `
   select i.id, i.name, i.category, i.unit, i.on_hand::text, i.received::text, i.reorder_level::text,
          i.vendor_id, v.name as vendor_name, i.location_note, i.storage_key, i.note, i.created_at,
-         u.display_name as who, u.email
+         i.dispatch_vendor_id, i.dispatched_at, u.display_name as who, u.email
   from inventory_items i left join vendors v on v.id = i.vendor_id left join users u on u.id = i.created_by`;
 
 function toInventory(r: Record<string, unknown>, storage: Storage): Record<string, unknown> {
@@ -233,6 +253,9 @@ function toInventory(r: Record<string, unknown>, storage: Storage): Record<strin
     vendorId: r['vendor_id'], vendorName: r['vendor_name'], locationNote: r['location_note'],
     imageUrl: r['storage_key'] === null ? null : storage.presignDownload(r['storage_key'] as string).url,
     note: r['note'], createdAt: iso(r['created_at'] as Date | string), createdBy: (r['who'] as string | null) ?? r['email'],
+    /** Earmarked for a workshop (0113), and when it was sent there — null until "Send". */
+    dispatchVendorId: r['dispatch_vendor_id'] ?? null,
+    dispatchedAt: iso((r['dispatched_at'] ?? null) as Date | string | null),
   };
 }
 
@@ -271,7 +294,7 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
   app.post('/v1/patterns', orgRoute(async ({ tx, membership, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const extra = unknownFields(body, ['name', 'garment', 'versionLabel', 'vendorId', 'characterId', 'note',
-      'sha256', 'fileName', 'previewSha256', 'previewMediaType']);
+      'sha256', 'fileName', 'previewSha256', 'previewMediaType', 'projectId', 'sizes']);
     if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
     const read = readFields([
       { key: 'name', column: 'name', kind: 'text', max: 120, required: true },
@@ -279,11 +302,16 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
       { key: 'versionLabel', column: 'version_label', kind: 'text', max: 20 },
       { key: 'note', column: 'note', kind: 'text', max: 1000 },
       { key: 'fileName', column: 'file_name', kind: 'text', max: 200, required: true },
+      { key: 'sizes', column: 'sizes', kind: 'text', max: 40 },
     ], body, 'create');
     if ('error' in read) return reply.code(400).send({ error: read.error });
     const projectId = projectIdOf(request.query);
     if (projectId === null) return reply.code(400).send({ error: 'projectId query parameter is required for an upload' });
     if (!(await exists(tx, 'projects', projectId))) return reply.code(404).send({ error: 'project not found' });
+    /* The production a pattern is FOR; the upload's own production when not named (the Working-on one). */
+    const forProject = body['projectId'] ?? projectId;
+    if (typeof forProject !== 'string' || !UUID.test(forProject)) return reply.code(400).send({ error: 'projectId must be a uuid' });
+    if (forProject !== projectId && !(await exists(tx, 'projects', forProject))) return reply.code(404).send({ error: 'project not found' });
     for (const key of ['vendorId', 'characterId'] as const) {
       const v = body[key];
       if (v === undefined || v === null) continue;
@@ -312,15 +340,43 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
     const [row] = await tx<{ id: string }[]>`
       insert into patterns (org_id, name, garment, version_label, vendor_id, character_id, file_storage_key, file_sha256,
         file_media_type, file_byte_size, file_name, preview_storage_key, preview_sha256, preview_media_type, preview_byte_size,
-        note, created_by)
+        note, project_id, sizes, created_by)
       values (${membership.orgId}::uuid, ${read.values.get('name') as string}, ${read.values.get('garment') as string},
         ${(read.values.get('version_label') ?? null) as string | null}, ${(body['vendorId'] ?? null) as string | null},
         ${(body['characterId'] ?? null) as string | null}, ${key}, ${sha.toLowerCase()}, ${mediaType}, ${head.size},
         ${read.values.get('file_name') as string}, ${preview?.storageKey ?? null}, ${preview?.sha256 ?? null},
         ${preview?.mediaType ?? null}, ${preview?.byteSize ?? null}, ${(read.values.get('note') ?? null) as string | null},
-        ${membership.userId}::uuid)
+        ${forProject}::uuid, ${(read.values.get('sizes') ?? null) as string | null}, ${membership.userId}::uuid)
       returning id`;
-    const [created] = await tx.unsafe<PatternRow[]>(`${PATTERN_SELECT} where p.id = $1::uuid`, [row?.id ?? '']);
+    if (row === undefined) throw new Error('impossible: the pattern insert returned no row');
+    /*
+     * ATTACHED FOR A WORKSHOP, IT IS SENT (preview25 `tpAddPattern`): a request
+     * of kind `pattern` in this same transaction, asking for the code in every
+     * message. Without a workshop it is a library row, and nothing is sent.
+     */
+    const vendorFor = body['vendorId'] ?? null;
+    if (typeof vendorFor === 'string') {
+      const code = patternCode(row.id);
+      const [names] = await tx<{ title: string; character: string | null }[]>`
+        select p.title, (select canonical_name from characters where id = ${(body['characterId'] ?? null) as string | null}::uuid) as character
+        from projects p where p.id = ${forProject}::uuid`;
+      const what = read.values.get('name') as string;
+      const items: NewItem[] = [{ kind: 'pattern', refId: row.id }];
+      if (typeof body['characterId'] === 'string') items.push({ kind: 'character', characterId: body['characterId'] });
+      try {
+        await writeRequest(tx, {
+          orgId: membership.orgId, projectId: forProject, vendorId: vendorFor, kind: 'pattern',
+          subject: `Pattern ${code} — ${what}`, note: `Please quote ${code} in every message about it.`,
+          author: { kind: 'member', userId: membership.userId }, items,
+          message: `Pattern ${code} attached for ${names?.title ?? 'this production'}${names?.character == null ? '' : ` · ${names.character}`}. `
+            + `Please quote ${code} in every message about it.`,
+        });
+      } catch (error) {
+        if (error instanceof MessageTooLong) return reply.code(400).send({ error: error.message });
+        throw error;
+      }
+    }
+    const [created] = await tx.unsafe<PatternRow[]>(`${PATTERN_SELECT} where p.id = $1::uuid`, [row.id]);
     if (created === undefined) throw new Error('impossible: the pattern was inserted and is not readable');
     return reply.code(201).send({ pattern: toPattern(created, storage) });
   }));
@@ -351,8 +407,10 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
 
   const REQUEST_SELECT = `
     select r.id, r.project_id, r.vendor_id, v.name as vendor_name, r.title, r.character_id, c.canonical_name as character_name,
-           r.scene_key, r.quantity, r.urgency, r.spec, r.status, r.created_at,
+           r.scene_key, r.quantity, r.urgency, r.spec, r.status, r.created_at, r.direction, r.unit, r.supplier_name,
            (select count(*) from library_items li where li.request_id = r.id)::text as photo_count,
+           (select li.storage_key from library_items li where li.request_id = r.id and li.storage_key is not null
+              order by li.created_at asc, li.id asc limit 1) as photo_key,
            u.display_name as who, u.email
     from material_requests r join vendors v on v.id = r.vendor_id
     left join characters c on c.id = r.character_id left join users u on u.id = r.created_by`;
@@ -360,6 +418,9 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
     id: r['id'], projectId: r['project_id'], vendorId: r['vendor_id'], vendorName: r['vendor_name'], title: r['title'],
     characterId: r['character_id'], characterName: r['character_name'], sceneKey: r['scene_key'], quantity: r['quantity'],
     urgency: r['urgency'], spec: r['spec'], status: r['status'], photoCount: Number(r['photo_count']),
+    /** Which list (0113): "we are sending" or "tailor to arrange". */
+    direction: r['direction'], unit: r['unit'], supplierName: r['supplier_name'],
+    imageUrl: r['photo_key'] === null ? null : storage.presignDownload(r['photo_key'] as string).url,
     createdAt: iso(r['created_at'] as Date | string), createdBy: (r['who'] as string | null) ?? r['email'],
   });
 
@@ -379,13 +440,18 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
     const projectId = (request.params as { id: string }).id;
     if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const extra = unknownFields(body, ['vendorId', 'title', 'characterId', 'sceneKey', 'quantity', 'urgency', 'spec']);
+    const extra = unknownFields(body, ['vendorId', 'title', 'characterId', 'sceneKey', 'quantity', 'urgency', 'spec',
+      'direction', 'unit', 'supplierName']);
     if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
     const read = readFields([
       { key: 'title', column: 'title', kind: 'text', max: 200, required: true },
       { key: 'quantity', column: 'quantity', kind: 'text', max: 60 },
       { key: 'urgency', column: 'urgency', kind: 'enum', options: ['standard', 'priority', 'urgent'] },
       { key: 'spec', column: 'spec', kind: 'text', max: 2000 },
+      // Required, with no default: every writer says which list (0113).
+      { key: 'direction', column: 'direction', kind: 'enum', options: ['send', 'arrange'], required: true },
+      { key: 'unit', column: 'unit', kind: 'text', max: 20 },
+      { key: 'supplierName', column: 'supplier_name', kind: 'text', max: 120 },
     ], body, 'create');
     if ('error' in read) return reply.code(400).send({ error: read.error });
     const vendorId = body['vendorId'];
@@ -404,8 +470,11 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
       return reply.code(404).send({ error: 'character not found in this production' });
     }
     const [row] = await tx<{ id: string }[]>`
-      insert into material_requests (org_id, project_id, vendor_id, title, character_id, scene_key, quantity, urgency, spec, created_by)
+      insert into material_requests (org_id, project_id, vendor_id, title, direction, unit, supplier_name, character_id,
+        scene_key, quantity, urgency, spec, created_by)
       values (${membership.orgId}::uuid, ${projectId}::uuid, ${vendorId}::uuid, ${read.values.get('title') as string},
+        ${read.values.get('direction') as string}, ${(read.values.get('unit') ?? null) as string | null},
+        ${(read.values.get('supplier_name') ?? null) as string | null},
         ${characterId as string | null}, ${sceneKey as string | null}, ${(read.values.get('quantity') ?? null) as string | null},
         ${(read.values.get('urgency') as string | undefined) ?? 'standard'}, ${(read.values.get('spec') ?? null) as string | null},
         ${membership.userId}::uuid)
@@ -421,7 +490,7 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
     const projectId = projectIdOf(request.query);
     if (projectId === null) return reply.code(400).send({ error: 'projectId query parameter is required' });
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const extra = unknownFields(body, ['status', 'title', 'quantity', 'urgency', 'spec']);
+    const extra = unknownFields(body, ['status', 'title', 'quantity', 'urgency', 'spec', 'unit', 'supplierName']);
     if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
     const read = readFields([
       { key: 'status', column: 'status', kind: 'enum', options: ['open', 'approved', 'ordered', 'received', 'cancelled'], required: true },
@@ -429,6 +498,8 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
       { key: 'quantity', column: 'quantity', kind: 'text', max: 60 },
       { key: 'urgency', column: 'urgency', kind: 'enum', options: ['standard', 'priority', 'urgent'], required: true },
       { key: 'spec', column: 'spec', kind: 'text', max: 2000 },
+      { key: 'unit', column: 'unit', kind: 'text', max: 20 },
+      { key: 'supplierName', column: 'supplier_name', kind: 'text', max: 120 },
     ], body, 'update');
     if ('error' in read) return reply.code(400).send({ error: read.error });
     if (read.values.size === 0) return reply.code(400).send({ error: 'nothing to change' });
@@ -517,30 +588,50 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
   /* ── inventory ── */
 
   app.get('/v1/inventory', orgRoute(async ({ tx, request, reply }) => {
-    const vendorId = (request.query as { vendorId?: string }).vendorId;
+    const q = request.query as { vendorId?: string; dispatchVendorId?: string; list?: string };
+    const vendorId = q.vendorId;
     if (vendorId !== undefined && !UUID.test(vendorId)) return reply.code(400).send({ error: 'vendorId must be a uuid' });
+    if (q.dispatchVendorId !== undefined && !UUID.test(q.dispatchVendorId)) return reply.code(400).send({ error: 'dispatchVendorId must be a uuid' });
+    if (q.list !== undefined && q.list !== 'have') return reply.code(400).send({ error: 'list must be have' });
+    /*
+     * Three views of one table (0113): held at a workshop (`vendorId`), earmarked
+     * for or sent to a workshop (`dispatchVendorId`), and what we hold ourselves
+     * and have earmarked for nobody (`list=have`).
+     */
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (vendorId !== undefined) { params.push(vendorId); clauses.push(`i.vendor_id = $${params.length}::uuid`); }
+    if (q.dispatchVendorId !== undefined) { params.push(q.dispatchVendorId); clauses.push(`i.dispatch_vendor_id = $${params.length}::uuid`); }
+    if (q.list === 'have') clauses.push('i.vendor_id is null and i.dispatch_vendor_id is null');
     const rows = await tx.unsafe<Record<string, unknown>[]>(
-      `${INVENTORY_SELECT} ${vendorId === undefined ? '' : 'where i.vendor_id = $1::uuid'} order by i.name asc, i.id asc`,
-      (vendorId === undefined ? [] : [vendorId]) as never[]);
+      `${INVENTORY_SELECT} ${clauses.length === 0 ? '' : `where ${clauses.join(' and ')}`} order by i.name asc, i.id asc`,
+      params as never[]);
     const items = rows.map((r) => toInventory(r, storage));
     return { items, count: items.length };
   }));
 
   app.post('/v1/inventory', orgRoute(async ({ tx, membership, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const extra = unknownFields(body, [...INVENTORY_FIELDS.map((f) => f.key), 'onHand', 'received', 'reorderLevel', 'vendorId', 'sha256', 'mediaType']);
+    const extra = unknownFields(body, [...INVENTORY_FIELDS.map((f) => f.key), 'onHand', 'received', 'reorderLevel', 'vendorId',
+      'dispatchVendorId', 'sha256', 'mediaType']);
     if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
     const read = readFields(INVENTORY_FIELDS, body, 'create');
     if ('error' in read) return reply.code(400).send({ error: read.error });
     const quantities = readQuantities(body);
     if (typeof quantities === 'string') return reply.code(400).send({ error: quantities });
     const vendorId = body['vendorId'] ?? null;
-    if (vendorId !== null) {
-      if (typeof vendorId !== 'string' || !UUID.test(vendorId)) return reply.code(400).send({ error: 'vendorId must be a uuid' });
-      if (!(await exists(tx, 'vendors', vendorId))) return reply.code(404).send({ error: 'vendor not found' });
+    const dispatchVendorId = body['dispatchVendorId'] ?? null;
+    if (vendorId !== null && dispatchVendorId !== null) {
+      return reply.code(400).send({ error: 'an item is either held at a workshop or earmarked for one, not both' });
     }
-    const columns = ['org_id', 'created_by', 'vendor_id'];
-    const values: unknown[] = [membership.orgId, membership.userId, vendorId];
+    for (const [key, v] of [['vendorId', vendorId], ['dispatchVendorId', dispatchVendorId]] as const) {
+      if (v === null) continue;
+      if (typeof v !== 'string' || !UUID.test(v)) return reply.code(400).send({ error: `${key} must be a uuid` });
+      if (!(await exists(tx, 'vendors', v))) return reply.code(404).send({ error: 'vendor not found' });
+    }
+    // "Add to: we're sending" earmarks the item for that workshop (0113); it is sent with the next dispatch.
+    const columns = ['org_id', 'created_by', 'vendor_id', 'dispatch_vendor_id'];
+    const values: unknown[] = [membership.orgId, membership.userId, vendorId, dispatchVendorId];
     for (const [c, v] of [...read.values, ...quantities]) { columns.push(c); values.push(v); }
     if (body['sha256'] !== undefined) {
       const attached = await attachImage(tx, storage, membership.orgId, projectIdOf(request.query), body);
@@ -856,13 +947,27 @@ export function registerTailorNetwork2(app: FastifyInstance, orgRoute: OrgRouteW
     { key: 'shippedOn', column: 'shipped_on', kind: 'date' },
     { key: 'dueOn', column: 'due_on', kind: 'date' },
     { key: 'deliveredOn', column: 'delivered_on', kind: 'date' },
+    { key: 'pickupOn', column: 'pickup_on', kind: 'date' },
+    { key: 'pickupSlot', column: 'pickup_slot', kind: 'text', max: 40 },
+    { key: 'pickupAddress', column: 'pickup_address', kind: 'text', max: 300 },
+    { key: 'deliverAddress', column: 'deliver_address', kind: 'text', max: 300 },
   ];
 
   const readShipment = async (tx: OrgTx, body: Record<string, unknown>, mode: 'create' | 'update') => {
-    const extra = unknownFields(body, [...SHIPMENT_FIELDS.map((f) => f.key), 'vendorId', 'courierId', 'purchaseOrderId', 'costMinor', 'currency']);
+    const extra = unknownFields(body, [...SHIPMENT_FIELDS.map((f) => f.key), 'vendorId', 'courierId', 'purchaseOrderId', 'costMinor', 'currency',
+      'lengthCm', 'widthCm', 'heightCm', 'weightKg']);
     if (extra.length > 0) return fail(400, `unknown field(s): ${extra.join(', ')}`);
     const read = readFields(SHIPMENT_FIELDS, body, mode);
     if ('error' in read) return fail(400, read.error);
+    // The box (0113): centimetres to one decimal, kilograms to two; null clears.
+    for (const [key, column, places] of [['lengthCm', 'length_cm', 1], ['widthCm', 'width_cm', 1], ['heightCm', 'height_cm', 1],
+      ['weightKg', 'weight_kg', 2]] as const) {
+      if (!(key in body)) continue;
+      const v = body[key];
+      if (v === null) { read.values.set(column, null); continue; }
+      if (typeof v !== 'number' || !(v >= 0) || v > 9999) return fail(400, `${key} must be a number from 0 to 9999`);
+      read.values.set(column, Math.round(v * 10 ** places) / 10 ** places);
+    }
     for (const [key, column, table] of [['vendorId', 'vendor_id', 'vendors'], ['courierId', 'courier_id', 'couriers'],
       ['purchaseOrderId', 'purchase_order_id', 'purchase_orders']] as const) {
       if (!(key in body)) continue;

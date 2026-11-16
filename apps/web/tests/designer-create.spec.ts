@@ -102,6 +102,8 @@ test.describe('measurements library', () => {
     expect(docs.map((d) => d.app_path)).toEqual([`/designer/measurements/sheet?character=${characterId}`]);
 
     await page.goto(`/vendors/${vendorId}/guide`);
+    // Since preview25 (Update 3, Prompt 3b) the guide's study materials sit in a fold below the guide itself.
+    await page.getByTestId('study-materials-fold').locator('summary').click();
     await page.getByTestId('doc-sheet').click();
     await expect(page.getByTestId('sheet-print')).toContainText('Measurements — Vesna');
     await expect(page.locator('[data-testid="sheet-print"] tr[data-field="chestCm"]')).toContainText('92');

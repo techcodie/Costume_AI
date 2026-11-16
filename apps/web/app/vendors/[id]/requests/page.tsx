@@ -1,14 +1,17 @@
-/** A tailor's Material Requests tab, with the team thread about them. */
-import { TailorProfileFrame } from '../../../../components/TailorProfileFrame';
-import { TailorRequests } from '../../../../components/TailorRequests';
+/**
+ * Material Requests became the Raw Material tab in preview25 (Update 3, Prompt
+ * 3b); the old address opens it. A `?restock=` prefill from Inventory's
+ * low-stock link is carried across.
+ */
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
-export default async function TailorRequestsTab({ params }: { params: Promise<{ id: string }> }): Promise<React.ReactElement> {
+export default async function TailorRequestsMoved({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ restock?: string }>;
+}): Promise<never> {
   const { id } = await params;
-  return (
-    <TailorProfileFrame id={id} tab="requests">
-      {(vendor) => <TailorRequests vendorId={vendor.id} vendorName={vendor.name} />}
-    </TailorProfileFrame>
-  );
+  const { restock } = await searchParams;
+  redirect(`/vendors/${encodeURIComponent(id)}/raw-material${restock === undefined ? '' : `?restock=${encodeURIComponent(restock)}`}`);
 }

@@ -9,6 +9,7 @@
 import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
+import { SectionTabs } from '../../components/SectionTabs';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Character } from '../../lib/api';
@@ -49,6 +50,12 @@ async function loadRoster(): Promise<{ roster: Roster | null; unreachable: boole
   }
 }
 
+/* Cast & Mood left the sidebar for this tab strip (Update 2, Prompt 2b). */
+const CHARACTER_TABS = [
+  { key: 'characters', label: 'Characters', href: '/characters' },
+  { key: 'cast', label: 'Cast & Mood', href: '/cast' },
+] as const;
+
 export default async function CharactersPage() {
   const session = await readSession();
   const [{ roster, unreachable }, profiles] = await Promise.all([loadRoster(), loadProfiles()]);
@@ -64,6 +71,7 @@ export default async function CharactersPage() {
         </Link>
       ) : undefined}
     >
+      <SectionTabs tabs={CHARACTER_TABS} active="characters" label="Characters" testid="characters-tab" />
       {session === null ? (
         <NoSession />
       ) : unreachable ? (

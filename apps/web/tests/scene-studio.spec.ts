@@ -502,13 +502,23 @@ test.describe('navigation', () => {
     // and each is built later on the same branch: Content Studio, Budgeting
     // (the cross-production overview) and Reports. 20 - 3 + 3 = 20.
     //
+    // NINETEEN since the design's own sidebar for the costume designer
+    // (preview25, by Update 2's Prompt 2b with Update 3's amendment). The rail
+    // changed completely again, and the review this forced: STUDIO TOOLS (7)
+    // left — Cast & Mood, the Costume Workspace, Summary and Revision History
+    // became tabs or reports of the page they belong to, Embroidery Studio and
+    // Design Requests moved to the Menu bar's Create, Breakdown Export is a
+    // report — and MY SPACE (Designer House, Tailor Requests) and OPERATIONS
+    // (Billing, Courier Partners, Inventory, Patterns) came in from the design.
+    // 20 - 7 + 2 + 4 = 19. Tailor Requests is disabled until its route is real.
+    //
     // AND THIS COUNT STAYS A LITERAL, deliberately, where the icon test's
     // did not. That one used 18 as incidental non-vacuity and now reads
     // NAV_ITEM_COUNT, because a number nobody needs to review is a number two
     // contributors will edit differently. This one is a TRIPWIRE: its whole
     // job is to go red when the rail changes so somebody looks. Deriving it
     // would make it pass silently, which is the opposite of why it is here.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(20);
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(19);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
@@ -517,13 +527,15 @@ test.describe('navigation', () => {
     // Enabled in the SAME commit that made the route real, never before. The
     // count above is what makes flipping one early fail here rather than
     // shipping a link to a 404.
-    const history = page.getByTestId('nav-history');
-    await expect(history).toHaveAttribute('data-built', 'true');
-    await expect(history).toHaveAttribute('href', '/history');
+    const reports = page.getByTestId('nav-report-library');
+    await expect(reports).toHaveAttribute('data-built', 'true');
+    await expect(reports).toHaveAttribute('href', '/reports');
 
-    const embroidery = page.getByTestId('nav-embroidery');
-    await expect(embroidery).toHaveAttribute('data-built', 'true');
-    await expect(embroidery).toHaveAttribute('href', '/embroidery');
+    // Embroidery Studio is in the Menu bar's Create now, not the rail.
+    await expect(page.getByTestId('nav-embroidery')).toHaveCount(0);
+    await page.getByTestId('menu-create').click();
+    await expect(page.getByTestId('menu-entry-embroidery')).toHaveAttribute('href', '/embroidery');
+    await page.keyboard.press('Escape');
 
     /*
      * CONTENT STUDIO IS BUILT (prototype parity, Prompt 11): D1 reversed the
@@ -534,18 +546,16 @@ test.describe('navigation', () => {
     await expect(contentStudio).toHaveAttribute('href', '/content-studio');
 
     /*
-     * MARKETPLACE AND MOVIE MERCH ARE WORKSPACES NOW, in the bar above the
-     * header, as the design draws them. Both are built (Marketplace in the
-     * prototype parity build's Prompt 10) and link to their routes.
+     * MARKETPLACE AND MOVIE MERCH ARE MENU BAR LINKS, as preview25 draws them
+     * ("Costume Marketplace", "Movie Merchandise"). Both are built and link to
+     * their routes; they kept the test ids they had on the Workspaces bar.
      */
     await expect(page.getByTestId('nav-marketplace')).toHaveCount(0);
     const marketplace = page.getByTestId('workspace-marketplace');
     await expect(marketplace, 'workspace-marketplace should be visible').toBeVisible();
-    await expect(marketplace).toHaveAttribute('data-built', 'true');
     await expect(marketplace).toHaveAttribute('href', '/marketplace');
 
     const merchandise = page.getByTestId('workspace-merchandise');
-    await expect(merchandise).toHaveAttribute('data-built', 'true');
     await expect(merchandise).toHaveAttribute('href', '/merchandise');
 
     // The invented counts are gone. A number beside a disabled item reads as
@@ -611,10 +621,10 @@ test.describe('navigation', () => {
      * `nav-settings` the same way a person would, entirely inside that
      * internal scroll, with the outer page untouched.
      */
-    // No group is folded since the prototype parity regroup; the last item is
-    // Revision History, at the foot of STUDIO TOOLS.
-    await page.getByTestId('nav-history').scrollIntoViewIfNeeded();
-    await expect(page.getByTestId('nav-history')).toBeInViewport();
+    // No group is folded; the last item is Settings, at the foot of
+    // INSPIRATION (preview25's order).
+    await page.getByTestId('nav-settings').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('nav-settings')).toBeInViewport();
     // The outer page did not move to get there.
     expect(
       Math.abs(await top() - before),

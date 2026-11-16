@@ -40,6 +40,7 @@
  */
 'use client';
 
+import { Why } from './Why';
 import { useCallback, useEffect, useState } from 'react';
 
 interface Settings {
@@ -210,29 +211,34 @@ export function SettingsPanel(): React.ReactElement {
       <div className="cfg__block" data-testid="cfg-ceiling">
         <div className="cfg__label">Spend ceiling</div>
         <div className="cfg__value" data-testid="cfg-ceiling-none">Not a feature of this product</div>
-        <p className="cfg__why">
-          There is no spend limit to configure. Nothing here caps what a script can cost
-          to analyse, so this page does not offer a control that would record nothing.
-        </p>
+        <p className="cfg__why">There is no spend limit to configure.</p>
+        <Why>
+          Nothing here caps what a script can cost to analyse, so this page does not offer a
+          control that would record nothing.
+        </Why>
       </div>
 
       <div className="cfg__block" data-testid="cfg-dev-login">
         <div className="cfg__label">Sign-in</div>
         <p className="cfg__why" data-testid="cfg-dev-login-why">
-          The development sign-in shim is announced by the banner at the top of every
-          page, which is the authority on whether it is on. It is not repeated here —
-          two places saying whether sign-in is real is two places that can disagree.
+          The banner at the top of every page says whether the development sign-in is on.
         </p>
+        <Why>
+          It is not repeated here — two places saying whether sign-in is real is two places that
+          can disagree.
+        </Why>
       </div>
 
       {/* ── THE ONE THING ON THIS PAGE THAT CHANGES ANYTHING ── */}
       <form className="cfg__block cfg__block--action" onSubmit={(e) => { void rename(e); }}>
         <label className="cfg__label" htmlFor="cfg-org-name">Organisation name</label>
         <p className="cfg__why">
-          This prints at the top of every costume sheet and every measurement sheet. An
-          organisation nobody has named prints the words &ldquo;Production House&rdquo;
-          onto those documents.
+          This prints at the top of every costume sheet and every measurement sheet.
         </p>
+        <Why>
+          An organisation nobody has named prints the words &ldquo;Production House&rdquo; onto
+          those documents.
+        </Why>
         <div className="cfg__row">
           <input
             id="cfg-org-name" className="phx__input" data-testid="cfg-org-name"

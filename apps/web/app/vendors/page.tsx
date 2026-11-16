@@ -55,7 +55,7 @@ export default async function Vendors({ searchParams }: {
     <PageShell
       active="vendors"
       title={<>Tailor <em>Network</em></>}
-      crumb={session === null ? 'NOT SIGNED IN' : 'THIS PRODUCTION HOUSE’S OWN LIST'}
+      crumb={session === null ? 'Not signed in' : 'This production house’s own list'}
     >
       {session === null ? <NoSession />
         : unreachable ? <ApiUnreachable what="the assignments in this production" />

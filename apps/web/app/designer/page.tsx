@@ -53,14 +53,14 @@ export default async function DesignerOverview(): Promise<React.ReactElement> {
     { href: '/vendors', title: 'Tailor Network', sub: counts === null ? 'Workshops and suppliers' : plural(counts.vendors, 'workshop'), testid: 'vendors' },
     { href: '/characters', title: 'Characters', sub: counts === null ? 'Profiles, measurements and looks' : plural(counts.characters, 'character'), testid: 'characters' },
     { href: '/content', title: 'Content Types', sub: 'Film, series, commercial and more', testid: 'content' },
-    { href: null, title: 'Content Studio', sub: 'A script library and reader — built later in this release', testid: 'content-studio' },
+    { href: '/content-studio', title: 'Content Studio', sub: counts === null ? 'A script library and reader' : plural(counts.scripts, 'script'), testid: 'content-studio' },
     { href: '/measurements', title: 'Sizes & Measurements', sub: counts === null ? 'The cast’s sizes' : `${plural(counts.characters, 'character')} to measure`, testid: 'sizes' },
     { href: '/moodboards', title: 'Moodboards', sub: counts === null ? 'Boards for this production' : plural(counts.moodboards, 'board'), testid: 'moodboards' },
     { href: '/houses', title: 'Production Houses', sub: counts === null ? 'The studios you work with' : plural(counts.houses, 'house'), testid: 'houses' },
   ];
 
   return (
-    <DesignerFrame active="overview" title={<>Designer <em>Home</em></>}>
+    <DesignerFrame active="overview" title={<>Designer <em>House</em></>}>
       <section className="dhome__hello">
         <DesignerGreeting name={name} />
         {today === undefined ? (

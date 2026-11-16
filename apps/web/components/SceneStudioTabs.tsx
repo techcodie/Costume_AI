@@ -1,14 +1,15 @@
 /**
- * SCENE STUDIO'S THREE VIEWS OF ONE DRAFT.
+ * SCENE STUDIO'S FOUR VIEWS OF ONE DRAFT.
  *
  * The prototype put eight tabs inside Scene Studio. Four of them became
  * production-wide pages of their own (budget, tailors, sizes, moodboards — see
- * design/README.md), one became the printable scene sheet, and three are views
- * of the same breakdown read three ways:
+ * design/README.md), one became the printable scene sheet, and these are views
+ * of the same breakdown read four ways:
  *
  *   Contact sheet       every scene, one card each, and the scene itself
  *   Character scripts   one person's scenes and lines
  *   Costume flow        every person × every scene, with their costumes
+ *   Costume workspace   the wardrobe: costumes, garments and their cost
  *
  * LINKS, NOT CLIENT TABS. Each view is its own page with its own URL, so it
  * can be sent to someone, reloaded and printed, and the draft travels in
@@ -19,12 +20,15 @@
  * already states where it can be checked.
  */
 
-export type SceneStudioView = 'sheet' | 'scripts' | 'flow';
+export type SceneStudioView = 'sheet' | 'scripts' | 'flow' | 'costume';
 
 const VIEWS: { key: SceneStudioView; label: string; mark: string; path: string }[] = [
   { key: 'sheet', label: 'Contact sheet', mark: '▦', path: '/scene' },
   { key: 'scripts', label: 'Character scripts', mark: '¶', path: '/scene/character' },
   { key: 'flow', label: 'Costume flow', mark: '▥', path: '/scene/flow' },
+  /* The Costume Workspace left the sidebar (Update 2, Prompt 2b) and became
+     Scene Studio's fourth view, so nothing became unreachable. */
+  { key: 'costume', label: 'Costume workspace', mark: '◫', path: '/costume' },
 ];
 
 export function SceneStudioTabs({

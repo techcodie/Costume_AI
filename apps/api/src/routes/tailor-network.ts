@@ -20,7 +20,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import {
-  UUID, attachImage, projectIdOf, readFields, registerLibrary, unknownFields,
+  UUID, attachImage, listItems, projectIdOf, readFields, registerLibrary, toItem, unknownFields,
   type Field, type LibrarySpec,
 } from '../library.js';
 import type { OrgTx } from '../org-context.js';
@@ -47,12 +47,20 @@ export const BRANCHES: LibrarySpec = {
   order: 't.created_at asc, t.id asc',
 };
 
+/**
+ * A tag is a CATEGORY (what the workshop makes) or a SERVICE (what it does),
+ * the two lists preview25's catalogue prints. The kind is required: the column
+ * has no default (0112), so a caller that forgets it is told, not filed.
+ */
 export const TAGS: LibrarySpec = {
   table: 'vendor_tags', noun: 'tag', owner: VENDOR,
   listPath: '/v1/vendors/:id/tags', itemPath: '/v1/vendor-tags/:id',
-  fields: [{ key: 'tag', column: 'tag', kind: 'text', max: 40, required: true }],
-  order: 'lower(t.tag) asc',
-  duplicate: 'this workshop already has that tag',
+  fields: [
+    { key: 'kind', column: 'kind', kind: 'enum', options: ['category', 'service'], required: true },
+    { key: 'tag', column: 'tag', kind: 'text', max: 40, required: true },
+  ],
+  order: 't.kind asc, lower(t.tag) asc',
+  duplicate: 'this workshop already has that tag in that list',
 };
 
 export const CLIENTS: LibrarySpec = {
@@ -74,16 +82,54 @@ const LIBRARY_FIELDS: readonly Field[] = [
   { key: 'note', column: 'note', kind: 'text', max: 1000 },
 ];
 
+/**
+ * A CATALOGUE PIECE'S FIVE FACTS (0112; preview25's product card): what it was
+ * made for and its name, its consumption, its cost price and what it was
+ * charged. Money is minor units with its currency, both or neither.
+ */
+const CATALOGUE_FIELDS: readonly Field[] = [
+  ...LIBRARY_FIELDS,
+  { key: 'madeFor', column: 'made_for', kind: 'text', max: 40 },
+  { key: 'madeForName', column: 'made_for_name', kind: 'text', max: 120 },
+  { key: 'consumption', column: 'consumption', kind: 'text', max: 120 },
+  { key: 'costMinor', column: 'cost_minor', kind: 'int', min: 0, max: 1_000_000_000_000 },
+  { key: 'priceMinor', column: 'price_minor', kind: 'int', min: 0, max: 1_000_000_000_000 },
+  { key: 'currency', column: 'currency', kind: 'text', max: 3 },
+];
+
+const CATALOGUE_MONEY = 'a cost or a charge needs its currency (a three-letter code such as INR), and a currency needs an amount';
+
 export const WORK: LibrarySpec = {
   table: 'library_items', noun: 'catalogue piece', owner: VENDOR,
   listPath: '/v1/vendors/:id/work', itemPath: '/v1/library-items/:id',
-  fields: LIBRARY_FIELDS, fixed: { column: 'library', value: 'vendor_work' },
+  fields: CATALOGUE_FIELDS, fixed: { column: 'library', value: 'vendor_work' },
   order: 't.created_at desc, t.id desc', image: true, hasUpdatedAt: true,
+  check: (values) => {
+    const amount = values.get('cost_minor') ?? values.get('price_minor') ?? null;
+    const currency = values.get('currency') ?? null;
+    if ((amount === null) !== (currency === null)) return CATALOGUE_MONEY;
+    if (typeof currency === 'string' && !CURRENCY.test(currency)) return CATALOGUE_MONEY;
+    return null;
+  },
+  refusals: {
+    library_items_catalogue_money: CATALOGUE_MONEY,
+    library_items_catalogue_only_on_work: 'only a workshop\'s own work carries catalogue facts — made for, consumption, cost and charge',
+  },
 };
 
-/** Same table and item routes as WORK; only the collection differs. */
+/**
+ * A catalogue piece as JSON, saying who added it. `library_items_one_author`
+ * (0117) makes a NULL `created_by` mean exactly "the workshop added it on its
+ * desk", so `byWorkshop` reads that column — it is not guessed from an absent
+ * name — and `createdBy` is then null, never a member's name.
+ */
+export function cataloguePiece(row: Parameters<typeof toItem>[1], storage: Storage): Record<string, unknown> {
+  return { ...toItem(WORK, row, storage), byWorkshop: row['created_by'] === null };
+}
+
+/** Same table and item routes as WORK; only the collection differs, and a reference carries no catalogue facts. */
 export const CAPABILITIES: LibrarySpec = {
-  ...WORK, noun: 'reference', listPath: '/v1/vendors/:id/capabilities',
+  ...WORK, noun: 'reference', listPath: '/v1/vendors/:id/capabilities', fields: LIBRARY_FIELDS, check: undefined,
   fixed: { column: 'library', value: 'vendor_capability' },
 };
 
@@ -222,6 +268,31 @@ export function registerTailorNetwork(app: FastifyInstance, orgRoute: OrgRouteWr
   registerLibrary(app, orgRoute, storage, { ...WORK, itemPath: undefined });
   registerLibrary(app, orgRoute, storage, { ...CAPABILITIES, itemPath: undefined });
   registerLibrary(app, orgRoute, storage, { ...WORK, noun: 'library item', fixed: undefined, itemsOnly: true });
+
+  /**
+   * THE CATALOGUE TAB (preview25 `tpCatalogue`): the workshop's own work with
+   * its five facts, its categories with how many pieces each holds, and its
+   * services. Every count is of rows on this response.
+   */
+  app.get('/v1/vendors/:id/catalogue', orgRoute(async ({ tx, membership, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'vendor id must be a uuid' });
+    const [v] = await tx<{ name: string; city: string | null; address: string | null; phone: string | null; email: string | null }[]>`
+      select name, city, address, phone, email from vendors where id = ${id}::uuid`;
+    if (v === undefined) return reply.code(404).send({ error: 'vendor not found' });
+    const products = (await listItems(tx, WORK, id, membership.userId)).map((r) => cataloguePiece(r, storage));
+    const tags = await tx<{ kind: string; tag: string }[]>`
+      select kind, tag from vendor_tags where vendor_id = ${id}::uuid order by lower(tag) asc, id asc`;
+    const categories = tags.filter((t) => t.kind === 'category').map((t) => ({
+      tag: t.tag,
+      count: products.filter((p) => typeof p['category'] === 'string' && (p['category'] as string).toLowerCase() === t.tag.toLowerCase()).length,
+    }));
+    return {
+      vendor: { id, name: v.name, city: v.city, address: v.address, phone: v.phone, email: v.email },
+      products, productCount: products.length, categories,
+      services: tags.filter((t) => t.kind === 'service').map((t) => t.tag),
+    };
+  }));
 
   /** The cover image and the video link, as the hero reads them. The rest of the
    *  row comes from GET /v1/vendors, which already carries every field. */

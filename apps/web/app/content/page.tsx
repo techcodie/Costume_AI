@@ -25,6 +25,7 @@
  * hidden — a term somebody may still see on an older production is not the
  * same as a term that was never offered.
  */
+import { Why } from '../../components/Why';
 import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -76,9 +77,9 @@ export default async function ContentTypes(): Promise<React.ReactElement> {
     <PageShell
       active="content"
       title={<>Content <em>Types</em></>}
-      crumb={session === null ? 'NOT SIGNED IN'
-        : unreachable ? 'COULD NOT BE READ'
-          : 'THE VOCABULARY, AND WHO IS USING IT'}
+      crumb={session === null ? 'Not signed in'
+        : unreachable ? 'Could not be read'
+          : 'The vocabulary, and who is using it'}
     >
       {session === null ? <NoSession /> : null}
       {session !== null && unreachable ? (
@@ -88,11 +89,13 @@ export default async function ContentTypes(): Promise<React.ReactElement> {
       {session !== null && types !== null ? (
         <section className="cfg" data-testid="content-types">
           <p className="cfg__note">
-            A content type is a <b>fixed word</b>, not something typed in. It is chosen on a
-            production and printed on what leaves the building, so the list changes by
-            migration rather than on this screen — the same friction element categories
-            carry, and for the same reason.
+            A content type is a <b>fixed word</b>, not something typed in.
           </p>
+          <Why>
+            It is chosen on a production and printed on what leaves the building, so the list
+            changes by migration rather than on this screen — the same friction element
+            categories carry, and for the same reason.
+          </Why>
 
           {/* Every table in this product scrolls inside its own container, or
               the document goes sideways at a narrow width. Caught by

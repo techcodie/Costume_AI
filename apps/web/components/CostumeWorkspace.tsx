@@ -46,6 +46,7 @@
  */
 'use client';
 
+import { Why } from './Why';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
@@ -266,13 +267,16 @@ export function CostumeWorkspace({ scriptId }: {
         possible because the parser half is a different page now.
       */}
       <section className="panel" data-testid="costume-provenance">
-        <div className="panel__eyebrow">WHERE THESE NUMBERS COME FROM</div>
+        <div className="panel__eyebrow panel__eyebrow--phrase">Where these numbers come from</div>
         <p className="panel__detail">
           Costume spans and their tiers are <b>structural</b> — derived from which characters
-          the parser found in which scenes. The money is those spans times <b>this
-          production&apos;s rates</b>. A model is involved in one thing only: describing what a
-          costume consists of, and every garment it names is marked as its own.
+          the parser found in which scenes.
         </p>
+        <Why>
+          The money is those spans times <b>this production&apos;s rates</b>. A model is involved
+          in one thing only: describing what a costume consists of, and every garment it names
+          is marked as its own.
+        </Why>
       </section>
 
       {notice !== null ? (

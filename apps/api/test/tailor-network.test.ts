@@ -171,10 +171,30 @@ describe('branches, tags and other clients', () => {
   });
 
   it('a tag is unique per workshop, case-insensitively, and appears on the directory row', async () => {
-    expect((await call('POST', `/v1/vendors/${vendorId}/tags`, { tag: 'Military' })).statusCode).toBe(201);
-    const dup = await call('POST', `/v1/vendors/${vendorId}/tags`, { tag: 'military' });
+    expect((await call('POST', `/v1/vendors/${vendorId}/tags`, { kind: 'category', tag: 'Military' })).statusCode).toBe(201);
+    const dup = await call('POST', `/v1/vendors/${vendorId}/tags`, { kind: 'category', tag: 'military' });
     expect(dup.statusCode).toBe(409);
     expect((await vendor()).tags).toEqual(['Military']);
+  });
+
+  it('a tag names its list: a category or a service, never filed by default', async () => {
+    const missing = await call('POST', `/v1/vendors/${vendorId}/tags`, { tag: 'Alterations' });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json().error).toBe('kind is required');
+    const wrong = await call('POST', `/v1/vendors/${vendorId}/tags`, { kind: 'colour', tag: 'Red' });
+    expect(wrong.statusCode).toBe(400);
+    // The same word may be on both lists — the design shows Embroidery as each.
+    expect((await call('POST', `/v1/vendors/${vendorId}/tags`, { kind: 'category', tag: 'Embroidery' })).statusCode).toBe(201);
+    expect((await call('POST', `/v1/vendors/${vendorId}/tags`, { kind: 'service', tag: 'Embroidery' })).statusCode).toBe(201);
+    const list = await call('GET', `/v1/vendors/${vendorId}/tags`);
+    expect(list.statusCode).toBe(200);
+    const kinds = (list.json().items as { kind: string; tag: string }[])
+      .filter((t) => t.tag === 'Embroidery').map((t) => t.kind);
+    expect(kinds).toEqual(['category', 'service']);
+    // The directory row keeps the two lists apart, so neither repeats a word.
+    const row = await vendor();
+    expect(row.tags).toEqual(['Embroidery', 'Military']);
+    expect(row.services).toEqual(['Embroidery']);
   });
 
   it('refuses an unknown field by name', async () => {

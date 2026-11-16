@@ -12,6 +12,7 @@
  */
 import { DevSignIn } from './DevBanner';
 import { SignInForm } from './SignInForm';
+import { WorkshopSignedInNote } from './WorkshopSignedInNote';
 
 /**
  * THE SIGN-IN SCREEN, which is now a real one.
@@ -21,10 +22,14 @@ import { SignInForm } from './SignInForm';
  * was the authentication. There is a credential now, so the form is the
  * primary path and the shim sits underneath it, visible only in development,
  * labelled as what it is.
+ *
+ * A browser that holds a workshop's desk session instead is told so above the
+ * form (Prompt 4b) — it is signed in, just not as a member.
  */
 export function NoSession(): React.ReactElement {
   return (
     <section className="panel panel--session" data-testid="no-session">
+      <WorkshopSignedInNote />
       <SignInForm />
       {/*
         Renders nothing unless DEV_LOGIN is on and NODE_ENV is not production —

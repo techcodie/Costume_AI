@@ -13,6 +13,8 @@
  */
 'use client';
 
+import { Why } from './Why';
+
 export interface CastMember {
   /** Null when this draft names somebody the project roster does not. */
   id: string | null;
@@ -41,13 +43,15 @@ export function CastPage({ cast, editable }: {
 }): React.ReactElement {
   return (
     <section className="panel" data-testid="cast-page">
-      <div className="panel__eyebrow">SPEAKING ROSTER · FROM THE PARSER</div>
+      <div className="panel__eyebrow panel__eyebrow--phrase">Speaking roster · from the parser</div>
       <h2 className="panel__headline">Who the parser found, and the cues it saw</h2>
       <p className="panel__detail">
         Every name here comes from a character cue printed above dialogue — not from a model.
+      </p>
+      <Why>
         The cues are shown so a merge can be checked: two spellings of one person should share
         a row, and two people should never.
-      </p>
+      </Why>
       {/*
         WHICH DOCUMENT THIS IS, said out loud.
 
@@ -57,16 +61,20 @@ export function CastPage({ cast, editable }: {
         surest way a reader catches it if it ever slips again.
       */}
       <p className="panel__detail" data-testid="cast-scope">
-        This draft only. A character from another script in this project is not on this
-        list, and the counts are scenes in <b>this</b> draft.
+        This draft only: the counts are scenes in <b>this</b> draft.
       </p>
+      <Why>A character from another script in this project is not on this list.</Why>
 
       {!editable ? (
-        <p className="panel__detail panel__detail--warn" data-testid="cast-not-editable">
-          Nothing on this page can be corrected yet. It is here to be READ — a screen that
-          looked like it accepted corrections and dropped them would be worse than one that
-          says it does not.
-        </p>
+        <>
+          <p className="panel__detail panel__detail--warn" data-testid="cast-not-editable">
+            Nothing on this page can be corrected yet.
+          </p>
+          <Why>
+            It is here to be read — a screen that looked like it accepted corrections and dropped
+            them would be worse than one that says it does not.
+          </Why>
+        </>
       ) : null}
 
       {cast.length === 0 ? (
@@ -78,7 +86,7 @@ export function CastPage({ cast, editable }: {
           <thead>
             <tr>
               <th>Name</th><th>Speaking scenes</th><th>Scenes</th>
-              <th>Cues in this draft</th><th>Project aliases</th>
+              <th>Cues · this draft</th><th>Project aliases</th>
             </tr>
           </thead>
           <tbody>
@@ -113,11 +121,11 @@ export function CastPage({ cast, editable }: {
         </table>
         </div>
       )}
-      <p className="summary__note">
-        A cue is the literal text above a line of dialogue. Where one person is printed two
-        ways, both appear here against one name — that grouping is the parser&apos;s, and it is
-        what a model is never allowed to decide.
-      </p>
+      <p className="summary__note">A cue is the literal text above a line of dialogue.</p>
+      <Why>
+        Where one person is printed two ways, both appear here against one name — that grouping
+        is the parser&apos;s, and it is what a model is never allowed to decide.
+      </Why>
     </section>
   );
 }
@@ -161,12 +169,12 @@ export function MoodPage({ moods }: { moods: MoodSummary }): React.ReactElement 
       </table>
       </div>
 
-      <p className="panel__detail">
-        <b>Declined is an answer, not a gap.</b> It means the model read the scene and said
-        none of the seven moods apply — the correct response to an empty scene or an omitted
-        slot, and about a quarter of real scenes. <b>Not analysed</b> is the different fact
-        that nobody has asked yet.
-      </p>
+      <p className="panel__detail"><b>Declined is an answer, not a gap.</b></p>
+      <Why>
+        It means the model read the scene and said none of the seven moods apply — the correct
+        response to an empty scene or an omitted slot, and about a quarter of real scenes.{' '}
+        <b>Not analysed</b> is the different fact that nobody has asked yet.
+      </Why>
 
       {moods.byTag.length > 0 ? (
         <div className="table-scroll"><table className="summary__places" data-testid="mood-table">

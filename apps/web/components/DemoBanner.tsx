@@ -58,17 +58,17 @@ export function DemoBanner(): React.ReactElement | null {
   return (
     <div className="demo-banner" role="note" data-testid="demo-banner">
       <b>SAMPLE DATA</b>
-      <span>
-        This entire production was seeded for testing. Every figure, measurement, costume,
-        vendor, invoice, moodboard and specification on every screen is demo data entered by
-        a script, not a real production&rsquo;s. The one parsed screenplay is a corpus
-        fixture.
-      </span>
+      <span>Every figure on every screen is demo data entered by a script, not a real production&rsquo;s.</span>
       {org.name === null ? null : (
         <span className="demo-banner__org" data-testid="demo-banner-org">
           org <code>{org.name}</code> · <code>source = demo</code>
         </span>
       )}
+      <details className="demo-banner__why">
+        <summary>Why?</summary>
+        This entire production was seeded for testing: every measurement, costume, vendor,
+        invoice, moodboard and specification. The one parsed screenplay is a corpus fixture.
+      </details>
     </div>
   );
 }

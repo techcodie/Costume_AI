@@ -336,7 +336,7 @@ export function ProductionHouses(): React.ReactElement {
       ) : null}
 
       <form className="phx__add" onSubmit={(e) => { void add(e); }}>
-        <label className="phx__label" htmlFor="phx-new">Add a production house</label>
+        <label className="phx__label phx__label--phrase" htmlFor="phx-new">Add a production house</label>
         <input
           id="phx-new" className="phx__input" data-testid="phx-new-name"
           value={name} onChange={(e) => setName(e.target.value)}

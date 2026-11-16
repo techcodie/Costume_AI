@@ -52,6 +52,8 @@ import { readMoodboardConfig, type MoodboardConfig } from './moodboards/config.j
 import { registerNav } from './routes/nav.js';
 import { registerTailorNetwork } from './routes/tailor-network.js';
 import { registerTailorNetwork2 } from './routes/tailor-network-2.js';
+import { registerTailorRequests } from './routes/tailor-requests.js';
+import { registerTailorSends } from './routes/tailor-sends.js';
 import { registerDesignerHome } from './routes/designer-home.js';
 import { registerBilling } from './routes/billing.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
@@ -65,9 +67,15 @@ import { registerScriptDelete } from './routes/script-delete.js';
 import { registerSettings } from './routes/settings.js';
 import { registerSpend } from './routes/spend.js';
 import { registerStudyBoards } from './routes/study-boards.js';
+import { registerTailorDesk } from './routes/tailor-desk.js';
+import { registerTailorEnter } from './routes/tailor-enter.js';
+import { registerVendorAccess } from './routes/vendor-access.js';
 import {
   createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
 } from './storage.js';
+import {
+  WorkshopLinkClosedError, enterByLink, withWorkshopContext, type Workshop,
+} from './tailor/desk-context.js';
 
 export interface ServerOptions {
   databaseUrl: string;
@@ -131,6 +139,15 @@ export interface ServerOptions {
 /** What a verified token carries. Deliberately minimal — identity only. */
 export interface TokenPayload {
   sub: string;
+  /**
+   * 'vendor' on a workshop's token (Update 3, Prompt 4b; routes/tailor-enter.ts),
+   * absent on a member's. A workshop's token is admitted to /v1/tailor/* and to
+   * nothing else, and a member's token is admitted to everything else.
+   */
+  kind?: 'vendor';
+  orgId?: string;
+  vendorId?: string;
+  linkId?: string;
 }
 
 declare module 'fastify' {
@@ -146,6 +163,8 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Set by the auth hook. Absent means the request never got past 401. */
     userId?: string;
+    /** Set by the auth hook for a workshop's token instead of `userId` (Prompt 4b). */
+    workshop?: Workshop;
   }
 }
 
@@ -355,23 +374,54 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
    */
   app.addHook('onRequest', async (request, reply) => {
     /*
-     * `/health` and the login are the only unauthenticated paths. The login
-     * must be exempt for the obvious reason: otherwise a token is required to
-     * obtain a token.
+     * `/health`, the login and the workshop's way in are the only
+     * unauthenticated paths. The login must be exempt for the obvious reason:
+     * otherwise a token is required to obtain a token. The workshop's way in
+     * (Prompt 4b, routes/tailor-enter.ts) is exempt for the same one: the link
+     * it is given IS its credential.
      */
     if (request.url === '/health') return;
     if (request.method === 'POST' && request.url === '/v1/auth/login') return;
+    if (request.method === 'POST' && request.url === '/v1/tailor/enter') return;
+    let payload: TokenPayload;
     try {
-      const payload = await request.jwtVerify<TokenPayload>();
+      payload = await request.jwtVerify<TokenPayload>();
       if (typeof payload.sub !== 'string' || payload.sub === '') {
         throw new Error('token carries no subject');
       }
-      request.userId = payload.sub;
     } catch {
       // The reason is deliberately not echoed. "signature invalid" versus
       // "expired" versus "malformed" is a hint we have no reason to give.
       await reply.code(401).send({ error: 'unauthenticated' });
+      return;
     }
+    /*
+     * TWO KINDS OF CALLER, TWO SETS OF PATHS, NO OVERLAP (Prompt 4b). A
+     * workshop's token is admitted to /v1/tailor/* and nowhere else; a member's
+     * token everywhere else and not there. 403, not 401: the identity is
+     * established — the place is not theirs.
+     */
+    const path = request.url.split('?')[0] ?? '';
+    const desk = path === '/v1/tailor' || path.startsWith('/v1/tailor/');
+    if (payload.kind === 'vendor') {
+      const { orgId, vendorId, linkId } = payload;
+      if (typeof orgId !== 'string' || !isUuid(orgId) || typeof vendorId !== 'string' || !isUuid(vendorId)
+        || typeof linkId !== 'string' || !isUuid(linkId)) {
+        await reply.code(401).send({ error: 'unauthenticated' });
+        return;
+      }
+      if (!desk) {
+        await reply.code(403).send({ error: 'forbidden' });
+        return;
+      }
+      request.workshop = { orgId, vendorId, linkId };
+      return;
+    }
+    if (desk) {
+      await reply.code(403).send({ error: 'forbidden' });
+      return;
+    }
+    request.userId = payload.sub;
   });
 
   /*
@@ -517,6 +567,34 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       }
     };
 
+  /**
+   * The workshop's counterpart of `orgRoute` (Update 3, Prompt 4b): every
+   * /v1/tailor/* handler runs inside `withWorkshopContext` — the org, then the
+   * workshop, then its live link — and, as with orgRoute, nothing reaches the
+   * client until the transaction has committed. A revoked link or a retired
+   * workshop is a 401 on the very next request, not when the token runs out.
+   */
+  const workshopRoute: WorkshopRouteWrapper = (handler) =>
+    async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
+      const workshop = request.workshop;
+      if (workshop === undefined) return reply.code(401).send({ error: 'unauthenticated' });
+      try {
+        const { reply: deferred, dispatch } = deferredReply();
+        const returned = await withWorkshopContext(sql, workshop, (tx, w) =>
+          handler({ tx, workshop: w, request, reply: deferred }));
+        if (!dispatch.sent) return returned;
+        for (const [key, value] of dispatch.headers) reply.header(key, value);
+        return reply.code(dispatch.statusCode).send(dispatch.payload);
+      } catch (error) {
+        if (error instanceof WorkshopLinkClosedError) return reply.code(401).send({ error: 'unauthenticated' });
+        if (isMissingOrgContext(error)) {
+          request.log.error({ err: error }, 'query ran without an org context');
+          return reply.code(500).send({ error: 'org context missing' });
+        }
+        throw error;
+      }
+    };
+
   registerProjects(app, orgRoute);
   // What the chrome reads: the signed-in user and the sidebar's counts.
   registerNav(app, orgRoute);
@@ -547,6 +625,28 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // The Tailor Network's profile, orders, reviews and libraries (prototype parity).
   registerTailorNetwork(app, orgRoute, storage);
   registerTailorNetwork2(app, orgRoute, storage);
+  // PROPOSAL — preview25's Tailor Network: every send is a request (Update 3, Prompt 3b). Migrations 0111–0114.
+  registerTailorRequests(app, orgRoute, storage);
+  registerTailorSends(app, orgRoute, storage);
+  /*
+   * PROPOSAL — the workshop's own desk (Update 3, Prompt 4b, D8 = A). Migrations
+   * 0115–0117. The access links are a member's routes; the way in is the one
+   * unauthenticated path that queries, behind its own throttle with the login's
+   * configuration; the desk runs as the workshop.
+   */
+  registerVendorAccess(app, orgRoute);
+  {
+    const throttleConfig = options.throttle ?? { trustedProxyHops: undefined };
+    registerTailorEnter(app, {
+      enter: (orgId, secret) => enterByLink(sql, orgId, secret),
+      jwtSecret: options.jwtSecret,
+      throttle: new LoginThrottle(throttleConfig),
+      throttleConfig,
+      trustProxy: throttleConfig.trustedProxyHops !== undefined && throttleConfig.trustedProxyHops > 0,
+      ...(options.now === undefined ? {} : { now: options.now }),
+    });
+  }
+  registerTailorDesk(app, workshopRoute, storage);
   registerDesignerHome(app, orgRoute, storage);
   registerBilling(app, orgRoute);
   registerDesignerCreate(app, orgRoute, storage);
@@ -600,4 +700,15 @@ export function isUuid(value: string): boolean {
 }
 
 export type OrgRouteWrapper = (handler: OrgHandler, options?: OrgRouteOptions) =>
+  (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
+
+/** A /v1/tailor/* handler: the workshop's transaction and the workshop, never a membership (Prompt 4b). */
+export type WorkshopHandler = (args: {
+  tx: OrgTx;
+  workshop: Workshop;
+  request: FastifyRequest;
+  reply: DeferredReply;
+}) => Promise<unknown>;
+
+export type WorkshopRouteWrapper = (handler: WorkshopHandler) =>
   (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;

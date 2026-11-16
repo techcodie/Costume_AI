@@ -42,6 +42,8 @@ export interface NavCounts {
   moodboards: number;
   /** Members of this organisation. */
   members: number;
+  /** Tailor requests in this production that are not done: new, in progress or quoted. */
+  tailorRequestsOpen: number;
 }
 
 export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
@@ -80,7 +82,9 @@ export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): vo
         (select count(*) from production_houses where retired_at is null) as houses,
         (select count(*) from vendors where retired_at is null) as vendors,
         (select count(*) from moodboards where project_id = ${projectId}::uuid) as moodboards,
-        (select count(*) from memberships) as members`;
+        (select count(*) from memberships) as members,
+        (select count(*) from tailor_requests where project_id = ${projectId}::uuid
+           and status in ('new', 'in_progress', 'quoted')) as "tailorRequestsOpen"`;
     if (row === undefined) throw new Error('impossible: a select of counts returned no row');
     const counts: NavCounts = {
       projects: Number(row.projects),
@@ -90,6 +94,7 @@ export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): vo
       vendors: Number(row.vendors),
       moodboards: Number(row.moodboards),
       members: Number(row.members),
+      tailorRequestsOpen: Number(row.tailorRequestsOpen),
     };
     return { counts };
   }));

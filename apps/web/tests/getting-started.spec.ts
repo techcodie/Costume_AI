@@ -29,6 +29,12 @@ test.describe('first run', () => {
 
     const checklist = page.getByTestId('checklist');
     await expect(checklist).toBeVisible();
+    // FOLDED BY DEFAULT (Update 2, Prompt 2b, C.7): one line, no rows, until
+    // Show steps is pressed.
+    await expect(checklist).toHaveAttribute('data-open', 'false');
+    await expect(page.getByTestId('checklist-count')).toHaveText(/^\d+ of \d+ done$/);
+    await expect(page.getByTestId('checklist-item')).toHaveCount(0);
+    await page.getByTestId('checklist-toggle').click();
     const item = (key: string) => checklist.locator(`[data-item="${key}"]`);
     await expect(item('script')).toHaveAttribute('data-state', 'todo');
     await expect(item('measured')).toHaveAttribute('data-state', 'todo');
@@ -56,6 +62,7 @@ test.describe('first run', () => {
     // The sample button is gone once the production has a script.
     await expect(page.getByTestId('home-sample')).toHaveCount(0);
     const checklist = page.getByTestId('checklist');
+    await page.getByTestId('checklist-toggle').click();
     await expect(checklist.locator('[data-item="script"]')).toHaveAttribute('data-state', 'done');
     await expect(checklist.locator('[data-item="stage-parsed"]')).toHaveAttribute('data-state', 'done');
     await expect(checklist.locator('[data-item="measured"]'))
@@ -77,6 +84,7 @@ test.describe('first run', () => {
     const org = await seedOrg('first-run-hide');
     await useSession(context, org);
     await page.goto('/dashboard');
+    await page.getByTestId('checklist-toggle').click();
     await page.getByTestId('checklist-hide').click();
     await expect(page.getByTestId('checklist')).toHaveCount(0);
     await page.reload();
@@ -88,19 +96,27 @@ test.describe('first run', () => {
     await expect(page.getByTestId('checklist')).toBeVisible();
   });
 
-  test('the tour is offered once, can be skipped, and never covers the page', async ({ page, context }) => {
+  /*
+   * NEVER OFFERED ON LOAD (Update 2, Prompt 2b, C.7): the card that asked on a
+   * first visit is gone. The tour starts from Help → Show me around.
+   */
+  test('the tour is never offered on load; it starts from Help, can be skipped, and never covers the page', async ({ page, context }) => {
     const org = await seedOrg('first-run-tour');
     await useSession(context, org);
     await page.goto('/dashboard');
-    await expect(page.getByTestId('tour-offer')).toBeVisible();
-    await page.getByTestId('tour-start').click();
+    await expect(page.getByTestId('home-upload')).toBeVisible();
+    await expect(page.getByTestId('tour-offer')).toHaveCount(0);
+    await expect(page.getByTestId('tour-step')).toHaveCount(0);
+    await page.getByTestId('help-button').click();
+    await page.getByTestId('help-start-tour').click();
     await expect(page.getByTestId('tour-step')).toBeVisible();
     // Not modal: the page under it still takes clicks.
     await expect(page.getByTestId('home-upload')).toBeEnabled();
     await page.getByTestId('tour-skip').click();
     await expect(page.getByTestId('tour-step')).toHaveCount(0);
     await page.reload();
-    await expect(page.getByTestId('tour-offer')).toHaveCount(0);
+    await expect(page.getByTestId('home-upload')).toBeVisible();
+    await expect(page.getByTestId('tour-step')).toHaveCount(0);
   });
 
   test('Home offers to continue on the last page visited', async ({ page, context }) => {

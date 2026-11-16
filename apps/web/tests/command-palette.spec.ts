@@ -57,9 +57,10 @@ test.describe('the command palette', () => {
     await button.click();
     const input = page.getByTestId('cmdk-input');
     await expect(input).toBeFocused();
-    // 'budget c', not 'bud': since Prompt 11 the Budgeting overview is a page too, and 'bud' now
-    // matches it first. The assertion is about the selected row's identity, so the query names one.
-    await input.pressSequentially('budget c', { delay: 20 });
+    // 'budget p', not 'bud': since Prompt 11 the Budgeting overview is a page too, and 'bud' now
+    // matches it first. The assertion is about the selected row's identity, so the query names one —
+    // /budget's own name, "Budget plan" since Prompt 2b (preview25; it was "Budget Calc").
+    await input.pressSequentially('budget p', { delay: 20 });
     await expect(page.locator('[data-result="page:budget"]')).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('cmdk')).toHaveCount(0);

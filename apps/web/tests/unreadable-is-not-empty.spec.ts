@@ -139,6 +139,9 @@ const PAGES: readonly Unreadable[] = [
      designer their uploaded scripts are gone. */
   { route: '/scene/character', marker: 'api-unreachable', empty: 'sides-no-script' },
   { route: '/scene/flow', marker: 'api-unreachable', empty: 'flow-no-script' },
+  /* Every send to a workshop, read on the CLIENT (Update 3, Prompt 3b): a failed
+     read must not become "no requests yet". */
+  { route: '/tailor-requests', marker: 'trq-failed', empty: 'trq-empty' },
 ] as const;
 
 /**
@@ -157,9 +160,22 @@ async function detailPages(org: Seeded): Promise<Unreadable[]> {
       values (${org.orgId}, ${org.projectId}, 'Outage check', array['S', 'M', 'L'], 'M')
       returning id`;
     if (spec === undefined) throw new Error('the detail pages need a specification, and none was seeded');
+    const [vendor] = await sql<{ id: string }[]>`
+      insert into vendors (org_id, name, created_by) values (${org.orgId}, 'Outage workshop', ${org.userId}::uuid)
+      returning id`;
+    if (vendor === undefined) throw new Error('the workshop page needs a workshop, and none was seeded');
+    const [request] = await sql<{ id: string }[]>`
+      insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by)
+      values (${org.orgId}, ${org.projectId}, ${vendor.id}, 'manual', 'Outage check', 'new', ${org.userId}::uuid)
+      returning id`;
+    if (request === undefined) throw new Error('the request page needs a request, and none was seeded');
     return [
       { route: `/measurements/specs/${spec.id}`, marker: 'api-unreachable' },
       { route: `/measurements/specs/${spec.id}/print`, marker: 'api-unreachable' },
+      /* A workshop's profile frame reads on the SERVER; every tab shares it. */
+      { route: `/vendors/${vendor.id}`, marker: 'api-unreachable' },
+      /* One request: a failed read must not say the request does not exist. */
+      { route: `/tailor-requests/${request.id}`, marker: 'trq-failed', empty: 'trq-missing' },
     ];
   } finally {
     await sql.end({ timeout: 5 });

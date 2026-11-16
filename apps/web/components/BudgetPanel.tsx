@@ -29,6 +29,7 @@
  * $250" — is a model producing a currency figure, which is the single thing
  * this feature forbids. It is not built and should not be.
  */
+import { Why } from './Why';
 import { Fragment, useMemo, useState } from 'react';
 
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
@@ -667,10 +668,12 @@ export function BudgetPanel({
         had already described.
       */}
       <p className="budget__correct-why">
-        A costume&apos;s scene range is derived and often wrong. Split one where the
-        character changes; join two that are really one look. Both are recorded
-        in the edit log and survive a re-parse.
+        A costume&apos;s scene range is derived and often wrong.
       </p>
+      <Why>
+        Split one where the character changes; join two that are really one look. Both are
+        recorded in the edit log and survive a re-parse.
+      </Why>
       {/*
         ORDERED BY EVIDENCE, NOT BY SIZE, AND ORDERING IS NOT A THRESHOLD.
 
@@ -1023,7 +1026,7 @@ function BudgetHeader(): React.ReactElement {
       */}
       <span className="budget__estimate-tag" data-testid="budget-estimate-tag">ESTIMATE</span>
       <span className="budget__readonly" data-testid="budget-readonly">
-        read-only — corrections are not built yet
+        read-only
       </span>
     </header>
   );

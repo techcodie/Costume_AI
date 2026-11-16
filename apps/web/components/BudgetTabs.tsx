@@ -1,12 +1,15 @@
 /**
- * The two views of Budgeting, as links: the plan (what the wardrobe should
+ * The views of Budgeting, as links: every production's plan side by side
+ * (the sidebar's Budgeting), this production's plan (what the wardrobe should
  * cost, line by line) and the actuals (what was invoiced, against the
  * estimate). The selected script travels with the link, so switching view
- * never switches draft.
+ * never switches draft. The overview is first since Prompt 2b took the plan's
+ * own "Budget Calc" link out of the page chrome; from here it is one click.
  */
-export type BudgetView = 'plan' | 'actuals';
+export type BudgetView = 'overview' | 'plan' | 'actuals';
 
 const VIEWS: { key: BudgetView; label: string; path: string }[] = [
+  { key: 'overview', label: 'Across productions', path: '/budget/overview' },
   { key: 'plan', label: 'Plan', path: '/budget' },
   { key: 'actuals', label: 'Estimate vs invoiced', path: '/budget/actuals' },
 ];
@@ -21,7 +24,7 @@ export function BudgetTabs({ active, scriptId }: {
         <a
           key={view.key}
           className={`budget-tabs__tab${view.key === active ? ' is-on' : ''}`}
-          href={scriptId === null ? view.path : `${view.path}?script=${encodeURIComponent(scriptId)}`}
+          href={scriptId === null || view.key === 'overview' ? view.path : `${view.path}?script=${encodeURIComponent(scriptId)}`}
           aria-current={view.key === active ? 'page' : undefined}
           data-testid="budget-tab"
           data-tab={view.key}

@@ -29,9 +29,7 @@
 /**
  * Navigation. The item list below is the inventory; this comment deliberately
  * does not count it. Unbuilt items stay visible but disabled — never hidden,
- * never a live link to nowhere. Since the prototype parity build (2026-11) every
- * item and every workspace is built; Content Studio is a script library and
- * reader that writes nothing with a model (D1 reversed the old refusal).
+ * never a live link to nowhere.
  *
  * ── WHY THERE IS NO NUMBER HERE ──
  *
@@ -42,31 +40,31 @@
  *
  * ── A DISABLED ITEM ──
  *
- * Reduced opacity, cursor not-allowed, a mono SOON tag, `aria-disabled`, and no
+ * Reduced opacity, cursor not-allowed, a SOON tag, `aria-disabled`, and no
  * href. A screen reader announces it as unavailable rather than as a
  * destination. It gains its href in the same commit that makes its route real.
  *
- * ── THE DESIGN'S GROUPS, AND WHY THIS REVERSES AN EARLIER REGROUPING ──
+ * ── THE DESIGN'S GROUPS: preview25 ──
  *
- * The groups and labels are the approved design's (`preview17.html` 5223–5278):
- * WORKSPACE, PRODUCTION, INSPIRATION. They were regrouped once by the order of
- * the work (Script, Wardrobe, Budget & makers, Paperwork, Setup, Shop), and the
- * teacher's review of 2026-11 asked for the design's own. The repository owner
- * took that decision for the prototype parity build; see
- * docs/prototype-parity-build-log.md.
+ * The sidebar is the approved design's, for the costume designer
+ * (`preview25.html` markup 6129–6224): MY SPACE, OPERATIONS, WORKSPACE,
+ * PRODUCTION, INSPIRATION. preview25 merged Designer Home into "Designer House"
+ * and moved its Operations group into the sidebar; Update 3's amendment to
+ * Prompt 2b takes both.
  *
- * Nothing that exists was dropped to get there. Pages the design never had —
- * Cast & Mood, Costume Workspace, Embroidery Studio, Design Requests, Summary,
- * Breakdown Export, Revision History — sit in a fourth group, STUDIO TOOLS, so
- * every route stays one click away. No group is folded, for the same reason.
+ * ── THE MENU BAR CARRIES THE REST ──
  *
- * ── WORKSPACES ARE NOT SIDEBAR ITEMS ──
+ * Pages the sidebar does not list are not orphaned. The design's Menu bar
+ * across the top of every Designer page (`MENU` below, drawn by
+ * `MenuBar.tsx`) holds People, My Library and Create as dropdowns, and Movie
+ * Merchandise, Freelancers and Costume Marketplace as links. Pages that left
+ * the sidebar for a tab — Cast & Mood under Characters, Costume Workspace under
+ * Scene Studio, Summary and Revision History under Reports, the budget plan
+ * under Budgeting — are named in their parent's `also`, so the parent stays
+ * current while you are on them.
  *
- * The design puts six workspaces in a bar across the top of the page, not in
- * the sidebar: Designer, Students, Budget Calc, Graphic Designers, Movie Merch,
- * Marketplace. They are `WORKSPACES` below, rendered by `WorkspacesBar.tsx`,
- * and they are NOT counted in `NAV_ITEM_COUNT` — that number is the sidebar's.
- * A workspace route lights its bar item and no sidebar item.
+ * EVERY ROUTE MARKS EXACTLY ONE ITEM CURRENT, in the sidebar or in the Menu
+ * bar, never both. `navigation.spec` walks the routes and checks it.
  *
  * ── WHAT IS STILL NOT COPIED FROM THE DESIGN ──
  *
@@ -74,21 +72,16 @@
  *      from `GET /v1/nav-counts`, and a failed read shows no badge, never a 0.
  *      A count shows only beside a BUILT item — a number beside a disabled one
  *      reads as real data behind a locked door.
- *   2. Its AI PIPELINE panel ("six steps, fully automated"). One step runs; the
- *      sidebar's PIPELINE box says which.
+ *   2. Its AI PIPELINE panel ("six steps, fully automated").
  *   3. Its "Online" dot on the profile. Nothing measures presence.
- *
- * ── CHARACTERS vs CAST ──
- *
- * `characters` (/characters) is the roster — measurements, costume editor.
- * `cast` (/cast) is mood tagging. Two pages, two jobs, two items.
  *
  * ── KEYS ARE IDENTITIES, NOT LABELS ──
  *
  * `reports` is the key of Summary (`/summary`) and has been since before the
  * design's Reports library existed; that library is `report-library`. Keys are
  * what pages pass to `PageShell` and what tests address (`nav-<key>`), so a
- * label change never renames one.
+ * label change never renames one. `designer` is Designer House: the label
+ * changed from "Designer Home", the key did not.
  */
 
 interface NavItem {
@@ -100,6 +93,8 @@ interface NavItem {
   href?: string;
   /** Which `GET /v1/nav-counts` figure sits beside it. Shown only on a built item. */
   count?: NavCountKey;
+  /** Page keys that are this item's tabs: the item is current on them too. */
+  also?: readonly string[];
 }
 
 /** The figures `GET /v1/nav-counts` returns. Mirrors `NavCounts` in apps/api. */
@@ -111,6 +106,8 @@ export interface NavCounts {
   vendors: number;
   moodboards: number;
   members: number;
+  /** Tailor requests in this production not yet done (Update 3, Prompt 3b). */
+  tailorRequestsOpen: number;
 }
 export type NavCountKey = keyof NavCounts;
 
@@ -135,8 +132,6 @@ interface NavGroup {
  * lie in a different place.
  *
  * This is the one list to add to when a new page learns to read `?script=`.
- * `/scene` is on it as of this change; it used to hold the draft in client
- * state only, which is why there was nothing to carry in the first place.
  */
 export const CARRIES_SCRIPT = new Set([
   'scene', 'costume', 'budget', 'cast', 'reports', 'breakdown', 'history',
@@ -145,22 +140,38 @@ export const CARRIES_SCRIPT = new Set([
 
 export const GROUPS: NavGroup[] = [
   {
+    label: 'My Space',
+    items: [
+      { key: 'designer', icon: '⌂', name: 'Designer House', href: '/designer', also: ['designer-research'] },
+      { key: 'tailor-requests', icon: '✂', name: 'Tailor Requests', href: '/tailor-requests', count: 'tailorRequestsOpen' },
+    ],
+  },
+  {
+    label: 'Operations',
+    items: [
+      { key: 'billing', icon: '₹', name: 'Billing', href: '/designer/billing' },
+      { key: 'couriers', icon: '⇄', name: 'Courier Partners', href: '/designer/couriers' },
+      { key: 'inventory', icon: '▤', name: 'Inventory', href: '/designer/inventory' },
+      { key: 'patterns', icon: '✂', name: 'Patterns', href: '/designer/patterns' },
+    ],
+  },
+  {
     label: 'Workspace',
     items: [
       { key: 'dashboard', icon: '▦', name: 'Dashboard', href: '/dashboard' },
       { key: 'projects', icon: '▣', name: 'Projects', href: '/projects', count: 'projects' },
-      { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
+      { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
       { key: 'content-studio', icon: '▤', name: 'Content Studio', href: '/content-studio', count: 'scripts' },
-      { key: 'characters', icon: '♙', name: 'Characters', href: '/characters' },
+      { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
       { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
     ],
   },
   {
     label: 'Production',
     items: [
-      { key: 'houses', icon: '▤', name: 'Production Houses', href: '/houses', count: 'houses' },
+      { key: 'houses', icon: '▤', name: 'Production House Directory', href: '/houses', count: 'houses' },
       { key: 'content', icon: '▥', name: 'Content Types', href: '/content' },
-      { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview' },
+      { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
       { key: 'vendors', icon: '✂', name: 'Tailor Network', href: '/vendors', count: 'vendors' },
     ],
   },
@@ -168,59 +179,119 @@ export const GROUPS: NavGroup[] = [
     label: 'Inspiration',
     items: [
       { key: 'moodboard', icon: '⌘', name: 'Moodboards', href: '/moodboards', count: 'moodboards' },
-      { key: 'report-library', icon: '▢', name: 'Reports', href: '/reports' },
+      { key: 'report-library', icon: '▢', name: 'Reports', href: '/reports', also: ['reports', 'history', 'breakdown'] },
       { key: 'settings', icon: '⚙', name: 'Settings', href: '/settings' },
-    ],
-  },
-  {
-    label: 'Studio tools',
-    items: [
-      { key: 'cast', icon: '◑', name: 'Cast & Mood', href: '/cast' },
-      { key: 'costume', icon: '◫', name: 'Costume Workspace', href: '/costume' },
-      { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
-      { key: 'design-requests', icon: '✎', name: 'Design Requests', href: '/design-requests' },
-      { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
-      { key: 'breakdown', icon: '▩', name: 'Breakdown Export', href: '/breakdown/print' },
-      { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
     ],
   },
 ];
 
 /**
- * The workspaces bar (design 5283–5291). Not sidebar items: see the header.
- * `prefix` is what makes an item current — the route and everything under it,
- * minus `except`, which belongs to a sidebar item instead.
+ * THE MENU BAR (preview25 markup 6228–6262; CSS 5707–5713). Dropdowns of
+ * Designer House's own screens, then three links. Each entry's `key` is the
+ * page key that page passes to `PageShell`.
+ *
+ * Labels are the design's except where a label claims something that does not
+ * exist: "Moodboard", not "Pinterest Moodboard"; "Design & Styling", not "3D
+ * Design & Styling".
+ *
+ * Test ids: a dropdown is `menu-<key>`; a Designer House entry keeps the
+ * `designer-entry-<rail key>` it had on the rail it replaced, because it does
+ * that job now; a link keeps the `workspace-<key>` it had on the Workspaces bar
+ * it replaced. `nav-` stays reserved for sidebar items, which
+ * `reachability.spec` counts.
  */
-export interface Workspace extends NavItem {
-  prefix: string;
-  except?: string[];
-}
-export const WORKSPACES: Workspace[] = [
-  { key: 'designer', icon: '◇', name: 'Designer', href: '/designer', prefix: '/designer' },
-  { key: 'students', icon: '◎', name: 'Students', href: '/students', prefix: '/students' },
-  { key: 'budget', icon: '₹', name: 'Budget Calc', href: '/budget', prefix: '/budget', except: ['/budget/overview'] },
-  { key: 'graphic-designers', icon: '✎', name: 'Graphic Designers', href: '/graphic-designers', prefix: '/graphic-designers' },
-  { key: 'merchandise', icon: '◫', name: 'Movie Merch', href: '/merchandise', prefix: '/merchandise' },
-  { key: 'marketplace', icon: '◇', name: 'Marketplace', href: '/marketplace', prefix: '/marketplace' },
+export interface MenuEntry { key: string; name: string; href: string; icon: string; testid: string }
+export interface MenuDropdown { key: string; name: string; icon: string; entries: MenuEntry[] }
+export interface MenuLink { key: string; name: string; href: string; icon: string; testid: string; prefix: string }
+
+export const MENU_DROPDOWNS: MenuDropdown[] = [
+  {
+    key: 'people', name: 'People', icon: '◎',
+    entries: [
+      { key: 'dh-clients', name: 'Clients', href: '/designer/clients', icon: '▣', testid: 'designer-entry-clients' },
+      { key: 'dh-vendors', name: 'Vendors', href: '/designer/vendors', icon: '▤', testid: 'designer-entry-vendors' },
+    ],
+  },
+  {
+    key: 'library', name: 'My Library', icon: '▥',
+    entries: [
+      { key: 'dh-closet', name: 'Closet', href: '/designer/closet', icon: '◫', testid: 'designer-entry-closet' },
+      { key: 'dh-brands', name: 'Brands', href: '/designer/brands', icon: '◇', testid: 'designer-entry-brands' },
+      { key: 'dh-shops', name: 'E-Commerce', href: '/designer/shops', icon: '▢', testid: 'designer-entry-shops' },
+      { key: 'dh-articles', name: 'Articles', href: '/designer/articles', icon: '▤', testid: 'designer-entry-articles' },
+      { key: 'dh-glossary', name: 'Glossary', href: '/designer/articles?tab=glossary', icon: '¶', testid: 'menu-entry-glossary' },
+    ],
+  },
+  {
+    key: 'create', name: 'Create', icon: '✎',
+    entries: [
+      { key: 'dh-moodboards', name: 'Moodboard', href: '/designer/moodboards', icon: '⌘', testid: 'designer-entry-moodboards' },
+      { key: 'dh-made-to-measure', name: 'Made to Measure', href: '/designer/made-to-measure', icon: '◹', testid: 'designer-entry-made-to-measure' },
+      { key: 'dh-measurements', name: 'Measurements Library', href: '/designer/measurements', icon: '◹', testid: 'designer-entry-measurements' },
+      { key: 'dh-styling', name: 'Design & Styling', href: '/designer/styling', icon: '✎', testid: 'designer-entry-styling' },
+      { key: 'dh-tech-packs', name: 'Tech Pack Creator', href: '/designer/tech-packs', icon: '▣', testid: 'designer-entry-tech-packs' },
+      { key: 'embroidery', name: 'Embroidery Studio', href: '/embroidery', icon: '❋', testid: 'menu-entry-embroidery' },
+      { key: 'design-requests', name: 'Design Requests', href: '/design-requests', icon: '✎', testid: 'menu-entry-design-requests' },
+    ],
+  },
 ];
 
-/** The workspace a path belongs to, or undefined on every other page. */
-export function workspaceFor(pathname: string): Workspace | undefined {
-  return WORKSPACES.find((w) => (
-    (pathname === w.prefix || pathname.startsWith(`${w.prefix}/`))
-    && !(w.except ?? []).some((e) => pathname === e || pathname.startsWith(`${e}/`))
-  ));
+export const MENU_LINKS: MenuLink[] = [
+  { key: 'merchandise', name: 'Movie Merchandise', href: '/merchandise', icon: '◫', testid: 'workspace-merchandise', prefix: '/merchandise' },
+  { key: 'graphic-designers', name: 'Freelancers', href: '/graphic-designers', icon: '✎', testid: 'workspace-graphic-designers', prefix: '/graphic-designers' },
+  { key: 'marketplace', name: 'Costume Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },
+];
+
+/**
+ * Pages that are reached from a parent's tab strip, not from a navigation item
+ * of their own. Listed so the breadcrumb and the command palette still find
+ * them by key.
+ */
+const TAB_PAGES: NavItem[] = [
+  { key: 'cast', icon: '◑', name: 'Cast & Mood', href: '/cast' },
+  { key: 'costume', icon: '◫', name: 'Costume Workspace', href: '/costume' },
+  { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
+  { key: 'breakdown', icon: '▩', name: 'Breakdown Export', href: '/breakdown/print' },
+  { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
+  { key: 'budget', icon: '₹', name: 'Budget plan', href: '/budget' },
+  { key: 'designer-research', icon: '¶', name: 'Research notes', href: '/designer/research' },
+];
+
+/** The sidebar item a page key marks current, or undefined when it marks none. */
+export function sidebarKeyFor(active: string): string | undefined {
+  for (const g of GROUPS) {
+    for (const i of g.items) {
+      if (i.key === active || (i.also ?? []).includes(active)) return i.key;
+    }
+  }
+  return undefined;
 }
 
-/** The sidebar's items. Workspaces are not counted here. */
+/** The Menu bar item (a dropdown's key or a link's key) a page key marks current. */
+export function menuKeyFor(active: string): string | undefined {
+  if (sidebarKeyFor(active) !== undefined) return undefined;
+  const dropdown = MENU_DROPDOWNS.find((d) => d.entries.some((e) => e.key === active));
+  if (dropdown !== undefined) return dropdown.key;
+  return MENU_LINKS.find((l) => l.key === active)?.key;
+}
+
+/** The sidebar's items. The Menu bar is not counted here. */
 export const NAV_ITEM_COUNT = GROUPS.reduce((n, g) => n + g.items.length, 0);
 export const BUILT_ITEM_KEYS = GROUPS.flatMap((g) => g.items.filter((i) => i.href).map((i) => i.key));
-/** The workspaces that have a route. Checked against the filesystem like the sidebar's. */
-export const BUILT_WORKSPACE_KEYS = WORKSPACES.filter((w) => w.href).map((w) => w.key);
+/** The Menu bar's destinations, checked against the filesystem like the sidebar's. */
+export const MENU_HREFS: readonly string[] = [
+  ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => e.href)),
+  ...MENU_LINKS.map((l) => l.href),
+];
 
-/** Every destination, sidebar and workspaces, flat, for lookups by key — the
- *  breadcrumb, the next-step link and the command palette read this. */
-export const NAV_ITEMS: readonly NavItem[] = [...GROUPS.flatMap((g) => g.items), ...WORKSPACES];
+/** Every destination — sidebar, Menu bar and tab pages — flat, for lookups by
+ *  key: the breadcrumb, the next-step link and the command palette read this. */
+export const NAV_ITEMS: readonly NavItem[] = [
+  ...GROUPS.flatMap((g) => g.items),
+  ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => ({ key: e.key, icon: e.icon, name: e.name, href: e.href }))),
+  ...MENU_LINKS.map((l) => ({ key: l.key, icon: l.icon, name: l.name, href: l.href })),
+  ...TAB_PAGES,
+];
 
 export function navItem(key: string): NavItem | undefined {
   return NAV_ITEMS.find((i) => i.key === key);

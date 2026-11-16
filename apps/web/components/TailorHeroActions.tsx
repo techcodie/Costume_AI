@@ -1,12 +1,15 @@
 'use client';
 
 /**
- * The hero's four actions (design 9795–9800).
+ * The hero's actions (design 9795–9800, and Workshop access from Prompt 4b).
  *
- *   Message   — opens Material Requests and focuses the team thread about
- *               this tailor (members of your team; the tailor does not see it).
+ *   Message   — opens the conversation on this workshop's latest open request
+ *               at /tailor-requests, or the New request form when there is none
+ *               (Update 3, Prompt 3b). The team-only thread is a fold on the
+ *               Raw Material tab.
  *   Shortlist — sets the standing to preferred, attributed to you.
  *   New Order — opens the order form on the Profile tab.
+ *   Workshop access — the links that open this workshop's own desk (Prompt 4b).
  *   Suspend   — sets the standing to do-not-use, with a required reason, after
  *               a confirmation.
  *
@@ -18,11 +21,14 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { ConfirmAction } from './ConfirmAction';
+import { WorkshopAccess } from './WorkshopAccess';
 
-export function TailorHeroActions({ vendorId, vendorName, standing }: {
+export function TailorHeroActions({ vendorId, vendorName, standing, messageHref }: {
   vendorId: string;
   vendorName: string;
   standing: string;
+  /** Where Message opens: the latest open request, or the New request form. Worked out by the frame. */
+  messageHref: string;
 }): React.ReactElement {
   const router = useRouter();
   const [reason, setReason] = useState('');
@@ -44,7 +50,7 @@ export function TailorHeroActions({ vendorId, vendorName, standing }: {
 
   return (
     <div className="tprof__actions" data-testid="tprof-actions">
-      <Link href={`/vendors/${vendorId}/requests#thread`} className="button button--ghost button--sm" data-testid="tprof-message">
+      <Link href={messageHref} className="button button--ghost button--sm" data-testid="tprof-message">
         Message
       </Link>
       {standing === 'preferred' ? (
@@ -61,6 +67,7 @@ export function TailorHeroActions({ vendorId, vendorName, standing }: {
       <Link href={`/vendors/${vendorId}?order=new#orders`} className="button button--sm" data-testid="tprof-new-order">
         New Order
       </Link>
+      <WorkshopAccess vendorId={vendorId} vendorName={vendorName} />
       {standing === 'do_not_use' ? (
         <button type="button" className="button button--ghost button--sm" data-testid="tprof-unsuspend"
           onClick={() => { void setStanding('none', null); }}>
@@ -69,7 +76,8 @@ export function TailorHeroActions({ vendorId, vendorName, standing }: {
       ) : (
         <div className="tprof__suspend">
           <label className="visually-hidden" htmlFor="tprof-suspend-reason">Reason for suspending {vendorName}</label>
-          <input id="tprof-suspend-reason" className="phx__input" placeholder="Reason (required to suspend)"
+          {/* Short enough for the hero's column; Suspend stays disabled until a reason is typed. */}
+          <input id="tprof-suspend-reason" className="phx__input" placeholder="Reason to suspend"
             value={reason} maxLength={300} data-testid="tprof-suspend-reason" onChange={(e) => setReason(e.target.value)} />
           <ConfirmAction
             label="Suspend" confirmLabel="Suspend this workshop"

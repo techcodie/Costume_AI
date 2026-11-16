@@ -51,7 +51,7 @@
  * in the project. Running twice must produce identical row counts, and §4 of
  * the design doc proves it did.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -61,6 +61,9 @@ import process from 'node:process';
 
 import postgres from 'postgres';
 
+import {
+  boltShelf, fabricCard, formCard, garmentCard, hex, moodTile, patternSheet, railCover, swatchTile, type Look, type Weave,
+} from './demo-art.mts';
 import { seed, DEV } from './seed.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,6 +104,36 @@ export const DEMO = {
   requests: [id(911), id(912), id(913)],
   quotes: [id(921), id(922)],
   couriers: [id(931), id(932), id(933), id(934)],
+  // Update 3, Prompt 3b — preview25's Tailor Network: what the tabs send.
+  rawRows: [id(941), id(942), id(943), id(944)],
+  stock: [id(951), id(952), id(953)],
+  guide: id(961),
+  // Tier R — the Tailor Network, populated: two more members, two more productions and their houses.
+  members: [id(902), id(903)],
+  houses2: [id(104), id(105)],
+  projects: [id(1001), id(1002)],
+} as const;
+
+/**
+ * THE FLAT COLOURS THE EARLIER TIERS DRAW, named once. Tiers E, G, H and P fill
+ * their images with these; tier R recognises exactly those images by
+ * recomputing them, and only those, so a picture somebody uploaded since is
+ * never replaced.
+ */
+const FLAT = {
+  /** Tier E's moodboard images, `png(96, 64)`. */
+  boards: [[0x1c, 0x2a, 0x3a], [0x8a, 0x7a, 0x5a], [0x5a, 0x6b, 0x7a], [0xb9, 0x3c, 0x26]],
+  /** Tier G's workshop covers, `png(120, 80)`, and catalogue pieces, `png(80, 100)`. */
+  workshops: [
+    [0x7a, 0x3b, 0x2e], [0x2f, 0x5a, 0x4a], [0x4a, 0x4a, 0x7a], [0x7a, 0x5a, 0x1e], [0x5a, 0x3a, 0x5e],
+    [0x2f, 0x4f, 0x6a], [0x8a, 0x7a, 0x5a], [0x5a, 0x6b, 0x7a], [0x6b, 0x4a, 0x3a], [0x3a, 0x5a, 0x3a],
+  ],
+  /** Tier H's pattern previews, `png(120, 90)`, the i-th of six. */
+  patternPreview: (i: number): [number, number, number] => [0xe8 - i * 6, 0xdf - i * 4, 0xc9 - i * 3],
+  /** Tier H's material-request reference, `png(80, 80)`. */
+  requestPhoto: [0x8a, 0x5a, 0x0e],
+  /** Tier P's measurement-guide image, `png(120, 160)`. */
+  guide: [0x2f, 0x4f, 0x6a],
 } as const;
 
 export interface StorageConfig {
@@ -115,6 +148,8 @@ export interface DemoOptions {
   /** Run the FAKE provider over every scene. Nothing is hand-written either way. */
   analyse: boolean;
   log?: (line: string) => void;
+  /** Where the web app answers, for the workshop link tier Q prints (`http://localhost:3000`). */
+  webOrigin?: string;
 }
 
 /** Row counts per table for the demo org, read from the database. */
@@ -181,6 +216,9 @@ export async function seedDemo(
     await tierM(sql, log);
     await tierN(sql, storage, core, log);
     await tierO(sql, storage, core, scriptId, log);
+    await tierP(sql, storage, core, scriptId, leads, log);
+    await tierQ(sql, leads, options.webOrigin ?? null, log);
+    await tierR(sql, storage, core, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -668,10 +706,10 @@ async function tierE(
   // Images first, outside the transaction: a PUT to storage is not something a
   // rollback undoes, and a row pointing at bytes that exist is the safe order.
   const images = [
-    { board: DEMO.boards[0], bytes: png(96, 64, [0x1c, 0x2a, 0x3a]) },
-    { board: DEMO.boards[0], bytes: png(96, 64, [0x8a, 0x7a, 0x5a]) },
-    { board: DEMO.boards[1], bytes: png(96, 64, [0x5a, 0x6b, 0x7a]) },
-    { board: DEMO.boards[1], bytes: png(96, 64, [0xb9, 0x3c, 0x26]) },
+    { board: DEMO.boards[0], bytes: png(96, 64, FLAT.boards[0]) },
+    { board: DEMO.boards[0], bytes: png(96, 64, FLAT.boards[1]) },
+    { board: DEMO.boards[1], bytes: png(96, 64, FLAT.boards[2]) },
+    { board: DEMO.boards[1], bytes: png(96, 64, FLAT.boards[3]) },
   ].map((i) => {
     const sha = createHash('sha256').update(i.bytes).digest('hex');
     return { ...i, sha, key: core.storageKeyFor(DEV.orgId, DEV.projectId, sha) };
@@ -729,7 +767,13 @@ async function tierE(
 
     // moodboard_images: the CHECKs demand storage_key end in content_hash and
     // match the orgs/…/projects/…/<sha> shape — both hold by derivation.
+    // A board this tier has already filled is not filled again, whatever it now
+    // holds: tier R redraws these images in place, so their keys no longer match
+    // the ones drawn here and ON CONFLICT alone would add them a second time.
+    const filled = new Set((await tx<{ moodboard_id: string }[]>`
+      select distinct moodboard_id from moodboard_images where moodboard_id = any(${[...DEMO.boards]}::uuid[])`).map((r) => r.moodboard_id));
     for (const i of images) {
+      if (filled.has(i.board)) continue;
       await tx`
         insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
         values (${DEV.orgId}::uuid, ${i.board}::uuid, ${i.key}, ${i.sha}, ${i.bytes.length}, 'image/png', ${DEV.userId}::uuid)
@@ -911,7 +955,8 @@ if (invokedDirectly) {
   if (applied.length > 0) process.stdout.write(`  applied ${applied.length} migration(s)\n`);
   await ensureBucket(storageConfig);
 
-  const result = await seedDemo(ownerUrl, storageConfig, { analyse });
+  const webPort = process.env['WEB_PORT'];
+  const result = await seedDemo(ownerUrl, storageConfig, { analyse, ...(webPort === undefined ? {} : { webOrigin: `http://localhost:${webPort}` }) });
   process.stdout.write('\nrows for the demo org, read from the database:\n');
   process.stdout.write(`${formatCounts(result)}\n`);
 }
@@ -936,10 +981,7 @@ async function tierG(
   log: (s: string) => void,
 ): Promise<void> {
   const vendors = [...DEMO.vendors, DEMO.factory];
-  const palette: readonly (readonly [number, number, number])[] = [
-    [0x7a, 0x3b, 0x2e], [0x2f, 0x5a, 0x4a], [0x4a, 0x4a, 0x7a], [0x7a, 0x5a, 0x1e], [0x5a, 0x3a, 0x5e],
-    [0x2f, 0x4f, 0x6a], [0x8a, 0x7a, 0x5a], [0x5a, 0x6b, 0x7a], [0x6b, 0x4a, 0x3a], [0x3a, 0x5a, 0x3a],
-  ];
+  const palette: readonly (readonly [number, number, number])[] = FLAT.workshops;
   const put = async (bytes: Buffer, type: string): Promise<{ sha: string; key: string; size: number }> => {
     const sha = createHash('sha256').update(bytes).digest('hex');
     const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
@@ -986,11 +1028,12 @@ async function tierG(
     }
     const tags: readonly [number, string][] = [
       [0, 'Military'], [0, 'Period'], [0, 'Ageing'], [1, 'Wool'], [1, 'Velvet'], [2, 'Zari'], [2, 'Bridal'],
-      [3, 'Uniforms'], [3, 'Fittings'], [4, 'Multiples'], [4, 'Crowd'],
+      // A rental house's fittings are a service, not something it makes: tier R files "On-set fittings" as one.
+      [3, 'Uniforms'], [4, 'Multiples'], [4, 'Crowd'],
     ];
     for (const [vi, tag] of tags) {
-      await tx`insert into vendor_tags (org_id, vendor_id, tag, created_by)
-        values (${DEV.orgId}::uuid, ${vendors[vi]}::uuid, ${tag}, ${DEV.userId}::uuid) on conflict do nothing`;
+      await tx`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+        values (${DEV.orgId}::uuid, ${vendors[vi]}::uuid, 'category', ${tag}, ${DEV.userId}::uuid) on conflict do nothing`;
     }
     const [hasBranches] = await tx<{ n: string }[]>`select count(*)::text as n from vendor_branches where vendor_id = ${vendors[0]}::uuid`;
     if (Number(hasBranches?.n ?? 0) === 0) {
@@ -1088,10 +1131,10 @@ async function tierH(
   const files = [];
   for (const [i, [name]] of PATTERNS.entries()) {
     const pdf = await put(Buffer.from(`%PDF-1.4\n% Demo pattern: ${name}\n%%EOF\n`), 'application/pdf');
-    const preview = await put(png(120, 90, [0xe8 - i * 6, 0xdf - i * 4, 0xc9 - i * 3]), 'image/png');
+    const preview = await put(png(120, 90, FLAT.patternPreview(i)), 'image/png');
     files.push({ pdf, preview });
   }
-  const photo = await put(png(80, 80, [0x8a, 0x5a, 0x0e]), 'image/png');
+  const photo = await put(png(80, 80, FLAT.requestPhoto), 'image/png');
 
   await sql.begin(async (tx) => {
     await tx`insert into users (id, email, display_name) values (${DEMO.colleague}::uuid, 'mira.sethi@demo.example', 'Mira Sethi')
@@ -1114,8 +1157,8 @@ async function tierH(
     ];
     for (const [rid, title, character, qty, urgency, status] of REQUESTS) {
       await tx`
-        insert into material_requests (id, org_id, project_id, vendor_id, title, character_id, quantity, urgency, status, spec, created_by)
-        values (${rid}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, ${title}, ${character}::uuid, ${qty},
+        insert into material_requests (id, org_id, project_id, vendor_id, title, direction, character_id, quantity, urgency, status, spec, created_by)
+        values (${rid}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, ${title}, 'arrange', ${character}::uuid, ${qty},
           ${urgency}, ${status}, 'Match the sample sent last week.', ${DEV.userId}::uuid)
         on conflict (id) do nothing`;
       await tx`insert into library_items (org_id, library, request_id, title, storage_key, sha256, media_type, byte_size, created_by)
@@ -1663,4 +1706,918 @@ async function tierO(
     await tx`update production_houses set city = 'Mumbai', founded_year = 2009 where id = ${DEMO.houses[0]}::uuid`;
   });
   log('  tier O  logline · production status, director and cover · house city and year');
+}
+
+
+/* ── TIER P · preview25's Tailor Network: every send is a request (Update 3, Prompt 3b) ── */
+
+/**
+ * What the designer's side of a workshop's profile sends, written the way the
+ * API writes it: one `tailor_requests` row per send with its items and its
+ * first message, and the rows each send records. Two performers already in the
+ * demo are linked to two leads, so the size-chart prefill has something true to
+ * fill from — one keeps inches, so the conversion shows. Workshop replies are
+ * messages by the workshop (`author_vendor_id`), as Prompt 4b's desk will write.
+ *
+ * Named tier P rather than Update 3's "tier I": tiers I to O were taken by
+ * Prompts 5 to 11 before this ran.
+ */
+async function tierP(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  scriptId: string,
+  leads: Lead[],
+  log: (s: string) => void,
+): Promise<void> {
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from tailor_requests where org_id = ${DEV.orgId}::uuid`;
+  if (Number(present?.n ?? 0) > 0) { log(`  tier P  already present (${present?.n} requests) — not re-seeded`); return; }
+  const [alexei, maria] = leads as [Lead, Lead, Lead];
+  const [vendor, fabric, embroidery] = [DEMO.vendors[0], DEMO.vendors[1], DEMO.vendors[2]];
+  const ptCode = (uuid: string): string => `PT-${uuid.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+  const inr = (minor: number): string => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(minor / 100);
+  const bytes = png(120, 160, FLAT.guide);
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
+  await storage.put(key, new Uint8Array(bytes), 'image/png');
+
+  const made: string[] = [];
+  await sql.begin(async (tx) => {
+    const [project] = await tx<{ title: string }[]>`select title from projects where id = ${DEV.projectId}::uuid`;
+    const title = project?.title ?? 'This production';
+    const [{ address } = { address: null }] = await tx<{ address: string | null }[]>`select address from vendors where id = ${vendor}::uuid`;
+
+    /** A request with its items and its first message, then any replies — the API's writer, in SQL. */
+    const request = async (r: {
+      vendorId: string; kind: string; subject: string; status: string; note?: string | null; dueInDays?: number | null;
+      quantity?: number | null; budgetMinor?: number | null; daysAgo: number;
+      items: { kind: string; refId?: string | null; changeKey?: string | null; sceneKey?: string | null; characterId?: string | null; caption?: string | null }[];
+      messages: { by: 'designer' | 'colleague' | 'workshop'; body: string; hoursAfter: number }[];
+      files?: { storageKey: string; sha256: string; mediaType: string; byteSize: number; fileName: string }[];
+    }): Promise<string> => {
+      const [row] = await tx<{ id: string }[]>`
+        insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, note, due_on, status, quantity, budget_minor, currency,
+          created_by, created_by_vendor, created_at, updated_at)
+        values (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${r.vendorId}::uuid, ${r.kind}, ${r.subject}, ${r.note ?? null},
+          ${r.dueInDays == null ? null : new Date(Date.now() + r.dueInDays * 86_400_000).toISOString().slice(0, 10)},
+          ${r.status}, ${r.quantity ?? null}, ${r.budgetMinor ?? null}, ${r.budgetMinor == null ? null : 'INR'},
+          ${DEV.userId}::uuid, false, now() - make_interval(days => ${r.daysAgo}), now() - make_interval(days => ${r.daysAgo}))
+        returning id`;
+      if (row === undefined) throw new Error('impossible: the request insert returned no row');
+      for (const [i, it] of r.items.entries()) {
+        await tx`insert into tailor_request_items (org_id, request_id, item_kind, ref_id, change_key, scene_key, character_id, caption, sort_order)
+          values (${DEV.orgId}::uuid, ${row.id}::uuid, ${it.kind}, ${it.refId ?? null}::uuid, ${it.changeKey ?? null}, ${it.sceneKey ?? null},
+            ${it.characterId ?? null}::uuid, ${it.caption ?? null}, ${i})`;
+      }
+      for (const [i, m] of r.messages.entries()) {
+        const user = m.by === 'designer' ? DEV.userId : m.by === 'colleague' ? DEMO.colleague : null;
+        const [msg] = await tx<{ id: string }[]>`
+          insert into tailor_request_messages (org_id, request_id, body, author_user_id, author_vendor_id, created_at)
+          values (${DEV.orgId}::uuid, ${row.id}::uuid, ${m.body}, ${user}::uuid, ${user === null ? r.vendorId : null}::uuid,
+            now() - make_interval(days => ${r.daysAgo}) + make_interval(hours => ${m.hoursAfter}))
+          returning id`;
+        if (i === 0) {
+          for (const f of r.files ?? []) {
+            await tx`insert into tailor_request_files (org_id, message_id, storage_key, sha256, media_type, byte_size, file_name)
+              values (${DEV.orgId}::uuid, ${msg?.id ?? ''}::uuid, ${f.storageKey}, ${f.sha256}, ${f.mediaType}, ${f.byteSize}, ${f.fileName})`;
+          }
+        }
+      }
+      made.push(r.kind);
+      return row.id;
+    };
+
+    // The catalogue: categories that match the pieces, the workshop's services, and five facts on three pieces.
+    for (const [kind, tag] of [['category', 'Coat'], ['category', 'Dress'], ['category', 'Jacket'], ['service', 'Stitching'],
+      ['service', 'Pattern making'], ['service', 'Ageing & distressing'], ['service', 'On-set fittings']] as const) {
+      await tx`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by) values (${DEV.orgId}::uuid, ${vendor}::uuid, ${kind}, ${tag}, ${DEV.userId}::uuid)
+        on conflict do nothing`;
+    }
+    for (const [piece, madeFor, name, consumption, cost, price] of [
+      ['Frock coat', 'Movie', 'A period feature (demo)', '4 m wool + 2 m lining', 1850000, 4100000],
+      ['Day dress', 'Web series', 'A mystery series (demo)', '5 m cotton lawn', 620000, 1450000],
+      ['Field jacket', 'Ad film', 'A 60s spot (demo)', '2.5 m drill', 780000, 1900000],
+    ] as const) {
+      await tx`update library_items set made_for = ${madeFor}, made_for_name = ${name}, consumption = ${consumption},
+          cost_minor = ${cost}, price_minor = ${price}, currency = 'INR', updated_at = now()
+        where org_id = ${DEV.orgId}::uuid and vendor_id = ${vendor}::uuid and library = 'vendor_work' and title = ${piece}`;
+    }
+
+    // Two garment types added by hand.
+    for (const [name, points] of [['Sherwani', ['Chest', 'Waist', 'Shoulder', 'Sleeve', 'Length']],
+      ['Bandhgala', ['Neck', 'Chest', 'Waist', 'Shoulder', 'Sleeve', 'Length']]] as const) {
+      await tx`insert into garment_measure_types (org_id, name, points, created_by)
+        values (${DEV.orgId}::uuid, ${name}, ${tx.array([...points])}, ${DEV.userId}::uuid) on conflict do nothing`;
+    }
+
+    // The size chart the guide fills from: the two demo performers, linked to two leads. One keeps inches.
+    const performers = await tx<{ id: string; name: string }[]>`select id, name from performers where org_id = ${DEV.orgId}::uuid`;
+    const teodor = performers.find((x) => x.name === 'Teodor Vane');
+    const mara = performers.find((x) => x.name === 'Mara Quill');
+    if (teodor !== undefined) {
+      await tx`insert into performer_measurements (performer_id, org_id, chest_cm, waist_cm, hips_cm, shoulder_width_cm, sleeve_length_cm,
+          inseam_cm, neck_cm, preferred_unit, updated_by)
+        values (${teodor.id}::uuid, ${DEV.orgId}::uuid, 101.6, 86.4, 104.1, 45.7, 63.5, 81.3, 40.6, 'in', ${DEV.userId}::uuid)
+        on conflict (performer_id) do nothing`;
+      await tx`insert into character_performers (character_id, performer_id, org_id, linked_by)
+        values (${alexei.id}::uuid, ${teodor.id}::uuid, ${DEV.orgId}::uuid, ${DEV.userId}::uuid) on conflict do nothing`;
+    }
+    if (mara !== undefined) {
+      await tx`insert into character_performers (character_id, performer_id, org_id, linked_by)
+        values (${maria.id}::uuid, ${mara.id}::uuid, ${DEV.orgId}::uuid, ${DEV.userId}::uuid) on conflict do nothing`;
+    }
+
+    // Measurement guide: two characters, values from the chart (101.6 cm / 2.54 = 40.0 in), one image.
+    const scenes = await tx<{ key: string; n: string }[]>`
+      select 'p:' || s.fingerprint as key, (row_number() over (order by s.order_key asc, s.id asc))::text as n
+      from scenes s where s.script_id = ${scriptId}::uuid order by s.order_key asc, s.id asc`;
+    const sceneOf = async (characterId: string): Promise<{ key: string; n: string }[]> => {
+      const rows = await tx<{ key: string }[]>`
+        select distinct 'p:' || s.fingerprint as key, s.order_key from scene_characters sc join scenes s on s.id = sc.scene_id
+        where sc.character_id = ${characterId}::uuid and s.script_id = ${scriptId}::uuid order by s.order_key asc limit 2`;
+      return rows.map((r) => ({ key: r.key, n: scenes.find((x) => x.key === r.key)?.n ?? '?' }));
+    };
+    const alexeiScenes = await sceneOf(alexei.id);
+    const mariaScenes = await sceneOf(maria.id);
+    const guideScene = alexeiScenes[0];
+    await tx`insert into measurement_guides (id, org_id, project_id, vendor_id, scene_key, shot, created_by)
+      values (${DEMO.guide}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, ${guideScene?.key ?? null}, 'Wide, walking', ${DEV.userId}::uuid)`;
+    const VALUES: readonly [string, string, string, string, string][] = [
+      [alexei.id, 'Jacket', 'Chest', '40.0 in', 'size_chart'], [alexei.id, 'Jacket', 'Waist', '34.0 in', 'size_chart'],
+      [alexei.id, 'Jacket', 'Shoulder', '18.0 in', 'size_chart'], [alexei.id, 'Jacket', 'Sleeve', '25.0 in', 'size_chart'],
+      [alexei.id, 'Trouser', 'Waist', '34.0 in', 'size_chart'], [alexei.id, 'Trouser', 'Inseam', '32.0 in', 'size_chart'],
+      [alexei.id, 'Trouser', 'Knee', '17 in', 'typed'],
+      [maria.id, 'Blazer', 'Chest', '88.0 cm', 'size_chart'], [maria.id, 'Blazer', 'Waist', '70.0 cm', 'size_chart'],
+      [maria.id, 'Blazer', 'Hip', '96.0 cm', 'size_chart'], [maria.id, 'Blazer', 'Back length', '41 cm', 'typed'],
+    ];
+    for (const [cid, garment, point, value, source] of VALUES) {
+      await tx`insert into measurement_guide_values (org_id, guide_id, character_id, garment_type, point, value_text, source)
+        values (${DEV.orgId}::uuid, ${DEMO.guide}::uuid, ${cid}::uuid, ${garment}, ${point}, ${value}, ${source})`;
+    }
+    await tx`insert into measurement_guide_images (org_id, guide_id, character_id, storage_key, sha256, media_type, byte_size)
+      values (${DEV.orgId}::uuid, ${DEMO.guide}::uuid, ${alexei.id}::uuid, ${key}, ${sha}, 'image/png', ${bytes.length})`;
+    const lineFor = (cid: string, name: string): string => {
+      const mine = VALUES.filter((v) => v[0] === cid);
+      return [`${name}:`, ...[...new Set(mine.map((v) => v[1]))].map((g) => `  ${g} — ${mine.filter((v) => v[1] === g)
+        .map((v) => `${v[2]} ${v[3]}${v[4] === 'size_chart' ? ' (size chart)' : ''}`).join(', ')}`)].join('\n');
+    };
+    const sceneLine = `${guideScene === undefined ? 'All scenes' : `Scene #${guideScene.n}`} · Wide, walking`;
+    const guideRequest = await request({
+      vendorId: vendor, kind: 'measurement_guide', subject: `Measurement guide — 2 characters · ${title}`, status: 'in_progress',
+      note: sceneLine, daysAgo: 6,
+      items: [{ kind: 'measurement_guide', refId: DEMO.guide, sceneKey: guideScene?.key ?? null },
+        { kind: 'character', characterId: alexei.id, sceneKey: guideScene?.key ?? null },
+        { kind: 'character', characterId: maria.id, sceneKey: guideScene?.key ?? null }],
+      messages: [
+        { by: 'designer', body: [sceneLine, lineFor(alexei.id, alexei.name), lineFor(maria.id, maria.name)].join('\n'), hoursAfter: 0 },
+        { by: 'workshop', body: 'Received. Toiles will be cut from these; we will confirm the knee on the first fitting.', hoursAfter: 5 },
+      ],
+      files: [{ storageKey: key, sha256: sha, mediaType: 'image/png', byteSize: bytes.length, fileName: `${alexei.name}.png` }],
+    });
+    await tx`update measurement_guides set request_id = ${guideRequest}::uuid where id = ${DEMO.guide}::uuid`;
+
+    // Glossary: the rows as they stand, numbered as the table shows them.
+    const poms = await tx<{ name: string; description: string | null }[]>`
+      select p.name, p.description from pom_definitions p left join measurement_categories c on c.id = p.category_id
+      where p.org_id = ${DEV.orgId}::uuid order by c.name asc nulls last, p.name asc, p.id asc`;
+    const glossary = poms.map((p, i) => `${i + 1}. ${p.name}: ${p.description ?? 'no description recorded'}`).join('\n');
+    if (poms.length > 0) {
+      await request({ vendorId: vendor, kind: 'glossary', subject: 'Measurement glossary — how we measure', status: 'done',
+        note: glossary, daysAgo: 9, items: [],
+        messages: [{ by: 'designer', body: glossary, hoursAfter: 0 }, { by: 'workshop', body: 'Logged against our cutting notes. Thank you.', hoursAfter: 20 }] });
+    }
+
+    // Moodboard: three picks from this production's boards, each tagged.
+    const picks = await tx<{ id: string; note: string | null; board: string }[]>`
+      select mi.id, mi.note, mb.name as board from moodboard_images mi join moodboards mb on mb.id = mi.moodboard_id
+      where mb.project_id = ${DEV.projectId}::uuid and mi.back_of_image_id is null order by mi.created_at asc, mi.id asc limit 3`;
+    if (picks.length > 0) {
+      const captions = ['Weathered, not new', 'Keep the collar high', 'Colour only — not the cut'];
+      const who = [alexei, maria, alexei];
+      await request({ vendorId: vendor, kind: 'moodboard', subject: `Moodboard — ${picks.length} style${picks.length === 1 ? '' : 's'}`, status: 'new', daysAgo: 1,
+        items: picks.map((p, i) => ({ kind: 'moodboard_image', refId: p.id, sceneKey: (i === 1 ? mariaScenes[0] : alexeiScenes[0])?.key ?? null,
+          characterId: who[i]?.id ?? null, caption: captions[i] ?? null })),
+        messages: [
+          { by: 'designer', body: picks.map((p, i) => `${p.note ?? p.board} → ${title} · ${who[i]?.name ?? ''} — ${captions[i] ?? ''}`).join('\n'), hoursAfter: 0 },
+          { by: 'colleague', body: 'The second one is for the evening scenes only.', hoursAfter: 2 },
+        ] });
+    }
+
+    // Two patterns tagged to this production with their sizes, each sent with its code.
+    for (const [name, sizes, status, who] of [['Greatcoat block', '38–42', 'quoted', alexei], ['Day dress bodice', '8–12', 'new', maria]] as const) {
+      const [pattern] = await tx<{ id: string }[]>`
+        update patterns set project_id = ${DEV.projectId}::uuid, sizes = ${sizes}, updated_at = now()
+        where org_id = ${DEV.orgId}::uuid and vendor_id = ${vendor}::uuid and name = ${name} returning id`;
+      if (pattern === undefined) continue;
+      const code = ptCode(pattern.id);
+      await request({ vendorId: vendor, kind: 'pattern', subject: `Pattern ${code} — ${name}`, status, daysAgo: status === 'quoted' ? 8 : 2,
+        note: `Please quote ${code} in every message about it.`,
+        items: [{ kind: 'pattern', refId: pattern.id }, { kind: 'character', characterId: who.id }],
+        messages: [
+          { by: 'designer', body: `Pattern ${code} attached for ${title} · ${who.name}. Please quote ${code} in every message about it.`, hoursAfter: 0 },
+          ...(status === 'quoted' ? [
+            { by: 'workshop' as const, body: `${code}: graded to sizes ${sizes}. ${inr(1250000)} with fabric, ten working days.`, hoursAfter: 30 },
+            { by: 'designer' as const, body: `${code}: approved in principle — hold for the fitting on Friday.`, hoursAfter: 34 },
+          ] : []),
+        ] });
+    }
+
+    // Raw material: two rows we are sending, two the workshop is to arrange, shared with it and with admin.
+    const RAW: readonly [string, string, string, string, string | null, 'send' | 'arrange'][] = [
+      [DEMO.rawRows[0], 'Charcoal wool, 14 oz', '12', 'm', 'Mill Road Fabrics (demo)', 'send'],
+      [DEMO.rawRows[1], 'Domed brass buttons', '24', 'pcs', null, 'send'],
+      [DEMO.rawRows[2], 'Horsehair canvas', '3', 'm', 'Lal Trims (demo)', 'arrange'],
+      [DEMO.rawRows[3], 'Silk thread, oxblood', '6', 'spools', null, 'arrange'],
+    ];
+    for (const [rid, rtitle, qty, unit, supplier, direction] of RAW) {
+      await tx`insert into material_requests (id, org_id, project_id, vendor_id, title, direction, unit, supplier_name, quantity, urgency, status, created_by)
+        values (${rid}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, ${rtitle}, ${direction}, ${unit}, ${supplier}, ${qty},
+          'standard', 'open', ${DEV.userId}::uuid) on conflict (id) do nothing`;
+    }
+    const line = (r: typeof RAW[number]): string => `${r[1]} ${r[2]} ${r[3]}${r[4] === null ? '' : ` (${r[4]})`}`;
+    const rawText = `We are sending: ${RAW.filter((r) => r[5] === 'send').map(line).join(', ')}\nPlease arrange: ${RAW.filter((r) => r[5] === 'arrange').map(line).join(', ')}`;
+    const rawRequest = await request({ vendorId: vendor, kind: 'raw_material', subject: 'Raw material — sending & to arrange', status: 'in_progress', daysAgo: 3,
+      items: RAW.map((r) => ({ kind: 'material_request', refId: r[0] })),
+      messages: [{ by: 'designer', body: rawText, hoursAfter: 0 },
+        { by: 'workshop', body: 'Canvas is in stock with us; the thread arrives Wednesday.', hoursAfter: 6 },
+        { by: 'designer', body: 'Good — the wool leaves our store tomorrow.', hoursAfter: 7 }] });
+    await tx`insert into raw_material_shares (org_id, project_id, vendor_id, audience, member_ids, request_id, created_by, created_at)
+      values (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, 'tailor', ${tx.array([], 2950)}, ${rawRequest}::uuid, ${DEV.userId}::uuid,
+        now() - make_interval(days => 3))`;
+    const [thread] = await tx<{ id: string }[]>`
+      insert into message_threads (org_id, kind, vendor_id, created_by) values (${DEV.orgId}::uuid, 'vendor', ${vendor}::uuid, ${DEV.userId}::uuid)
+      on conflict (vendor_id) where kind = 'vendor' do update set kind = excluded.kind returning id`;
+    const [note] = await tx<{ id: string }[]>`
+      insert into messages (org_id, thread_id, body, created_by, created_at)
+      values (${DEV.orgId}::uuid, ${thread?.id ?? ''}::uuid, ${`Raw material list — for records\n${rawText}`}, ${DEV.userId}::uuid, now() - make_interval(days => 3))
+      returning id`;
+    await tx`insert into raw_material_shares (org_id, project_id, vendor_id, audience, member_ids, message_id, created_by, created_at)
+      values (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, 'admin', ${tx.array([], 2950)}, ${note?.id ?? ''}::uuid, ${DEV.userId}::uuid,
+        now() - make_interval(days => 3))`;
+
+    // Inventory: three earmarked for the workshop, two of them sent.
+    const STOCK: readonly [string, string, string, string, number, boolean][] = [
+      [DEMO.stock[0], 'Shoulder boards, gilt', 'accessory', 'set', 2, true],
+      [DEMO.stock[1], 'Black velvet, cotton', 'fabric', 'm', 6, true],
+      [DEMO.stock[2], 'Collar studs', 'trim', 'pc', 12, false],
+    ];
+    for (const [sid, name, category, unit, qty, sent] of STOCK) {
+      await tx`insert into inventory_items (id, org_id, name, category, unit, on_hand, dispatch_vendor_id, dispatched_at, vendor_id, created_by)
+        values (${sid}::uuid, ${DEV.orgId}::uuid, ${name}, ${category}, ${unit}, ${qty}, ${vendor}::uuid,
+          ${sent ? new Date(Date.now() - 2 * 86_400_000).toISOString() : null}, ${sent ? vendor : null}::uuid, ${DEV.userId}::uuid)
+        on conflict (id) do nothing`;
+    }
+    await request({ vendorId: vendor, kind: 'inventory', subject: 'Inventory dispatch — 2 items', status: 'done', daysAgo: 2,
+      items: STOCK.filter((x) => x[5]).map((x) => ({ kind: 'inventory_item', refId: x[0] })),
+      messages: [{ by: 'designer', body: STOCK.filter((x) => x[5]).map((x) => `${x[1]} — ${x[4]} ${x[3]}`).join('\n'), hoursAfter: 0 },
+        { by: 'workshop', body: 'Both received, counted and stored.', hoursAfter: 26 }] });
+
+    // Budgeting: three lines, kept as a draft and sent as a copy.
+    const LINES = [
+      { scene: alexeiScenes[0], cid: alexei, garments: 3, per: 600000 },
+      { scene: alexeiScenes[1] ?? alexeiScenes[0], cid: alexei, garments: 2, per: 450000 },
+      { scene: mariaScenes[0], cid: maria, garments: 2, per: 380000 },
+    ].filter((l): l is { scene: { key: string; n: string }; cid: Lead; garments: number; per: number } => l.scene !== undefined);
+    const total = LINES.reduce((n, l) => n + l.garments * l.per, 0);
+    const budgetRequest = LINES.length === 0 ? null : await request({
+      vendorId: vendor, kind: 'budget', subject: `Budget — ${LINES.length} scene/character lines`, status: 'new', daysAgo: 1,
+      budgetMinor: total, items: [],
+      messages: [{ by: 'designer', body: [...LINES.map((l) => `${title} · Scene #${l.scene.n} · ${l.cid.name}: ${l.garments} garments × ${inr(l.per)} = ${inr(l.garments * l.per)}`),
+        `Total: ${inr(total)}`].join('\n'), hoursAfter: 0 },
+        { by: 'workshop', body: 'Splitting this into our cost sheet now; questions by tomorrow.', hoursAfter: 3 }] });
+    for (const [i, l] of LINES.entries()) {
+      for (const sent of [false, true]) {
+        if (sent && budgetRequest === null) continue;
+        const [b] = await tx<{ id: string }[]>`
+          insert into tailor_budget_lines (org_id, project_id, vendor_id, scene_key, character_id, garments, per_garment_minor, currency, request_id, created_by)
+          values (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${vendor}::uuid, ${l.scene.key}, ${l.cid.id}::uuid, ${l.garments}, ${l.per}, 'INR',
+            ${sent ? budgetRequest : null}::uuid, ${DEV.userId}::uuid) returning id`;
+        if (sent && budgetRequest !== null) {
+          await tx`insert into tailor_request_items (org_id, request_id, item_kind, ref_id, scene_key, character_id, sort_order)
+            values (${DEV.orgId}::uuid, ${budgetRequest}::uuid, 'budget_line', ${b?.id ?? ''}::uuid, ${l.scene.key}, ${l.cid.id}::uuid, ${i})`;
+        }
+      }
+    }
+
+    // Shipping: two shipments from the workshop with their boxes. No AWB until a courier issues one.
+    for (const [courier, cname, l, w, h, kg, inDays, slot, status, daysAgo] of [
+      [DEMO.couriers[0], 'Swift Parcel', 60, 40, 30, 6, 2, '10:00–13:00', 'in_progress', 1],
+      [DEMO.couriers[2], 'Road Freight Co', 80, 60, 40, 14.5, 5, '13:00–16:00', 'new', 0],
+    ] as const) {
+      const pickupOn = new Date(Date.now() + inDays * 86_400_000).toISOString().slice(0, 10);
+      const deliver = 'Wardrobe truck, Gate 2 (demo)';
+      const [shipment] = await tx<{ id: string }[]>`
+        insert into shipments (org_id, project_id, title, from_label, to_label, vendor_id, courier_id, status, length_cm, width_cm, height_cm,
+          weight_kg, pickup_on, pickup_slot, pickup_address, deliver_address, created_by)
+        values (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Pickup from Vesna Tailoring', 'Vesna Tailoring', 'Wardrobe truck, Gate 2 (demo)',
+          ${vendor}::uuid, ${courier}::uuid, 'pickup_pending', ${l}, ${w}, ${h}, ${kg}, ${pickupOn}, ${slot}, ${address}, ${deliver}, ${DEV.userId}::uuid)
+        returning id`;
+      await request({ vendorId: vendor, kind: 'shipment', subject: `Pickup scheduled — ${cname}`, status, daysAgo,
+        items: [{ kind: 'shipment', refId: shipment?.id ?? null }],
+        messages: [{ by: 'designer', body: `${cname} will collect on ${pickupOn} (${slot}). Box ${l}×${w}×${h} cm, ${kg} kg. Deliver to: ${deliver}. The AWB is assigned by ${cname}.`, hoursAfter: 0 },
+          { by: 'workshop', body: 'Packed and labelled; the box will be at the gate.', hoursAfter: 4 }] });
+    }
+
+    // Six plain requests about costumes, across the four statuses, two to four messages each.
+    const assignments = await tx<{ change_key: string }[]>`
+      select distinct change_key from costume_vendor_assignments where org_id = ${DEV.orgId}::uuid order by change_key`;
+    const characters = await tx<{ id: string; normalized: string }[]>`select id, normalized from characters where project_id = ${DEV.projectId}::uuid`;
+    const costume = (k: string | undefined) => (k === undefined ? [] : [{
+      kind: 'costume', changeKey: k, sceneKey: k.split(':').slice(2).join(':'),
+      characterId: characters.find((c) => c.normalized === k.split(':')[1])?.id ?? null,
+    }]);
+    const PLAIN: readonly { vendorId: string; subject: string; status: string; keys: (string | undefined)[]; qty: number | null; budget: number | null; due: number | null;
+      daysAgo: number; messages: { by: 'designer' | 'colleague' | 'workshop'; body: string; hoursAfter: number }[] }[] = [
+      { vendorId: vendor, subject: 'Lead greatcoat — full make', status: 'new', keys: [assignments[0]?.change_key], qty: 1, budget: 2400000, due: 21, daysAgo: 0, messages: [
+        { by: 'designer', body: 'The lead’s greatcoat, made to the guide we sent. Quote with fabric, please.', hoursAfter: 0 },
+        { by: 'colleague', body: 'Shoulders as on the second toile, not the first.', hoursAfter: 1 }] },
+      { vendorId: vendor, subject: 'Two doubles for the stunt unit', status: 'in_progress', keys: [assignments[0]?.change_key], qty: 2, budget: 1600000, due: 14, daysAgo: 5, messages: [
+        { by: 'designer', body: 'Two doubles of the greatcoat for the stunt unit — reinforced seams.', hoursAfter: 0 },
+        { by: 'workshop', body: 'Cutting today. The reinforcement adds a day.', hoursAfter: 8 },
+        { by: 'designer', body: 'That is fine.', hoursAfter: 9 }] },
+      { vendorId: fabric, subject: 'Velvet for the evening scenes', status: 'quoted', keys: [assignments[1]?.change_key], qty: null, budget: 450000, due: 10, daysAgo: 7, messages: [
+        { by: 'colleague', body: 'Twelve metres of black cotton velvet; samples first.', hoursAfter: 0 },
+        { by: 'workshop', body: `Samples sent. ${inr(42000)} a metre, twelve metres in stock.`, hoursAfter: 22 },
+        { by: 'designer', body: 'Swatch two, please. Hold twelve metres.', hoursAfter: 30 },
+        { by: 'workshop', body: 'Held until Monday.', hoursAfter: 31 }] },
+      { vendorId: embroidery, subject: 'Collar embroidery, gold thread', status: 'done', keys: [assignments[2]?.change_key], qty: 3, budget: 360000, due: -2, daysAgo: 12, messages: [
+        { by: 'designer', body: 'Three collars, gold thread, the motif on the board.', hoursAfter: 0 },
+        { by: 'workshop', body: 'Done and sent with the runner.', hoursAfter: 200 }] },
+      { vendorId: vendor, subject: 'Alterations after the first fitting', status: 'done', keys: [], qty: null, budget: null, due: -4, daysAgo: 10, messages: [
+        { by: 'designer', body: 'Let out the waist by 2 cm; shorten the sleeves by 1 cm.', hoursAfter: 0 },
+        { by: 'workshop', body: 'Altered and pressed.', hoursAfter: 48 },
+        { by: 'designer', body: 'Fits well now — thank you.', hoursAfter: 52 }] },
+      { vendorId: vendor, subject: 'Ageing on the battle coat', status: 'new', keys: [assignments[0]?.change_key], qty: 1, budget: null, due: 9, daysAgo: 0, messages: [
+        { by: 'colleague', body: 'Tea-wash the coat and fray the hem; reference on the moodboard.', hoursAfter: 0 },
+        { by: 'designer', body: 'Keep the ageing off the collar.', hoursAfter: 1 }] },
+    ];
+    for (const r of PLAIN) {
+      const items = r.keys.flatMap((k) => costume(k));
+      await request({ vendorId: r.vendorId, kind: items.length > 0 ? 'looks' : 'manual', subject: r.subject, status: r.status,
+        note: r.messages[0]?.body ?? null, quantity: r.qty, budgetMinor: r.budget, dueInDays: r.due, daysAgo: r.daysAgo, items, messages: r.messages });
+    }
+  });
+  const by = (k: string): number => made.filter((x) => x === k).length;
+  log(`  tier P  ${made.length} requests (${by('looks') + by('manual')} plain · ${made.length - by('looks') - by('manual')} sends) · 1 guide for 2 characters · 2 garment types · ` +
+    '4 raw-material rows · 3 inventory items (2 sent) · 3 budget lines · 2 shipments with boxes · 7 catalogue tags · 3 priced pieces');
+}
+
+/* ── TIER Q · the workshop's own desk (Update 3, Prompt 4b) ─────────────────── */
+
+/**
+ * What a workshop keeps on its own desk, for the first demo workshop: its team,
+ * its contacts, two private clients, one character it linked by hand, two notes
+ * (one locked), a draft proposal with two styles and two gallery references,
+ * and a cost sheet with figures on three rows — written the way the desk's
+ * routes write them (routes/tailor-desk.ts), every row the workshop's own.
+ *
+ * And ONE ACCESS LINK, so a person can open that desk. Only its hash is stored,
+ * as POST /v1/vendors/:id/access-links stores it, so the link is printed here
+ * once — the only time anything can print it. It opens the DEMO org's sample
+ * workshop on this machine and nothing else. A re-run finds the tier present
+ * and prints no link; another is issued from the workshop's profile.
+ *
+ * Named tier Q rather than Update 3's "tier J", as tier P was.
+ */
+async function tierQ(sql: postgres.Sql, leads: Lead[], webOrigin: string | null, log: (s: string) => void): Promise<void> {
+  const vendor = DEMO.vendors[0];
+  const [present] = await sql<{ n: string }[]>`select count(*)::text as n from vendor_team_members where vendor_id = ${vendor}::uuid`;
+  if (Number(present?.n ?? 0) > 0) {
+    log('  tier Q  already present (no link printed) — the one printed when it was seeded opens the desk until revoked; '
+      + 'issue another from the workshop\'s profile, Workshop access');
+    return;
+  }
+  const [alexei, maria, dubrov] = leads as [Lead, Lead, Lead];
+  // The API's token: `<org id>.<secret>`, the secret 32 random bytes, and only the SECRET's SHA-256 stored
+  // (apps/api/src/tailor/desk-context.ts, newLinkSecret and linkToken). Minted here because the seed runs
+  // before the API is built; the e2e suite opens the desk with a link the API itself issued.
+  const secret = randomBytes(32).toString('base64url');
+  const token = `${DEV.orgId}.${secret}`;
+  const tokenSha = createHash('sha256').update(secret).digest('hex');
+  let workshop = '';
+
+  await sql.begin(async (tx) => {
+    const [v] = await tx<{ name: string }[]>`select name from vendors where id = ${vendor}::uuid`;
+    const [me] = await tx<{ display_name: string | null }[]>`select display_name from users where id = ${DEV.userId}::uuid`;
+    if (v === undefined || me === undefined) throw new Error('fixture changed: the first demo workshop or the dev user is missing');
+    workshop = v.name;
+
+    await tx`insert into vendor_access_links (org_id, vendor_id, token_sha256, label, created_by)
+      values (${DEV.orgId}::uuid, ${vendor}::uuid, ${tokenSha}, 'Printed by the demo seed', ${DEV.userId}::uuid)`;
+
+    const team: { name: string; id: string }[] = [];
+    for (const [name, skill, phone] of [
+      ['Anil Rao', 'Master tailor', '+91 98200 10001'], ['Farida Khan', 'Embroidery (zardozi)', '+91 98200 10002'],
+      ['Lakshmi N.', 'Finishing & hand-stitching', '+91 98200 10003'], ['Joseph D’Souza', 'Cutting', '+91 98200 10004'],
+    ] as const) {
+      const [row] = await tx<{ id: string }[]>`insert into vendor_team_members (org_id, vendor_id, name, skill, phone)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${name}, ${skill}, ${phone}) returning id`;
+      if (row === undefined) throw new Error('impossible: the team insert returned no row');
+      team.push({ name, id: row.id });
+    }
+    const member = (name: string): string => {
+      const m = team.find((x) => x.name === name);
+      if (m === undefined) throw new Error(`impossible: no team member ${name}`);
+      return m.id;
+    };
+
+    for (const [name, relation, items, phone, city] of [
+      ['Bombay Wool House (demo)', 'buy_from', 'Wool, gabardine, lining', '+91 22 2345 0001', 'Mumbai'],
+      ['Zari Works (demo)', 'buy_from', 'Zari, bullion, sequins', '+91 261 245 0002', 'Surat'],
+      ['Brass & Button Co. (demo)', 'buy_from', 'Military buttons, buckles', '+91 98200 50003', 'Mumbai'],
+      ['Studio Kolam (demo)', 'sell_to', 'Uniform jackets', '+91 99300 20004', 'Chennai'],
+    ] as const) {
+      await tx`insert into vendor_contacts (org_id, vendor_id, name, relation, items, phone, city)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${name}, ${relation}, ${items}, ${phone}, ${city})`;
+    }
+
+    for (const [name, kind, phone, city, orders, value] of [
+      ['Mehra family (demo)', 'Wedding', '+91 98200 70001', 'Mumbai', 2, 18_000_000],
+      ['Seaside Theatre Company (demo)', 'Theatre', '+91 98200 70002', 'Pune', 1, 4_500_000],
+    ] as const) {
+      await tx`insert into vendor_private_clients (org_id, vendor_id, name, kind, phone, city, orders, value_minor, currency)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${name}, ${kind}, ${phone}, ${city}, ${orders}, ${value}, 'INR')`;
+    }
+
+    // A character the workshop linked by hand: one no request of tier P names.
+    await tx`insert into vendor_linked_characters (org_id, vendor_id, project_id, character_id)
+      values (${DEV.orgId}::uuid, ${vendor}::uuid, ${DEV.projectId}::uuid, ${dubrov.id}::uuid)`;
+
+    // Two notes, tagged to a production, a scene and a character, each assigned; the first locked.
+    for (const n of [
+      { title: 'Greatcoat — first fitting changes', body: 'Lift the back vent 2 cm. Age the epaulettes with a tea wash. Brass buttons from the Brass & Button Co. lot.',
+        lead: alexei, assignee: 'Anil Rao', locked: true, daysAgo: 2 },
+      { title: 'Evening dress — bodice toile', body: 'Toile in calico first. Check the neckline against the moodboard before the silk is cut.',
+        lead: maria, assignee: 'Farida Khan', locked: false, daysAgo: 1 },
+    ]) {
+      await tx`insert into vendor_notes (org_id, vendor_id, title, body, project_id, scene_key, character_id, assignee_id, locked_at, created_at, updated_at)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${n.title}, ${n.body}, ${DEV.projectId}::uuid, ${n.lead.firstSceneKey}, ${n.lead.id}::uuid,
+          ${member(n.assignee)}::uuid, ${n.locked ? new Date(Date.now() - 86_400_000) : null},
+          now() - make_interval(days => ${n.daysAgo}), now() - make_interval(days => ${n.daysAgo}))`;
+    }
+
+    // A draft proposal: two styles, and two of the workshop's own gallery pieces as references.
+    const pieces = await tx<{ id: string; title: string }[]>`
+      select id, title from library_items where vendor_id = ${vendor}::uuid and library = 'vendor_work' and title in ('Evening gown', 'Frock coat')`;
+    const piece = (title: string): string => {
+      const p = pieces.find((x) => x.title === title);
+      if (p === undefined) throw new Error(`fixture changed: the first demo workshop has no gallery piece "${title}"`);
+      return p.id;
+    };
+    const [proposal] = await tx<{ id: string }[]>`
+      insert into vendor_proposals (org_id, vendor_id, title, client_name, project_id, delivery_days, terms, status)
+      values (${DEV.orgId}::uuid, ${vendor}::uuid, 'Evening wear — two looks', ${me.display_name ?? 'The production'}, ${DEV.projectId}::uuid, 18,
+        '50% advance, balance on delivery. Fabric by the production unless stated.', 'draft')
+      returning id`;
+    if (proposal === undefined) throw new Error('impossible: the proposal insert returned no row');
+    for (const [i, [style, quantity, rate]] of ([['Evening gown', 1, 5_200_000], ['Frock coat', 2, 3_800_000]] as const).entries()) {
+      await tx`insert into vendor_proposal_lines (org_id, vendor_id, proposal_id, style, quantity, rate_minor, currency, sort_order)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${proposal.id}::uuid, ${style}, ${quantity}, ${rate}, 'INR', ${i})`;
+      await tx`insert into vendor_proposal_refs (org_id, vendor_id, proposal_id, library_item_id)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${proposal.id}::uuid, ${piece(style)}::uuid)`;
+    }
+
+    // A cost sheet on tier P's greatcoat job: figures on three rows, the rest of the heads left empty.
+    const [job] = await tx<{ id: string }[]>`
+      select id from tailor_requests where vendor_id = ${vendor}::uuid and subject = 'Lead greatcoat — full make' and created_by_vendor = false`;
+    if (job === undefined) throw new Error('fixture changed: tier P wrote no "Lead greatcoat — full make" request');
+    const [sheet] = await tx<{ id: string }[]>`
+      insert into vendor_cost_sheets (org_id, vendor_id, request_id) values (${DEV.orgId}::uuid, ${vendor}::uuid, ${job.id}::uuid) returning id`;
+    if (sheet === undefined) throw new Error('impossible: the cost sheet insert returned no row');
+    for (const [i, r] of [
+      { label: 'Greatcoat', sub: 'Lead greatcoat — full make', master: 300_000, stitching: 450_000, finishing: 120_000, raw: 900_000, transport: null, days: 6 },
+      { label: 'Lining', sub: null, master: null, stitching: 80_000, finishing: null, raw: 150_000, transport: null, days: 1 },
+      { label: 'Buttons & trims', sub: null, master: null, stitching: null, finishing: null, raw: 60_000, transport: 20_000, days: null },
+    ].entries()) {
+      await tx`insert into vendor_cost_lines (org_id, vendor_id, sheet_id, label, sub, master_minor, stitching_minor, finishing_minor,
+          raw_material_minor, transport_minor, days, currency, sort_order)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${sheet.id}::uuid, ${r.label}, ${r.sub}, ${r.master}, ${r.stitching}, ${r.finishing},
+          ${r.raw}, ${r.transport}, ${r.days}, 'INR', ${i})`;
+    }
+  });
+  log(`  tier Q  ${workshop}'s desk: 4 team members · 4 contacts · 2 private clients · 1 linked character · 2 notes (1 locked) · `
+    + '1 proposal (2 styles, 2 references) · 1 cost sheet (figures on 3 rows) · 1 access link');
+  const path = `/tailor/enter?t=${encodeURIComponent(token)}`;
+  log(`  tier Q  open ${workshop}'s desk with this link — printed this once, never stored: ${webOrigin === null ? path : `${webOrigin}${path}`}`);
+}
+
+/* ── TIER R · the Tailor Network, populated like a working one ─────────────── */
+
+/**
+ * The tiers before this drew every picture as one flat colour and left the
+ * base seed's placeholder names in place, so the Tailor Network read as a
+ * fixture: sixteen request cards from "Untitled Development Project · Dev
+ * Atelier · Dev Designer", catalogues of colour squares, category chips that
+ * counted nothing. This tier makes it read like preview25's:
+ *
+ *  - every garment, cloth, workshop cover, moodboard tile, pattern sheet and
+ *    reference is an illustration drawn by scripts/demo-art.mts;
+ *  - a slate of three — The Long Winter (the parsed fixture's production),
+ *    Monsoon Diaries and Brave New — 60s spot, preview25's own — from three
+ *    houses, with requests from each to several workshops;
+ *  - people with names: the designer and two colleagues;
+ *  - catalogues that fit each workshop's trade, every piece with its facts and
+ *    every category chip counting something;
+ *  - on the newest open job, a cost sheet and a sent proposal.
+ *
+ * IT CHANGES ONLY WHAT THE SEED WROTE AND NOBODY HAS TOUCHED SINCE. An image is
+ * re-pointed only while its row still holds the exact flat image an earlier
+ * tier drew (recomputed from `FLAT`); a catalogue piece is rewritten only by
+ * its workshop and seeded title, and only while it holds such an image; a name
+ * only while it is still the base seed's placeholder. Rows it adds have fixed
+ * ids or are looked for by their natural key first. So it runs on a fresh
+ * database and on one somebody has been using, and a second run changes
+ * nothing.
+ */
+async function tierR(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  log: (s: string) => void,
+): Promise<void> {
+  const shaOf = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
+  const stored = new Map<string, { sha: string; key: string; size: number }>();
+  const put = async (bytes: Buffer): Promise<{ sha: string; key: string; size: number }> => {
+    const sha = shaOf(bytes);
+    const hit = stored.get(sha);
+    if (hit !== undefined) return hit;
+    const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
+    await storage.put(key, new Uint8Array(bytes), 'image/png');
+    const out = { sha, key, size: bytes.length };
+    stored.set(sha, out);
+    return out;
+  };
+  const OLD = {
+    boards: FLAT.boards.map((c) => shaOf(png(96, 64, c))),
+    covers: FLAT.workshops.map((c) => shaOf(png(120, 80, c))),
+    pieces: FLAT.workshops.map((c) => shaOf(png(80, 100, c))),
+    patterns: Array.from({ length: 6 }, (_, i) => shaOf(png(120, 90, FLAT.patternPreview(i)))),
+    requestPhoto: shaOf(png(80, 80, FLAT.requestPhoto)),
+    guide: shaOf(png(120, 160, FLAT.guide)),
+  };
+  const [vesna, dragutin, embroidery, harbour] = DEMO.vendors;
+  const factory = DEMO.factory;
+  const [rhea, neha] = DEMO.members;
+  const [monsoon, brave] = DEMO.projects;
+  const lk = (garment: Look['garment'], cloth: string, trim?: string, weave: Weave = 'twill'): Look =>
+    ({ garment, cloth: hex(cloth), ...(trim === undefined ? {} : { trim: hex(trim) }), weave });
+  const g = (garment: Look['garment'], cloth: string, trim?: string, weave?: Weave) => (): Buffer => garmentCard(lk(garment, cloth, trim, weave));
+  const f = (cloth: string, weave: Weave, accent?: string) => (): Buffer => fabricCard(hex(cloth), weave, accent === undefined ? undefined : hex(accent));
+
+  /* ── each workshop's catalogue, by its trade. `from` is the title tier G gave the piece; null adds one ── */
+  interface Piece {
+    from: string | null; title: string; category: string; year: number; madeFor: string | null; madeForName: string | null;
+    consumption: string | null; cost: number | null; price: number | null; note: string | null; art: () => Buffer;
+  }
+  const P = (from: string | null, title: string, category: string, year: number, made: readonly [string, string] | null,
+    consumption: string | null, cost: number | null, price: number | null, note: string | null, art: () => Buffer): Piece =>
+    ({ from, title, category, year, madeFor: made?.[0] ?? null, madeForName: made?.[1] ?? null, consumption, cost, price, note, art });
+  const CATALOGUES: readonly (readonly [string, readonly Piece[]])[] = [
+    [vesna, [
+      P('Frock coat', 'Frock coat', 'Coat', 2018, ['Movie', 'A period feature (demo)'], '4 m wool + 2 m lining', 18500, 41000, null, g('coat', '#3b2f2a')),
+      P('Waistcoat', 'Waistcoat', 'Period', 2019, ['Series', 'Northlight Pictures (demo)'], '1.2 m wool + 0.8 m lining', 4800, 11000, null, g('waistcoat', '#6b3b2e')),
+      P('Day dress', 'Day dress', 'Dress', 2020, ['Web series', 'A mystery series (demo)'], '5 m cotton lawn', 6200, 14500, null, g('dress', '#6b8fa3', '#2f4f6a', 'linen')),
+      P('Field jacket', 'Field jacket', 'Jacket', 2021, ['Ad film', 'A 60s spot (demo)'], '2.5 m drill', 7800, 19000, null, g('jacket', '#7a6a4a')),
+      P('Evening gown', 'Evening gown', 'Dress', 2022, ['Web series', 'Monsoon Diaries'], '7 m silk satin', 16000, 38000, null, g('gown', '#5e2a4a', '#c8a14a', 'silk')),
+      P('Kurta set', 'Officer’s tunic', 'Military', 2023, ['Feature film', 'The Long Winter'], '2.2 m barathea + braid', 12400, 29000, null, g('tunic', '#26394f', '#7a1f2a')),
+      P(null, 'Battle-worn greatcoat', 'Ageing', 2024, ['Feature film', 'The Long Winter'], '4.5 m wool', 21000, 46000,
+        'Aged by hand: tea wash, abrasion at the cuffs and the hem.', g('greatcoat', '#5d5b4a')),
+      P(null, 'Regency spencer', 'Period', 2017, ['Theatre', 'Seaside Theatre Company (demo)'], '1.5 m velvet', 5600, 13500, null, g('spencer', '#4a2a3a', undefined, 'velvet')),
+    ]],
+    [dragutin, [
+      P('Frock coat', 'Charcoal suiting wool, 14 oz', 'Wool', 2024, ['Feature film', 'The Long Winter'], null, 420, 560, 'Per metre. About 40 m in stock.', f('#3a3d42', 'twill')),
+      P('Waistcoat', 'Black cotton velvet', 'Velvet', 2023, ['Web series', 'Monsoon Diaries'], null, 380, 520, 'Per metre. About 25 m in stock.', f('#22181f', 'velvet')),
+      P('Day dress', 'Oxblood lining silk', 'Silk', 2024, null, null, 300, 450, 'Per metre. About 60 m in stock.', f('#6b1f2a', 'silk')),
+      P('Field jacket', 'Khaki cotton drill', 'Cotton', 2022, ['Ad film', 'Brave New — 60s spot'], null, 180, 260, 'Per metre. About 80 m in stock.', f('#a08a5a', 'twill')),
+      P('Evening gown', 'Burgundy silk satin', 'Silk', 2023, null, null, 520, 760, 'Per metre. About 30 m in stock.', f('#5e1f3a', 'silk')),
+      P('Kurta set', 'Undyed linen, 180 gsm', 'Linen', 2021, null, null, 140, 220, 'Per metre. About 100 m in stock.', f('#d8ccb0', 'linen')),
+      P('Cape', 'Domed brass buttons', 'Trims', 2024, ['Feature film', 'The Long Winter'], null, 25, 40, 'Per button. About 500 in stock.',
+        () => swatchTile(hex('#3a3d42'), 'twill', hex('#c8a14a'), true)),
+    ]],
+    [embroidery, [
+      P('Frock coat', 'Zari collar panel', 'Zari', 2023, ['Feature film', 'The Long Winter'], '14 hours of handwork', 2400, 5200, null, f('#5a1a2a', 'zari')),
+      P('Waistcoat', 'Bridal dupatta border', 'Bridal', 2022, null, '2.5 m of border', 6000, 12500, null, f('#9a1f2a', 'zari')),
+      P('Day dress', 'Aari-work sleeve panel', 'Aari', 2021, null, '9 hours of handwork', 3200, 7000, null, f('#2f3f5a', 'zari', '#d9d4c7')),
+      P('Field jacket', 'Sequin bodice', 'Sequin', 2023, ['Web series', 'Monsoon Diaries'], 'Hand-set sequins on net', 9000, 21000, null, g('gown', '#1f2a37', '#d9d4c7', 'zari')),
+      P('Evening gown', 'Regimental badge, bullion', 'Zari', 2024, ['Feature film', 'The Long Winter'], '3 hours of handwork', 900, 2200, null, f('#26394f', 'zari')),
+      P('Kurta set', 'Floral yoke, thread work', 'Aari', 2020, null, '11 hours of handwork', 4500, 9800, null, g('kurta', '#e3d2b0', '#8a2a3a', 'zari')),
+      P('Cape', 'Bridal lehenga hem', 'Bridal', 2024, null, '6 m of hem, two widths', 18000, 42000, null, g('gown', '#9a1f2a', '#c8a14a', 'zari')),
+      P('Trousers', 'Monogrammed cuffs', 'Zari', 2019, null, '2 hours a pair', 600, 1500, null, f('#efe6d2', 'zari', '#26394f')),
+    ]],
+    [harbour, [
+      P('Frock coat', 'Officer uniform, navy', 'Uniforms', 2019, ['Feature film', 'The Long Winter'], null, null, 5000, 'Hire, per week. Twelve in stock, sizes 38–46.', g('tunic', '#26394f', '#7a1f2a')),
+      P('Waistcoat', 'Police constable uniform', 'Uniforms', 2018, null, null, null, 3500, 'Hire, per week. Twenty in stock.', g('tunic', '#a08a5a', '#3a2f22')),
+      P('Day dress', 'Edwardian day dress', 'Period', 2020, null, null, null, 4000, 'Hire, per week.', g('dress', '#8a9a7a', '#3a4a3a', 'linen')),
+      P('Field jacket', 'Railway guard coat', 'Uniforms', 2017, null, null, null, 4500, 'Hire, per week.', g('greatcoat', '#2b2f3a')),
+      P('Evening gown', 'Evening tailcoat', 'Formal', 2021, null, null, null, 6000, 'Hire, per week.', g('coat', '#1f2229')),
+      P('Kurta set', 'Bandhgala, ivory', 'Formal', 2022, null, null, null, 5500, 'Hire, per week.', g('sherwani', '#e3d2b0', '#8a6a2a')),
+      P('Cape', 'Belted raincoat', 'Outerwear', 2023, ['Web series', 'Monsoon Diaries'], null, null, 2500, 'Hire, per week. Eight in stock.', g('raincoat', '#b8a46a')),
+      P('Trousers', 'Tweed waistcoat', 'Period', 2016, null, null, null, 1500, 'Hire, per week.', g('waistcoat', '#6b5a3a', '#3a2f22', 'check')),
+      P('Blouse', 'School blazer', 'Uniforms', 2019, null, null, null, 2000, 'Hire, per week. Thirty in stock.', g('jacket', '#2f4a3a')),
+    ]],
+    [factory, [
+      P('Frock coat', 'Crowd tee, ochre', 'Crowd', 2024, ['Ad film', 'Brave New — 60s spot'], '1.2 m jersey each', 220, 380, 'Per piece; forty cut from one approved pattern.', g('tee', '#c8a14a', undefined, 'knit')),
+      P('Waistcoat', 'Crowd tee, indigo', 'Crowd', 2024, ['Ad film', 'Brave New — 60s spot'], '1.2 m jersey each', 220, 380, 'Per piece.', g('tee', '#2f3f5a', undefined, 'knit')),
+      P('Day dress', 'Background waistcoats', 'Multiples', 2023, ['Feature film', 'The Long Winter'], '1 m wool each', 650, 1100, 'Per piece; twenty in a batch.', g('waistcoat', '#5a4a3a')),
+      P('Field jacket', 'Villager kurtas', 'Crowd', 2022, null, '2.5 m cotton each', 480, 850, 'Per piece; thirty in a batch.', g('kurta', '#d8c8a0', '#efe6d2', 'linen')),
+      P('Evening gown', 'Labourer trousers', 'Crowd', 2022, null, '1.4 m drill each', 380, 700, 'Per piece; thirty in a batch.', g('trousers', '#5a5040')),
+      P('Kurta set', 'Office shirts', 'Multiples', 2021, null, '1.8 m poplin each', 420, 760, 'Per piece; fifteen in a batch.', g('blouse', '#9ab0c4', undefined, 'linen')),
+      P('Cape', 'Rain capes', 'Multiples', 2023, ['Web series', 'Monsoon Diaries'], '2 m coated cotton each', 700, 1250, 'Per piece; twelve in a batch.', g('cape', '#3a4a5a')),
+      P('Trousers', 'Factory jackets', 'Multiples', 2021, null, '2 m drill each', 900, 1600, 'Per piece; twenty-five in a batch.', g('jacket', '#4a5a6a')),
+      P('Blouse', 'School sweaters', 'Multiples', 2020, null, '0.6 kg yarn each', 520, 900, 'Per piece; forty in a batch.', g('sweater', '#7a2a2a', undefined, 'knit')),
+      P('Overcoat', 'Constable raincoats', 'Multiples', 2024, null, '2.8 m coated cotton each', 1100, 1900, 'Per piece; ten in a batch.', g('raincoat', '#3a3d32')),
+    ]],
+  ];
+
+  const COVERS: readonly (readonly [string, () => Buffer])[] = [
+    [vesna, () => railCover(hex('#c9b99a'), [lk('greatcoat', '#5d5b4a'), lk('coat', '#3b2f2a'), lk('tunic', '#26394f', '#7a1f2a'), lk('gown', '#5e2a4a', '#c8a14a', 'silk'), lk('waistcoat', '#6b3b2e')])],
+    [dragutin, () => boltShelf(hex('#cdbf9f'), [[hex('#3a3d42'), 'twill'], [hex('#22181f'), 'velvet'], [hex('#6b1f2a'), 'silk'], [hex('#a08a5a'), 'twill'], [hex('#d8ccb0'), 'linen'], [hex('#5e1f3a'), 'silk']])],
+    [embroidery, () => railCover(hex('#d4c3a3'), [lk('gown', '#9a1f2a', '#c8a14a', 'zari'), lk('kurta', '#e3d2b0', '#8a2a3a', 'zari'), lk('sherwani', '#e3d2b0', '#8a6a2a'), lk('gown', '#1f2a37', '#d9d4c7', 'zari')])],
+    [harbour, () => railCover(hex('#bfc4c0'), [lk('tunic', '#26394f', '#7a1f2a'), lk('tunic', '#a08a5a', '#3a2f22'), lk('greatcoat', '#2b2f3a'), lk('coat', '#1f2229'), lk('raincoat', '#b8a46a')])],
+    [factory, () => railCover(hex('#c2b8a6'), [lk('tee', '#c8a14a', undefined, 'knit'), lk('tee', '#2f3f5a', undefined, 'knit'), lk('tee', '#c8a14a', undefined, 'knit'), lk('tee', '#2f3f5a', undefined, 'knit'), lk('sweater', '#7a2a2a', undefined, 'knit')])],
+  ];
+  const MOOD: readonly (readonly [string, number, () => Buffer])[] = [
+    [DEMO.boards[0], 0, () => moodTile([hex('#1c2a3a'), hex('#5d5b4a'), hex('#c8a14a'), hex('#8a8d90')], lk('greatcoat', '#1c2a3a'))],
+    [DEMO.boards[0], 1, () => moodTile([hex('#3a3d42'), hex('#6b1f2a'), hex('#c8a14a'), hex('#e9dfcb')], lk('tunic', '#26394f', '#7a1f2a'))],
+    [DEMO.boards[1], 2, () => moodTile([hex('#5a6b7a'), hex('#efe6d2'), hex('#c98a8a'), hex('#1f2a37')], lk('dress', '#6b8fa3', '#2f4f6a', 'linen'))],
+    [DEMO.boards[1], 3, () => moodTile([hex('#b93c26'), hex('#d8c3a0'), hex('#7a8a6a'), hex('#1f2a37')], lk('spencer', '#4a2a3a', undefined, 'velvet'))],
+  ];
+  const PATTERN_PIECES: readonly (readonly [string, number])[] = [
+    ['Greatcoat block', 4], ['Dress uniform jacket', 4], ['Day dress bodice', 3], ['Travelling cape', 2], ['Waistcoat, background', 3], ['Trouser block', 2],
+  ];
+  const REFS: readonly (readonly [string, () => Buffer])[] = [
+    [DEMO.requests[0], () => swatchTile(hex('#3a3d42'), 'twill', hex('#c8a14a'), true)],
+    [DEMO.requests[1], () => swatchTile(hex('#3a3d42'), 'twill')],
+    [DEMO.requests[2], () => swatchTile(hex('#6b1f2a'), 'silk')],
+  ];
+
+  // Every picture is drawn and stored before the transaction: a PUT is not something a rollback undoes.
+  const pieceArt = new Map<string, { sha: string; key: string; size: number }>();
+  for (const [vendor, pieces] of CATALOGUES) for (const p of pieces) pieceArt.set(`${vendor}:${p.title}`, await put(p.art()));
+  const coverArt = new Map<string, { sha: string; key: string; size: number }>();
+  for (const [vendor, art] of COVERS) coverArt.set(vendor, await put(art()));
+  const moodArt = await Promise.all(MOOD.map(async ([, , art]) => put(art())));
+  const patternArt = new Map<number, { sha: string; key: string; size: number }>();
+  for (const [, n] of PATTERN_PIECES) if (!patternArt.has(n)) patternArt.set(n, await put(patternSheet(n)));
+  const refArt = await Promise.all(REFS.map(async ([, art]) => put(art())));
+  const guideArt = await put(formCard(lk('tunic', '#26394f', '#7a1f2a')));
+
+  let repointed = 0;
+  let rewritten = 0;
+  let added = 0;
+  let renamed = 0;
+  const counted = (rows: readonly unknown[]): number => rows.length;
+
+  await sql.begin(async (tx) => {
+    /* ── the base seed's placeholders, while they are still placeholders ── */
+    renamed += counted(await tx`update users set display_name = 'Ananya Iyer' where id = ${DEV.userId}::uuid and display_name = 'Dev Designer' returning id`);
+    renamed += counted(await tx`update orgs set name = 'Ananya Iyer Studio' where id = ${DEV.orgId}::uuid and name = ${DEV.orgName} returning id`);
+    renamed += counted(await tx`
+      update production_houses set name = 'Studio Pravah', city = coalesce(city, 'Mumbai')
+      where id = ${DEMO.houses[0]}::uuid and name = ${DEV.orgName}
+        and not exists (select 1 from production_houses o where o.org_id = ${DEV.orgId}::uuid and lower(btrim(o.name)) = 'studio pravah')
+      returning id`);
+    renamed += counted(await tx`
+      update projects set title = 'The Long Winter',
+        production_house = case when production_house = ${DEV.orgName} then 'Studio Pravah' else production_house end
+      where id = ${DEV.projectId}::uuid and title = ${DEV.projectTitle} returning id`);
+    // Tier P wrote the production's title into a few subjects and messages while it was still the placeholder.
+    renamed += counted(await tx`
+      update tailor_requests set subject = replace(subject, ${DEV.projectTitle}, 'The Long Winter'),
+        note = replace(note, ${DEV.projectTitle}, 'The Long Winter')
+      where org_id = ${DEV.orgId}::uuid and (subject like ${`%${DEV.projectTitle}%`} or note like ${`%${DEV.projectTitle}%`}) returning id`);
+    renamed += counted(await tx`
+      update tailor_request_messages set body = replace(body, ${DEV.projectTitle}, 'The Long Winter')
+      where org_id = ${DEV.orgId}::uuid and body like ${`%${DEV.projectTitle}%`} returning id`);
+    // …and tier Q named a proposal's client after the designer while the designer was still the placeholder.
+    renamed += counted(await tx`
+      update vendor_proposals set client_name = 'Ananya Iyer'
+      where org_id = ${DEV.orgId}::uuid and client_name = 'Dev Designer' returning id`);
+
+    /* ── two colleagues, two houses, two productions ── */
+    await tx`insert into users (id, email, display_name) values
+      (${rhea}::uuid, 'rhea.menon@demo.example', 'Rhea Menon'), (${neha}::uuid, 'neha.joshi@demo.example', 'Neha Joshi')
+      on conflict do nothing`;
+    await tx`insert into memberships (org_id, user_id, role) values
+      (${DEV.orgId}::uuid, ${rhea}::uuid, 'designer'), (${DEV.orgId}::uuid, ${neha}::uuid, 'designer') on conflict do nothing`;
+    for (const [hid, name, founded] of [[DEMO.houses2[0], 'Yash Visuals', 2009], [DEMO.houses2[1], 'Pravah Ads', 2016]] as const) {
+      await tx`insert into production_houses (id, org_id, name, city, founded_year, created_by)
+        values (${hid}::uuid, ${DEV.orgId}::uuid, ${name}, 'Mumbai', ${founded}, ${DEV.userId}::uuid) on conflict do nothing`;
+    }
+    const houseId = async (name: string): Promise<string | null> => {
+      const [h] = await tx<{ id: string }[]>`select id from production_houses where org_id = ${DEV.orgId}::uuid and lower(btrim(name)) = lower(${name})`;
+      return h?.id ?? null;
+    };
+    for (const [pid, title, house, type, format, status, director] of [
+      [monsoon, 'Monsoon Diaries', 'Yash Visuals', 'series', 'Web Series', 'shooting', 'K. Sharma (demo)'],
+      [brave, 'Brave New — 60s spot', 'Pravah Ads', 'ad_film', 'Ad Film', 'pre_production', 'S. Rao (demo)'],
+    ] as const) {
+      added += counted(await tx`
+        insert into projects (id, org_id, title, production_house, production_house_id, content_type, format, status, director, created_by)
+        values (${pid}::uuid, ${DEV.orgId}::uuid, ${title}, ${house}, ${await houseId(house)}::uuid, ${type}, ${format}, ${status}, ${director}, ${DEV.userId}::uuid)
+        on conflict (id) do nothing returning id`);
+    }
+
+    /* ── pictures, only where the seed's own flat image is still in place ── */
+    for (const [vendor] of COVERS) {
+      const art = coverArt.get(vendor);
+      if (art === undefined) continue;
+      repointed += counted(await tx`
+        update vendors set cover_storage_key = ${art.key}, cover_sha256 = ${art.sha}, cover_media_type = 'image/png'
+        where id = ${vendor}::uuid and cover_sha256 = any(${OLD.covers}) returning id`);
+    }
+    for (const [i, [board, which]] of MOOD.entries()) {
+      const art = moodArt[i];
+      const old = OLD.boards[which];
+      if (art === undefined || old === undefined) continue;
+      repointed += counted(await tx`
+        update moodboard_images set storage_key = ${art.key}, content_hash = ${art.sha}, byte_size = ${art.size}
+        where moodboard_id = ${board}::uuid and content_hash = ${old} returning id`);
+    }
+    for (const [name, n] of PATTERN_PIECES) {
+      const art = patternArt.get(n);
+      if (art === undefined) continue;
+      repointed += counted(await tx`
+        update patterns set preview_storage_key = ${art.key}, preview_sha256 = ${art.sha}, preview_byte_size = ${art.size}
+        where org_id = ${DEV.orgId}::uuid and name = ${name} and preview_sha256 = any(${OLD.patterns}) returning id`);
+    }
+    for (const [i, [requestId]] of REFS.entries()) {
+      const art = refArt[i];
+      if (art === undefined) continue;
+      repointed += counted(await tx`
+        update library_items set storage_key = ${art.key}, sha256 = ${art.sha}, byte_size = ${art.size}
+        where library = 'request_ref' and request_id = ${requestId}::uuid and sha256 = ${OLD.requestPhoto} returning id`);
+    }
+    repointed += counted(await tx`
+      update measurement_guide_images set storage_key = ${guideArt.key}, sha256 = ${guideArt.sha}, byte_size = ${guideArt.size}
+      where guide_id = ${DEMO.guide}::uuid and sha256 = ${OLD.guide} returning id`);
+    repointed += counted(await tx`
+      update tailor_request_files set storage_key = ${guideArt.key}, sha256 = ${guideArt.sha}, byte_size = ${guideArt.size}
+      where org_id = ${DEV.orgId}::uuid and sha256 = ${OLD.guide} returning id`);
+
+    /* ── catalogues: each seeded piece rewritten by (workshop, seeded title); new ones added by title ── */
+    for (const [vendor, pieces] of CATALOGUES) {
+      for (const p of pieces) {
+        const art = pieceArt.get(`${vendor}:${p.title}`);
+        if (art === undefined) continue;
+        const currency = p.cost === null && p.price === null ? null : 'INR';
+        if (p.from !== null) {
+          rewritten += counted(await tx`
+            update library_items set title = ${p.title}, category = ${p.category}, year = ${p.year}, made_for = ${p.madeFor},
+              made_for_name = ${p.madeForName}, consumption = ${p.consumption}, cost_minor = ${p.cost === null ? null : p.cost * 100},
+              price_minor = ${p.price === null ? null : p.price * 100}, currency = ${currency}, note = ${p.note},
+              storage_key = ${art.key}, sha256 = ${art.sha}, media_type = 'image/png', byte_size = ${art.size}, updated_at = now()
+            where vendor_id = ${vendor}::uuid and library = 'vendor_work' and title = ${p.from} and sha256 = any(${OLD.pieces})
+            returning id`);
+        } else {
+          added += counted(await tx`
+            insert into library_items (org_id, library, vendor_id, title, category, year, made_for, made_for_name, consumption,
+              cost_minor, price_minor, currency, note, storage_key, sha256, media_type, byte_size, created_by)
+            select ${DEV.orgId}::uuid, 'vendor_work', ${vendor}::uuid, ${p.title}, ${p.category}, ${p.year}, ${p.madeFor}, ${p.madeForName},
+              ${p.consumption}, ${p.cost === null ? null : p.cost * 100}, ${p.price === null ? null : p.price * 100}, ${currency}, ${p.note},
+              ${art.key}, ${art.sha}, 'image/png', ${art.size}, ${DEV.userId}::uuid
+            where not exists (select 1 from library_items where vendor_id = ${vendor}::uuid and library = 'vendor_work' and lower(title) = lower(${p.title}))
+            returning id`);
+        }
+      }
+    }
+
+    /* ── tags that match what each workshop now shows, and the services it offers ── */
+    const TAGS: readonly (readonly [string, 'category' | 'service', string])[] = [
+      [vesna, 'service', 'Alterations'],
+      [dragutin, 'category', 'Silk'], [dragutin, 'category', 'Cotton'], [dragutin, 'category', 'Linen'], [dragutin, 'category', 'Trims'],
+      [dragutin, 'service', 'Sampling'], [dragutin, 'service', 'Cutting to length'],
+      [embroidery, 'category', 'Aari'], [embroidery, 'category', 'Sequin'], [embroidery, 'service', 'Hand embroidery'], [embroidery, 'service', 'Panel mounting'],
+      [harbour, 'category', 'Period'], [harbour, 'category', 'Formal'], [harbour, 'category', 'Outerwear'],
+      [harbour, 'service', 'Rentals'], [harbour, 'service', 'Alterations'], [harbour, 'service', 'On-set fittings'],
+      [factory, 'service', 'Bulk production'], [factory, 'service', 'Pattern grading'], [factory, 'service', 'Stitching'],
+    ];
+    for (const [vendor, kind, tag] of TAGS) {
+      added += counted(await tx`insert into vendor_tags (org_id, vendor_id, kind, tag, created_by)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${kind}, ${tag}, ${DEV.userId}::uuid) on conflict do nothing returning id`);
+    }
+    // Tier G used to file "Fittings" as a rental house's category; it is a service, and no piece is a fitting.
+    // Where the service is already there, the category is the seed's own misfiled copy and goes.
+    renamed += counted(await tx`
+      update vendor_tags set kind = 'service', tag = 'On-set fittings'
+      where vendor_id = ${harbour}::uuid and kind = 'category' and tag = 'Fittings' and created_by = ${DEV.userId}::uuid
+        and not exists (select 1 from vendor_tags s where s.vendor_id = ${harbour}::uuid and s.kind = 'service' and lower(s.tag) = 'on-set fittings')
+      returning id`);
+    renamed += counted(await tx`
+      delete from vendor_tags
+      where vendor_id = ${harbour}::uuid and kind = 'category' and tag = 'Fittings' and created_by = ${DEV.userId}::uuid
+        and exists (select 1 from vendor_tags s where s.vendor_id = ${harbour}::uuid and s.kind = 'service' and lower(s.tag) = 'on-set fittings')
+      returning id`);
+
+    /* ── your team's reviews: one each per member, as the table allows ── */
+    const REVIEWS: readonly (readonly [string, string, number, string | null])[] = [
+      [vesna, DEMO.colleague, 5, 'Fittings were on time and the ageing read right on camera.'], [vesna, rhea, 4, 'Fair quotes; careful finishing.'],
+      [dragutin, DEMO.colleague, 4, 'Samples came in two days.'], [dragutin, rhea, 5, 'The velvet matched the swatch exactly.'],
+      [embroidery, DEMO.colleague, 5, 'The zari panel held up under the lights.'], [embroidery, neha, 4, null],
+      [harbour, rhea, 4, 'Uniforms needed taking in; done the same day.'], [harbour, neha, 3, 'Stock is good, paperwork slow.'],
+      [factory, DEMO.colleague, 4, 'Forty tees on time; sizing was consistent.'], [factory, neha, 5, 'Matched the approved pattern to the stitch.'],
+    ];
+    for (const [vendor, by, rating, comment] of REVIEWS) {
+      added += counted(await tx`insert into reviews (org_id, vendor_id, rating, comment, created_by)
+        values (${DEV.orgId}::uuid, ${vendor}::uuid, ${rating}, ${comment}, ${by}::uuid) on conflict do nothing returning id`);
+    }
+
+    /* ── requests from the whole slate, written as the API writes them; each looked for by its subject first ── */
+    const request = async (r: {
+      projectId: string; vendorId: string; subject: string; status: string; quantity: number | null; budget: number | null;
+      dueInDays: number | null; daysAgo: number; by: string; messages: readonly { from: 'sender' | 'workshop'; body: string; hoursAfter: number }[];
+    }): Promise<string> => {
+      const [have] = await tx<{ id: string }[]>`
+        select id from tailor_requests where vendor_id = ${r.vendorId}::uuid and project_id = ${r.projectId}::uuid and subject = ${r.subject}`;
+      if (have !== undefined) return have.id;
+      // Six hours back from "now" for today's, so no message is dated in the future.
+      const at = `${r.daysAgo} days 6 hours`;
+      const [row] = await tx<{ id: string }[]>`
+        insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, note, due_on, status, quantity, budget_minor, currency,
+          created_by, created_by_vendor, created_at, updated_at)
+        values (${DEV.orgId}::uuid, ${r.projectId}::uuid, ${r.vendorId}::uuid, 'manual', ${r.subject}, ${r.messages[0]?.body ?? null},
+          ${r.dueInDays === null ? null : new Date(Date.now() + r.dueInDays * 86_400_000).toISOString().slice(0, 10)},
+          ${r.status}, ${r.quantity}, ${r.budget === null ? null : r.budget * 100}, ${r.budget === null ? null : 'INR'},
+          ${r.by}::uuid, false, now() - ${at}::interval, now() - ${at}::interval + make_interval(hours => ${r.messages.at(-1)?.hoursAfter ?? 0}))
+        returning id`;
+      if (row === undefined) throw new Error('impossible: the request insert returned no row');
+      for (const m of r.messages) {
+        await tx`insert into tailor_request_messages (org_id, request_id, body, author_user_id, author_vendor_id, created_at)
+          values (${DEV.orgId}::uuid, ${row.id}::uuid, ${m.body}, ${m.from === 'sender' ? r.by : null}::uuid,
+            ${m.from === 'workshop' ? r.vendorId : null}::uuid, now() - ${at}::interval + make_interval(hours => ${m.hoursAfter}))`;
+      }
+      added += 1;
+      return row.id;
+    };
+    const suits = await request({ projectId: monsoon, vendorId: vesna, subject: 'Slim suit — 3 copies for the rain scene', status: 'quoted',
+      quantity: 3, budget: 54000, dueInDays: 12, daysAgo: 0, by: rhea, messages: [
+        { from: 'sender', body: 'Three slim suits for the rain scene — one hero, two doubles that will get soaked. Charcoal, single-breasted, slim lapel.', hoursAfter: 0 },
+        { from: 'workshop', body: '₹54,000 for the three, eight working days from the fitting. Proposal attached on the desk.', hoursAfter: 3 },
+        { from: 'sender', body: 'Booking the fitting for Thursday.', hoursAfter: 4 }] });
+    await request({ projectId: monsoon, vendorId: harbour, subject: 'Raincoats to hire — 6 for the street scenes', status: 'new',
+      quantity: 6, budget: 15000, dueInDays: 6, daysAgo: 1, by: neha, messages: [
+        { from: 'sender', body: 'Six belted raincoats, any dark colour, for two days of street scenes. Sizes M to XL.', hoursAfter: 0 }] });
+    await request({ projectId: brave, vendorId: vesna, subject: 'Weekend knit — alterations', status: 'done',
+      quantity: 3, budget: 6000, dueInDays: -2, daysAgo: 9, by: rhea, messages: [
+        { from: 'sender', body: 'Three knits for the weekend scene — take in at the waist and shorten the sleeves by 2 cm.', hoursAfter: 0 },
+        { from: 'workshop', body: 'Altered and pressed.', hoursAfter: 26 },
+        { from: 'workshop', body: 'Done and sent with the runner.', hoursAfter: 50 }] });
+    await request({ projectId: brave, vendorId: factory, subject: 'Crowd tees — 40 in two colours', status: 'in_progress',
+      quantity: 40, budget: 36000, dueInDays: 5, daysAgo: 3, by: neha, messages: [
+        { from: 'sender', body: 'Forty tees, twenty ochre and twenty indigo, sizes S to XL in even numbers.', hoursAfter: 0 },
+        { from: 'workshop', body: 'Cutting from the approved pattern; the first twenty by Monday.', hoursAfter: 20 }] });
+    await request({ projectId: DEV.projectId, vendorId: harbour, subject: 'Officer uniforms to hire — 12', status: 'quoted',
+      quantity: 12, budget: 60000, dueInDays: 9, daysAgo: 2, by: DEMO.colleague, messages: [
+        { from: 'sender', body: 'Twelve officer uniforms for the parade scene; we can alter, but navy and red only.', hoursAfter: 0 },
+        { from: 'workshop', body: 'Twelve in stock. ₹5,000 each for the shoot week, alterations included.', hoursAfter: 5 }] });
+    await request({ projectId: DEV.projectId, vendorId: embroidery, subject: 'Bridal border for Maria’s wedding gown', status: 'in_progress',
+      quantity: 1, budget: 22000, dueInDays: 14, daysAgo: 4, by: DEV.userId, messages: [
+        { from: 'sender', body: 'A zari border along the hem and the cuffs — the motif from the moodboard, scaled down.', hoursAfter: 0 },
+        { from: 'workshop', body: 'Sampled two widths; photographs by tomorrow.', hoursAfter: 30 }] });
+
+    /* ── on the newest open job: the workshop's own cost sheet, and the proposal it sent ── */
+    const [sheet] = await tx<{ id: string }[]>`
+      insert into vendor_cost_sheets (org_id, vendor_id, request_id) values (${DEV.orgId}::uuid, ${vesna}::uuid, ${suits}::uuid)
+      on conflict (request_id) do nothing returning id`;
+    if (sheet !== undefined) {
+      for (const [i, r] of [
+        { label: 'Slim suit — hero', sub: 'Charcoal, single-breasted', master: 2500, stitching: 6000, finishing: 1500, raw: 7000, pattern: 800, wastage: null, days: 6 },
+        { label: 'Slim suit — double', sub: 'Same cloth, reinforced seams', master: null, stitching: 5000, finishing: 800, raw: 6500, pattern: null, wastage: 300, days: 4 },
+        { label: 'Slim suit — double', sub: 'One size up, for the stunt double', master: null, stitching: 5000, finishing: 800, raw: 6500, pattern: null, wastage: 300, days: 4 },
+      ].entries()) {
+        await tx`insert into vendor_cost_lines (org_id, vendor_id, sheet_id, label, sub, master_minor, stitching_minor, finishing_minor,
+            raw_material_minor, pattern_minor, wastage_minor, days, currency, sort_order)
+          values (${DEV.orgId}::uuid, ${vesna}::uuid, ${sheet.id}::uuid, ${r.label}, ${r.sub}, ${r.master === null ? null : r.master * 100},
+            ${r.stitching * 100}, ${r.finishing * 100}, ${r.raw * 100}, ${r.pattern === null ? null : r.pattern * 100},
+            ${r.wastage === null ? null : r.wastage * 100}, ${r.days}, 'INR', ${i})`;
+      }
+      added += 1;
+    }
+    const [proposal] = await tx<{ id: string }[]>`
+      insert into vendor_proposals (org_id, vendor_id, title, client_name, project_id, delivery_days, terms, status, sent_at, request_id)
+      select ${DEV.orgId}::uuid, ${vesna}::uuid, 'Rain-scene suits — three copies', 'Rhea Menon', ${monsoon}::uuid, 8,
+        '50% advance, balance on delivery. The doubles come back after the shoot.', 'sent', now() - interval '2 hours', ${suits}::uuid
+      where not exists (select 1 from vendor_proposals where vendor_id = ${vesna}::uuid and title = 'Rain-scene suits — three copies')
+      returning id`;
+    if (proposal !== undefined) {
+      for (const [i, [style, quantity, rate]] of ([['Slim suit — hero', 1, 22000], ['Slim suit — double', 2, 16000]] as const).entries()) {
+        await tx`insert into vendor_proposal_lines (org_id, vendor_id, proposal_id, style, quantity, rate_minor, currency, sort_order)
+          values (${DEV.orgId}::uuid, ${vesna}::uuid, ${proposal.id}::uuid, ${style}, ${quantity}, ${rate * 100}, 'INR', ${i})`;
+      }
+      added += 1;
+    }
+    const [cutter] = await tx<{ id: string }[]>`select id from vendor_team_members where vendor_id = ${vesna}::uuid and name = 'Joseph D’Souza'`;
+    added += counted(await tx`
+      insert into vendor_notes (org_id, vendor_id, title, body, project_id, assignee_id)
+      select ${DEV.orgId}::uuid, ${vesna}::uuid, 'Rain suits — fitting list',
+        'Hero: charcoal, slim lapel, working cuffs. Doubles: same cloth, reinforced seams; one a size up for the stunt double. Bring the hero to Thursday’s fitting basted, not finished.',
+        ${monsoon}::uuid, ${cutter?.id ?? null}::uuid
+      where not exists (select 1 from vendor_notes where vendor_id = ${vesna}::uuid and title = 'Rain suits — fitting list')
+      returning id`);
+  });
+
+  if (repointed + rewritten + added + renamed === 0) { log('  tier R  already in place — nothing changed'); return; }
+  const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+  log(`  tier R  ${plural(repointed, 'picture', 'pictures')} drawn in place of flat colour · ${plural(rewritten, 'catalogue piece', 'catalogue pieces')} rewritten for their workshop · `
+    + `${plural(added, 'row', 'rows')} added · ${plural(renamed, 'placeholder', 'placeholders')} named — productions, requests, pieces, tags, reviews, a cost sheet, a proposal and a note`);
 }

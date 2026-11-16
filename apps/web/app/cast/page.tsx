@@ -6,6 +6,7 @@
  */
 import { NoSession } from '../../components/StatePanels';
 import { PageShell } from '../../components/PageShell';
+import { SectionTabs } from '../../components/SectionTabs';
 import { CastPage, MoodPage, type CastMember, type MoodSummary } from '../../components/CastPage';
 import { DraftNav } from '../../components/DraftNav';
 import type { Draft } from '../../components/DraftPicker';
@@ -59,6 +60,12 @@ async function load(wanted: string | undefined): Promise<{
   }
 }
 
+/* Cast & Mood left the sidebar for this tab strip (Update 2, Prompt 2b). */
+const CHARACTER_TABS = [
+  { key: 'characters', label: 'Characters', href: '/characters' },
+  { key: 'cast', label: 'Cast & Mood', href: '/cast' },
+] as const;
+
 export default async function Cast(
   { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> },
 ): Promise<React.ReactElement> {
@@ -77,8 +84,9 @@ export default async function Cast(
       */
       active="cast"
       title={<>Cast <em>&amp; Mood</em></>}
-      crumb={filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
+      crumb={filename ?? (session === null ? 'Not signed in' : 'No script loaded')}
     >
+      <SectionTabs tabs={CHARACTER_TABS} active="cast" label="Characters" testid="characters-tab" />
       {session === null ? <NoSession /> : null}
 
       {unreachable ? (

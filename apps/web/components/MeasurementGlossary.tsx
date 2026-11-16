@@ -29,6 +29,7 @@
  */
 'use client';
 
+import { Why } from './Why';
 import { useCallback, useEffect, useState } from 'react';
 
 type Phase = 'loading' | 'ready' | 'failed';
@@ -80,10 +81,12 @@ export function MeasurementGlossary(): React.ReactElement {
       <header className="glossary__head">
         <h2 className="glossary__title">Where each measurement is taken</h2>
         <p className="glossary__why">
-          The points of measure this production uses, as somebody defined them. A designer
-          and a tailor who disagree about where a measurement is taken find out in a garment
-          that has to be remade.
+          The points of measure this production uses, as somebody defined them.
         </p>
+        <Why>
+          A designer and a tailor who disagree about where a measurement is taken find out in a
+          garment that has to be remade.
+        </Why>
       </header>
 
       {phase === 'loading' ? (
@@ -143,9 +146,11 @@ export function MeasurementGlossary(): React.ReactElement {
           ))}
           <p className="glossary__note" data-testid="glossary-provenance">
             <b>{described}</b> of <b>{poms.length}</b> points of measure carry a description.
+          </p>
+          <Why>
             Every one is read from this production&rsquo;s own library; nothing here is a
             standard this tool supplies.
-          </p>
+          </Why>
         </>
       ) : null}
     </section>
