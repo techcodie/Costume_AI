@@ -20,8 +20,8 @@ import { useEffect, useState } from 'react';
 
 import { GLOSSARY } from '../lib/glossary';
 import {
-  MERCH_REVIEW, MERCH_SIZES, PROJECT_COLLECTIONS, mailtoLink, mapsLink, merchPieces, merchTotal, telLink, whatsappLink,
-  type BrandDeal, type MerchPlanItem, type PinnedLocation, type ProjectTerm, type Song, type TeamMember,
+  MERCH_REVIEW, MERCH_SIZES, PROJECT_COLLECTIONS, mailtoLink, mapsLink, merchPieces, merchTotal, teamTree, telLink, whatsappLink,
+  type BrandDeal, type MerchPlanItem, type PinnedLocation, type ProjectTerm, type Song, type TeamBranch, type TeamMember,
 } from '../lib/project-preview';
 import { newId, projectKey, readFile } from '../lib/preview-store';
 import { usePreviewDoc } from '../lib/use-preview-doc';
@@ -40,28 +40,13 @@ function Waiting(): React.ReactElement {
 export function ProjectTeam({ projectId }: { projectId: string }): React.ReactElement {
   const { state, value: team } = usePreviewDoc<TeamMember[]>(projectKey(projectId, PROJECT_COLLECTIONS.team), []);
   const byId = new Map(team.map((m) => [m.id, m]));
-  /* Children by their manager's id. A member whose manager is not on this
-     team, or who sits in a loop, is drawn as a root: everyone is shown once. */
-  const kids = new Map<string, TeamMember[]>();
-  for (const m of team) {
-    if (m.reportsToId !== '' && byId.has(m.reportsToId) && m.reportsToId !== m.id) {
-      kids.set(m.reportsToId, [...(kids.get(m.reportsToId) ?? []), m]);
-    }
-  }
-  const drawn = new Set<string>();
-  const branch = (m: TeamMember): React.ReactElement => {
-    drawn.add(m.id);
-    const under = (kids.get(m.id) ?? []).filter((k) => !drawn.has(k.id));
-    return (
-      <li key={m.id} data-testid="team-node" data-member={m.id}>
-        <span className="prj__node"><b>{m.name || 'Unnamed'}</b><small>{m.role || 'No designation'}</small></span>
-        {under.length === 0 ? null : <ul>{under.map(branch)}</ul>}
-      </li>
-    );
-  };
-  const roots = team.filter((m) => m.reportsToId === '' || !byId.has(m.reportsToId) || m.reportsToId === m.id);
-  const tree = roots.map(branch);
-  const rest = team.filter((m) => !drawn.has(m.id)).map(branch);
+  /* By the ids members report to; everyone once, loops included (`teamTree`). */
+  const node = ({ member: m, under }: TeamBranch): React.ReactElement => (
+    <li key={m.id} data-testid="team-node" data-member={m.id}>
+      <span className="prj__node"><b>{m.name || 'Unnamed'}</b><small>{m.role || 'No designation'}</small></span>
+      {under.length === 0 ? null : <ul>{under.map(node)}</ul>}
+    </li>
+  );
 
   return (
     <div className="prj__stack" data-testid="project-team">
@@ -78,7 +63,7 @@ export function ProjectTeam({ projectId }: { projectId: string }): React.ReactEl
         <div className="prj__split">
           <section className="prj__card" aria-label="Team hierarchy">
             <h3 className="prj__card-title">Team hierarchy</h3>
-            <ul className="prj__tree" data-testid="team-tree">{tree}{rest}</ul>
+            <ul className="prj__tree" data-testid="team-tree">{teamTree(team).map(node)}</ul>
           </section>
           <section aria-label="Team members">
             <ul className="prj__grid">

@@ -150,6 +150,28 @@ test.describe("a production's profile", () => {
     await expect(page.getByTestId('project-house-place')).toHaveText('City and founding year not recorded');
   });
 
+  test('members who report to each other in a loop are each drawn once on the tree', async ({ page, context }) => {
+    const org = await seedOrg('prj-loop');
+    await useSession(context, org);
+    await page.goto(`/projects/${org.projectId}`);
+    await expect(page.getByTestId('preview-note')).toBeVisible();
+    const member = (id: string, name: string, reportsToId: string): Record<string, string> => ({
+      id, name, role: '', department: 'Costume', mobile: '', city: '', from: '', to: '', reportsToId,
+    });
+    /* The setup's "Reports to" offers everyone but the member, so A → B → A
+       can be made there. Drawn from a list filtered once beforehand, B and C
+       came out twice: five nodes for three people. */
+    await keep(page, `project:${org.projectId}:team`, [
+      member('m-a', 'Asha', 'm-b'), member('m-b', 'Bilal', 'm-a'), member('m-c', 'Chitra', 'm-a'),
+    ]);
+    await page.reload();
+    await expect(page.getByTestId('team-card')).toHaveCount(3);
+    await expect(page.getByTestId('team-node')).toHaveCount(3);
+    for (const id of ['m-a', 'm-b', 'm-c']) {
+      await expect(page.locator(`[data-testid="team-node"][data-member="${id}"]`), id).toHaveCount(1);
+    }
+  });
+
   test('a scene a song points at that the script no longer has is said, not dropped', async ({ page, context }) => {
     const org = await seedOrg('prj-stale');
     await useSession(context, org);

@@ -135,6 +135,40 @@ export interface ProjectTerm {
   meaning: string;
 }
 
+/** A member, and the members drawn under them. */
+export interface TeamBranch { member: TeamMember; under: TeamBranch[] }
+
+/**
+ * The team as a tree, by the id each member reports to. A member whose manager
+ * is not on this team, or who reports to themself, is at the top. Members in a
+ * loop (A reports to B, B to A) are drawn from the first of them the list
+ * reaches. Everyone appears exactly once: whether a member is already drawn is
+ * checked as each one is drawn, not once for the whole list beforehand.
+ */
+export function teamTree(team: readonly TeamMember[]): TeamBranch[] {
+  const byId = new Map(team.map((m) => [m.id, m]));
+  const kids = new Map<string, TeamMember[]>();
+  for (const m of team) {
+    if (m.reportsToId !== '' && m.reportsToId !== m.id && byId.has(m.reportsToId)) {
+      kids.set(m.reportsToId, [...(kids.get(m.reportsToId) ?? []), m]);
+    }
+  }
+  const drawn = new Set<string>();
+  const branch = (m: TeamMember): TeamBranch => {
+    drawn.add(m.id);
+    const under: TeamBranch[] = [];
+    for (const k of kids.get(m.id) ?? []) if (!drawn.has(k.id)) under.push(branch(k));
+    return { member: m, under };
+  };
+  const top: TeamBranch[] = [];
+  for (const m of team) {
+    const isTop = m.reportsToId === '' || m.reportsToId === m.id || !byId.has(m.reportsToId);
+    if (isTop && !drawn.has(m.id)) top.push(branch(m));
+  }
+  for (const m of team) if (!drawn.has(m.id)) top.push(branch(m));
+  return top;
+}
+
 /** Pieces across sizes, or 0 when none is filled in. */
 export function merchPieces(item: MerchPlanItem): number {
   return MERCH_SIZES.reduce((n, s) => n + (Number.parseInt(item.sizes[s], 10) || 0), 0);
