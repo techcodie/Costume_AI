@@ -1,0 +1,172 @@
+/**
+ * THE PREVIEW STORE — where a screen built before its tables keeps its data:
+ * in this browser, never on the server, seen by nobody else.
+ *
+ * Update 4's first rule ("frontend first", docs/prototype-parity-build-log.md):
+ * a screen that keeps anything here says so in one line, and its menu item, if
+ * it has one, carries a Preview tag. When the feature's tables land, the screen
+ * swaps this module for the API, with the same shapes, and the tag goes.
+ *
+ * ── WHY IndexedDB, NOT localStorage ──
+ *
+ * Pictures and audio are part of what these screens keep — a banner, a brand's
+ * reference image, a song's MP3 — and localStorage holds a few megabytes of
+ * text in all. IndexedDB stores a Blob as it is and holds far more.
+ *
+ * ── A FAILED READ IS NOT AN EMPTY ONE ──
+ *
+ * IndexedDB can be refused: a private window, storage turned off, a quota
+ * reached. Every read here says whether it could read at all, so a screen
+ * shows "this browser cannot keep it" instead of an empty list that looks like
+ * nothing was ever added.
+ *
+ * ── IDENTITY ──
+ *
+ * Every row a screen keeps here carries an `id` minted once, when the row is
+ * made (`newId`), and every reference between rows is by that id: a team
+ * member's manager is the manager's id, never their name, so renaming one
+ * person cannot re-point anyone else. No React here.
+ */
+
+const DB_NAME = 'costume-preview';
+const DB_VERSION = 1;
+const DOCS = 'docs';
+const FILES = 'files';
+
+/** A read that could not happen is `{ ok: false }`; a key never written is `{ ok: true, value: undefined }`. */
+export type PreviewRead<T> = { ok: true; value: T | undefined } | { ok: false };
+
+let opening: Promise<IDBDatabase> | null = null;
+
+function openDb(): Promise<IDBDatabase> {
+  if (opening !== null) return opening;
+  opening = new Promise<IDBDatabase>((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB is not available'));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(DOCS)) db.createObjectStore(DOCS);
+      if (!db.objectStoreNames.contains(FILES)) db.createObjectStore(FILES);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('IndexedDB refused to open'));
+    request.onblocked = () => reject(new Error('IndexedDB is blocked by another tab'));
+  });
+  /* A refusal is not cached: the next call tries again, so a window that gets
+     storage back (a quota freed) recovers without a reload. */
+  opening.catch(() => { opening = null; });
+  return opening;
+}
+
+function run<R>(store: string, mode: IDBTransactionMode, act: (s: IDBObjectStore) => IDBRequest<R>): Promise<R> {
+  return openDb().then((db) => new Promise<R>((resolve, reject) => {
+    const tx = db.transaction(store, mode);
+    const request = act(tx.objectStore(store));
+    tx.oncomplete = () => resolve(request.result);
+    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+  }));
+}
+
+/** A fresh identity for a row, minted once. */
+export function newId(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** The key a project's collection is kept under: `project:<projectId>:<collection>`. */
+export function projectKey(projectId: string, collection: string): string {
+  return `project:${projectId}:${collection}`;
+}
+
+/** The key an organisation-wide collection is kept under: `org:<orgId>:<collection>`. */
+export function orgKey(orgId: string, collection: string): string {
+  return `org:${orgId}:${collection}`;
+}
+
+export async function readDoc<T>(key: string): Promise<PreviewRead<T>> {
+  try {
+    const value = await run<T | undefined>(DOCS, 'readonly', (s) => s.get(key) as IDBRequest<T | undefined>);
+    return { ok: true, value };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/** Resolves false when the browser refused the write; the caller says so. */
+export async function writeDoc<T>(key: string, value: T): Promise<boolean> {
+  try {
+    await run(DOCS, 'readwrite', (s) => s.put(value, key));
+    announce(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteDoc(key: string): Promise<boolean> {
+  try {
+    await run(DOCS, 'readwrite', (s) => s.delete(key));
+    announce(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps a file (an image, an audio clip) and returns its id, or null when refused. */
+export async function putFile(file: Blob): Promise<string | null> {
+  const id = newId();
+  try {
+    await run(FILES, 'readwrite', (s) => s.put(file, id));
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+export async function readFile(id: string): Promise<Blob | null> {
+  try {
+    const blob = await run<Blob | undefined>(FILES, 'readonly', (s) => s.get(id) as IDBRequest<Blob | undefined>);
+    return blob ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteFile(id: string): Promise<boolean> {
+  try {
+    await run(FILES, 'readwrite', (s) => s.delete(id));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* ── other tabs ──
+ * A write is announced on a BroadcastChannel so a second tab showing the same
+ * collection reads it again rather than keeping a copy that is now old. */
+const CHANNEL = 'costume-preview';
+
+function announce(key: string): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const ch = new BroadcastChannel(CHANNEL);
+    ch.postMessage({ key });
+    ch.close();
+  } catch {
+    /* No channel: other tabs see the change on their next load. */
+  }
+}
+
+/** Calls `onChange` when another tab writes `key`; returns the unsubscribe. */
+export function watchDoc(key: string, onChange: () => void): () => void {
+  if (typeof BroadcastChannel === 'undefined') return () => undefined;
+  const ch = new BroadcastChannel(CHANNEL);
+  ch.onmessage = (e: MessageEvent<{ key?: string }>) => { if (e.data?.key === key) onChange(); };
+  return () => ch.close();
+}
