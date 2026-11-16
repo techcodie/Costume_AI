@@ -197,12 +197,12 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
   content: {
-    purpose: 'The kinds of production, and which productions are each kind.',
-    about: 'A short fixed list — feature, series and so on — with the productions using each one.',
+    purpose: 'The kinds of production, and an inspiration board of videos and links.',
+    about: 'Content types: a short fixed list — feature, series and so on — with the productions using each one. Inspiration board: YouTube, Instagram, LinkedIn, Facebook or any link, saved with a caption and a category; YouTube plays on the page. The board is kept in this browser until it can be saved for your team.',
     steps: [
       'Read which type each production is.',
-      'Change a production’s type on the Productions page.',
-      'Come back here to check the grouping.',
+      'On the Inspiration board, paste a link with a caption and a category.',
+      'Filter by site or category, and play a YouTube video in place.',
     ],
     terms: [],
   },
@@ -285,6 +285,18 @@ export const HELP: Record<string, PageHelp> = {
       'Fill in the overview; only the name is needed.',
       'Go through the tabs in order with Next.',
       'Save, then open the production from its profile.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: the Library (Phase 4) ── */
+  'my-library': {
+    purpose: 'Everything you save, in folders.',
+    about: 'One folder for each kind of thing you keep: the knowledge base, saved links, the inspiration board, videos, references, your glossary terms, research notes, bookmarks, brands and the closet. Each opens the page that holds it. Folders tagged Preview are kept in this browser until they can be saved for your team.',
+    steps: [
+      'Find the folder.',
+      'Open it to see and change what is in it.',
+      'Come back here to see everything at once.',
     ],
     terms: [],
   },

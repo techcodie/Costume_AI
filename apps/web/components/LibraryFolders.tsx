@@ -1,0 +1,69 @@
+'use client';
+
+/**
+ * THE LIBRARY (preview36 layer 36, `renderLib`): everything a designer saves,
+ * as folders, each opening the page that holds it.
+ *
+ * A folder whose items are saved for the team shows the count the API read,
+ * or says it could not be read. A folder kept in this browser counts what this
+ * browser keeps, and carries the Preview tag. The design's "Training videos"
+ * folder is not here: its videos and their lengths were placeholders, and the
+ * real ones are the business's to supply (D19). Transcripts and generated
+ * images join with Phase 7, which builds them.
+ */
+import Link from 'next/link';
+
+import {
+  EMPTY_BASE, EMPTY_GLOSSARY, EMPTY_VIDEOS, KNOWLEDGE_COLLECTIONS,
+  type GlossaryDoc, type InspirationItem, type KnowledgeBaseDoc, type Reference, type VideosDoc,
+} from '../lib/knowledge';
+import { orgKey } from '../lib/preview-store';
+import { usePreviewDoc, type PreviewState } from '../lib/use-preview-doc';
+
+/** What the server read for the folders the team's tables hold: a count, or null when it could not be read. */
+export interface SavedCounts { links: number | null; shops: number | null; brands: number | null; closet: number | null; notes: number | null }
+
+interface Folder { key: string; name: string; href: string; what: [one: string, many: string]; count: number | null; kept: boolean; state?: PreviewState }
+
+export function LibraryFolders({ orgId, counts }: { orgId: string; counts: SavedCounts }): React.ReactElement {
+  const base = usePreviewDoc<KnowledgeBaseDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.base), EMPTY_BASE);
+  const glossary = usePreviewDoc<GlossaryDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.glossary), EMPTY_GLOSSARY);
+  const videos = usePreviewDoc<VideosDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.videos), EMPTY_VIDEOS);
+  const refs = usePreviewDoc<Reference[]>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.references), []);
+  const inspiration = usePreviewDoc<InspirationItem[]>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.inspiration), []);
+
+  const folders: Folder[] = [
+    { key: 'knowledge-base', name: 'Knowledge base', href: '/designer/articles', what: ['article', 'articles'], count: base.value.articles.length, kept: true, state: base.state },
+    { key: 'saved-links', name: 'Saved links', href: '/designer/articles?tab=links', what: ['link', 'links'], count: counts.links, kept: false },
+    { key: 'inspiration', name: 'Inspiration board', href: '/content?tab=inspiration', what: ['saved item', 'saved items'], count: inspiration.value.length, kept: true, state: inspiration.state },
+    { key: 'videos', name: 'Videos', href: '/designer/articles?tab=videos', what: ['video', 'videos'], count: videos.value.videos.length, kept: true, state: videos.state },
+    { key: 'references', name: 'References', href: '/designer/articles?tab=refs', what: ['picture', 'pictures'], count: refs.value.length, kept: true, state: refs.state },
+    { key: 'glossary', name: 'Your glossary terms', href: '/designer/articles?tab=glossary', what: ['term', 'terms'], count: glossary.value.own.length, kept: true, state: glossary.state },
+    { key: 'research-notes', name: 'Research notes', href: '/designer/research', what: ['note', 'notes'], count: counts.notes, kept: false },
+    { key: 'shops', name: 'E-commerce bookmarks', href: '/designer/shops', what: ['bookmark', 'bookmarks'], count: counts.shops, kept: false },
+    { key: 'brands', name: 'Favourite brands', href: '/designer/brands', what: ['brand', 'brands'], count: counts.brands, kept: false },
+    { key: 'closet', name: 'Closet', href: '/designer/closet', what: ['piece', 'pieces'], count: counts.closet, kept: false },
+  ];
+
+  return (
+    <ul className="lib__folders" data-testid="library">
+      {folders.map((f) => (
+        <li key={f.key}>
+          <Link className="lib__folder" href={f.href} data-testid="library-folder" data-folder={f.key}>
+            <span className="lib__icon" aria-hidden="true" />
+            <b>{f.name}</b>
+            <small data-testid="library-folder-count">{countLine(f)}</small>
+            {f.kept ? <span className="pvw__tag">Preview</span> : null}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function countLine(f: Folder): string {
+  if (f.kept && f.state === 'loading') return 'Reading this browser…';
+  if (f.kept && f.state === 'unavailable') return 'This browser could not read it';
+  if (f.count === null) return 'Could not be read';
+  return `${f.count} ${f.count === 1 ? f.what[0] : f.what[1]}${f.kept ? ', kept in this browser' : ''}`;
+}

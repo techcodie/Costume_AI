@@ -20,7 +20,8 @@
  * @prefix desk         dcost        jobcard
  * @prefix ntheme       navfold      sguide
  * @prefix prj          psu          pvw
- * @prefix dhp          prop         room         know
+ * @prefix dhp          prop         room         know         insp
+ * @prefix lib
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2044,3 +2045,21 @@ a.sidebar__new-project { text-decoration: none; }
 @media (max-width: 767px) {
   .know__term { grid-template-columns: 1fr; }
 }
+
+/* ── the Inspiration board (Update 4, Phase 4) ── */
+.insp { display: flex; flex-direction: column; gap: var(--space-md); }
+.insp__add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--rule-soft); }
+.insp__add .phx__input { flex: 1 1 180px; min-width: 0; }
+.insp__add .insp__link { flex: 2 1 280px; }
+.insp__upload { position: relative; cursor: pointer; }
+.insp__search { flex: 0 1 240px; min-width: 0; margin-left: auto; }
+.insp__site { font-size: 14px; font-weight: 700; letter-spacing: .04em; }
+
+/* ── the Library: every folder of what you save (Update 4, Phase 4) ── */
+.lib__folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.lib__folder { position: relative; display: flex; flex-direction: column; gap: 4px; height: 100%; padding: 18px 16px 14px; border-radius: var(--radius-card); text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--rule-soft); }
+.lib__folder:hover { border-color: var(--accent); }
+.lib__folder b { font-size: 15px; }
+.lib__folder small { font-size: 12px; color: var(--ink-muted); }
+.lib__folder .pvw__tag { align-self: flex-start; }
+.lib__icon { width: 44px; height: 32px; margin-bottom: 6px; border-radius: 4px 10px 6px 6px; opacity: .85; background: linear-gradient(180deg, var(--accent-hover), var(--accent)); }

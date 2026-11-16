@@ -235,6 +235,10 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
   {
     key: 'library', name: 'My Library', icon: '▥',
     entries: [
+      /* preview36 layer 36's Library: every folder of what you save, on one page.
+         The design puts it in a strip under the menu; that strip arrives with
+         Customer care and Post a lead (Phases 8 and 6). */
+      { key: 'my-library', name: 'All folders', href: '/library', icon: '▥', testid: 'menu-entry-all-folders' },
       { key: 'dh-closet', name: 'Closet', href: '/designer/closet', icon: '◫', testid: 'designer-entry-closet' },
       { key: 'dh-brands', name: 'Brands', href: '/designer/brands', icon: '◇', testid: 'designer-entry-brands' },
       { key: 'dh-shops', name: 'E-Commerce', href: '/designer/shops', icon: '▢', testid: 'designer-entry-shops' },

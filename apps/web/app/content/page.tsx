@@ -25,12 +25,24 @@
  * hidden — a term somebody may still see on an older production is not the
  * same as a term that was never offered.
  */
+import { InspirationBoard } from '../../components/InspirationBoard';
 import { Why } from '../../components/Why';
 import { PageShell } from '../../components/PageShell';
+import { SectionTabs } from '../../components/SectionTabs';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
+
+/*
+ * preview36 (layer 36) turned Content Types into an Inspiration board. Both
+ * are kept, as two tabs of this page (decision D18's recommendation, not yet
+ * answered). Content types stays the first view, as it was.
+ */
+const CONTENT_TABS = [
+  { key: 'types', label: 'Content types', href: '/content' },
+  { key: 'inspiration', label: 'Inspiration board', href: '/content?tab=inspiration' },
+] as const;
 
 interface ContentType {
   key: string;
@@ -69,8 +81,21 @@ async function load(): Promise<{
   }
 }
 
-export default async function ContentTypes(): Promise<React.ReactElement> {
+export default async function ContentTypes({ searchParams }: { searchParams: Promise<{ tab?: string }> }): Promise<React.ReactElement> {
+  const { tab } = await searchParams;
   const session = await readSession();
+  if (tab === 'inspiration') {
+    return (
+      <PageShell active="content" title={<>Inspiration <em>board</em></>} crumb={session === null ? 'Not signed in' : 'Videos and links you bookmark'}>
+        {session === null ? <NoSession /> : (
+          <>
+            <SectionTabs tabs={CONTENT_TABS} active="inspiration" label="Content types and inspiration" testid="content-tab" />
+            <InspirationBoard orgId={session.orgId} />
+          </>
+        )}
+      </PageShell>
+    );
+  }
   const { types, projects, unreachable } = await load();
 
   return (
@@ -81,7 +106,7 @@ export default async function ContentTypes(): Promise<React.ReactElement> {
         : unreachable ? 'Could not be read'
           : 'The vocabulary, and who is using it'}
     >
-      {session === null ? <NoSession /> : null}
+      {session === null ? <NoSession /> : <SectionTabs tabs={CONTENT_TABS} active="types" label="Content types and inspiration" testid="content-tab" />}
       {session !== null && unreachable ? (
         <ApiUnreachable what="an empty vocabulary looks exactly like one that failed to load." />
       ) : null}

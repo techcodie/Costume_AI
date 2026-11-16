@@ -376,6 +376,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/designer/projects', '/designer/hierarchy', '/designer/proposal',
   // Update 4, Phase 3: the Discussion room.
   '/discussion',
+  // Update 4, Phase 4: the Library.
+  '/library',
 ];
 
 /*
