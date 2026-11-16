@@ -97,11 +97,15 @@ export async function readDoc<T>(key: string): Promise<PreviewRead<T>> {
   }
 }
 
-/** Resolves false when the browser refused the write; the caller says so. */
-export async function writeDoc<T>(key: string, value: T): Promise<boolean> {
+/**
+ * Resolves false when the browser refused the write; the caller says so.
+ * `writer` names the reader that made it, which then ignores its own
+ * announcement (see `announce`).
+ */
+export async function writeDoc<T>(key: string, value: T, writer = ''): Promise<boolean> {
   try {
     await run(DOCS, 'readwrite', (s) => s.put(value, key));
-    announce(key);
+    announce(key, writer);
     return true;
   } catch {
     return false;
@@ -111,7 +115,7 @@ export async function writeDoc<T>(key: string, value: T): Promise<boolean> {
 export async function deleteDoc(key: string): Promise<boolean> {
   try {
     await run(DOCS, 'readwrite', (s) => s.delete(key));
-    announce(key);
+    announce(key, '');
     return true;
   } catch {
     return false;
@@ -147,26 +151,40 @@ export async function deleteFile(id: string): Promise<boolean> {
   }
 }
 
-/* ── other tabs ──
- * A write is announced on a BroadcastChannel so a second tab showing the same
- * collection reads it again rather than keeping a copy that is now old. */
+/* ── other readers ──
+ * A write is announced on a BroadcastChannel so another tab — or another
+ * screen in this one — showing the same collection reads it again rather than
+ * keeping a copy that is now old.
+ *
+ * A channel hears every other channel of its name, IN THIS TAB TOO, so the
+ * reader that made a write hears it as well. Re-reading what it already shows
+ * is not harmless: while someone types, each key is a write, and a re-read
+ * that lands between two of them puts the older text back under the caret. So
+ * a write names its writer, and that reader ignores it. */
 const CHANNEL = 'costume-preview';
 
-function announce(key: string): void {
+function announce(key: string, writer: string): void {
   if (typeof BroadcastChannel === 'undefined') return;
   try {
     const ch = new BroadcastChannel(CHANNEL);
-    ch.postMessage({ key });
+    ch.postMessage({ key, writer });
     ch.close();
   } catch {
     /* No channel: other tabs see the change on their next load. */
   }
 }
 
-/** Calls `onChange` when another tab writes `key`; returns the unsubscribe. */
-export function watchDoc(key: string, onChange: () => void): () => void {
+/**
+ * Calls `onChange` when `key` is written by anyone but `self` — another tab,
+ * or another reader in this one. Returns the unsubscribe.
+ */
+export function watchDoc(key: string, onChange: () => void, self = ''): () => void {
   if (typeof BroadcastChannel === 'undefined') return () => undefined;
   const ch = new BroadcastChannel(CHANNEL);
-  ch.onmessage = (e: MessageEvent<{ key?: string }>) => { if (e.data?.key === key) onChange(); };
+  ch.onmessage = (e: MessageEvent<{ key?: string; writer?: string }>) => {
+    if (e.data?.key !== key) return;
+    if (self !== '' && e.data.writer === self) return;
+    onChange();
+  };
   return () => ch.close();
 }
