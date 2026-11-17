@@ -262,6 +262,10 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
 
 export const MENU_LINKS: MenuLink[] = [
   { key: 'merchandise', name: 'Merchandise', href: '/merchandise', icon: '◫', testid: 'workspace-merchandise', prefix: '/merchandise' },
+  /* preview36 layer 31: Costume AI Research, the button at the centre of the
+     menu. The design opens a panel under the menu; here it is its own page,
+     and it searches what you keep: no AI is connected yet (D13). */
+  { key: 'ai-research', name: 'Costume AI Research', href: '/research', icon: '✦', testid: 'workspace-ai-research', prefix: '/research' },
   /* preview35 renames Freelancers "Community": portfolios, hiring and messages. */
   { key: 'graphic-designers', name: 'Community', href: '/graphic-designers', icon: '✎', testid: 'workspace-graphic-designers', prefix: '/graphic-designers' },
   { key: 'marketplace', name: 'Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },

@@ -301,6 +301,18 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: Costume AI Research (Phase 7) ── */
+  'ai-research': {
+    purpose: 'Search everything you keep for a question, with a link to each thing found.',
+    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board. What it finds is shown with where it lives; nothing is written for you. Writing an answer from those sources is the AI half, and it is not connected yet. Save what you found to the knowledge base, print it, or take it to a web search.',
+    steps: [
+      'Ask a question: the words of four letters or more are what it matches.',
+      'Open what was found, or search the web for more.',
+      'Save it to a knowledge base folder with tags, or print it.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: Freelance gigs (Phase 6) ── */
   gigs: {
     purpose: 'Post work you need: a poster, a pattern, a stylist for two days.',

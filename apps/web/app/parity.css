@@ -23,6 +23,7 @@
  * @prefix dhp          prop         room         know         insp
  * @prefix lib          bpv          ptpl         mpp          hpf
  * @prefix gig          shop         tex
+ * @prefix rsch
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2217,3 +2218,25 @@ a.sidebar__new-project { text-decoration: none; }
 .tex__docs li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .tex__docs small { color: var(--ink-muted); }
 .tex__charges .phx__input { min-width: 100px; }
+
+/* ── Costume AI Research: a search of what you keep (Update 4, Phase 7) ── */
+.rsch { display: flex; flex-direction: column; gap: var(--space-md); max-width: 920px; }
+.rsch__ask { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 14px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
+.rsch__question { flex: 1 1 320px; min-width: 0; resize: vertical; }
+.rsch__result { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
+.rsch__asked { margin: 0; font-family: var(--font-serif); font-size: 20px; color: var(--ink); overflow-wrap: anywhere; }
+.rsch__said { margin: 0; font-size: 13px; color: var(--ink-body); }
+.rsch__points { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.rsch__point { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--rule-faint); overflow-wrap: anywhere; }
+.rsch__point p { margin: 0; font-size: 13.5px; color: var(--ink-body); }
+.rsch__point small { font-size: 11.5px; color: var(--ink-tertiary); }
+.rsch__ai, .rsch__web, .rsch__exports { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.rsch__web a { font-size: 13px; }
+.rsch__out { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid var(--rule-faint); }
+.rsch__save { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.rsch__save .gig__field { flex: 1 1 200px; min-width: 0; }
+@media print {
+  body.rsch-printing * { visibility: hidden; }
+  body.rsch-printing .rsch__result, body.rsch-printing .rsch__result * { visibility: visible; }
+  body.rsch-printing .rsch__result { position: absolute; top: 0; left: 0; width: 100%; border: 0; background: #fff; }
+}
