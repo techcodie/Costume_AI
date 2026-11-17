@@ -22,7 +22,7 @@
  * @prefix prj          psu          pvw
  * @prefix dhp          prop         room         know         insp
  * @prefix lib          bpv          ptpl         mpp          hpf
- * @prefix gig          shop
+ * @prefix gig          shop         tex
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2205,3 +2205,15 @@ a.sidebar__new-project { text-decoration: none; }
   .shop__layout { grid-template-columns: 1fr; }
   .shop__cart { position: static; }
 }
+
+/* ── a freelancer's profile: hire, messages, documents & notes, charges (Update 4, Phase 6) ── */
+.tex__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 12px; }
+.tex__messages { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tex__messages li { display: flex; flex-direction: column; align-self: flex-end; gap: 2px; max-width: 520px; padding: 8px 12px; border-radius: 12px; font-size: 13.5px; color: var(--ink-body); background: var(--panel); border: 1px solid var(--rule-faint); }
+.tex__messages small { font-size: 11px; color: var(--ink-tertiary); }
+.tex__compose { display: flex; flex-wrap: wrap; gap: 8px; }
+.tex__compose .phx__input { flex: 1 1 260px; min-width: 0; }
+.tex__docs { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-body); }
+.tex__docs li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.tex__docs small { color: var(--ink-muted); }
+.tex__charges .phx__input { min-width: 100px; }

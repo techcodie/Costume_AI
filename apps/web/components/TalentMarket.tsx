@@ -19,6 +19,7 @@ import { addedBy } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { LineArt } from './LineArt';
 import { Monogram } from './Monogram';
+import { TalentExtras } from './TalentExtras';
 import { TOAST_EVENT } from './Toast';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
@@ -184,7 +185,12 @@ export function TalentLibrary(): React.ReactElement {
   );
 }
 
-export function TalentProfile({ id }: { id: string }): React.ReactElement {
+export function TalentProfile({ id, orgId, productions }: {
+  id: string;
+  /** With both, the profile also draws preview36's Hire, Messages, Documents & notes and Charges (TalentExtras.tsx). */
+  orgId?: string;
+  productions?: { id: string; title: string }[];
+}): React.ReactElement {
   const [data, setData] = useState<{ talent: Talent; jobs: Job[]; reviews: { id: string; rating: number; comment: string | null; createdBy: string; createdAt: string }[] } | null | undefined>(undefined);
   const [review, setReview] = useState({ rating: '5', comment: '' });
   const [title, setTitle] = useState('');
@@ -238,6 +244,14 @@ export function TalentProfile({ id }: { id: string }): React.ReactElement {
           <button type="button" className="button button--ghost button--sm" data-testid="review-save" onClick={() => { void addReview(); }}>Add review</button>
         </div>
       </section>
+      {orgId === undefined || productions === undefined ? null : (
+        <TalentExtras
+          orgId={orgId}
+          talent={{ id: t.id, name: t.name, role: t.role, email: t.email, phone: t.phone }}
+          productions={productions}
+          onHired={() => { void load(); }}
+        />
+      )}
       {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
     </div>
   );
