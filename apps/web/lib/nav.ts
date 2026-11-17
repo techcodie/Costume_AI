@@ -265,6 +265,10 @@ export const MENU_LINKS: MenuLink[] = [
   /* preview35 renames Freelancers "Community": portfolios, hiring and messages. */
   { key: 'graphic-designers', name: 'Community', href: '/graphic-designers', icon: '✎', testid: 'workspace-graphic-designers', prefix: '/graphic-designers' },
   { key: 'marketplace', name: 'Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },
+  /* preview36 layers 29 and 36: the Shop — your workshops' catalogue pieces, ordered as purchase orders. */
+  { key: 'shop', name: 'Shop', href: '/shop', icon: '▣', testid: 'workspace-shop', prefix: '/shop' },
+  /* preview36 layers 34–36: Freelance gigs. Kept in this browser until gigs are shared (D15). */
+  { key: 'gigs', name: 'Freelance gigs', href: '/gigs', icon: '✦', testid: 'workspace-gigs', prefix: '/gigs' },
   /* preview36 layer 31: "Prepare a proposal" at the right of the menu. The
      design opens a picker over the page; here the picker is its own page. */
   { key: 'designer-proposal', name: 'Prepare a proposal', href: '/designer/proposal', icon: '✎', testid: 'workspace-proposal', prefix: '/designer/proposal' },

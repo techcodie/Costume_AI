@@ -1,0 +1,67 @@
+/**
+ * THE SHOP (preview36 layers 29 and 36): the catalogue pieces of the
+ * workshops and suppliers in the Tailor Network, and a cart that goes out as
+ * purchase orders (components/ShopBoard.tsx).
+ *
+ * Every piece is read here from its vendor's catalogue. A retired vendor is
+ * not in the shop, nor one your team marked "do not use" — the page says how
+ * many were left out for that, and how many catalogues could not be read.
+ */
+import { PageShell } from '../../components/PageShell';
+import { ShopBoard } from '../../components/ShopBoard';
+import { ApiUnreachable, NoSession } from '../../components/StatePanels';
+import type { Session } from '../../lib/api';
+import { loadProjects } from '../../lib/project-profile';
+import { apiFetch, readSession } from '../../lib/proxy';
+import type { ShopPiece } from '../../lib/shop';
+
+export const dynamic = 'force-dynamic';
+
+interface VendorRow { id: string; name: string; kind: string; city: string | null; standing: string; retiredAt: string | null }
+interface PieceRow { id: string; title: string; category: string | null; imageUrl: string | null; priceMinor: number | null; currency: string | null }
+
+async function catalogue(session: Session, v: VendorRow): Promise<ShopPiece[] | null> {
+  try {
+    const r = await apiFetch<{ items?: PieceRow[] }>(session, `/v1/vendors/${v.id}/work`);
+    if (!r.ok) return null;
+    return (r.body.items ?? []).map((p) => ({
+      id: p.id, title: p.title, category: p.category, imageUrl: p.imageUrl, priceMinor: p.priceMinor, currency: p.currency,
+      vendor: { id: v.id, name: v.name, city: v.city, kind: v.kind },
+    }));
+  } catch {
+    return null;
+  }
+}
+
+export default async function Shop(): Promise<React.ReactElement> {
+  const session = await readSession();
+  const title = <><em>Shop</em></>;
+  if (session === null) return <PageShell active="shop" title={title} crumb="Not signed in"><NoSession /></PageShell>;
+  const [vendors, productions] = await Promise.all([
+    apiFetch<{ vendors?: VendorRow[] }>(session, '/v1/vendors').catch(() => null),
+    loadProjects(session),
+  ]);
+  if (vendors === null || !vendors.ok) return <PageShell active="shop" title={title} crumb="Could not be read"><ApiUnreachable what="The shop" /></PageShell>;
+  const live = (vendors.body.vendors ?? []).filter((v) => v.retiredAt === null);
+  const usable = live.filter((v) => v.standing !== 'do_not_use');
+  const left = live.length - usable.length;
+  const read = await Promise.all(usable.map((v) => catalogue(session, v)));
+  const pieces = read.flatMap((r) => r ?? []);
+  const unread = read.filter((r) => r === null).length;
+  return (
+    <PageShell active="shop" title={title} crumb="From your workshops’ catalogues">
+      {left === 0 ? null : (
+        <p className="know__hint" data-testid="shop-left-out">
+          {left} vendor{left === 1 ? '' : 's'} your team marked &ldquo;do not use&rdquo; {left === 1 ? 'is' : 'are'} not in the shop.
+        </p>
+      )}
+      <ShopBoard
+        orgId={session.orgId}
+        pieces={pieces}
+        unreadVendors={unread}
+        productions={productions.ok ? productions.value.map((p) => ({ id: p.id, title: p.title })) : []}
+        current={session.projectId}
+      />
+    </PageShell>
+  );
+}

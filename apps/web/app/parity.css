@@ -22,6 +22,7 @@
  * @prefix prj          psu          pvw
  * @prefix dhp          prop         room         know         insp
  * @prefix lib          bpv          ptpl         mpp          hpf
+ * @prefix gig          shop
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2156,3 +2157,51 @@ a.sidebar__new-project { text-decoration: none; }
 .hpf__kpis dt { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-label); }
 .hpf__kpis dd { margin: 4px 0 0; font-family: var(--font-serif); font-size: 22px; color: var(--ink); }
 @media (max-width: 767px) { .hpf__about { grid-template-columns: 1fr; } }
+
+/* ── Freelance gigs (Update 4, Phase 6) ── */
+.gig { display: flex; flex-direction: column; gap: var(--space-md); }
+.gig__notice { margin: 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; color: var(--ink-body); background: var(--panel); border: 1px solid var(--rule-soft); }
+.gig__form { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--rule-soft); }
+.gig__fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 12px; }
+.gig__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--ink-label); }
+.gig__field .phx__input { flex: 0 0 auto; min-width: 0; }
+.gig__field--wide { grid-column: 1 / -1; }
+.gig__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.gig__card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
+.gig__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--ink-muted); }
+.gig__title { margin: 0; font-family: var(--font-serif); font-size: 17px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.gig__title a { color: inherit; }
+.gig__brief { margin: 0; font-size: 13px; color: var(--ink-body); }
+.gig__meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 12px; color: var(--ink-muted); }
+.gig__hero { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-md); padding: 18px; border-radius: var(--radius-panel); background: var(--surface); border: 1px solid var(--rule-soft); }
+.gig__page-title { margin: 6px 0 4px; font-family: var(--font-serif); font-size: 24px; color: var(--ink); overflow-wrap: anywhere; }
+.gig__body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.gig__main, .gig__side { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
+.gig__list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-body); }
+.gig__who { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 14px; color: var(--ink); }
+.gig__who small { font-size: 12px; color: var(--ink-muted); }
+@media (max-width: 767px) { .gig__body { grid-template-columns: 1fr; } }
+
+/* ── the Shop (Update 4, Phase 6) ── */
+.shop { display: flex; flex-direction: column; gap: var(--space-md); }
+.shop__layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-lg); align-items: start; }
+.shop__main { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
+.shop__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.shop__card { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
+.shop__card small { font-size: 12px; color: var(--ink-muted); }
+.shop__img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--panel); }
+.shop__img--none { display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--ink-tertiary); }
+.shop__title { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.shop__price { font-size: 15px; font-weight: 700; color: var(--ink); }
+.shop__qty { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-body); }
+.shop__cart { position: sticky; top: var(--space-md); display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
+.shop__group { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--rule-faint); font-size: 13px; color: var(--ink); }
+.shop__lines { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--ink-body); }
+.shop__lines li { display: flex; justify-content: space-between; gap: 8px; }
+.shop__subtotal { margin: 0; text-align: right; font-weight: 700; color: var(--ink); }
+.shop__order { display: flex; flex-direction: column; gap: 8px; }
+.shop__results { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--ink-body); }
+@media (max-width: 1023px) {
+  .shop__layout { grid-template-columns: 1fr; }
+  .shop__cart { position: static; }
+}

@@ -289,6 +289,30 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: the Shop (Phase 6) ── */
+  shop: {
+    purpose: 'Order from your workshops’ and suppliers’ catalogues.',
+    about: 'Every piece in the catalogues of your Tailor Network, at the charge its workshop recorded. Save pieces, put them in a cart, and raise the cart as draft purchase orders on a production, one for each vendor. A piece with no price recorded is asked about, not ordered. What you save and the cart are kept in this browser; the orders are saved for your team.',
+    steps: [
+      'Search a piece, a vendor or a city.',
+      'Add pieces to the cart, and set how many.',
+      'Choose the production and raise the purchase orders.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: Freelance gigs (Phase 6) ── */
+  gigs: {
+    purpose: 'Post work you need: a poster, a pattern, a stylist for two days.',
+    about: 'A gig says what you need, by when, where, for what budget, and who to contact, with reference pictures. Gigs are not shared across organisations yet: the ones you post are kept in this browser, nobody else sees them, and nobody can apply until they are.',
+    steps: [
+      'Post a gig with its brief, budget and date.',
+      'Open it to add what you need and who to contact.',
+      'Remove it once it is filled.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: the Library (Phase 4) ── */
   'my-library': {
     purpose: 'Everything you save, in folders.',
