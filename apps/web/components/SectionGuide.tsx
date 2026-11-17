@@ -40,15 +40,21 @@ export function SectionGuide({ page, title, steps }: {
       <ol className="sguide__steps">
         {steps.map((step) => <li key={step} className="sguide__step">{step}</li>)}
       </ol>
-      <button
-        type="button"
-        className="sguide__hide"
-        data-testid="section-guide-hide"
-        disabled={!hydrated}
-        onClick={() => setGuideHidden(page, true)}
-      >
-        Hide
-      </button>
+      <div className="sguide__acts">
+        {/* preview36's banner carried "Ask Costume AI": the helper, as a page, from here. */}
+        {page === 'ask' ? null : (
+          <a className="sguide__hide sguide__ask" href={`/ask?from=${encodeURIComponent(page)}`} data-testid="section-guide-ask">Ask</a>
+        )}
+        <button
+          type="button"
+          className="sguide__hide"
+          data-testid="section-guide-hide"
+          disabled={!hydrated}
+          onClick={() => setGuideHidden(page, true)}
+        >
+          Hide
+        </button>
+      </div>
     </section>
   );
 }

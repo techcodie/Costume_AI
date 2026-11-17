@@ -313,6 +313,18 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: Ask Costume AI (Phase 7) ── */
+  ask: {
+    purpose: 'Ask how to do something, or write to our team.',
+    about: 'A question is answered from these same page guides, by the words it shares with them, with a link to each page. Nothing is written for you: no AI is connected yet. Emailing our team and booking a call are written out in full but not sent yet, so copy them to send them yourself.',
+    steps: [
+      'Type a question, or tap Speak and say it.',
+      'Open the page an answer names.',
+      'Still stuck? Write an email to our team or a call request.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: Freelance gigs (Phase 6) ── */
   gigs: {
     purpose: 'Post work you need: a poster, a pattern, a stylist for two days.',

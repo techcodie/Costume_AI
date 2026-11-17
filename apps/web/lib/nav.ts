@@ -302,6 +302,9 @@ const TAB_PAGES: NavItem[] = [
      setup. Both light Projects; the profile's own tabs are in lib/project-tabs.ts. */
   { key: 'project', icon: '▣', name: 'Project', href: '/projects' },
   { key: 'project-setup', icon: '▣', name: 'Project setup', href: '/projects/new' },
+  /* preview36's "Costume AI" helper: reached from Help and from each page's
+     guide on every page, not from an item of its own. */
+  { key: 'ask', icon: '✦', name: 'Ask Costume AI', href: '/ask' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */

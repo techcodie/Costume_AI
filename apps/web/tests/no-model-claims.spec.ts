@@ -120,8 +120,8 @@ const ROUTES = [
   '/graphic-designers', '/marketplace', '/marketplace/inbox',
   // Prompt 9.
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
-  // Update 4, Phase 7: the page with "AI" in its name, which must not claim one wrote anything.
-  '/research',
+  // Update 4, Phase 7: the pages with "AI" in their names, which must not claim one wrote anything.
+  '/research', '/ask',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {

@@ -382,8 +382,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/designer/billing/statements', '/designer/billing/upload',
   // Update 4, Phase 6: freelance gigs, and the Shop.
   '/gigs', '/shop',
-  // Update 4, Phase 7: Costume AI research over everything you keep.
-  '/research',
+  // Update 4, Phase 7: Costume AI research over everything you keep, and Ask Costume AI.
+  '/research', '/ask',
 ];
 
 /*
