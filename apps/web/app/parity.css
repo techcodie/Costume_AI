@@ -1535,7 +1535,7 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
 .sidebar__rail:disabled { opacity: .5; cursor: default; }
 .sidebar__rail svg { transform: rotate(180deg); }
 
-/* The six swatches: each shows its theme's two colours, whatever theme is on. */
+/* The swatches: each shows its theme's two colours, whatever theme is on. */
 .ntheme {
   display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--space-lg); padding: 6px;
   background: var(--surface); border: 1px solid var(--nav-rule); border-radius: 12px;
@@ -1554,6 +1554,7 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
 .ntheme__swatch--atelier .ntheme__fill { background: linear-gradient(135deg, #7a4b2a 0 50%, #2e1a0f 50% 100%); }
 .ntheme__swatch--noir .ntheme__fill { background: linear-gradient(135deg, #0e141d 0 50%, #5b8def 50% 100%); }
 .ntheme__swatch--pastel .ntheme__fill { background: linear-gradient(135deg, #f7a8c4 0 50%, #b7a3f0 50% 100%); }
+.ntheme__swatch--marigold .ntheme__fill { background: linear-gradient(135deg, #5c1a5f 0 50%, #e0951b 50% 100%); }
 
 /* A group's label carries its fold button at the right (layer 34: "+ / −"). */
 .nav__group-label:has(.navfold__btn) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }

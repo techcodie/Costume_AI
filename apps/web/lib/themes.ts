@@ -1,9 +1,11 @@
 /**
- * THE SIX THEMES (preview36 layers 29–31). Prussian & Ochre is the default and
- * carries no attribute; the other five are `html[data-theme="<key>"]` blocks in
- * `app/themes.css` that redefine the colour, type and corner tokens and
- * nothing else. A theme is a per-viewer preference, so it lives in this
- * browser's storage: it is never sent to the server and never shared.
+ * THE THEMES: preview36's six (layers 29–31) and Marigold, the new look
+ * (Update 4, Phase 9). Prussian & Ochre is the default and carries no
+ * attribute; the others are `html[data-theme="<key>"]` blocks in
+ * `app/themes.css` that redefine the colour, type and corner tokens, with
+ * Pastel's and Marigold's few backgrounds beside them. A theme is a per-viewer
+ * preference, so it lives in this browser's storage: it is never sent to the
+ * server and never shared.
  *
  * No React here, so a Playwright spec can import the list.
  *
@@ -49,6 +51,13 @@ export const THEMES: readonly Theme[] = [
   {
     key: 'pastel', name: 'Pastel', description: 'Pastel gradient',
     fonts: 'https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap',
+  },
+  /* Update 4, Phase 9: the new look — modern, a little Bollywood. A theme
+     first, so the teacher's look stays one click away; the default only once
+     it is approved (D20). */
+  {
+    key: 'marigold', name: 'Marigold', description: 'Plum, marigold and rani pink on ivory — the new look',
+    fonts: 'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Poppins:wght@400;500;600;700&display=swap',
   },
 ];
 

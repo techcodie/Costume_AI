@@ -1,5 +1,6 @@
 /**
- * preview36's SHELL: six themes, a sidebar that folds to a rail, groups that
+ * preview36's SHELL: six themes and Marigold, Update 4's new look (each
+ * measured below like the rest), a sidebar that folds to a rail, groups that
  * fold, and a guide on each page that can be hidden and brought back.
  *
  * ── CONTRAST IS MEASURED, NOT TRUSTED ──
@@ -63,7 +64,7 @@ async function tokens(page: Page, names: readonly string[]): Promise<Record<stri
 
 const NAMES = [...new Set([...PAIRS.flat(), ...LARGE_PAIRS.flat()])];
 
-test.describe('the six themes', () => {
+test.describe('the themes', () => {
   test('every theme takes, and its text meets AA on every ground it is painted on', async ({ page, context }) => {
     const org = await seedOrg('themes-contrast');
     await useSession(context, org);
@@ -94,7 +95,7 @@ test.describe('the six themes', () => {
         if (ratio < 3) failures.push(`${theme.key} (large text): ${fg} ${t[fg]} on ${bg} ${t[bg]} = ${ratio.toFixed(2)}`);
       }
     }
-    // Six themes, six different grounds: had a theme not taken, two would match.
+    // Every theme its own ground: had a theme not taken, two would match.
     expect(grounds.size).toBe(THEMES.length);
     expect(failures).toEqual([]);
   });

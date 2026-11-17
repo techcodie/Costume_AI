@@ -23,11 +23,12 @@ export const metadata: Metadata = {
 };
 
 /*
- * THE DEFAULT LOOK, AND FIVE OTHERS. The approved design's values live in
+ * THE DEFAULT LOOK, AND SIX OTHERS. The approved design's values live in
  * lib/tokens.ts and the :root block of globals.css (Update 2, Prompt 2b), and
  * they are the default. Update 3 took the theme switch out ("one look"); the
  * teacher's preview36 puts six themes back, picked from swatches in the
- * sidebar, so the other five are token blocks in app/themes.css.
+ * sidebar, so the other five are token blocks in app/themes.css, with
+ * Marigold, Update 4's new look, beside them (a theme until D20 approves it).
  *
  * THEME_BOOT runs before the first paint: it sets `data-theme` (and the
  * folded rail and groups) from this browser's storage, so no page flashes in

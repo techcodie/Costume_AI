@@ -1,6 +1,7 @@
 /*
- * THE FIVE OTHER THEMES (preview36 layers 29–31; the design's blocks are at
- * preview36.html 6294–6299 and 6360). Prussian & Ochre is the default and has
+ * THE OTHER THEMES: preview36's five (layers 29–31; the design's blocks are at
+ * preview36.html 6294–6299 and 6360), and Marigold, the new look (Update 4,
+ * Phase 9), last. Prussian & Ochre is the default and has
  * no block here: it is the :root of globals.css, mirrored by lib/tokens.ts.
  *
  * Each block redefines TOKENS ONLY — colour, the two type faces, corners — so
@@ -234,4 +235,80 @@ html[data-theme="pastel"]:not(:has(.print-sheet)) body {
 }
 html[data-theme="pastel"]:not(:has(.print-sheet)) .shell > .nav {
   background: linear-gradient(180deg, #fde7f0, #ece3fb 55%, #dff3ea);
+}
+
+/*
+ * Marigold · the new look (Update 4, Phase 9): plum, marigold and rani pink on
+ * ivory, Playfair Display over Poppins. Modern first and a little Bollywood —
+ * the colours of a wedding season, not its ornament. A theme before it is the
+ * default (D20), so the teacher's look stays one click away. Every pair
+ * tests/themes.spec.ts measures was checked before it was written: the lowest
+ * body-text ratio is 5.98:1.
+ */
+html[data-theme="marigold"]:not(:has(.print-sheet)) {
+  --ground: #fdf6ec;
+  --surface: #fffbf4;
+  --panel: #f8ecdb;
+  --inset: #f6e8d4;
+  --on-accent: #fffbf4;
+  --ink: #2a0e2c;
+  --ink-secondary: #4a1449;
+  --ink-body: #3d2140;
+  --ink-muted: #5a3656;
+  --ink-tertiary: #6a4265;
+  --ink-label: #a0123f;
+  --rule: #e6d1ad;
+  --rule-strong: #d6bb8c;
+  --rule-soft: #efdfc4;
+  --rule-faint: #f5ead6;
+  --accent: #5c1a5f;
+  --accent-hover: #76236f;
+  --accent-from: #5c1a5f;
+  --accent-to: #8c2a6e;
+  --nav-ground: #f8e9d2;
+  --nav-text: #4a1449;
+  --nav-item: #5c1a5f;
+  --nav-rule: #ecd8b6;
+  --nav-meta: #674061;
+  --nav-meta-dim: #674061;
+  --warn-bg: #fbe2e0;
+  --warn-ink: #94192a;
+  --good-bg: #e5f0e1;
+  --good-ink: #2d6438;
+  --highlight: #e0951b;
+  --highlight-ink: #a0123f;
+  --highlight-title: #b0215a;
+  --highlight-soft: #fbe7cf;
+  --overlay-scrim: rgba(42, 14, 44, .35);
+  --overlay-shadow: 0 18px 48px -18px rgba(42, 14, 44, .4);
+  --font-serif: 'Playfair Display', 'Didot', Georgia, serif;
+  --font-sans: 'Poppins', 'Helvetica Neue', Arial, sans-serif;
+  --radius-card: 18px;
+  --radius-panel: 18px;
+}
+/* A warm light behind the page: marigold from the top corner, rani from the bottom. */
+html[data-theme="marigold"]:not(:has(.print-sheet)),
+html[data-theme="marigold"]:not(:has(.print-sheet)) body {
+  background-color: #fdf6ec;
+  background-image:
+    radial-gradient(1100px 520px at 100% -8%, rgba(224, 149, 27, .12), transparent 62%),
+    radial-gradient(900px 480px at -8% 108%, rgba(176, 33, 90, .07), transparent 60%);
+  background-attachment: fixed;
+}
+html[data-theme="marigold"]:not(:has(.print-sheet)) .shell > .nav {
+  background: linear-gradient(180deg, #fbefdc 0%, #f8e9d2 60%, #f5e1c6 100%);
+}
+/* The primary button: plum into rani, lifted, with no navy edge. */
+html[data-theme="marigold"]:not(:has(.print-sheet)) .button:not(.button--ghost) {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--accent-from) 0%, var(--accent-to) 100%);
+  box-shadow: 0 6px 18px -10px rgba(92, 26, 95, .55);
+}
+html[data-theme="marigold"]:not(:has(.print-sheet)) .button:not(.button--ghost):hover:not(:disabled) {
+  background: linear-gradient(135deg, #76236f 0%, #a0245f 100%);
+}
+/* A page's title, with a short marigold thread under it. */
+html[data-theme="marigold"]:not(:has(.print-sheet)) .page-head__title::after {
+  content: ''; display: block; width: 56px; height: 3px; margin-top: 10px; border-radius: 2px;
+  background: linear-gradient(90deg, #e0951b, #b0215a);
 }
