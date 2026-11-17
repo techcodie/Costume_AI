@@ -2557,3 +2557,101 @@ playwright, shop after the fix                                1 passed (37.4s)
 playwright, 7 spec files — talent-extras (new),               13 passed (1.0m)
   talent-market, gigs, shop, the CSS, colour and copy guards
 ```
+
+## Phase 7 (Update 4) — AI features, without an AI — **done; every model waits for D13**
+
+No AI is connected anywhere in this phase, and each page says so where its results start. What
+was built is everything around the model: the search, the guides, the brief and the transcript a
+model would be given or would replace, each useful today without one.
+
+**What changed.**
+
+- **Costume AI Research**, `/research` (layer 31's research panel; the design opens it under the
+  menu, here it is a page reached from the menu, as Prepare a proposal is). A question is matched,
+  word by word, against the glossary, the knowledge base, saved links and research notes (the
+  team's tables, read in full) and the inspiration board. Each match shows its kind, links to
+  where it lives, and how many of the question's words it holds. Common words ("what", "with")
+  are left out. Print or save as PDF, a web page, a Word file, web-search links, and "Save to the
+  knowledge base" into a folder chosen by id (the last one is remembered by id). "Write an answer
+  with Costume AI" is disabled and says why.
+- **Ask Costume AI**, `/ask`, reached from Help ("Still stuck?") and from each page's guide (Ask,
+  beside Hide). A question is answered from `lib/help.ts`, the text of every page's Help panel:
+  up to three page guides with their steps and a link to the page; "How do I use this page?"
+  answers with the page Ask was opened from. "Email our team" and "Book a call" are written out in
+  full from the account's name and email and say they were not sent (D19). Voice typing and
+  reading answers aloud are the browser's own.
+- **The Image workspace**, `/image-workspace`, last in Resources (Preview). A reference picture —
+  one of yours, uploaded, or dropped — numbered markers clicked onto it with a note each, the
+  words of the image wanted (typed or said), and a size. The whole prompt is assembled to copy,
+  the marked picture downloads at the reference's own size, and the brief is kept and reopens
+  whole. A marker's number is its identity: never renumbered, never reused.
+- **Video transcription**, `/transcription`, last in My Space (Preview). Videos by YouTube link or
+  upload; a transcript for each in timed lines — typed beside the player, stamped with an uploaded
+  video's time, or pasted (a time on its own line belongs to the next words, as YouTube's own
+  transcript copies) — filed in folders and printed on letterhead at `/transcription/print`.
+  A transcript outlives its video and says so.
+- **The Library** gains Image briefs and Transcripts (twelve folders).
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Research's "preview answer", and a canned "working approach" when nothing matched | The matches themselves, said to be found and not written; nothing when nothing matches | No AI is connected (D13); a canned answer would read as research |
+| Research's suggested questions | Not copied | Sample data |
+| Research exported to PPT (a library fetched from a CDN at the moment of use) | PDF, web page and Word | No runtime CDN script; the three cover the uses |
+| A floating "Costume AI" chat on every page, with a nudge on every section | A page, reached from Help and each page's guide | Intrusive on every screen, including Scene Studio |
+| Thirteen canned helper answers, several describing things the app does not do | The Help panel's own words | The helper and Help cannot disagree |
+| "Email our team" to a placeholder address; a calendar file for the call | The full draft, "not sent" (D19); no calendar file | No real address yet; an entry for an unrequested call would look booked |
+| Image library of sample stock pictures from two named sites | Your own pictures kept here; stock sites "not connected" (D16) | Sample data; no stock accounts |
+| A canvas "render" filed as generated; generations left on a plan | Generate disabled (D13); no count | A stand-in picture filed as generated is false; there is no plan |
+| Transcription: a progress bar, then six sample lines filed as the transcript | Typed, stamped or pasted lines; "Transcribe automatically" disabled | Sample text filed as a transcript is false (D13, D16 for YouTube) |
+| "Training videos" in the Library | Not here | The business's to supply (D19) |
+
+**Found and fixed on the way.**
+
+- Research results were recomputed on every render, so saving them to the knowledge base made
+  the save appear among its own results at once. Results are now a snapshot of when you asked.
+- The call request's day has a `min`, and the browser's own validation blocked the submit
+  before the page's message ("Choose today or a later day.") could run. Both forms are
+  `noValidate`; the page's checks and wording apply.
+- The reachability route walk named `/transcription/print` as unscanned: it is scanned with a
+  query string, and such routes are also named by their bare path. Added there.
+
+**Shared-surface changes.** `HelpPanel` gains a "Still stuck?" section linking to Ask;
+`SectionGuide` gains an Ask link beside Hide (both in the band's last column, so its grid is
+unchanged); the sidebar gains Video transcription (My Space) and Image workspace (Resources),
+both with the Preview tag; the Menu bar gains Costume AI Research. The scene-studio tripwire goes
+28 to 30 with the reason written beside it.
+
+Runner output, this phase (each line the runner's own summary):
+
+```
+tsc --noEmit (web)                                            exit 0 (after each part)
+7a  research, reachability, no-model-claims, chrome,          183 passed (2.1m)
+    class-prefixes, no-hardcoded-colour
+7a  research against results computed live (a mutant)         1 failed — Expected: 3, Received: 4
+7b  ask, getting-started, themes, class-prefixes,             1 failed · 17 passed (1.2m)
+    no-hardcoded-colour — the one: the date's own validation
+7b  ask after noValidate                                      1 passed (39.8s)
+7b  reachability, no-model-claims, chrome, research, ask      181 passed (2.1m)
+7c  image-workspace, library, navigation, scene-studio, ask,  62 passed (1.5m)
+    class-prefixes, breakpoints, no-hardcoded-colour, chrome
+7c  image-workspace against markers numbered by count         1 failed — marker 3 expected, none found
+7c  reachability, no-model-claims, image-workspace            169 passed (2.0m)
+7d  transcription (first attempt)                             Timed out waiting 180000ms from config.webServer
+                                                              (the build; no test ran; no server output kept)
+7d  transcription, with the server's output logged            1 passed (52.5s) — built in 6.0s
+7d  transcription, image-workspace, library, navigation,      1 failed · 231 passed (3.0m)
+    scene-studio, reachability, no-model-claims, the CSS,
+    colour and breakpoint guards, chrome — the one: the
+    route walk (fixed above)
+7d  reachability after the fix                                6 failed · 162 passed (47.8m)
+    — all six the 90s test timeout on signed-out pages; each
+    page snapshot shows the expected sign-in form; the machine
+    had 15.4 of 16 GB swap in use (8 GB RAM, two dev stacks)
+7d  reachability again, unchanged, load back to 4.3           168 passed (2.0m)
+7d  transcription against a paste that ignores a time on      1 failed — Expected: 4, Received: 5
+    its own line (a mutant)
+```
+
+Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.
