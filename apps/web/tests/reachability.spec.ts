@@ -524,6 +524,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     // Update 4, Phase 2: a production's profile, every tab, and its setup.
     ...['', '/cast', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit']
       .map((tab) => `/projects/${NOWHERE_ID}${tab}`),
+    // Update 4, Phase 6: a production house's profile.
+    `/houses/${NOWHERE_ID}`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -624,6 +626,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/projects/[id]/brands', '/projects/[id]/merch', '/projects/[id]/glossary', '/projects/[id]/house',
       '/projects/[id]/edit', '/projects/[id]/merch/print',
       '/projects/[id]/proposal', '/projects/[id]/proposal/print',
+      '/houses/[id]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

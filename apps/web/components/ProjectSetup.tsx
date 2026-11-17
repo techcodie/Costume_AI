@@ -52,7 +52,7 @@ async function refusal(r: Response, what: string): Promise<string> {
   return `${what} was refused: ${body?.detail ?? body?.error ?? `the server answered ${r.status}`}.`;
 }
 
-export function ProjectSetup({ mode, project, houses, contentTypes, characters, scenes, scripts, current, initialTab }: {
+export function ProjectSetup({ mode, project, houses, contentTypes, characters, scenes, scripts, current, initialTab, initialHouseId = null }: {
   mode: 'new' | 'edit';
   project: SetupProject | null;
   houses: { id: string; name: string; city: string | null }[] | null;
@@ -62,12 +62,15 @@ export function ProjectSetup({ mode, project, houses, contentTypes, characters, 
   scripts: { id: string; filename: string; status: string; sceneCount: number | null }[] | null;
   current: boolean;
   initialTab: SetupTab;
+  /** A new production started from a house's profile: that house, chosen already. Ignored unless it is in `houses`. */
+  initialHouseId?: string | null;
 }): React.ReactElement {
   const [tab, setTab] = useState<SetupTab>(initialTab);
+  const startingHouse = initialHouseId !== null && (houses ?? []).some((h) => h.id === initialHouseId) ? initialHouseId : '';
   const [real, setReal] = useState<RealFields>({
     title: project?.title ?? '',
     contentType: project?.contentType ?? '',
-    houseId: project?.houseId ?? '',
+    houseId: project?.houseId ?? startingHouse,
     newHouse: '',
     newHouseCity: '',
     director: project?.director ?? '',

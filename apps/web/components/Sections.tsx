@@ -152,7 +152,7 @@ export function HouseCards({ houses }: { houses: HouseCard[] }): React.ReactElem
     <ul className="cstud__cards" data-testid="house-cards">
       {rows.map((h) => (
         <li key={h.id} className="cstud__card" data-testid="house-card" data-house={h.id}>
-          <div className="tlib__heading"><Monogram name={h.name} /> <strong>{h.name}</strong></div>
+          <div className="tlib__heading"><Monogram name={h.name} /> <strong><Link href={`/houses/${h.id}`} data-testid="house-card-profile">{h.name}</Link></strong></div>
           <span className="tprof__muted">{[h.city, h.foundedYear === null ? null : `est. ${h.foundedYear}`].filter((x) => x !== null).join(' · ') || 'City and year not recorded'}</span>
           <span data-testid={`house-stats-${h.id}`}>{h.productions} production{h.productions === 1 ? '' : 's'} · {h.wrapped} wrapped</span>
           {h.projects.length === 0 ? null : <ul className="tprof__muted">{h.projects.map((p) => <li key={p.id}><Link href={`/projects/${p.id}`} data-testid="house-card-project" data-project={p.id}>{p.title}</Link></li>)}</ul>}

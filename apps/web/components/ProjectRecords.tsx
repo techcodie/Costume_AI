@@ -347,7 +347,10 @@ export async function ProjectHouse({ projectId, houseId }: { projectId: string; 
           {theirs.map((p) => <li key={p.id}>{p.id === projectId ? <b>{p.title}</b> : <Link href={`/projects/${p.id}`}>{p.title}</Link>}</li>)}
         </ul>
       )}
-      <Link className="prj__more" href="/houses">Every production house</Link>
+      <p className="prj__card-acts">
+        <Link className="button button--ghost button--sm" href={`/houses/${house.id}`} data-testid="project-house-profile">The house&rsquo;s profile</Link>
+        <Link className="prj__more" href="/houses">Every production house</Link>
+      </p>
     </section>
   );
 }

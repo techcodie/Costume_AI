@@ -21,7 +21,7 @@
  * @prefix ntheme       navfold      sguide
  * @prefix prj          psu          pvw
  * @prefix dhp          prop         room         know         insp
- * @prefix lib          bpv          ptpl         mpp
+ * @prefix lib          bpv          ptpl         mpp          hpf
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2121,3 +2121,38 @@ a.sidebar__new-project { text-decoration: none; }
   body.mpp-printing .mpp__sheet, body.mpp-printing .mpp__sheet * { visibility: visible; }
   body.mpp-printing .mpp__sheet { position: absolute; top: 0; left: 0; width: 100%; border: 0; }
 }
+
+/* ── a production house's profile (Update 4, Phase 6) ── */
+.hpf__hero { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-lg); margin: 0 0 var(--space-lg); padding: 18px; border-radius: var(--radius-panel); background: var(--surface); border: 1px solid var(--rule-soft); }
+.hpf__logo { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 16px; font-family: var(--font-serif); font-size: 24px; color: var(--on-accent); background: linear-gradient(150deg, var(--accent), var(--accent-hover)); }
+.hpf__hero-text { flex: 1 1 240px; min-width: 0; }
+.hpf__name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-family: var(--font-serif); font-size: 24px; color: var(--ink); overflow-wrap: anywhere; }
+.hpf__place { margin: 2px 0 0; font-size: 13px; color: var(--ink-muted); }
+.hpf__hero-acts { display: flex; gap: 8px; }
+.hpf__about { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.hpf__panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
+.hpf__text { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-body); white-space: pre-wrap; }
+.hpf__facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
+.hpf__facts div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.hpf__facts dt { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-label); }
+.hpf__facts dd { margin: 0; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.hpf__facts--column { flex-direction: column; }
+.hpf__edit { align-self: flex-start; }
+.hpf__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 12px; }
+.hpf__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--ink-label); }
+.hpf__field .phx__input { flex: 0 0 auto; min-width: 0; }
+.hpf__field--wide { grid-column: 1 / -1; }
+.hpf__formats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; border: 0; font-size: 13px; color: var(--ink-body); }
+.hpf__formats legend { margin-bottom: 4px; font-size: 11.5px; font-weight: 700; color: var(--ink-label); }
+.hpf__format { display: inline-flex; align-items: center; gap: 6px; }
+.hpf__people { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-lg); align-items: start; }
+.hpf__list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hpf__list li { display: flex; flex-direction: column; gap: 1px; padding: 6px 0; border-bottom: 1px solid var(--rule-faint); }
+.hpf__list b { font-size: 13.5px; color: var(--ink); }
+.hpf__list small { font-size: 12px; color: var(--ink-muted); }
+.hpf__stats { display: flex; flex-direction: column; gap: var(--space-md); }
+.hpf__kpis { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+.hpf__kpis div { display: flex; flex-direction: column; min-width: 140px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--rule-soft); }
+.hpf__kpis dt { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-label); }
+.hpf__kpis dd { margin: 4px 0 0; font-family: var(--font-serif); font-size: 22px; color: var(--ink); }
+@media (max-width: 767px) { .hpf__about { grid-template-columns: 1fr; } }

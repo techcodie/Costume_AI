@@ -15,7 +15,12 @@ import { PageShell } from './PageShell';
 import { ProjectSetup } from './ProjectSetup';
 import { ApiUnreachable, NoSession } from './StatePanels';
 
-export async function ProjectSetupPage({ projectId, tab }: { projectId: string | null; tab: string | undefined }): Promise<React.ReactElement> {
+export async function ProjectSetupPage({ projectId, tab, house }: {
+  projectId: string | null;
+  tab: string | undefined;
+  /** `?house=<id>` on a new production: the house it is started from. */
+  house?: string | undefined;
+}): Promise<React.ReactElement> {
   const session = await readSession();
   const heading = projectId === null ? <>New <em>production</em></> : <>Project <em>setup</em></>;
   if (session === null) return <PageShell active="project-setup" title={heading} crumb="Not signed in"><NoSession /></PageShell>;
@@ -31,7 +36,7 @@ export async function ProjectSetupPage({ projectId, tab }: { projectId: string |
     return (
       <PageShell active="project-setup" title={heading} crumb="Only its name is needed to start" item="New production">
         <ProjectSetup mode="new" project={null} houses={houseOptions} contentTypes={typeOptions}
-          characters={[]} scenes={[]} scripts={[]} current={false} initialTab={initialTab} />
+          characters={[]} scenes={[]} scripts={[]} current={false} initialTab={initialTab} initialHouseId={house ?? null} />
       </PageShell>
     );
   }
