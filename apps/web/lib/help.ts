@@ -301,6 +301,18 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: the eight roles (Phase 8) ── */
+  roles: {
+    purpose: 'The eight kinds of people who use Costume AI, and where each starts.',
+    about: 'Each role has its home: the pages it uses most, one click away, and the five questions the design asks it. Accounts for each role are not built yet, so everyone signs in to the same kind of account and sees every page; choosing your role here keeps it, and your answers, in this browser.',
+    steps: [
+      'Choose a role to see where it starts.',
+      'Open the pages it uses.',
+      'If it is yours, say so and answer its questions.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: Plans & pricing and Customer care (Phase 8) ── */
   plans: {
     purpose: 'The plans Costume AI will offer, and what you use today.',

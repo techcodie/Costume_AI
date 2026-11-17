@@ -315,6 +315,9 @@ const TAB_PAGES: NavItem[] = [
      Customer care (from Help on every page, and from Plans' "Talk to us"). */
   { key: 'plans', icon: '₹', name: 'Plans & pricing', href: '/plans' },
   { key: 'care', icon: '☎', name: 'Customer care', href: '/care' },
+  /* preview36 layer 18's eight roles and their homes, reached from Settings.
+     Accounts per role are not built (D17). */
+  { key: 'roles', icon: '◑', name: 'Who uses Costume AI', href: '/roles' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */
