@@ -63,6 +63,8 @@ const PATHS: Record<string, string> = {
   discussion: 'M3 5h13v9H8l-5 4zM8 9h4M19 9h2v10l-4-3h-7',
   /* preview36's Image workspace: a picture with a marker dropped on it. */
   'image-workspace': 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M16 9.5a1.5 1.5 0 100-.01',
+  /* preview36's Video transcription: a player, and the lines written under it. */
+  transcription: 'M3 4h18v11H3zM10 7.5v4l3.5-2zM5 18h14M5 21h9',
   'student-laws': 'M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6zM8 21h8',
   // Controls
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5',

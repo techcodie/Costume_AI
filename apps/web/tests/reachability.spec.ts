@@ -382,8 +382,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/designer/billing/statements', '/designer/billing/upload',
   // Update 4, Phase 6: freelance gigs, and the Shop.
   '/gigs', '/shop',
-  // Update 4, Phase 7: Costume AI research over everything you keep, Ask Costume AI, and the Image workspace.
-  '/research', '/ask', '/image-workspace',
+  // Update 4, Phase 7: Costume AI research over everything you keep, Ask Costume AI, the Image workspace and Video transcription.
+  '/research', '/ask', '/image-workspace', '/transcription',
 ];
 
 /*
@@ -419,6 +419,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   // Update 4, Phase 2: a production's merchandise plan on letterhead, and its proposal.
   `/projects/${NOWHERE_ID}/merch/print`,
   `/projects/${NOWHERE_ID}/proposal/print`,
+  // Update 4, Phase 7: a transcript on letterhead.
+  `/transcription/print?transcript=${NOWHERE_ID}`,
 ];
 
 /*
@@ -632,6 +634,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/projects/[id]/edit', '/projects/[id]/merch/print',
       '/projects/[id]/proposal', '/projects/[id]/proposal/print',
       '/houses/[id]', '/gigs/[id]',
+      // Update 4, Phase 7: a transcript, printed; scanned above with a placeholder id in its query.
+      '/transcription/print',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

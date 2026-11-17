@@ -267,7 +267,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
               ))}
             </ul>
           )}
-          <p className="know__hint">Stock picture libraries are not connected.</p>
+          <p className="know__hint">Stock picture libraries are not connected yet (D16).</p>
         </section>
 
         <div className="iws__mid">

@@ -35,9 +35,10 @@ test('each folder counts what it holds, read from the API or from this browser, 
   await page.reload();
 
   const folder = (key: string) => page.locator(`[data-testid="library-folder"][data-folder="${key}"]`);
-  // Eleven since Phase 7: Image briefs, what the Image workspace keeps.
-  await expect(page.getByTestId('library-folder')).toHaveCount(11);
+  // Twelve since Phase 7: Image briefs and Transcripts, what the Image workspace and Video transcription keep.
+  await expect(page.getByTestId('library-folder')).toHaveCount(12);
   await expect(folder('image-briefs').getByTestId('library-folder-count')).toHaveText('0 briefs, kept in this browser');
+  await expect(folder('transcripts').getByTestId('library-folder-count')).toHaveText('0 transcripts, kept in this browser');
   await expect(folder('saved-links').getByTestId('library-folder-count')).toHaveText('2 links');
   await expect(folder('shops').getByTestId('library-folder-count')).toHaveText('1 bookmark');
   await expect(folder('brands').getByTestId('library-folder-count')).toHaveText('0 brands');

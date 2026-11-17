@@ -161,6 +161,9 @@ export const GROUPS: NavGroup[] = [
       /* preview36 layer 29: groups, messages and picture approvals. Kept in this browser for now. */
       { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion', preview: true },
       { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
+      /* preview36: Video transcription, last in My Space as the design adds it.
+         Kept in this browser; transcribing automatically is not connected (D13). */
+      { key: 'transcription', icon: '▶', name: 'Video transcription', href: '/transcription', preview: true },
     ],
   },
   {

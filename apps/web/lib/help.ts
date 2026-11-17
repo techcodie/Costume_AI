@@ -301,6 +301,18 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: Video transcription (Phase 7) ── */
+  transcription: {
+    purpose: 'Turn a video into a transcript, filed in a folder and printed on your letterhead.',
+    about: 'Add a YouTube link or upload a video, then write its transcript in lines, each with when it is said: type beside the player, add a line at an uploaded video’s time, or paste a transcript, times and all. Transcribing automatically is not connected yet. Transcripts are filed in folders, print on your letterhead, and are kept in this browser for now.',
+    steps: [
+      'Add a YouTube link or upload a video.',
+      'Write the transcript: type, stamp the time, or paste one.',
+      'Choose its folder, then print it or save it as a PDF.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: the Image workspace (Phase 7) ── */
   'image-workspace': {
     purpose: 'Brief an image: a reference picture, markers on it, and the words of what you want.',
@@ -352,7 +364,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: the Library (Phase 4) ── */
   'my-library': {
     purpose: 'Everything you save, in folders.',
-    about: 'One folder for each kind of thing you keep: the knowledge base, saved links, the inspiration board, videos, references, your glossary terms, image briefs, research notes, bookmarks, brands and the closet. Each opens the page that holds it. Folders tagged Preview are kept in this browser until they can be saved for your team.',
+    about: 'One folder for each kind of thing you keep: the knowledge base, saved links, the inspiration board, videos, references, your glossary terms, image briefs, transcripts, research notes, bookmarks, brands and the closet. Each opens the page that holds it. Folders tagged Preview are kept in this browser until they can be saved for your team.',
     steps: [
       'Find the folder.',
       'Open it to see and change what is in it.',
