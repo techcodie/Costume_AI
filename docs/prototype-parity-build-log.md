@@ -2655,3 +2655,68 @@ tsc --noEmit (web)                                            exit 0 (after each
 ```
 
 Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.
+
+## Phase 8 (Update 4) — accounts, roles and plans — **done as far as D14, D17 and D19 allow**
+
+Nothing in this phase charges, limits, sends or signs anybody up: prices wait for D14, accounts
+for each role for D17, and the team's real contact details for D19. Each page says which, where
+it matters.
+
+**What changed.**
+
+- **Plans & pricing**, `/plans`, from Settings: the design's plans named — Plus, Gold, Platinum
+  and Enterprise — with what each is to set a size for, and "not decided" where its price and
+  sizes would be. "Your use" is real: productions and scripts (every page of productions), and
+  what this browser keeps, as the browser estimates it. Enterprise's "Talk to us" goes to
+  Customer care.
+- **Customer care**, `/care`, from Help on every page: its three contacts each say "Not set
+  yet"; writing to the team and booking a call are Ask's drafts, written out in full and not
+  sent; training videos, none yet.
+- **Look reviews**, a production's tab at `/projects/<id>/looks`: characters (read, with who
+  plays them), the chosen character's looks (read), and a review of a look on a picture of it.
+  Numbered markers with notes, "for" the roles that should act, written as a chosen role, or an
+  approval as the designer, director or producer. Marker numbers run across the whole review;
+  the status follows the latest round and is never stored beside it. Kept in this browser.
+- **Who uses Costume AI**, `/roles`, from Settings: the design's eight roles, each with its home
+  of tiles to the pages it uses today (Look reviews is this production's tab), and its five
+  questions, answered and kept in this browser for your account. Settings gains read-only Plan
+  and Your role sections.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Plus ₹999, Gold ₹2,999, Platinum ₹5,999, with storage, generation, script and project limits | The names, "price not decided", "not decided" for each size | D14; an invented price reads as an offer |
+| Usage meters: 0.4 GB, 37 generations, 6 scripts | Real productions and scripts, and the browser's own estimate; no limits drawn | The design's figures are made up, and there are no limits |
+| A plan chip in the sidebar | A read-only Plan section in Settings | There is no plan to show |
+| Care addresses, a phone number and hours in a bar over every page | "Not set yet", on a page reached from Help | D19; the number is a placeholder and neither address is confirmed |
+| Training videos with titles and lengths | "None yet" | The team's to make (D19) |
+| Sign-up by role, and navigation trimmed per role | One kind of account, every page; roles' homes and answers kept here | D17 |
+| A cast member's gallery of past roles and per-production size charts | Tiles to Look reviews, Sizes & Measurements and Mood board | Theirs across productions, which needs an account per person (D17) |
+| Look review markers numbered from 1 in each round | One count across the review | Two 1s on one picture name two things |
+| "Send" for look feedback | "Keep these notes", said to reach nobody | Rule 2 |
+
+**Shared-surface changes.** `HelpPanel`'s "Still stuck?" gains Customer care; Settings gains
+two read-only sections, Plan and Your role; the production profile gains a fourteenth tab, Look
+reviews (`project-profile.spec`'s count goes to 14 with the reason); `AskDesk` exports its two
+draft forms for Customer care.
+
+Runner output, this phase (each line the runner's own summary):
+
+```
+tsc --noEmit (web)                                            exit 0 (after each part)
+8a  plans-care (new), ask, settings, getting-started,         31 passed (1.2m)
+    themes, the CSS, colour and breakpoint guards
+8a  reachability, no-model-claims, chrome, navigation         187 passed (2.3m)
+8a  plans-care against scripts counted as productions         1 failed — Expected: "3 scripts", Received: "2 scripts"
+8b  looks (new), project-profile, the CSS, colour and         17 passed (50.1s)
+    breakpoint guards
+8b  reachability                                              171 passed (2.0m)
+8b  looks against markers numbered per round                  1 failed — Expected: 1, Received: 0 (marker 3)
+8c  roles (new), plans-care, settings, reachability,          204 passed (2.5m)
+    no-model-claims, chrome, the CSS, colour and
+    breakpoint guards
+8c  roles against answers filed under the wrong role          1 failed — Expected: 2, Received: 0
+```
+
+Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.
