@@ -2103,3 +2103,670 @@ tsc --noEmit (web)                                                        exit 0
 The body-simulation area's specs (`body-*`, `actor-anchors`, `garment-fit`,
 `measurement-drag-commits`, `photo-body-simulation`) were not run: that area is reported and left.
 Nothing here touches it.
+
+---
+
+## Update 4 — preview36, every feature, frontend first (16 November)
+
+**Why.** On 16 November the teacher sent `preview36.html` as the complete design: preview25 plus
+eleven layers (26–36). The direction from Ansh: build every feature in it, the frontend of all of
+it first, the backend beside it afterwards; then a new look — modern, a touch of Bollywood, fit
+for large Indian and foreign studios — as a theme, so the teacher's look stays one click away.
+The plan is ten phases: 0 groundwork · 1 the shell · 2 projects end to end · 3 Discussion room ·
+4 knowledge, library and inspiration · 5 operations and merchandise · 6 community, gigs and shop ·
+7 the AI features · 8 accounts, roles and plans · 9 the new look.
+
+**Where it started.** `origin/main` at `a6969b0` (#48), fetched on 16 November. Branch
+`web/preview36-frontend` in its own worktree (`costume-ai-p36`), with its own stack.
+
+### How "frontend first" is kept honest
+
+The rules every phase follows, so a screen built before its tables is never a stub that looks
+like the real thing:
+
+1. A screen whose data has no table yet keeps that data **in this browser**, says so in one
+   line, and its menu item carries a **Preview** tag. When the backend lands, the store is
+   replaced, the tag goes, and the screen does not change.
+2. Anything that would **reach another person** — send, apply, hire, invite, generate — shows
+   its whole screen, and its last step says it is not connected yet. Nothing pretends to have
+   been sent.
+3. **Nothing of the design's sample data** is copied: no counts, no "Verified", no stock
+   photos, no simulated transcript or image, no plan prices or phone number it invented.
+4. Data that already has a table is read and written through the API as usual.
+
+### Decisions for this update (D9–D20)
+
+Asked of the people named; none answered yet. D9 is built on its recommended answer and is
+the first thing to confirm.
+
+| | Decision | Who | Needed before |
+|---|---|---|---|
+| D9 | Themes back (Update 3 made one look). **Built on "yes"**: the default is unchanged, the others are switchable | Ritik (tokens are shared) | Phase 1 |
+| D10 | Scenes tab: the parser's scenes, with typed "planned scenes" only for a project with no script | Ritik | Phase 2b |
+| D11 | Locations: a Google Maps link, an embedded map once a key exists | Ansh | Phase 2a |
+| D12 | KYC (Aadhaar is sensitive): optional, private, masked — or left out | Ansh, with legal | Phase 2b |
+| D13 | AI services for research, images and transcription | Ritik | Phase 7 |
+| D14 | Payments and real plan prices | Ansh and the business | Phases 6, 8 |
+| D15 | What is shared across organisations (gigs, community, shop) | Ritik | Phases 3, 6 |
+| D16 | YouTube transcription (its terms forbid downloading) and stock libraries | Ansh | Phase 7 |
+| D17 | Accounts for the eight roles | Ritik | Phase 8 |
+| D18 | Content Types and the Inspiration board: two tabs of one page | Ansh | Phase 4 |
+| D19 | Real customer-care details and training videos | Ansh | Phase 8 |
+| D20 | The new look as a theme, then the default | Ansh and the teacher | Phase 9 |
+
+## Phase 0 (Update 4) — groundwork — **done**
+
+- preview36 committed unchanged as `design/uploads/preview36.html` (md5
+  `3f31cae919c6221ad6dd135ac4c743ba`), with its `.gitignore` line and a README section mapping
+  layers 26–36, the navigation by role, the nine new sections and what the file invents
+  (`1ef4f52`).
+- Not done here, and said: the two body-simulation specs that still expect the old red accent
+  (Ansh's area) and the LLM price check (Ritik's package) are as #48 left them.
+
+## Phase 1 (Update 4) — the shell, as preview36 — **done**
+
+**What changed.**
+
+- **The sidebar's groups are preview36's**: My Space · Design Studio · Operations · Resources ·
+  Inspiration (`lib/nav.ts`). Dashboard left the designer's sidebar (layer 26); `/dashboard`
+  lights Designer House and is its **Production Home** tab, beside Overview and Research notes,
+  on all three pages. Clients and Vendors moved from the Menu bar's People into Resources;
+  Articles is there as **Articles & knowledge**; the Create screens are the Design Studio group.
+- **The Menu bar is preview36's**: My Library and **Design Studio** (it was Create; its test id
+  stays `menu-create`) as dropdowns, then Merchandise, **Community** (Freelancers) and
+  Marketplace. The People dropdown is gone (layer 35). Where the design lists a page in both
+  places, the sidebar's item is the one lit and the Menu entry is not.
+- **Six themes** (layers 29–31): Prussian & Ochre, the default, plus Studio, Mist, Atelier,
+  Noir and Pastel, picked from swatches above + New Project. Each is a block of tokens in
+  `app/themes.css`; a pre-paint script in the root layout applies the choice before the first
+  frame, and loads the theme's own fonts only when it is chosen. Pages holding a print sheet
+  keep the default colours. Every text/ground pair is measured at 4.5:1 in every theme
+  (`tests/themes.spec.ts`); design colours below that were darkened, or on Noir lightened.
+- **The sidebar folds** to its icon rail on a wide screen (layer 33), and **each group folds**
+  under its label (layer 34). Both are this browser's preference, applied before the first
+  paint; a folded group still shows the item for the page you are on.
+- **A guide on each page** (layer 30): the page's three steps, under its title, which can be
+  hidden; the Help panel brings it back. The words are the Help panel's (`lib/help.ts`), not
+  the design's banner text, several of which describe things the app does not do. Twenty-two
+  Designer pages that had no help got it, each step checked against the page's real controls.
+  Scene Studio and its tabs carry no guide: those screens are Ritik's.
+- **Tab bars stay in view** while a page scrolls (layer 30: "sticky sub-menu").
+- Content Studio is titled **My Canvas**, Graphic Designers **Freelancer Community**, Articles &
+  Glossary **Articles & knowledge**, as the design names them. Designer House's "Jump to" cards
+  take their names from the navigation, so a rename cannot leave one behind.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Emoji icons in the sidebar | The app's own line icons | Every item already had one, drawn the same on every system |
+| "Pinterest board" | All boards | Nothing syncs with Pinterest; the page is every production's boards |
+| "3D design & styling" | Design & styling | The preview is 2D |
+| Customer care, Post a lead and Library under the menu | Not yet | Customer care needs real details (D19); Post a lead and Library arrive with their pages (Phases 6 and 4) |
+| Costume AI Research, Shop, Freelance gigs and Proposal in the menu | Not yet | Each arrives with its page (Phases 7, 6 and 2) |
+| Layer 33's button restyle (flat tints, dark pills) | Not copied | The new look (Phase 9) restyles every button once |
+| The design's section banner text | `lib/help.ts`'s steps | Several design sentences claim features that do not exist |
+
+**Found and fixed on the way.**
+
+- **Designer House dropped or repeated feed rows.** The activity feed was keyed on kind, time
+  and label; the demo data writes rows that share all three (two reviews of one workshop in the
+  same second), and React then drops or repeats one — the dev overlay's "6 Issues" on that page.
+  `GET /v1/activity` now returns each event's source row `id` and breaks ties in its order by
+  it, so the thirty shown are the same thirty on every read; the page keys on kind and id. This
+  is an additive change to a route of Ritik's, said here; `designer-home.test.ts` asserts every
+  event's identity is unique.
+- **The Students corner button on a dark theme.** It painted a literal white on the theme's
+  highlight; on Noir that is 2.3:1. It uses `--on-accent` now.
+
+**Shared surfaces, said out loud.**
+
+- `lib/nav.ts` (groups, Menu bar, one entry per key), `Sidebar.tsx` (swatches, rail button, fold
+  buttons), `MenuBar.tsx` (an entry is current only when the sidebar does not own the page),
+  `PageShell.tsx` (the guide), `HelpPanel.tsx` (show the guide again), `DesignerFrame.tsx`
+  (breadcrumbs for screens that are sidebar items), `app/layout.tsx` (the pre-paint script and
+  `themes.css`), `ux.css` (the rail on a wide screen; the corner button's text).
+- New: `lib/themes.ts`, `app/themes.css`, `components/ThemePicker.tsx`,
+  `components/SectionGuide.tsx`; `parity.css` registers `ntheme`, `navfold` and `sguide`.
+- Tests changed for the new shape, each saying why: `navigation`, `chrome`, `designer-home`,
+  `designer-operations`, `dashboard`. New: `themes`.
+
+Runner output (this session, `web/preview36-frontend` in `costume-ai-p36`):
+
+```
+tsc --noEmit (web)                                            exit 0
+tsc --noEmit (api)                                            exit 0
+apps/api vitest run test/designer-home.test.ts                Tests  11 passed (11)
+playwright, 15 spec files — the shell's, the CSS and copy     3 failed · 242 passed (4.9m)
+  guards, getting-started, the palette, Scene Studio's nav
+  the three: chrome's group labels, reachability's Dashboard
+  item, and scene-studio's sidebar-count tripwire (19); each
+  now asserts preview36's shape, with the reason beside it
+playwright, chrome + reachability + scene-studio after it     185 passed (2.6m)
+```
+
+Two earlier attempts at the 15-file run never started a test: the e2e build is a cold
+`next build` in a new worktree, and screenshots were being taken beside it, so the web server
+missed its 180-second start. With the build cache warm and nothing beside it, it starts in
+about a minute. The body-simulation area's specs were not run; nothing here touches it.
+
+## Phase 2 (Update 4) — projects, end to end — **done**
+
+**What changed.**
+
+- **A production's profile**, `/projects/<id>` (layers 23, 27): a banner (cover or initials,
+  type, house, genre, director, its script and the parser's scene count), the cast strip, and
+  thirteen tabs, each its own address: Team, Cast, Locations, Songs, Scenes, Budget, Proposal,
+  Vendors, Tailors, Brand deals, Merchandise, Glossary, Production house. What the app already
+  stores is read from the API: the cast with each actor's contact (Call, WhatsApp, Email), the
+  scenes (the script's number, or `#N` marked as ours), the places the headings name, the
+  budget plan's totals, purchase orders by vendor, requests by workshop, the house.
+- **What has no table yet is kept in this browser**, with the Preview note: the logline and
+  other details, the team and who reports to whom (by id), pinned locations with a Maps link,
+  songs and brand deals that point at a scene by its breakdown key (a key the script no longer
+  has says so), the merchandise plan with its printed sheet, the glossary, and the fees with
+  GST.
+- **The full-page setup**, `/projects/new` and `/projects/<id>/edit` (layer 27): ten tabs with
+  Next; only the name is needed. Name, type, house (or a new one with its city), director and
+  poster are saved for the team. + New Project in the sidebar opens it.
+- **Designer House** (layer 23): every Designer House screen, Production Home included, opens
+  with a strip of the productions and + New project, then its tabs — Overview, **Projects**
+  (with the count it read), **Team hierarchy**, Production Home, Research notes — and **Prepare a
+  proposal** at the end of the row. Team hierarchy draws each production's house, itself and the
+  team kept for it, by who reports to whom.
+- **The proposal** (layers 20, 23), the profile's Proposal tab and its printed sheet: the
+  design's nine sections, each switched on or off. The production's parts are read fresh each
+  time; the designer's note, the references picked (by image id), the timeline and "sent" are
+  kept in this browser. **Prepare a proposal** is a page that picks the production, reached from
+  the tab row and from a new Menu bar link (layer 31).
+- The sidebar's Projects page, its cards and the house cards now link each production to its
+  profile.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| The proposal picker is a dialog | Its own page, `/designer/proposal` | The Menu bar and Designer House both link to it, and it survives a reload |
+| "Send to <house>" posts it and marks it sent | The panel says sending is not connected; "Mark as sent" is the designer's own record | Rule 2: nothing pretends to have been sent |
+| A default intro: "every look traceable to the script, with a clear budget and team" | Empty, with a hint | It was a claim about work nobody had done |
+| A timeline of "Week 1", "Week 2–3", "Week 4" | The usual phases' names, added only when asked; when each happens is left blank | A schedule nobody set |
+| A cost per character; garments per scene and per character; "To review" | Not shown | The page does not add plan lines up itself; no route read here sends garment counts; a costume look has no review state |
+| "Scene Generator" scenes in the proposal | Not yet | The generator arrives with Phase 7 |
+| Team hierarchy opens a workspace of team, scenes, looks, review, script and chat | It opens the profile's Team tab | That workspace is the Discussion room, Phase 3 |
+| The profile's house tab is the house's full profile | The house's name, place and its productions here | The directory's house profiles are not built yet |
+
+**Decisions this phase needed (none answered yet), and what was built meanwhile.**
+
+- D10, Scenes: the parser's scenes only; no typed "planned scenes" for a production without a
+  script.
+- D11, Locations: a Google Maps link per pinned place; no embedded map.
+- D12, KYC: not collected; the setup's Team tab says so in one line.
+
+**Found and fixed on the way.** The first and the last were caught before their code was
+committed. The loop, the paging and the store each have their own commit, with a test shown
+failing on the old code; the first has a test too, though its defect is certain from the
+route's source alone.
+
+- **A house's city and founding year never showed.** The profile read them from
+  `/v1/production-houses`, which carries neither; only its overview does. Every house read "not
+  recorded", and the setup's picker never showed a city. Both read the overview now.
+- **Members who report to each other in a loop were drawn twice on the team tree.** The setup's
+  "Reports to" offers everyone but the member, so A → B → A can be made there. Old tree:
+  `Expected: 3, Received: 5`.
+- **A production past the first page of the projects list was "not found".** The list is 200 a
+  page; the loader read one. It follows the cursor now. Old loader: the banner never appears.
+- **A preview screen re-read its own writes.** A write is announced on a BroadcastChannel, and a
+  channel hears every other channel of its name in the same tab, so the reader that wrote it
+  re-read it, and while a field saved on every key was typed in, older text came back under the
+  caret. Old store, the proposal spec three times: one failure in six runs, `"1ber"` for
+  `"1 to 7 December"`; fixed store, five times: ten of ten.
+- **A test typed in front of a name.** A field focused by the test has its caret at the start,
+  and on a Mac End does not move it (it scrolls), so " Iyer" became " IyerMeera". The test puts
+  the caret at the end itself now; the app was right.
+
+**Shared surfaces, said out loud.** `lib/nav.ts` (Projects lights the profile and setup; two
+Designer House tab pages; the Menu bar's Prepare a proposal), `lib/designer-nav.ts`,
+`Sidebar.tsx` (+ New Project is a link), `DesignerFrame.tsx`, `Sections.tsx` (two links),
+`lib/help.ts` (five entries), `parity.css` (`prj`, `psu`, `pvw`, `dhp`, `prop`). New:
+`lib/preview-store.ts`, `lib/use-preview-doc.ts`, `lib/scene-keys.ts`, `lib/project-preview.ts`,
+`lib/project-profile.ts`, `lib/project-tabs.ts`, `lib/proposal.ts`, and the profile, setup,
+Designer House and proposal components.
+
+Runner output, `web/preview36-frontend` in `costume-ai-p36`:
+
+```
+carried forward from the previous turn of this session (Phase 2a):
+playwright, 13 spec files                                     1 failed · 215 passed (3.3m)
+  the one: the setup test's caret (above); the app was right
+playwright, project-profile after each fix                    8 passed (43.4s), then 9 passed
+                                                              (48.7s), then 10 passed (47.6s)
+this turn (Phase 2b):
+tsc --noEmit (web)                                            exit 0
+playwright, 15 spec files — the two new, project-profile,     229 passed (3.0m)
+  reachability, designer-home, dashboard, navigation, chrome,
+  the CSS, colour and copy guards, themes, preview22-look,
+  scene-keys
+playwright, project-proposal --repeat-each=3, old store       1 failed · 5 passed (1.3m)
+playwright, project-proposal --repeat-each=5, fixed store     10 passed (53.6s)
+```
+
+Not run: the body-simulation area's specs (nothing here touches it). CI did not run: the branch
+is not pushed, and the workflow is disabled on GitHub.
+
+## Phase 3 (Update 4) — the Discussion room — **done, as a preview**
+
+**What changed.** `/discussion`, in My Space after Sizes & Measurements (layer 29): groups for
+the production the session is in. A group holds people by a stable key — you, the team the
+setup keeps, the actors linked to its characters, the workshops it has sent work to — chosen
+one by one or with preview36's quick add (Costume team, Director, Producer, Star cast, Tailors,
+by the team's departments). In a group: messages, and pictures with a caption that anyone can
+approve, reject or comment on. Every decision is kept, in order, with who made it and when. A
+member who leaves the team stays in the group, named as gone.
+
+**Kept in this browser, and said.** Nothing in the room reaches anyone. The page says so at the
+top and under the composer, and the sidebar item carries a **Preview** tag, a new flag on a
+sidebar item that goes when the backend lands.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Three groups with messages already in them | No group until you start one | Its messages and the people in them were invented |
+| Groups across every project | Groups belong to a production, the one the session is in | The roadmap's Phase 3: groups per project, from its people |
+| The Discussion room in the top menu too | Only in the sidebar | Layer 34 removes it from the menu |
+| Its own people list from the design's team, cast and tailors | You, the kept team, the linked actors and the workshops sent work | The same three kinds, read from what the app holds |
+
+**For the backend, when it comes.** The Students workspace's chat API (`/v1/chat/*`,
+`message_threads`) was read and not used. Its threads are the organisation's, between signed-in
+members, with no production, pictures or decisions. Whether production groups extend it or get
+their own tables is Ritik's call. People outside the organisation wait for D15 and Phase 8. Two
+tabs writing the same room at once keep the later write; that goes with the shared tables.
+
+Runner output, this turn:
+
+```
+tsc --noEmit (web)                                            exit 0
+playwright, 10 spec files — discussion-room (new),            226 passed (3.1m)
+  navigation, chrome, reachability, scene-studio, the CSS,
+  colour and copy guards, themes
+```
+
+## Phase 4 (Update 4) — knowledge, library and inspiration — **done, except Size Universe**
+
+**What changed.**
+
+- **Articles & knowledge** is preview36's seven tabs, in its order (layer 29): Knowledge base,
+  Saved links, E-commerce bookmarks, Favourite brands, Glossary, Videos, References. Saved
+  links are the saved articles table, as before. E-commerce bookmarks and Favourite brands stay
+  their own pages with their tables and show the same strip. The knowledge base comes first,
+  as the Menu bar's "Articles" opens it there.
+  - **Knowledge base:** folders of articles the designer writes, with tags; edited, deleted,
+    searched by any word ("Matching articles") and filtered by letter. A folder and an article
+    are in the address by id.
+  - **Glossary:** preview36's starter costume glossary, 43 terms in ten categories, labelled as
+    starter definitions to check, plus your own terms. On any term, your notes and reference
+    pictures are held by the term's key. The product's own words stay on the tab.
+  - **Videos** in folders, each a link or a file kept in this browser. A YouTube video shows its
+    thumbnail and plays in place through youtube-nocookie, only when asked. **References** are
+    pictures with a title and a note.
+- **The Inspiration board** is Content Types' second tab (layer 36; D18's recommendation): links
+  saved with a caption and a category, the site read from the host, filters by site and
+  category, a search, YouTube in place, and a video from this computer.
+- **The Library**, `/library`, from My Library's new first entry "All folders": every kind of
+  thing saved, as a folder that opens its page. Tables' folders show the API's count or "Could
+  not be read"; browser-kept folders count what is kept and carry the Preview tag.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Glossary terms in two lists, Zardozi and Chikankari in both | Each term once, with both lists' on-set notes | The design's board drew them twice |
+| Sample folders, articles, links, brands and videos in the knowledge base | Empty until you add them | Sample records, not yours |
+| An uploaded video kept for the session only | Kept in this browser until removed | Losing it on reload was the design's limit, not a choice |
+| The board's three "Example —" cards | Not copied | Not anybody's saved links |
+| Brand colours on site badges | The theme's colours | Colours here come from the tokens |
+| Library in a strip under the menu, with a "Training videos" folder | In My Library, no training folder | The strip comes with Customer care and Post a lead; the training videos are the business's (D19) |
+| Size Universe in the sidebar | Not built | The design's page is empty: "this page is ready and waiting. Tell me how you'd like it laid out" |
+
+**Decision needed.** D21, new: what Size Universe holds. Size guides, body types and
+conversions, as the design's banner says, need a source the team trusts; a conversion table
+nobody checked would be a claim. Until then it is not in the sidebar.
+
+**Found, not fixed: a production past the first page of the projects list is missing from
+pages that list productions.** The list is paged, 50 by default and 200 at most. The profile
+reads every page now (Phase 2). These read only the first page and act as if it were all of
+them:
+
+| Reads | Where | What it costs past that page |
+|---|---|---|
+| 50 (no limit) | `app/projects/page.tsx`, `app/moodboards/page.tsx`, `app/merchandise/page.tsx`, `app/merchandise/designs/page.tsx`, `app/students/page.tsx`, `app/design-requests/page.tsx` | The production is not listed or offered |
+| 200 | `components/PageShell.tsx` (the breadcrumb's switcher), `app/api/projects/switch/route.ts` | Switching to it is refused |
+| 200 | `app/content/page.tsx`, `app/tailor-requests/page.tsx`, `app/designer/projects.ts`, `components/TailorProfileFrame.tsx` | Missing from the type grouping, pickers and counts |
+
+`PageShell.tsx` and the switch route are shared surfaces, and several of the pages are not
+this branch's, so this is reported here rather than changed in passing. The fix is one shared
+loader that follows the cursor, as `loadProjects` does.
+
+Runner output, this turn:
+
+```
+tsc --noEmit (web)                                            exit 0 (after each of 4a and 4b–c)
+playwright, 9 spec files — knowledge (new), designer-home,    193 passed (2.6m)
+  designer-create, reachability, the CSS, colour and copy
+  guards, themes
+playwright, 14 spec files — inspiration and library (new),    214 passed (3.3m)
+  knowledge, chrome, navigation, reachability,
+  production-houses, unreadable-is-not-empty,
+  no-page-scrolls-sideways, the CSS, colour and copy guards,
+  themes
+```
+
+## Phase 5 (Update 4) — operations and merchandise — **done**
+
+**What changed.**
+
+- **Billing** (layer 26) gains its sixth tab, **Bank statements**: the bank, the account's last
+  four digits only, the period, and the file (a PDF, an image or a CSV), shown in place where
+  it can be.
+- **Bills from paper**, from "Keep a bill from paper" on Purchase bills and Sales bills. The
+  page keeps the picture or PDF of a bill with what is on it and what it is for, tagged to a
+  production by id, a scene by its breakdown key and a character by id. A new route,
+  `/api/project-refs/<id>`, gives a production's scenes and characters; a failed read is a 503,
+  never an empty list. A paper bill is not a purchase bill and never adds to a total; its card
+  opens the tagged production's budget, where it would be recorded.
+- **A printed bill's look**: Classic, Minimal or Studio on the sales bill and purchase order print
+  pages, the viewer's choice, remembered and not printed.
+- **Merchandise** (layer 32): the design editor already had colour, front and back, prints,
+  embroidery and saved designs. A saved design now gets the print type, a character and scene of
+  the collection's production, pieces per size, cost per piece and its total, the lead time the
+  printer gave, mockup notes, a mockup sheet that prints alone, and **Add to planner**, which
+  puts it on the production's merchandise plan (Phase 2) with its mockup.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| "Upload" makes the upload a purchase or sales bill | A paper bill is kept beside the bills, and recorded on a budget to count | Purchase bills are a production's records, corrected on its budget; a picture is not a figure |
+| Its sample bills, POs, vouchers and expenses | Not copied | Sample records |
+| Lead time by quantity: 5–7, 7–10, 12–15 days | The lead time the designer's printer gave | The design's figures were made up |
+| A drawn print library (crest, wordmark, laurel…) and design versions | Not added | Prints here come from the mood boards and design concepts, with real provenance; a saved design is a version, and they are listed beside the editor |
+| The Movie Merchandise layout pass | Left for Phase 9 | The new look restyles every screen at once |
+
+Runner output, this turn:
+
+```
+tsc --noEmit (web)                                            exit 0 (after each of 5a and 5b)
+playwright, 8 spec files — billing-preview (new),             181 passed (2.3m)
+  designer-operations, reachability, the CSS, colour and
+  copy guards, no-page-scrolls-sideways
+playwright, 7 spec files — merch-production (new),            45 passed (2.1m)
+  merchandise, merchandise-bundles, the CSS, colour and
+  copy guards
+```
+
+## Phase 6 (Update 4) — community, gigs and shop — **done; gigs wait for D15**
+
+**What changed.**
+
+- **A production house's profile**, `/houses/<id>` (layer 20), opened from the directory's cards
+  and from a production's house tab. **About**: city and founding year are the house's columns,
+  saved through the API; a description, contact, website and formats (the content types' words)
+  are kept in this browser. **Projects**: its productions, and "+ New project with <house>",
+  which opens the setup with the house chosen (`?house=<id>`). **People**: directors from the
+  productions' column, producers and costume teams the setup keeps, and the workshops used.
+  **Costume stats**: characters, scenes and the budget plan per production, with a total only
+  where every part was read.
+- **Freelance gigs**, `/gigs` and `/gigs/<id>` (layers 34, 36): post a gig with its brief,
+  needs, deliverables, reference pictures and contact; search, filter, open, remove. Kept in
+  this browser, and the board says nobody else sees it and nobody can apply until gigs are
+  shared (D15).
+- **The Shop**, `/shop` (layers 29, 36): every catalogue piece of the Tailor Network's workshops
+  and suppliers at the charge each recorded, searched and filtered by kind; saved pieces and a
+  cart kept in this browser; the cart raised as real draft purchase orders, one per vendor and
+  currency, on the production chosen, through the new `/api/shop-orders` and the API's own
+  order route.
+- **A freelancer's profile** (layers 26, 34) gains **Hire**, which records a real job on the
+  production chosen; **Messages**, kept in this browser and said to reach nobody, with the
+  person's real email and phone beside them; and **Documents & notes** and **Charges**, kept in
+  this browser.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Sample houses with contacts, "Verified" badges, emails and websites | Your houses; contact and website as you enter them | Invented records, and nothing verifies a house |
+| A gig board everyone sees, with applicant counts | Your gigs only, kept here, "not shared yet" | Sharing across organisations is D15 |
+| Gigs' made-up contacts, requirements and reference art | What the poster writes and uploads | Invented |
+| A shop of sample products with ratings, stock and delivery days | Your workshops' catalogue pieces at their recorded charge | Invented; the catalogues are real |
+| "Also raise a PO" when hiring a freelancer | Not offered | A purchase order needs a vendor, and a freelancer is not one |
+| Freelancer messages with simulated replies | Kept messages that say they reach nobody | Rule 2 |
+
+Runner output, this turn:
+
+```
+tsc --noEmit (web)                                            exit 0 (after each part)
+playwright, 9 spec files — house-profile (new),               203 passed (2.3m)
+  production-houses, project-profile, sections, reachability,
+  the CSS, colour and copy guards
+playwright, 10 spec files — gigs and shop (new), chrome,      1 failed · 188 passed (2.3m)
+  navigation, reachability, the CSS, colour and copy guards,
+  no-page-scrolls-sideways
+  the one: the shop test's own seed set a vendor's standing
+  without who set it (vendors_standing_is_attributed); fixed
+playwright, shop after the fix                                1 passed (37.4s)
+playwright, 7 spec files — talent-extras (new),               13 passed (1.0m)
+  talent-market, gigs, shop, the CSS, colour and copy guards
+```
+
+## Phase 7 (Update 4) — AI features, without an AI — **done; every model waits for D13**
+
+No AI is connected anywhere in this phase, and each page says so where its results start. What
+was built is everything around the model: the search, the guides, the brief and the transcript a
+model would be given or would replace, each useful today without one.
+
+**What changed.**
+
+- **Costume AI Research**, `/research` (layer 31's research panel; the design opens it under the
+  menu, here it is a page reached from the menu, as Prepare a proposal is). A question is matched,
+  word by word, against the glossary, the knowledge base, saved links and research notes (the
+  team's tables, read in full) and the inspiration board. Each match shows its kind, links to
+  where it lives, and how many of the question's words it holds. Common words ("what", "with")
+  are left out. Print or save as PDF, a web page, a Word file, web-search links, and "Save to the
+  knowledge base" into a folder chosen by id (the last one is remembered by id). "Write an answer
+  with Costume AI" is disabled and says why.
+- **Ask Costume AI**, `/ask`, reached from Help ("Still stuck?") and from each page's guide (Ask,
+  beside Hide). A question is answered from `lib/help.ts`, the text of every page's Help panel:
+  up to three page guides with their steps and a link to the page; "How do I use this page?"
+  answers with the page Ask was opened from. "Email our team" and "Book a call" are written out in
+  full from the account's name and email and say they were not sent (D19). Voice typing and
+  reading answers aloud are the browser's own.
+- **The Image workspace**, `/image-workspace`, last in Resources (Preview). A reference picture —
+  one of yours, uploaded, or dropped — numbered markers clicked onto it with a note each, the
+  words of the image wanted (typed or said), and a size. The whole prompt is assembled to copy,
+  the marked picture downloads at the reference's own size, and the brief is kept and reopens
+  whole. A marker's number is its identity: never renumbered, never reused.
+- **Video transcription**, `/transcription`, last in My Space (Preview). Videos by YouTube link or
+  upload; a transcript for each in timed lines — typed beside the player, stamped with an uploaded
+  video's time, or pasted (a time on its own line belongs to the next words, as YouTube's own
+  transcript copies) — filed in folders and printed on letterhead at `/transcription/print`.
+  A transcript outlives its video and says so.
+- **The Library** gains Image briefs and Transcripts (twelve folders).
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Research's "preview answer", and a canned "working approach" when nothing matched | The matches themselves, said to be found and not written; nothing when nothing matches | No AI is connected (D13); a canned answer would read as research |
+| Research's suggested questions | Not copied | Sample data |
+| Research exported to PPT (a library fetched from a CDN at the moment of use) | PDF, web page and Word | No runtime CDN script; the three cover the uses |
+| A floating "Costume AI" chat on every page, with a nudge on every section | A page, reached from Help and each page's guide | Intrusive on every screen, including Scene Studio |
+| Thirteen canned helper answers, several describing things the app does not do | The Help panel's own words | The helper and Help cannot disagree |
+| "Email our team" to a placeholder address; a calendar file for the call | The full draft, "not sent" (D19); no calendar file | No real address yet; an entry for an unrequested call would look booked |
+| Image library of sample stock pictures from two named sites | Your own pictures kept here; stock sites "not connected" (D16) | Sample data; no stock accounts |
+| A canvas "render" filed as generated; generations left on a plan | Generate disabled (D13); no count | A stand-in picture filed as generated is false; there is no plan |
+| Transcription: a progress bar, then six sample lines filed as the transcript | Typed, stamped or pasted lines; "Transcribe automatically" disabled | Sample text filed as a transcript is false (D13, D16 for YouTube) |
+| "Training videos" in the Library | Not here | The business's to supply (D19) |
+
+**Found and fixed on the way.**
+
+- Research results were recomputed on every render, so saving them to the knowledge base made
+  the save appear among its own results at once. Results are now a snapshot of when you asked.
+- The call request's day has a `min`, and the browser's own validation blocked the submit
+  before the page's message ("Choose today or a later day.") could run. Both forms are
+  `noValidate`; the page's checks and wording apply.
+- The reachability route walk named `/transcription/print` as unscanned: it is scanned with a
+  query string, and such routes are also named by their bare path. Added there.
+
+**Shared-surface changes.** `HelpPanel` gains a "Still stuck?" section linking to Ask;
+`SectionGuide` gains an Ask link beside Hide (both in the band's last column, so its grid is
+unchanged); the sidebar gains Video transcription (My Space) and Image workspace (Resources),
+both with the Preview tag; the Menu bar gains Costume AI Research. The scene-studio tripwire goes
+28 to 30 with the reason written beside it.
+
+Runner output, this phase (each line the runner's own summary):
+
+```
+tsc --noEmit (web)                                            exit 0 (after each part)
+7a  research, reachability, no-model-claims, chrome,          183 passed (2.1m)
+    class-prefixes, no-hardcoded-colour
+7a  research against results computed live (a mutant)         1 failed — Expected: 3, Received: 4
+7b  ask, getting-started, themes, class-prefixes,             1 failed · 17 passed (1.2m)
+    no-hardcoded-colour — the one: the date's own validation
+7b  ask after noValidate                                      1 passed (39.8s)
+7b  reachability, no-model-claims, chrome, research, ask      181 passed (2.1m)
+7c  image-workspace, library, navigation, scene-studio, ask,  62 passed (1.5m)
+    class-prefixes, breakpoints, no-hardcoded-colour, chrome
+7c  image-workspace against markers numbered by count         1 failed — marker 3 expected, none found
+7c  reachability, no-model-claims, image-workspace            169 passed (2.0m)
+7d  transcription (first attempt)                             Timed out waiting 180000ms from config.webServer
+                                                              (the build; no test ran; no server output kept)
+7d  transcription, with the server's output logged            1 passed (52.5s) — built in 6.0s
+7d  transcription, image-workspace, library, navigation,      1 failed · 231 passed (3.0m)
+    scene-studio, reachability, no-model-claims, the CSS,
+    colour and breakpoint guards, chrome — the one: the
+    route walk (fixed above)
+7d  reachability after the fix                                6 failed · 162 passed (47.8m)
+    — all six the 90s test timeout on signed-out pages; each
+    page snapshot shows the expected sign-in form; the machine
+    had 15.4 of 16 GB swap in use (8 GB RAM, two dev stacks)
+7d  reachability again, unchanged, load back to 4.3           168 passed (2.0m)
+7d  transcription against a paste that ignores a time on      1 failed — Expected: 4, Received: 5
+    its own line (a mutant)
+```
+
+Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.
+
+## Phase 8 (Update 4) — accounts, roles and plans — **done as far as D14, D17 and D19 allow**
+
+Nothing in this phase charges, limits, sends or signs anybody up: prices wait for D14, accounts
+for each role for D17, and the team's real contact details for D19. Each page says which, where
+it matters.
+
+**What changed.**
+
+- **Plans & pricing**, `/plans`, from Settings: the design's plans named — Plus, Gold, Platinum
+  and Enterprise — with what each is to set a size for, and "not decided" where its price and
+  sizes would be. "Your use" is real: productions and scripts (every page of productions), and
+  what this browser keeps, as the browser estimates it. Enterprise's "Talk to us" goes to
+  Customer care.
+- **Customer care**, `/care`, from Help on every page: its three contacts each say "Not set
+  yet"; writing to the team and booking a call are Ask's drafts, written out in full and not
+  sent; training videos, none yet.
+- **Look reviews**, a production's tab at `/projects/<id>/looks`: characters (read, with who
+  plays them), the chosen character's looks (read), and a review of a look on a picture of it.
+  Numbered markers with notes, "for" the roles that should act, written as a chosen role, or an
+  approval as the designer, director or producer. Marker numbers run across the whole review;
+  the status follows the latest round and is never stored beside it. Kept in this browser.
+- **Who uses Costume AI**, `/roles`, from Settings: the design's eight roles, each with its home
+  of tiles to the pages it uses today (Look reviews is this production's tab), and its five
+  questions, answered and kept in this browser for your account. Settings gains read-only Plan
+  and Your role sections.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Plus ₹999, Gold ₹2,999, Platinum ₹5,999, with storage, generation, script and project limits | The names, "price not decided", "not decided" for each size | D14; an invented price reads as an offer |
+| Usage meters: 0.4 GB, 37 generations, 6 scripts | Real productions and scripts, and the browser's own estimate; no limits drawn | The design's figures are made up, and there are no limits |
+| A plan chip in the sidebar | A read-only Plan section in Settings | There is no plan to show |
+| Care addresses, a phone number and hours in a bar over every page | "Not set yet", on a page reached from Help | D19; the number is a placeholder and neither address is confirmed |
+| Training videos with titles and lengths | "None yet" | The team's to make (D19) |
+| Sign-up by role, and navigation trimmed per role | One kind of account, every page; roles' homes and answers kept here | D17 |
+| A cast member's gallery of past roles and per-production size charts | Tiles to Look reviews, Sizes & Measurements and Mood board | Theirs across productions, which needs an account per person (D17) |
+| Look review markers numbered from 1 in each round | One count across the review | Two 1s on one picture name two things |
+| "Send" for look feedback | "Keep these notes", said to reach nobody | Rule 2 |
+
+**Shared-surface changes.** `HelpPanel`'s "Still stuck?" gains Customer care; Settings gains
+two read-only sections, Plan and Your role; the production profile gains a fourteenth tab, Look
+reviews (`project-profile.spec`'s count goes to 14 with the reason); `AskDesk` exports its two
+draft forms for Customer care.
+
+Runner output, this phase (each line the runner's own summary):
+
+```
+tsc --noEmit (web)                                            exit 0 (after each part)
+8a  plans-care (new), ask, settings, getting-started,         31 passed (1.2m)
+    themes, the CSS, colour and breakpoint guards
+8a  reachability, no-model-claims, chrome, navigation         187 passed (2.3m)
+8a  plans-care against scripts counted as productions         1 failed — Expected: "3 scripts", Received: "2 scripts"
+8b  looks (new), project-profile, the CSS, colour and         17 passed (50.1s)
+    breakpoint guards
+8b  reachability                                              171 passed (2.0m)
+8b  looks against markers numbered per round                  1 failed — Expected: 1, Received: 0 (marker 3)
+8c  roles (new), plans-care, settings, reachability,          204 passed (2.5m)
+    no-model-claims, chrome, the CSS, colour and
+    breakpoint guards
+8c  roles against answers filed under the wrong role          1 failed — Expected: 2, Received: 0
+```
+
+Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.
+
+## Phase 9 (Update 4) — the new look, as a theme — **done as a theme; the default waits for D20**
+
+The direction was a new look that is modern, a little Bollywood but not old-fashioned, fit for
+big Indian and foreign studios. D20 says it ships as a theme first, so the teacher's look stays
+one click away, and becomes the default only once Ansh and the teacher approve it.
+
+**What changed.**
+
+- **Marigold**, a seventh theme: plum, marigold and rani pink on ivory, Playfair Display headings
+  over Poppins. The colours of a wedding season, not its ornament: a warm light behind the page
+  (marigold from the top corner, rani from the bottom), the sidebar in pale marigold, primary
+  buttons from plum into rani with no navy edge, and a short marigold thread under each page
+  title. Tokens only, otherwise, like the other themes; print keeps the default colours. Every
+  pair `themes.spec` measures was checked before it was written — 30 pairs, none failing, the
+  lowest body-text ratio 5.98:1 — and the spec measures it with the rest.
+- **A slimmer Menu bar**, for every theme. With the links preview36 adds, bordered pills ran to a
+  second row at 1440px in every theme. The links and dropdowns now carry no edge until hovered
+  or current, at 12px, and their icons show only from 1700px (they are aria-hidden; the names
+  carry the meaning). The original bordered pills took two rows at 1440px in the default and in
+  Marigold (seen on screenshots). Measured on the dev stack, rows of menu items on /designer:
+
+  ```
+  edges off, 12px, icons shown   default, marigold, studio — 2 rows at 1280 and at 1440
+                                 (at 1440: the items need 1122px, Marigold 1158px; the bar has 992px)
+  icons below 1700px hidden      default, marigold, studio — 1 row at 1440, 2 rows at 1280
+  ```
+
+**Not done, on purpose.** Marigold is not the default (D20). Making it so is `DEFAULT_THEME` and
+moving its tokens into the `:root` block that `lib/tokens.ts` mirrors, which changes every
+screen at once and is Ritik's review (`tokens.ts` is a shared surface). At 1280px the Menu bar
+still takes two rows; one row there needs fewer links (a grouping the design does not have) or
+smaller type than the design's.
+
+**Shared-surface changes.** `app/ux.css`'s Menu bar (every theme); `app/themes.css` gains a
+block and `parity.css` a swatch; `lib/tokens.ts` and the `:root` block are untouched.
+
+Runner output, this phase (each line the runner's own summary):
+
+```
+tsc --noEmit (web)                                            exit 0
+9   themes, tokens-mirror, class-prefixes, breakpoints,       27 passed (1.1m)
+    no-hardcoded-colour, chrome — Marigold measured with the rest
+9   themes, chrome, navigation, no-page-scrolls-sideways,     31 passed (1.4m)
+    tokens-mirror, class-prefixes, breakpoints,
+    no-hardcoded-colour — after the slimmer Menu bar
+9   themes against a too-light Marigold --ink-tertiary        1 failed — marigold on four grounds, 2.58 to 3.02:1
+```
+
+Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.

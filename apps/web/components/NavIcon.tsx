@@ -59,6 +59,12 @@ const PATHS: Record<string, string> = {
   'student-closet': 'M5 3h14v18H5zM12 3v18M9.5 11v2M14.5 11v2',
   'student-community': 'M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 8 1 8 5',
   'student-chat': 'M4 5h16v10H8l-4 4z',
+  /* preview36 layer 29: two speech bubbles, a group talking. */
+  discussion: 'M3 5h13v9H8l-5 4zM8 9h4M19 9h2v10l-4-3h-7',
+  /* preview36's Image workspace: a picture with a marker dropped on it. */
+  'image-workspace': 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M16 9.5a1.5 1.5 0 100-.01',
+  /* preview36's Video transcription: a player, and the lines written under it. */
+  transcription: 'M3 4h18v11H3zM10 7.5v4l3.5-2zM5 18h14M5 21h9',
   'student-laws': 'M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6zM8 21h8',
   // Controls
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5',

@@ -197,12 +197,12 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
   content: {
-    purpose: 'The kinds of production, and which productions are each kind.',
-    about: 'A short fixed list — feature, series and so on — with the productions using each one.',
+    purpose: 'The kinds of production, and an inspiration board of videos and links.',
+    about: 'Content types: a short fixed list — feature, series and so on — with the productions using each one. Inspiration board: YouTube, Instagram, LinkedIn, Facebook or any link, saved with a caption and a category; YouTube plays on the page. The board is kept in this browser until it can be saved for your team.',
     steps: [
       'Read which type each production is.',
-      'Change a production’s type on the Productions page.',
-      'Come back here to check the grouping.',
+      'On the Inspiration board, paste a link with a caption and a category.',
+      'Filter by site or category, and play a YouTube video in place.',
     ],
     terms: [],
   },
@@ -263,6 +263,410 @@ export const HELP: Record<string, PageHelp> = {
       'Find the word.',
       'Read its definition.',
       'Hover a dotted-underlined word anywhere in the app for the same definition.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: one production's profile and its setup (Phase 2) ── */
+  project: {
+    purpose: 'One production: its people, places, plans and the work sent out.',
+    about: 'The banner holds the production’s details. Each tab is one part of it: its team, cast, locations, songs, scenes, budget, proposal, vendors, tailors, brand deals, merchandise, glossary and production house. Cast, scenes, budget, vendors and tailors are your team’s records; the rest, and your own words on the proposal, are kept in this browser until they can be saved for your team.',
+    steps: [
+      'Read the banner for the production’s details.',
+      'Open a tab for its team, cast, places or plans.',
+      'Change anything from Edit project details.',
+    ],
+    terms: [],
+  },
+  'project-setup': {
+    purpose: 'Set up a production: its details, script, people, places and plans.',
+    about: 'Only the name is needed to start. The name, type, production house, director and poster are saved for your team; the other details, the team, locations, songs, merchandise plan, brand deals and fees are kept in this browser until they can be saved for your team.',
+    steps: [
+      'Fill in the overview; only the name is needed.',
+      'Go through the tabs in order with Next.',
+      'Save, then open the production from its profile.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: the Shop (Phase 6) ── */
+  shop: {
+    purpose: 'Order from your workshops’ and suppliers’ catalogues.',
+    about: 'Every piece in the catalogues of your Tailor Network, at the charge its workshop recorded. Save pieces, put them in a cart, and raise the cart as draft purchase orders on a production, one for each vendor. A piece with no price recorded is asked about, not ordered. What you save and the cart are kept in this browser; the orders are saved for your team.',
+    steps: [
+      'Search a piece, a vendor or a city.',
+      'Add pieces to the cart, and set how many.',
+      'Choose the production and raise the purchase orders.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: the eight roles (Phase 8) ── */
+  roles: {
+    purpose: 'The eight kinds of people who use Costume AI, and where each starts.',
+    about: 'Each role has its home: the pages it uses most, one click away, and the five questions the design asks it. Accounts for each role are not built yet, so everyone signs in to the same kind of account and sees every page; choosing your role here keeps it, and your answers, in this browser.',
+    steps: [
+      'Choose a role to see where it starts.',
+      'Open the pages it uses.',
+      'If it is yours, say so and answer its questions.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: Plans & pricing and Customer care (Phase 8) ── */
+  plans: {
+    purpose: 'The plans Costume AI will offer, and what you use today.',
+    about: 'Costume AI is in preview: nothing is charged and nothing is limited. The plans are named, and their prices and sizes are not decided yet. Your use is real: your productions and scripts, and what this browser keeps for the app.',
+    steps: [
+      'See what you use today.',
+      'Compare what each plan is to cover.',
+      'Talk to us about a plan sized for you.',
+    ],
+    terms: [],
+  },
+  care: {
+    purpose: 'Help from the team: write to them, book a call, or watch a training video.',
+    about: 'The team’s email, phone and hours are not set yet, so this page cannot reach them. An email or a call request is written out in full for you to copy and send yourself. Training videos come once the team has made them.',
+    steps: [
+      'Write what you need, or choose a day and time for a call.',
+      'Copy the email or the request.',
+      'Send it yourself, until this page can.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: Video transcription (Phase 7) ── */
+  transcription: {
+    purpose: 'Turn a video into a transcript, filed in a folder and printed on your letterhead.',
+    about: 'Add a YouTube link or upload a video, then write its transcript in lines, each with when it is said: type beside the player, add a line at an uploaded video’s time, or paste a transcript, times and all. Transcribing automatically is not connected yet. Transcripts are filed in folders, print on your letterhead, and are kept in this browser for now.',
+    steps: [
+      'Add a YouTube link or upload a video.',
+      'Write the transcript: type, stamp the time, or paste one.',
+      'Choose its folder, then print it or save it as a PDF.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: the Image workspace (Phase 7) ── */
+  'image-workspace': {
+    purpose: 'Brief an image: a reference picture, markers on it, and the words of what you want.',
+    about: 'Pick one of your pictures or upload one, click it to drop numbered markers and say what should change at each, then describe the image, typed or said. The whole prompt is put together for you to copy. Generating the image is not connected yet, so save the brief, or download the marked picture for an illustrator. Briefs are kept in this browser for now.',
+    steps: [
+      'Pick, upload or drop a reference picture.',
+      'Click it to drop markers, and write what should change at each.',
+      'Describe the image, then save the brief or download the marked picture.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: Costume AI Research (Phase 7) ── */
+  'ai-research': {
+    purpose: 'Search everything you keep for a question, with a link to each thing found.',
+    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board. What it finds is shown with where it lives; nothing is written for you. Writing an answer from those sources is the AI half, and it is not connected yet. Save what you found to the knowledge base, print it, or take it to a web search.',
+    steps: [
+      'Ask a question: the words of four letters or more are what it matches.',
+      'Open what was found, or search the web for more.',
+      'Save it to a knowledge base folder with tags, or print it.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: Ask Costume AI (Phase 7) ── */
+  ask: {
+    purpose: 'Ask how to do something, or write to our team.',
+    about: 'A question is answered from these same page guides, by the words it shares with them, with a link to each page. Nothing is written for you: no AI is connected yet. Emailing our team and booking a call are written out in full but not sent yet, so copy them to send them yourself.',
+    steps: [
+      'Type a question, or tap Speak and say it.',
+      'Open the page an answer names.',
+      'Still stuck? Write an email to our team or a call request.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: Freelance gigs (Phase 6) ── */
+  gigs: {
+    purpose: 'Post work you need: a poster, a pattern, a stylist for two days.',
+    about: 'A gig says what you need, by when, where, for what budget, and who to contact, with reference pictures. Gigs are not shared across organisations yet: the ones you post are kept in this browser, nobody else sees them, and nobody can apply until they are.',
+    steps: [
+      'Post a gig with its brief, budget and date.',
+      'Open it to add what you need and who to contact.',
+      'Remove it once it is filled.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: the Library (Phase 4) ── */
+  'my-library': {
+    purpose: 'Everything you save, in folders.',
+    about: 'One folder for each kind of thing you keep: the knowledge base, saved links, the inspiration board, videos, references, your glossary terms, image briefs, transcripts, research notes, bookmarks, brands and the closet. Each opens the page that holds it. Folders tagged Preview are kept in this browser until they can be saved for your team.',
+    steps: [
+      'Find the folder.',
+      'Open it to see and change what is in it.',
+      'Come back here to see everything at once.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: the Discussion room (Phase 3) ── */
+  discussion: {
+    purpose: 'Groups for a production: messages, and pictures to approve or reject.',
+    about: 'Start a group for the costume team, the director, the producer, the cast or your tailors, or name your own. Share a picture and anyone can approve, reject or comment on it; each decision keeps who made it and when. Not connected yet: everything here stays in this browser, and nobody in a group receives it.',
+    steps: [
+      'Start a group with + New, and pick its people.',
+      'Write a message, or attach a picture with a caption.',
+      'Approve, reject or comment on a picture.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: the pages that had no help, so they get their guide too ── */
+  designer: {
+    purpose: 'Your work across productions, in one place.',
+    about: 'Designer House counts what your team has recorded — productions, characters, orders and spend — and links each figure to its list. A count of zero says so; a figure that could not be read says that instead.',
+    steps: [
+      'Read the line of counts; each one opens its list.',
+      'Jot a research note while it is in your head.',
+      'Jump to the page you need from the cards below.',
+    ],
+    terms: [],
+  },
+  'designer-projects': {
+    purpose: 'Every production, as a card that opens its profile.',
+    about: 'Each card shows the production’s type, status, house and how many scenes the parser found in its script. Open one for its team, cast, places, plans and proposal.',
+    steps: [
+      'Find the production.',
+      'Open its card for the profile.',
+      'Start a new one from + New project.',
+    ],
+    terms: [],
+  },
+  'designer-hierarchy': {
+    purpose: 'Each production’s team, by who reports to whom.',
+    about: 'The house, the production, and the team kept for it in this browser: the people at the top and the people who report to each. The scenes and characters beside it are the parser’s counts.',
+    steps: [
+      'Find the production.',
+      'Read who leads and who reports to them.',
+      'Open the team to change it.',
+    ],
+    terms: [],
+  },
+  'designer-proposal': {
+    purpose: 'Prepare a costume design proposal for a production.',
+    about: 'Pick the production and its Proposal tab opens: its house, characters, scenes, budget, tailors and mood boards, read as they stand, with your own note, the team, references and a timeline. Print it or save it as a PDF to send.',
+    steps: [
+      'Pick the production.',
+      'Choose the sections and add your note, references and timeline.',
+      'Print it or save it as a PDF, then mark it as sent.',
+    ],
+    terms: [],
+  },
+  'designer-research': {
+    purpose: 'Research notes, private to you.',
+    about: 'Notes on a period, a fabric or a reference, seen only by the person who wrote them.',
+    steps: [
+      'Write the note.',
+      'Tag it to a production if it belongs to one.',
+      'Find it again here, newest first.',
+    ],
+    terms: [],
+  },
+  billing: {
+    purpose: 'The bills your productions recorded, and what is paid.',
+    about: 'Purchase bills are recorded on each production’s budget and listed here with paid, pending and overdue, beside sales bills, purchase orders, vouchers and expenses. Every amount is one somebody entered. Bills kept from paper and bank statements are kept in this browser for now, and a paper bill counts only once it is recorded on a budget.',
+    steps: [
+      'Open the tab for the kind of bill.',
+      'Mark a bill paid when it is settled, or keep a bill from paper and record it on its budget.',
+      'Print a purchase order or a sales bill in the look you want.',
+    ],
+    terms: [],
+  },
+  couriers: {
+    purpose: 'Couriers you use, and the shipments sent with them.',
+    about: 'Courier partners and this production’s shipments, then shipments across productions. No courier service is connected: a tracking reference shows only once the courier gave you one.',
+    steps: [
+      'Add a courier you use.',
+      'Record a shipment against it.',
+      'Update its status as it moves.',
+    ],
+    terms: [],
+  },
+  inventory: {
+    purpose: 'What the organisation holds in stock.',
+    about: 'Fabric, trims and accessories you hold, across productions, and where each one is. Restocking raises a purchase order with a vendor.',
+    steps: [
+      'Add an item and how much of it you hold.',
+      'Check which items are low or out.',
+      'Raise a purchase order with a vendor to restock.',
+    ],
+    terms: [],
+  },
+  patterns: {
+    purpose: 'The organisation’s pattern library.',
+    about: 'Patterns across workshops, each for a character and a workshop, with its file. A workshop’s own Patterns tab gives each one a reference code when it is sent.',
+    steps: [
+      'Upload a pattern for a character and a workshop.',
+      'Filter by character or by workshop.',
+      'Download its PDF when it has to go out.',
+    ],
+    terms: [],
+  },
+  'report-library': {
+    purpose: 'Every printable document, and how many of each exist.',
+    about: 'Each report says what it contains and what it reads. The count beside it is counted from the rows it would print.',
+    steps: [
+      'Pick a report.',
+      'Read what it contains.',
+      'Open it to print or save as PDF.',
+    ],
+    terms: [],
+  },
+  'budget-overview': {
+    purpose: 'Every production’s budget, projection and spend.',
+    about: 'Read from each script’s own budget plan. Where a plan cannot make a projection, none is shown, and amounts in different currencies are never added together.',
+    steps: [
+      'Find the production.',
+      'Compare its budget with what is paid.',
+      'Open its plan to change rates or allocations.',
+    ],
+    terms: [],
+  },
+  'content-studio': {
+    purpose: 'Your scripts, read page by page.',
+    about: 'My Canvas lists every script in the organisation with the parser’s scene and page counts. A logline is one your team writes; nothing here is written by a model.',
+    steps: [
+      'Pick a script.',
+      'Read it as a book, or print it.',
+      'Send the current production’s script to Scene Studio.',
+    ],
+    terms: ['draft'],
+  },
+  'dh-moodboards': {
+    purpose: 'Every production’s mood boards, side by side.',
+    about: 'The boards of every production you work on. A board opens in Mood board, where it is edited.',
+    steps: [
+      'Find the board by its production.',
+      'Open it in Mood board.',
+      'Edit the board there.',
+    ],
+    terms: [],
+  },
+  'dh-made-to-measure': {
+    purpose: 'One person’s measurements and reference images.',
+    about: 'Characters of this production, actors and personal clients, each with their stored measurements and reference images.',
+    steps: [
+      'Pick a person on the left.',
+      'Check or record their measurements.',
+      'Add reference images for the fitting.',
+    ],
+    terms: [],
+  },
+  'dh-styling': {
+    purpose: 'Try a design or a print on a garment, in 2D.',
+    about: 'A flat preview on the merchandise garment shapes, with this production’s references or an image you upload. It is not a 3D render.',
+    steps: [
+      'Pick a reference image, or upload one.',
+      'Choose the garment shape and its colour.',
+      'Check the 2D preview beside them.',
+    ],
+    terms: [],
+  },
+  'dh-tech-packs': {
+    purpose: 'Specifications to send to a workshop.',
+    about: 'A tech pack gathers the chosen designs and their specification, with who it is for and how urgent it is.',
+    steps: [
+      'Choose the designs.',
+      'Write the specification and set its priority.',
+      'Send it, or save it as a draft.',
+    ],
+    terms: [],
+  },
+  'dh-measurements': {
+    purpose: 'Measurement sheets for characters and actors.',
+    about: 'The stored measurement fields for each person, saved to the character or the actor record.',
+    steps: [
+      'Pick the person.',
+      'Fill in or check each field.',
+      'Export the sheet as a PDF or share it with a tailor.',
+    ],
+    terms: [],
+  },
+  'dh-articles': {
+    purpose: 'How your team does things, and the links, terms, videos and pictures it relies on.',
+    about: 'Seven tabs: a knowledge base of articles you write, in folders; saved links, tagged by production; e-commerce bookmarks; favourite brands; a costume glossary with your own notes and pictures; videos in folders; and reference pictures. Saved links, bookmarks and brands are saved for your team; the rest is kept in this browser until it can be.',
+    steps: [
+      'Make a folder, and write down how a thing is done.',
+      'Look a term up in the glossary, and add what you know.',
+      'Keep the videos and pictures worth coming back to.',
+    ],
+    terms: [],
+  },
+  'dh-clients': {
+    purpose: 'The production houses and private clients you work for.',
+    about: 'Production houses come from the directory; private clients are people you dress outside a production.',
+    steps: [
+      'Switch between production houses and personal clients.',
+      'Open a house to see its productions.',
+      'Add a personal client on their tab.',
+    ],
+    terms: [],
+  },
+  'dh-vendors': {
+    purpose: 'Every vendor by category, and what each was paid.',
+    about: 'Workshops and suppliers with what was paid to each. Raise a purchase order in one click, or import a list from a CSV after previewing it.',
+    steps: [
+      'Find the vendor by category.',
+      'Check what they were paid.',
+      'Raise a purchase order.',
+    ],
+    terms: [],
+  },
+  'dh-closet': {
+    purpose: 'Reference pieces you keep.',
+    about: 'Garments and accessories you refer back to, each with a photo or a line drawing.',
+    steps: [
+      'Add a piece.',
+      'Give it a photo or a drawing.',
+      'Find it again by its type.',
+    ],
+    terms: [],
+  },
+  'dh-brands': {
+    purpose: 'Brands you return to.',
+    about: 'Brands you work with, and the productions each one was used on.',
+    steps: [
+      'Add a brand.',
+      'Note where it is based.',
+      'See the productions it worked with.',
+    ],
+    terms: [],
+  },
+  'dh-shops': {
+    purpose: 'Shops you buy from, saved as links.',
+    about: 'Bookmarks your team saved. Each opens the shop in a new tab; nothing is read from the shop.',
+    steps: [
+      'Save a shop’s link.',
+      'Say what you buy there.',
+      'Open it when you need it.',
+    ],
+    terms: [],
+  },
+  'graphic-designers': {
+    purpose: 'Freelancers your team works with.',
+    about: 'Graphic designers, stylists, pattern makers and editors your team has worked with, the jobs you post, and the reviews your team wrote.',
+    steps: [
+      'Find a freelancer, or add one.',
+      'Open their profile and past work.',
+      'Post a job, or hire them for one.',
+    ],
+    terms: [],
+  },
+  marketplace: {
+    purpose: 'Pieces listed by members of this organisation.',
+    about: 'Costumes and materials listed to sell or rent within the organisation. Enquiries come to your inbox; there is no online payment.',
+    steps: [
+      'Browse the listings.',
+      'Send an enquiry about a piece.',
+      'List a piece of your own.',
     ],
     terms: [],
   },

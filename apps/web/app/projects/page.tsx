@@ -12,6 +12,8 @@
  * wrong shape: it would have to be appended to all twenty-three routes and
  * would be half-honoured the moment one was missed.
  */
+import Link from 'next/link';
+
 import { Why } from '../../components/Why';
 import { NoSession } from '../../components/StatePanels';
 import { ProductionIdentity } from '../../components/ProductionIdentity';
@@ -129,7 +131,7 @@ export default async function Projects(): Promise<React.ReactElement> {
             <tbody>
               {projects.map((project) => (
                 <tr key={project.id} data-testid="project-row">
-                  <td>{project.title}</td>
+                  <td><Link href={`/projects/${project.id}`} data-testid="project-row-open">{project.title}</Link></td>
                   <td data-testid="project-house" data-source={project.productionHouseSource}>
                     {project.productionHouse ?? (
                       <span className="summary__unset">not set</span>

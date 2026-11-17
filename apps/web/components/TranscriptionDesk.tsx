@@ -1,0 +1,283 @@
+'use client';
+
+/**
+ * VIDEO TRANSCRIPTION (preview36's "Video transcription"): videos, by YouTube
+ * link or upload, and a transcript of each in timed lines, filed in a folder
+ * and printed on letterhead (lib/transcripts.ts).
+ *
+ * TRANSCRIBING AUTOMATICALLY IS NOT CONNECTED (D13): the button is there,
+ * disabled, and says so. A transcript is typed beside the player, stamped
+ * with the player's time (for an uploaded video, whose time the page can
+ * read; a YouTube player's it cannot), or pasted — YouTube shows many
+ * videos' own transcripts, and the paste keeps their times. Everything here
+ * is kept in this browser (Preview).
+ */
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+
+import { asLink, youTubeId } from '../lib/knowledge';
+import { deleteFile, newId, orgKey, putFile, readFile } from '../lib/preview-store';
+import {
+  DEFAULT_FOLDER, EMPTY_TRANSCRIPTION, TRANSCRIPTION, foldersOf, formatTime, parseTranscript,
+  type Transcript, type TranscriptionDoc, type TranscriptVideo,
+} from '../lib/transcripts';
+import { usePreviewDoc, type PreviewState } from '../lib/use-preview-doc';
+import { KeptVideo, YouTubeCard } from './KnowledgeMedia';
+import { PreviewNote, toast } from './Preview';
+import { SectionTabs } from './SectionTabs';
+
+const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+const TABS = [
+  { key: 'videos', label: 'Videos', href: '/transcription' },
+  { key: 'transcripts', label: 'Transcripts', href: '/transcription?tab=transcripts' },
+] as const;
+const dayOf = (iso: string): string => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+export function TranscriptionDesk({ orgId, tab, transcriptId }: {
+  orgId: string;
+  tab: 'videos' | 'transcripts';
+  transcriptId: string | null;
+}): React.ReactElement {
+  const { state, value: doc, save } = usePreviewDoc<TranscriptionDoc>(orgKey(orgId, TRANSCRIPTION), EMPTY_TRANSCRIPTION);
+  const write = (next: TranscriptionDoc): void => { void save(next); };
+
+  if (transcriptId !== null) {
+    if (state === 'loading') return <p className="know__hint">Reading this browser…</p>;
+    const t = doc.transcripts.find((x) => x.id === transcriptId);
+    if (t === undefined) {
+      return (
+        <div className="vtr" data-testid="transcript-missing">
+          <PreviewNote state={state} what="Videos and transcripts" />
+          <p className="know__hint">No such transcript in this browser. <Link href="/transcription?tab=transcripts">All transcripts</Link></p>
+        </div>
+      );
+    }
+    return <TranscriptEditor key={t.id} doc={doc} transcript={t} write={write} state={state} />;
+  }
+
+  return (
+    <div className="vtr" data-testid="transcription">
+      <PreviewNote state={state} what="Videos and transcripts" />
+      <SectionTabs tabs={TABS} active={tab} label="Video transcription" testid="transcription-tab" />
+      {tab === 'videos'
+        ? <Videos doc={doc} write={write} ready={state === 'ready'} />
+        : <Transcripts doc={doc} />}
+    </div>
+  );
+}
+
+function Videos({ doc, write, ready }: { doc: TranscriptionDoc; write: (next: TranscriptionDoc) => void; ready: boolean }): React.ReactElement {
+  const router = useRouter();
+  const [link, setLink] = useState('');
+  const [title, setTitle] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const addLink = (): void => {
+    const url = asLink(link);
+    const yt = url === null ? null : youTubeId(url);
+    if (url === null || yt === null) { setProblem('Paste a YouTube link: those are the videos the page can play.'); return; }
+    setProblem(null);
+    write({ ...doc, videos: [{ id: newId(), title: title.trim() === '' ? 'YouTube video' : title.trim(), url, fileId: '', addedAt: new Date().toISOString() }, ...doc.videos] });
+    setLink(''); setTitle('');
+  };
+
+  const upload = (f: File): void => {
+    if (!f.type.startsWith('video/')) { setProblem('That is not a video.'); return; }
+    if (f.size > MAX_VIDEO_BYTES) { setProblem('That video is over 200 MB; this browser keeps videos up to 200 MB.'); return; }
+    setProblem(null);
+    void putFile(f).then((fileId) => {
+      if (fileId === null) { setProblem('This browser could not keep the video.'); return; }
+      write({ ...doc, videos: [{ id: newId(), title: title.trim() === '' ? f.name : title.trim(), url: '', fileId, addedAt: new Date().toISOString() }, ...doc.videos] });
+      setTitle('');
+    });
+  };
+
+  const start = (v: TranscriptVideo): void => {
+    const existing = doc.transcripts.find((t) => t.videoId === v.id);
+    if (existing !== undefined) { router.push(`/transcription?transcript=${encodeURIComponent(existing.id)}`); return; }
+    const t: Transcript = { id: newId(), videoId: v.id, title: v.title, folder: DEFAULT_FOLDER, lines: [], updatedAt: new Date().toISOString() };
+    write({ ...doc, transcripts: [t, ...doc.transcripts] });
+    router.push(`/transcription?transcript=${encodeURIComponent(t.id)}`);
+  };
+
+  return (
+    <>
+      <section className="vtr__add" aria-label="Add a video">
+        <input className="phx__input" aria-label="YouTube link" placeholder="Paste a YouTube link" value={link} onChange={(e) => setLink(e.target.value)} disabled={!ready} data-testid="vtr-link" />
+        <input className="phx__input" aria-label="Title" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!ready} data-testid="vtr-title" />
+        <button type="button" className="button button--primary button--sm" disabled={!ready || link.trim() === ''} onClick={addLink} data-testid="vtr-add">Add the video</button>
+        <label className="button button--ghost button--sm know__upload">
+          Upload a video
+          <input type="file" accept="video/*" className="visually-hidden" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) upload(f); }} data-testid="vtr-upload" />
+        </label>
+      </section>
+      {problem === null ? null : <p className="tlib__error" role="alert" data-testid="vtr-problem">{problem}</p>}
+      {doc.videos.length === 0 ? <p className="know__hint" data-testid="vtr-no-videos">No videos yet: paste a YouTube link or upload a video above.</p> : (
+        <ul className="vtr__videos">
+          {doc.videos.map((v) => {
+            const yt = v.url === '' ? null : youTubeId(v.url);
+            const written = doc.transcripts.find((t) => t.videoId === v.id);
+            return (
+              <li key={v.id} className="vtr__video" data-testid="vtr-video" data-video={v.id}>
+                <div className="vtr__media">
+                  {v.fileId !== '' ? <KeptVideo fileId={v.fileId} title={v.title} /> : yt !== null ? <YouTubeCard id={yt} title={v.title} /> : null}
+                </div>
+                <span className={`vtr__pill${written === undefined ? '' : ' is-done'}`} data-testid="vtr-status">
+                  {written === undefined ? 'No transcript yet' : `Transcript: ${written.lines.length} line${written.lines.length === 1 ? '' : 's'}`}
+                </span>
+                <b>{v.title}</b>
+                <div className="iws__tools">
+                  <button type="button" className="button button--primary button--sm" onClick={() => start(v)} data-testid="vtr-write">
+                    {written === undefined ? 'Write the transcript' : 'Open the transcript'}
+                  </button>
+                  <button
+                    type="button"
+                    className="room__link"
+                    onClick={() => {
+                      if (v.fileId !== '') void deleteFile(v.fileId);
+                      write({ ...doc, videos: doc.videos.filter((x) => x.id !== v.id) });
+                    }}
+                    data-testid="vtr-remove"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function Transcripts({ doc }: { doc: TranscriptionDoc }): React.ReactElement {
+  if (doc.transcripts.length === 0) return <p className="know__hint" data-testid="vtr-no-transcripts">Transcripts you write appear here and in your Library.</p>;
+  return (
+    <div className="vtr__folders">
+      {foldersOf(doc.transcripts).map((folder) => (
+        <section key={folder} className="vtr__folder" aria-label={folder} data-testid="vtr-folder" data-folder={folder}>
+          <h3 className="iws__title">{folder}</h3>
+          <ul className="vtr__list">
+            {doc.transcripts
+              .filter((t) => (t.folder.trim() === '' ? DEFAULT_FOLDER : t.folder.trim()) === folder)
+              .map((t) => (
+                <li key={t.id} data-testid="vtr-transcript" data-transcript={t.id}>
+                  <Link href={`/transcription?transcript=${encodeURIComponent(t.id)}`}><b>{t.title}</b></Link>
+                  <small>{t.lines.length} line{t.lines.length === 1 ? '' : 's'} · {dayOf(t.updatedAt)}</small>
+                  <Link className="room__link" href={`/transcription/print?transcript=${encodeURIComponent(t.id)}`}>Print</Link>
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function TranscriptEditor({ doc, transcript: t, write, state }: {
+  doc: TranscriptionDoc;
+  transcript: Transcript;
+  write: (next: TranscriptionDoc) => void;
+  state: PreviewState;
+}): React.ReactElement {
+  const video = doc.videos.find((v) => v.id === t.videoId);
+  const yt = video === undefined || video.url === '' ? null : youTubeId(video.url);
+  const player = useRef<HTMLVideoElement>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoMissing, setVideoMissing] = useState(false);
+  const [paste, setPaste] = useState('');
+
+  const fileId = video?.fileId ?? '';
+  useEffect(() => {
+    if (fileId === '') return undefined;
+    let made: string | null = null;
+    let live = true;
+    void readFile(fileId).then((blob) => {
+      if (!live) return;
+      if (blob === null) { setVideoMissing(true); return; }
+      made = URL.createObjectURL(blob);
+      setVideoUrl(made);
+    });
+    return () => { live = false; if (made !== null) URL.revokeObjectURL(made); };
+  }, [fileId]);
+
+  const update = (patch: Partial<Transcript>): void => {
+    write({ ...doc, transcripts: doc.transcripts.map((x) => (x.id === t.id ? { ...x, ...patch, updatedAt: new Date().toISOString() } : x)) });
+  };
+  const addLine = (at: string): void => update({ lines: [...t.lines, { id: newId(), at, text: '' }] });
+
+  return (
+    <div className="vtr" data-testid="transcript" data-transcript={t.id}>
+      <PreviewNote state={state} what="Videos and transcripts" />
+      <p className="know__hint"><Link href="/transcription?tab=transcripts">← All transcripts</Link></p>
+      <div className="vtr__editor">
+        <section className="iws__panel" aria-label="The video">
+          {video === undefined ? <p className="know__hint" data-testid="transcript-no-video">The video was removed; the transcript is kept.</p>
+            : video.fileId !== '' ? (
+              videoMissing ? <p className="know__hint">This video is not kept in this browser any more.</p>
+                : videoUrl === null ? <p className="know__hint">Reading the video…</p>
+                  : <video ref={player} className="know__player" controls src={videoUrl} title={video.title} data-testid="transcript-player" />
+            ) : yt !== null ? <YouTubeCard id={yt} title={video.title} /> : null}
+          <div className="iws__tools">
+            <button type="button" className="button button--ghost button--sm" disabled aria-describedby="vtr-auto-why">Transcribe automatically</button>
+          </div>
+          <p id="vtr-auto-why" className="know__hint">
+            Not connected yet: no speech-to-text service is chosen (D13){yt === null ? '' : ', and YouTube’s terms do not allow downloading a video to transcribe it (D16)'}.
+            Type the lines beside the video, or paste a transcript below.
+          </p>
+          {yt === null ? null : <p className="know__hint">YouTube shows many videos&rsquo; own transcript (under the description, Show transcript): copy it and paste it below, and its times come too.</p>}
+        </section>
+
+        <section className="iws__panel" aria-label="The transcript">
+          <div className="vtr__fields">
+            <label className="gig__field"><span>Title</span>
+              <input className="phx__input" value={t.title} onChange={(e) => update({ title: e.target.value })} data-testid="transcript-title" /></label>
+            <label className="gig__field"><span>Folder</span>
+              <input className="phx__input" value={t.folder} placeholder={DEFAULT_FOLDER} onChange={(e) => update({ folder: e.target.value })} data-testid="transcript-folder" /></label>
+          </div>
+          {t.lines.length === 0 ? <p className="know__hint" data-testid="transcript-empty">No lines yet.</p> : (
+            <ol className="vtr__lines" data-testid="transcript-lines">
+              {t.lines.map((l) => (
+                <li key={l.id} data-testid="transcript-line" data-line={l.id}>
+                  <input className="phx__input vtr__at" aria-label="When it is said" placeholder="0:00" value={l.at} onChange={(e) => update({ lines: t.lines.map((x) => (x.id === l.id ? { ...x, at: e.target.value } : x)) })} data-testid="transcript-line-at" />
+                  <input className="phx__input" aria-label="What is said" value={l.text} onChange={(e) => update({ lines: t.lines.map((x) => (x.id === l.id ? { ...x, text: e.target.value } : x)) })} data-testid="transcript-line-text" />
+                  <button type="button" className="room__link" onClick={() => update({ lines: t.lines.filter((x) => x.id !== l.id) })}>Remove</button>
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className="iws__tools">
+            <button type="button" className="button button--ghost button--sm" onClick={() => addLine('')} data-testid="transcript-add-line">Add a line</button>
+            {videoUrl === null ? null : (
+              <button type="button" className="button button--ghost button--sm" onClick={() => addLine(formatTime(player.current?.currentTime ?? 0))} data-testid="transcript-stamp">
+                Add a line at the player&rsquo;s time
+              </button>
+            )}
+            <Link className="button button--primary button--sm" href={`/transcription/print?transcript=${encodeURIComponent(t.id)}`} data-testid="transcript-print">Print or save as PDF</Link>
+          </div>
+          <label className="gig__field"><span>Paste a transcript</span>
+            <textarea className="phx__input" rows={4} placeholder={'0:00\nWelcome to the fitting…'} value={paste} onChange={(e) => setPaste(e.target.value)} data-testid="transcript-paste" /></label>
+          <div className="iws__tools">
+            <button
+              type="button"
+              className="button button--ghost button--sm"
+              disabled={paste.trim() === ''}
+              onClick={() => {
+                const lines = parseTranscript(paste);
+                if (lines.length === 0) { toast('Nothing to add in that text.'); return; }
+                update({ lines: [...t.lines, ...lines.map((l) => ({ id: newId(), at: l.at, text: l.text }))] });
+                setPaste('');
+                toast(`${lines.length} line${lines.length === 1 ? '' : 's'} added.`);
+              }}
+              data-testid="transcript-paste-add"
+            >
+              Add these lines
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

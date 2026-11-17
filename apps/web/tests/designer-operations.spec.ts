@@ -48,19 +48,18 @@ async function seedBills(org: Seeded): Promise<{ scriptId: string; vendorId: str
 /*
  * preview25 moved Operations from Designer Home's rail into the sidebar
  * (layer 23, markup 6161), and Vendors into the Menu bar's People (Prompt 2b
- * with Update 3's amendment d). Sidebar items are `nav-<key>`, which
- * reachability.spec counts; the Menu entry kept its `designer-entry-vendors`.
+ * with Update 3's amendment d). preview36 moved Vendors again, into the
+ * sidebar's Resources group, and Reports into Operations. Sidebar items are
+ * `nav-<key>`, which reachability.spec counts.
  */
-test('the Operations entries and Vendors are reachable from the sidebar and the Menu bar', async ({ page, context }) => {
+test('the Operations entries and Vendors are reachable from the sidebar', async ({ page, context }) => {
   await signedIn(page, context, 'dop-rail');
   await page.goto('/designer');
   for (const [key, href] of [['billing', '/designer/billing'], ['couriers', '/designer/couriers'],
-    ['inventory', '/designer/inventory'], ['patterns', '/designer/patterns']]) {
+    ['inventory', '/designer/inventory'], ['patterns', '/designer/patterns'], ['report-library', '/reports'],
+    ['dh-vendors', '/designer/vendors']]) {
     await expect(page.getByTestId(`nav-${key}`)).toHaveAttribute('href', href ?? '');
   }
-  await page.getByTestId('menu-people').click();
-  await expect(page.getByTestId('designer-entry-vendors')).toHaveAttribute('href', '/designer/vendors');
-  await page.keyboard.press('Escape');
   await page.getByTestId('nav-billing').click();
   await expect(page.getByTestId('nav-billing')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('billing-tab-purchase')).toHaveAttribute('aria-current', 'page');

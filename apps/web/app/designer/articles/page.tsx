@@ -1,56 +1,86 @@
 /**
- * Designer Home — Articles & Glossary. Saved articles with chips per production
- * (real counts, and "Untagged"), each opened in a new tab; and a Glossary tab
- * showing the product's own terms and this production's measurement library.
+ * ARTICLES & KNOWLEDGE (preview36 layer 29), as its seven tabs: the knowledge
+ * base, saved links, e-commerce bookmarks, favourite brands, the glossary,
+ * videos and references (`KNOWLEDGE_TABS`).
+ *
+ * Saved links are the saved articles table, with chips per production (real
+ * counts, and "Untagged"), each opened in a new tab. E-commerce bookmarks and
+ * favourite brands are their own pages with their tables. The knowledge base,
+ * the glossary's own terms, notes and pictures, videos and references are kept
+ * in this browser until their tables exist, and each tab says so. The glossary
+ * tab also keeps the product's own terms and the production's measurement
+ * library, as it did.
  */
-import Link from 'next/link';
-
+import { CostumeGlossary } from '../../../components/CostumeGlossary';
 import { DesignerFrame } from '../../../components/DesignerFrame';
+import { KnowledgeBase } from '../../../components/KnowledgeBase';
+import { KnowledgeReferences, KnowledgeVideos } from '../../../components/KnowledgeMedia';
 import { LibraryGrid } from '../../../components/LibraryGrid';
 import { MeasurementGlossary } from '../../../components/MeasurementGlossary';
+import { SectionTabs } from '../../../components/SectionTabs';
+import { KNOWLEDGE_TABS } from '../../../lib/designer-nav';
 import { GLOSSARY } from '../../../lib/glossary';
+import { readSession } from '../../../lib/proxy';
 import { productionsForPickers } from '../projects';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Articles({ searchParams }: { searchParams: Promise<{ tab?: string }> }): Promise<React.ReactElement> {
-  const { tab } = await searchParams;
-  const projects = await productionsForPickers();
-  const glossary = tab === 'glossary';
+const HERE = ['kb', 'links', 'glossary', 'videos', 'refs'] as const;
+type Here = (typeof HERE)[number];
+const isHere = (t: string | undefined): t is Here => HERE.some((h) => h === t);
+
+export default async function Articles({ searchParams }: {
+  searchParams: Promise<{ tab?: string; folder?: string; article?: string; term?: string }>;
+}): Promise<React.ReactElement> {
+  const { tab, folder, article, term } = await searchParams;
+  const session = await readSession();
+  const orgId = session?.orgId ?? '';
+  const active: Here = isHere(tab) ? tab : 'kb';
   return (
-    <DesignerFrame active="articles" title={<>Articles &amp; <em>Glossary</em></>}>
-      <div className="tprof__subtabs" role="group" aria-label="Articles or glossary">
-        <Link href="/designer/articles" aria-current={glossary ? undefined : 'page'} className={`dhome__tab${glossary ? '' : ' is-current'}`} data-testid="articles-tab-articles">Articles</Link>
-        <Link href="/designer/articles?tab=glossary" aria-current={glossary ? 'page' : undefined} className={`dhome__tab${glossary ? ' is-current' : ''}`} data-testid="articles-tab-glossary">Glossary</Link>
-      </div>
-      {glossary ? (
-        <section className="tprof__panel" data-testid="glossary">
-          <h3 className="tprof__panel-title">Terms used in this product</h3>
-          <dl className="dhome__glossary">
-            {GLOSSARY.map((t) => (
-              <div key={t.key} data-testid="glossary-term" data-term={t.key}><dt>{t.word}</dt><dd>{t.definition}</dd></div>
-            ))}
-          </dl>
-          <MeasurementGlossary />
-        </section>
-      ) : (
-        <section className="tprof__panel">
-          <LibraryGrid listUrl="/api/saved-articles" itemBase="/api/saved-articles" noun="article" layout="list" search linkKey="url"
-            testid="articles" exportName="saved-articles.csv"
-            filter={{ key: 'projectId', options: projects.map((p) => ({ value: p.id, label: p.title })), noneLabel: 'Untagged' }}
-            empty={{ line: 'Articles worth keeping — on a craft, a period, a technique — go here.', lineArt: 'document' }}
-            fields={[
-              { key: 'title', label: 'Title', kind: 'text', required: true, max: 300 },
-              { key: 'url', label: 'Link (https://)', kind: 'url', required: true, max: 500 },
-              { key: 'publisher', label: 'Publisher', kind: 'text', max: 120 },
-              { key: 'readMinutes', label: 'Read time (minutes)', kind: 'int' },
-              { key: 'projectId', label: 'Production', kind: 'enum', options: [{ value: '', label: 'Untagged' }, ...projects.map((p) => ({ value: p.id, label: p.title }))] },
-              { key: 'note', label: 'Your note', kind: 'textarea', max: 2000 },
-              { key: 'tags', label: 'Tags, comma-separated', kind: 'tags' },
-            ]}
-            metaKeys={['publisher', 'readMinutes', 'note']} />
-        </section>
-      )}
+    <DesignerFrame active="articles" title={<>Articles &amp; <em>knowledge</em></>}>
+      <SectionTabs tabs={KNOWLEDGE_TABS} active={active} label="Articles & knowledge" testid="articles-tab" />
+      {active === 'kb' ? <KnowledgeBase orgId={orgId} folderId={folder ?? null} articleId={article ?? null} /> : null}
+      {active === 'links' ? <SavedLinks /> : null}
+      {active === 'glossary' ? (
+        <>
+          <CostumeGlossary orgId={orgId} termKey={term ?? null} />
+          {term === undefined ? (
+            <section className="tprof__panel" data-testid="glossary">
+              <h3 className="tprof__panel-title">Terms used in this product</h3>
+              <dl className="dhome__glossary">
+                {GLOSSARY.map((t) => (
+                  <div key={t.key} data-testid="glossary-term" data-term={t.key}><dt>{t.word}</dt><dd>{t.definition}</dd></div>
+                ))}
+              </dl>
+              <MeasurementGlossary />
+            </section>
+          ) : null}
+        </>
+      ) : null}
+      {active === 'videos' ? <KnowledgeVideos orgId={orgId} folderId={folder ?? null} /> : null}
+      {active === 'refs' ? <KnowledgeReferences orgId={orgId} /> : null}
     </DesignerFrame>
+  );
+}
+
+async function SavedLinks(): Promise<React.ReactElement> {
+  const projects = await productionsForPickers();
+  return (
+    <section className="tprof__panel">
+      <LibraryGrid listUrl="/api/saved-articles" itemBase="/api/saved-articles" noun="article" layout="list" search linkKey="url"
+        testid="articles" exportName="saved-articles.csv"
+        filter={{ key: 'projectId', options: projects.map((p) => ({ value: p.id, label: p.title })), noneLabel: 'Untagged' }}
+        empty={{ line: 'Articles worth keeping — on a craft, a period, a technique — go here.', lineArt: 'document' }}
+        fields={[
+          { key: 'title', label: 'Title', kind: 'text', required: true, max: 300 },
+          { key: 'url', label: 'Link (https://)', kind: 'url', required: true, max: 500 },
+          { key: 'publisher', label: 'Publisher', kind: 'text', max: 120 },
+          { key: 'readMinutes', label: 'Read time (minutes)', kind: 'int' },
+          { key: 'projectId', label: 'Production', kind: 'enum', options: [{ value: '', label: 'Untagged' }, ...projects.map((p) => ({ value: p.id, label: p.title }))] },
+          { key: 'note', label: 'Your note', kind: 'textarea', max: 2000 },
+          { key: 'tags', label: 'Tags, comma-separated', kind: 'tags' },
+        ]}
+        metaKeys={['publisher', 'readMinutes', 'note']} />
+    </section>
   );
 }

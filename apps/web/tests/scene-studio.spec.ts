@@ -512,13 +512,29 @@ test.describe('navigation', () => {
     // (Billing, Courier Partners, Inventory, Patterns) came in from the design.
     // 20 - 7 + 2 + 4 = 19. Tailor Requests is disabled until its route is real.
     //
+    // TWENTY-SEVEN since preview36 (Update 4, Phase 1): the designer's groups
+    // became My Space, Design Studio, Operations, Resources and Inspiration.
+    // Dashboard left for Designer House's Production Home tab (-1); Movie
+    // Merchandise (+1), the five Create screens (+5) and Articles & knowledge,
+    // Clients and Vendors (+3) are sidebar items now, as well as Menu bar
+    // entries where the design keeps both. 19 - 1 + 1 + 5 + 3 = 27.
+    //
+    // TWENTY-EIGHT since Phase 3 of Update 4: the Discussion room joins My
+    // Space where preview36 draws it, after Sizes & Measurements. 27 + 1 = 28.
+    //
+    // TWENTY-NINE since Phase 7 of Update 4: the Image workspace joins
+    // Resources, last, as preview36 adds it, with its page. 28 + 1 = 29.
+    //
+    // THIRTY in the same phase: Video transcription joins My Space, last, as
+    // preview36 adds it, with its page. 29 + 1 = 30.
+    //
     // AND THIS COUNT STAYS A LITERAL, deliberately, where the icon test's
     // did not. That one used 18 as incidental non-vacuity and now reads
     // NAV_ITEM_COUNT, because a number nobody needs to review is a number two
     // contributors will edit differently. This one is a TRIPWIRE: its whole
     // job is to go red when the rail changes so somebody looks. Deriving it
     // would make it pass silently, which is the opposite of why it is here.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(19);
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(30);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');

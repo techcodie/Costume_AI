@@ -12,31 +12,40 @@ import { seedOrg, useSession } from './fixtures';
 
 test.describe("the navigation is the design's", () => {
   /*
-   * MY SPACE / OPERATIONS / WORKSPACE / PRODUCTION / INSPIRATION are preview25's
-   * own groups for the costume designer (markup 6140–6213), taken by Update 2's
-   * Prompt 2b with Update 3's amendment. They replaced preview17's three groups
-   * and the STUDIO TOOLS group; every page that left the sidebar is a tab on its
-   * parent (Cast & Mood, Costume Workspace, Summary, Revision History) or an
-   * entry in the Menu bar (Embroidery Studio, Design Requests), so nothing that
-   * existed became unreachable. Read from the inventory itself, so a regroup is
-   * reviewed here.
+   * MY SPACE / DESIGN STUDIO / OPERATIONS / RESOURCES / INSPIRATION are
+   * preview36's own groups for the costume designer, as the page draws them
+   * once every layer has run (layers 26, 30, 31 and 34). Dashboard left the
+   * designer's menu in layer 26 and is a tab page of Designer House; Clients,
+   * Vendors and the Create screens moved out of the Menu bar into Resources and
+   * Design Studio. Every page that left the sidebar is a tab on its parent
+   * (Cast & Mood, Costume Workspace, Summary, Revision History, Dashboard) or
+   * an entry in the Menu bar (Embroidery Studio, Design Requests), so nothing
+   * that existed became unreachable. Read from the inventory itself, so a
+   * regroup is reviewed here. An item the design lists whose page is not built
+   * yet (Size Universe) joins in the commit that builds it; the Discussion room
+   * joined with its page (Phase 3), and in Phase 7 the Image workspace and
+   * Video transcription with theirs, each last in its group as the design adds it.
    */
-  test('the groups are My Space, Operations, Workspace, Production and Inspiration', async () => {
-    expect(GROUPS.map((g) => g.label)).toEqual(['My Space', 'Operations', 'Workspace', 'Production', 'Inspiration']);
+  test('the groups are My Space, Design Studio, Operations, Resources and Inspiration', async () => {
+    expect(GROUPS.map((g) => g.label)).toEqual(['My Space', 'Design Studio', 'Operations', 'Resources', 'Inspiration']);
     const keysOf = (label: string): string[] =>
       GROUPS.find((g) => g.label === label)?.items.map((i) => i.key) ?? [];
-    expect(keysOf('My Space')).toEqual(['designer', 'tailor-requests']);
-    expect(keysOf('Operations')).toEqual(['billing', 'couriers', 'inventory', 'patterns']);
-    expect(keysOf('Workspace')).toEqual(['dashboard', 'projects', 'scene', 'content-studio', 'characters', 'sizes']);
-    expect(keysOf('Production')).toEqual(['houses', 'content', 'budget-overview', 'vendors']);
-    expect(keysOf('Inspiration')).toEqual(['moodboard', 'report-library', 'settings']);
-    // No group is folded: every page stays one click away.
+    expect(keysOf('My Space')).toEqual(['designer', 'tailor-requests', 'projects', 'scene', 'characters', 'sizes', 'discussion', 'budget-overview', 'transcription']);
+    expect(keysOf('Design Studio')).toEqual([
+      'content-studio', 'merchandise', 'moodboard', 'dh-moodboards', 'dh-made-to-measure', 'dh-styling', 'dh-tech-packs', 'dh-measurements',
+    ]);
+    expect(keysOf('Operations')).toEqual(['billing', 'couriers', 'inventory', 'patterns', 'report-library']);
+    expect(keysOf('Resources')).toEqual(['houses', 'vendors', 'dh-articles', 'dh-clients', 'dh-vendors', 'image-workspace']);
+    expect(keysOf('Inspiration')).toEqual(['content', 'settings']);
+    // No group starts folded: every page stays one click away until the viewer folds one.
     expect(GROUPS.filter((g) => g.collapsed === true)).toEqual([]);
-    // The design's labels, exactly.
+    // The design's labels, exactly, where they make no claim the app cannot keep.
     const nameOf = (key: string): string | undefined =>
       GROUPS.flatMap((g) => g.items).find((i) => i.key === key)?.name;
-    expect([nameOf('designer'), nameOf('dashboard'), nameOf('houses'), nameOf('report-library'), nameOf('vendors')])
-      .toEqual(['Designer House', 'Dashboard', 'Production House Directory', 'Reports', 'Tailor Network']);
+    expect([nameOf('designer'), nameOf('content-studio'), nameOf('houses'), nameOf('report-library'), nameOf('vendors'), nameOf('dh-articles')])
+      .toEqual(['Designer House', 'My Canvas', 'Production House Directory', 'Reports', 'Tailor Network', 'Articles & knowledge']);
+    // And where they would make one: no Pinterest sync, no 3D render.
+    expect([nameOf('dh-moodboards'), nameOf('dh-styling')]).toEqual(['All boards', 'Design & styling']);
   });
 
   /*
@@ -46,7 +55,7 @@ test.describe("the navigation is the design's", () => {
    * budget plan lights Budgeting.
    */
   const LIT: readonly (readonly [string, string])[] = [
-    ['/dashboard', 'dashboard'],
+    ['/dashboard', 'designer'],
     ['/scene', 'scene'],
     ['/scene/flow', 'scene'],
     ['/costume', 'scene'],
@@ -72,6 +81,14 @@ test.describe("the navigation is the design's", () => {
     ['/designer/couriers', 'couriers'],
     ['/designer/inventory', 'inventory'],
     ['/designer/patterns', 'patterns'],
+    // preview36 lists these in the sidebar AND the Menu bar: the sidebar's item is lit, the Menu's is not.
+    ['/merchandise', 'merchandise'],
+    ['/designer/styling', 'dh-styling'],
+    ['/designer/moodboards', 'dh-moodboards'],
+    ['/content-studio', 'content-studio'],
+    ['/designer/clients', 'dh-clients'],
+    ['/designer/vendors', 'dh-vendors'],
+    ['/designer/articles', 'dh-articles'],
   ];
 
   /* Menu bar routes light their dropdown (by its current entry) or their link. */
@@ -79,8 +96,9 @@ test.describe("the navigation is the design's", () => {
     ['/design-requests', 'menu-create'],
     ['/embroidery', 'menu-create'],
     ['/designer/closet', 'menu-library'],
-    ['/designer/clients', 'menu-people'],
-    ['/merchandise', 'workspace-merchandise'],
+    ['/designer/brands', 'menu-library'],
+    ['/marketplace', 'workspace-marketplace'],
+    ['/graphic-designers', 'workspace-graphic-designers'],
   ];
 
   test('every route lights exactly one item, and it is the right one', async ({ page, context }) => {
@@ -109,11 +127,13 @@ test.describe("the navigation is the design's", () => {
     }
   });
 
-  test('/ opens the Dashboard', async ({ page, context }) => {
+  test('/ opens the Dashboard, which lights Designer House', async ({ page, context }) => {
     const org = await seedOrg('nav-root');
     await useSession(context, org);
     await page.goto('/');
     await expect(page).toHaveURL(/\/dashboard$/);
-    await expect(page.getByTestId('nav-dashboard')).toHaveAttribute('aria-current', 'page');
+    // preview36 took Dashboard out of the designer's sidebar (layer 26).
+    await expect(page.getByTestId('nav-dashboard')).toHaveCount(0);
+    await expect(page.getByTestId('nav-designer')).toHaveAttribute('aria-current', 'page');
   });
 });

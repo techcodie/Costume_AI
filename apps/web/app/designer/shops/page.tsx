@@ -5,12 +5,16 @@
  */
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { LibraryGrid } from '../../../components/LibraryGrid';
+import { SectionTabs } from '../../../components/SectionTabs';
+import { KNOWLEDGE_TABS } from '../../../lib/designer-nav';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Shops(): Promise<React.ReactElement> {
   return (
     <DesignerFrame active="shops" title={<>E-Commerce <em>Bookmarks</em></>}>
+      {/* preview36 layer 29: a tab of Articles & knowledge, as well as its own page. */}
+      <SectionTabs tabs={KNOWLEDGE_TABS} active="ecom" label="Articles & knowledge" testid="articles-tab" />
       <section className="tprof__panel">
         <LibraryGrid listUrl="/api/shop-bookmarks" itemBase="/api/shop-bookmarks" noun="site" layout="list" monogram search linkKey="url"
           testid="shops" exportName="shop-bookmarks.csv"

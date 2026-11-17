@@ -1,0 +1,314 @@
+/*
+ * THE OTHER THEMES: preview36's five (layers 29–31; the design's blocks are at
+ * preview36.html 6294–6299 and 6360), and Marigold, the new look (Update 4,
+ * Phase 9), last. Prussian & Ochre is the default and has
+ * no block here: it is the :root of globals.css, mirrored by lib/tokens.ts.
+ *
+ * Each block redefines TOKENS ONLY — colour, the two type faces, corners — so
+ * every screen takes a theme through the variables it already uses, and no
+ * component knows themes exist. `lib/themes.ts` sets the attribute before the
+ * first paint and loads each theme's fonts.
+ *
+ * ── THE DESIGN'S VALUES, AND WHERE THEY ARE NOT ──
+ *
+ * Colours are the design's, mapped onto this app's token names, except where a
+ * design colour falls below WCAG AA (4.5:1) for the text it would carry here:
+ * those are the same hue darkened (or, on Noir, lightened) until it passes.
+ * `tests/themes.spec.ts` measures every text/ground pair in every theme. On
+ * Noir the accent is a lighter blue than the design's #4f7fe0 and the text on
+ * an accent button is dark, because white on that blue is 3.6:1.
+ *
+ * ── PRINT ──
+ *
+ * `:not(:has(.print-sheet))`: a page holding a print sheet keeps the default
+ * colours, whatever the screen is set to.
+ */
+
+html[data-theme="studio"]:not(:has(.print-sheet)),
+html[data-theme="mist"]:not(:has(.print-sheet)) {
+  --ink: #0b0f1a;
+  --ink-secondary: #0f2a5c;
+  --ink-body: #222c40;
+  --ink-muted: #3a4558;
+  --on-accent: #ffffff;
+  --accent: #0f2a5c;
+  --accent-hover: #1d3f85;
+  --accent-from: #0f2a5c;
+  --accent-to: #0f2a5c;
+  --nav-text: #0f2a5c;
+  --nav-item: #1d3f85;
+  --highlight: #d62839;
+  --overlay-scrim: rgba(11, 15, 26, .35);
+  --overlay-shadow: 0 18px 48px -18px rgba(11, 15, 26, .35);
+  --font-serif: 'Manrope', 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Manrope', 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Studio · white, navy and red. */
+html[data-theme="studio"]:not(:has(.print-sheet)) {
+  --ground: #ffffff;
+  --surface: #ffffff;
+  --panel: #f7f8fa;
+  --inset: #f3f5f8;
+  --ink-tertiary: #5d6678;
+  --ink-label: #b01e2d;
+  --rule: #cdd3db;
+  --rule-strong: #b9c1cc;
+  --rule-soft: #e1e5ea;
+  --rule-faint: #eef0f4;
+  --nav-ground: #f7f8fa;
+  --nav-rule: #e1e5ea;
+  --nav-meta: #5d6678;
+  --nav-meta-dim: #5d6678;
+  --warn-bg: #fdecee;
+  --warn-ink: #b01e2d;
+  --good-bg: #e8f3ed;
+  --good-ink: #1f7a4c;
+  --highlight-ink: #b01e2d;
+  --highlight-title: #b01e2d;
+  --highlight-soft: #fbe3e6;
+  --radius-card: 14px;
+  --radius-panel: 14px;
+}
+
+/* Mist · light grey, navy and red. */
+html[data-theme="mist"]:not(:has(.print-sheet)) {
+  --ground: #eceef2;
+  --surface: #f6f7f9;
+  --panel: #e6e9ee;
+  --inset: #fafbfc;
+  --ink-tertiary: #525b6c;
+  --ink-label: #a81c2a;
+  --rule: #c9d0da;
+  --rule-strong: #b6bfcb;
+  --rule-soft: #d9dee6;
+  --rule-faint: #e2e6ec;
+  --nav-ground: #e6e9ee;
+  --nav-rule: #d9dee6;
+  --nav-meta: #525b6c;
+  --nav-meta-dim: #525b6c;
+  --warn-bg: #fbe6e8;
+  --warn-ink: #a81c2a;
+  --good-bg: #e3f0e8;
+  --good-ink: #1b6e44;
+  --highlight-ink: #a81c2a;
+  --highlight-title: #a81c2a;
+  --highlight-soft: #f6dde1;
+  --font-serif: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
+  --radius-card: 20px;
+  --radius-panel: 20px;
+}
+
+/* Atelier · ivory and brown. */
+html[data-theme="atelier"]:not(:has(.print-sheet)) {
+  --ground: #fbf6ec;
+  --surface: #fffcf5;
+  --panel: #f6eedd;
+  --inset: #f6edda;
+  --on-accent: #fffcf5;
+  --ink: #2b1d14;
+  --ink-secondary: #4a2c1a;
+  --ink-body: #4a3322;
+  --ink-muted: #5a4332;
+  --ink-tertiary: #76593f;
+  --ink-label: #744a1c;
+  --rule: #d6c4a0;
+  --rule-strong: #c4ae84;
+  --rule-soft: #e6d9bf;
+  --rule-faint: #efe4cc;
+  --accent: #4a2c1a;
+  --accent-hover: #6b4429;
+  --accent-from: #4a2c1a;
+  --accent-to: #4a2c1a;
+  --nav-ground: #f6eedd;
+  --nav-text: #4a2c1a;
+  --nav-item: #6b4429;
+  --nav-rule: #e6d9bf;
+  --nav-meta: #76593f;
+  --nav-meta-dim: #76593f;
+  --warn-bg: #f6e4dc;
+  --warn-ink: #8c3b2a;
+  --good-bg: #ecf0e2;
+  --good-ink: #4a6638;
+  --highlight: #9a6428;
+  --highlight-ink: #744a1c;
+  --highlight-title: #744a1c;
+  --highlight-soft: #f3e3c8;
+  --overlay-scrim: rgba(46, 26, 15, .35);
+  --overlay-shadow: 0 18px 48px -18px rgba(46, 26, 15, .35);
+  --font-serif: 'Playfair Display', 'Didot', Georgia, serif;
+  --font-sans: 'Jost', 'Avenir Next', 'Helvetica Neue', sans-serif;
+  --radius-card: 16px;
+  --radius-panel: 16px;
+}
+
+/* Noir · dark. */
+html[data-theme="noir"]:not(:has(.print-sheet)) {
+  color-scheme: dark;
+  --ground: #0e141d;
+  --surface: #151d29;
+  --panel: #182231;
+  --inset: #1d2838;
+  --on-accent: #0b0f1a;
+  --ink: #e8ecf3;
+  --ink-secondary: #c7d0de;
+  --ink-body: #c7d0de;
+  --ink-muted: #aab6c8;
+  --ink-tertiary: #94a1b5;
+  --ink-label: #ff8a96;
+  --rule: #32415a;
+  --rule-strong: #3e4f6b;
+  --rule-soft: #263246;
+  --rule-faint: #1f2a3a;
+  --accent: #6e9af0;
+  --accent-hover: #8fb2f5;
+  --accent-from: #6e9af0;
+  --accent-to: #6e9af0;
+  --nav-ground: #101822;
+  --nav-text: #e8ecf3;
+  --nav-item: #c7d0de;
+  --nav-rule: #263246;
+  --nav-meta: #94a1b5;
+  --nav-meta-dim: #94a1b5;
+  --warn-bg: #3a1d22;
+  --warn-ink: #ff9a9a;
+  --good-bg: #16302a;
+  --good-ink: #6fd4a4;
+  --highlight: #ff5d6e;
+  --highlight-ink: #ff8a96;
+  --highlight-title: #ff8a96;
+  --highlight-soft: #3a1f29;
+  --overlay-scrim: rgba(0, 0, 0, .55);
+  --overlay-shadow: 0 18px 48px -18px rgba(0, 0, 0, .7);
+  --font-serif: 'Space Grotesk', 'Inter', sans-serif;
+  --font-sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --radius-card: 14px;
+  --radius-panel: 14px;
+}
+
+/* Pastel · a soft gradient behind cards in pale lilac. */
+html[data-theme="pastel"]:not(:has(.print-sheet)) {
+  --ground: #f6effb;
+  --surface: #fffafd;
+  --panel: #f1e8fa;
+  --inset: #f6ecf9;
+  --on-accent: #ffffff;
+  --ink: #2a2150;
+  --ink-secondary: #4b3d82;
+  --ink-body: #4a4075;
+  --ink-muted: #5a5080;
+  --ink-tertiary: #685d93;
+  --ink-label: #a3416a;
+  --rule: #dccbea;
+  --rule-strong: #c9b4dd;
+  --rule-soft: #eadcf3;
+  --rule-faint: #f1e8fa;
+  --accent: #5f4f9c;
+  --accent-hover: #4b3d82;
+  --accent-from: #5f4f9c;
+  --accent-to: #5f4f9c;
+  --nav-ground: #f8ecf6;
+  --nav-text: #4b3d82;
+  --nav-item: #5f4f9c;
+  --nav-rule: #eadcf3;
+  --nav-meta: #685d93;
+  --nav-meta-dim: #685d93;
+  --warn-bg: #fbe4ea;
+  --warn-ink: #a8384f;
+  --good-bg: #e2f4ec;
+  --good-ink: #2a7458;
+  --highlight: #e5799f;
+  --highlight-ink: #a3416a;
+  --highlight-title: #a3416a;
+  --highlight-soft: #fbe3ee;
+  --overlay-scrim: rgba(42, 33, 80, .3);
+  --overlay-shadow: 0 18px 48px -18px rgba(42, 33, 80, .3);
+  --font-serif: 'Nunito', 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Nunito', 'Helvetica Neue', Arial, sans-serif;
+  --radius-card: 20px;
+  --radius-panel: 20px;
+}
+html[data-theme="pastel"]:not(:has(.print-sheet)),
+html[data-theme="pastel"]:not(:has(.print-sheet)) body {
+  background: linear-gradient(135deg, #ffe6ee 0%, #f1e6ff 45%, #dcf4ea 100%) fixed;
+}
+html[data-theme="pastel"]:not(:has(.print-sheet)) .shell > .nav {
+  background: linear-gradient(180deg, #fde7f0, #ece3fb 55%, #dff3ea);
+}
+
+/*
+ * Marigold · the new look (Update 4, Phase 9): plum, marigold and rani pink on
+ * ivory, Playfair Display over Poppins. Modern first and a little Bollywood —
+ * the colours of a wedding season, not its ornament. A theme before it is the
+ * default (D20), so the teacher's look stays one click away. Every pair
+ * tests/themes.spec.ts measures was checked before it was written: the lowest
+ * body-text ratio is 5.98:1.
+ */
+html[data-theme="marigold"]:not(:has(.print-sheet)) {
+  --ground: #fdf6ec;
+  --surface: #fffbf4;
+  --panel: #f8ecdb;
+  --inset: #f6e8d4;
+  --on-accent: #fffbf4;
+  --ink: #2a0e2c;
+  --ink-secondary: #4a1449;
+  --ink-body: #3d2140;
+  --ink-muted: #5a3656;
+  --ink-tertiary: #6a4265;
+  --ink-label: #a0123f;
+  --rule: #e6d1ad;
+  --rule-strong: #d6bb8c;
+  --rule-soft: #efdfc4;
+  --rule-faint: #f5ead6;
+  --accent: #5c1a5f;
+  --accent-hover: #76236f;
+  --accent-from: #5c1a5f;
+  --accent-to: #8c2a6e;
+  --nav-ground: #f8e9d2;
+  --nav-text: #4a1449;
+  --nav-item: #5c1a5f;
+  --nav-rule: #ecd8b6;
+  --nav-meta: #674061;
+  --nav-meta-dim: #674061;
+  --warn-bg: #fbe2e0;
+  --warn-ink: #94192a;
+  --good-bg: #e5f0e1;
+  --good-ink: #2d6438;
+  --highlight: #e0951b;
+  --highlight-ink: #a0123f;
+  --highlight-title: #b0215a;
+  --highlight-soft: #fbe7cf;
+  --overlay-scrim: rgba(42, 14, 44, .35);
+  --overlay-shadow: 0 18px 48px -18px rgba(42, 14, 44, .4);
+  --font-serif: 'Playfair Display', 'Didot', Georgia, serif;
+  --font-sans: 'Poppins', 'Helvetica Neue', Arial, sans-serif;
+  --radius-card: 18px;
+  --radius-panel: 18px;
+}
+/* A warm light behind the page: marigold from the top corner, rani from the bottom. */
+html[data-theme="marigold"]:not(:has(.print-sheet)),
+html[data-theme="marigold"]:not(:has(.print-sheet)) body {
+  background-color: #fdf6ec;
+  background-image:
+    radial-gradient(1100px 520px at 100% -8%, rgba(224, 149, 27, .12), transparent 62%),
+    radial-gradient(900px 480px at -8% 108%, rgba(176, 33, 90, .07), transparent 60%);
+  background-attachment: fixed;
+}
+html[data-theme="marigold"]:not(:has(.print-sheet)) .shell > .nav {
+  background: linear-gradient(180deg, #fbefdc 0%, #f8e9d2 60%, #f5e1c6 100%);
+}
+/* The primary button: plum into rani, lifted, with no navy edge. */
+html[data-theme="marigold"]:not(:has(.print-sheet)) .button:not(.button--ghost) {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--accent-from) 0%, var(--accent-to) 100%);
+  box-shadow: 0 6px 18px -10px rgba(92, 26, 95, .55);
+}
+html[data-theme="marigold"]:not(:has(.print-sheet)) .button:not(.button--ghost):hover:not(:disabled) {
+  background: linear-gradient(135deg, #76236f 0%, #a0245f 100%);
+}
+/* A page's title, with a short marigold thread under it. */
+html[data-theme="marigold"]:not(:has(.print-sheet)) .page-head__title::after {
+  content: ''; display: block; width: 56px; height: 3px; margin-top: 10px; border-radius: 2px;
+  background: linear-gradient(90deg, #e0951b, #b0215a);
+}

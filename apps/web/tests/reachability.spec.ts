@@ -25,8 +25,10 @@ test.describe('what a person can now reach', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
+    /* Dashboard left the designer's sidebar in preview36 (layer 26); it is
+       Designer House's Production Home tab, reached that way in dashboard.spec. */
     for (const [key, href] of [
-      ['dashboard', '/dashboard'],
+      ['merchandise', '/merchandise'], ['dh-styling', '/designer/styling'], ['dh-clients', '/designer/clients'],
       ['vendors', '/vendors'],
       ['scene', '/scene'], ['characters', '/characters'],
       ['projects', '/projects'],
@@ -368,6 +370,22 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
   // Update 3, Prompt 3b: every send to a workshop is a request, read here.
   '/tailor-requests',
+  // Update 4, Phase 2: a new production's full-page setup.
+  '/projects/new',
+  // Update 4, Phase 2: Designer House's Projects and Team hierarchy tabs, and "Prepare a proposal".
+  '/designer/projects', '/designer/hierarchy', '/designer/proposal',
+  // Update 4, Phase 3: the Discussion room.
+  '/discussion',
+  // Update 4, Phase 4: the Library.
+  '/library',
+  // Update 4, Phase 5: Billing's bank statements, and bills kept from paper.
+  '/designer/billing/statements', '/designer/billing/upload',
+  // Update 4, Phase 6: freelance gigs, and the Shop.
+  '/gigs', '/shop',
+  // Update 4, Phase 7: Costume AI research over everything you keep, Ask Costume AI, the Image workspace and Video transcription.
+  '/research', '/ask', '/image-workspace', '/transcription',
+  // Update 4, Phase 8: Plans & pricing, Customer care, and the eight roles.
+  '/plans', '/care', '/roles',
 ];
 
 /*
@@ -400,6 +418,11 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/vendors/${NOWHERE_ID}/shipping/${NOWHERE_ID}/label`,
   // One request as a job card.
   `/tailor-requests/${NOWHERE_ID}/print`,
+  // Update 4, Phase 2: a production's merchandise plan on letterhead, and its proposal.
+  `/projects/${NOWHERE_ID}/merch/print`,
+  `/projects/${NOWHERE_ID}/proposal/print`,
+  // Update 4, Phase 7: a transcript on letterhead.
+  `/transcription/print?transcript=${NOWHERE_ID}`,
 ];
 
 /*
@@ -506,6 +529,12 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     // The old Clientele and Material Requests addresses redirect to tabs that are scanned here too.
     `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/requests`,
+    // Update 4, Phase 2: a production's profile, every tab, and its setup.
+    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit']
+      .map((tab) => `/projects/${NOWHERE_ID}${tab}`),
+    // Update 4, Phase 6: a production house's profile, and one gig.
+    `/houses/${NOWHERE_ID}`,
+    `/gigs/${NOWHERE_ID}`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -600,6 +629,15 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       // A request as a job card, on either side: scanned above with a placeholder id.
       '/tailor-requests/[id]/print',
       '/tailor/requests/[id]/print',
+      // Update 4, Phase 2: a production's profile, its tabs, setup and printed plan, scanned above by id.
+      '/projects/[id]', '/projects/[id]/cast', '/projects/[id]/looks', '/projects/[id]/locations', '/projects/[id]/songs',
+      '/projects/[id]/scenes', '/projects/[id]/budget', '/projects/[id]/vendors', '/projects/[id]/tailors',
+      '/projects/[id]/brands', '/projects/[id]/merch', '/projects/[id]/glossary', '/projects/[id]/house',
+      '/projects/[id]/edit', '/projects/[id]/merch/print',
+      '/projects/[id]/proposal', '/projects/[id]/proposal/print',
+      '/houses/[id]', '/gigs/[id]',
+      // Update 4, Phase 7: a transcript, printed; scanned above with a placeholder id in its query.
+      '/transcription/print',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

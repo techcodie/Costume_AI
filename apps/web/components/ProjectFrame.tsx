@@ -1,0 +1,155 @@
+/**
+ * ONE PRODUCTION'S PROFILE FRAME (preview36 layer 23 `projectProfile`, with
+ * layer 27's banner, metadata and cast carousel).
+ *
+ * The banner's stored facts — cover, type, house, genre, director, scripts and
+ * the parser's scene count — are read here, on the server. The details a
+ * production has no column for yet (logline, language, shoot dates and the
+ * rest) are `ProjectBannerDetails`, read from this browser. The cast strip is
+ * the parser's characters with the actors your team linked to them.
+ *
+ * A production that is not in this organisation is a 404 panel, and one that
+ * could not be read says so; neither renders the tab underneath.
+ */
+import Link from 'next/link';
+
+import {
+  PROJECT_STATUS_LABEL, currentScript, loadActors, loadCharacters, loadProject, loadScripts,
+  type CastActor, type Loaded, type ProjectScript, type ProjectSummary, type RosterCharacter,
+} from '../lib/project-profile';
+import { projectTabs } from '../lib/project-tabs';
+import { readSession } from '../lib/proxy';
+import { ProjectBannerDetails, SwitchAndOpen } from './ProjectBannerDetails';
+import { PageShell } from './PageShell';
+import { SectionTabs } from './SectionTabs';
+import { ApiUnreachable, NoSession } from './StatePanels';
+
+/** The design's title: the last word emphasised, as every page title here is. */
+export function emphasisedTitle(title: string): React.ReactNode {
+  const at = title.trimEnd().lastIndexOf(' ');
+  if (at <= 0) return <em>{title}</em>;
+  return <>{title.slice(0, at + 1)}<em>{title.slice(at + 1)}</em></>;
+}
+
+/** What a tab is given: the production, read once here, and whether it is the session's. */
+export interface ProjectContext { project: ProjectSummary; current: boolean }
+
+export async function ProjectFrame({ projectId, tab, render }: {
+  projectId: string;
+  /** The profile tab this page is (`lib/project-tabs.ts`). */
+  tab: string;
+  /** The tab's content. Called only once the production has been read; it may read more itself. */
+  render: (ctx: ProjectContext) => React.ReactNode | Promise<React.ReactNode>;
+}): Promise<React.ReactElement> {
+  const session = await readSession();
+  if (session === null) {
+    return <PageShell active="project" title={<>Pro<em>ject</em></>} crumb="Not signed in"><NoSession /></PageShell>;
+  }
+  const loaded = await loadProject(session, projectId);
+  if (!loaded.ok) {
+    return (
+      <PageShell active="project" title={<>Pro<em>ject</em></>} crumb={loaded.status === 404 ? 'Not found' : 'Could not be read'}>
+        {loaded.status === 404 ? (
+          <section className="panel panel--empty" data-testid="project-not-found">
+            <div className="panel__eyebrow">NOT FOUND</div>
+            <h2 className="panel__headline">No production here has that address</h2>
+            <p><Link href="/projects">See every production</Link></p>
+          </section>
+        ) : <ApiUnreachable what="This production" />}
+      </PageShell>
+    );
+  }
+  const p = loaded.value;
+  const [scripts, characters, actors] = await Promise.all([
+    loadScripts(session, p.id), loadCharacters(session, p.id), loadActors(session),
+  ]);
+  const script = scripts.ok ? currentScript(scripts.value) : undefined;
+  const current = session.projectId === p.id;
+  const body = await render({ project: p, current });
+
+  return (
+    <PageShell
+      active="project"
+      title={emphasisedTitle(p.title)}
+      crumb={[p.contentLabel, p.houseName].filter((x) => x !== null).join(' · ') || 'No type or production house set'}
+      item={p.title}
+      action={<Link className="button button--primary" href={`/projects/${p.id}/edit`} data-testid="project-edit">Edit project details</Link>}
+    >
+      <ProjectBanner project={p} script={script} scripts={scripts} current={current} />
+      <CastStrip projectId={p.id} characters={characters} actors={actors} />
+      <SectionTabs tabs={projectTabs(p.id)} active={tab} label={`${p.title}: parts`} testid="project-tab" variant="profile" />
+      <div className="prj__body" data-testid={`project-body-${tab}`}>{body}</div>
+    </PageShell>
+  );
+}
+
+function ProjectBanner({ project: p, script, scripts, current }: {
+  project: ProjectSummary;
+  script: ProjectScript | undefined;
+  scripts: Loaded<ProjectScript[]>;
+  current: boolean;
+}): React.ReactElement {
+  const facts: [string, string][] = [];
+  if (p.status !== null) facts.push(['Status', PROJECT_STATUS_LABEL[p.status] ?? p.status]);
+  if (p.genre.length > 0) facts.push(['Genre', p.genre.join(', ')]);
+  if (p.director !== null && p.director !== '') facts.push(['Director', p.director]);
+  if (script !== undefined) {
+    facts.push(['Scenes', script.sceneCount === null ? '—' : `${script.sceneCount}, as the parser read them`]);
+    facts.push(['Script', script.filename]);
+  }
+  return (
+    <section className="prj__banner" data-testid="project-banner" data-project={p.id}>
+      <ProjectBannerDetails projectId={p.id} title={p.title} cover={p.coverUrl} typeLabel={p.contentLabel} houseName={p.houseName}>
+        <dl className="prj__facts" data-testid="project-facts">
+          {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+        <div className="prj__acts">
+          {script === undefined ? (
+            <span className="tprof__muted" data-testid="project-no-script">
+              {!scripts.ok ? 'Its scripts could not be read.' : scripts.value.length === 0 ? 'No script yet.' : 'Its script is still being read.'}
+            </span>
+          ) : (
+            <Link className="button button--ghost button--sm" href={`/content-studio/${script.id}`} data-testid="project-view-script">View script</Link>
+          )}
+          <SwitchAndOpen projectId={p.id} current={current} href="/scene" label="Open in Scene Studio" testid="project-open-studio" />
+        </div>
+      </ProjectBannerDetails>
+    </section>
+  );
+}
+
+function CastStrip({ projectId, characters, actors }: {
+  projectId: string;
+  characters: Loaded<RosterCharacter[]>;
+  actors: Loaded<CastActor[]>;
+}): React.ReactElement | null {
+  if (!characters.ok) {
+    return <p className="tprof__muted" data-testid="project-cast-unreadable">The cast could not be read.</p>;
+  }
+  if (characters.value.length === 0) return null;
+  /* Who plays whom, by the character's id: the link your team made. */
+  const actorOf = new Map<string, string>();
+  if (actors.ok) {
+    for (const a of actors.value) {
+      for (const c of a.castAs) if (c.projectId === projectId) actorOf.set(c.characterId, a.name);
+    }
+  }
+  return (
+    <section className="prj__cast" aria-label="Cast" data-testid="project-cast-strip">
+      <div className="prj__strip-head">
+        <span className="prj__kicker">Cast · {characters.value.length}</span>
+        <Link className="prj__more" href={`/projects/${projectId}/cast`}>All cast</Link>
+      </div>
+      <ul className="prj__carousel">
+        {characters.value.map((c) => (
+          <li key={c.id}>
+            <Link className="prj__cast-card" href={`/characters/${c.id}`} data-testid="project-cast-card" data-character={c.id}>
+              <b>{actorOf.get(c.id) ?? (actors.ok ? 'No actor yet' : 'Actor not read')}</b>
+              <small>as {c.canonicalName}</small>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

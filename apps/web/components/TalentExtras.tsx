@@ -1,0 +1,203 @@
+'use client';
+
+/**
+ * A FREELANCER'S PROFILE, WHAT preview36 ADDED (layers 26 and 34 `portfolio`
+ * and `hireForm`): hire them for a production, messages, documents and notes,
+ * and their charges.
+ *
+ * HIRE is real: it records a job with them through the talent jobs route, the
+ * same one the Community page uses, on the production chosen (the job's own
+ * column). The date it is needed by has no column, so it is written into the
+ * brief, where it can be read. Nothing is sent to them: a freelancer here has
+ * no account, and the panel says to email or call to agree it.
+ *
+ * MESSAGES are kept in this browser and reach nobody, which the panel says
+ * under the box; their email and phone are offered beside it. DOCUMENTS &
+ * NOTES and CHARGES are kept in this browser too. The design's simulated
+ * replies, made-up experience, languages and availability are not copied.
+ */
+import { useState } from 'react';
+
+import { deleteFile, newId, orgKey, putFile, readFile } from '../lib/preview-store';
+import { mailtoLink, telLink } from '../lib/project-preview';
+import { usePreviewDoc } from '../lib/use-preview-doc';
+import { PreviewNote, toast } from './Preview';
+
+interface Kept {
+  messages: { id: string; at: string; text: string }[];
+  notes: string;
+  docs: { id: string; fileId: string; name: string; type: string; size: number; addedAt: string }[];
+  charges: { id: string; service: string; unit: string; charge: string }[];
+}
+const EMPTY: Kept = { messages: [], notes: '', docs: [], charges: [] };
+const MAX_DOC_BYTES = 20 * 1024 * 1024;
+
+export function TalentExtras({ orgId, talent, productions, onHired }: {
+  orgId: string;
+  talent: { id: string; name: string; role: string; email: string | null; phone: string | null };
+  productions: { id: string; title: string }[];
+  /** Called once a job is recorded, so the profile's own job list reloads. */
+  onHired: () => void;
+}): React.ReactElement {
+  const { state, value: kept, save } = usePreviewDoc<Kept>(orgKey(orgId, `talent:${talent.id}`), EMPTY);
+  const [message, setMessage] = useState('');
+  const [hire, setHire] = useState({ projectId: productions[0]?.id ?? '', neededBy: '', brief: '', budget: '' });
+  const [hiring, setHiring] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const ready = state === 'ready';
+  const mail = talent.email === null ? null : mailtoLink(talent.email);
+  const tel = talent.phone === null ? null : telLink(talent.phone);
+  const set = (patch: Partial<Kept>): void => { void save({ ...kept, ...patch }); };
+
+  const recordHire = async (): Promise<void> => {
+    const production = productions.find((p) => p.id === hire.projectId);
+    if (production === undefined) { setProblem('Choose the production.'); return; }
+    if (hire.brief.trim() === '') { setProblem('Write what you are hiring them for.'); return; }
+    setHiring(true); setProblem(null);
+    try {
+      const r = await fetch('/api/talent-jobs', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: (hire.brief.trim().split('\n')[0] ?? '').slice(0, 200),
+          brief: `${hire.brief.trim()}${hire.neededBy === '' ? '' : `\n\nNeeded by ${hire.neededBy}.`}`.slice(0, 4000),
+          role: talent.role,
+          budgetNote: hire.budget.trim() === '' ? null : hire.budget.trim().slice(0, 80),
+          talentId: talent.id,
+          projectId: production.id,
+        }),
+      });
+      if (!r.ok) {
+        const body = (await r.json().catch(() => ({}))) as { error?: string };
+        setProblem(`The job was not recorded: ${body.error ?? `the server answered ${r.status}`}.`);
+        return;
+      }
+      setHire({ ...hire, brief: '', budget: '', neededBy: '' });
+      toast(`Job recorded with ${talent.name}. Nothing was sent to them.`);
+      onHired();
+    } finally {
+      setHiring(false);
+    }
+  };
+
+  return (
+    <>
+      <section className="tprof__panel" aria-label={`Hire ${talent.name}`} data-testid="talent-hire">
+        <h3 className="tprof__panel-title">Hire {talent.name}</h3>
+        <p className="tprof__muted">This records the job for your team. Nothing is sent to {talent.name}: email or call to agree it.</p>
+        <div className="tex__grid">
+          <label className="gig__field"><span>For the production</span>
+            <select className="phx__input" value={hire.projectId} onChange={(e) => setHire({ ...hire, projectId: e.target.value })} data-testid="talent-hire-project">
+              {productions.length === 0 ? <option value="">No productions could be read</option> : null}
+              {productions.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            </select></label>
+          <label className="gig__field"><span>Needed by</span>
+            <input className="phx__input" type="date" value={hire.neededBy} onChange={(e) => setHire({ ...hire, neededBy: e.target.value })} data-testid="talent-hire-date" /></label>
+          <label className="gig__field"><span>Budget</span>
+            <input className="phx__input" placeholder="₹25,000" value={hire.budget} onChange={(e) => setHire({ ...hire, budget: e.target.value })} data-testid="talent-hire-budget" /></label>
+          <label className="gig__field gig__field--wide"><span>What you are hiring them for</span>
+            <textarea className="phx__input" rows={3} value={hire.brief} onChange={(e) => setHire({ ...hire, brief: e.target.value })} data-testid="talent-hire-brief" /></label>
+        </div>
+        <button type="button" className="button button--primary button--sm" disabled={hiring} onClick={() => { void recordHire(); }} data-testid="talent-hire-save">
+          {hiring ? 'Recording…' : 'Record the job'}
+        </button>
+        {problem === null ? null : <p className="tlib__error" role="alert" data-testid="talent-hire-problem">{problem}</p>}
+      </section>
+
+      <section className="tprof__panel" aria-label="Messages" data-testid="talent-messages">
+        <h3 className="tprof__panel-title">Messages</h3>
+        <PreviewNote state={state} what="These messages, the documents, notes and charges" />
+        {kept.messages.length === 0 ? <p className="tprof__muted">No messages yet.</p> : (
+          <ol className="tex__messages">
+            {kept.messages.map((m) => <li key={m.id} data-testid="talent-message"><span>{m.text}</span><small>{new Date(m.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></li>)}
+          </ol>
+        )}
+        <div className="tex__compose">
+          <input className="phx__input" aria-label={`Message ${talent.name}`} placeholder={`Message ${talent.name}`} value={message} onChange={(e) => setMessage(e.target.value)} disabled={!ready} data-testid="talent-message-text" />
+          <button
+            type="button"
+            className="button button--ghost button--sm"
+            disabled={!ready || message.trim() === ''}
+            onClick={() => { set({ messages: [...kept.messages, { id: newId(), at: new Date().toISOString(), text: message.trim() }] }); setMessage(''); }}
+            data-testid="talent-message-send"
+          >
+            Keep the message
+          </button>
+        </div>
+        <p className="tprof__muted" data-testid="talent-message-note">
+          Not connected yet: {talent.name} does not receive these.
+          {mail === null && tel === null ? ' No email or phone is recorded for them.' : ' Reach them directly:'}
+          {mail === null ? null : <> <a href={mail}>{talent.email}</a></>}
+          {tel === null ? null : <> <a href={tel}>{talent.phone}</a></>}
+        </p>
+      </section>
+
+      <section className="tprof__panel" aria-label="Documents and notes" data-testid="talent-docs">
+        <h3 className="tprof__panel-title">Documents &amp; notes</h3>
+        {kept.docs.length === 0 ? <p className="tprof__muted">No documents kept.</p> : (
+          <ul className="tex__docs">
+            {kept.docs.map((d) => (
+              <li key={d.id} data-testid="talent-doc" data-doc={d.id}>
+                <span>{d.name}</span>
+                <small>{Math.max(1, Math.round(d.size / 1024))} KB</small>
+                <button type="button" className="room__link" onClick={() => {
+                  void readFile(d.fileId).then((blob) => {
+                    if (blob === null) { toast('That file is not kept in this browser any more.'); return; }
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url; a.download = d.name; a.click();
+                    URL.revokeObjectURL(url);
+                  });
+                }}>Download</button>
+                <button type="button" className="room__link" onClick={() => { void deleteFile(d.fileId); set({ docs: kept.docs.filter((x) => x.id !== d.id) }); }}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <label className="button button--ghost button--sm know__upload">
+          + Keep a document
+          <input
+            type="file"
+            className="visually-hidden"
+            disabled={!ready}
+            data-testid="talent-doc-add"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f === undefined) return;
+              if (f.size > MAX_DOC_BYTES) { toast('That file is over 20 MB; this browser keeps documents up to 20 MB.'); return; }
+              void putFile(f).then((fileId) => {
+                if (fileId === null) { toast('This browser could not keep the file.'); return; }
+                set({ docs: [...kept.docs, { id: newId(), fileId, name: f.name, type: f.type, size: f.size, addedAt: new Date().toISOString() }] });
+              });
+            }}
+          />
+        </label>
+        <label className="dcreate__field"><span>Notes</span>
+          <textarea className="phx__input" rows={3} placeholder="How they work, what to ask for, what went well" value={kept.notes} onChange={(e) => set({ notes: e.target.value })} disabled={!ready} data-testid="talent-notes" /></label>
+      </section>
+
+      <section className="tprof__panel" aria-label="Charges" data-testid="talent-charges">
+        <h3 className="tprof__panel-title">Charges</h3>
+        <p className="tprof__muted">Their rates for each kind of work, as they quoted them to you.</p>
+        {kept.charges.length === 0 ? null : (
+          <table className="phx__table tex__charges">
+            <thead><tr><th scope="col">Service</th><th scope="col">Unit</th><th scope="col">Charge</th><th scope="col" aria-label="Remove" /></tr></thead>
+            <tbody>
+              {kept.charges.map((c) => (
+                <tr key={c.id} data-testid="talent-charge" data-charge={c.id}>
+                  <td><input className="phx__input" aria-label="Service" value={c.service} onChange={(e) => set({ charges: kept.charges.map((x) => (x.id === c.id ? { ...x, service: e.target.value } : x)) })} data-testid="talent-charge-service" /></td>
+                  <td><input className="phx__input" aria-label="Unit" placeholder="per design" value={c.unit} onChange={(e) => set({ charges: kept.charges.map((x) => (x.id === c.id ? { ...x, unit: e.target.value } : x)) })} /></td>
+                  <td><input className="phx__input" aria-label="Charge" placeholder="₹2,800" value={c.charge} onChange={(e) => set({ charges: kept.charges.map((x) => (x.id === c.id ? { ...x, charge: e.target.value } : x)) })} data-testid="talent-charge-amount" /></td>
+                  <td><button type="button" className="room__link" onClick={() => set({ charges: kept.charges.filter((x) => x.id !== c.id) })}>Remove</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <button type="button" className="button button--ghost button--sm" disabled={!ready} onClick={() => set({ charges: [...kept.charges, { id: newId(), service: '', unit: '', charge: '' }] })} data-testid="talent-charge-add">
+          + Add a charge
+        </button>
+      </section>
+    </>
+  );
+}

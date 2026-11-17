@@ -9,6 +9,7 @@
 import type { Metadata } from 'next';
 
 import { PrintButtonClient } from '../../../../../../app/measurements/specs/[id]/print/PrintButtonClient';
+import { PrintTemplatePicker } from '../../../../../../components/PrintTemplatePicker';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../../components/SamplePrintNote';
 import { ApiUnreachable, NoSessionPrint } from '../../../../../../components/StatePanels';
 import type { SalesBill } from '../../../../../../components/DesignerOperations';
@@ -45,7 +46,7 @@ export default async function SalesBillPrint({ params }: { params: Promise<{ id:
   const stamp = STAMP[bill.status] ?? null;
   return (
     <main className="print-sheet" data-testid="sales-bill-print" data-status={bill.status}>
-      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref="/designer/billing/sales" backLabel="Back to sales bills" /></div>
+      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref="/designer/billing/sales" backLabel="Back to sales bills" /><PrintTemplatePicker /></div>
       <SamplePrintNote demo={demo} />
       {stamp === null ? null : <p className="budget-voucher__stamp" data-testid="sales-bill-print-stamp">{stamp}</p>}
       <header className="print-sheet__header">

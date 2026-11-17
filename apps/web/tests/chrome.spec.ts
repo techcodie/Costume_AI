@@ -64,11 +64,11 @@ test.describe('the sidebar', () => {
     const rendered = await items.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-testid')));
     expect(rendered).toEqual(GROUPS.flatMap((g) => g.items.map((i) => `nav-${i.key}`)));
 
-    // preview25's designer groups (markup 6140–6213). The labels are written
-    // in sentence case and drawn as uppercase kickers by CSS.
+    // preview36's designer groups (layers 26, 30, 31 and 34). The labels are
+    // written in sentence case and drawn as uppercase kickers by CSS.
     const labels = page.locator('.nav__groups .nav__group-label > span:first-child');
     await expect(labels).toHaveCount(GROUPS.length);
-    await expect(labels).toHaveText(['My Space', 'Operations', 'Workspace', 'Production', 'Inspiration']);
+    await expect(labels).toHaveText(['My Space', 'Design Studio', 'Operations', 'Resources', 'Inspiration']);
   });
 
   test('only an unbuilt item is disabled; Operations and the rest link to their routes', async ({ page, context }) => {
@@ -125,15 +125,19 @@ test.describe('the sidebar', () => {
     await expect(page).toHaveURL(/\/settings$/);
   });
 
+  /* preview36 layer 27: + New Project opens the full-page setup rather than a
+     dialog. What it must still do is the same: create the production, and make
+     it the one you are in. */
   test('+ New Project creates a production and switches to it', async ({ page, context }) => {
     const org = await seedOrg('chrome-new-project');
     await useSession(context, org);
     await page.goto('/scene');
     await page.getByTestId('sidebar-new-project').click();
-    await expect(page.getByTestId('new-project-dialog')).toBeVisible();
-    await page.getByTestId('new-project-name').fill('Harbour Lights');
-    await page.getByTestId('new-project-create').click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/projects\/new$/);
+    await expect(page.getByTestId('setup-save')).toBeEnabled();
+    await page.getByTestId('setup-title').fill('Harbour Lights');
+    await page.getByTestId('setup-save').click();
+    await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
     await expect(page.getByTestId('sidebar-production')).toContainText('Harbour Lights');
     const created = await withSql((sql) => sql<{ n: string }[]>`
       select count(*)::text as n from projects where org_id = ${org.orgId}::uuid and title = 'Harbour Lights'`);
@@ -172,10 +176,13 @@ test.describe('the Menu bar and the corner button', () => {
   test('a Menu page lights its dropdown or link, and no sidebar item', async ({ page, context }) => {
     const org = await seedOrg('chrome-menu-lit');
     await useSession(context, org);
+    /* Menu-only pages. Clients, Design & styling and Merchandise are in the
+       sidebar too since preview36, so the sidebar lights them
+       (navigation.spec's LIT list), not this bar. */
     for (const [route, testid] of [
-      ['/designer/clients', 'menu-people'], ['/designer/closet', 'menu-library'],
-      ['/designer/styling', 'menu-create'], ['/embroidery', 'menu-create'],
-      ['/merchandise', 'workspace-merchandise'], ['/marketplace', 'workspace-marketplace'],
+      ['/designer/closet', 'menu-library'], ['/designer/shops', 'menu-library'],
+      ['/design-requests', 'menu-create'], ['/embroidery', 'menu-create'],
+      ['/marketplace', 'workspace-marketplace'],
       ['/graphic-designers', 'workspace-graphic-designers'],
     ] as const) {
       await page.goto(route);

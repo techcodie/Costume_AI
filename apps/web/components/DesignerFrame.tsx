@@ -6,10 +6,15 @@
  * Designer Home had a left rail of five groups. preview25 merged it into
  * "Designer House" and moved its groups out (layer 23): Operations into the
  * sidebar, People, My Library and Create into the Menu bar across the top of
- * every page. So this frame no longer draws a rail; each screen passes its own
- * key to `PageShell`, and the sidebar or the Menu bar marks it current. The
- * two screens that are Designer House itself — Overview and Research notes —
- * share a tab strip here.
+ * every page. preview36 moved more of them into the sidebar: Clients and
+ * Vendors into Resources, Articles as "Articles & knowledge", and the Create
+ * screens into the Design Studio group. So this frame draws no rail; each
+ * screen passes its own key to `PageShell`, and the sidebar or the Menu bar
+ * marks it current. A screen that is a sidebar item of its own takes its
+ * breadcrumb from that item; a Menu-only screen reads "Designer House › …".
+ * The screens that are Designer House itself — Overview, Projects, Team
+ * hierarchy and Research notes — share its projects strip and tab row here
+ * (`HouseHeader`, which Production Home shows too).
  *
  * ── THE COUNTS ──
  *
@@ -18,11 +23,12 @@
  * entries. A count shows only when its read succeeded; a failed read shows
  * nothing rather than a 0.
  */
-import { DESIGNER_GROUPS } from '../lib/designer-nav';
+import { DESIGNER_GROUPS, HOUSE_SCREENS } from '../lib/designer-nav';
+import { sidebarKeyFor } from '../lib/nav';
 import { apiFetch, readSession } from '../lib/proxy';
+import { HouseHeader } from './DesignerHouse';
 import { NoSession } from './StatePanels';
 import { PageShell } from './PageShell';
-import { SectionTabs } from './SectionTabs';
 
 async function counts(): Promise<Record<string, number | null>> {
   const session = await readSession();
@@ -52,22 +58,21 @@ async function counts(): Promise<Record<string, number | null>> {
 
 const OPERATIONS = ['billing', 'couriers', 'inventory', 'patterns'];
 
+/** Screens of this frame that are neither a rail entry nor an Operations item. */
+const OWN_LABELS: Record<string, string> = { projects: 'Projects', hierarchy: 'Team hierarchy', proposal: 'Prepare a proposal' };
+
 /**
- * The page key each Designer screen passes to PageShell. Overview and Research
- * notes are Designer House; Operations are sidebar items under their own keys;
- * the rest are Menu bar entries (`dh-…`, see `MENU_DROPDOWNS` in lib/nav.ts).
+ * The page key each Designer screen passes to PageShell. Overview, Projects,
+ * Team hierarchy and Research notes are Designer House; "Prepare a proposal"
+ * is a Menu bar link; Operations are sidebar items under their own keys; the
+ * rest are Menu bar entries (`dh-…`, see `MENU_DROPDOWNS` in lib/nav.ts).
  */
 function pageKey(active: string): string {
   if (active === 'overview') return 'designer';
-  if (active === 'research') return 'designer-research';
+  if (['research', 'projects', 'hierarchy', 'proposal'].includes(active)) return `designer-${active}`;
   if (OPERATIONS.includes(active)) return active;
   return `dh-${active}`;
 }
-
-const HOUSE_TABS = [
-  { key: 'overview', label: 'Overview', href: '/designer' },
-  { key: 'research', label: 'Research notes', href: '/designer/research' },
-] as const;
 
 export async function DesignerFrame({ active, title, children }: {
   /** The screen: `overview`, `research`, `billing`, `clients`, … */
@@ -84,19 +89,23 @@ export async function DesignerFrame({ active, title, children }: {
     );
   }
   const n = await counts();
-  const label = DESIGNER_GROUPS.flatMap((g) => g.entries).find((e) => e.key === active)?.label;
-  const house = active === 'overview' || active === 'research';
+  const label = DESIGNER_GROUPS.flatMap((g) => g.entries).find((e) => e.key === active)?.label ?? OWN_LABELS[active];
+  const house = HOUSE_SCREENS.includes(active);
+  const key = pageKey(active);
+  /* A sidebar item of its own (Billing, Clients, Design & styling, …): the
+     breadcrumb is that item, as on any other sidebar page. */
+  const ownItem = sidebarKeyFor(key) === key;
   return (
     <PageShell
-      active={pageKey(active)}
+      active={key}
       title={title}
       crumb="Your work across productions"
-      item={active === 'overview' || OPERATIONS.includes(active) ? undefined : label}
-      section={house || OPERATIONS.includes(active) ? undefined : { name: 'Designer House', href: '/designer' }}
+      item={active === 'overview' || ownItem ? undefined : label}
+      section={house || ownItem ? undefined : { name: 'Designer House', href: '/designer' }}
       menuCounts={n}
     >
       <div className="dhome" data-testid="designer-home">
-        {house ? <SectionTabs tabs={HOUSE_TABS} active={active} label="Designer House" testid="designer-entry" /> : null}
+        {house ? <HouseHeader active={active} /> : null}
         <div className="dhome__screen" data-testid={`designer-screen-${active}`}>{children}</div>
       </div>
     </PageShell>

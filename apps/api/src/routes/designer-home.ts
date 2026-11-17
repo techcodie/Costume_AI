@@ -180,39 +180,46 @@ export function registerDesignerHome(app: FastifyInstance, orgRoute: OrgRouteWra
     };
   }));
 
-  /* ── the activity feed ── */
+  /* ── the activity feed ──
+   *
+   * Each event carries `id`, its source row's id: with `kind` it is the
+   * event's identity. Without it a page had only kind, time and label to key
+   * on, and rows written in the same second with the same label (two reviews
+   * of one workshop, a seeded batch) collided — React then drops or repeats
+   * one of them. The id is also the tiebreak for rows of the same time, so the
+   * thirty shown are the same thirty on every read. */
 
   app.get('/v1/activity', orgRoute(async ({ tx, membership }) => {
-    const rows = await tx<{ kind: string; label: string; detail: string | null; href: string | null; at: Date | string; who: string | null; email: string | null }[]>`
-      select e.kind, e.label, e.detail, e.href, e.at, u.display_name as who, u.email
+    const rows = await tx<{ kind: string; id: string; label: string; detail: string | null; href: string | null; at: Date | string; who: string | null; email: string | null }[]>`
+      select e.kind, e.id, e.label, e.detail, e.href, e.at, u.display_name as who, u.email
       from (
-        select 'breakdown' as kind, o.kind as label, null::text as detail, '/history' as href, o.created_at as at, o.created_by as by
+        select 'breakdown' as kind, o.kind as label, null::text as detail, '/history' as href, o.created_at as at, o.created_by as by, o.id::text as id
           from breakdown_operations o
-        union all select 'order', po.title, v.name, '/vendors/' || po.vendor_id || '#orders', po.created_at, po.created_by
+        union all select 'order', po.title, v.name, '/vendors/' || po.vendor_id || '#orders', po.created_at, po.created_by, po.id::text
           from purchase_orders po join vendors v on v.id = po.vendor_id
-        union all select 'request', r.title, v.name, '/vendors/' || r.vendor_id || '/requests', r.created_at, r.created_by
+        union all select 'request', r.title, v.name, '/vendors/' || r.vendor_id || '/requests', r.created_at, r.created_by, r.id::text
           from material_requests r join vendors v on v.id = r.vendor_id
-        union all select 'pattern', p.name, p.garment, case when p.vendor_id is null then '/vendors' else '/vendors/' || p.vendor_id || '/patterns' end, p.created_at, p.created_by
+        union all select 'pattern', p.name, p.garment, case when p.vendor_id is null then '/vendors' else '/vendors/' || p.vendor_id || '/patterns' end, p.created_at, p.created_by, p.id::text
           from patterns p
-        union all select 'message', left(m.body, 80), v.name, '/vendors/' || t.vendor_id || '/requests#thread', m.created_at, m.created_by
+        union all select 'message', left(m.body, 80), v.name, '/vendors/' || t.vendor_id || '/requests#thread', m.created_at, m.created_by, m.id::text
           from messages m join message_threads t on t.id = m.thread_id join vendors v on v.id = t.vendor_id where t.kind = 'vendor'
-        union all select 'shipment', s.title, s.to_label, '/vendors', s.created_at, s.created_by from shipments s
-        union all select 'review', v.name, r.rating::text || ' of 5', '/vendors/' || r.vendor_id, r.created_at, r.created_by
+        union all select 'shipment', s.title, s.to_label, '/vendors', s.created_at, s.created_by, s.id::text from shipments s
+        union all select 'review', v.name, r.rating::text || ' of 5', '/vendors/' || r.vendor_id, r.created_at, r.created_by, r.id::text
           from reviews r join vendors v on v.id = r.vendor_id
-        union all select 'vendor', v.name, v.kind, '/vendors/' || v.id, v.created_at, v.created_by from vendors v
-        union all select 'inventory', i.name, i.category, '/designer/inventory', i.created_at, i.created_by from inventory_items i
-        union all select 'quote', q.title, null, '/vendors/' || q.vendor_id || '/budgeting', q.created_at, q.created_by from style_quotes q
-        union all select 'client', c.name, c.focus, '/designer/clients', c.created_at, c.created_by from personal_clients c
-        union all select 'brand', b.name, b.city, '/designer/brands', b.created_at, b.created_by from brands b
-        union all select 'article', a.title, a.publisher, '/designer/articles', a.created_at, a.created_by from saved_articles a
-        union all select 'closet', li.title, li.brand, '/designer/closet', li.created_at, li.created_by from library_items li where li.library = 'closet'
-        union all select 'note', n.title, null, '/designer/research', n.created_at, n.created_by from research_notes n
+        union all select 'vendor', v.name, v.kind, '/vendors/' || v.id, v.created_at, v.created_by, v.id::text from vendors v
+        union all select 'inventory', i.name, i.category, '/designer/inventory', i.created_at, i.created_by, i.id::text from inventory_items i
+        union all select 'quote', q.title, null, '/vendors/' || q.vendor_id || '/budgeting', q.created_at, q.created_by, q.id::text from style_quotes q
+        union all select 'client', c.name, c.focus, '/designer/clients', c.created_at, c.created_by, c.id::text from personal_clients c
+        union all select 'brand', b.name, b.city, '/designer/brands', b.created_at, b.created_by, b.id::text from brands b
+        union all select 'article', a.title, a.publisher, '/designer/articles', a.created_at, a.created_by, a.id::text from saved_articles a
+        union all select 'closet', li.title, li.brand, '/designer/closet', li.created_at, li.created_by, li.id::text from library_items li where li.library = 'closet'
+        union all select 'note', n.title, null, '/designer/research', n.created_at, n.created_by, n.id::text from research_notes n
           where n.created_by = ${membership.userId}::uuid
       ) e left join users u on u.id = e.by
-      order by e.at desc limit 30`;
+      order by e.at desc, e.kind, e.id limit 30`;
     return {
       events: rows.map((r) => ({
-        kind: r.kind, label: r.label, detail: r.detail, href: r.href,
+        kind: r.kind, id: r.id, label: r.label, detail: r.detail, href: r.href,
         at: r.at instanceof Date ? r.at.toISOString() : String(r.at), who: r.who ?? r.email,
       })),
     };

@@ -34,6 +34,7 @@ import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 
 import { composeOnGarment } from './EmbroideryPlacement';
+import { MerchProductionPanel } from './MerchProductionPanel';
 import { sampleArtwork } from './EmbroideryCanvas';
 import {
   buildPlan, buildRegions, dominantColours, DEFAULT_SETTINGS, DEFAULT_PLACEMENT,
@@ -2513,6 +2514,20 @@ export function MerchandiseCustomizer({
               </>
             )}
           </div>
+
+          {/* preview36 layer 32: print type, pieces, cost, the mockup sheet and
+              "Add to planner". Keyed by the design, so opening another one
+              reads that design's details rather than showing the last one's. */}
+          <MerchProductionPanel
+            key={loadedDesignId ?? 'unsaved'}
+            designId={loadedDesignId}
+            productName={listingName.trim() === '' ? product.name : listingName}
+            productTypeLabel={PRODUCT_TYPE_LABEL[productType] ?? productType}
+            colourName={colourLabel(colorHex)}
+            hasEmbroidery={hasEmbroidery}
+            project={project}
+            previewUrl={listingPreviewUrl}
+          />
 
           {designs.length > 0 ? (
             <div className="merch-customizer__group">

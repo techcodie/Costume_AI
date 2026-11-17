@@ -54,6 +54,8 @@ export const BILLING_TABS = [
   { key: 'orders', label: 'Purchase orders', href: '/designer/billing/orders' },
   { key: 'vouchers', label: 'Vouchers', href: '/designer/billing/vouchers' },
   { key: 'expenses', label: 'Expenses', href: '/designer/billing/expenses' },
+  /* preview36 layer 26: the sixth tab. Kept in this browser for now (BillingPreview.tsx). */
+  { key: 'statements', label: 'Bank statements', href: '/designer/billing/statements' },
 ] as const;
 
 export function BillingTabs({ current }: { current: (typeof BILLING_TABS)[number]['key'] }): React.ReactElement {

@@ -28,20 +28,22 @@ test.describe('the frame', () => {
   /*
    * preview25 merged Designer Home into "Designer House" and moved its rail
    * out (layer 23): the sidebar's MY SPACE opens it, Overview and Research
-   * notes are its tabs, and People and My Library are Menu bar dropdowns whose
-   * entries kept the rail's `designer-entry-*` test ids (Prompt 2b).
+   * notes are its tabs, and My Library is a Menu bar dropdown whose entries
+   * kept the rail's `designer-entry-*` test ids (Prompt 2b). preview36 moved
+   * Clients and Vendors from the Menu bar's People into the sidebar's
+   * Resources, and Production Home (/dashboard) became a Designer House tab.
    */
-  test('the sidebar opens Designer House; its screens are its tabs and the Menu bar\'s entries, none disabled', async ({ page, context }) => {
+  test('the sidebar opens Designer House; its screens are its tabs, sidebar items and the Menu bar\'s entries, none disabled', async ({ page, context }) => {
     await signedIn(page, context, 'dh-frame');
     await page.goto('/scene');
     await page.getByTestId('nav-designer').click();
     await expect(page).toHaveURL(/\/designer$/);
     await expect(page.getByTestId('nav-designer')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('designer-entry-overview')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('designer-entry-home')).toHaveAttribute('href', '/dashboard');
     await expect(page.getByTestId('designer-entry-research')).toHaveAttribute('href', '/designer/research');
-    await page.getByTestId('menu-people').click();
-    await expect(page.getByTestId('designer-entry-clients')).toHaveAttribute('href', /\/designer\//);
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('nav-dh-clients')).toHaveAttribute('href', '/designer/clients');
+    await expect(page.getByTestId('nav-dh-vendors')).toHaveAttribute('href', '/designer/vendors');
     await page.getByTestId('menu-library').click();
     for (const key of ['closet', 'brands', 'shops', 'articles']) {
       await expect(page.getByTestId(`designer-entry-${key}`)).toHaveAttribute('href', /\/designer\//);
@@ -190,7 +192,8 @@ test.describe('the libraries', () => {
     await withSql((sql) => sql`insert into saved_articles (org_id, project_id, title, url, created_by) values
       (${org.orgId}, ${org.projectId}, 'Ageing wool by hand', 'https://notes.example/a', ${org.userId}::uuid),
       (${org.orgId}, null, 'Bias cutting basics', 'https://notes.example/b', ${org.userId}::uuid)`);
-    await page.goto('/designer/articles');
+    // preview36 made the knowledge base Articles & knowledge's first tab; saved articles are "Saved links".
+    await page.goto('/designer/articles?tab=links');
     await expect(page.getByTestId('articles-item')).toHaveCount(2);
     await expect(page.getByTestId(`articles-chip-${org.projectId}`)).toContainText('1');
     await page.getByTestId('articles-chip-none').click();
