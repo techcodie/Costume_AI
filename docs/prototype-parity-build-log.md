@@ -2503,3 +2503,57 @@ playwright, 7 spec files — merch-production (new),            45 passed (2.1m)
   merchandise, merchandise-bundles, the CSS, colour and
   copy guards
 ```
+
+## Phase 6 (Update 4) — community, gigs and shop — **done; gigs wait for D15**
+
+**What changed.**
+
+- **A production house's profile**, `/houses/<id>` (layer 20), opened from the directory's cards
+  and from a production's house tab. **About**: city and founding year are the house's columns,
+  saved through the API; a description, contact, website and formats (the content types' words)
+  are kept in this browser. **Projects**: its productions, and "+ New project with <house>",
+  which opens the setup with the house chosen (`?house=<id>`). **People**: directors from the
+  productions' column, producers and costume teams the setup keeps, and the workshops used.
+  **Costume stats**: characters, scenes and the budget plan per production, with a total only
+  where every part was read.
+- **Freelance gigs**, `/gigs` and `/gigs/<id>` (layers 34, 36): post a gig with its brief,
+  needs, deliverables, reference pictures and contact; search, filter, open, remove. Kept in
+  this browser, and the board says nobody else sees it and nobody can apply until gigs are
+  shared (D15).
+- **The Shop**, `/shop` (layers 29, 36): every catalogue piece of the Tailor Network's workshops
+  and suppliers at the charge each recorded, searched and filtered by kind; saved pieces and a
+  cart kept in this browser; the cart raised as real draft purchase orders, one per vendor and
+  currency, on the production chosen, through the new `/api/shop-orders` and the API's own
+  order route.
+- **A freelancer's profile** (layers 26, 34) gains **Hire**, which records a real job on the
+  production chosen; **Messages**, kept in this browser and said to reach nobody, with the
+  person's real email and phone beside them; and **Documents & notes** and **Charges**, kept in
+  this browser.
+
+**Deviations, with the reason.**
+
+| preview36 | Here | Why |
+|---|---|---|
+| Sample houses with contacts, "Verified" badges, emails and websites | Your houses; contact and website as you enter them | Invented records, and nothing verifies a house |
+| A gig board everyone sees, with applicant counts | Your gigs only, kept here, "not shared yet" | Sharing across organisations is D15 |
+| Gigs' made-up contacts, requirements and reference art | What the poster writes and uploads | Invented |
+| A shop of sample products with ratings, stock and delivery days | Your workshops' catalogue pieces at their recorded charge | Invented; the catalogues are real |
+| "Also raise a PO" when hiring a freelancer | Not offered | A purchase order needs a vendor, and a freelancer is not one |
+| Freelancer messages with simulated replies | Kept messages that say they reach nobody | Rule 2 |
+
+Runner output, this turn:
+
+```
+tsc --noEmit (web)                                            exit 0 (after each part)
+playwright, 9 spec files — house-profile (new),               203 passed (2.3m)
+  production-houses, project-profile, sections, reachability,
+  the CSS, colour and copy guards
+playwright, 10 spec files — gigs and shop (new), chrome,      1 failed · 188 passed (2.3m)
+  navigation, reachability, the CSS, colour and copy guards,
+  no-page-scrolls-sideways
+  the one: the shop test's own seed set a vendor's standing
+  without who set it (vendors_standing_is_attributed); fixed
+playwright, shop after the fix                                1 passed (37.4s)
+playwright, 7 spec files — talent-extras (new),               13 passed (1.0m)
+  talent-market, gigs, shop, the CSS, colour and copy guards
+```
