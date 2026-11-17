@@ -24,6 +24,7 @@ import {
   type GuideAnswer,
 } from '../lib/ask';
 import { newId } from '../lib/preview-store';
+import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
 import { toast } from './Preview';
 
 type Reply =
@@ -32,23 +33,6 @@ type Reply =
   | { kind: 'email' }
   | { kind: 'call' };
 interface Turn { id: string; asked: string; reply: Reply }
-
-/** The Web Speech API's recogniser, as much of it as this page uses: no DOM typing ships for it. */
-interface Recognition {
-  lang: string;
-  interimResults: boolean;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-type RecognitionCtor = new () => Recognition;
-
-function recognitionCtor(): RecognitionCtor | null {
-  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
 
 function replyText(r: Reply): string {
   if (r.kind === 'guides') return r.answers.map((a) => `${a.name}. ${a.help.purpose} ${a.help.steps.join(' ')}`).join(' ');
@@ -115,10 +99,8 @@ export function AskDesk({ from, me }: {
     const r = new Ctor();
     r.lang = 'en-IN';
     r.interimResults = false;
-    r.onresult = (e) => { ask(e.results[0]?.[0]?.transcript ?? ''); };
-    r.onerror = (e) => {
-      setVoiceProblem(e.error === 'not-allowed' ? 'This site is not allowed to use the microphone.' : `Your browser could not hear you (${e.error}).`);
-    };
+    r.onresult = (e) => { ask(heard(e)); };
+    r.onerror = (e) => { setVoiceProblem(hearingProblem(e.error)); };
     r.onend = () => { rec.current = null; setListening(false); };
     rec.current = r;
     setVoiceProblem(null);
@@ -191,7 +173,7 @@ export function AskDesk({ from, me }: {
       </div>
       <p className="know__hint" data-testid="ask-voice-note">
         {canListen
-          ? 'Voice typing is your browser’s own: Chrome and Edge send the sound to their speech service to turn it into words.'
+          ? VOICE_NOTE
           : 'Voice typing is not available in this browser.'}
         {voiceProblem === null ? null : <> <span role="alert" data-testid="ask-voice-problem">{voiceProblem}</span></>}
       </p>

@@ -199,6 +199,9 @@ export const GROUPS: NavGroup[] = [
       { key: 'dh-articles', icon: '▤', name: 'Articles & knowledge', href: '/designer/articles' },
       { key: 'dh-clients', icon: '▣', name: 'Clients', href: '/designer/clients' },
       { key: 'dh-vendors', icon: '▤', name: 'Vendors', href: '/designer/vendors' },
+      /* preview36: the Image workspace, last in Resources as the design adds it.
+         Briefs are kept in this browser; generating is not connected (D13). */
+      { key: 'image-workspace', icon: '▨', name: 'Image workspace', href: '/image-workspace', preview: true },
     ],
   },
   {

@@ -8,11 +8,13 @@
  * or says it could not be read. A folder kept in this browser counts what this
  * browser keeps, and carries the Preview tag. The design's "Training videos"
  * folder is not here: its videos and their lengths were placeholders, and the
- * real ones are the business's to supply (D19). Transcripts and generated
- * images join with Phase 7, which builds them.
+ * real ones are the business's to supply (D19). The design's "Generated
+ * images" is "Image briefs": generating is not connected (D13), and the
+ * briefs are what the Image workspace keeps.
  */
 import Link from 'next/link';
 
+import { IMAGE_BRIEFS, type ImageBrief } from '../lib/image-briefs';
 import {
   EMPTY_BASE, EMPTY_GLOSSARY, EMPTY_VIDEOS, KNOWLEDGE_COLLECTIONS,
   type GlossaryDoc, type InspirationItem, type KnowledgeBaseDoc, type Reference, type VideosDoc,
@@ -31,6 +33,7 @@ export function LibraryFolders({ orgId, counts }: { orgId: string; counts: Saved
   const videos = usePreviewDoc<VideosDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.videos), EMPTY_VIDEOS);
   const refs = usePreviewDoc<Reference[]>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.references), []);
   const inspiration = usePreviewDoc<InspirationItem[]>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.inspiration), []);
+  const briefs = usePreviewDoc<ImageBrief[]>(orgKey(orgId, IMAGE_BRIEFS), []);
 
   const folders: Folder[] = [
     { key: 'knowledge-base', name: 'Knowledge base', href: '/designer/articles', what: ['article', 'articles'], count: base.value.articles.length, kept: true, state: base.state },
@@ -39,6 +42,7 @@ export function LibraryFolders({ orgId, counts }: { orgId: string; counts: Saved
     { key: 'videos', name: 'Videos', href: '/designer/articles?tab=videos', what: ['video', 'videos'], count: videos.value.videos.length, kept: true, state: videos.state },
     { key: 'references', name: 'References', href: '/designer/articles?tab=refs', what: ['picture', 'pictures'], count: refs.value.length, kept: true, state: refs.state },
     { key: 'glossary', name: 'Your glossary terms', href: '/designer/articles?tab=glossary', what: ['term', 'terms'], count: glossary.value.own.length, kept: true, state: glossary.state },
+    { key: 'image-briefs', name: 'Image briefs', href: '/image-workspace', what: ['brief', 'briefs'], count: briefs.value.length, kept: true, state: briefs.state },
     { key: 'research-notes', name: 'Research notes', href: '/designer/research', what: ['note', 'notes'], count: counts.notes, kept: false },
     { key: 'shops', name: 'E-commerce bookmarks', href: '/designer/shops', what: ['bookmark', 'bookmarks'], count: counts.shops, kept: false },
     { key: 'brands', name: 'Favourite brands', href: '/designer/brands', what: ['brand', 'brands'], count: counts.brands, kept: false },

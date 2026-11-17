@@ -22,8 +22,9 @@ test.describe("the navigation is the design's", () => {
    * an entry in the Menu bar (Embroidery Studio, Design Requests), so nothing
    * that existed became unreachable. Read from the inventory itself, so a
    * regroup is reviewed here. Items the design lists whose pages are not built
-   * yet (Video transcription, Size Universe, Image workspace) join in the
-   * commit that builds them; the Discussion room joined with its page (Phase 3).
+   * yet (Video transcription, Size Universe) join in the commit that builds
+   * them; the Discussion room joined with its page (Phase 3), and the Image
+   * workspace with its page (Phase 7), last in Resources as the design adds it.
    */
   test('the groups are My Space, Design Studio, Operations, Resources and Inspiration', async () => {
     expect(GROUPS.map((g) => g.label)).toEqual(['My Space', 'Design Studio', 'Operations', 'Resources', 'Inspiration']);
@@ -34,7 +35,7 @@ test.describe("the navigation is the design's", () => {
       'content-studio', 'merchandise', 'moodboard', 'dh-moodboards', 'dh-made-to-measure', 'dh-styling', 'dh-tech-packs', 'dh-measurements',
     ]);
     expect(keysOf('Operations')).toEqual(['billing', 'couriers', 'inventory', 'patterns', 'report-library']);
-    expect(keysOf('Resources')).toEqual(['houses', 'vendors', 'dh-articles', 'dh-clients', 'dh-vendors']);
+    expect(keysOf('Resources')).toEqual(['houses', 'vendors', 'dh-articles', 'dh-clients', 'dh-vendors', 'image-workspace']);
     expect(keysOf('Inspiration')).toEqual(['content', 'settings']);
     // No group starts folded: every page stays one click away until the viewer folds one.
     expect(GROUPS.filter((g) => g.collapsed === true)).toEqual([]);

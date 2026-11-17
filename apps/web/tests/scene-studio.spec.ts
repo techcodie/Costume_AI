@@ -522,13 +522,16 @@ test.describe('navigation', () => {
     // TWENTY-EIGHT since Phase 3 of Update 4: the Discussion room joins My
     // Space where preview36 draws it, after Sizes & Measurements. 27 + 1 = 28.
     //
+    // TWENTY-NINE since Phase 7 of Update 4: the Image workspace joins
+    // Resources, last, as preview36 adds it, with its page. 28 + 1 = 29.
+    //
     // AND THIS COUNT STAYS A LITERAL, deliberately, where the icon test's
     // did not. That one used 18 as incidental non-vacuity and now reads
     // NAV_ITEM_COUNT, because a number nobody needs to review is a number two
     // contributors will edit differently. This one is a TRIPWIRE: its whole
     // job is to go red when the rail changes so somebody looks. Deriving it
     // would make it pass silently, which is the opposite of why it is here.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(28);
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(29);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
