@@ -297,7 +297,7 @@
   background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px;
   max-width: 100%;
 }
-.menubar__items { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.menubar__items { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; min-width: 0; }
 .menubar__tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .menubar__dd { position: relative; flex: 0 0 auto; }
 .menubar__button, .menubar__link, .menubar__icon, .menubar .help__button {
@@ -306,7 +306,17 @@
   background: var(--surface); color: var(--ink-secondary); text-decoration: none; cursor: pointer;
   font-family: var(--font-sans); font-size: 13px; font-weight: 600; line-height: 1.3;
 }
-.menubar__link { border-color: var(--rule); padding: 8px 11px; }
+/* preview35's "slimmer menu", as Update 4's Phase 9 found it needed: with the
+   links preview36 adds, bordered pills ran to a second row at 1440px. The
+   dropdowns and links carry no edge until hovered or current. */
+.menubar__button, .menubar__link { border-color: transparent; padding: 7px 8px; font-size: 12px; }
+/* Their icons, only where there is room for them: below 1700px the nine icons
+   were the 207px that put the last two links on a second row at 1440px. The
+   names carry the meaning; the icons are aria-hidden. */
+.menubar__button > .navicon, .menubar__link > .navicon { display: none; }
+@media (min-width: 1700px) {
+  .menubar__button > .navicon, .menubar__link > .navicon { display: inline-block; }
+}
 /* Search and Help: icon buttons at the bar's right end, named for a screen reader. */
 .menubar__icon, .menubar .help__button--compact { padding: 8px 10px; gap: 6px; }
 .menubar__caret { font-size: 10px; color: var(--ink-tertiary); }
