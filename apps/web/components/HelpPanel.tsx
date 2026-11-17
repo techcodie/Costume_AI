@@ -166,15 +166,19 @@ export function HelpButton({ page, compact = false }: {
             </a>
           </section>
 
-          {page === 'ask' ? null : (
-            <section className="help__section">
-              <h3 className="help__subtitle">Still stuck?</h3>
-              {/* preview36's "Costume AI" helper, as a page: answers from these same guides. */}
+          <section className="help__section">
+            <h3 className="help__subtitle">Still stuck?</h3>
+            {/* preview36's "Costume AI" helper, as a page: answers from these same guides. */}
+            {page === 'ask' ? null : (
               <a className="button button--ghost" href={`/ask?from=${encodeURIComponent(page)}`} data-testid="help-ask">
                 Ask a question, or write to our team
               </a>
-            </section>
-          )}
+            )}
+            {/* preview36's utility bar: Customer care. Its contact details are not set yet (D19). */}
+            {page === 'care' ? null : (
+              <a className="button button--ghost" href="/care" data-testid="help-care">Customer care</a>
+            )}
+          </section>
         </div>
       ) : null}
     </>

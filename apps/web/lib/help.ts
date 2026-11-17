@@ -301,6 +301,28 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: Plans & pricing and Customer care (Phase 8) ── */
+  plans: {
+    purpose: 'The plans Costume AI will offer, and what you use today.',
+    about: 'Costume AI is in preview: nothing is charged and nothing is limited. The plans are named, and their prices and sizes are not decided yet. Your use is real: your productions and scripts, and what this browser keeps for the app.',
+    steps: [
+      'See what you use today.',
+      'Compare what each plan is to cover.',
+      'Talk to us about a plan sized for you.',
+    ],
+    terms: [],
+  },
+  care: {
+    purpose: 'Help from the team: write to them, book a call, or watch a training video.',
+    about: 'The team’s email, phone and hours are not set yet, so this page cannot reach them. An email or a call request is written out in full for you to copy and send yourself. Training videos come once the team has made them.',
+    steps: [
+      'Write what you need, or choose a day and time for a call.',
+      'Copy the email or the request.',
+      'Send it yourself, until this page can.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: Video transcription (Phase 7) ── */
   transcription: {
     purpose: 'Turn a video into a transcript, filed in a folder and printed on your letterhead.',

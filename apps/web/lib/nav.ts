@@ -311,6 +311,10 @@ const TAB_PAGES: NavItem[] = [
   /* preview36's "Costume AI" helper: reached from Help and from each page's
      guide on every page, not from an item of its own. */
   { key: 'ask', icon: '✦', name: 'Ask Costume AI', href: '/ask' },
+  /* preview36's "Everyone" pages: Plans & pricing (reached from Settings) and
+     Customer care (from Help on every page, and from Plans' "Talk to us"). */
+  { key: 'plans', icon: '₹', name: 'Plans & pricing', href: '/plans' },
+  { key: 'care', icon: '☎', name: 'Customer care', href: '/care' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */

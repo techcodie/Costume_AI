@@ -201,7 +201,8 @@ function Guides({ answers }: { answers: GuideAnswer[] }): React.ReactElement {
   );
 }
 
-function EmailForm({ me, page }: { me: { name: string; email: string }; page: string | null }): React.ReactElement {
+/** The email to the team, written out in full and not sent (D19). Also on Customer care. */
+export function EmailForm({ me, page }: { me: { name: string; email: string }; page: string | null }): React.ReactElement {
   const [d, setD] = useState({ subject: '', message: '', name: me.name, contact: me.email });
   const [problem, setProblem] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -243,7 +244,8 @@ function EmailForm({ me, page }: { me: { name: string; email: string }; page: st
   );
 }
 
-function CallForm({ me, page }: { me: { name: string; email: string }; page: string | null }): React.ReactElement {
+/** A call request, written out in full and not sent (D19). Also on Customer care. */
+export function CallForm({ me, page }: { me: { name: string; email: string }; page: string | null }): React.ReactElement {
   const [today] = useState(() => todayInput(new Date()));
   const [c, setC] = useState({ date: today, time: '11:30', minutes: 30, topic: CALL_TOPICS[0] ?? '', name: me.name, email: me.email });
   const [problem, setProblem] = useState<string | null>(null);

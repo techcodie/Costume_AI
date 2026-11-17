@@ -384,6 +384,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/gigs', '/shop',
   // Update 4, Phase 7: Costume AI research over everything you keep, Ask Costume AI, the Image workspace and Video transcription.
   '/research', '/ask', '/image-workspace', '/transcription',
+  // Update 4, Phase 8: Plans & pricing, and Customer care.
+  '/plans', '/care',
 ];
 
 /*

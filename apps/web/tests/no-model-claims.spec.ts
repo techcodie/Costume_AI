@@ -123,6 +123,8 @@ const ROUTES = [
   // Update 4, Phase 7: the pages with "AI" in their names, which must not claim one wrote anything,
   // and the Image workspace, whose Generate is not connected.
   '/research', '/ask', '/image-workspace', '/transcription',
+  // Update 4, Phase 8: Plans & pricing, and Customer care.
+  '/plans', '/care',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {
