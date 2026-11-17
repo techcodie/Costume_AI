@@ -2720,3 +2720,53 @@ tsc --noEmit (web)                                            exit 0 (after each
 ```
 
 Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.
+
+## Phase 9 (Update 4) — the new look, as a theme — **done as a theme; the default waits for D20**
+
+The direction was a new look that is modern, a little Bollywood but not old-fashioned, fit for
+big Indian and foreign studios. D20 says it ships as a theme first, so the teacher's look stays
+one click away, and becomes the default only once Ansh and the teacher approve it.
+
+**What changed.**
+
+- **Marigold**, a seventh theme: plum, marigold and rani pink on ivory, Playfair Display headings
+  over Poppins. The colours of a wedding season, not its ornament: a warm light behind the page
+  (marigold from the top corner, rani from the bottom), the sidebar in pale marigold, primary
+  buttons from plum into rani with no navy edge, and a short marigold thread under each page
+  title. Tokens only, otherwise, like the other themes; print keeps the default colours. Every
+  pair `themes.spec` measures was checked before it was written — 30 pairs, none failing, the
+  lowest body-text ratio 5.98:1 — and the spec measures it with the rest.
+- **A slimmer Menu bar**, for every theme. With the links preview36 adds, bordered pills ran to a
+  second row at 1440px in every theme. The links and dropdowns now carry no edge until hovered
+  or current, at 12px, and their icons show only from 1700px (they are aria-hidden; the names
+  carry the meaning). The original bordered pills took two rows at 1440px in the default and in
+  Marigold (seen on screenshots). Measured on the dev stack, rows of menu items on /designer:
+
+  ```
+  edges off, 12px, icons shown   default, marigold, studio — 2 rows at 1280 and at 1440
+                                 (at 1440: the items need 1122px, Marigold 1158px; the bar has 992px)
+  icons below 1700px hidden      default, marigold, studio — 1 row at 1440, 2 rows at 1280
+  ```
+
+**Not done, on purpose.** Marigold is not the default (D20). Making it so is `DEFAULT_THEME` and
+moving its tokens into the `:root` block that `lib/tokens.ts` mirrors, which changes every
+screen at once and is Ritik's review (`tokens.ts` is a shared surface). At 1280px the Menu bar
+still takes two rows; one row there needs fewer links (a grouping the design does not have) or
+smaller type than the design's.
+
+**Shared-surface changes.** `app/ux.css`'s Menu bar (every theme); `app/themes.css` gains a
+block and `parity.css` a swatch; `lib/tokens.ts` and the `:root` block are untouched.
+
+Runner output, this phase (each line the runner's own summary):
+
+```
+tsc --noEmit (web)                                            exit 0
+9   themes, tokens-mirror, class-prefixes, breakpoints,       27 passed (1.1m)
+    no-hardcoded-colour, chrome — Marigold measured with the rest
+9   themes, chrome, navigation, no-page-scrolls-sideways,     31 passed (1.4m)
+    tokens-mirror, class-prefixes, breakpoints,
+    no-hardcoded-colour — after the slimmer Menu bar
+9   themes against a too-light Marigold --ink-tertiary        1 failed — marigold on four grounds, 2.58 to 3.02:1
+```
+
+Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.
