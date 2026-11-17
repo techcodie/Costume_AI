@@ -163,6 +163,16 @@ export async function loadCharacters(session: Session, projectId: string): Promi
   return r.ok ? { ok: true, value: r.value.characters ?? [] } : r;
 }
 
+/** A look: one of a character's costumes, as `GET /v1/characters/:id/costumes` lists it. */
+export interface LookSummary { id: string; name: string; variationLabel: string | null; status: string }
+
+/** One character's looks in one production. An answer with no list is not an empty list. */
+export async function loadLooks(session: Session, projectId: string, characterId: string): Promise<Loaded<LookSummary[]>> {
+  const r = await read<{ costumes?: LookSummary[] }>(session, `/v1/characters/${encodeURIComponent(characterId)}/costumes?projectId=${encodeURIComponent(projectId)}`);
+  if (!r.ok) return r;
+  return Array.isArray(r.value.costumes) ? { ok: true, value: r.value.costumes } : { ok: false, status: 502 };
+}
+
 export interface CastActor {
   id: string;
   name: string;

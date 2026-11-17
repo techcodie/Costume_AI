@@ -56,8 +56,9 @@ test.describe("a production's profile", () => {
   test('every tab is its own address, lights itself, and lights Projects in the sidebar', async ({ page, context }) => {
     const org = await seedOrg('prj-tabs');
     await useSession(context, org);
-    // Non-vacuous: the list is the thirteen the design draws (layer 23's PROFILE_TABS).
-    expect(PROJECT_TABS.length).toBe(13);
+    // Non-vacuous: the list is the thirteen the design draws (layer 23's PROFILE_TABS),
+    // and since Update 4's Phase 8, Look reviews (the design's project workspace "review").
+    expect(PROJECT_TABS.length).toBe(14);
     for (const t of PROJECT_TABS) {
       await page.goto(`/projects/${org.projectId}${t.path}`);
       await expect(page.getByTestId(`project-tab-${t.key}`), t.key).toHaveAttribute('aria-current', 'page');

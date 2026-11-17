@@ -530,7 +530,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/requests`,
     // Update 4, Phase 2: a production's profile, every tab, and its setup.
-    ...['', '/cast', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit']
+    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit']
       .map((tab) => `/projects/${NOWHERE_ID}${tab}`),
     // Update 4, Phase 6: a production house's profile, and one gig.
     `/houses/${NOWHERE_ID}`,
@@ -630,7 +630,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/tailor-requests/[id]/print',
       '/tailor/requests/[id]/print',
       // Update 4, Phase 2: a production's profile, its tabs, setup and printed plan, scanned above by id.
-      '/projects/[id]', '/projects/[id]/cast', '/projects/[id]/locations', '/projects/[id]/songs',
+      '/projects/[id]', '/projects/[id]/cast', '/projects/[id]/looks', '/projects/[id]/locations', '/projects/[id]/songs',
       '/projects/[id]/scenes', '/projects/[id]/budget', '/projects/[id]/vendors', '/projects/[id]/tailors',
       '/projects/[id]/brands', '/projects/[id]/merch', '/projects/[id]/glossary', '/projects/[id]/house',
       '/projects/[id]/edit', '/projects/[id]/merch/print',

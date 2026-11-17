@@ -12,6 +12,9 @@ export interface ProjectTab { key: string; label: string; path: string }
 export const PROJECT_TABS: readonly ProjectTab[] = [
   { key: 'team', label: 'Team members', path: '' },
   { key: 'cast', label: 'Cast', path: '/cast' },
+  /* Not one of layer 23's thirteen: the design's project workspace "review"
+     (Look review with markers), as the production's own tab. Update 4, Phase 8. */
+  { key: 'looks', label: 'Look reviews', path: '/looks' },
   { key: 'locations', label: 'Locations', path: '/locations' },
   { key: 'songs', label: 'Songs', path: '/songs' },
   { key: 'scenes', label: 'Scenes', path: '/scenes' },
