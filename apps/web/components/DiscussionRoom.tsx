@@ -25,6 +25,7 @@ import {
 import { PROJECT_COLLECTIONS, type TeamMember } from '../lib/project-preview';
 import { newId, projectKey, putFile } from '../lib/preview-store';
 import { usePreviewDoc } from '../lib/use-preview-doc';
+import { useRecord } from '../lib/use-record';
 import { initials } from './Monogram';
 import { PreviewImage, PreviewNote } from './Preview';
 
@@ -41,7 +42,7 @@ export function DiscussionRoom({ projectId, projectTitle, me, actors, workshops 
   workshops: { id: string; name: string }[] | null;
 }): React.ReactElement {
   const rooms = usePreviewDoc<RoomsDoc>(projectKey(projectId, ROOMS_COLLECTION), EMPTY_ROOMS);
-  const team = usePreviewDoc<TeamMember[]>(projectKey(projectId, PROJECT_COLLECTIONS.team), []);
+  const team = useRecord<TeamMember[]>(projectId, PROJECT_COLLECTIONS.team, []);
   const [view, setView] = useState<View>({ kind: 'none' });
   const doc = rooms.value;
   const people = roomPeople(me, team.value, actors ?? [], workshops ?? []);

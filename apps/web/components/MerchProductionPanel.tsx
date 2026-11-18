@@ -19,6 +19,8 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import { uploadFile } from '../lib/files';
+import { saveRecord } from '../lib/use-record';
 import { MERCH_SIZES, PROJECT_COLLECTIONS, type MerchPlanItem } from '../lib/project-preview';
 import { newId, projectKey, putFile, readDoc, writeDoc } from '../lib/preview-store';
 import { usePreviewDoc } from '../lib/use-preview-doc';
@@ -115,19 +117,20 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
       let imageFileId = '';
       if (previewUrl !== null) {
         const blob = await (await fetch(previewUrl)).blob();
-        imageFileId = (await putFile(blob)) ?? '';
+        const ext = (blob.type.split('/')[1] ?? 'png').replace(/[^a-z0-9]/g, '');
+        const up = await uploadFile(new File([blob], `design.${ext}`, { type: blob.type }), { kind: 'picture', projectId: project.id });
+        if (!up.ok) { toast(`The picture was not uploaded, so nothing was added: ${up.error}`); return; }
+        imageFileId = up.file.id;
       }
-      const key = projectKey(project.id, PROJECT_COLLECTIONS.merch);
-      const read = await readDoc<MerchPlanItem[]>(key);
-      if (!read.ok) { toast('This browser could not read the merchandise plan, so nothing was added.'); return; }
       const item: MerchPlanItem = {
         id: newId(), imageFileId, category: productTypeLabel, forWhom: characterName ?? '', name: productName, colour: colourName,
         graphics: d.printType, embroidery: hasEmbroidery ? 'Embroidered' : '', sizes: { ...d.sizes }, unitBudget: d.unitCost, review: 'Pending',
       };
-      const ok = await writeDoc(key, [...(read.value ?? []), item]);
-      if (!ok) { toast('This browser could not keep the merchandise plan, so nothing was added.'); return; }
+      // One new item and nothing removed: the rest of the plan is untouched (lib/use-record.ts).
+      const saved = await saveRecord(project.id, PROJECT_COLLECTIONS.merch, [item], []);
+      if (!saved.ok) { toast(`Nothing was added: ${saved.error}`); return; }
       setAdded(item.id);
-      toast(`Added to ${project.title}’s merchandise plan, kept in this browser.`);
+      toast(`Added to ${project.title}’s merchandise plan.`);
     } finally {
       setAdding(false);
     }

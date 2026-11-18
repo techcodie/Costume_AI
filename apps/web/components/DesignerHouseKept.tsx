@@ -3,15 +3,14 @@
 /**
  * DESIGNER HOUSE'S BROWSER-KEPT PARTS: the team a hierarchy card draws, and
  * where each production's proposal stands on the "Prepare a proposal" page.
- * Both are read from this browser (`lib/project-preview.ts`) and say so.
+ * Both are read from the production's records on the server (Update 5, Prompt 3).
  */
 import Link from 'next/link';
 
 import {
   PROJECT_COLLECTIONS, dayLabel, teamTree, type ProposalDoc, type TeamBranch, type TeamMember,
 } from '../lib/project-preview';
-import { projectKey } from '../lib/preview-store';
-import { usePreviewDoc } from '../lib/use-preview-doc';
+import { useRecord } from '../lib/use-record';
 
 /**
  * preview36's mini tree — house, production, designer, assistants — drawn
@@ -23,17 +22,17 @@ export function KeptTeamTree({ projectId, title, houseName }: {
   title: string;
   houseName: string | null;
 }): React.ReactElement {
-  const { state, value: team } = usePreviewDoc<TeamMember[]>(projectKey(projectId, PROJECT_COLLECTIONS.team), []);
+  const { state, value: team } = useRecord<TeamMember[]>(projectId, PROJECT_COLLECTIONS.team, []);
   const person = (m: TeamMember): React.ReactNode => <><b>{m.name || 'Unnamed'}</b>{m.role === '' ? null : <small> · {m.role}</small>}</>;
   return (
     <div className="dhp__tree" data-testid="designer-hierarchy-tree">
       <span className="dhp__tree-row dhp__tree-row--house">{houseName ?? 'No production house set'}</span>
       <span className="dhp__tree-row dhp__tree-row--project">{title}</span>
-      {state === 'loading' ? <span className="dhp__tree-note" aria-live="polite">Reading the team kept in this browser…</span>
+      {state === 'loading' ? <span className="dhp__tree-note" aria-live="polite">Reading the team…</span>
         : state === 'unavailable' ? <span className="dhp__tree-note" role="alert" data-testid="preview-refused">This browser could not read the team kept in it.</span>
           : team.length === 0 ? (
             <span className="dhp__tree-note" data-testid="designer-hierarchy-empty">
-              No team kept in this browser yet. <Link href={`/projects/${projectId}/edit?tab=team`}>Add the team</Link>
+              No team yet. <Link href={`/projects/${projectId}/edit?tab=team`}>Add the team</Link>
             </span>
           ) : (
             <ul className="dhp__tree-top">
@@ -55,17 +54,17 @@ export function KeptTeamTree({ projectId, title, houseName }: {
             </ul>
           )}
       {state === 'ready' ? (
-        <span className="dhp__tree-foot"><span className="pvw__tag">Preview</span> Team {team.length}, kept in this browser</span>
+        <span className="dhp__tree-foot">Team {team.length}</span>
       ) : null}
     </div>
   );
 }
 
-/** Where a production's proposal stands, as kept in this browser. */
+/** Where a production's proposal stands. */
 export function ProposalStanding({ projectId }: { projectId: string }): React.ReactElement {
-  const { state, value: doc } = usePreviewDoc<ProposalDoc | null>(projectKey(projectId, PROJECT_COLLECTIONS.proposal), null);
+  const { state, value: doc } = useRecord<ProposalDoc | null>(projectId, PROJECT_COLLECTIONS.proposal, null);
   if (state === 'loading') return <small aria-live="polite">Reading…</small>;
-  if (state === 'unavailable') return <small role="alert">Not readable in this browser</small>;
+  if (state === 'unavailable') return <small role="alert">Could not be read</small>;
   if (doc === null) return <small data-testid="proposal-standing">Not started</small>;
   return <small data-testid="proposal-standing">{doc.sentOn === '' ? 'Draft' : `Sent ${dayLabel(doc.sentOn)}`}</small>;
 }

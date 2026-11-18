@@ -31,9 +31,13 @@ function useFileUrl(fileId: string): { url: string | null; error: string | null;
   return { url, error, retry };
 }
 
-export function ServerImage({ fileId, alt, className }: { fileId: string; alt: string; className?: string }): React.ReactElement {
+export function ServerImage({ fileId, alt, className, quiet = false }: {
+  fileId: string; alt: string; className?: string;
+  /** A decorative picture says nothing when it cannot be shown; a content picture says so. */
+  quiet?: boolean;
+}): React.ReactElement | null {
   const { url, error, retry } = useFileUrl(fileId);
-  if (error !== null) return <span className="smedia__error" role="note" data-file={fileId}>{error}</span>;
+  if (error !== null) return quiet ? null : <span className="smedia__error" role="note" data-file={fileId}>{error}</span>;
   if (url === null) return <span className="smedia__loading" data-file={fileId} aria-busy="true">Loading…</span>;
   // eslint-disable-next-line @next/next/no-img-element -- a presigned URL from our own storage, not an optimisable asset
   return <img src={url} alt={alt} className={className} data-file={fileId} onError={retry} />;
@@ -53,4 +57,11 @@ export function ServerVideo({ fileId, title, className }: { fileId: string; titl
     <video ref={ref} src={url} controls preload="metadata" title={title} className={className} data-file={fileId}
       onError={() => { at.current = ref.current?.currentTime ?? 0; retry(); }} />
   );
+}
+
+export function ServerAudio({ fileId, name, className }: { fileId: string; name: string; className?: string }): React.ReactElement {
+  const { url, error, retry } = useFileUrl(fileId);
+  if (error !== null) return <span className="smedia__error" role="note" data-file={fileId}>{error}</span>;
+  if (url === null) return <span className="smedia__loading" data-file={fileId} aria-busy="true">Loading…</span>;
+  return <audio controls src={url} className={className} aria-label={name} data-file={fileId} onError={retry} />;
 }

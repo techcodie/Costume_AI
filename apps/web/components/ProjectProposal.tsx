@@ -8,8 +8,8 @@
  * tailors, mood board images and palette — arrives from the server, read
  * fresh each time (lib/proposal.ts). What the designer adds — a note to the
  * house, the sections switched off, the references picked, the timeline and
- * whether it was sent — is kept in this browser, and the tab says so. The Team
- * section is the team kept for the production in this browser too.
+ * whether it was sent — is saved for the team with the production's records
+ * (Update 5, Prompt 3), and so is the Team section's team.
  *
  * ── SENDING ──
  *
@@ -32,10 +32,11 @@ import {
   EMPTY_PROPOSAL, PROJECT_COLLECTIONS, PROPOSAL_SECTIONS, USUAL_PHASES, dayLabel, feeWithGst,
   type ProjectDetails, type ProposalDoc, type ProposalSection, type TeamMember, type TimelineStep,
 } from '../lib/project-preview';
-import { newId, projectKey } from '../lib/preview-store';
+import { newId } from '../lib/preview-store';
 import type { Part, ProposalData } from '../lib/proposal';
-import { usePreviewDoc, type PreviewState } from '../lib/use-preview-doc';
-import { PreviewNote } from './Preview';
+import { type PreviewState } from '../lib/use-preview-doc';
+import { useRecord } from '../lib/use-record';
+import { RecordNote } from './RecordNote';
 
 /* ── dates: read on the client after it mounts, so the server's clock and
       time zone never disagree with the reader's ── */
@@ -71,12 +72,12 @@ function Section({ k, title, children }: { k: ProposalSection; title: string; ch
 }
 
 function KeptWaiting({ state }: { state: PreviewState }): React.ReactElement | null {
-  if (state === 'loading') return <p className="prop__note" aria-live="polite">Reading what this browser keeps…</p>;
-  if (state === 'unavailable') return <p className="prop__note" role="alert" data-testid="preview-refused">This browser could not read what it keeps for this proposal.</p>;
+  if (state === 'loading') return <p className="prop__note" aria-live="polite">Reading the proposal…</p>;
+  if (state === 'unavailable') return <p className="prop__note" role="alert" data-testid="preview-refused">The proposal could not be read — refresh to try again.</p>;
   return null;
 }
 
-/** What the proposal keeps in this browser, and the team and details it shows. */
+/** The proposal's own record, and the team and details it shows. */
 function useKept(projectId: string): {
   doc: ProposalDoc;
   docState: PreviewState;
@@ -85,9 +86,9 @@ function useKept(projectId: string): {
   teamState: PreviewState;
   details: ProjectDetails;
 } {
-  const proposal = usePreviewDoc<ProposalDoc | null>(projectKey(projectId, PROJECT_COLLECTIONS.proposal), null);
-  const team = usePreviewDoc<TeamMember[]>(projectKey(projectId, PROJECT_COLLECTIONS.team), []);
-  const details = usePreviewDoc<ProjectDetails>(projectKey(projectId, PROJECT_COLLECTIONS.details), {});
+  const proposal = useRecord<ProposalDoc | null>(projectId, PROJECT_COLLECTIONS.proposal, null);
+  const team = useRecord<TeamMember[]>(projectId, PROJECT_COLLECTIONS.team, []);
+  const details = useRecord<ProjectDetails>(projectId, PROJECT_COLLECTIONS.details, {});
   return {
     doc: proposal.value ?? EMPTY_PROPOSAL,
     docState: proposal.state,
@@ -115,7 +116,7 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
   return (
     <div className="prop" data-testid="proposal">
       <div className="prj__row-head">
-        <PreviewNote state={docState} what="Your note, the team, the references you pick, the timeline, the sections you choose and whether it was sent" />
+        <RecordNote state={docState} what="The proposal" />
       </div>
       <div className="prop__bar">
         <div className="prop__chips" role="group" aria-label="Sections in the proposal">
@@ -287,7 +288,7 @@ function ProposalDocument({ data, kept, edit }: {
           <KeptWaiting state={kept.teamState} />
           {kept.teamState !== 'ready' ? null : kept.team.length === 0 ? (
             <p className="prop__note" data-testid="proposal-no-team">
-              No team kept in this browser yet.{edit === null ? null : <> <Link href={`/projects/${p.id}/edit?tab=team`}>Add the team</Link>.</>}
+              No team yet.{edit === null ? null : <> <Link href={`/projects/${p.id}/edit?tab=team`}>Add the team</Link>.</>}
             </p>
           ) : (
             <ul className="prop__grid prop__grid--people">

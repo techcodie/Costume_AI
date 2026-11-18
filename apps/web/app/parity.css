@@ -2407,3 +2407,13 @@ a.sidebar__new-project { text-decoration: none; }
 .rol__tile small { font-size: 12px; color: var(--ink-muted); }
 .rol__mine { margin: 0; font-weight: 700; color: var(--ink); }
 .rol__questions { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 14px; }
+
+/* ── Update 5 · Prompt 3 — identity documents and planned scenes in the setup ── */
+.psu__h3 { margin: var(--space-md) 0 0; font-family: var(--font-serif); font-size: 18px; color: var(--accent); }
+.psu__kyc { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--rule); }
+.psu__kyc-badges { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.psu__kyc-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; background: var(--panel); font-size: 12.5px; }
+.psu__kyc-remove { border: 0; background: none; cursor: pointer; color: var(--ink-secondary); font: inherit; }
+.psu__kyc-consent { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.psu__mono { font-family: var(--font-mono); }
+.psu__row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }

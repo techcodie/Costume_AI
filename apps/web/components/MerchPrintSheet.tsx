@@ -5,17 +5,15 @@
  * production house's name at the top, then every planned piece with its
  * picture, details, sizes, pieces, budget and review, and the totals.
  *
- * It prints what this browser keeps, and says so at the foot: a sheet that
- * leaves the building should not let anyone think it came from shared
- * records. Budgets are added only where a budget per piece was entered, and
+ * It prints the production's merchandise plan, as saved for the team.
+ * Budgets are added only where a budget per piece was entered, and
  * the sheet says how many pieces have none.
  */
 import { useEffect } from 'react';
 
 import { MERCH_SIZES, PROJECT_COLLECTIONS, merchPieces, merchTotal, type MerchPlanItem } from '../lib/project-preview';
-import { projectKey } from '../lib/preview-store';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewImage } from './Preview';
+import { useRecord } from '../lib/use-record';
+import { ServerImage } from './ServerMedia';
 
 export function MerchPrintSheet({ projectId, title, houseName, typeLabel }: {
   projectId: string;
@@ -23,7 +21,7 @@ export function MerchPrintSheet({ projectId, title, houseName, typeLabel }: {
   houseName: string | null;
   typeLabel: string | null;
 }): React.ReactElement {
-  const { state, value: items } = usePreviewDoc<MerchPlanItem[]>(projectKey(projectId, PROJECT_COLLECTIONS.merch), []);
+  const { state, value: items } = useRecord<MerchPlanItem[]>(projectId, PROJECT_COLLECTIONS.merch, []);
   useEffect(() => { document.title = `${title} — merchandise plan`; }, [title]);
   const pieces = items.reduce((n, m) => n + merchPieces(m), 0);
   const priced = items.map(merchTotal).filter((b): b is number => b !== null);
@@ -45,7 +43,7 @@ export function MerchPrintSheet({ projectId, title, houseName, typeLabel }: {
         </div>
       </header>
       <h1 className="pvw__sheet-title">{title}</h1>
-      {state === 'loading' ? <p>Reading the plan kept in this browser…</p> : state === 'unavailable' ? (
+      {state === 'loading' ? <p>Reading the merchandise plan…</p> : state === 'unavailable' ? (
         <p role="alert">This browser could not read the plan, so there is nothing to print.</p>
       ) : items.length === 0 ? <p>No merchandise planned yet.</p> : (
         <>
@@ -55,7 +53,7 @@ export function MerchPrintSheet({ projectId, title, houseName, typeLabel }: {
               return (
                 <li key={m.id} className="pvw__sheet-item">
                   <div className="pvw__sheet-img">
-                    {m.imageFileId === '' ? <span>No picture</span> : <PreviewImage fileId={m.imageFileId} alt="" />}
+                    {m.imageFileId === '' ? <span>No picture</span> : <ServerImage fileId={m.imageFileId} alt="" />}
                   </div>
                   <div>
                     <strong>{m.name || m.category || 'Unnamed piece'}</strong>
@@ -83,7 +81,7 @@ export function MerchPrintSheet({ projectId, title, houseName, typeLabel }: {
           </p>
         </>
       )}
-      <footer className="pvw__sheet-foot">Printed from the plan kept in one browser; it is not yet in your team’s shared records.</footer>
+      <footer className="pvw__sheet-foot">Printed from the production’s merchandise plan.</footer>
     </main>
   );
 }

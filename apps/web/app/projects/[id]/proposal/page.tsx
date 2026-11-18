@@ -1,4 +1,4 @@
-/** A production's costume design proposal: its records, read fresh, with the designer's words kept in this browser. */
+/** A production's costume design proposal: its records, read fresh, with the designer's words saved for the team. */
 import { ProjectFrame } from '../../../../components/ProjectFrame';
 import { ProposalBuilder } from '../../../../components/ProjectProposal';
 import { loadProposal } from '../../../../lib/proposal';

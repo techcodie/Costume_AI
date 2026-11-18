@@ -13,10 +13,10 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { PROJECT_COLLECTIONS, feeWithGst, rupees, type ProjectDetails } from '../lib/project-preview';
-import { projectKey } from '../lib/preview-store';
-import { usePreviewDoc } from '../lib/use-preview-doc';
+import { useRecord } from '../lib/use-record';
 import { initials } from './Monogram';
-import { PreviewImage, PreviewNote } from './Preview';
+import { RecordNote } from './RecordNote';
+import { ServerImage } from './ServerMedia';
 
 export function ProjectBannerDetails({ projectId, title, cover, typeLabel, houseName, children }: {
   projectId: string;
@@ -26,7 +26,7 @@ export function ProjectBannerDetails({ projectId, title, cover, typeLabel, house
   houseName: string | null;
   children: React.ReactNode;
 }): React.ReactElement {
-  const { state, value: d } = usePreviewDoc<ProjectDetails>(projectKey(projectId, PROJECT_COLLECTIONS.details), {});
+  const { state, value: d } = useRecord<ProjectDetails>(projectId, PROJECT_COLLECTIONS.details, {});
   const series = d.season !== undefined && d.season !== '' || d.episodes !== undefined && d.episodes !== '';
   const kept: [string, string][] = [];
   const add = (label: string, v: string | null | undefined): void => { if (v !== null && v !== undefined && v.trim() !== '') kept.push([label, v.trim()]); };
@@ -43,7 +43,7 @@ export function ProjectBannerDetails({ projectId, title, cover, typeLabel, house
   return (
     <div className="prj__banner-in">
       {state === 'ready' && d.bannerFileId !== undefined && d.bannerFileId !== '' ? (
-        <PreviewImage fileId={d.bannerFileId} alt="" className="prj__banner-art" quiet />
+        <ServerImage fileId={d.bannerFileId} alt="" className="prj__banner-art" quiet />
       ) : null}
       <div className="prj__poster">
         {cover === null ? <span className="prj__poster-blank" aria-hidden="true">{initials(title)}</span> : <img src={cover} alt="" />}
@@ -59,7 +59,6 @@ export function ProjectBannerDetails({ projectId, title, cover, typeLabel, house
         {children}
         {state === 'ready' && kept.length > 0 ? (
           <div className="prj__kept" data-testid="project-kept">
-            <span className="prj__kept-cap"><span className="pvw__tag">Preview</span> Kept in this browser</span>
             <dl className="prj__facts">
               {kept.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
             </dl>
@@ -115,16 +114,16 @@ export function SwitchAndOpen({ projectId, current, href, label, testid }: {
   );
 }
 
-/** The designer's and the team's fees, kept in this browser (preview36 layer 28 "fees"). */
+/** The designer's and the team's fees, from the production's details (preview36 layer 28 "fees"). */
 export function KeptFees({ projectId }: { projectId: string }): React.ReactElement {
-  const { state, value: d } = usePreviewDoc<ProjectDetails>(projectKey(projectId, PROJECT_COLLECTIONS.details), {});
+  const { state, value: d } = useRecord<ProjectDetails>(projectId, PROJECT_COLLECTIONS.details, {});
   const designer = feeWithGst(d.designerFee, d.designerFeeExclGst, d.gstPercent);
   const team = feeWithGst(d.teamFee, d.teamFeeExclGst, d.gstPercent);
   const movie = rupees(d.movieBudget);
   return (
     <section className="prj__card" data-testid="project-fees">
       <h3 className="prj__card-title">Fees and the movie's budget</h3>
-      <PreviewNote state={state} />
+      <RecordNote state={state} />
       {state !== 'ready' ? null : designer === null && team === null && movie === null ? (
         <p className="prj__muted">None entered. Add them on the Budget tab of <Link href={`/projects/${projectId}/edit?tab=budget`}>Edit project details</Link>.</p>
       ) : (

@@ -17,8 +17,11 @@ import {
   DEAL_STATUS, DEPARTMENTS, INT_EXT, MERCH_CATEGORIES, MERCH_REVIEW, MERCH_SIZES, feeWithGst, mapsLink, merchPieces, merchTotal,
   type BrandDeal, type MerchPlanItem, type PinnedLocation, type ProjectDetails, type Song, type TeamMember,
 } from '../lib/project-preview';
-import { newId, putFile } from '../lib/preview-store';
-import { PreviewImage, toast } from './Preview';
+import { uploadFile } from '../lib/files';
+import { newId } from '../lib/preview-store';
+import { toast } from './Preview';
+import { PlannedScenes, TeamKyc } from './ProjectSetupServer';
+import { ServerImage } from './ServerMedia';
 
 export interface SetupDraft {
   details: ProjectDetails;
@@ -48,20 +51,16 @@ function Field({ id, label, hint, children, wide = false }: {
   );
 }
 
-/** Keeps a picked file in this browser and hands back its id; says so when the browser refuses. */
-async function keepFile(file: File | undefined): Promise<string | null> {
+/** Uploads a picked file for the team and hands back its id; says why when it is refused. */
+async function keepFile(file: File | undefined, kind: 'picture' | 'audio' = 'picture'): Promise<string | null> {
   if (file === undefined) return null;
-  const id = await putFile(file);
-  if (id === null) toast('This browser refused to keep that file');
-  return id;
+  const up = await uploadFile(file, { kind });
+  if (!up.ok) { toast(up.error); return null; }
+  return up.file.id;
 }
 
 function update<T extends { id: string }>(rows: T[], id: string, patch: Partial<T>): T[] {
   return rows.map((r) => (r.id === id ? { ...r, ...patch } : r));
-}
-
-function Kept({ what }: { what: string }): React.ReactElement {
-  return <p className="pvw__note"><span className="pvw__tag">Preview</span>{what} are kept in this browser until they can be saved for your team.</p>;
 }
 
 /* ── Overview ───────────────────────────────────────────────────────────── */
@@ -140,10 +139,10 @@ export function OverviewTab({ real, setReal, draft, setDraft, houses, contentTyp
           <Field id="setup-new-city" label="Its city"><input id="setup-new-city" className="phx__input" value={real.newHouseCity} onChange={(e) => setReal((r) => ({ ...r, newHouseCity: e.target.value }))} /></Field>
         </>
       ) : null}
-      <Field id="setup-banner" label="Production house banner" hint="Kept in this browser.">
+      <Field id="setup-banner" label="Production house banner" >
         <input id="setup-banner" type="file" accept="image/*" className="psu__file"
           onChange={(e) => { void keepFile(e.target.files?.[0]).then((id) => { if (id !== null) set({ bannerFileId: id }); }); }} />
-        {d.bannerFileId === undefined || d.bannerFileId === '' ? null : <PreviewImage fileId={d.bannerFileId} alt="The banner" className="psu__thumb" />}
+        {d.bannerFileId === undefined || d.bannerFileId === '' ? null : <ServerImage fileId={d.bannerFileId} alt="The banner" className="psu__thumb" />}
       </Field>
       <Field id="setup-poster" label="Poster" hint="Saved for your team as the production’s cover.">
         <input id="setup-poster" type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="psu__file"
@@ -185,7 +184,7 @@ export function ScriptTab({ scripts, mode, draft, setDraft, studio }: {
           {studio}
         </div>
       )}
-      <Field id="setup-draft" label="Draft or version" hint="As your team calls it, e.g. v7 · locked. Kept in this browser.">
+      <Field id="setup-draft" label="Draft or version" hint="As your team calls it, e.g. v7 · locked.">
         <input id="setup-draft" className="phx__input" value={draft.details.draft ?? ''} onChange={(e) => setDraft((x) => ({ ...x, details: { ...x.details, draft: e.target.value } }))} />
       </Field>
     </div>
@@ -196,12 +195,11 @@ export function ScriptTab({ scripts, mode, draft, setDraft, studio }: {
 
 const blankMember = (): TeamMember => ({ id: newId(), name: '', role: '', department: '', mobile: '', city: '', from: '', to: '', reportsToId: '' });
 
-export function TeamTab({ draft, setDraft }: { draft: SetupDraft; setDraft: SetDraft }): React.ReactElement {
+export function TeamTab({ draft, setDraft, projectId }: { draft: SetupDraft; setDraft: SetDraft; projectId: string | null }): React.ReactElement {
   const team = draft.team;
   const set = (id: string, patch: Partial<TeamMember>): void => setDraft((x) => ({ ...x, team: update(x.team, id, patch) }));
   return (
     <div className="psu__stack">
-      <Kept what="The team and its hierarchy" />
       <p className="psu__lead">Everyone on this production, with their designation, phone, city and dates. “Reports to” builds the hierarchy.</p>
       <div className="table-scroll">
         <table className="psu__table" data-testid="setup-team">
@@ -240,7 +238,7 @@ export function TeamTab({ draft, setDraft }: { draft: SetupDraft; setDraft: SetD
         </table>
       </div>
       <button type="button" className="button button--ghost" onClick={() => setDraft((x) => ({ ...x, team: [...x.team, blankMember()] }))} data-testid="setup-add-member">+ Add a team member</button>
-      <p className="psu__hint">KYC documents — Aadhaar, GST certificate, PAN — are not collected here yet: they are sensitive personal data, and nothing that keeps them safely is built.</p>
+      <TeamKyc projectId={projectId} team={team} />
     </div>
   );
 }
@@ -275,7 +273,6 @@ export function LocationsTab({ draft, setDraft }: { draft: SetupDraft; setDraft:
   const set = (id: string, patch: Partial<PinnedLocation>): void => setDraft((x) => ({ ...x, locations: update(x.locations, id, patch) }));
   return (
     <div className="psu__stack">
-      <Kept what="Shooting locations" />
       <p className="psu__lead">The places you will shoot, with their address. The places the script names are listed on the production’s Locations tab, from the scene headings.</p>
       <div className="table-scroll">
         <table className="psu__table" data-testid="setup-locations">
@@ -312,7 +309,6 @@ export function SongsTab({ draft, setDraft, scenes }: { draft: SetupDraft; setDr
   const set = (id: string, patch: Partial<Song>): void => setDraft((x) => ({ ...x, songs: update(x.songs, id, patch) }));
   return (
     <div className="psu__stack">
-      <Kept what="Songs and their references" />
       <div className="table-scroll">
         <table className="psu__table" data-testid="setup-songs">
           <thead><tr><th>Song</th><th>Scene</th><th>Singer</th><th>Choreographer</th><th>Looks</th><th>YouTube reference</th><th>MP3</th><th><span className="visually-hidden">Remove</span></th></tr></thead>
@@ -335,7 +331,7 @@ export function SongsTab({ draft, setDraft, scenes }: { draft: SetupDraft; setDr
                   <label className="button button--ghost button--sm psu__file-btn">
                     {s.audioName === '' ? 'Add MP3' : s.audioName}
                     <input type="file" accept="audio/*" className="visually-hidden"
-                      onChange={(e) => { const f = e.target.files?.[0]; void keepFile(f).then((id) => { if (id !== null) set(s.id, { audioFileId: id, audioName: f?.name ?? 'audio' }); }); }} />
+                      onChange={(e) => { const f = e.target.files?.[0]; void keepFile(f, 'audio').then((id) => { if (id !== null) set(s.id, { audioFileId: id, audioName: f?.name ?? 'audio' }); }); }} />
                   </label>
                 </td>
                 <td><button type="button" className="button button--ghost button--sm" onClick={() => setDraft((x) => ({ ...x, songs: x.songs.filter((o) => o.id !== s.id) }))}>Remove</button></td>
@@ -351,14 +347,20 @@ export function SongsTab({ draft, setDraft, scenes }: { draft: SetupDraft; setDr
 
 /* ── Scenes ─────────────────────────────────────────────────────────────── */
 
-export function ScenesTab({ scenes }: { scenes: SceneOption[] }): React.ReactElement {
+export function ScenesTab({ scenes, projectId }: { scenes: SceneOption[]; projectId: string | null }): React.ReactElement {
   if (scenes.length === 0) {
-    return <p className="psu__lead">Scenes come from the script, found by the parser by fixed rules. Upload it in Scene Studio and they appear here.</p>;
+    return (
+      <div className="psu__stack">
+        <p className="psu__lead">Scenes come from the script, found by the parser by fixed rules. Upload it in Scene Studio and they appear here.</p>
+        <PlannedScenes projectId={projectId} />
+      </div>
+    );
   }
   return (
     <div className="psu__stack">
       <p className="psu__lead">{scenes.length} scene{scenes.length === 1 ? '' : 's'}, as the parser found them. Merging or adding a scene is done in Scene Studio, where every change is logged.</p>
       <ol className="psu__scenes" data-testid="setup-scenes">{scenes.map((s) => <li key={s.key}>{s.label}</li>)}</ol>
+      <PlannedScenes projectId={projectId} />
     </div>
   );
 }
@@ -374,7 +376,6 @@ export function MerchTab({ draft, setDraft }: { draft: SetupDraft; setDraft: Set
   const set = (id: string, patch: Partial<MerchPlanItem>): void => setDraft((x) => ({ ...x, merch: update(x.merch, id, patch) }));
   return (
     <div className="psu__stack">
-      <Kept what="The merchandise plan" />
       <p className="psu__lead">Plan each piece: a reference image, its category, the details, pieces per size and a budget per piece.</p>
       <ul className="psu__cards" data-testid="setup-merch">
         {draft.merch.map((m) => {
@@ -383,7 +384,7 @@ export function MerchTab({ draft, setDraft }: { draft: SetupDraft; setDraft: Set
           return (
             <li key={m.id} className="psu__card" data-testid="setup-piece" data-item={m.id}>
               <label className="psu__img">
-                {m.imageFileId === '' ? <span>+ Reference image</span> : <PreviewImage fileId={m.imageFileId} alt="Reference" />}
+                {m.imageFileId === '' ? <span>+ Reference image</span> : <ServerImage fileId={m.imageFileId} alt="Reference" />}
                 <input type="file" accept="image/*" className="visually-hidden"
                   onChange={(e) => { void keepFile(e.target.files?.[0]).then((id) => { if (id !== null) set(m.id, { imageFileId: id }); }); }} />
               </label>
@@ -446,7 +447,6 @@ export function BrandsTab({ draft, setDraft, scenes, characters }: {
   const set = (id: string, patch: Partial<BrandDeal>): void => setDraft((x) => ({ ...x, brands: update(x.brands, id, patch) }));
   return (
     <div className="psu__stack">
-      <Kept what="Brand deals" />
       <p className="psu__lead">For each deal: the brand, the product, who uses it, the scene, and the line that carries it.</p>
       <ul className="psu__cards" data-testid="setup-brands">
         {draft.brands.map((b) => {
@@ -496,7 +496,7 @@ export function BrandsTab({ draft, setDraft, scenes, characters }: {
                 </Field>
               </div>
               <label className="psu__img is-small">
-                {b.imageFileId === '' ? <span>+ Reference image</span> : <PreviewImage fileId={b.imageFileId} alt="Reference" />}
+                {b.imageFileId === '' ? <span>+ Reference image</span> : <ServerImage fileId={b.imageFileId} alt="Reference" />}
                 <input type="file" accept="image/*" className="visually-hidden"
                   onChange={(e) => { void keepFile(e.target.files?.[0]).then((id) => { if (id !== null) set(b.id, { imageFileId: id }); }); }} />
               </label>
@@ -524,7 +524,6 @@ export function BudgetTab({ draft, setDraft }: { draft: SetupDraft; setDraft: Se
   const exclusive = (patch: Partial<ProjectDetails>): void => set({ ...patch, gstPercent: d.gstPercent ?? '18' });
   return (
     <div className="psu__stack">
-      <Kept what="The movie’s budget and the fees" />
       <div className="psu__grid">
         <Field id="setup-movie-budget" label="Overall movie budget (₹)">
           <input id="setup-movie-budget" className="phx__input" inputMode="decimal" value={d.movieBudget ?? ''} onChange={(e) => set({ movieBudget: e.target.value })} data-testid="setup-movie-budget" />

@@ -17,6 +17,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { recordUrl } from '../lib/use-record';
 import { PROJECT_COLLECTIONS, mailtoLink, telLink, type ProjectDetails, type TeamMember } from '../lib/project-preview';
 import { orgKey, projectKey, readDoc } from '../lib/preview-store';
 import { asLink } from '../lib/knowledge';
@@ -159,20 +160,26 @@ export function HouseAbout({ orgId, houseId, place, formats }: {
 
 type KeptPeople = { producer: string | null; costume: TeamMember[] } | 'unread';
 
-/** Each production's kept details and team, read once for the page. */
+/** Each production's details and team, read from the server once for the page. */
 function useKeptAcross(projectIds: string[]): Map<string, KeptPeople> | null {
   const [read, setRead] = useState<Map<string, KeptPeople> | null>(null);
   const ids = projectIds.join(',');
   useEffect(() => {
     let live = true;
     void Promise.all((ids === '' ? [] : ids.split(',')).map(async (id): Promise<[string, KeptPeople]> => {
-      const [details, team] = await Promise.all([
-        readDoc<ProjectDetails>(projectKey(id, PROJECT_COLLECTIONS.details)),
-        readDoc<TeamMember[]>(projectKey(id, PROJECT_COLLECTIONS.team)),
-      ]);
-      if (!details.ok || !team.ok) return [id, 'unread'];
-      const producer = details.value?.producer?.trim() ?? '';
-      return [id, { producer: producer === '' ? null : producer, costume: (team.value ?? []).filter((m) => m.department === 'Costume') }];
+      try {
+        const [dr, tr] = await Promise.all([
+          fetch(recordUrl(id, PROJECT_COLLECTIONS.details), { cache: 'no-store' }),
+          fetch(recordUrl(id, PROJECT_COLLECTIONS.team), { cache: 'no-store' }),
+        ]);
+        if (!dr.ok || !tr.ok) return [id, 'unread'];
+        const details = await dr.json() as ProjectDetails;
+        const team = (await tr.json() as { items?: TeamMember[] }).items ?? [];
+        const producer = details.producer?.trim() ?? '';
+        return [id, { producer: producer === '' ? null : producer, costume: team.filter((m) => m.department === 'Costume') }];
+      } catch {
+        return [id, 'unread'];
+      }
     })).then((entries) => { if (live) setRead(new Map(entries)); });
     return () => { live = false; };
   }, [ids]);
