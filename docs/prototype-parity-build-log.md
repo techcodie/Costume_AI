@@ -3031,3 +3031,58 @@ apps/web playwright (every spec outside the body-simulation area)
 - Not moved here: image briefs and transcripts (Prompt 5) stay in the browser
   and still say so.
 - Nothing pushed; CI has not run.
+
+## Prompt 5 (Update 5) — operations, houses, people, the cart, briefs and transcripts move to the server
+
+Stacked on Prompt 4's branch (`api/u5-05-operations-people`), not merged; nothing pushed.
+
+- [x] 5a. Tables: `0122_operations_people.sql` (fourteen tables), Drizzle, constraint tests — `19b9961`
+- [x] 5b. API: `GET/PUT /v1/kept/:collection[/:ownerId]` on the engine `src/kept.ts`, one importer per part — `f03c6bb`
+- [x] 5c. Web: billing's paper bills and statements, a design's production details, a house's profile, a person's documents/notes/charges, the shop, image briefs, transcription and the Library read the server; import banners — `762e2fe`
+- [x] 5d. Tests: API (13) and the specs rewritten, second browser context, a kept-data move — `f03c6bb`, `762e2fe`
+
+**Decisions.**
+- Prompt 4's knowledge route became an engine (`apps/api/src/kept.ts`) that also
+  confines a collection to an OWNER: a merchandise design, a production house, a
+  person in the talent directory, or the signed-in person (the shop). A client id
+  that is another owner's cannot be taken over (refused, with a test).
+- A record that is one per owner travels as one row under the owner's id, with a
+  unique index on the owner column; a list that belongs to an owner is unique per
+  owner, so two people may each save the same catalogue piece.
+- `recorded_bill_id` is not added: there is no purchase-bill table and nothing
+  records a paper bill yet; the prompt that records one adds it.
+- A bank statement no longer takes CSV: uploads are checked by their bytes, and a
+  CSV has none to check. PNG, JPEG and PDF.
+- While a field is being retyped the server is sent a usable value (an empty
+  charge or line stays on the screen until words are typed; a half-typed time is
+  no time; an emptied title or folder keeps its default), so a refusal never
+  reverts a field mid-word.
+- A person's messages stay in the browser until Prompt 7 and still say so.
+- The sidebar's Image workspace and Video transcription lose their Preview tag;
+  no Library folder carries one.
+
+**Mutation check (A.8).** The owner guard in `upsert` removed: `× records that
+belong to an owner > a design’s production details are that design’s alone`;
+restored.
+
+**Runner output, this session, on `762e2fe`:**
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1333 passed (1333)
+apps/api           vitest          Test Files  89 passed (89) / Tests  1601 passed (1601)
+pnpm test:no-skips                 db 1333, api 1601, web 163 files — 0 skipped; red only for the
+                                   llm price guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area)
+                                   5 failed / 1057 passed (41.0m) — load average 12
+  the five, all timeouts or a disposed response, in specs this prompt did not touch:
+  responsive-surfaces:453, scene-costume-sheet:184 and :225, scene-studio-cast-filter:113,
+  scene-studio-in-flow:43. Evidence copied first; the four files alone: 31 passed (1.9m)
+```
+
+- `packages/**` changes for Ritik: migration 0122, its Drizzle declarations and
+  constraint tests.
+- Shared-surface changes: `apps/web/components/` — the eight screens above read
+  the server; new `KeptImports`, `ServerDocument` (in `ServerMedia`).
+  `lib/nav.ts` loses two Preview flags. `lib/files.ts` gains `removeUploadedFile`.
+- Nothing pushed; CI has not run.
