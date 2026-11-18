@@ -8,7 +8,7 @@
  * GENERATE IS NOT CONNECTED (D13): its button is there, disabled, and says so.
  * The design drew a stand-in picture on a canvas and filed it as generated,
  * and counted "generations left" on a plan; neither is copied. What is real:
- * the brief is kept (in this browser, Preview), the marked-up picture can be
+ * the brief is saved for the team (Update 5, Prompt 5), the marked-up picture can be
  * downloaded and the whole prompt copied, for an illustrator or for whichever
  * image service is chosen.
  *
@@ -25,12 +25,13 @@ import {
   type ImageBrief, type Marker,
 } from '../lib/image-briefs';
 import { EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS, type GlossaryDoc, type Reference } from '../lib/knowledge';
-import { deleteFile, newId, orgKey, putFile, readFile } from '../lib/preview-store';
+import { newId } from '../lib/preview-store';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
-import { fileUrl } from '../lib/files';
+import { fileUrl, removeUploadedFile, uploadFile } from '../lib/files';
+import { useKeptCollection } from '../lib/use-kept-collection';
 import { useKnowledge } from '../lib/use-knowledge';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewImage, PreviewNote, toast } from './Preview';
+import { toast } from './Preview';
+import { KeptImports } from './KeptImports';
 import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';
 
@@ -55,7 +56,7 @@ function cssToken(name: string, fallback: string): string {
 }
 
 export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement {
-  const briefs = usePreviewDoc<ImageBrief[]>(orgKey(orgId, IMAGE_BRIEFS), []);
+  const briefs = useKeptCollection<ImageBrief[]>(IMAGE_BRIEFS, null, []);
   const glossary = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
   const refs = useKnowledge<Reference[]>(KNOWLEDGE_COLLECTIONS.references, []);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
@@ -147,13 +148,12 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
     if (draft.ref !== null) {
       if (draft.ref.fileId !== null) fileId = draft.ref.fileId;
       else {
-        const put = await putFile(draft.ref.blob);
-        if (put === null) { setProblem('This browser could not keep the picture.'); return; }
-        fileId = put;
+        const blob = draft.ref.blob;
+        const up = await uploadFile(new File([blob], draft.ref.name || 'reference', { type: blob.type }), { kind: 'picture' });
+        if (!up.ok) { setProblem(`The picture was not uploaded: ${up.error}`); return; }
+        fileId = up.file.id;
       }
     }
-    // The picture this brief no longer uses is its own copy, so it goes.
-    if (before !== undefined && before.referenceFileId !== '' && before.referenceFileId !== fileId) void deleteFile(before.referenceFileId);
     const brief: ImageBrief = {
       id: draft.id ?? newId(),
       referenceFileId: fileId,
@@ -164,15 +164,24 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
       size: draft.size,
       savedAt: new Date().toISOString(),
     };
-    await briefs.save(before === undefined ? [brief, ...briefs.value] : briefs.value.map((b) => (b.id === brief.id ? brief : b)));
+    if (!(await briefs.save(before === undefined ? [brief, ...briefs.value] : briefs.value.map((b) => (b.id === brief.id ? brief : b))))) {
+      setProblem('The brief was not saved; the reason is above.');
+      return;
+    }
+    // The picture this brief no longer uses was its own copy, so it goes once the brief no longer names it.
+    if (before !== undefined && before.referenceFileId !== '' && before.referenceFileId !== fileId) void removeUploadedFile(before.referenceFileId);
     setDraft((d) => ({ ...d, id: brief.id, ref: d.ref === null ? null : { ...d.ref, fileId: fileId === '' ? null : fileId } }));
-    toast('Brief saved, kept in this browser.');
+    toast('Brief saved for your team.');
   };
 
   const open = (b: ImageBrief): void => {
-    const load = b.referenceFileId === '' ? Promise.resolve(null) : readFile(b.referenceFileId);
-    void load.then((blob) => {
-      if (b.referenceFileId !== '' && blob === null) toast('This brief’s picture is not kept in this browser any more.');
+    const load = async (): Promise<Blob | null> => {
+      if (b.referenceFileId === '') return null;
+      const at = await fileUrl(b.referenceFileId);
+      return 'url' in at ? fetch(at.url).then((res) => (res.ok ? res.blob() : null)).catch(() => null) : null;
+    };
+    void load().then((blob) => {
+      if (b.referenceFileId !== '' && blob === null) toast('This brief’s picture could not be read; try again.');
       setDraft({
         id: b.id,
         ref: blob === null ? null : { blob, name: b.referenceName, fileId: b.referenceFileId },
@@ -182,7 +191,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
   };
 
   const remove = (b: ImageBrief): void => {
-    if (b.referenceFileId !== '') void deleteFile(b.referenceFileId);
+    // The server removes the brief's markers and its picture with it.
     void briefs.save(briefs.value.filter((x) => x.id !== b.id));
     if (draft.id === b.id) setDraft(EMPTY_DRAFT);
   };
@@ -226,7 +235,9 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
 
   return (
     <div className="iws" data-testid="image-workspace">
-      <PreviewNote state={briefs.state} what="Image briefs" />
+      <RecordNote state={briefs.state} what="Image briefs" />
+      {briefs.error === null ? null : <p className="prj__note" role="alert" data-testid="iws-save-error">Not saved: {briefs.error}</p>}
+      <KeptImports orgId={orgId} collection={IMAGE_BRIEFS} onMoved={briefs.reload} />
       <div className="iws__wrap">
         <section className="iws__panel iws__lib" aria-label="Your pictures">
           <h3 className="iws__title">Your pictures</h3>
@@ -383,7 +394,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
             <ul className="iws__brief-list">
               {briefs.value.map((b) => (
                 <li key={b.id} className={`iws__brief${draft.id === b.id ? ' is-open' : ''}`} data-testid="iws-brief" data-brief={b.id}>
-                  {b.referenceFileId === '' ? <span className="iws__thumb iws__thumb--none">No picture</span> : <PreviewImage fileId={b.referenceFileId} alt="" className="iws__thumb" />}
+                  {b.referenceFileId === '' ? <span className="iws__thumb iws__thumb--none">No picture</span> : <ServerImage fileId={b.referenceFileId} alt="" className="iws__thumb" quiet />}
                   <div>
                     <b>{briefTitle(b)}</b>
                     <small>{b.markers.length} marker{b.markers.length === 1 ? '' : 's'} · {IMAGE_SIZES.find((s) => s.value === b.size)?.label ?? `${b.size} px`}</small>

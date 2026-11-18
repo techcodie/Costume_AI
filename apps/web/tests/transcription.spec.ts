@@ -35,7 +35,9 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await page.getByTestId('vtr-title').pressSequentially('Fitting walkthrough');
   await page.getByTestId('vtr-add').click();
   await expect(page.getByTestId('vtr-video')).toHaveCount(1);
-  await page.getByTestId('vtr-upload').setInputFiles({ name: 'hem-check.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not really a film') });
+  // An ISO-BMFF header is enough for the studio's files to know it as an MP4 (Update 5, Prompt 5 uploads it).
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(12)]);
+  await page.getByTestId('vtr-upload').setInputFiles({ name: 'hem-check.mp4', mimeType: 'video/mp4', buffer: mp4 });
   await expect(page.getByTestId('vtr-video')).toHaveCount(2);
 
   const card = (title: string) => page.getByTestId('vtr-video').filter({ hasText: title });
@@ -63,7 +65,11 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await page.getByTestId('transcript-folder').fill('');
   await page.getByTestId('transcript-folder').pressSequentially('Fittings');
 
-  // Kept: it survives a reload.
+  // Saved for the team (Update 5, Prompt 5): wait for the server to hold the last keystroke, then reload.
+  await expect.poll(async () => {
+    const body = await (await page.request.get('/api/kept/transcription')).json() as { transcripts?: { folder: string }[]; lines?: unknown[] };
+    return [body.transcripts?.map((t) => t.folder), body.lines?.length];
+  }).toEqual([['Fittings'], 4]);
   await page.reload();
   await expect(page.getByTestId('transcript-line')).toHaveCount(4);
   expect(await lines()).toEqual(expected);
@@ -101,10 +107,10 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await expect(page.getByTestId('transcript-no-video')).toBeVisible();
   await expect(page.getByTestId('transcript-line')).toHaveCount(4);
 
-  // The Library counts them, and the sidebar reaches the page with its Preview tag.
+  // The Library counts them from the server, and the sidebar reaches the page, with no Preview tag (Update 5, Prompt 5).
   await page.goto('/library');
   await expect(page.locator('[data-testid="library-folder"][data-folder="transcripts"] [data-testid="library-folder-count"]'))
-    .toHaveText('2 transcripts, kept in this browser');
+    .toHaveText('2 transcripts');
   await expect(page.getByTestId('nav-transcription')).toHaveAttribute('href', '/transcription');
-  await expect(page.getByTestId('sidebar-preview-transcription')).toBeVisible();
+  await expect(page.getByTestId('sidebar-preview-transcription')).toHaveCount(0);
 });

@@ -3,8 +3,8 @@
  *
  * What is asserted: a folder the team's tables hold shows the count the API
  * read, rows seeded here (the knowledge folders since Update 5, Prompt 4); a
- * folder still kept in this browser counts what is kept, and only those carry
- * the Preview tag; a zero is said as a count of things, since it was read; a
+ * folder's count is the API's (briefs and transcripts since Prompt 5), and no
+ * folder carries the Preview tag; a zero is said as a count of things, since it was read; a
  * failed read says so; and the Menu bar's My Library reaches the page.
  */
 import { expect, test } from '@playwright/test';
@@ -13,7 +13,7 @@ import { seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 import { seedKnowledge } from './record-helpers';
 
-test('each folder counts what it holds, read from the API or from this browser, and only kept folders say Preview', async ({ page, context }) => {
+test('each folder counts what it holds, read from the API, and none says Preview', async ({ page, context }) => {
   const org = await seedOrg('library');
   await useSession(context, org);
   await withOwner(async (sql) => {
@@ -38,8 +38,8 @@ test('each folder counts what it holds, read from the API or from this browser, 
   const folder = (key: string) => page.locator(`[data-testid="library-folder"][data-folder="${key}"]`);
   // Twelve since Phase 7: Image briefs and Transcripts, what the Image workspace and Video transcription keep.
   await expect(page.getByTestId('library-folder')).toHaveCount(12);
-  await expect(folder('image-briefs').getByTestId('library-folder-count')).toHaveText('0 briefs, kept in this browser');
-  await expect(folder('transcripts').getByTestId('library-folder-count')).toHaveText('0 transcripts, kept in this browser');
+  await expect(folder('image-briefs').getByTestId('library-folder-count')).toHaveText('0 briefs');
+  await expect(folder('transcripts').getByTestId('library-folder-count')).toHaveText('0 transcripts');
   await expect(folder('saved-links').getByTestId('library-folder-count')).toHaveText('2 links');
   await expect(folder('shops').getByTestId('library-folder-count')).toHaveText('1 bookmark');
   await expect(folder('brands').getByTestId('library-folder-count')).toHaveText('0 brands');
@@ -47,10 +47,8 @@ test('each folder counts what it holds, read from the API or from this browser, 
   await expect(folder('inspiration').getByTestId('library-folder-count')).toHaveText('2 saved items');
   await expect(folder('videos').getByTestId('library-folder-count')).toHaveText('0 videos');
   await expect(folder('saved-links')).toHaveAttribute('href', '/designer/articles?tab=links');
-  // The Preview tag is on the folders still kept in this browser, and only those.
-  await expect(folder('image-briefs').locator('.pvw__tag')).toHaveCount(1);
-  await expect(folder('knowledge-base').locator('.pvw__tag')).toHaveCount(0);
-  await expect(folder('saved-links').locator('.pvw__tag')).toHaveCount(0);
+  // Every folder is the team's now (Update 5, Prompts 4–5): none carries the Preview tag.
+  await expect(page.locator('[data-testid="library-folder"] .pvw__tag')).toHaveCount(0);
 
   // The Menu bar's My Library reaches it.
   await page.goto('/designer');

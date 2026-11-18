@@ -162,8 +162,8 @@ export const GROUPS: NavGroup[] = [
       { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion', preview: true },
       { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
       /* preview36: Video transcription, last in My Space as the design adds it.
-         Kept in this browser; transcribing automatically is not connected (D13). */
-      { key: 'transcription', icon: '▶', name: 'Video transcription', href: '/transcription', preview: true },
+         Saved for the team (Update 5, Prompt 5); transcribing automatically is not connected (D13). */
+      { key: 'transcription', icon: '▶', name: 'Video transcription', href: '/transcription' },
     ],
   },
   {
@@ -203,8 +203,8 @@ export const GROUPS: NavGroup[] = [
       { key: 'dh-clients', icon: '▣', name: 'Clients', href: '/designer/clients' },
       { key: 'dh-vendors', icon: '▤', name: 'Vendors', href: '/designer/vendors' },
       /* preview36: the Image workspace, last in Resources as the design adds it.
-         Briefs are kept in this browser; generating is not connected (D13). */
-      { key: 'image-workspace', icon: '▨', name: 'Image workspace', href: '/image-workspace', preview: true },
+         Briefs are saved for the team (Update 5, Prompt 5); generating is not connected (D13). */
+      { key: 'image-workspace', icon: '▨', name: 'Image workspace', href: '/image-workspace' },
     ],
   },
   {

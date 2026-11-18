@@ -1,7 +1,7 @@
 /**
  * A TRANSCRIPT, PRINTED — on the organisation's letterhead, as a bill is.
  * Signed out, it refuses before it reads anything. The transcript itself is
- * kept in this browser, so the sheet is read there (components/TranscriptSheet.tsx).
+ * read from the server by the sheet (components/TranscriptSheet.tsx).
  */
 import type { Metadata } from 'next';
 

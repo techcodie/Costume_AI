@@ -4,22 +4,21 @@
  * A TRANSCRIPT, PRINTED (preview36's transcript "on your letterhead as a
  * PDF"): the organisation's name, the video, the folder and the day, then
  * every line with its time. The same printed-sheet look as a bill, with the
- * same three looks to choose from. Read from this browser, where transcripts
- * are kept, and found by id.
+ * same three looks to choose from. Read from the server (Update 5, Prompt 5),
+ * and found by id.
  */
 import { PrintButtonClient } from '../app/measurements/specs/[id]/print/PrintButtonClient';
-import { orgKey } from '../lib/preview-store';
 import { EMPTY_TRANSCRIPTION, TRANSCRIPTION, type TranscriptionDoc } from '../lib/transcripts';
-import { usePreviewDoc } from '../lib/use-preview-doc';
+import { useKeptCollection } from '../lib/use-kept-collection';
 import { PrintTemplatePicker } from './PrintTemplatePicker';
 
 export function TranscriptSheet({ orgId, orgName, transcriptId }: { orgId: string; orgName: string; transcriptId: string }): React.ReactElement {
-  const { state, value: doc } = usePreviewDoc<TranscriptionDoc>(orgKey(orgId, TRANSCRIPTION), EMPTY_TRANSCRIPTION);
+  const { state, value: doc } = useKeptCollection<TranscriptionDoc>(TRANSCRIPTION, null, EMPTY_TRANSCRIPTION);
   const back = `/transcription?transcript=${encodeURIComponent(transcriptId)}`;
-  if (state === 'loading') return <main className="print-sheet"><p className="no-print">Reading this browser…</p></main>;
-  if (state === 'unavailable') return <main className="print-sheet"><p role="alert">This browser could not read its transcripts: storage is blocked or full here.</p></main>;
+  if (state === 'loading') return <main className="print-sheet"><p className="no-print">Reading the transcript…</p></main>;
+  if (state === 'unavailable') return <main className="print-sheet"><p role="alert">The transcripts could not be read; refresh to try again.</p></main>;
   const t = doc.transcripts.find((x) => x.id === transcriptId);
-  if (t === undefined) return <main className="print-sheet"><p data-testid="transcript-print-missing">No such transcript in this browser.</p></main>;
+  if (t === undefined) return <main className="print-sheet"><p data-testid="transcript-print-missing">No such transcript.</p></main>;
   const video = doc.videos.find((v) => v.id === t.videoId);
   return (
     <main className="print-sheet" data-testid="transcript-print">

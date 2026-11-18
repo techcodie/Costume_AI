@@ -63,3 +63,13 @@ export async function fileUrl(fileId: string): Promise<{ url: string } | { error
     return { error: 'The file could not be opened — check the connection.' };
   }
 }
+
+/** Remove an upload no record uses any more (the server refuses one that is still used). True when it is gone. */
+export async function removeUploadedFile(fileId: string): Promise<boolean> {
+  try {
+    const r = await fetch(`/api/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });
+    return r.ok || r.status === 404;
+  } catch {
+    return false;
+  }
+}

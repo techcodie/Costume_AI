@@ -6,9 +6,9 @@
  *
  * ABOUT. The city and the year it was founded are the house's own columns
  * and are saved for the team through the API, as the directory's cards save
- * them. A description, a contact, a website and the formats it works in have
- * no column yet: they are kept in this browser, under the organisation, and
- * the tab says so. A format is one of the content types' own words.
+ * them. A description, a contact, a website and the formats it works in are
+ * the house's profile (Update 5, Prompt 5: `house_profiles`). A format is one
+ * of the content types' own words.
  *
  * PEOPLE. Directors are the productions' own column, read on the server.
  * Producers and the costume team are each production's own saved records,
@@ -19,10 +19,11 @@ import { useEffect, useState } from 'react';
 
 import { recordUrl } from '../lib/use-record';
 import { PROJECT_COLLECTIONS, mailtoLink, telLink, type ProjectDetails, type TeamMember } from '../lib/project-preview';
-import { orgKey, projectKey, readDoc } from '../lib/preview-store';
+import { orgKey } from '../lib/preview-store';
 import { asLink } from '../lib/knowledge';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewNote } from './Preview';
+import { useKeptCollection } from '../lib/use-kept-collection';
+import { KeptImports } from './KeptImports';
+import { RecordNote } from './RecordNote';
 
 export interface HouseKept {
   about: string;
@@ -48,7 +49,7 @@ export function HouseAbout({ orgId, houseId, place, formats }: {
   formats: string[];
 }): React.ReactElement {
   const router = useRouter();
-  const { state, value: kept, save } = usePreviewDoc<HouseKept>(houseKeptKey(orgId, houseId), EMPTY);
+  const { state, value: kept, save, error, reload } = useKeptCollection<HouseKept>('house', houseId, EMPTY, true);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<HouseKept>(EMPTY);
   const [city, setCity] = useState(place?.city ?? '');
@@ -77,7 +78,9 @@ export function HouseAbout({ orgId, houseId, place, formats }: {
           return;
         }
       }
-      if (!(await save({ ...draft, about: draft.about.trim() }))) { setProblem('This browser could not keep the rest.'); return; }
+      // A site typed without its scheme is kept as the https:// link it opens as.
+      const website = draft.website.trim() === '' ? '' : (asLink(draft.website) ?? draft.website.trim());
+      if (!(await save({ ...draft, about: draft.about.trim(), website }))) { setProblem('The description, contact, website and formats were not saved; the reason is below.'); return; }
       setEditing(false);
       if (placeChanged) router.refresh();
     } finally {
@@ -88,7 +91,8 @@ export function HouseAbout({ orgId, houseId, place, formats }: {
   if (editing) {
     return (
       <section className="hpf__panel" aria-label="Edit the profile" data-testid="house-edit">
-        <PreviewNote state={state} what="The description, contact, website and formats" />
+        <RecordNote state={state} what="The description, contact, website and formats" />
+        {error === null ? null : <p className="prj__note" role="alert" data-testid="house-save-error">Not saved: {error}</p>}
         <div className="hpf__grid">
           <label className="hpf__field"><span>City (saved for your team)</span>
             <input className="phx__input" value={city} onChange={(e) => setCity(e.target.value)} disabled={place === null} data-testid="house-edit-city" /></label>
@@ -128,7 +132,8 @@ export function HouseAbout({ orgId, houseId, place, formats }: {
   return (
     <div className="hpf__about" data-testid="house-about">
       <section className="hpf__panel" aria-label="About">
-        <PreviewNote state={state} what="The description, contact, website and formats" />
+        <RecordNote state={state} what="The description, contact, website and formats" />
+        <KeptImports orgId={orgId} collection="house" ownerId={houseId} onMoved={reload} />
         <p className="hpf__text" data-testid="house-about-text">{state !== 'ready' ? '' : kept.about === '' ? 'No description yet.' : kept.about}</p>
         <dl className="hpf__facts">
           <div><dt>City</dt><dd data-testid="house-about-city">{place === null ? 'Could not be read' : place.city ?? 'Not recorded'}</dd></div>

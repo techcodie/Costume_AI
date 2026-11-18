@@ -6,14 +6,15 @@
  * back from the database with its talent, production and budget, and says it
  * sent nothing; a message is kept in this browser and the panel says the
  * person does not receive it, offering their real email; a document, the
- * notes and a charge (typed key by key, keyed by id) survive a reload.
+ * notes and a charge (typed key by key, keyed by id) are saved for the team —
+ * a second browser context reads them (Update 5, Prompt 5).
  */
 import { expect, test } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
-test('hire records a real job; messages, documents, notes and charges are kept and say so', async ({ page, context }) => {
+test('hire records a real job; messages, documents, notes and charges are kept and say so', async ({ page, context, browser }) => {
   const org = await seedOrg('talent-x');
   await useSession(context, org);
   const talent = await withOwner(async (sql) => {
@@ -48,7 +49,7 @@ test('hire records a real job; messages, documents, notes and charges are kept a
   await expect(page.getByTestId('talent-message-note').getByRole('link', { name: 'wren@prints.example' })).toHaveAttribute('href', 'mailto:wren@prints.example');
 
   // Documents, notes and a charge.
-  await page.getByTestId('talent-doc-add').setInputFiles({ name: 'rate-card.txt', mimeType: 'text/plain', buffer: Buffer.from('Motif: 4,000 each') });
+  await page.getByTestId('talent-doc-add').setInputFiles({ name: 'rate-card.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% Motif: 4,000 each\n%%EOF\n') });
   await expect(page.getByTestId('talent-doc')).toHaveCount(1);
   await page.getByTestId('talent-notes').pressSequentially('Quick on revisions; prefers briefs by email.');
   await page.getByTestId('talent-charge-add').click();
@@ -56,11 +57,30 @@ test('hire records a real job; messages, documents, notes and charges are kept a
   await page.getByTestId('talent-charge-service').pressSequentially('Repeat print');
   await page.getByTestId('talent-charge-amount').pressSequentially('₹4,000');
   await expect(page.getByTestId('talent-charge-service')).toHaveValue('Repeat print');
+  // Saved for the team (Update 5, Prompt 5): wait for the server to hold the last keystroke, not for a timer.
+  await expect.poll(async () => {
+    const body = await (await page.request.get(`/api/kept/talent/${talent}`)).json() as { charges?: { charge: string }[]; notes?: { body: string }[] };
+    return [body.charges?.[0]?.charge, body.notes?.[0]?.body];
+  }).toEqual(['₹4,000', 'Quick on revisions; prefers briefs by email.']);
 
   await page.reload();
   await expect(page.getByTestId('talent-message')).toContainText('Can you send swatches by Friday?');
-  await expect(page.getByTestId('talent-doc')).toContainText('rate-card.txt');
+  await expect(page.getByTestId('talent-doc')).toContainText('rate-card.pdf');
   await expect(page.getByTestId('talent-notes')).toHaveValue('Quick on revisions; prefers briefs by email.');
   await expect(page.getByTestId('talent-charge-service')).toHaveValue('Repeat print');
   await expect(page.getByTestId('talent-charge-amount')).toHaveValue('₹4,000');
+
+  // A second browser context reads the documents, notes and charges — and not the message, which stays in this browser until Prompt 7.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, org);
+    const elsewhere = await other.newPage();
+    await elsewhere.goto(`/graphic-designers/${talent}`);
+    await expect(elsewhere.getByTestId('talent-doc')).toContainText('rate-card.pdf');
+    await expect(elsewhere.getByTestId('talent-notes')).toHaveValue('Quick on revisions; prefers briefs by email.');
+    await expect(elsewhere.getByTestId('talent-charge-amount')).toHaveValue('₹4,000');
+    await expect(elsewhere.getByTestId('talent-message')).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
 });

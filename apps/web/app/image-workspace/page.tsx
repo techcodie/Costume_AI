@@ -1,7 +1,7 @@
 /**
  * THE IMAGE WORKSPACE (preview36: a Resources item in the designer's
  * sidebar). A reference picture with numbered markers, the words of the
- * image wanted, and a size, kept as a brief in this browser; generating the
+ * image wanted, and a size, saved as a brief for the team; generating the
  * image is not connected (components/ImageWorkspace.tsx).
  */
 import { ImageWorkspace } from '../../components/ImageWorkspace';

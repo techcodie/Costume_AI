@@ -10,7 +10,7 @@
  * disabled; a brief survives a reload and reopens whole; the marked picture
  * downloads at the reference's own size; an uploaded picture makes a second
  * brief, and removing one leaves the other; the Library counts them; and the
- * sidebar reaches the page with its Preview tag.
+ * sidebar reaches the page; all of it saved for the team (Update 5, Prompt 5).
  */
 import { readFileSync } from 'node:fs';
 
@@ -120,10 +120,10 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await expect(page.getByTestId('iws-brief')).toHaveCount(1);
   await expect(page.getByTestId('iws-brief')).toContainText('An ivory bandhgala coat');
 
-  // The Library counts it, and the sidebar reaches the page with its Preview tag.
+  // The Library counts it from the server, and the sidebar reaches the page, with no Preview tag: briefs are the team's (Update 5, Prompt 5).
   await page.goto('/library');
   await expect(page.locator('[data-testid="library-folder"][data-folder="image-briefs"] [data-testid="library-folder-count"]'))
-    .toHaveText('1 brief, kept in this browser');
+    .toHaveText('1 brief');
   await expect(page.getByTestId('nav-image-workspace')).toHaveAttribute('href', '/image-workspace');
-  await expect(page.getByTestId('sidebar-preview-image-workspace')).toBeVisible();
+  await expect(page.getByTestId('sidebar-preview-image-workspace')).toHaveCount(0);
 });

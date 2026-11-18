@@ -6,7 +6,7 @@
  *   - the directory's card opens the house by id;
  *   - the city is the house's own column — changed here, it is changed in the
  *     database, not only on screen — while the description, contact, website
- *     and formats are kept in this browser and survive a reload;
+ *     and formats are saved for the team: a second browser context reads them;
  *   - its productions are listed by id, and "+ New project" opens the setup
  *     with this house already chosen;
  *   - People names the director from the production's column and the producer
@@ -20,7 +20,7 @@ import { withOwner } from './moodboard-helpers';
 import { keptMember } from './preview-helpers';
 import { seedRecord } from './record-helpers';
 
-test('a house’s profile: its place and description, its productions, the people they keep, and its stats', async ({ page, context }) => {
+test('a house’s profile: its place and description, its productions, the people they keep, and its stats', async ({ page, context, browser }) => {
   const org = await seedOrg('house-prof');
   await useSession(context, org);
   await seedWarnedScript(org);
@@ -63,6 +63,16 @@ test('a house’s profile: its place and description, its productions, the peopl
   await expect(page.getByTestId('house-about-text')).toHaveText('Coastal dramas, shot on location.');
   await expect(page.getByTestId('house-about-formats')).toHaveText('Series');
   await expect(page.getByTestId('house-website')).toHaveAttribute('href', 'https://harbourside.example/');
+  // Saved for the team (Update 5, Prompt 5): a second browser context, with nothing in its own storage, reads it.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, org);
+    const elsewhere = await other.newPage();
+    await elsewhere.goto(`/houses/${house}`);
+    await expect(elsewhere.getByTestId('house-about-text')).toHaveText('Coastal dramas, shot on location.');
+  } finally {
+    await other.close();
+  }
 
   await page.getByTestId('house-tab-projects').click();
   await expect(page.getByTestId('house-project')).toHaveCount(2);

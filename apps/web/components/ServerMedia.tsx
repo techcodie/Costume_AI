@@ -18,6 +18,7 @@ function useFileUrl(fileId: string): { url: string | null; error: string | null;
   const [error, setError] = useState<string | null>(null);
   const tries = useRef(0);
   const load = useCallback(async () => {
+    if (fileId === '') return; // nothing to show (a document with no preview)
     const r = await fileUrl(fileId);
     if ('url' in r) { setUrl(r.url); setError(null); } else { setUrl(null); setError(r.error); }
   }, [fileId]);
@@ -64,4 +65,17 @@ export function ServerAudio({ fileId, name, className }: { fileId: string; name:
   if (error !== null) return <span className="smedia__error" role="note" data-file={fileId}>{error}</span>;
   if (url === null) return <span className="smedia__loading" data-file={fileId} aria-busy="true">Loading…</span>;
   return <audio controls src={url} className={className} aria-label={name} data-file={fileId} onError={retry} />;
+}
+
+/** An uploaded document — an image or a PDF shown in place, anything else named (Update 5, Prompt 5). */
+export function ServerDocument({ fileId, fileName, fileType, title }: { fileId: string; fileName: string; fileType: string; title: string }): React.ReactElement {
+  const kind = fileType.startsWith('image/') ? 'image' : fileType === 'application/pdf' ? 'pdf' : 'none';
+  const { url, error } = useFileUrl(kind === 'none' ? '' : fileId);
+  if (kind === 'none') return <p className="bpv__file" data-testid="kept-file-named">{fileName}: no preview for this kind of file.</p>;
+  if (error !== null) return <p className="bpv__file" role="note" data-testid="kept-file-missing">{fileName}: {error}</p>;
+  if (url === null) return <p className="bpv__file" aria-live="polite">Reading the file…</p>;
+  return kind === 'image'
+    // eslint-disable-next-line @next/next/no-img-element -- a signed, short-lived URL to the studio's own file.
+    ? <img className="bpv__preview" src={url} alt={title} data-testid="kept-file-image" />
+    : <iframe className="bpv__preview bpv__preview--pdf" src={url} title={title} data-testid="kept-file-pdf" />;
 }

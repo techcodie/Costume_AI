@@ -10,21 +10,26 @@
  * with the player's time (for an uploaded video, whose time the page can
  * read; a YouTube player's it cannot), or pasted — YouTube shows many
  * videos' own transcripts, and the paste keeps their times. Everything here
- * is kept in this browser (Preview).
+ * is saved for the team (Update 5, Prompt 5: `lib/use-kept-collection.ts`).
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { asLink, youTubeId } from '../lib/knowledge';
-import { deleteFile, newId, orgKey, putFile, readFile } from '../lib/preview-store';
+import { fileUrl, uploadFile } from '../lib/files';
+import { newId } from '../lib/preview-store';
 import {
   DEFAULT_FOLDER, EMPTY_TRANSCRIPTION, TRANSCRIPTION, foldersOf, formatTime, parseTranscript,
   type Transcript, type TranscriptionDoc, type TranscriptVideo,
 } from '../lib/transcripts';
-import { usePreviewDoc, type PreviewState } from '../lib/use-preview-doc';
-import { KeptVideo, YouTubeCard } from './KnowledgeMedia';
-import { PreviewNote, toast } from './Preview';
+import { useKeptCollection } from '../lib/use-kept-collection';
+import type { PreviewState } from '../lib/use-preview-doc';
+import { KeptImports } from './KeptImports';
+import { YouTubeCard } from './KnowledgeMedia';
+import { toast } from './Preview';
+import { RecordNote } from './RecordNote';
+import { ServerVideo } from './ServerMedia';
 import { SectionTabs } from './SectionTabs';
 
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
@@ -39,26 +44,29 @@ export function TranscriptionDesk({ orgId, tab, transcriptId }: {
   tab: 'videos' | 'transcripts';
   transcriptId: string | null;
 }): React.ReactElement {
-  const { state, value: doc, save } = usePreviewDoc<TranscriptionDoc>(orgKey(orgId, TRANSCRIPTION), EMPTY_TRANSCRIPTION);
+  const { state, value: doc, save, error, reload } = useKeptCollection<TranscriptionDoc>(TRANSCRIPTION, null, EMPTY_TRANSCRIPTION);
   const write = (next: TranscriptionDoc): void => { void save(next); };
+  const saveError = error === null ? null : <p className="tlib__error" role="alert" data-testid="vtr-save-error">Not saved: {error}</p>;
 
   if (transcriptId !== null) {
-    if (state === 'loading') return <p className="know__hint">Reading this browser…</p>;
+    if (state === 'loading') return <p className="know__hint">Reading the transcripts…</p>;
     const t = doc.transcripts.find((x) => x.id === transcriptId);
     if (t === undefined) {
       return (
         <div className="vtr" data-testid="transcript-missing">
-          <PreviewNote state={state} what="Videos and transcripts" />
-          <p className="know__hint">No such transcript in this browser. <Link href="/transcription?tab=transcripts">All transcripts</Link></p>
+          <RecordNote state={state} what="Videos and transcripts" />
+          {state === 'unavailable' ? null : <p className="know__hint">No such transcript. <Link href="/transcription?tab=transcripts">All transcripts</Link></p>}
         </div>
       );
     }
-    return <TranscriptEditor key={t.id} doc={doc} transcript={t} write={write} state={state} />;
+    return <>{saveError}<TranscriptEditor key={t.id} doc={doc} transcript={t} write={write} state={state} /></>;
   }
 
   return (
     <div className="vtr" data-testid="transcription">
-      <PreviewNote state={state} what="Videos and transcripts" />
+      <RecordNote state={state} what="Videos and transcripts" />
+      {saveError}
+      <KeptImports orgId={orgId} collection={TRANSCRIPTION} onMoved={reload} />
       <SectionTabs tabs={TABS} active={tab} label="Video transcription" testid="transcription-tab" />
       {tab === 'videos'
         ? <Videos doc={doc} write={write} ready={state === 'ready'} />
@@ -84,11 +92,11 @@ function Videos({ doc, write, ready }: { doc: TranscriptionDoc; write: (next: Tr
 
   const upload = (f: File): void => {
     if (!f.type.startsWith('video/')) { setProblem('That is not a video.'); return; }
-    if (f.size > MAX_VIDEO_BYTES) { setProblem('That video is over 200 MB; this browser keeps videos up to 200 MB.'); return; }
+    if (f.size > MAX_VIDEO_BYTES) { setProblem('That video is over 200 MB; videos are kept up to 200 MB.'); return; }
     setProblem(null);
-    void putFile(f).then((fileId) => {
-      if (fileId === null) { setProblem('This browser could not keep the video.'); return; }
-      write({ ...doc, videos: [{ id: newId(), title: title.trim() === '' ? f.name : title.trim(), url: '', fileId, addedAt: new Date().toISOString() }, ...doc.videos] });
+    void uploadFile(f, { kind: 'video' }).then((up) => {
+      if (!up.ok) { setProblem(`The video was not uploaded: ${up.error}`); return; }
+      write({ ...doc, videos: [{ id: newId(), title: title.trim() === '' ? f.name : title.trim(), url: '', fileId: up.file.id, addedAt: new Date().toISOString() }, ...doc.videos] });
       setTitle('');
     });
   };
@@ -121,7 +129,7 @@ function Videos({ doc, write, ready }: { doc: TranscriptionDoc; write: (next: Tr
             return (
               <li key={v.id} className="vtr__video" data-testid="vtr-video" data-video={v.id}>
                 <div className="vtr__media">
-                  {v.fileId !== '' ? <KeptVideo fileId={v.fileId} title={v.title} /> : yt !== null ? <YouTubeCard id={yt} title={v.title} /> : null}
+                  {v.fileId !== '' ? <ServerVideo fileId={v.fileId} title={v.title} className="know__player" /> : yt !== null ? <YouTubeCard id={yt} title={v.title} /> : null}
                 </div>
                 <span className={`vtr__pill${written === undefined ? '' : ' is-done'}`} data-testid="vtr-status">
                   {written === undefined ? 'No transcript yet' : `Transcript: ${written.lines.length} line${written.lines.length === 1 ? '' : 's'}`}
@@ -135,7 +143,7 @@ function Videos({ doc, write, ready }: { doc: TranscriptionDoc; write: (next: Tr
                     type="button"
                     className="room__link"
                     onClick={() => {
-                      if (v.fileId !== '') void deleteFile(v.fileId);
+                      // The server removes the video's file with it, and keeps its transcript.
                       write({ ...doc, videos: doc.videos.filter((x) => x.id !== v.id) });
                     }}
                     data-testid="vtr-remove"
@@ -192,15 +200,13 @@ function TranscriptEditor({ doc, transcript: t, write, state }: {
   const fileId = video?.fileId ?? '';
   useEffect(() => {
     if (fileId === '') return undefined;
-    let made: string | null = null;
     let live = true;
-    void readFile(fileId).then((blob) => {
+    void fileUrl(fileId).then((at) => {
       if (!live) return;
-      if (blob === null) { setVideoMissing(true); return; }
-      made = URL.createObjectURL(blob);
-      setVideoUrl(made);
+      if (!('url' in at)) { setVideoMissing(true); return; }
+      setVideoUrl(at.url);
     });
-    return () => { live = false; if (made !== null) URL.revokeObjectURL(made); };
+    return () => { live = false; };
   }, [fileId]);
 
   const update = (patch: Partial<Transcript>): void => {
@@ -210,13 +216,13 @@ function TranscriptEditor({ doc, transcript: t, write, state }: {
 
   return (
     <div className="vtr" data-testid="transcript" data-transcript={t.id}>
-      <PreviewNote state={state} what="Videos and transcripts" />
+      <RecordNote state={state} what="Videos and transcripts" />
       <p className="know__hint"><Link href="/transcription?tab=transcripts">← All transcripts</Link></p>
       <div className="vtr__editor">
         <section className="iws__panel" aria-label="The video">
           {video === undefined ? <p className="know__hint" data-testid="transcript-no-video">The video was removed; the transcript is kept.</p>
             : video.fileId !== '' ? (
-              videoMissing ? <p className="know__hint">This video is not kept in this browser any more.</p>
+              videoMissing ? <p className="know__hint">The video could not be read; refresh to try again.</p>
                 : videoUrl === null ? <p className="know__hint">Reading the video…</p>
                   : <video ref={player} className="know__player" controls src={videoUrl} title={video.title} data-testid="transcript-player" />
             ) : yt !== null ? <YouTubeCard id={yt} title={video.title} /> : null}

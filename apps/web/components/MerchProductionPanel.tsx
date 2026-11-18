@@ -11,7 +11,8 @@
  * "Add to planner" — which puts it on the production's merchandise plan
  * (Phase 2), with its mockup picture.
  *
- * Kept in this browser, per saved design (`merch-design:<id>`), and said. The
+ * Saved for the team, per saved design (Update 5, Prompt 5:
+ * `merch_design_production`, `lib/use-kept-collection.ts`). The
  * design's lead times by quantity ("5–7 days") were the design file's
  * invention; here the lead time is the one the designer's printer gives.
  * Totals are this panel's own arithmetic on what was typed into it.
@@ -28,9 +29,11 @@ function planCategory(label: string): MerchPlanItem['category'] {
   const l = label.toLowerCase();
   return MERCH_CATEGORIES.find((c) => c.toLowerCase() === l) ?? (l === 'bag' ? 'Tote bag' : 'Other');
 }
-import { newId, projectKey, putFile, readDoc, writeDoc } from '../lib/preview-store';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewNote, toast } from './Preview';
+import { newId } from '../lib/preview-store';
+import { useKeptCollection } from '../lib/use-kept-collection';
+import { KeptImports } from './KeptImports';
+import { toast } from './Preview';
+import { RecordNote } from './RecordNote';
 
 const PRINT_TYPES = ['Screen print', 'DTG', 'Puff print'] as const;
 type Size = (typeof MERCH_SIZES)[number];
@@ -63,7 +66,7 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
   /** The saved design rendered as a PNG data URL, or null while it renders. */
   previewUrl: string | null;
 }): React.ReactElement {
-  const { state, value: d, save } = usePreviewDoc<ProductionDetails>(designId === null ? null : `merch-design:${designId}`, EMPTY);
+  const { state, value: d, save, error, reload } = useKeptCollection<ProductionDetails>('merch-design', designId, EMPTY, true);
   const [refs, setRefs] = useState<Refs | 'unread' | null>(null);
   const [sheet, setSheet] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -145,7 +148,9 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
   return (
     <div className="merch-customizer__group mpp" data-testid="merch-production">
       <h4 className="merch-customizer__group-title">For the production</h4>
-      <PreviewNote state={state} what="The print type, pieces, cost, lead time and notes" />
+      <RecordNote state={state} what="The print type, pieces, cost, lead time and notes" />
+      {error === null ? null : <p className="prj__note" role="alert" data-testid="merch-production-save-error">Not saved: {error}</p>}
+      <KeptImports orgId="" collection="merch-design" ownerId={designId} onMoved={reload} />
       <div className="mpp__chips" role="group" aria-label="Print type">
         {PRINT_TYPES.map((t) => (
           <button key={t} type="button" className={`mpp__chip${d.printType === t ? ' is-on' : ''}`} aria-pressed={d.printType === t} onClick={() => set({ printType: t })} data-testid={`merch-print-type-${t.replace(/\s/g, '-').toLowerCase()}`}>
