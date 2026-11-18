@@ -4714,3 +4714,50 @@ export const vendorCostLines = pgTable('vendor_cost_lines', {
     foreignColumns: [vendorCostSheets.id, vendorCostSheets.vendorId] }).onDelete('cascade'),
   index('vendor_cost_lines_sheet_idx').on(t.sheetId),
 ]);
+
+/* ── Update 5 · Prompt 2a — files the team owns, and the audit log (0118) ── */
+
+export const orgFiles = pgTable('org_files', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  byteSize: bigint('byte_size', { mode: 'number' }).notNull(),
+  contentType: text('content_type').notNull(),
+  originalName: text('original_name').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const auditEvents = pgTable('audit_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  actorUserId: uuid('actor_user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  action: text('action').notNull(),
+  targetKind: text('target_kind').notNull(),
+  targetId: text('target_id').notNull(),
+  createdAt,
+});
+
+/* ── Update 5 · Prompt 2b — the mail outbox (0119) ── */
+
+export const mailOutbox = pgTable('mail_outbox', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  toEmail: text('to_email').notNull(),
+  replyTo: text('reply_to'),
+  subject: text('subject').notNull(),
+  textBody: text('text_body').notNull(),
+  htmlBody: text('html_body'),
+  attachments: jsonb('attachments').notNull().default(sql`'[]'::jsonb`),
+  kind: text('kind').notNull(),
+  status: text('status').notNull().default('queued'),
+  attempts: integer('attempts').notNull().default(0),
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+  lastError: text('last_error'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+});

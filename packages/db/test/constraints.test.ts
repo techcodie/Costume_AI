@@ -7455,6 +7455,62 @@ describe("the workshop's own desk (0115–0117): every CHECK refuses its bad row
   });
 });
 
+describe('files, the audit log and the mail outbox (0118–0119): every CHECK refuses its bad row, by name', () => {
+  const SHA = 'a'.repeat(64);
+  it('org_files refuses each bad row by name', async () => {
+    const file = (over: Record<string, unknown>) => () => {
+      const r = { kind: 'picture', storage_key: `orgs/${ORG}/projects/org/${SHA}`, sha256: SHA, byte_size: 10, content_type: 'image/png', original_name: 'swatch.png', ...over };
+      return sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+        values (${ORG}, ${r.kind as string}, ${r.storage_key as string}, ${r.sha256 as string}, ${r.byte_size as number}, ${r.content_type as string}, ${r.original_name as string}, ${userId})`;
+    };
+    await expect(file({})()).resolves.toBeDefined();
+    await expectCheckViolation('org_files_kind_valid', file({ kind: 'spreadsheet' }));
+    await expectCheckViolation('org_files_sha_shape', file({ sha256: 'ABC' }));
+    await expectCheckViolation('org_files_size_positive', file({ byte_size: 0 }));
+    await expectCheckViolation('org_files_size_positive', file({ byte_size: 524288001 }));
+    await expectCheckViolation('org_files_name_usable', file({ original_name: ' ' }));
+    await expectCheckViolation('org_files_type_usable', file({ content_type: '' }));
+    await expectCheckViolation('org_files_key_usable', file({ storage_key: '' }));
+  });
+
+  it('audit_events refuses blank fields by name, and refuses UPDATE and DELETE by its trigger', async () => {
+    const event = (over: Record<string, unknown>) => () => {
+      const r = { action: 'file.kyc.url', target_kind: 'org_file', target_id: 'x', ...over };
+      return sql`insert into audit_events (org_id, actor_user_id, action, target_kind, target_id)
+        values (${ORG}, ${userId}, ${r.action as string}, ${r.target_kind as string}, ${r.target_id as string}) returning id`;
+    };
+    const [row] = (await event({})()) as unknown as { id: string }[];
+    await expectCheckViolation('audit_events_action_usable', event({ action: ' ' }));
+    await expectCheckViolation('audit_events_target_kind_usable', event({ target_kind: '' }));
+    await expectCheckViolation('audit_events_target_id_usable', event({ target_id: '' }));
+    await expectCheckViolation('audit_events_append_only', () => sql`update audit_events set action = 'tidied' where id = ${row?.id ?? ''}`);
+    await expectCheckViolation('audit_events_append_only', () => sql`delete from audit_events where id = ${row?.id ?? ''}`);
+  });
+
+  it('mail_outbox refuses each bad row by name; sent_at goes with status sent, both ways', async () => {
+    const mail = (over: Record<string, unknown>) => () => {
+      const r = { to_email: 'wardrobe@example.test', reply_to: null, subject: 'Fitting', text_body: 'Hello', html_body: null, attachments: '[]', kind: 'notify', status: 'queued', attempts: 0, last_error: null, sent_at: null, ...over };
+      return sql`insert into mail_outbox (org_id, to_email, reply_to, subject, text_body, html_body, attachments, kind, status, attempts, last_error, sent_at, created_by)
+        values (${ORG}, ${r.to_email as string}, ${r.reply_to as string | null}, ${r.subject as string}, ${r.text_body as string}, ${r.html_body as string | null},
+                ${r.attachments as string}::text::jsonb, ${r.kind as string}, ${r.status as string}, ${r.attempts as number}, ${r.last_error as string | null}, ${r.sent_at as string | null}, ${userId})`;
+    };
+    await expect(mail({})()).resolves.toBeDefined();
+    await expect(mail({ status: 'sent', sent_at: new Date().toISOString() })()).resolves.toBeDefined();
+    await expectCheckViolation('mail_outbox_to_shape', mail({ to_email: 'nobody' }));
+    await expectCheckViolation('mail_outbox_reply_to_shape', mail({ reply_to: 'nope' }));
+    await expectCheckViolation('mail_outbox_subject_usable', mail({ subject: ' ' }));
+    await expectCheckViolation('mail_outbox_text_usable', mail({ text_body: '' }));
+    await expectCheckViolation('mail_outbox_html_usable', mail({ html_body: '' }));
+    await expectCheckViolation('mail_outbox_attachments_array', mail({ attachments: '{}' }));
+    await expectCheckViolation('mail_outbox_kind_valid', mail({ kind: 'spam' }));
+    await expectCheckViolation('mail_outbox_status_valid', mail({ status: 'lost' }));
+    await expectCheckViolation('mail_outbox_attempts_bounded', mail({ attempts: 6 }));
+    await expectCheckViolation('mail_outbox_error_usable', mail({ last_error: 'x'.repeat(2001) }));
+    await expectCheckViolation('mail_outbox_sent_iff', mail({ status: 'sent', sent_at: null }));
+    await expectCheckViolation('mail_outbox_sent_iff', mail({ status: 'queued', sent_at: new Date().toISOString() }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -7794,6 +7850,21 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['library_items', 'created_by_vendor', 'library_items_one_author'],
     ['library_items', 'library', 'library_items_one_author'],
     ['vendor_tags', 'created_by_vendor', 'vendor_tags_one_author'],
+    // 0118–0119 (Update 5, Prompt 2). Bare predicates over NOT NULL columns.
+    ['org_files', 'original_name', 'org_files_name_usable'],
+    ['org_files', 'content_type', 'org_files_type_usable'],
+    ['org_files', 'storage_key', 'org_files_key_usable'],
+    ['audit_events', 'action', 'audit_events_action_usable'],
+    ['audit_events', 'target_kind', 'audit_events_target_kind_usable'],
+    ['audit_events', 'target_id', 'audit_events_target_id_usable'],
+    ['mail_outbox', 'to_email', 'mail_outbox_to_shape'],
+    ['mail_outbox', 'subject', 'mail_outbox_subject_usable'],
+    ['mail_outbox', 'text_body', 'mail_outbox_text_usable'],
+    ['mail_outbox', 'attachments', 'mail_outbox_attachments_array'],
+    ['mail_outbox', 'kind', 'mail_outbox_kind_valid'],
+    ['mail_outbox', 'status', 'mail_outbox_status_valid'],
+    ['mail_outbox', 'status', 'mail_outbox_sent_iff'],
+    ['mail_outbox', 'attempts', 'mail_outbox_attempts_bounded'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -9277,6 +9348,34 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'vendor_cost_lines_sort_non_negative',
       'library_items_one_author',
       'vendor_tags_one_author',
+
+      /*
+       * 0118–0119 (Update 5, Prompt 2). The three `org_files` CHECKs that
+       * start `col IS NOT NULL AND` are total by construction; the rest read
+       * NOT NULL columns pinned in LOAD_BEARING, or open on `IS NULL OR`.
+       * `mail_outbox_sent_iff` compares two booleans built from IS NOT NULL
+       * and a NOT NULL status, so it is never UNKNOWN. Each has a refusal test.
+       */
+      'org_files_kind_valid',
+      'org_files_sha_shape',
+      'org_files_size_positive',
+      'org_files_name_usable',
+      'org_files_type_usable',
+      'org_files_key_usable',
+      'audit_events_action_usable',
+      'audit_events_target_kind_usable',
+      'audit_events_target_id_usable',
+      'mail_outbox_to_shape',
+      'mail_outbox_reply_to_shape',
+      'mail_outbox_subject_usable',
+      'mail_outbox_text_usable',
+      'mail_outbox_html_usable',
+      'mail_outbox_attachments_array',
+      'mail_outbox_kind_valid',
+      'mail_outbox_status_valid',
+      'mail_outbox_attempts_bounded',
+      'mail_outbox_error_usable',
+      'mail_outbox_sent_iff',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
