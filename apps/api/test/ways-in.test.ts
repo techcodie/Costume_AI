@@ -1,5 +1,15 @@
 /**
- * THERE IS NO SIGNUP. ASSERTED FROM THE ROUTE TABLE, NOT FROM MEMORY.
+ * THE WAYS IN ARE EXACTLY THESE. ASSERTED FROM THE ROUTE TABLE, NOT FROM MEMORY.
+ *
+ * ── UPDATE 5, PROMPT 6 CHANGED THE PREMISE, AND THIS FILE SAYS SO ──
+ *
+ * This file was `no-signup.test.ts`: one configured credential and no route
+ * that could create a user. Accounts for the eight roles (Prompt 6) add
+ * sign-up and invitations ON PURPOSE, so the guard now names the exact set of
+ * routes that may bring a person or a tenant into existence. A route added
+ * beyond it still goes red here, by name — the guard keeps its job; only its
+ * list of the intended ways in changed. The original header follows.
+ *
  *
  * ── WHY THIS IS A TEST ──
  *
@@ -26,6 +36,7 @@ import type { FastifyInstance } from 'fastify';
 import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
+import { isPublicAuthPath } from '../src/routes/auth.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -99,7 +110,7 @@ const CREATES_AN_IDENTITY = /(^|\/)(users?|accounts?|signup|sign-up|register|reg
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 
-describe('no signup exists', () => {
+describe('the ways in are exactly these', () => {
   it('has a route table to inspect — an empty one would pass vacuously', () => {
     expect(routes.length, 'no routes were parsed; the table shape has drifted').toBeGreaterThan(20);
     // A known route, so the parse is proved to produce real entries.
@@ -170,19 +181,34 @@ describe('no signup exists', () => {
     ).toBe(true);
   });
 
-  it('registers no endpoint that could create a user or an organisation', () => {
-    const offenders = routes
+  /*
+   * THE INTENDED WAYS IN (Prompt 6), each for a reason:
+   *   POST  /v1/auth/signup                 a person, and for five roles their organisation
+   *   POST  /v1/projects/:id/invitations    an invitation (not yet a person)
+   *   POST  /v1/invitations/:token/accept   a membership, as a guest, for the invited email only
+   *   PATCH /v1/me/account                  matched by the word "account"; it renames and re-answers, creates nothing
+   */
+  const WAYS_IN = [
+    'PATCH /v1/me/account',
+    'POST /v1/auth/signup',
+    'POST /v1/invitations/:token/accept',
+    'POST /v1/projects/:id/invitations',
+  ];
+
+  it('registers exactly the intended endpoints that could create a user or an organisation', () => {
+    const found = routes
       .filter((r) => WRITE_METHODS.has(r.method))
       .filter((r) => CREATES_AN_IDENTITY.test(r.url))
       /* Exempt by the test above, which checks the reason rather than trusting it. */
       .filter((r) => !(r.method === 'PATCH' && r.url.endsWith(RENAME_ONLY)))
-      .map((r) => `${r.method} ${r.url}`);
+      .map((r) => `${r.method} ${r.url}`)
+      .sort();
 
     expect(
-      offenders,
-      'a route that can create an identity makes the single credential one of '
-      + 'several ways in, and no existing test would notice',
-    ).toEqual([]);
+      found,
+      'a route that can create an identity beyond the intended ones is another '
+      + 'way in, and no other test would notice',
+    ).toEqual(WAYS_IN);
   });
 
   /*
@@ -210,13 +236,16 @@ describe('no signup exists', () => {
     expect(login.map((r) => r.method)).toContain('POST');
   });
 
-  it('exposes exactly one unauthenticated write, and it is the login', () => {
+  it('exposes exactly the account writes without a token, and says them in one line', () => {
     /*
      * The set of endpoints reachable without a token is the set an attacker
      * starts from, and it should be possible to say what it is in one line.
      */
-    const writes = routes.filter((r) => WRITE_METHODS.has(r.method)).map((r) => r.url);
-    const unauthenticated = writes.filter((u) => u === '/v1/auth/login');
-    expect(unauthenticated.length).toBeGreaterThan(0);
+    const unauthenticated = routes
+      .filter((r) => WRITE_METHODS.has(r.method) && isPublicAuthPath(r.method, r.url))
+      .map((r) => r.url).sort();
+    expect(unauthenticated).toEqual(['/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify']);
+    // And the workshop's link, which is its own credential (Update 3, Prompt 4b), is the only other.
+    expect(routes.some((r) => r.method === 'POST' && r.url === '/v1/tailor/enter')).toBe(true);
   });
 });

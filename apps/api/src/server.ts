@@ -154,6 +154,10 @@ const app = await buildServer({
   mail,
   redisUrl: process.env['REDIS_URL'],
   auth,
+  // Where the web app is, for the links in mail (verify, reset, invitations).
+  publicUrl: process.env['PUBLIC_WEB_URL'] ?? 'http://localhost:3000',
+  // POST /v1/auth/demo exists only with DEMO_MODE=1 (Update 5, Prompt 6).
+  demoMode: process.env['DEMO_MODE'] === '1',
   throttle: { trustedProxyHops: proxy.hops },
   databaseUrl,
   jwtSecret,

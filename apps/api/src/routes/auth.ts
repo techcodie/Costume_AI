@@ -1,195 +1,385 @@
 /**
- * POST /v1/auth/login — the only way to obtain a token.
+ * SIGNING IN — Update 5, Prompt 6: accounts for the eight roles.
  *
- * ── IT ISSUES NO QUERY, AND THAT IS THE POINT ──
+ *   POST /v1/auth/signup     {persona, name, email, password, answers, invitation?}  → 201, a session
+ *   POST /v1/auth/login      {email, password}                                        → a session
+ *   POST /v1/auth/refresh    {refreshToken}                                           → a new 2-hour token
+ *   POST /v1/auth/logout                                                              → the session revoked
+ *   POST /v1/auth/verify     {token}            POST /v1/auth/verify/resend
+ *   POST /v1/auth/forgot     {email}            → always 202, the same body
+ *   POST /v1/auth/reset      {token, password}  → every session of that person revoked
+ *   POST /v1/auth/password   {current, next}    → a new session (the others are revoked)
+ *   GET  /v1/auth/sessions   DELETE /v1/auth/sessions/:id
+ *   POST /v1/auth/demo       {persona}          → exists only with DEMO_MODE=1, 404 otherwise
+ *   GET  /v1/roles           the eight roles and their questions (accounts/roles.ts)
  *
- * Every other route in this package runs inside `withOrgContext` because it
- * must. This one runs inside nothing, because it has nothing to read: the
- * credential is in configuration and so is the identity. An unauthenticated
- * endpoint that cannot reach the database cannot be an oracle for anything in
- * it — no user enumeration, no timing difference between a row that exists and
- * one that does not, no way to make it hold a pooled connection open.
+ * ── NOTHING HERE TELLS A STRANGER WHETHER AN EMAIL HAS AN ACCOUNT ──
  *
- * `test/login-touches-no-database.test.ts` asserts it by failing the login if
- * a single query is issued. It is a property, not a coincidence.
+ * A login for an unknown email runs argon2 against a decoy hash, so it costs
+ * what a wrong password costs, in the same queries, and answers with the same
+ * body. A sign-up that collides with an existing email answers what every
+ * other existence-shaped failure answers. "Forgot" always answers 202 and does
+ * its work after replying. The throttle is kept.
  *
- * ── WHAT THIS DOES NOT DO ──
+ * ── THE CONFIGURED CREDENTIAL BOOTSTRAPS THE FIRST OWNER, ONCE ──
  *
- * A JWT cannot be revoked. There is no session table, no refresh endpoint and
- * no deny-list, so a stolen token stays valid until it expires and nothing can
- * stop it. THE EXPIRY IS THE ENTIRE CONTAINMENT WINDOW, which is why it is two
- * hours rather than the twelve the dev shim used: long enough for an editing
- * session, short enough that a token lifted in the morning is useless by
- * lunch. The cookie's max-age is set to the same number, so a cookie never
- * outlives its token (silent 401s) and a token never outlives its cookie (a
- * live credential nobody cleared).
+ * While no account has a password, the configured AUTH_EMAIL /
+ * AUTH_PASSWORD_HASH signs in as before, and that sign-in gives its user a
+ * credential from the configured hash and marks them platform admin. After
+ * that the configuration is ignored, and the log says so once.
+ *
+ * Every database read here goes through the `app.auth_*` functions (0123):
+ * the routes are reached before there is an organisation, and the tables
+ * behind them are not the application role's to read.
  */
-import { createHmac } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type postgres from 'postgres';
 
+import { checkAnswers, isPersona, OWN_ORGANISATION, organisationName, ROLES, type Persona } from '../accounts/roles.js';
 import type { AuthConfig } from '../auth/boot.js';
-import { verifyCredential } from '../auth/credential.js';
+import { hashPassword, passwords, verifyCredential } from '../auth/credential.js';
+import { isCommonPassword } from '../auth/common-passwords.js';
+import { mintToken, newSecret, sha256hex, splitRefresh, type SessionCache, TOKEN_TTL_SECONDS } from '../auth/session.js';
 import { clientKey, type LoginThrottle, type ThrottleConfig } from '../auth/throttle.js';
+import { enqueueMail } from '../mail/outbox.js';
+import { layout } from '../mail/templates/layout.js';
+import { withOrgContext } from '../org-context.js';
 
-/** Two hours. See the header — with no revocation, this IS the blast radius. */
-export const TOKEN_TTL_SECONDS = 2 * 60 * 60;
+export { TOKEN_TTL_SECONDS } from '../auth/session.js';
 
-/**
- * EVERY FAILURE SAYS EXACTLY THIS.
- *
- * Wrong email, wrong password, unknown field, malformed body — one status, one
- * body, one shape. Anything that varies is a probe target, and with a single
- * credential the email is the higher-value half: an endpoint that answers
- * faster or differently for an unknown address hands over the known one.
- */
+/** EVERY FAILED SIGN-IN SAYS EXACTLY THIS. */
 export const REFUSED = { error: 'email or password is incorrect' } as const;
+/** EVERY SIGN-UP THAT COULD REVEAL AN EXISTING EMAIL SAYS EXACTLY THIS. */
+export const SIGNUP_REFUSED = { error: 'We could not create that account — if you already have one, sign in.' } as const;
+export const FORGOT_ANSWER = { ok: true, message: 'If that email has an account, a link to choose a new password is on its way.' } as const;
 
-const ALLOWED_FIELDS = new Set(['email', 'password']);
+const LOGIN_FIELDS = new Set(['email', 'password']);
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const MIN_PASSWORD = 10;
 
-function mintToken(userId: string, secret: string, issuedAtSeconds: number): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const data = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
-    sub: userId,
-    iat: issuedAtSeconds,
-    exp: issuedAtSeconds + TOKEN_TTL_SECONDS,
-  })}`;
-  return `${data}.${createHmac('sha256', secret).update(data).digest('base64url')}`;
-}
-
-/**
- * Is this request on a secure connection?
- *
- * ── NOT `NODE_ENV === 'production'`, DELIBERATELY ──
- *
- * That was the first version and it is a proxy for the thing that matters.
- * `NODE_ENV` is a fact about the BUILD; `Secure` is a claim about the
- * TRANSPORT. Where the two disagree — a production box with the variable
- * unset, a staging deploy, a container inheriting a default — the session
- * cookie ships without `Secure` and nothing anywhere says so.
- *
- * So this is keyed on the connection itself: TLS terminated here, or an
- * `x-forwarded-proto` of https from a proxy we were explicitly told to trust.
- * Unknown is treated as not-secure, which is the safe direction to be wrong
- * in: a `Secure` cookie sent over plain http is dropped by the browser, which
- * is a visible failure somebody fixes in a minute, while a non-secure cookie
- * over https is an invisible one that ships a session in the clear.
- */
+/** Is this request on a secure connection? Keyed on the transport, never on NODE_ENV (see the cookie note in app/api/login). */
 export function isSecureConnection(request: FastifyRequest, trustProxy: boolean): boolean {
   if (request.protocol === 'https') return true;
   if (!trustProxy) return false;
   const raw = request.headers['x-forwarded-proto'];
   const header = Array.isArray(raw) ? raw[0] : raw;
   if (typeof header !== 'string') return false;
-  // The leftmost entry is what the OUTERMOST proxy saw — the client's protocol.
   return header.split(',')[0]?.trim().toLowerCase() === 'https';
 }
 
+/** Why a new password is not accepted, or null when it is. */
+export function passwordProblem(password: unknown): string | null {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD) return `Choose a password of at least ${MIN_PASSWORD} characters.`;
+  if (password.length > 200) return 'Choose a password of 200 characters or fewer.';
+  if (isCommonPassword(password)) return 'That password is one of the most common ones; choose another.';
+  return null;
+}
+
 export interface AuthRouteOptions {
-  /**
-   * The credential, or null when none is configured.
-   *
-   * ── REGISTERED IN EVERY ENVIRONMENT, INCLUDING THIS ONE ──
-   *
-   * The first version registered the route only when a credential existed, so
-   * an unconfigured server answered 404. The obscurity that bought does not
-   * exist: the web app serves a visible sign-in form, so anybody who wants to
-   * know there is a login loads the page. And the cost is real — a route table
-   * that differs by environment is the same environment-as-proxy shape that was
-   * removed from the `Secure` flag, and it leaves a visible form pointing at an
-   * endpoint that is not there.
-   *
-   * So it always exists, and with no credential it refuses exactly as a wrong
-   * password does. NOT "the login is not configured": that sentence is a leak
-   * worth preventing, because it tells an unauthenticated caller the difference
-   * between a server with no credential and one whose password they have not
-   * guessed. `server.ts` says which variables are unset in the BOOT LOG, where
-   * a developer can see it and a caller cannot.
-   */
+  /** The bootstrap credential, or null when none is configured. */
   config: AuthConfig | null;
   jwtSecret: string;
+  /** The pool. Used only to call the `app.auth_*` functions and, once a person is known, inside their organisation's context. */
+  sql: postgres.Sql;
+  sessions: SessionCache;
   throttle: LoginThrottle;
+  /** For sign-up, forgot, reset, verify and refresh: one bucket per source, separate from the login's. */
+  accountThrottle: LoginThrottle;
   throttleConfig: ThrottleConfig;
-  /**
-   * Whether `x-forwarded-proto` may be believed. Same configuration that
-   * decides the throttle key: if we do not know who is in front of us, we do
-   * not believe anything they claim to have added.
-   */
   trustProxy: boolean;
-  /** Injectable so a test can drive the backoff without sleeping. */
+  /** Where the web app lives, for the links in mail. */
+  publicUrl: string;
+  demoMode: boolean;
+  log: (message: string) => void;
   now?: () => number;
 }
 
+interface Issued { token: string; refreshToken: string; orgId: string; projectId: string; expiresInSeconds: number; persona: string | null }
+
 export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): void {
   const now = options.now ?? (() => Date.now());
+  const { sql } = options;
+  let bootstrapSaid = false;
 
-  app.post('/v1/auth/login', async (request, reply) => {
+  /** The production a session opens on: the person's first production role, else the organisation's first production. */
+  async function firstProject(userId: string, orgId: string): Promise<string> {
+    const [role] = await sql<{ project_id: string }[]>`select project_id from app.auth_project_roles(${userId}::uuid, ${orgId}::uuid) limit 1`;
+    if (role !== undefined) return role.project_id;
+    return withOrgContext(sql, userId, orgId, async (tx) => {
+      const [p] = await tx<{ id: string }[]>`select id from projects order by created_at, id limit 1`;
+      return p?.id ?? '';
+    });
+  }
+
+  /** Start a session in an organisation the person belongs to, and the token naming it. */
+  async function issue(userId: string, orgId: string, request: FastifyRequest): Promise<Issued> {
+    const secret = newSecret();
+    const agent = request.headers['user-agent'];
+    const [s] = await sql<{ id: string }[]>`select app.auth_session_start(${userId}::uuid, ${orgId}::uuid, ${secret.hash}, ${typeof agent === 'string' ? agent : null}) as id`;
+    const sid = s?.id ?? '';
+    const [me] = await sql<{ persona: string | null }[]>`select persona from app.auth_me(${userId}::uuid)`;
+    const [m] = await sql<{ role: string | null }[]>`select app.auth_membership(${userId}::uuid, ${orgId}::uuid) as role`;
+    const persona = me?.persona ?? null;
+    return {
+      token: mintToken({ sub: userId, sid, persona, role: m?.role ?? 'viewer' }, options.jwtSecret, Math.floor(now() / 1000)),
+      refreshToken: `${sid}.${secret.token}`,
+      orgId,
+      projectId: await firstProject(userId, orgId),
+      expiresInSeconds: TOKEN_TTL_SECONDS,
+      persona,
+    };
+  }
+
+  async function sendMail(userId: string, orgId: string, to: string, kind: 'verify' | 'reset' | 'invite', rendered: { subject: string; text: string; html: string }): Promise<void> {
+    await withOrgContext(sql, userId, orgId, (tx) => enqueueMail(tx, { orgId, userId }, { to, kind, subject: rendered.subject, text: rendered.text, html: rendered.html }));
+  }
+
+  async function sendVerify(userId: string, orgId: string, email: string): Promise<void> {
+    const t = newSecret();
+    await sql`select app.auth_token_create(${userId}::uuid, 'verify', ${t.hash})`;
+    const link = `${options.publicUrl}/verify?token=${encodeURIComponent(t.token)}`;
+    await sendMail(userId, orgId, email, 'verify', layout({
+      subject: 'Confirm your email for Costume AI',
+      heading: 'Confirm your email',
+      paragraphs: ['Confirm this address so your studio can invite people, publish and pay. The link works for seven days.'],
+      button: { label: 'Confirm my email', href: link },
+    }));
+  }
+
+  const gate = (throttle: LoginThrottle, request: FastifyRequest): { key: string | null; at: number; ok: true } | { ok: false; retryAfterSeconds: number } => {
     const at = now();
     const key = clientKey(request, options.throttleConfig);
+    const g = throttle.check(key, at);
+    return g.ok ? { key, at, ok: true } : g;
+  };
 
-    const gate = options.throttle.check(key, at);
-    if (!gate.ok) {
-      /*
-       * 429, and the only extra thing it carries is how long to wait. "Too
-       * many attempts for this account" would confirm the account — and there
-       * is exactly one.
-       */
-      return reply.code(429)
-        .header('retry-after', String(gate.retryAfterSeconds))
-        .send({ error: 'too many attempts', retryAfterSeconds: gate.retryAfterSeconds });
-    }
+  app.get('/v1/roles', async () => ({ roles: ROLES }));
 
+  app.post('/v1/auth/login', async (request, reply) => {
+    const g = gate(options.throttle, request);
+    if (!g.ok) return reply.code(429).header('retry-after', String(g.retryAfterSeconds)).send({ error: 'too many attempts', retryAfterSeconds: g.retryAfterSeconds });
     const body = (request.body ?? {}) as Record<string, unknown>;
+    const email = typeof body['email'] === 'string' ? body['email'] : '';
+    const refuse = () => { options.throttle.fail(g.key, g.at); return reply.code(401).send(REFUSED); };
 
-    /*
-     * NO CREDENTIAL CONFIGURED — refuse as though the password were wrong, and
-     * do the same WORK, because the timing is as much of a tell as the words.
-     * `verifyCredential` against a config that cannot match still runs argon2id
-     * once, so an unconfigured server and a wrong guess are indistinguishable
-     * from outside.
-     */
-    if (options.config === null) {
-      await verifyCredential(
-        { email: '\u0000unconfigured', passwordHash: '' },
-        { email: body['email'], password: body['password'] },
-      );
-      options.throttle.fail(key, at);
-      return reply.code(401).send(REFUSED);
+    // An unknown field is refused like a wrong password — after the same work.
+    const unknownFields = Object.keys(body).some((f) => !LOGIN_FIELDS.has(f));
+
+    /* The first owner, while no account has a password: the configured credential, verified as before. */
+    const [{ any } = { any: true }] = await sql<{ any: boolean }[]>`select app.auth_any_credential() as any`;
+    if (!any && options.config !== null) {
+      const ok = await verifyCredential(options.config, { email: body['email'], password: body['password'] });
+      if (!ok || unknownFields) return refuse();
+      await sql`select app.auth_bootstrap(${options.config.userId}::uuid, ${options.config.email}, ${options.config.passwordHash})`;
+      options.log('The configured credential signed in the first owner and became their password; AUTH_EMAIL / AUTH_PASSWORD_HASH are ignored from now on.');
+      bootstrapSaid = true;
+      options.throttle.succeed(g.key, g.at);
+      const issued = await issue(options.config.userId, options.config.orgId, request);
+      return reply.code(200).send({ ...issued, secure: isSecureConnection(request, options.trustProxy) });
+    }
+    if (any && options.config !== null && !bootstrapSaid) {
+      options.log('An account has a password, so the configured AUTH_EMAIL / AUTH_PASSWORD_HASH are ignored.');
+      bootstrapSaid = true;
     }
 
-    const unknownFields = Object.keys(body).filter((f) => !ALLOWED_FIELDS.has(f));
-    if (unknownFields.length > 0) {
-      /*
-       * REFUSED WITH THE SAME BODY as a wrong password, unlike every other
-       * route in this package. Elsewhere naming the unknown field is a
-       * kindness to a developer; here it is a reply that varies with the
-       * request, on the one endpoint anybody can reach.
-       */
-      options.throttle.fail(key, at);
-      return reply.code(401).send(REFUSED);
-    }
-
-    const ok = await verifyCredential(options.config, {
-      email: body['email'], password: body['password'],
-    });
-
-    if (!ok) {
-      options.throttle.fail(key, at);
-      return reply.code(401).send(REFUSED);
-    }
-
-    options.throttle.succeed(key, at);
-    return reply.code(200).send({
-      token: mintToken(options.config.userId, options.jwtSecret, Math.floor(at / 1000)),
-      orgId: options.config.orgId,
-      projectId: options.config.projectId,
-      expiresInSeconds: TOKEN_TTL_SECONDS,
-      /*
-       * WHETHER THE COOKIE MAY CARRY `Secure`, decided from the connection
-       * this request actually arrived on. The web tier sets the cookies but
-       * does not decide this for itself — one answer, computed where the
-       * transport is visible, so the two tiers cannot disagree.
-       */
-      secure: isSecureConnection(request, options.trustProxy),
-    });
+    /* ONE query, then ONE argon2 verification, whichever way it fails. */
+    const [row] = await sql<{ user_id: string; password_hash: string }[]>`select user_id, password_hash from app.auth_credential(${email})`;
+    const ok = await passwords.verify(body['password'], row?.password_hash ?? null);
+    if (!ok || unknownFields || row === undefined) return refuse();
+    const [home] = await sql<{ org_id: string }[]>`select org_id from app.auth_home_org(${row.user_id}::uuid)`;
+    if (home === undefined) return refuse();
+    options.throttle.succeed(g.key, g.at);
+    const issued = await issue(row.user_id, home.org_id, request);
+    return reply.code(200).send({ ...issued, secure: isSecureConnection(request, options.trustProxy) });
   });
+
+  app.post('/v1/auth/signup', async (request, reply) => {
+    const g = gate(options.accountThrottle, request);
+    if (!g.ok) return reply.code(429).header('retry-after', String(g.retryAfterSeconds)).send({ error: 'too many attempts', retryAfterSeconds: g.retryAfterSeconds });
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const email = typeof body['email'] === 'string' ? body['email'].trim().toLowerCase() : '';
+    const name = typeof body['name'] === 'string' ? body['name'].trim() : '';
+    if (!EMAIL.test(email) || email.length > 200) return reply.code(400).send({ error: 'Enter your email address.' });
+    if (name === '' || name.length > 120) return reply.code(400).send({ error: 'Enter your name (120 characters or fewer).' });
+    const weak = passwordProblem(body['password']);
+    if (weak !== null) return reply.code(400).send({ error: weak });
+
+    /* A role without its own organisation joins one from an invitation, whose role it takes. */
+    let persona: Persona | null = isPersona(body['persona']) ? body['persona'] : null;
+    let invitationHash: string | null = null;
+    if (typeof body['invitation'] === 'string' && body['invitation'] !== '') {
+      invitationHash = sha256hex(body['invitation']);
+      const [inv] = await sql<{ email: string; persona: string; expired: boolean; accepted: boolean }[]>`
+        select email, persona, expired, accepted from app.invitation_by_token(${invitationHash})`;
+      if (inv === undefined || inv.expired || inv.accepted) return reply.code(400).send({ error: 'This invitation has expired or was already used. Ask for a new one.' });
+      if (inv.email.toLowerCase() !== email) return reply.code(400).send({ error: 'This invitation is for a different email address.' });
+      persona = isPersona(inv.persona) ? inv.persona : persona;
+    }
+    if (persona === null) return reply.code(400).send({ error: 'Choose one of the eight roles.' });
+    if (invitationHash === null && !OWN_ORGANISATION.includes(persona)) {
+      return reply.code(400).send({ error: 'Cast, crew and directors join a production from the invitation it sends you. Open the link in that email to sign up.' });
+    }
+    const checked = checkAnswers(persona, body['answers']);
+    if (!checked.ok) return reply.code(400).send({ error: checked.error });
+
+    const hash = await hashPassword(body['password'] as string, randomBytes(16));
+    const [made] = await sql<{ id: string | null }[]>`select app.auth_signup(${email}, ${name}, ${persona}, ${hash}, ${JSON.stringify(checked.answers)}::text::jsonb) as id`;
+    const userId = made?.id ?? null;
+    if (userId === null) { options.accountThrottle.fail(g.key, g.at); return reply.code(409).send(SIGNUP_REFUSED); }
+
+    let orgId: string;
+    if (invitationHash !== null) {
+      const [acc] = await sql<{ org_id: string }[]>`select org_id from app.invitation_accept(${invitationHash}, ${userId}::uuid)`;
+      if (acc === undefined) return reply.code(409).send(SIGNUP_REFUSED);
+      orgId = acc.org_id;
+    } else {
+      const [org] = await sql<{ id: string }[]>`select app.auth_create_org(${userId}::uuid, ${organisationName(persona, checked.answers, name)}) as id`;
+      orgId = org?.id ?? '';
+      // A studio opens on a production of its own, which it renames; every page is a production's.
+      await withOrgContext(sql, userId, orgId, (tx) => tx`insert into projects (org_id, title) values (${orgId}, 'My first production')`);
+      await sendVerify(userId, orgId, email);
+    }
+    options.accountThrottle.succeed(g.key, g.at);
+    const issued = await issue(userId, orgId, request);
+    return reply.code(201).send({ ...issued, secure: isSecureConnection(request, options.trustProxy) });
+  });
+
+  app.post('/v1/auth/refresh', async (request, reply) => {
+    const g = gate(options.accountThrottle, request);
+    if (!g.ok) return reply.code(429).send({ error: 'too many attempts', retryAfterSeconds: g.retryAfterSeconds });
+    const parts = splitRefresh((request.body as { refreshToken?: unknown } | null)?.refreshToken);
+    const [s] = parts === null ? [] : await sql<{ user_id: string; org_id: string }[]>`select user_id, org_id from app.auth_session_refresh(${parts.sid}::uuid, ${parts.secretHash})`;
+    if (parts === null || s === undefined) { options.accountThrottle.fail(g.key, g.at); return reply.code(401).send({ error: 'unauthenticated' }); }
+    const [me] = await sql<{ persona: string | null }[]>`select persona from app.auth_me(${s.user_id}::uuid)`;
+    const [m] = await sql<{ role: string | null }[]>`select app.auth_membership(${s.user_id}::uuid, ${s.org_id}::uuid) as role`;
+    if (m?.role === null || m === undefined) return reply.code(401).send({ error: 'unauthenticated' });
+    return {
+      token: mintToken({ sub: s.user_id, sid: parts.sid, persona: me?.persona ?? null, role: m.role }, options.jwtSecret, Math.floor(now() / 1000)),
+      orgId: s.org_id,
+      expiresInSeconds: TOKEN_TTL_SECONDS,
+    };
+  });
+
+  app.post('/v1/auth/logout', async (request, reply) => {
+    const sid = request.sessionId;
+    if (request.userId !== undefined && sid !== undefined) {
+      await sql`select app.auth_session_revoke(${sid}::uuid, ${request.userId}::uuid)`;
+      options.sessions.forget(sid);
+    }
+    return reply.code(204).send();
+  });
+
+  app.post('/v1/auth/verify', async (request, reply) => {
+    const g = gate(options.accountThrottle, request);
+    if (!g.ok) return reply.code(429).send({ error: 'too many attempts', retryAfterSeconds: g.retryAfterSeconds });
+    const token = (request.body as { token?: unknown } | null)?.token;
+    const [u] = typeof token !== 'string' ? [] : await sql<{ id: string | null }[]>`select app.auth_token_use('verify', ${sha256hex(token)}) as id`;
+    if (u?.id == null) { options.accountThrottle.fail(g.key, g.at); return reply.code(400).send({ error: 'This link has expired or was already used. Sign in and send a new one.' }); }
+    return { verified: true };
+  });
+
+  app.post('/v1/auth/verify/resend', async (request, reply) => {
+    const userId = request.userId;
+    if (userId === undefined) return reply.code(401).send({ error: 'unauthenticated' });
+    const [me] = await sql<{ email: string; verified: boolean }[]>`select email, verified from app.auth_me(${userId}::uuid)`;
+    if (me === undefined) return reply.code(401).send({ error: 'unauthenticated' });
+    if (me.verified) return { sent: false, verified: true };
+    const [home] = await sql<{ org_id: string }[]>`select org_id from app.auth_home_org(${userId}::uuid)`;
+    if (home === undefined) return reply.code(409).send({ error: 'You are not a member of any studio yet.' });
+    await sendVerify(userId, home.org_id, me.email);
+    return { sent: true, verified: false };
+  });
+
+  app.post('/v1/auth/forgot', async (request, reply) => {
+    const g = gate(options.accountThrottle, request);
+    if (!g.ok) return reply.code(429).send({ error: 'too many attempts', retryAfterSeconds: g.retryAfterSeconds });
+    const email = (request.body as { email?: unknown } | null)?.email;
+    // The work happens after the answer, so the answer's timing says nothing about the email.
+    void (async () => {
+      if (typeof email !== 'string' || !EMAIL.test(email.trim())) return;
+      const [u] = await sql<{ id: string | null }[]>`select app.auth_user_by_email(${email}) as id`;
+      if (u?.id == null) return;
+      const [home] = await sql<{ org_id: string }[]>`select org_id from app.auth_home_org(${u.id}::uuid)`;
+      if (home === undefined) return;
+      const t = newSecret();
+      await sql`select app.auth_token_create(${u.id}::uuid, 'reset', ${t.hash})`;
+      await sendMail(u.id, home.org_id, email.trim().toLowerCase(), 'reset', layout({
+        subject: 'Choose a new password for Costume AI',
+        heading: 'Choose a new password',
+        paragraphs: ['Somebody asked to reset the password for this email. If it was you, the link below works for one hour. If not, ignore this mail: nothing has changed.'],
+        button: { label: 'Choose a new password', href: `${options.publicUrl}/reset/${encodeURIComponent(t.token)}` },
+      }));
+    })().catch((error: unknown) => { request.log.error({ err: error }, 'forgot-password mail could not be queued'); });
+    return reply.code(202).send(FORGOT_ANSWER);
+  });
+
+  app.post('/v1/auth/reset', async (request, reply) => {
+    const g = gate(options.accountThrottle, request);
+    if (!g.ok) return reply.code(429).send({ error: 'too many attempts', retryAfterSeconds: g.retryAfterSeconds });
+    const body = (request.body ?? {}) as { token?: unknown; password?: unknown };
+    const weak = passwordProblem(body.password);
+    if (weak !== null) return reply.code(400).send({ error: weak });
+    const [u] = typeof body.token !== 'string' ? [] : await sql<{ id: string | null }[]>`select app.auth_token_use('reset', ${sha256hex(body.token)}) as id`;
+    if (u?.id == null) { options.accountThrottle.fail(g.key, g.at); return reply.code(400).send({ error: 'This link has expired or was already used. Ask for a new one.' }); }
+    const hash = await hashPassword(body.password as string, randomBytes(16));
+    // A new password ends every session of that person (0123's app.auth_set_password).
+    await sql`select app.auth_set_password(${u.id}::uuid, ${hash})`;
+    return { reset: true };
+  });
+
+  app.post('/v1/auth/password', async (request, reply) => {
+    const userId = request.userId;
+    if (userId === undefined) return reply.code(401).send({ error: 'unauthenticated' });
+    const body = (request.body ?? {}) as { current?: unknown; next?: unknown };
+    const [me] = await sql<{ email: string }[]>`select email from app.auth_me(${userId}::uuid)`;
+    const [row] = me === undefined ? [] : await sql<{ password_hash: string }[]>`select password_hash from app.auth_credential(${me.email})`;
+    if (!(await passwords.verify(body.current, row?.password_hash ?? null))) return reply.code(400).send({ error: 'Your current password is not that.' });
+    const weak = passwordProblem(body.next);
+    if (weak !== null) return reply.code(400).send({ error: weak });
+    await sql`select app.auth_set_password(${userId}::uuid, ${await hashPassword(body.next as string, randomBytes(16))})`;
+    if (request.sessionId !== undefined) options.sessions.forget(request.sessionId);
+    const orgId = request.headers['x-org-id'];
+    const [home] = await sql<{ org_id: string }[]>`select org_id from app.auth_home_org(${userId}::uuid)`;
+    const [inOrg] = typeof orgId === 'string' ? await sql<{ role: string | null }[]>`select app.auth_membership(${userId}::uuid, ${orgId}::uuid) as role` : [];
+    const issued = await issue(userId, inOrg?.role != null && typeof orgId === 'string' ? orgId : home?.org_id ?? '', request);
+    return { ...issued, secure: isSecureConnection(request, options.trustProxy) };
+  });
+
+  app.get('/v1/auth/sessions', async (request, reply) => {
+    const userId = request.userId;
+    if (userId === undefined) return reply.code(401).send({ error: 'unauthenticated' });
+    const rows = await sql<{ id: string; org_id: string; created_at: Date; last_seen_at: Date; expires_at: Date; user_agent: string | null }[]>`
+      select * from app.auth_sessions_of(${userId}::uuid)`;
+    return { sessions: rows.map((r) => ({ id: r.id, orgId: r.org_id, createdAt: r.created_at, lastSeenAt: r.last_seen_at, expiresAt: r.expires_at, userAgent: r.user_agent, current: r.id === request.sessionId })) };
+  });
+
+  app.delete('/v1/auth/sessions/:id', async (request, reply) => {
+    const userId = request.userId;
+    if (userId === undefined) return reply.code(401).send({ error: 'unauthenticated' });
+    const { id } = request.params as { id: string };
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return reply.code(404).send({ error: 'session not found' });
+    const [r] = await sql<{ ok: boolean }[]>`select app.auth_session_revoke(${id}::uuid, ${userId}::uuid) as ok`;
+    if (r?.ok !== true) return reply.code(404).send({ error: 'session not found' });
+    options.sessions.forget(id);
+    return reply.code(204).send();
+  });
+
+  app.post('/v1/auth/demo', async (request, reply) => {
+    if (!options.demoMode) return reply.code(404).send({ error: 'not found' });
+    const persona = (request.body as { persona?: unknown } | null)?.persona;
+    if (!isPersona(persona)) return reply.code(400).send({ error: 'Choose one of the eight roles.' });
+    const [u] = await sql<{ id: string | null }[]>`select app.auth_user_by_email(${`demo-${persona}@demo.costume.test`}) as id`;
+    const [home] = u?.id == null ? [] : await sql<{ org_id: string }[]>`select org_id from app.auth_home_org(${u.id}::uuid)`;
+    if (u?.id == null || home === undefined) return reply.code(404).send({ error: `There is no demo ${persona} in this studio's seed.` });
+    const issued = await issue(u.id, home.org_id, request);
+    return { ...issued, secure: isSecureConnection(request, options.trustProxy) };
+  });
+}
+
+/** The paths a request may reach with no token. Everything else is 401 without one. */
+export function isPublicAuthPath(method: string, path: string): boolean {
+  if (method === 'GET' && (path === '/v1/roles' || /^\/v1\/invitations\/[A-Za-z0-9_-]+$/.test(path))) return true;
+  if (method !== 'POST') return false;
+  return ['/v1/auth/login', '/v1/auth/signup', '/v1/auth/refresh', '/v1/auth/verify', '/v1/auth/forgot', '/v1/auth/reset', '/v1/auth/demo'].includes(path);
 }

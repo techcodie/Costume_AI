@@ -167,3 +167,21 @@ export function looksLikeArgon2id(hash: string): boolean {
     && Number(m[2]) >= ARGON2_ITERATIONS
     && Number(m[3]) >= ARGON2_PARALLELISM;
 }
+
+/**
+ * Verify a password against a stored hash — or, when there is no stored hash
+ * (no such person), against the decoy, so the work done is the same and the
+ * answer is false (Update 5, Prompt 6). An object, so a test can count the
+ * calls: one per attempt, whichever way it fails.
+ */
+export const passwords = {
+  async verify(password: unknown, stored: string | null): Promise<boolean> {
+    const against = stored ?? await decoy();
+    try {
+      const ok = await argon2Verify({ password: typeof password === 'string' ? password : '', hash: against });
+      return ok && stored !== null;
+    } catch {
+      return false;
+    }
+  },
+};

@@ -53,7 +53,7 @@ export const NO_ORG_CONTEXT = 'no organisation context is set';
 export interface Membership {
   userId: string;
   orgId: string;
-  role: 'owner' | 'admin' | 'designer' | 'viewer';
+  role: 'owner' | 'admin' | 'designer' | 'viewer' | 'guest';
 }
 
 export class NoMembershipError extends Error {
