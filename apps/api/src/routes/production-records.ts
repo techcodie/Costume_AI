@@ -487,10 +487,15 @@ async function saveProposal(tx: OrgTx, m: Membership, projectId: string, body: u
   }
   await tx`delete from proposal_timeline_steps where proposal_id = ${id}::uuid and not (client_id = any(${keepIds}::text[]))`;
 
+  // A reference already picked stays even after its picture left the board, so the screen can say so;
+  // only a NEW reference must be a picture on this production's boards.
+  const already = new Set((await tx<{ moodboard_image_id: string }[]>`
+    select moodboard_image_id from proposal_refs where proposal_id = ${id}::uuid`).map((r) => r.moodboard_image_id));
   await tx`delete from proposal_refs where proposal_id = ${id}::uuid`;
   for (const [i, ref] of (refs as string[]).entries()) {
-    const [img] = await tx<{ id: string }[]>`select i.id from moodboard_images i join moodboards b on b.id = i.moodboard_id
-                                             where i.id = ${ref}::uuid and b.project_id = ${projectId}::uuid`;
+    const [img] = already.has(ref) ? [{ id: ref }] : await tx<{ id: string }[]>`
+      select i.id from moodboard_images i join moodboards b on b.id = i.moodboard_id
+      where i.id = ${ref}::uuid and b.project_id = ${projectId}::uuid`;
     if (img === undefined) throw new Refused(`refs: ${ref} is not a picture on this production's boards`);
     await tx`insert into proposal_refs (org_id, proposal_id, moodboard_image_id, position, created_by)
              values (${m.orgId}, ${id}::uuid, ${ref}::uuid, ${i}, ${m.userId}) on conflict do nothing`;

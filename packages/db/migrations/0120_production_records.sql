@@ -38,6 +38,12 @@
 -- draft; `proposals_decided_whole` ties a decision to its author and to
 -- accepted/declined. Each send writes a `proposal_versions` row, which a
 -- trigger keeps unedited.
+--
+-- `proposal_refs.moodboard_image_id` deliberately has NO foreign key. A picked
+-- reference whose picture later leaves its board must stay, so the proposal
+-- can say "1 picked reference is no longer on its board" — a cascade would
+-- drop it silently, and SET NULL would leave a reference to nothing in
+-- particular. The route checks a NEW reference is on this production's boards.
 CREATE TABLE "project_details" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -382,7 +388,6 @@ CREATE TABLE "proposal_refs" (
 ALTER TABLE "proposal_refs" ADD CONSTRAINT "proposal_refs_org_id_orgs_id_fk" FOREIGN KEY ("org_id") REFERENCES "orgs"("id") ON DELETE cascade;--> statement-breakpoint
 ALTER TABLE "proposal_refs" ADD CONSTRAINT "proposal_refs_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE restrict;--> statement-breakpoint
 ALTER TABLE "proposal_refs" ADD CONSTRAINT "proposal_refs_proposal_id_fk" FOREIGN KEY ("proposal_id") REFERENCES "proposals"("id") ON DELETE cascade;--> statement-breakpoint
-ALTER TABLE "proposal_refs" ADD CONSTRAINT "proposal_refs_moodboard_image_id_fk" FOREIGN KEY ("moodboard_image_id") REFERENCES "moodboard_images"("id") ON DELETE cascade;--> statement-breakpoint
 CREATE UNIQUE INDEX "proposal_refs_once" ON "proposal_refs" ("proposal_id","moodboard_image_id");--> statement-breakpoint
 ALTER TABLE "proposal_refs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "proposal_refs" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
