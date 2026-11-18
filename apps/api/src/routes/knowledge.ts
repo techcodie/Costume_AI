@@ -24,26 +24,19 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
-import { registerImporter, type ImportResult, type KeptItem } from '../imports.js';
-import type { Membership, OrgTx } from '../org-context.js';
-import { MAX_ITEMS, Refused, dropFiles, toColumn, toKept, type Field } from '../records.js';
+import { readCollection, registerPartImporters, saveCollection, type Collection, type Part } from '../kept.js';
+import type { OrgTx } from '../org-context.js';
+import { Refused, type Field } from '../records.js';
 import type { Storage } from '../storage.js';
 
 const STARTER_CATEGORIES = ['Fabrics', 'Silhouettes', 'Embroidery', 'Techniques', 'Production', 'Period wear', 'Prints', 'Bridal', 'Couture', 'Essentials'] as const;
 const PLATFORMS = ['YouTube', 'Instagram', 'LinkedIn', 'Facebook', 'Other', 'Upload'] as const;
 const PREF_KEY = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$/;
 
-interface Part {
-  table: string;
-  fields: Field[];
-  /** Read-only kept fields filled from a column. */
-  stamps?: Record<string, string>;
-}
-
 const t = (key: string, column: string, max: number, required = false): Field => ({ key, column, spec: { kind: 'text', max, required } });
 
 /** Parts in saving order: a parent before the rows that name it. */
-const COLLECTIONS: Record<string, Record<string, Part>> = {
+const PARTS: Record<string, Record<string, Part>> = {
   'knowledge-base': {
     folders: { table: 'kb_folders', fields: [t('name', 'name', 120, true), t('category', 'category', 80)], stamps: { updatedAt: 'updated_at' } },
     articles: {
@@ -67,6 +60,7 @@ const COLLECTIONS: Record<string, Record<string, Part>> = {
     notes: { table: 'glossary_notes', fields: [{ key: 'termKey', column: 'term_key', spec: { kind: 'termkey' } }, t('note', 'note', 4000, true)] },
     pictures: {
       table: 'glossary_pictures',
+      noUpdatedAt: true,
       fields: [{ key: 'termKey', column: 'term_key', spec: { kind: 'termkey' } }, { key: 'fileId', column: 'file_id', spec: { kind: 'file', fileKind: 'picture', required: true } }],
     },
   },
@@ -99,121 +93,15 @@ const COLLECTIONS: Record<string, Record<string, Part>> = {
   },
 };
 
-/** Columns that hold a parent's row id, by the parent's table. */
-const parentFields = (part: Part): Field[] => part.fields.filter((f) => f.spec.kind === 'parent');
-
-async function readPart(tx: OrgTx, part: Part): Promise<Record<string, unknown>[]> {
-  const rows = await tx.unsafe<Record<string, unknown>[]>(`select * from ${part.table} order by position, created_at, id`);
-  const parents = new Map<string, Map<string, string>>();
-  for (const f of parentFields(part)) {
-    if (f.spec.kind !== 'parent') continue;
-    const ids = await tx.unsafe<{ id: string; client_id: string }[]>(`select id, client_id from ${f.spec.table}`);
-    parents.set(f.column, new Map(ids.map((r) => [r.id, r.client_id])));
-  }
-  return rows.map((r) => {
-    const out: Record<string, unknown> = { id: r['client_id'] };
-    for (const f of part.fields) {
-      out[f.key] = f.spec.kind === 'parent' ? (parents.get(f.column)?.get(r[f.column] as string) ?? '') : toKept(f, r[f.column]);
-    }
-    for (const [key, column] of Object.entries(part.stamps ?? {})) out[key] = new Date(r[column] as string).toISOString();
-    out['createdBy'] = r['created_by'];
-    return out;
-  });
-}
-
-async function readCollection(tx: OrgTx, name: string): Promise<Record<string, Record<string, unknown>[]>> {
-  const out: Record<string, Record<string, unknown>[]> = {};
-  for (const [partName, part] of Object.entries(COLLECTIONS[name] ?? {})) out[partName] = await readPart(tx, part);
-  return out;
-}
-
-async function prepare(tx: OrgTx, part: Part, item: KeptItem): Promise<Record<string, unknown>> {
-  const values: Record<string, unknown> = {};
-  for (const f of part.fields) {
-    try {
-      values[f.column] = await toColumn(tx, null, f, item[f.key]);
-    } catch (error) {
-      if (error instanceof Refused) throw new Refused(`${item.id}: ${error.message}`);
-      throw error;
-    }
-  }
-  return values;
-}
-
-/** Upsert by (org, client_id). `onConflict: 'nothing'` for an import, where a row already there is left as it is. */
-async function upsert(tx: OrgTx, m: Membership, part: Part, clientId: string, values: Record<string, unknown>, position: number, onConflict: 'update' | 'nothing'): Promise<boolean> {
-  const row: Record<string, unknown> = { ...values, org_id: m.orgId, client_id: clientId, position, created_by: m.userId };
-  const cols = Object.keys(row);
-  const touched = part.table !== 'glossary_pictures'; // the one table here with no updated_at: a picture is never edited
-  const set = [...cols.filter((c) => !['org_id', 'client_id', 'created_by'].includes(c)).map((c) => `"${c}" = excluded."${c}"`), ...(touched ? ['updated_at = now()'] : [])].join(', ');
-  const placeholders = cols.map((c, i) => (c === 'tags' ? `$${i + 1}::text[]` : `$${i + 1}`)).join(', ');
-  const got = await tx.unsafe<{ id: string }[]>(
-    `insert into ${part.table} (${cols.map((c) => `"${c}"`).join(', ')}) values (${placeholders})
-     on conflict (org_id, client_id) do ${onConflict === 'update' ? `update set ${set}` : 'nothing'} returning id`,
-    cols.map((c) => row[c]) as never[]);
-  return got.length === 1;
-}
-
-const fileColumns = (part: Part): string[] => part.fields.filter((f) => f.spec.kind === 'file').map((f) => f.column);
-
-/** Delete rows by a where clause, with every row and file hanging off them. */
-async function removeWhere(tx: OrgTx, storage: Storage, collection: string, part: Part, where: string, params: unknown[]): Promise<void> {
-  const rows = await tx.unsafe<Record<string, unknown>[]>(`select * from ${part.table} where ${where}`, params as never[]);
-  if (rows.length === 0) return;
-  const ids = rows.map((r) => r['id'] as string);
-  // Children in the same collection that name these rows as their parent (a folder's videos, a folder's articles).
-  for (const child of Object.values(COLLECTIONS[collection] ?? {})) {
-    for (const f of parentFields(child)) {
-      if (f.spec.kind === 'parent' && f.spec.table === part.table) await removeWhere(tx, storage, collection, child, `${f.column} = any($1::uuid[])`, [ids]);
-    }
-  }
-  // An own term's notes and pictures are keyed `o:<its client id>` (no foreign key: a starter term has no row).
-  if (part.table === 'glossary_terms') {
-    const keys = rows.map((r) => `o:${r['client_id'] as string}`);
-    const g = COLLECTIONS['glossary'] ?? {};
-    for (const name of ['notes', 'pictures']) {
-      const p = g[name];
-      if (p !== undefined) await removeWhere(tx, storage, collection, p, 'term_key = any($1::text[])', [keys]);
-    }
-  }
-  const files = rows.flatMap((r) => fileColumns(part).map((c) => r[c]).filter((v): v is string => typeof v === 'string'));
-  await tx.unsafe(`delete from ${part.table} where id = any($1::uuid[])`, [ids]);
-  await dropFiles(tx, storage, files);
-}
-
-async function saveCollection(tx: OrgTx, m: Membership, storage: Storage, name: string, body: unknown): Promise<void> {
-  const parts = COLLECTIONS[name] ?? {};
-  const b = (body ?? {}) as Record<string, unknown>;
-  const unknown = Object.keys(b).filter((k) => parts[k] === undefined);
-  if (unknown.length > 0) throw new Refused(`${name} has no part called ${unknown.join(', ')}`);
-  const plans: { part: Part; items: KeptItem[]; removed: string[] }[] = [];
-  for (const [partName, part] of Object.entries(parts)) {
-    const given = b[partName] as { items?: unknown; removed?: unknown } | undefined;
-    if (given === undefined) continue;
-    if (!Array.isArray(given.items)) throw new Refused(`${partName}.items must be a list`);
-    if (given.items.length > MAX_ITEMS) throw new Refused(`send at most ${MAX_ITEMS} ${partName} at a time`);
-    const ids = new Set<string>();
-    for (const item of given.items as KeptItem[]) {
-      if (item === null || typeof item !== 'object' || typeof item.id !== 'string' || item.id.trim() === '' || item.id.length > 200) {
-        throw new Refused(`every one of ${partName} needs the id it was made with`);
-      }
-      if (ids.has(item.id)) throw new Refused(`${partName} item ${item.id} appears twice`);
-      ids.add(item.id);
-    }
-    const removed = Array.isArray(given.removed) ? given.removed.filter((x): x is string => typeof x === 'string' && !ids.has(x)) : [];
-    plans.push({ part, items: given.items as KeptItem[], removed });
-  }
-  // Removals first, children before parents, so a removed folder's videos go before the folder.
-  for (const plan of [...plans].reverse()) {
-    if (plan.removed.length > 0) await removeWhere(tx, storage, name, plan.part, 'client_id = any($1::text[])', [plan.removed]);
-  }
-  for (const plan of plans) {
-    for (const [i, item] of plan.items.entries()) {
-      const position = typeof item['position'] === 'number' && Number.isInteger(item['position']) && item['position'] >= 0 ? item['position'] : i;
-      await upsert(tx, m, plan.part, item.id, await prepare(tx, plan.part, item), position, 'update');
-    }
-  }
-}
+/* An own term's notes and pictures are keyed `o:<its client id>` (no foreign key: a starter term has no row). */
+const COLLECTIONS: Record<string, Collection> = Object.fromEntries(Object.entries(PARTS).map(([name, parts]) => [name, {
+  parts,
+  ...(name === 'glossary' ? {
+    removeAlso: (partName: string, rows: Record<string, unknown>[]) => (partName !== 'own' ? [] : ['notes', 'pictures'].map((part) => ({
+      part, where: 'term_key = any($1::text[])', params: [rows.map((r) => `o:${r['client_id'] as string}`)],
+    }))),
+  } : {}),
+}]));
 
 /* ── importers (2d): one per part, parents first on the page that moves them ── */
 
@@ -228,30 +116,9 @@ let importersRegistered = false;
 function registerKnowledgeImporters(): void {
   if (importersRegistered) return;
   importersRegistered = true;
-  for (const [importName, [collection, partName]] of Object.entries(IMPORTS)) {
-    const part = COLLECTIONS[collection]?.[partName];
-    if (part === undefined) throw new Error(`no part ${collection}.${partName}`);
-    registerImporter(importName, {
-      scope: 'org',
-      async run(ctx, items) {
-        const result: ImportResult = { imported: 0, alreadyThere: 0, refused: [] };
-        const [{ n: start } = { n: 0 }] = await ctx.tx.unsafe<{ n: number }[]>(`select count(*)::int as n from ${part.table}`);
-        for (const [i, item] of items.entries()) {
-          try {
-            const values = await prepare(ctx.tx, part, item);
-            const fresh = await ctx.tx.savepoint(async (sp) => upsert(sp as unknown as OrgTx, ctx.membership, part, item.id, values, start + i, 'nothing'));
-            if (fresh) result.imported += 1; else result.alreadyThere += 1;
-          } catch (error) {
-            const e = error as { constraint_name?: string; message?: string };
-            result.refused.push({
-              clientId: item.id,
-              reason: error instanceof Refused ? error.message : e.constraint_name !== undefined ? `refused by ${e.constraint_name}` : (e.message ?? 'it could not be stored'),
-            });
-          }
-        }
-        return result;
-      },
-    });
+  for (const [collection, c] of Object.entries(COLLECTIONS)) {
+    const names = Object.fromEntries(Object.entries(IMPORTS).filter(([, [col]]) => col === collection).map(([imp, [, part]]) => [imp, part]));
+    registerPartImporters(c, names);
   }
 }
 
@@ -262,16 +129,18 @@ export function registerKnowledge(app: FastifyInstance, orgRoute: OrgRouteWrappe
 
   app.get('/v1/knowledge/:collection', orgRoute(async ({ tx, request, reply }) => {
     const { collection } = request.params as { collection: string };
-    if (COLLECTIONS[collection] === undefined) return reply.code(404).send({ error: `no knowledge called ${collection}` });
-    return readCollection(tx, collection);
+    const c = COLLECTIONS[collection];
+    if (c === undefined) return reply.code(404).send({ error: `no knowledge called ${collection}` });
+    return readCollection(tx, c, null);
   }));
 
   app.put('/v1/knowledge/:collection', orgRoute(async ({ tx, membership, request, reply }) => {
     const { collection } = request.params as { collection: string };
-    if (COLLECTIONS[collection] === undefined) return reply.code(404).send({ error: `no knowledge called ${collection}` });
+    const c = COLLECTIONS[collection];
+    if (c === undefined) return reply.code(404).send({ error: `no knowledge called ${collection}` });
     try {
       // In a savepoint: a refused write rolls back only itself, so the answer is a 400, not a failed commit.
-      await tx.savepoint(async (sp) => saveCollection(sp as unknown as OrgTx, membership, storage, collection, request.body));
+      await tx.savepoint(async (sp) => saveCollection(sp as unknown as OrgTx, membership, storage, collection, c, null, request.body));
     } catch (error) {
       if (error instanceof Refused) return reply.code(400).send({ error: error.message });
       const e = error as { code?: string; constraint_name?: string };
@@ -279,7 +148,7 @@ export function registerKnowledge(app: FastifyInstance, orgRoute: OrgRouteWrappe
       if (e.code === '23514' && e.constraint_name !== undefined) return reply.code(400).send({ error: `refused by ${e.constraint_name}` });
       throw error;
     }
-    return readCollection(tx, collection);
+    return readCollection(tx, c, null);
   }));
 
   app.get('/v1/me/preferences/:key', orgRoute(async ({ tx, membership, request, reply }) => {

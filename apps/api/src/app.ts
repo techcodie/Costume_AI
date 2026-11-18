@@ -44,6 +44,7 @@ import { createEventBus } from './events.js';
 import { registerImports } from './imports.js';
 import { registerProductionRecords } from './routes/production-records.js';
 import { registerKnowledge } from './routes/knowledge.js';
+import { registerOperationsPeople } from './routes/operations-people.js';
 import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
@@ -722,6 +723,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);
   registerKnowledge(app, orgRoute, storage);
+  registerOperationsPeople(app, orgRoute, storage);
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,

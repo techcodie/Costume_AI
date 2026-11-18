@@ -20,8 +20,10 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export const MAX_ITEMS = 500;
 const TERM_KEY = /^(s:[a-z0-9-]{1,80}|o:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
+type FileKind = 'picture' | 'audio' | 'video' | 'document';
+
 export type Kind =
-  | { kind: 'text'; max: number; required?: boolean }
+  | { kind: 'text'; max: number; required?: boolean; pattern?: RegExp; says?: string }
   | { kind: 'int'; min: number; max: number }
   | { kind: 'date' }
   | { kind: 'money' }
@@ -30,9 +32,11 @@ export type Kind =
   | { kind: 'scene' }
   | { kind: 'https'; max: number }
   | { kind: 'email' }
-  | { kind: 'file'; fileKind: 'picture' | 'audio' | 'video'; required?: boolean }
+  | { kind: 'file'; fileKind: FileKind | readonly FileKind[]; required?: boolean }
+  | { kind: 'row'; table: string; noun: string; required?: boolean }
+  | { kind: 'num'; min: number; max: number; integer?: boolean; above?: boolean; required?: boolean }
   | { kind: 'link'; max: number }
-  | { kind: 'parent'; table: string; noun: string }
+  | { kind: 'parent'; table: string; noun: string; optional?: boolean; keep?: boolean }
   | { kind: 'termkey' }
   | { kind: 'character' }
   | { kind: 'percent' }
@@ -56,6 +60,7 @@ export async function toColumn(tx: OrgTx, projectId: string | null, f: Field, ra
       if (blank(raw)) return s.required === true ? say('is required') : null;
       if (typeof raw !== 'string') return say('must be text');
       const v = raw.trim();
+      if (s.pattern !== undefined && !s.pattern.test(v)) return say(s.says ?? 'is not in the right form');
       return v.length > s.max ? say(`must be ${s.max} characters or fewer`) : v;
     }
     case 'int': {
@@ -94,7 +99,8 @@ export async function toColumn(tx: OrgTx, projectId: string | null, f: Field, ra
       if (typeof raw !== 'string' || !UUID.test(raw)) return say('must be an uploaded file');
       const [row] = await tx<{ kind: string }[]>`select kind from org_files where id = ${raw}::uuid`;
       if (row === undefined) return say('names a file that is not in this studio');
-      return row.kind === s.fileKind ? raw : say(`must be a ${s.fileKind} file`);
+      const kinds: readonly string[] = typeof s.fileKind === 'string' ? [s.fileKind] : s.fileKind;
+      return kinds.includes(row.kind) ? raw : say(`must be a ${kinds.join(' or a ')} file`);
     }
     case 'character': {
       if (blank(raw)) return null;
@@ -107,8 +113,22 @@ export async function toColumn(tx: OrgTx, projectId: string | null, f: Field, ra
       if (blank(raw)) return null;
       if (typeof raw !== 'string' || !/^https?:\/\/\S+$/.test(raw.trim())) return say('must be a web link (http:// or https://)');
       return raw.trim().length > s.max ? say(`must be ${s.max} characters or fewer`) : raw.trim();
+    case 'row': {
+      if (blank(raw)) return s.required === true ? say(`must name a ${s.noun}`) : null;
+      if (typeof raw !== 'string' || !UUID.test(raw)) return say(`must name a ${s.noun}`);
+      const [row] = await tx.unsafe<{ id: string }[]>(`select id from ${s.table} where id = $1::uuid`, [raw]);
+      return row === undefined ? say(`names a ${s.noun} that is not in this studio`) : raw;
+    }
+    case 'num': {
+      if (blank(raw)) return s.required === true ? say('is required') : null;
+      const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+      if (!Number.isFinite(n) || (s.integer === true && !Number.isInteger(n))) return say(s.integer === true ? 'must be a whole number' : 'must be a number');
+      const low = s.above === true ? n <= s.min : n < s.min;
+      return low || n > s.max ? say(`must be ${s.above === true ? 'more than' : 'at least'} ${s.min} and at most ${s.max}`) : n;
+    }
     case 'parent': {
       // The kept shape names its parent by the parent's client id; the column holds the parent's row id.
+      if (blank(raw) && s.optional === true) return null;
       if (blank(raw) || typeof raw !== 'string') return say(`must name its ${s.noun}`);
       const [row] = await tx.unsafe<{ id: string }[]>(`select id from ${s.table} where client_id = $1`, [raw]);
       return row === undefined ? say(`names a ${s.noun} that is not in this studio`) : row.id;
@@ -154,6 +174,7 @@ export async function toColumn(tx: OrgTx, projectId: string | null, f: Field, ra
 export function toKept(f: Field, v: unknown): unknown {
   switch (f.spec.kind) {
     case 'money': return v === null || v === undefined ? '' : String(Number(v) / 100);
+    case 'num': return v === null || v === undefined ? null : Number(v);
     case 'int': case 'percent': return v === null || v === undefined ? '' : String(Number(v));
     case 'bool': return v === true;
     case 'date': return v === null || v === undefined ? '' : (v instanceof Date ? isoDay(v) : String(v).slice(0, 10));
