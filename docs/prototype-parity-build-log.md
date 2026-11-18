@@ -2904,7 +2904,66 @@ apps/web playwright (class-prefixes, breakpoints, sign-in, every-production-list
 
 ## Prompt 3 (Update 5) — a production's records move to the server
 
-- [x] 3a. Tables: `0120_production_records.sql`, Drizzle, constraint tests
-- [ ] 3b. API: records routes, KYC documents, planned scenes, importers
-- [ ] 3c. Web: screens read and write the server; KYC in Team; Preview tags go
-- [ ] 3d. Tests: API and web (fresh org, second browser context)
+Stacked on Prompt 2's branch, not merged; nothing pushed.
+
+- [x] 3a. Tables: `0120_production_records.sql`, Drizzle, constraint tests — `eaf3725`, `208da54`
+- [x] 3b. API: records routes, KYC documents, planned scenes, importers — `07dbcb7`
+- [x] 3c. Web: screens read and write the server; KYC in Team; Preview tags go — `fa3dd89`, `a017bae`
+- [x] 3d. Tests: API and web (fresh org, second browser context) — `07dbcb7`, `59c31f5`
+
+**Decisions.**
+- One route pair, `GET/PUT /v1/projects/:id/records/:collection`, instead of
+  `registerLibrary` per table: the screens keep each collection as one list or
+  one document, and a field spec per column converts the kept shape (strings,
+  rupees as typed) to columns and back. A list PUT is `{items, removed}` — an
+  upsert by `client_id` plus the ids this person removed — so a teammate's row
+  added meanwhile is never deleted by a save.
+- `client_id` is NOT NULL on these tables (A.7 drew it nullable for tables that
+  also get server-made rows; none of these do).
+- `proposal_refs.moodboard_image_id` has no foreign key, so a picked reference
+  whose picture leaves its board is still counted and said, not dropped.
+- Saves run in a savepoint, so a refused row is a 400 with its sentence, not a
+  failed commit.
+- `useRecord` keeps `usePreviewDoc`'s contract; saves are serialised, latest
+  value wins, and a successful save never echoes the server's trimmed text into
+  a field being typed in.
+
+**Found during the run, fixed.** `merch-production.spec.ts:18` failed in the
+whole-suite run and again alone (evidence copied first): "Add to plan" sent the
+product type's label (`T-Shirt`) and the server, which now holds the plan's
+vocabulary, answered 400. The panel maps the label to the plan's category
+(`a017bae`). The same commit removed five sentences that still said these
+records were kept in, or could not be read by, this browser.
+
+**Runner output, this session** (own stack: Postgres 5533, Redis 6479, MinIO
+9100, Mailpit 1125 / 8125). The whole suite ran on `59c31f5`; the fix
+`a017bae` was then checked by the specs it touches:
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1126 passed (1126)
+apps/api           vitest          Test Files  1 failed | 86 passed (87) / Tests  1546 passed (1546)
+                                   the failed file: tailor-desk.test.ts, "[vitest-worker]: Timeout calling
+                                   "fetch"" at load 9; alone: Tests  24 passed (24)
+apps/web playwright (whole suite)  1 failed / 1058 passed (38.0m)   merch-production.spec.ts:18, fixed above
+on a017bae: merch-production, project-profile, house-profile, designer-house-projects,
+            production-records, unreadable-is-not-empty            22 passed (1.8m)
+pnpm test:no-skips (re-run)        db 1126, 0 skipped; web 162 files, 0 skipped; red only for the llm
+                                   price guard (C.4 (4)) and mail.test.ts — the re-run was started
+                                   without MAILPIT_UI_PORT; with it: Tests  3 passed (3)
+```
+
+The first no-skips run reported `packages/db` as 1057 skipped at load 9 (a
+`beforeAll` that did not finish); the re-run above and the direct db run both
+read 1126 passed, 0 skipped.
+
+- `packages/**` changes for Ritik: migration 0120, its Drizzle declarations
+  and constraint tests.
+- Shared-surface changes: `apps/web/components/` — `ProjectSetup`,
+  `ProjectSetupParts`, `ProjectKept`, `ProjectBannerDetails`, `MerchPrintSheet`,
+  `DesignerHouseKept`, `DiscussionRoom` (the team only), `ProjectProposal`,
+  `HouseProfileKept`, `MerchProductionPanel` read the server; new
+  `RecordNote`, `ProjectSetupServer`. `app/parity.css` gains `psu__` styles.
+- Not moved here: the Discussion room's groups (Prompt 7) and look reviews
+  (Prompt 8) stay in the browser and still say so.
+- Nothing pushed; CI has not run.
