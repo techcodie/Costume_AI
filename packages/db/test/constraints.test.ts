@@ -7511,6 +7511,171 @@ describe('files, the audit log and the mail outbox (0118–0119): every CHECK re
   });
 });
 
+describe("a production's records (0120): every CHECK refuses its bad row, by name", () => {
+  let memberId = '';
+  let proposalId = '';
+  let imageId = '';
+  let n = 0;
+  const cid = () => `c-${(n += 1)}-${Math.random().toString(36).slice(2)}`;
+  // JSON values are wrapped and converted at run time: `sql` is assigned in beforeAll, after these cases are collected.
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, created_by: userId, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  beforeAll(async () => {
+    const [m] = await sql<{ id: string }[]>`insert into project_team_members (org_id, project_id, client_id, name, created_by)
+      values (${ORG}, ${projectId}, 'base-member', 'Ira Menon', ${userId}) returning id`;
+    memberId = m?.id ?? '';
+    const [pr] = await sql<{ id: string }[]>`insert into proposals (org_id, project_id, created_by) values (${ORG}, ${projectId}, ${userId}) returning id`;
+    proposalId = pr?.id ?? '';
+    const [b] = await sql<{ id: string }[]>`insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Proposal refs', ${userId}::uuid) returning id`;
+    const hash = '9'.repeat(64);
+    const [img] = await sql<{ id: string }[]>`insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${b?.id ?? ''}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 1000, 'image/jpeg', ${userId}::uuid) returning id`;
+    imageId = img?.id ?? '';
+  });
+
+  const long = (k: number) => 'x'.repeat(k + 1);
+  const base: Record<string, () => Record<string, unknown>> = {
+    project_details: () => ({ project_id: projectId }),
+    project_team_members: () => ({ project_id: projectId, client_id: cid(), name: 'Ravi Kale' }),
+    project_locations: () => ({ project_id: projectId, client_id: cid(), name: 'Old mill' }),
+    project_songs: () => ({ project_id: projectId, client_id: cid(), title: 'Monsoon song' }),
+    merch_plan_items: () => ({ project_id: projectId, client_id: cid() }),
+    brand_deals: () => ({ project_id: projectId, client_id: cid(), brand: 'Tea Co' }),
+    project_terms: () => ({ project_id: projectId, client_id: cid(), word: `term-${cid()}` }),
+    proposal_timeline_steps: () => ({ proposal_id: proposalId, client_id: cid() }),
+    proposal_versions: () => ({ proposal_id: proposalId, snapshot: J({ intro: 'x' }), sent_at: new Date() }),
+    planned_scenes: () => ({ project_id: projectId, client_id: cid(), title: 'Opening' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['project_details_season_usable', 'project_details', { season: ' ' }],
+    ['project_details_episodes_range', 'project_details', { episodes: 0 }],
+    ['project_details_runtime_range', 'project_details', { runtime_minutes: 1441 }],
+    ['project_details_language_usable', 'project_details', { language: '' }],
+    ['project_details_setting_usable', 'project_details', { setting: long(200) }],
+    ['project_details_shoot_ordered', 'project_details', { shoot_start: '2026-12-10', shoot_end: '2026-12-01' }],
+    ['project_details_logline_usable', 'project_details', { logline: ' ' }],
+    ['project_details_producer_usable', 'project_details', { producer: '' }],
+    ['project_details_currency_shape', 'project_details', { currency: 'inr' }],
+    ['project_details_movie_budget_minor_non_negative', 'project_details', { movie_budget_minor: -1 }],
+    ['project_details_designer_fee_minor_non_negative', 'project_details', { designer_fee_minor: -1 }],
+    ['project_details_team_fee_minor_non_negative', 'project_details', { team_fee_minor: -1 }],
+    ['project_details_gst_range', 'project_details', { gst_percent: 29 }],
+    ['project_details_draft_usable', 'project_details', { draft: '' }],
+    ['project_team_members_client_id_usable', 'project_team_members', { client_id: ' ' }],
+    ['project_team_members_position_non_negative', 'project_team_members', { position: -1 }],
+    ['project_team_members_name_usable', 'project_team_members', { name: ' ' }],
+    ['project_team_members_role_usable', 'project_team_members', { role: '' }],
+    ['project_team_members_department_valid', 'project_team_members', { department: 'Catering' }],
+    ['project_team_members_mobile_usable', 'project_team_members', { mobile: '' }],
+    ['project_team_members_email_shape', 'project_team_members', { email: 'nope' }],
+    ['project_team_members_city_usable', 'project_team_members', { city: '' }],
+    ['project_team_members_dates_ordered', 'project_team_members', { from_on: '2026-12-10', to_on: '2026-12-01' }],
+    ['project_locations_client_id_usable', 'project_locations', { client_id: '' }],
+    ['project_locations_position_non_negative', 'project_locations', { position: -1 }],
+    ['project_locations_name_usable', 'project_locations', { name: '' }],
+    ['project_locations_address_usable', 'project_locations', { address: ' ' }],
+    ['project_locations_int_ext_valid', 'project_locations', { int_ext: 'OUTSIDE' }],
+    ['project_locations_scenes_note_usable', 'project_locations', { scenes_note: '' }],
+    ['project_songs_client_id_usable', 'project_songs', { client_id: '' }],
+    ['project_songs_position_non_negative', 'project_songs', { position: -1 }],
+    ['project_songs_title_usable', 'project_songs', { title: ' ' }],
+    ['project_songs_scene_key_is_derived', 'project_songs', { scene_key: '4b1d0e9e-0000-4000-8000-000000000000' }],
+    ['project_songs_singer_usable', 'project_songs', { singer: '' }],
+    ['project_songs_choreographer_usable', 'project_songs', { choreographer: '' }],
+    ['project_songs_looks_note_usable', 'project_songs', { looks_note: '' }],
+    ['project_songs_youtube_https', 'project_songs', { youtube_url: 'http://youtube.example/x' }],
+    ['project_songs_audio_name_usable', 'project_songs', { audio_name: '' }],
+    ['merch_plan_items_client_id_usable', 'merch_plan_items', { client_id: '' }],
+    ['merch_plan_items_position_non_negative', 'merch_plan_items', { position: -1 }],
+    ['merch_plan_items_category_valid', 'merch_plan_items', { category: 'Umbrella' }],
+    ['merch_plan_items_for_whom_usable', 'merch_plan_items', { for_whom: '' }],
+    ['merch_plan_items_name_usable', 'merch_plan_items', { name: '' }],
+    ['merch_plan_items_colour_usable', 'merch_plan_items', { colour: '' }],
+    ['merch_plan_items_graphics_usable', 'merch_plan_items', { graphics: '' }],
+    ['merch_plan_items_embroidery_usable', 'merch_plan_items', { embroidery: '' }],
+    ['merch_plan_items_sizes_object', 'merch_plan_items', { sizes: J([1, 2]) }],
+    ['merch_plan_items_unit_budget_minor_non_negative', 'merch_plan_items', { unit_budget_minor: -5 }],
+    ['merch_plan_items_currency_shape', 'merch_plan_items', { currency: 'RUPEE' }],
+    ['merch_plan_items_review_valid', 'merch_plan_items', { review: 'Maybe' }],
+    ['brand_deals_client_id_usable', 'brand_deals', { client_id: '' }],
+    ['brand_deals_position_non_negative', 'brand_deals', { position: -1 }],
+    ['brand_deals_brand_usable', 'brand_deals', { brand: ' ' }],
+    ['brand_deals_product_usable', 'brand_deals', { product: '' }],
+    ['brand_deals_scene_key_is_derived', 'brand_deals', { scene_key: 'scene-4' }],
+    ['brand_deals_dialogue_usable', 'brand_deals', { dialogue: '' }],
+    ['brand_deals_deal_type_usable', 'brand_deals', { deal_type: '' }],
+    ['brand_deals_value_minor_non_negative', 'brand_deals', { value_minor: -1 }],
+    ['brand_deals_currency_shape', 'brand_deals', { currency: 'X' }],
+    ['brand_deals_contact_name_usable', 'brand_deals', { contact_name: '' }],
+    ['brand_deals_phone_usable', 'brand_deals', { phone: '' }],
+    ['brand_deals_email_shape', 'brand_deals', { email: 'nobody' }],
+    ['brand_deals_status_valid', 'brand_deals', { status: 'Maybe' }],
+    ['project_terms_client_id_usable', 'project_terms', { client_id: '' }],
+    ['project_terms_position_non_negative', 'project_terms', { position: -1 }],
+    ['project_terms_word_usable', 'project_terms', { word: ' ' }],
+    ['project_terms_meaning_usable', 'project_terms', { meaning: '' }],
+    ['proposal_timeline_steps_client_id_usable', 'proposal_timeline_steps', { client_id: '' }],
+    ['proposal_timeline_steps_position_non_negative', 'proposal_timeline_steps', { position: -1 }],
+    ['proposal_timeline_steps_when_text_usable', 'proposal_timeline_steps', { when_text: '' }],
+    ['proposal_timeline_steps_what_usable', 'proposal_timeline_steps', { what: '' }],
+    ['proposal_timeline_steps_detail_usable', 'proposal_timeline_steps', { detail: '' }],
+    ['proposal_versions_snapshot_object', 'proposal_versions', { snapshot: J('a string') }],
+    ['planned_scenes_client_id_usable', 'planned_scenes', { client_id: '' }],
+    ['planned_scenes_position_non_negative', 'planned_scenes', { position: -1 }],
+    ['planned_scenes_number_label_usable', 'planned_scenes', { number_label: long(20) }],
+    ['planned_scenes_title_usable', 'planned_scenes', { title: '' }],
+    ['planned_scenes_characters_bounded', 'planned_scenes', { characters: Array.from({ length: 51 }, (_, i) => `C${i}`) }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    // project_details is one per production; each case runs on a fresh one.
+    if (table === 'project_details') await sql`delete from project_details where project_id = ${projectId}`;
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      if (table === 'project_details') await sql`delete from project_details where project_id = ${projectId}`;
+      await expect(insert(table, make())()).resolves.toBeDefined();
+    }
+  });
+
+  it('team members: a member cannot manage themself, a reporting cycle is refused by its trigger, and KYC kinds are closed', async () => {
+    await expectCheckViolation('project_team_members_not_own_manager', () => sql`update project_team_members set reports_to = id where id = ${memberId}`);
+    const [b] = await sql<{ id: string }[]>`insert into project_team_members (org_id, project_id, client_id, name, reports_to, created_by)
+      values (${ORG}, ${projectId}, ${cid()}, 'Under Ira', ${memberId}, ${userId}) returning id`;
+    await expectCheckViolation('project_team_members_no_cycle', () => sql`update project_team_members set reports_to = ${b?.id ?? ''} where id = ${memberId}`);
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'kyc', ${`orgs/${ORG}/projects/org/${'7'.repeat(64)}`}, ${'7'.repeat(64)}, 10, 'application/pdf', 'id.pdf', ${userId}) returning id`;
+    await expectCheckViolation('team_member_documents_kind_valid', insert('team_member_documents', { member_id: memberId, kind: 'passport', file_id: f?.id, consent_at: new Date() }));
+  });
+
+  it('proposals: sent iff not draft, decided as a whole, known sections; versions are never edited; refs order is non-negative', async () => {
+    const [p2] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Proposal rig') returning id`;
+    const prop = (over: Record<string, unknown>) => insert('proposals', { project_id: p2?.id, ...over });
+    await expectCheckViolation('proposals_intro_usable', prop({ intro: '' }));
+    await expectCheckViolation('proposals_sections_known', prop({ sections_off: ['cover', 'gossip'] }));
+    await expectCheckViolation('proposals_status_valid', prop({ status: 'lost', sent_at: new Date() }));
+    await expectCheckViolation('proposals_sent_iff', prop({ status: 'sent' }));
+    await expectCheckViolation('proposals_sent_iff', prop({ status: 'draft', sent_at: new Date() }));
+    await expectCheckViolation('proposals_decided_whole', prop({ status: 'accepted', sent_at: new Date() }));
+    await expectCheckViolation('proposals_decided_whole', prop({ status: 'sent', sent_at: new Date(), decided_at: new Date(), decided_by: userId }));
+    await expectCheckViolation('proposal_refs_position_non_negative', insert('proposal_refs', { proposal_id: proposalId, moodboard_image_id: imageId, position: -1 }));
+    const [v] = await sql<{ id: string }[]>`insert into proposal_versions (org_id, proposal_id, snapshot, sent_at, created_by)
+      values (${ORG}, ${proposalId}, ${sql.json({ intro: 'v1' })}, now(), ${userId}) returning id`;
+    await expectCheckViolation('proposal_versions_unedited', () => sql`update proposal_versions set sent_at = now() where id = ${v?.id ?? ''}`);
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -7865,6 +8030,42 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['mail_outbox', 'status', 'mail_outbox_status_valid'],
     ['mail_outbox', 'status', 'mail_outbox_sent_iff'],
     ['mail_outbox', 'attempts', 'mail_outbox_attempts_bounded'],
+    // 0120 (Update 5, Prompt 3). Bare predicates over NOT NULL columns.
+    ['project_details', 'currency', 'project_details_currency_shape'],
+    ['project_team_members', 'client_id', 'project_team_members_client_id_usable'],
+    ['project_team_members', 'position', 'project_team_members_position_non_negative'],
+    ['project_team_members', 'name', 'project_team_members_name_usable'],
+    ['team_member_documents', 'kind', 'team_member_documents_kind_valid'],
+    ['project_locations', 'client_id', 'project_locations_client_id_usable'],
+    ['project_locations', 'position', 'project_locations_position_non_negative'],
+    ['project_locations', 'name', 'project_locations_name_usable'],
+    ['project_songs', 'client_id', 'project_songs_client_id_usable'],
+    ['project_songs', 'position', 'project_songs_position_non_negative'],
+    ['project_songs', 'title', 'project_songs_title_usable'],
+    ['merch_plan_items', 'client_id', 'merch_plan_items_client_id_usable'],
+    ['merch_plan_items', 'position', 'merch_plan_items_position_non_negative'],
+    ['merch_plan_items', 'sizes', 'merch_plan_items_sizes_object'],
+    ['merch_plan_items', 'currency', 'merch_plan_items_currency_shape'],
+    ['merch_plan_items', 'review', 'merch_plan_items_review_valid'],
+    ['brand_deals', 'client_id', 'brand_deals_client_id_usable'],
+    ['brand_deals', 'position', 'brand_deals_position_non_negative'],
+    ['brand_deals', 'brand', 'brand_deals_brand_usable'],
+    ['brand_deals', 'currency', 'brand_deals_currency_shape'],
+    ['brand_deals', 'status', 'brand_deals_status_valid'],
+    ['project_terms', 'client_id', 'project_terms_client_id_usable'],
+    ['project_terms', 'position', 'project_terms_position_non_negative'],
+    ['project_terms', 'word', 'project_terms_word_usable'],
+    ['proposals', 'sections_off', 'proposals_sections_known'],
+    ['proposals', 'status', 'proposals_status_valid'],
+    ['proposals', 'status', 'proposals_sent_iff'],
+    ['proposals', 'status', 'proposals_decided_whole'],
+    ['proposal_timeline_steps', 'client_id', 'proposal_timeline_steps_client_id_usable'],
+    ['proposal_timeline_steps', 'position', 'proposal_timeline_steps_position_non_negative'],
+    ['proposal_refs', 'position', 'proposal_refs_position_non_negative'],
+    ['proposal_versions', 'snapshot', 'proposal_versions_snapshot_object'],
+    ['planned_scenes', 'client_id', 'planned_scenes_client_id_usable'],
+    ['planned_scenes', 'position', 'planned_scenes_position_non_negative'],
+    ['planned_scenes', 'title', 'planned_scenes_title_usable'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -9376,6 +9577,101 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'mail_outbox_attempts_bounded',
       'mail_outbox_error_usable',
       'mail_outbox_sent_iff',
+
+      /*
+       * 0120 (Update 5, Prompt 3). Every optional column opens on `IS NULL OR`;
+       * the bare predicates read NOT NULL columns pinned in LOAD_BEARING; the
+       * two orderings (`shoot_ordered`, `dates_ordered`) and `not_own_manager`
+       * open on IS NULL arms; `proposals_sent_iff` and `proposals_decided_whole`
+       * compare booleans built from IS [NOT] NULL and a NOT NULL status. Each
+       * has a refusal test above.
+       */
+      'project_details_season_usable',
+      'project_details_episodes_range',
+      'project_details_runtime_range',
+      'project_details_language_usable',
+      'project_details_setting_usable',
+      'project_details_shoot_ordered',
+      'project_details_logline_usable',
+      'project_details_producer_usable',
+      'project_details_currency_shape',
+      'project_details_movie_budget_minor_non_negative',
+      'project_details_designer_fee_minor_non_negative',
+      'project_details_team_fee_minor_non_negative',
+      'project_details_gst_range',
+      'project_details_draft_usable',
+      'project_team_members_client_id_usable',
+      'project_team_members_position_non_negative',
+      'project_team_members_name_usable',
+      'project_team_members_role_usable',
+      'project_team_members_department_valid',
+      'project_team_members_mobile_usable',
+      'project_team_members_email_shape',
+      'project_team_members_city_usable',
+      'project_team_members_dates_ordered',
+      'project_team_members_not_own_manager',
+      'team_member_documents_kind_valid',
+      'project_locations_client_id_usable',
+      'project_locations_position_non_negative',
+      'project_locations_name_usable',
+      'project_locations_address_usable',
+      'project_locations_int_ext_valid',
+      'project_locations_scenes_note_usable',
+      'project_songs_client_id_usable',
+      'project_songs_position_non_negative',
+      'project_songs_title_usable',
+      'project_songs_scene_key_is_derived',
+      'project_songs_singer_usable',
+      'project_songs_choreographer_usable',
+      'project_songs_looks_note_usable',
+      'project_songs_youtube_https',
+      'project_songs_audio_name_usable',
+      'merch_plan_items_client_id_usable',
+      'merch_plan_items_position_non_negative',
+      'merch_plan_items_category_valid',
+      'merch_plan_items_for_whom_usable',
+      'merch_plan_items_name_usable',
+      'merch_plan_items_colour_usable',
+      'merch_plan_items_graphics_usable',
+      'merch_plan_items_embroidery_usable',
+      'merch_plan_items_sizes_object',
+      'merch_plan_items_unit_budget_minor_non_negative',
+      'merch_plan_items_currency_shape',
+      'merch_plan_items_review_valid',
+      'brand_deals_client_id_usable',
+      'brand_deals_position_non_negative',
+      'brand_deals_brand_usable',
+      'brand_deals_product_usable',
+      'brand_deals_scene_key_is_derived',
+      'brand_deals_dialogue_usable',
+      'brand_deals_deal_type_usable',
+      'brand_deals_value_minor_non_negative',
+      'brand_deals_currency_shape',
+      'brand_deals_contact_name_usable',
+      'brand_deals_phone_usable',
+      'brand_deals_email_shape',
+      'brand_deals_status_valid',
+      'project_terms_client_id_usable',
+      'project_terms_position_non_negative',
+      'project_terms_word_usable',
+      'project_terms_meaning_usable',
+      'proposals_intro_usable',
+      'proposals_sections_known',
+      'proposals_status_valid',
+      'proposals_sent_iff',
+      'proposals_decided_whole',
+      'proposal_timeline_steps_client_id_usable',
+      'proposal_timeline_steps_position_non_negative',
+      'proposal_timeline_steps_when_text_usable',
+      'proposal_timeline_steps_what_usable',
+      'proposal_timeline_steps_detail_usable',
+      'proposal_refs_position_non_negative',
+      'proposal_versions_snapshot_object',
+      'planned_scenes_client_id_usable',
+      'planned_scenes_position_non_negative',
+      'planned_scenes_number_label_usable',
+      'planned_scenes_title_usable',
+      'planned_scenes_characters_bounded',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

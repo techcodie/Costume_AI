@@ -2901,3 +2901,10 @@ apps/web playwright (class-prefixes, breakpoints, sign-in, every-production-list
   `docker-compose.yml` (Mailpit); `scripts/dev.mts` (Mailpit ports, SMTP
   and Redis defaults); `apps/web/playwright.config.ts` (REDIS_URL, SMTP).
 - Nothing pushed; CI has not run (disabled on GitHub).
+
+## Prompt 3 (Update 5) — a production's records move to the server
+
+- [x] 3a. Tables: `0120_production_records.sql`, Drizzle, constraint tests
+- [ ] 3b. API: records routes, KYC documents, planned scenes, importers
+- [ ] 3c. Web: screens read and write the server; KYC in Team; Preview tags go
+- [ ] 3d. Tests: API and web (fresh org, second browser context)
