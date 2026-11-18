@@ -22,7 +22,7 @@
  *
  * @prefix navicon      sidebar      cmdk         help         term
  * @prefix pageshell    home         tour
- * @prefix toast        confirm      smedia
+ * @prefix toast        confirm      smedia       ibridge
  * @prefix menubar      corner       ctxbar       ptabs        why
  */
 
@@ -692,3 +692,10 @@
 /* ── Update 5 · Prompt 2a — a stored picture or video while it loads, or when it cannot be shown ── */
 .smedia__loading, .smedia__error { display: inline-block; font-size: 12px; color: var(--ink-tertiary); }
 .smedia__error { color: var(--warn-ink); }
+
+/* ── Update 5 · Prompt 2d — the offer to move what a browser kept to the team ── */
+.ibridge { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); margin: 0 0 var(--space-md); border: 1px solid var(--rule); border-radius: 12px; background: var(--panel); font-size: 14px; }
+.ibridge p { margin: 0; }
+.ibridge__link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+.ibridge__why { margin: 0; padding-left: 1.2em; width: 100%; font-size: 13px; color: var(--ink-secondary); }
+.ibridge__error { color: var(--warn-ink); }

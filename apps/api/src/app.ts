@@ -41,6 +41,7 @@ import { registerFiles } from './routes/files.js';
 import { registerMail } from './routes/mail.js';
 import { registerEvents } from './routes/events.js';
 import { createEventBus } from './events.js';
+import { registerImports } from './imports.js';
 import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
@@ -716,6 +717,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     app.addHook('onClose', async () => { await events.close(); });
   }
   registerEvents(app, sql, events);
+  registerImports(app, orgRoute);
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
