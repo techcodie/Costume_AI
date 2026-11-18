@@ -11,8 +11,8 @@
  * the tab says so. A format is one of the content types' own words.
  *
  * PEOPLE. Directors are the productions' own column, read on the server.
- * Producers and the costume team are what each production's setup keeps in
- * this browser — read here, production by production, and said.
+ * Producers and the costume team are each production's own saved records,
+ * read on the server production by production.
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -204,7 +204,7 @@ export function HousePeople({ productions, workshops }: {
             {kept === null ? null : productions.map((p) => {
               const k = kept.get(p.id);
               return k === undefined || k === 'unread' || k.producer === null ? null : (
-                <li key={`p:${p.id}`} data-testid="house-person" data-role="producer"><b>{k.producer}</b><small>Producer · {p.title} · kept in this browser</small></li>
+                <li key={`p:${p.id}`} data-testid="house-person" data-role="producer"><b>{k.producer}</b><small>Producer · {p.title}</small></li>
               );
             })}
           </ul>
@@ -212,13 +212,12 @@ export function HousePeople({ productions, workshops }: {
       </section>
       <section className="hpf__panel" aria-label="Costume team">
         <h3 className="know__h">Costume team</h3>
-        <PreviewNote state={kept === null ? 'loading' : 'ready'} what="The teams" />
         {kept === null ? null : (
           <ul className="hpf__list">
             {productions.flatMap((p) => {
               const k = kept.get(p.id);
               if (k === undefined) return [];
-              if (k === 'unread') return [<li key={`u:${p.id}`} className="know__hint">{p.title}: this browser could not read its team.</li>];
+              if (k === 'unread') return [<li key={`u:${p.id}`} className="know__hint">{p.title}: its team could not be read.</li>];
               return k.costume.map((m) => (
                 <li key={`${p.id}:${m.id}`} data-testid="house-costume-member" data-member={m.id}><b>{m.name || 'Unnamed'}</b><small>{m.role || 'Costume'} · {p.title}</small></li>
               ));

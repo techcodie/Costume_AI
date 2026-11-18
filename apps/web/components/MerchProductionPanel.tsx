@@ -21,7 +21,13 @@ import { useEffect, useState } from 'react';
 
 import { uploadFile } from '../lib/files';
 import { saveRecord } from '../lib/use-record';
-import { MERCH_SIZES, PROJECT_COLLECTIONS, type MerchPlanItem } from '../lib/project-preview';
+import { MERCH_CATEGORIES, MERCH_SIZES, PROJECT_COLLECTIONS, type MerchPlanItem } from '../lib/project-preview';
+
+/** The plan's own category for a product type: its label where the plan has one (`T-Shirt` is `T-shirt`), a bag is a tote bag, anything else is Other. */
+function planCategory(label: string): MerchPlanItem['category'] {
+  const l = label.toLowerCase();
+  return MERCH_CATEGORIES.find((c) => c.toLowerCase() === l) ?? (l === 'bag' ? 'Tote bag' : 'Other');
+}
 import { newId, projectKey, putFile, readDoc, writeDoc } from '../lib/preview-store';
 import { usePreviewDoc } from '../lib/use-preview-doc';
 import { PreviewNote, toast } from './Preview';
@@ -123,7 +129,7 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
         imageFileId = up.file.id;
       }
       const item: MerchPlanItem = {
-        id: newId(), imageFileId, category: productTypeLabel, forWhom: characterName ?? '', name: productName, colour: colourName,
+        id: newId(), imageFileId, category: planCategory(productTypeLabel), forWhom: characterName ?? '', name: productName, colour: colourName,
         graphics: d.printType, embroidery: hasEmbroidery ? 'Embroidered' : '', sizes: { ...d.sizes }, unitBudget: d.unitCost, review: 'Pending',
       };
       // One new item and nothing removed: the rest of the plan is untouched (lib/use-record.ts).
@@ -191,7 +197,7 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
       </div>
       {added === null || project === null ? null : (
         <p className="merch-customizer__caption" data-testid="merch-production-added">
-          On the plan, kept in this browser. <Link href={`/projects/${project.id}/merch`}>Open the merchandise plan</Link>
+          On the production’s plan. <Link href={`/projects/${project.id}/merch`}>Open the merchandise plan</Link>
         </p>
       )}
       {sheet ? (

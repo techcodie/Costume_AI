@@ -65,7 +65,7 @@ export function ProjectBannerDetails({ projectId, title, cover, typeLabel, house
           </div>
         ) : null}
         {state === 'unavailable' ? (
-          <p className="tprof__muted" data-testid="preview-refused">This browser could not read the details kept in it.</p>
+          <p className="tprof__muted" data-testid="preview-refused">The production’s details could not be read.</p>
         ) : null}
       </div>
     </div>

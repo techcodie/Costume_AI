@@ -44,7 +44,7 @@ export function MerchPrintSheet({ projectId, title, houseName, typeLabel }: {
       </header>
       <h1 className="pvw__sheet-title">{title}</h1>
       {state === 'loading' ? <p>Reading the merchandise plan…</p> : state === 'unavailable' ? (
-        <p role="alert">This browser could not read the plan, so there is nothing to print.</p>
+        <p role="alert">The merchandise plan could not be read, so there is nothing to print.</p>
       ) : items.length === 0 ? <p>No merchandise planned yet.</p> : (
         <>
           <ol className="pvw__sheet-items">

@@ -29,7 +29,7 @@ export function KeptTeamTree({ projectId, title, houseName }: {
       <span className="dhp__tree-row dhp__tree-row--house">{houseName ?? 'No production house set'}</span>
       <span className="dhp__tree-row dhp__tree-row--project">{title}</span>
       {state === 'loading' ? <span className="dhp__tree-note" aria-live="polite">Reading the team…</span>
-        : state === 'unavailable' ? <span className="dhp__tree-note" role="alert" data-testid="preview-refused">This browser could not read the team kept in it.</span>
+        : state === 'unavailable' ? <span className="dhp__tree-note" role="alert" data-testid="preview-refused">The production’s team could not be read.</span>
           : team.length === 0 ? (
             <span className="dhp__tree-note" data-testid="designer-hierarchy-empty">
               No team yet. <Link href={`/projects/${projectId}/edit?tab=team`}>Add the team</Link>
