@@ -13,8 +13,8 @@
  * image service is chosen.
  *
  * The design's library was sample stock pictures from two named stock sites.
- * Here the library is your own pictures kept in this browser — the glossary's
- * pictures and the references that are pictures — and any picture can be
+ * Here the library is your own pictures, saved for the team — the glossary's
+ * pictures and the reference pictures — and any picture can be
  * uploaded or dropped on the reference. The stock sites are not connected.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -27,8 +27,12 @@ import {
 import { EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS, type GlossaryDoc, type Reference } from '../lib/knowledge';
 import { deleteFile, newId, orgKey, putFile, readFile } from '../lib/preview-store';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
+import { fileUrl } from '../lib/files';
+import { useKnowledge } from '../lib/use-knowledge';
 import { usePreviewDoc } from '../lib/use-preview-doc';
 import { PreviewImage, PreviewNote, toast } from './Preview';
+import { RecordNote } from './RecordNote';
+import { ServerImage } from './ServerMedia';
 
 interface Picture { key: string; fileId: string; title: string; kind: 'Glossary' | 'References' }
 interface Draft {
@@ -52,13 +56,12 @@ function cssToken(name: string, fallback: string): string {
 
 export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement {
   const briefs = usePreviewDoc<ImageBrief[]>(orgKey(orgId, IMAGE_BRIEFS), []);
-  const glossary = usePreviewDoc<GlossaryDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.glossary), EMPTY_GLOSSARY);
-  const refs = usePreviewDoc<Reference[]>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.references), []);
+  const glossary = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
+  const refs = useKnowledge<Reference[]>(KNOWLEDGE_COLLECTIONS.references, []);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [refUrl, setRefUrl] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<(typeof KINDS)[number]>('All');
-  const [imageIds, setImageIds] = useState<Set<string> | null>(null);
   const [dragging, setDragging] = useState(false);
   const [listening, setListening] = useState(false);
   const [canListen, setCanListen] = useState(false);
@@ -90,21 +93,9 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
       ids.map((fileId): Picture => ({ key: `g:${termKey}:${fileId}`, fileId, title: termName(termKey), kind: 'Glossary' }))),
     ...refs.value.filter((r) => r.fileId !== '').map((r): Picture => ({ key: `r:${r.id}`, fileId: r.fileId, title: r.title, kind: 'References' })),
   ];
-  const candidateIds = candidates.map((c) => c.fileId).join(',');
-
-  // Only pictures: a reference can be any file, so each is checked by what it holds.
-  useEffect(() => {
-    let live = true;
-    const ids = candidateIds === '' ? [] : candidateIds.split(',');
-    void Promise.all(ids.map(async (id) => ({ id, blob: await readFile(id) }))).then((read) => {
-      if (live) setImageIds(new Set(read.filter((r) => r.blob !== null && r.blob.type.startsWith('image/')).map((r) => r.id)));
-    });
-    return () => { live = false; };
-  }, [candidateIds]);
-
   const needle = q.trim().toLowerCase();
-  const pictures = candidates.filter((p) => (imageIds?.has(p.fileId) ?? false)
-    && (kind === 'All' || p.kind === kind)
+  // Every one is an uploaded picture: the server refuses any other kind of file in either place.
+  const pictures = candidates.filter((p) => (kind === 'All' || p.kind === kind)
     && (needle === '' || p.title.toLowerCase().includes(needle)));
 
   const takeBlob = (blob: Blob, name: string): void => {
@@ -112,10 +103,12 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
     setDraft((d) => ({ ...d, ref: { blob, name, fileId: null }, markers: [], highest: 0 }));
   };
   const takePicture = (p: Picture): void => {
-    void readFile(p.fileId).then((blob) => {
-      if (blob === null) { toast('That picture is not kept in this browser any more.'); return; }
+    void (async () => {
+      const at = await fileUrl(p.fileId);
+      const blob = 'url' in at ? await fetch(at.url).then((r) => (r.ok ? r.blob() : null)).catch(() => null) : null;
+      if (blob === null) { toast('That picture could not be read; try again.'); return; }
       takeBlob(blob, p.title);
-    });
+    })();
   };
 
   const placeMarker = (x: number, y: number): void => {
@@ -243,9 +236,11 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
               <button key={k} type="button" className={`ask__chip${kind === k ? ' is-on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{k}</button>
             ))}
           </div>
-          {imageIds === null ? <p className="know__hint">Reading this browser…</p> : pictures.length === 0 ? (
+          <RecordNote state={glossary.state === 'unavailable' || refs.state === 'unavailable' ? 'unavailable' : 'ready'} what="Your glossary and reference pictures" />
+          {glossary.state === 'loading' || refs.state === 'loading' ? <p className="know__hint">Reading your pictures…</p>
+            : glossary.state === 'unavailable' || refs.state === 'unavailable' ? null : pictures.length === 0 ? (
             <p className="know__hint" data-testid="iws-no-pictures">
-              {candidates.length === 0 ? 'No pictures kept yet: add them to glossary terms or references, or upload one here.' : 'No pictures match.'}
+              {candidates.length === 0 ? 'No pictures yet: add them to glossary terms or references, or upload one here.' : 'No pictures match.'}
             </p>
           ) : (
             <ul className="iws__pictures">
@@ -260,7 +255,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
                     data-testid="iws-picture"
                     data-picture={p.key}
                   >
-                    <PreviewImage fileId={p.fileId} alt="" className="iws__thumb" />
+                    <ServerImage fileId={p.fileId} alt="" className="iws__thumb" quiet />
                     <span>{p.title}</span>
                   </button>
                 </li>

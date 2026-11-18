@@ -25,13 +25,14 @@ import {
   EMPTY_BASE, EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS,
   type GlossaryDoc, type InspirationItem, type KnowledgeBaseDoc,
 } from '../lib/knowledge';
-import { newId, orgKey } from '../lib/preview-store';
+import { newId } from '../lib/preview-store';
 import {
-  RESEARCH_FOLDER_NAME, RESEARCH_KEPT, researchDocument, researchTags, search, wordsOf,
+  RESEARCH_FOLDER_NAME, RESEARCH_PREFERENCE, researchDocument, researchTags, search, wordsOf,
   type ResearchKept, type ResearchSource,
 } from '../lib/research';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewNote, toast } from './Preview';
+import { useKnowledge, usePreference } from '../lib/use-knowledge';
+import { toast } from './Preview';
+import { RecordNote } from './RecordNote';
 
 const NEW_FOLDER = '__new';
 const SHOWN_AT_FIRST = 12;
@@ -59,10 +60,10 @@ export function ResearchDesk({ orgId, savedLinks, notes }: {
   savedLinks: SavedLinkItem[] | null;
   notes: ResearchNoteItem[] | null;
 }): React.ReactElement {
-  const base = usePreviewDoc<KnowledgeBaseDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.base), EMPTY_BASE);
-  const glossary = usePreviewDoc<GlossaryDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.glossary), EMPTY_GLOSSARY);
-  const inspiration = usePreviewDoc<InspirationItem[]>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.inspiration), []);
-  const kept = usePreviewDoc<ResearchKept>(orgKey(orgId, RESEARCH_KEPT), { folderId: '' });
+  const base = useKnowledge<KnowledgeBaseDoc>(KNOWLEDGE_COLLECTIONS.base, EMPTY_BASE);
+  const glossary = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
+  const inspiration = useKnowledge<InspirationItem[]>(KNOWLEDGE_COLLECTIONS.inspiration, []);
+  const kept = usePreference<ResearchKept>(RESEARCH_PREFERENCE, { folderId: '' });
   const [question, setQuestion] = useState('');
   /** What was asked and what it found, as it stood when asked: saving it does not then find itself. */
   const [result, setResult] = useState<{ asked: string; words: string[]; found: { source: ResearchSource; hits: number }[] } | null>(null);
@@ -123,16 +124,16 @@ export function ResearchDesk({ orgId, savedLinks, notes }: {
     void kept.save({ folderId });
     setFolder(folderId);
     setSaved({ folderId, articleId });
-    toast('Saved to the knowledge base, kept in this browser.');
+    toast('Saved to the knowledge base, for your team.');
   };
 
   const doc = (): string => researchDocument(asked ?? '', found.map((f) => f.source), new Date());
 
   return (
     <div className="rsch" data-testid="research">
-      <PreviewNote
+      <RecordNote
         state={states.includes('unavailable') ? 'unavailable' : ready ? 'ready' : 'loading'}
-        what="Your knowledge base, glossary terms and inspiration board"
+        what="Your knowledge base, glossary terms, inspiration board or last folder"
       />
       {unread.length === 0 ? null : (
         <p className="prj__note" role="alert" data-testid="research-unread">

@@ -37,49 +37,70 @@ function unwrap(collection: string, body: unknown): unknown {
 export type SaveResult = { ok: true; value: unknown } | { ok: false; error: string };
 
 /** Save one collection. For a list, `previous` is what the page last read, so removals are explicit. */
+/** A list save: the items, and the ids that were in what this page last read and are not in `next`. */
+export function listBody(next: { id: string }[], previous: { id: string }[]): { items: { id: string }[]; removed: string[] } {
+  const keep = new Set(next.map((r) => r.id));
+  return { items: next, removed: previous.map((r) => r.id).filter((id) => !keep.has(id)) };
+}
+
+/** Save one collection. For a list, `previous` is what the page last read, so removals are explicit. */
 export async function saveRecord(projectId: string, collection: string, next: unknown, previous: unknown): Promise<SaveResult> {
-  let body: unknown = next;
-  if (!DOC_COLLECTIONS.has(collection)) {
-    const keep = new Set((next as { id: string }[]).map((r) => r.id));
-    body = { items: next, removed: ((previous ?? []) as { id: string }[]).map((r) => r.id).filter((id) => !keep.has(id)) };
-  }
+  const body = DOC_COLLECTIONS.has(collection) ? next : listBody(next as { id: string }[], (previous ?? []) as { id: string }[]);
+  const r = await saveKept(recordUrl(projectId, collection), body, (b) => unwrap(collection, b));
+  return r.ok ? { ok: true, value: r.value } : r;
+}
+
+/**
+ * How a record travels: where it is read and saved, how a GET's body becomes
+ * the screen's value, and how a save of `next` (given what this page last
+ * read) becomes a request body. The answer to a save is decoded the same way.
+ */
+export interface KeptTransport<T> {
+  url: string | null;
+  decode: (body: unknown) => T | null;
+  encode: (next: T, last: T) => unknown;
+}
+
+export async function saveKept<T>(url: string, body: unknown, decode: (b: unknown) => T | null): Promise<{ ok: true; value: T | null } | { ok: false; error: string }> {
   try {
-    const r = await fetch(recordUrl(projectId, collection), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(url, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const answer = await r.json().catch(() => ({})) as { error?: string };
     if (!r.ok) return { ok: false, error: answer.error ?? `The server answered ${r.status}.` };
-    return { ok: true, value: unwrap(collection, answer) };
+    return { ok: true, value: decode(answer) };
   } catch {
     return { ok: false, error: 'The studio could not be reached — nothing was saved.' };
   }
 }
 
-export function useRecord<T>(projectId: string | null, collection: string, empty: T): {
+export function useKept<T>(transport: KeptTransport<T>, empty: T): {
   state: PreviewState;
   value: T;
   save: (next: T) => Promise<boolean>;
   error: string | null;
   reload: () => Promise<void>;
 } {
-  const [state, setState] = useState<PreviewState>(projectId === null ? 'ready' : 'loading');
+  const { url } = transport;
+  const [state, setState] = useState<PreviewState>(url === null ? 'ready' : 'loading');
   const [value, setValue] = useState<T>(empty);
   const [error, setError] = useState<string | null>(null);
   const emptyRef = useRef(empty);
   const last = useRef<T>(empty);
+  const codec = useRef(transport);
+  codec.current = transport;
 
   const reload = useCallback(async () => {
-    if (projectId === null) return;
+    if (url === null) return;
     try {
-      const r = await fetch(recordUrl(projectId, collection), { cache: 'no-store' });
+      const r = await fetch(url, { cache: 'no-store' });
       if (!r.ok) { setState('unavailable'); return; }
-      const got = unwrap(collection, await r.json()) as T | null;
-      const v = (got ?? emptyRef.current) as T;
+      const v = (codec.current.decode(await r.json()) ?? emptyRef.current) as T;
       last.current = v;
       setValue(v);
       setState('ready');
     } catch {
       setState('unavailable');
     }
-  }, [projectId, collection]);
+  }, [url]);
 
   useEffect(() => { void reload(); }, [reload]);
 
@@ -94,7 +115,7 @@ export function useRecord<T>(projectId: string | null, collection: string, empty
   const latest = useRef<{ value: T; n: number } | null>(null);
   const sent = useRef(0);
   const save = useCallback((next: T): Promise<boolean> => {
-    if (projectId === null) return Promise.resolve(false);
+    if (url === null) return Promise.resolve(false);
     setValue(next);
     const n = (latest.current?.n ?? 0) + 1;
     latest.current = { value: next, n };
@@ -102,21 +123,30 @@ export function useRecord<T>(projectId: string | null, collection: string, empty
       const want = latest.current;
       if (want === null || want.n <= sent.current) return true; // a later save already carried this value
       sent.current = want.n;
-      const r = await saveRecord(projectId, collection, want.value, last.current);
+      const r = await saveKept(url, codec.current.encode(want.value, last.current), codec.current.decode);
       if (!r.ok) {
         setError(r.error);
         // Only the newest edit's refusal puts the screen back; an older one is superseded.
         if (latest.current?.n === want.n) setValue(last.current);
         return false;
       }
-      // The server's copy is the confirmed one; the field keeps what the person typed (see below).
+      // The server's copy is the confirmed one; the field keeps what the person typed (see above).
       last.current = (r.value ?? emptyRef.current) as T;
       setError(null);
       return true;
     });
     queue.current = run.catch(() => false);
     return run;
-  }, [projectId, collection]);
+  }, [url]);
 
   return { state, value, save, error, reload };
+}
+
+/** A production's records (Prompt 3): one list or one document per collection. */
+export function useRecord<T>(projectId: string | null, collection: string, empty: T): ReturnType<typeof useKept<T>> {
+  return useKept<T>({
+    url: projectId === null ? null : recordUrl(projectId, collection),
+    decode: (body) => unwrap(collection, body) as T | null,
+    encode: (next, last) => (DOC_COLLECTIONS.has(collection) ? next : listBody(next as { id: string }[], last as { id: string }[])),
+  }, empty);
 }

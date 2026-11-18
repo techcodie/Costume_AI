@@ -8,9 +8,9 @@
  * when asked; anything else opens from its card. A video from this computer
  * can be kept too.
  *
- * Kept in this browser, under the organisation (`lib/knowledge.ts`), and the
- * board says so. The design kept an uploaded video for the session only; here
- * it is kept like everything else, until it is removed.
+ * Saved for the team, under the organisation (`lib/use-knowledge.ts`). The
+ * design kept an uploaded video for the session only; here it is kept like
+ * everything else, until it is removed.
  *
  * Nothing from the design's board is copied: its three "Example —" cards were
  * not anybody's saved links.
@@ -21,10 +21,13 @@ import {
   INSPIRATION_CATEGORIES, KNOWLEDGE_COLLECTIONS, PLATFORMS, asLink, platformOf, youTubeId,
   type InspirationItem, type Platform,
 } from '../lib/knowledge';
-import { deleteFile, newId, orgKey, putFile } from '../lib/preview-store';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { KeptVideo, YouTubeCard } from './KnowledgeMedia';
-import { PreviewNote } from './Preview';
+import { uploadFile } from '../lib/files';
+import { newId } from '../lib/preview-store';
+import { useKnowledge } from '../lib/use-knowledge';
+import { KnowledgeImports } from './KnowledgeImports';
+import { YouTubeCard } from './KnowledgeMedia';
+import { RecordNote } from './RecordNote';
+import { ServerVideo } from './ServerMedia';
 
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 const PLATFORM_LABEL: Record<Platform, string> = {
@@ -32,7 +35,7 @@ const PLATFORM_LABEL: Record<Platform, string> = {
 };
 
 export function InspirationBoard({ orgId }: { orgId: string }): React.ReactElement {
-  const { state, value: items, save } = usePreviewDoc<InspirationItem[]>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.inspiration), []);
+  const { state, value: items, save, error, reload } = useKnowledge<InspirationItem[]>(KNOWLEDGE_COLLECTIONS.inspiration, []);
   const [link, setLink] = useState('');
   const [caption, setCaption] = useState('');
   const [category, setCategory] = useState<string>(INSPIRATION_CATEGORIES[0]);
@@ -57,7 +60,9 @@ export function InspirationBoard({ orgId }: { orgId: string }): React.ReactEleme
 
   return (
     <div className="insp" data-testid="inspiration">
-      <PreviewNote state={state} what="Your saved links and videos" />
+      <RecordNote state={state} what="Your saved links and videos" />
+      {error === null ? null : <p className="prj__note" role="alert" data-testid="inspiration-save-error">Not saved: {error}</p>}
+      <KnowledgeImports orgId={orgId} collection={KNOWLEDGE_COLLECTIONS.inspiration} onMoved={reload} />
       <p className="know__hint">Save videos and links by category. YouTube plays right here; anything else opens from its card.</p>
       <div className="insp__add" data-testid="inspiration-form">
         <input className="phx__input insp__link" aria-label="Link" placeholder="Paste a link: YouTube, Instagram, LinkedIn, Facebook or any page" value={link} onChange={(e) => setLink(e.target.value)} data-testid="inspiration-link" />
@@ -92,10 +97,10 @@ export function InspirationBoard({ orgId }: { orgId: string }): React.ReactEleme
               const f = e.target.files?.[0];
               e.target.value = '';
               if (f === undefined) return;
-              if (f.size > MAX_VIDEO_BYTES) { setProblem('That video is over 200 MB; this browser keeps videos up to 200 MB.'); return; }
-              void putFile(f).then((id) => {
-                if (id === null) { setProblem('This browser could not keep the video.'); return; }
-                add({ url: '', caption: caption.trim() === '' ? f.name : caption.trim(), category: chosen(), platform: 'Upload', fileId: id });
+              if (f.size > MAX_VIDEO_BYTES) { setProblem('That video is over 200 MB; videos are kept up to 200 MB.'); return; }
+              void uploadFile(f, { kind: 'video' }).then((up) => {
+                if (!up.ok) { setProblem(`The video was not uploaded: ${up.error}`); return; }
+                add({ url: '', caption: caption.trim() === '' ? f.name : caption.trim(), category: chosen(), platform: 'Upload', fileId: up.file.id });
               });
             }}
           />
@@ -132,7 +137,7 @@ export function InspirationBoard({ orgId }: { orgId: string }): React.ReactEleme
             const yt = i.platform === 'YouTube' ? youTubeId(i.url) : null;
             return (
               <li key={i.id} className="know__media" data-testid="inspiration-item" data-item={i.id} data-platform={i.platform}>
-                {i.platform === 'Upload' ? <KeptVideo fileId={i.fileId} title={i.caption} />
+                {i.platform === 'Upload' ? <ServerVideo fileId={i.fileId} title={i.caption} className="know__player" />
                   : yt !== null ? <YouTubeCard id={yt} title={i.caption === '' ? i.url : i.caption} />
                     : <span className="know__thumb know__thumb--link insp__site" aria-hidden="true">{PLATFORM_LABEL[i.platform]}</span>}
                 <span className="know__badge">{i.platform === 'Upload' ? 'My upload' : PLATFORM_LABEL[i.platform]}</span>
@@ -143,7 +148,7 @@ export function InspirationBoard({ orgId }: { orgId: string }): React.ReactEleme
                   <button
                     type="button"
                     className="button button--ghost button--sm"
-                    onClick={() => { if (i.fileId !== '') void deleteFile(i.fileId); void save(items.filter((x) => x.id !== i.id)); }}
+                    onClick={() => { void save(items.filter((x) => x.id !== i.id)); }}
                     data-testid="inspiration-remove"
                   >
                     Remove

@@ -14,3 +14,13 @@ export async function seedRecord(page: Page, projectId: string, collection: stri
   const r = await page.request.put(`/api/project-records/${projectId}/records/${collection}`, { data: body });
   expect(r.status(), `seeding ${collection}: ${await r.text()}`).toBe(200);
 }
+
+/**
+ * Seeding the organisation's knowledge (Update 5, Prompt 4): `parts` is the
+ * collection's parts as the API holds them, e.g. `{ folders: [...], articles: [...] }`.
+ */
+export async function seedKnowledge(page: Page, collection: string, parts: Record<string, unknown[]>): Promise<void> {
+  const body = Object.fromEntries(Object.entries(parts).map(([name, items]) => [name, { items, removed: [] }]));
+  const r = await page.request.put(`/api/knowledge/${collection}`, { data: body });
+  expect(r.status(), `seeding ${collection}: ${await r.text()}`).toBe(200);
+}

@@ -9,7 +9,7 @@
  *
  * The starter terms are the design's reference text (lib/costume-glossary.ts)
  * and are labelled as starter definitions to check. Your terms, notes and
- * pictures are kept in this browser, and the tab says so. A term's key is
+ * pictures are saved for the team (`lib/use-knowledge.ts`). A term's key is
  * `s:<key>` for a starter term and `o:<id>` for one of yours; notes and
  * pictures are held against that key, never the word.
  */
@@ -19,9 +19,12 @@ import { useState } from 'react';
 
 import { STARTER_CATEGORIES, STARTER_TERMS } from '../lib/costume-glossary';
 import { EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS, letterOf, type GlossaryDoc } from '../lib/knowledge';
-import { deleteFile, newId, orgKey, putFile } from '../lib/preview-store';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewImage, PreviewNote } from './Preview';
+import { uploadFile } from '../lib/files';
+import { newId } from '../lib/preview-store';
+import { useKnowledge } from '../lib/use-knowledge';
+import { KnowledgeImports } from './KnowledgeImports';
+import { RecordNote } from './RecordNote';
+import { ServerImage } from './ServerMedia';
 
 const BASE = '/designer/articles?tab=glossary';
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
@@ -32,17 +35,23 @@ interface Entry { key: string; term: string; category: string; definition: strin
 function entriesOf(doc: GlossaryDoc): Entry[] {
   return [
     ...STARTER_TERMS.map((t): Entry => ({ key: `s:${t.key}`, term: t.term, category: t.category, definition: t.definition, onSet: t.onSet, detail: t.detail, mine: false })),
-    ...doc.own.map((t): Entry => ({ key: `o:${t.id}`, term: t.term, category: t.category, definition: t.definition, onSet: t.onSet, detail: '', mine: true })),
+    ...doc.own.map((t): Entry => ({ key: `o:${t.id}`, term: t.term, category: t.category || 'No category', definition: t.definition, onSet: t.onSet, detail: '', mine: true })),
   ].sort((a, b) => a.term.localeCompare(b.term));
 }
 
 export function CostumeGlossary({ orgId, termKey }: { orgId: string; termKey: string | null }): React.ReactElement {
-  const { state, value: doc, save } = usePreviewDoc<GlossaryDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.glossary), EMPTY_GLOSSARY);
+  const { state, value: doc, save, error, reload } = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
   const write = (next: GlossaryDoc): void => { void save(next); };
   const all = entriesOf(doc);
-  const note = <PreviewNote state={state} what="Your terms, notes and pictures" />;
+  const note = (
+    <>
+      <RecordNote state={state} what="Your terms, notes and pictures" />
+      {error === null ? null : <p className="prj__note" role="alert" data-testid="glossary-save-error">Not saved: {error}</p>}
+      <KnowledgeImports orgId={orgId} collection={KNOWLEDGE_COLLECTIONS.glossary} onMoved={reload} />
+    </>
+  );
   if (termKey !== null) {
-    if (state === 'loading') return <div className="know" data-testid="costume-glossary">{note}<p className="know__hint" aria-live="polite">Reading what this browser keeps…</p></div>;
+    if (state === 'loading') return <div className="know" data-testid="costume-glossary"><p className="know__hint" aria-live="polite">Reading the glossary…</p></div>;
     const entry = all.find((e) => e.key === termKey);
     return (
       <div className="know" data-testid="costume-glossary">
@@ -65,7 +74,7 @@ function TermList({ all, doc, write, ready }: { all: Entry[]; doc: GlossaryDoc; 
   const [form, setForm] = useState({ term: '', category: '', definition: '', onSet: '' });
   const [error, setError] = useState<string | null>(null);
   const needle = q.trim().toLowerCase();
-  const categories = ['All', ...new Set([...STARTER_CATEGORIES, ...doc.own.map((t) => t.category)])];
+  const categories = ['All', ...new Set([...STARTER_CATEGORIES, ...all.map((e) => e.category)])];
   const shown = all
     .filter((e) => category === 'All' || e.category === category)
     .filter((e) => letter === '' || letterOf(e.term) === letter)
@@ -84,7 +93,10 @@ function TermList({ all, doc, write, ready }: { all: Entry[]; doc: GlossaryDoc; 
       {adding ? (
         <div className="know__form know__form--article" data-testid="glossary-form">
           <input className="phx__input" aria-label="Term" placeholder="Term, e.g. Kantha" value={form.term} onChange={(e) => setForm({ ...form, term: e.target.value })} data-testid="glossary-form-term" />
-          <input className="phx__input" aria-label="Category" placeholder="Category, e.g. Embroidery" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} data-testid="glossary-form-category" />
+          <select className="phx__input" aria-label="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} data-testid="glossary-form-category">
+            <option value="">No category</option>
+            {STARTER_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
           <textarea className="phx__input" aria-label="Definition" placeholder="What it is" value={form.definition} onChange={(e) => setForm({ ...form, definition: e.target.value })} data-testid="glossary-form-definition" />
           <textarea className="phx__input" aria-label="On screen and on set" placeholder="What it means on screen and on set" value={form.onSet} onChange={(e) => setForm({ ...form, onSet: e.target.value })} />
           <button
@@ -92,7 +104,7 @@ function TermList({ all, doc, write, ready }: { all: Entry[]; doc: GlossaryDoc; 
             className="button button--primary button--sm"
             onClick={() => {
               if (form.term.trim() === '' || form.definition.trim() === '') { setError('Add the term and what it is.'); return; }
-              write({ ...doc, own: [...doc.own, { id: newId(), term: form.term.trim(), category: form.category.trim() || 'General', definition: form.definition.trim(), onSet: form.onSet.trim() }] });
+              write({ ...doc, own: [...doc.own, { id: newId(), term: form.term.trim(), category: form.category, definition: form.definition.trim(), onSet: form.onSet.trim() }] });
               setForm({ term: '', category: '', definition: '', onSet: '' }); setAdding(false); setError(null);
             }}
             data-testid="glossary-form-save"
@@ -145,7 +157,7 @@ function TermView({ entry, all, doc, write }: { entry: Entry; all: Entry[]; doc:
       <section className="know__panel" aria-label={entry.term} data-testid="glossary-term-view" data-term={entry.key}>
         <h2 className="know__article-title">{entry.term}</h2>
         <span className="know__badge">{entry.category}</span>
-        <p className="know__hint">{entry.mine ? 'Your term, kept in this browser.' : 'A starter definition: check it against your own practice.'}</p>
+        <p className="know__hint">{entry.mine ? 'Your term, saved for your team.' : 'A starter definition: check it against your own practice.'}</p>
         <h3 className="know__h">What it is</h3>
         <p className="know__text">{entry.definition}</p>
         {entry.onSet === '' ? null : <><h3 className="know__h">On screen and on set</h3><p className="know__text">{entry.onSet}</p></>}
@@ -165,8 +177,8 @@ function TermView({ entry, all, doc, write }: { entry: Entry; all: Entry[]; doc:
             className="button button--ghost button--sm"
             onClick={() => {
               const without = <T,>(rec: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(rec).filter(([k]) => k !== entry.key));
-              for (const id of doc.pictures[entry.key] ?? []) void deleteFile(id);
-              write({ own: doc.own.filter((t) => `o:${t.id}` !== entry.key), notes: without(doc.notes), pictures: without(doc.pictures) });
+              // The server removes the term's notes and pictures, and their files, with it.
+              write({ ...doc, own: doc.own.filter((t) => `o:${t.id}` !== entry.key), notes: without(doc.notes), pictures: without(doc.pictures) });
               router.push(BASE);
             }}
             data-testid="glossary-delete"
@@ -182,13 +194,12 @@ function TermView({ entry, all, doc, write }: { entry: Entry; all: Entry[]; doc:
             <ul className="know__pictures">
               {pictures.map((id) => (
                 <li key={id} data-testid="glossary-picture" data-picture={id}>
-                  <PreviewImage fileId={id} alt={`Reference for ${entry.term}`} className="know__picture" />
+                  <ServerImage fileId={id} alt={`Reference for ${entry.term}`} className="know__picture" />
                   <button
                     type="button"
                     className="know__remove"
                     aria-label={`Remove this picture of ${entry.term}`}
                     onClick={() => {
-                      void deleteFile(id);
                       write({ ...doc, pictures: { ...doc.pictures, [entry.key]: pictures.filter((p) => p !== id) } });
                     }}
                   >
@@ -209,11 +220,11 @@ function TermView({ entry, all, doc, write }: { entry: Entry; all: Entry[]; doc:
                 const f = e.target.files?.[0];
                 e.target.value = '';
                 if (f === undefined) return;
-                if (f.size > MAX_PICTURE_BYTES) { setProblem('That picture is over 10 MB; this browser keeps pictures up to 10 MB.'); return; }
+                if (f.size > MAX_PICTURE_BYTES) { setProblem('That picture is over 10 MB; pictures are kept up to 10 MB.'); return; }
                 setProblem(null);
-                void putFile(f).then((id) => {
-                  if (id === null) { setProblem('This browser could not keep the picture.'); return; }
-                  write({ ...doc, pictures: { ...doc.pictures, [entry.key]: [...pictures, id] } });
+                void uploadFile(f, { kind: 'picture' }).then((up) => {
+                  if (!up.ok) { setProblem(`The picture was not uploaded: ${up.error}`); return; }
+                  write({ ...doc, pictures: { ...doc.pictures, [entry.key]: [...pictures, up.file.id] } });
                 });
               }}
             />

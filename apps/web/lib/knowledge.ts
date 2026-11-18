@@ -1,16 +1,15 @@
 /**
- * ARTICLES & KNOWLEDGE, AND THE INSPIRATION BOARD: WHAT IS KEPT IN THIS
- * BROWSER (preview36 layers 29 and 36), until their tables exist.
- *
- * A designer's knowledge is the organisation's, not one production's, so it is
- * kept under `org:<orgId>:<collection>` (`lib/preview-store.ts`). Saved links,
+ * ARTICLES & KNOWLEDGE, AND THE INSPIRATION BOARD (preview36 layers 29 and
+ * 36): their shapes. Saved for the team since Update 5, Prompt 4 (tables in
+ * 0121, `lib/use-knowledge.ts`); Update 4 kept them in each browser under
+ * `org:<orgId>:<collection>`, which the import banners still read. Saved links,
  * e-commerce bookmarks and favourite brands already have tables and are not
  * here.
  *
  * Every row has an id minted when it is made, and a reference between rows is
  * by that id: an article names its folder's id, a video its folder's id, a
- * note or a picture its term's key. A picture or a video file is a file kept
- * in this browser (`putFile`), named by its id.
+ * note or a picture its term's key. A picture or a video file is an uploaded
+ * file (`lib/files.ts`), named by its id.
  *
  * No React here.
  */
@@ -37,12 +36,14 @@ export interface GlossaryDoc {
   own: OwnTerm[];
   /** By term key: `s:<starter key>` or `o:<own term id>`. */
   notes: Record<string, string>;
-  /** By term key: the ids of pictures kept in this browser. */
+  /** By term key: the file ids of its pictures. */
   pictures: Record<string, string[]>;
+  /** The id the server knows each picture by, by file id (an imported picture kept its browser id). */
+  pictureIds?: Record<string, string>;
 }
 export const EMPTY_GLOSSARY: GlossaryDoc = { own: [], notes: {}, pictures: {} };
 
-/* ── Videos, in folders: a link, or a file kept in this browser ── */
+/* ── Videos, in folders: a link, or an uploaded video ── */
 
 export interface VideoFolder { id: string; name: string }
 export interface SavedVideo { id: string; folderId: string; title: string; url: string; fileId: string; fileName: string; note: string }
@@ -69,7 +70,7 @@ export interface InspirationItem {
   caption: string;
   category: string;
   platform: Platform;
-  /** An uploaded video kept in this browser, or ''. */
+  /** An uploaded video's file id, or ''. */
   fileId: string;
   addedAt: string;
 }

@@ -5,7 +5,7 @@
  * designer writes — how a fitting day runs, what to ask a tailor, a checklist
  * for a bridal look — searched by word and filtered by letter.
  *
- * Kept in this browser (`lib/knowledge.ts`), and said. Where you are is in the
+ * Saved for the team (`lib/use-knowledge.ts`). Where you are is in the
  * address — `?folder=<id>` and `&article=<id>` — so a reload or a sent link
  * opens the same folder or article, by its id.
  */
@@ -14,9 +14,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { EMPTY_BASE, KNOWLEDGE_COLLECTIONS, letterOf, type KnowledgeArticle, type KnowledgeBaseDoc } from '../lib/knowledge';
-import { newId, orgKey } from '../lib/preview-store';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewNote } from './Preview';
+import { newId } from '../lib/preview-store';
+import { useKnowledge } from '../lib/use-knowledge';
+import { KnowledgeImports } from './KnowledgeImports';
+import { RecordNote } from './RecordNote';
 
 const BASE = '/designer/articles';
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
@@ -36,17 +37,24 @@ export function KnowledgeBase({ orgId, folderId, articleId }: {
   folderId: string | null;
   articleId: string | null;
 }): React.ReactElement {
-  const { state, value: doc, save } = usePreviewDoc<KnowledgeBaseDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.base), EMPTY_BASE);
+  const { state, value: doc, save, error, reload } = useKnowledge<KnowledgeBaseDoc>(KNOWLEDGE_COLLECTIONS.base, EMPTY_BASE);
   const write = (next: KnowledgeBaseDoc): void => { void save(next); };
-  const note = <PreviewNote state={state} what="Your folders and articles" />;
-  if (state === 'loading') return <div className="know" data-testid="kb">{note}<p className="know__hint" aria-live="polite">Reading what this browser keeps…</p></div>;
+  const note = (
+    <>
+      <RecordNote state={state} what="Your folders and articles" />
+      {error === null ? null : <p className="prj__note" role="alert" data-testid="kb-save-error">Not saved: {error}</p>}
+      <KnowledgeImports orgId={orgId} collection={KNOWLEDGE_COLLECTIONS.base} onMoved={reload} />
+    </>
+  );
+  if (state === 'loading') return <div className="know" data-testid="kb"><p className="know__hint" aria-live="polite">Reading the knowledge base…</p></div>;
+  if (state === 'unavailable') return <div className="know" data-testid="kb">{note}</div>;
 
   const folder = folderId === null ? undefined : doc.folders.find((f) => f.id === folderId);
   if (folderId !== null && folder === undefined) {
     return (
       <div className="know" data-testid="kb">
         {note}
-        <p className="prj__note" data-testid="kb-missing">This folder is not kept in this browser. <Link href={BASE}>Every folder</Link></p>
+        <p className="prj__note" data-testid="kb-missing">This folder is not in the knowledge base. <Link href={BASE}>Every folder</Link></p>
       </div>
     );
   }
@@ -60,7 +68,7 @@ export function KnowledgeBase({ orgId, folderId, articleId }: {
           {article === undefined ? null : <> › <b>{article.title}</b></>}
         </nav>
         {article === undefined ? (
-          <p className="prj__note" data-testid="kb-missing">This article is not kept in this browser.</p>
+          <p className="prj__note" data-testid="kb-missing">This article is not in this folder.</p>
         ) : (
           <ArticleView key={article.id} article={article} doc={doc} write={write} />
         )}
@@ -176,7 +184,7 @@ function FolderView({ folderId, doc, write }: { folderId: string; doc: Knowledge
   const [tags, setTags] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  if (folder === undefined) return <p className="prj__note">This folder is not kept in this browser.</p>;
+  if (folder === undefined) return <p className="prj__note">This folder is not in the knowledge base.</p>;
   const articles = doc.articles.filter((a) => a.folderId === folder.id);
   const setFolder = (patch: Partial<typeof folder>): void => {
     write({ ...doc, folders: doc.folders.map((f) => (f.id === folder.id ? { ...f, ...patch, updatedAt: new Date().toISOString() } : f)) });

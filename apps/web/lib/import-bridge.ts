@@ -31,22 +31,45 @@ export interface BridgeSpec<Doc> {
   itemsOf: (doc: Doc) => Record<string, unknown>[];
   /** Fields of an item that hold a kept file id, and what kind of file each is. */
   fileFields?: { field: string; kind: FileKind }[];
+  /** Where this part's "already moved" mark lives, when one kept document is moved as several parts. */
+  markKey?: string;
+  /** The part moved after this one (a folder before the articles that name it). */
+  next?: BridgeSpec<Doc>;
 }
 
 /** How many kept items still wait to be moved: null when the browser could not be read. */
 export async function pendingCount<Doc>(spec: BridgeSpec<Doc>): Promise<number | null> {
-  const mark = await readDoc<string>(importMarkKey(spec.storeKey));
+  const later = spec.next === undefined ? 0 : await pendingCount(spec.next);
+  if (later === null) return null;
+  const mark = await readDoc<string>(importMarkKey(spec.markKey ?? spec.storeKey));
   if (!mark.ok) return null;
-  if (mark.value !== undefined) return 0;
+  if (mark.value !== undefined) return later;
   const kept = await readDoc<Doc>(spec.storeKey);
   if (!kept.ok) return null;
-  return kept.value === undefined ? 0 : spec.itemsOf(kept.value).length;
+  return (kept.value === undefined ? 0 : spec.itemsOf(kept.value).length) + later;
 }
 
 export async function moveCollection<Doc>(
   spec: BridgeSpec<Doc>,
   onProgress: (done: number, total: number) => void = () => {},
 ): Promise<{ ok: true; outcome: ImportOutcome } | { ok: false; error: string }> {
+  const first = await movePart(spec, onProgress);
+  if (!first.ok || spec.next === undefined) return first;
+  const rest = await moveCollection(spec.next, onProgress);
+  if (!rest.ok) return rest;
+  return { ok: true, outcome: {
+    imported: first.outcome.imported + rest.outcome.imported,
+    alreadyThere: first.outcome.alreadyThere + rest.outcome.alreadyThere,
+    refused: [...first.outcome.refused, ...rest.outcome.refused],
+  } };
+}
+
+async function movePart<Doc>(
+  spec: BridgeSpec<Doc>,
+  onProgress: (done: number, total: number) => void,
+): Promise<{ ok: true; outcome: ImportOutcome } | { ok: false; error: string }> {
+  const already = await readDoc<string>(importMarkKey(spec.markKey ?? spec.storeKey));
+  if (already.ok && already.value !== undefined) return { ok: true, outcome: { imported: 0, alreadyThere: 0, refused: [] } };
   const kept = await readDoc<Doc>(spec.storeKey);
   if (!kept.ok) return { ok: false, error: 'This browser would not let its saved items be read.' };
   if (kept.value === undefined) return { ok: true, outcome: { imported: 0, alreadyThere: 0, refused: [] } };
@@ -82,7 +105,7 @@ export async function moveCollection<Doc>(
       imported: body.imported ?? 0, alreadyThere: body.alreadyThere ?? 0, refused: [...refused, ...(body.refused ?? [])],
     };
     // Marked only once the server answered; the kept items stay where they are.
-    await writeDoc(importMarkKey(spec.storeKey), `imported:${new Date().toISOString()}`);
+    await writeDoc(importMarkKey(spec.markKey ?? spec.storeKey), `imported:${new Date().toISOString()}`);
     return { ok: true, outcome };
   } catch {
     return { ok: false, error: 'The studio could not be reached — nothing was moved; try again.' };
