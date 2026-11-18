@@ -687,11 +687,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       jwtSecret: options.jwtSecret,
       sql,
       sessions,
-      accountThrottle: new LoginThrottle(throttleConfig),
+      // Sign-up, verify, forgot, reset and refresh: per-source backoff, and a platform-sized cap across sources.
+      accountThrottle: new LoginThrottle(throttleConfig, 120),
       publicUrl: options.publicUrl ?? 'http://localhost:3000',
       demoMode: options.demoMode === true,
       log: (message) => app.log.info(message),
-      throttle: new LoginThrottle(throttleConfig),
+      // Accounts mean many people signing in; the per-source backoff is what stops guessing at one of them.
+      throttle: new LoginThrottle(throttleConfig, 60),
       throttleConfig,
       // One setting decides both: if we do not know who is in front of us, we
       // believe neither their x-forwarded-for nor their x-forwarded-proto.

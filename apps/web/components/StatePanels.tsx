@@ -10,11 +10,17 @@
  * an empty list — an empty roster and a dead service look identical otherwise,
  * and only one of them is the user's problem to fix.
  */
+import { Suspense } from 'react';
+
 import { DevSignIn } from './DevBanner';
-import { SignInForm } from './SignInForm';
+import { SignInLink } from './SignInLink';
 import { WorkshopSignedInNote } from './WorkshopSignedInNote';
 
 /**
+ * THE SIGNED-OUT PANEL. Since Update 5, Prompt 6 the way in is /sign-in (the
+ * role grid, Sign in and Create account); this links there with the page as
+ * `next`, rather than holding a form of its own. The history follows.
+ *
  * THE SIGN-IN SCREEN, which is now a real one.
  *
  * This used to say "authentication is not built yet" and offer a button that
@@ -30,7 +36,8 @@ export function NoSession(): React.ReactElement {
   return (
     <section className="panel panel--session" data-testid="no-session">
       <WorkshopSignedInNote />
-      <SignInForm />
+      {/* useSearchParams needs a boundary when a page around it renders statically. */}
+      <Suspense fallback={null}><SignInLink /></Suspense>
       {/*
         Renders nothing unless DEV_LOGIN is on and NODE_ENV is not production —
         the gate is inside DevSignIn. Kept BELOW the form rather than instead of

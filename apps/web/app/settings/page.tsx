@@ -45,7 +45,8 @@ export default async function Settings(): Promise<React.ReactElement> {
           <section className="plan__settings" aria-label="Your role" data-testid="settings-role">
             <h3 className="iws__title">Your role</h3>
             <p>
-              Every account is the same kind for now, and sees every page: accounts for each role are not built (D17).{' '}
+              Your account was made as one of the eight roles, and the sidebar shows what that role uses.{' '}
+              <Link href="/account" data-testid="settings-account-link">Your account and answers</Link> ·{' '}
               <Link href="/roles" data-testid="settings-roles-link">Who uses Costume AI</Link>
             </p>
           </section>

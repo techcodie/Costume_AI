@@ -6,7 +6,7 @@
  * actually produced rather than what a fixture said it produced. A suite that
  * stands down when the stack is absent reports success with that unverified.
  */
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
@@ -125,9 +125,9 @@ export const JWT_SECRET = process.env['JWT_SECRET'] ?? 'web-e2e-secret-at-least-
 export const WEB_BASE = process.env['WEB_BASE_URL'] ?? WEB_ORIGIN;
 
 /** HS256, hand-signed. The API verifies tokens it does not issue — see lib/api.ts. */
-export function signToken(sub: string): string {
+export function signToken(sub: string, sid?: string): string {
   const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const data = `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc({ sub })}`;
+  const data = `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc(sid === undefined ? { sub } : { sub, sid })}`;
   const signature = createHmac('sha256', JWT_SECRET).update(data).digest('base64url');
   return `${data}.${signature}`;
 }
@@ -149,18 +149,26 @@ export async function seedOrg(label: string): Promise<Seeded> {
               values (${orgId}, ${user?.id ?? ''}, 'designer')`;
     const [project] = await sql<{ id: string }[]>`
       insert into projects (org_id, title) values (${orgId}, ${`${label} Feature`}) returning id`;
+    /*
+     * A REAL SESSION BEHIND THE TOKEN (Update 5, Prompt 6). The token names a
+     * `sessions` row, as every sign-in's does, so the API checks it exactly as
+     * it checks a person's: revoke the row and this spec's requests are refused.
+     */
+    const [session] = await sql<{ id: string }[]>`
+      insert into sessions (user_id, org_id, secret_hash, expires_at)
+      values (${user?.id ?? ''}, ${orgId}, ${randomBytes(32).toString('hex')}, now() + interval '30 days') returning id`;
     return {
       orgId,
       userId: user?.id ?? '',
       projectId: project?.id ?? '',
-      token: signToken(user?.id ?? ''),
+      token: signToken(user?.id ?? '', session?.id ?? ''),
     };
   } finally {
     await sql.end({ timeout: 5 });
   }
 }
 
-/** Authentication is not built, so the session is set directly. Stated, not faked. */
+/** The session is set directly — a real `sessions` row behind a token naming it (seedOrg) — so specs about something else do not type a password. sign-in.spec.ts and accounts.spec.ts drive the forms. */
 export async function useSession(context: BrowserContext, s: Seeded): Promise<void> {
   const url = new URL(WEB_BASE);
   await context.addCookies([

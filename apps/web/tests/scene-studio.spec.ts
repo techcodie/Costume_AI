@@ -736,9 +736,8 @@ test.describe('without a session', () => {
   test('offers the real sign-in form rather than describing its absence', async ({ page }) => {
     await page.goto('/scene');
     await expect(page.getByTestId('no-session')).toBeVisible();
-    await expect(page.getByTestId('sign-in')).toBeVisible();
-    await expect(page.getByTestId('sign-in-email')).toBeVisible();
-    await expect(page.getByTestId('sign-in-password')).toBeVisible();
+    // Update 5, Prompt 6: the form is /sign-in; the shared panel links there with this page as `next`.
+    await expect(page.getByTestId('sign-in-link')).toHaveAttribute('href', '/sign-in?next=%2Fscene');
     // The sentence that stopped being true must not come back.
     await expect(page.getByTestId('no-session')).not.toContainText(/not built/i);
   });

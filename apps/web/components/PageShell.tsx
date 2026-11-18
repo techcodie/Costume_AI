@@ -93,6 +93,7 @@ import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
 import { MenuBar } from './MenuBar';
+import { VerifyBanner } from './VerifyBanner';
 import { NavIcon } from './NavIcon';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
 import { SectionGuide } from './SectionGuide';
@@ -242,7 +243,8 @@ export async function PageShell({
             says so on every page or it is a lie on the ones it does not. Reads
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
-        {students ? null : <MenuBar active={active} counts={menuCounts} />}
+        {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} />}
+        {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
         <PageCrumbs
           production={production}
           section={sec}

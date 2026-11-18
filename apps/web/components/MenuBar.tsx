@@ -30,19 +30,23 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { MENU_DROPDOWNS, MENU_LINKS, menuKeyFor } from '../lib/nav';
+import { visibleNavKeys } from '../lib/role-nav';
 import { OPEN_PALETTE_EVENT } from './CommandPalette';
 import { HelpButton } from './HelpPanel';
 import { NavIcon } from './NavIcon';
 
 interface Place { top: number; left: number }
 
-export function MenuBar({ active, counts = {} }: {
+export function MenuBar({ active, counts = {}, persona = null }: {
   /** The page key PageShell was given. */
   active: string;
+  /** The account's role (Update 5, Prompt 6): entries it does not use are not drawn (lib/role-nav.ts). */
+  persona?: string | null;
   /** Counts beside Menu entries, keyed by entry key; a missing or null count shows nothing. */
   counts?: Record<string, number | null>;
 }): React.ReactElement {
   const current = menuKeyFor(active);
+  const visible = visibleNavKeys(persona);
   const [open, setOpen] = useState<string | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const bar = useRef<HTMLElement>(null);
@@ -87,7 +91,7 @@ export function MenuBar({ active, counts = {} }: {
   return (
     <nav className="menubar" aria-label="Menu" data-testid="menubar" ref={bar}>
       <div className="menubar__items">
-        {MENU_DROPDOWNS.map((d) => {
+        {MENU_DROPDOWNS.map((d) => ({ ...d, entries: d.entries.filter((e) => visible === null || visible.has(e.key)) })).filter((d) => d.entries.length > 0).map((d) => {
           const isOpen = open === d.key;
           const isCurrent = current === d.key;
           return (
@@ -138,7 +142,7 @@ export function MenuBar({ active, counts = {} }: {
           );
         })}
         <span className="menubar__sep" aria-hidden="true" />
-        {MENU_LINKS.map((l) => (
+        {MENU_LINKS.filter((l) => visible === null || visible.has(l.key)).map((l) => (
           <Link
             key={l.key}
             href={l.href}

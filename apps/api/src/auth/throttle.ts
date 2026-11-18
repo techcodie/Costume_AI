@@ -151,7 +151,14 @@ export class LoginThrottle {
 
   private globalCount = 0;
 
-  constructor(private readonly config: ThrottleConfig) {}
+  /**
+   * `globalPerMinute`: the cap across every source. GLOBAL_PER_MINUTE (10) was
+   * set when there was ONE credential to guess; with accounts (Update 5,
+   * Prompt 6) the server passes a platform-sized cap for the login and for the
+   * account actions, so a launch day is not refused. The per-source backoff is
+   * what stops guessing at any one account.
+   */
+  constructor(private readonly config: ThrottleConfig, private readonly globalPerMinute: number = GLOBAL_PER_MINUTE) {}
 
   get mode(): ThrottleMode {
     return this.config.trustedProxyHops === undefined ? 'global-only' : 'per-ip';
@@ -168,7 +175,7 @@ export class LoginThrottle {
       this.globalWindowStart = now;
       this.globalCount = 0;
     }
-    if (this.globalCount >= GLOBAL_PER_MINUTE) {
+    if (this.globalCount >= this.globalPerMinute) {
       const wait = Math.ceil((this.globalWindowStart + 60_000 - now) / 1000);
       return { ok: false, retryAfterSeconds: Math.max(1, wait) };
     }

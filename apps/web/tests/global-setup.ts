@@ -10,6 +10,7 @@
 import { assertDatabaseReachable, ensureDatabase, migrate, resetSchema } from '@costume/db';
 import { ensureBucket } from '@costume/api';
 
+import { seedSignInIdentity } from './e2e-identity';
 import { OWNER_URL, SERVER_URL } from './fixtures';
 
 export default async function globalSetup(): Promise<void> {
@@ -21,6 +22,8 @@ export default async function globalSetup(): Promise<void> {
   await assertDatabaseReachable(OWNER_URL);
   await resetSchema(OWNER_URL);
   await migrate(OWNER_URL);
+  // The reset just wiped what prepare-db.mts seeded for the sign-in identity (tests/e2e-identity.ts).
+  await seedSignInIdentity(OWNER_URL);
 
   const endpoint = process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`;
   try {
