@@ -31,6 +31,14 @@
 -- person pastes (`asLink`: http or https, YouTube or not) and plays only
 -- YouTube inline, so the column is `video_url` and admits http(s): calling it
 -- youtube_url would make a claim about rows it does not hold.
+--
+-- ── an inspiration category ──
+--
+-- The prompt drew it as one of INSPIRATION_CATEGORIES. The board (from the
+-- design) lets a person add a category of their own, and browsers already
+-- hold items under such categories; a closed list would refuse them on
+-- import. So it is usable text up to 60 characters; the seven are the
+-- board's suggestions.
 CREATE TABLE "kb_folders" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -234,7 +242,7 @@ CREATE TABLE "inspiration_items" (
 	CONSTRAINT "inspiration_items_position_non_negative" CHECK ("position" >= 0),
 	CONSTRAINT "inspiration_items_url_shape" CHECK ("url" IS NULL OR ("url" ~ '^https?://\S+$' AND length("url") <= 1000)),
 	CONSTRAINT "inspiration_items_caption_usable" CHECK ("caption" IS NULL OR (btrim("caption") <> '' AND length("caption") <= 1000)),
-	CONSTRAINT "inspiration_items_category_valid" CHECK ("category" IN ('Period research','Draping & construction','Embroidery & craft','Styling','Fabric & sourcing','Interviews & talks','Other')),
+	CONSTRAINT "inspiration_items_category_usable" CHECK (btrim("category") <> '' AND length("category") <= 60),
 	CONSTRAINT "inspiration_items_platform_valid" CHECK ("platform" IN ('YouTube','Instagram','LinkedIn','Facebook','Other','Upload')),
 	CONSTRAINT "inspiration_items_has_source" CHECK ("url" IS NOT NULL OR "file_id" IS NOT NULL)
 );--> statement-breakpoint

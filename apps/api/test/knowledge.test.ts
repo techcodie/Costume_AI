@@ -211,6 +211,9 @@ describe('videos, references and inspiration', () => {
     const r = await put('designer', k('inspiration'), { items: { items: [{ id: 'i-1', url: 'https://www.instagram.com/p/x', caption: 'Drape', category: 'Styling', platform: 'Instagram', fileId: '' }] } });
     expect(part(r.json(), 'items')[0]).toMatchObject({ id: 'i-1', url: 'https://www.instagram.com/p/x', platform: 'Instagram', fileId: '' });
     expect(typeof part(r.json(), 'items')[0]?.['addedAt']).toBe('string');
+    // A category of the person's own (the board offers seven and lets them add one).
+    const own = await put('designer', k('inspiration'), { items: { items: [{ id: 'i-3', url: 'https://example.test/b', caption: '', category: 'Bridal reels', platform: 'Other', fileId: '', position: 1 }] } });
+    expect(part(own.json(), 'items').find((i) => i.id === 'i-3')?.['category']).toBe('Bridal reels');
     expect((await put('designer', k('inspiration'), { items: { items: [{ id: 'i-2', url: 'javascript:alert(1)', category: 'Other', platform: 'Other' }] } })).json())
       .toEqual({ error: 'i-2: url must be a web link (http:// or https://)' });
   });

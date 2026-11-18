@@ -30,7 +30,6 @@ import { MAX_ITEMS, Refused, dropFiles, toColumn, toKept, type Field } from '../
 import type { Storage } from '../storage.js';
 
 const STARTER_CATEGORIES = ['Fabrics', 'Silhouettes', 'Embroidery', 'Techniques', 'Production', 'Period wear', 'Prints', 'Bridal', 'Couture', 'Essentials'] as const;
-const INSPIRATION_CATEGORIES = ['Period research', 'Draping & construction', 'Embroidery & craft', 'Styling', 'Fabric & sourcing', 'Interviews & talks', 'Other'] as const;
 const PLATFORMS = ['YouTube', 'Instagram', 'LinkedIn', 'Facebook', 'Other', 'Upload'] as const;
 const PREF_KEY = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$/;
 
@@ -90,7 +89,8 @@ const COLLECTIONS: Record<string, Record<string, Part>> = {
       table: 'inspiration_items',
       fields: [
         { key: 'url', column: 'url', spec: { kind: 'link', max: 1000 } }, t('caption', 'caption', 1000),
-        { key: 'category', column: 'category', spec: { kind: 'enum', options: INSPIRATION_CATEGORIES, required: true, fallback: 'Other' } },
+        // A person may add a category of their own (0121), so it is text, not one of the board's seven suggestions.
+        t('category', 'category', 60, true),
         { key: 'platform', column: 'platform', spec: { kind: 'enum', options: PLATFORMS, required: true, fallback: 'Other' } },
         { key: 'fileId', column: 'file_id', spec: { kind: 'file', fileKind: 'video' } },
       ],
