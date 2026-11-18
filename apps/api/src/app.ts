@@ -38,6 +38,9 @@ import { registerBudgetPlan } from './routes/budget-plan.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerFiles } from './routes/files.js';
+import { registerMail } from './routes/mail.js';
+import type { MailConfig } from './mail/config.js';
+import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
 import { registerProductionHouses } from './routes/production-houses.js';
@@ -135,6 +138,13 @@ export interface ServerOptions {
    * possible while this stays empty, and one edit is all it takes.
    */
   onQuery?: ((sql: string) => void) | undefined;
+  /**
+   * SMTP for the outbox worker (Update 5, Prompt 2b). Absent or null: mail is
+   * not set up — mail stays queued and says so; no worker starts.
+   */
+  mail?: MailConfig | null | undefined;
+  /** Tests only: the worker's retry delays in seconds, in place of BACKOFF_SECONDS. */
+  mailBackoffSeconds?: readonly number[] | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -692,6 +702,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerMerchandise(app, orgRoute, storage);
   registerDesignRequests(app, orgRoute, storage);
   registerFiles(app, orgRoute, storage);
+  registerMail(app, orgRoute, options.mail != null);
+  if (options.mail != null) {
+    const worker = startMailWorker({
+      sql, config: options.mail, storage,
+      ...(options.mailBackoffSeconds === undefined ? {} : { backoffSeconds: options.mailBackoffSeconds }),
+      log: (line) => app.log.warn(line),
+    });
+    app.decorate('mailWorker', worker);
+    app.addHook('onClose', async () => { await worker.stop(); });
+  }
 
   return app;
 }

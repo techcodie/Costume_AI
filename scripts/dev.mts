@@ -38,6 +38,8 @@ const MINIO_PORT = process.env['MINIO_PORT'] ?? '9000';
 const MINIO_CONSOLE_PORT = process.env['MINIO_CONSOLE_PORT'] ?? '9001';
 const REDIS_PORT = process.env['REDIS_PORT'] ?? '6379';
 const API_PORT = process.env['API_PORT'] ?? '3001';
+const MAILPIT_SMTP_PORT = process.env['MAILPIT_SMTP_PORT'] ?? '1025';
+const MAILPIT_UI_PORT = process.env['MAILPIT_UI_PORT'] ?? '8025';
 /**
  * WEB_PORT REACHES NEXT AS `PORT`, and for a long time it reached nothing.
  *
@@ -160,6 +162,8 @@ async function checkPorts(): Promise<void> {
     [MINIO_PORT, 'MinIO', 'MINIO_PORT'],
     [MINIO_CONSOLE_PORT, 'MinIO console', 'MINIO_CONSOLE_PORT'],
     [REDIS_PORT, 'Redis', 'REDIS_PORT'],
+    [MAILPIT_SMTP_PORT, 'Mailpit (SMTP)', 'MAILPIT_SMTP_PORT'],
+    [MAILPIT_UI_PORT, 'Mailpit (mail viewer)', 'MAILPIT_UI_PORT'],
     [API_PORT, 'the API', 'API_PORT'],
     [WEB_PORT, 'the web app', 'WEB_PORT'],
   ];
@@ -422,6 +426,12 @@ async function main(): Promise<void> {
     S3_ACCESS_KEY_ID: 'costume',
     S3_SECRET_ACCESS_KEY: 'costume-secret',
     API_BASE_URL: `http://localhost:${API_PORT}`,
+    // Update 5, Prompt 2b: the outbox worker sends to Mailpit in development.
+    // A value already in the environment wins, so real SMTP can be tried locally.
+    SMTP_HOST: process.env['SMTP_HOST'] ?? 'localhost',
+    SMTP_PORT: process.env['SMTP_PORT'] ?? MAILPIT_SMTP_PORT,
+    // Update 5, Prompt 2c: live events go over Redis pub/sub.
+    REDIS_URL: process.env['REDIS_URL'] ?? `redis://localhost:${REDIS_PORT}`,
     PORT: API_PORT,
     // The dev login shim. Explicit opt-in, and the web server THROWS at boot if
     // this is ever set with NODE_ENV=production. See apps/web/instrumentation.ts.
