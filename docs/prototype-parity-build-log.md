@@ -2770,3 +2770,37 @@ tsc --noEmit (web)                                            exit 0
 ```
 
 Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.
+
+## Update 5 — from preview to production (18 November)
+
+The plan is the Update 5 prompt pack (second edition, 18 Nov 2026), kept outside
+the repository. Baseline `main` at `34acbc4` (PR #49); final design
+`design/uploads/preview36.html`, blob `4ade80c52b542399541b46ce5ce1fb24d9fe7078`.
+
+**Step 0, checked at the start of Prompt 1:** `origin/main` = `34acbc4`;
+`34acbc4` is an ancestor of `origin/main`; the preview36 blob is `4ade80c`; PR #49
+reads `MERGED` with merge commit `34acbc4`.
+
+**Baseline before any change** (own stack: `COMPOSE_PROJECT_NAME=u5`, Postgres
+5533, Redis 6479, MinIO 9100), runner lines from this session:
+
+```
+pnpm typecheck                         Tasks:    9 successful, 9 total
+packages/db               vitest       Tests  993 passed (993)
+apps/api                  vitest       Tests  1534 passed (1534)
+packages/screenplay-parser vitest      Tests  296 passed (296)
+packages/llm              vitest       Tests  1 failed | 215 passed (216)
+```
+
+The llm failure is the price-date guard (the pack's C.4 (4)), red on `main`
+before this update; Prompt 10 fixes it.
+
+### Decisions taken during Update 5
+
+### Found, not fixed
+
+## Prompt 1 (Update 5) — every production in every list
+
+- [ ] 1a. Every page reads every production (`loadProjectRows`, `loadProjectTitles`)
+- [ ] 1b. Reports never shows an unread count as zero
+- [ ] Tests: `every-production-listed.spec.ts`, `reports-unread.spec.ts`, mutation check

@@ -23,6 +23,7 @@ import { RenameProduction } from '../../components/RenameProduction';
 import { PageShell } from '../../components/PageShell';
 import { ProjectCards } from '../../components/Sections';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
+import { loadProjectRows } from '../../lib/project-profile';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,12 +52,13 @@ export default async function Projects(): Promise<React.ReactElement> {
   let unreachable = false;
   if (session !== null) {
     try {
-      const result = await apiFetch<{ projects?: ProjectRow[] }>(session, '/v1/projects');
+      // Every page of the list: a single read stops at 50, and the 51st production vanished.
+      const result = await loadProjectRows<ProjectRow>(session);
       // A 500 IS NOT AN EMPTY LIST. Without this the crumb below reads
       // "0 in this organisation" — a statement of fact from a failed read.
       // See lib/proxy.ts `unreadable`.
-      projects = result.ok ? result.body.projects ?? [] : [];
-      unreachable = unreadable(result);
+      projects = result.ok ? result.value : [];
+      unreachable = !result.ok && unreadable(result);
       /*
        * The houses are for the create picker. A FAILED READ HERE IS NOT "no
        * houses" — it leaves the list empty and the switcher says a production

@@ -8,6 +8,7 @@ import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { DesignRequestsIndex } from '../../components/DesignRequestsIndex';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
+import { loadProjectTitles } from '../../lib/project-profile';
 import type { DesignRequestListResponse } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -29,14 +30,9 @@ async function loadInitial(): Promise<{ data: DesignRequestListResponse | null; 
  * helper, copied rather than shared, same as `/merchandise`'s own copy. */
 async function loadProjectTitle(session: Awaited<ReturnType<typeof readSession>>): Promise<string | null> {
   if (session === null) return null;
-  try {
-    const result = await apiFetch<{ projects?: { id: string; title: string }[] }>(session, '/v1/projects');
-    if (!result.ok) return session.projectId;
-    const match = (result.body.projects ?? []).find((p) => p.id === session.projectId);
-    return match?.title ?? session.projectId;
-  } catch {
-    return session.projectId;
-  }
+  const result = await loadProjectTitles(session);
+  if (!result.ok) return session.projectId;
+  return result.value.find((p) => p.id === session.projectId)?.title ?? session.projectId;
 }
 
 export default async function DesignRequestsPage(): Promise<React.ReactElement> {

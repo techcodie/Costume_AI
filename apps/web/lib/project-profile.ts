@@ -87,12 +87,29 @@ function summarise(row: ListRow, more: OverviewRow | undefined): ProjectSummary 
  */
 export async function loadProjects(session: Session): Promise<Loaded<ProjectSummary[]>> {
   const overview = read<{ projects?: OverviewRow[] }>(session, '/v1/projects/overview');
-  const rows: ListRow[] = [];
+  const rows = await loadProjectRows<ListRow>(session);
+  if (!rows.ok) return rows;
+  const more = await overview;
+  if (!more.ok) return more;
+  const byId = new Map((more.value.projects ?? []).map((p) => [p.id, p]));
+  return { ok: true, value: rows.value.map((row) => summarise(row, byId.get(row.id))) };
+}
+
+/**
+ * EVERY ROW OF `GET /v1/projects`, all pages, in the list's order.
+ *
+ * The list answers 50 a page by default and 200 at most, so a single read
+ * silently drops the 201st production from whatever reads it. This follows
+ * `nextCursor` to the end; a page that fails is a failed read, never a shorter
+ * list. `T` is the row shape the caller reads — the API's row, not a summary.
+ */
+export async function loadProjectRows<T extends { id: string }>(session: Session): Promise<Loaded<T[]>> {
+  const rows: T[] = [];
   let cursor: string | null = null;
   let complete = false;
   for (let guard = 0; guard < 50 && !complete; guard += 1) {
     const path: string = `/v1/projects?limit=200${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`;
-    const r: Loaded<{ projects?: ListRow[]; nextCursor?: string | null }> = await read(session, path);
+    const r: Loaded<{ projects?: T[]; nextCursor?: string | null }> = await read(session, path);
     if (!r.ok) return r;
     rows.push(...(r.value.projects ?? []));
     cursor = r.value.nextCursor ?? null;
@@ -100,10 +117,13 @@ export async function loadProjects(session: Session): Promise<Loaded<ProjectSumm
   }
   // Fifty pages of two hundred is past any organisation; stopping is a failed read, said as one.
   if (!complete) return { ok: false, status: 507 };
-  const more = await overview;
-  if (!more.ok) return more;
-  const byId = new Map((more.value.projects ?? []).map((p) => [p.id, p]));
-  return { ok: true, value: rows.map((row) => summarise(row, byId.get(row.id))) };
+  return { ok: true, value: rows };
+}
+
+/** Every production's id and title, all pages — for switchers, pickers and title lookups. */
+export async function loadProjectTitles(session: Session): Promise<Loaded<{ id: string; title: string }[]>> {
+  const rows = await loadProjectRows<{ id: string; title: string }>(session);
+  return rows.ok ? { ok: true, value: rows.value.map((p) => ({ id: p.id, title: p.title })) } : rows;
 }
 
 /** The production by id. 404 when it is not in this organisation. */

@@ -27,6 +27,7 @@
 import Link from 'next/link';
 
 import { apiFetch, readSession } from '../lib/proxy';
+import { loadProjectTitles } from '../lib/project-profile';
 import { KIND_LABEL, TAILOR_TABS, addedBy, type TailorProfile, type TailorVendor } from '../lib/tailors';
 import { ApiUnreachable, NoSession } from './StatePanels';
 import { CurrentTabInView } from './CurrentTabInView';
@@ -66,7 +67,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
       apiFetch<{ count?: number }>(session, `/v1/inventory?dispatchVendorId=${vid}`),
       apiFetch<{ lines?: unknown[] }>(session, `/v1/vendors/${vid}/budget-lines?projectId=${session.projectId}`),
       apiFetch<{ latestOpenId?: string | null }>(session, `/v1/vendors/${vid}/request-counts`),
-      apiFetch<{ projects?: { id: string; title: string }[] }>(session, '/v1/projects?limit=200'),
+      loadProjectTitles(session),
     ]);
     if (!list.ok) throw new Error(String(list.status));
     vendor = (list.body.vendors ?? []).find((v) => v.id === id);
@@ -77,7 +78,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
     const lineCount = lines.ok ? (lines.body.lines ?? []).length : null;
     counts['budgeting'] = lineCount === null ? null : `${lineCount} line${lineCount === 1 ? '' : 's'}`;
     latestOpenId = reqs.ok ? (reqs.body.latestOpenId ?? null) : null;
-    projects = prods.ok ? (prods.body.projects ?? []).map((p) => ({ id: p.id, title: p.title })) : [];
+    projects = prods.ok ? prods.value : [];
   } catch {
     unreachable = true;
   }

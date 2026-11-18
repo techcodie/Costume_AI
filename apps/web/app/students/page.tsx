@@ -46,6 +46,7 @@ import { StudentAssignments } from '../../components/StudentAssignments';
 import { StudentHero } from '../../components/StudentsWorkspace';
 import { NewProjectDialog } from '../../components/NewProjectDialog';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
+import { loadProjectRows } from '../../lib/project-profile';
 import type { MoodboardListResponse, StudyBoardListResponse } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -83,15 +84,10 @@ interface ProjectRow {
 async function loadCurrentProject(session: { token: string; orgId: string; projectId: string }): Promise<
   { project: ProjectRow | null; unreachable: boolean }
 > {
-  try {
-    const result = await apiFetch<{ projects?: ProjectRow[] }>(session, '/v1/projects');
-    if (!result.ok) return { project: null, unreachable: unreadable(result) };
-    const projects = result.body.projects ?? [];
-    const current = projects.find((p) => p.id === session.projectId) ?? null;
-    return { project: current, unreachable: false };
-  } catch {
-    return { project: null, unreachable: true };
-  }
+  const result = await loadProjectRows<ProjectRow>(session);
+  if (!result.ok) return { project: null, unreachable: unreadable(result) };
+  const current = result.value.find((p) => p.id === session.projectId) ?? null;
+  return { project: current, unreachable: false };
 }
 
 async function loadReferenceCount(session: { token: string; orgId: string; projectId: string }): Promise<

@@ -30,6 +30,7 @@ import { Why } from '../../components/Why';
 import { PageShell } from '../../components/PageShell';
 import { SectionTabs } from '../../components/SectionTabs';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
+import { loadProjectRows } from '../../lib/project-profile';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
@@ -59,25 +60,26 @@ interface Project {
 
 async function load(): Promise<{
   types: ContentType[] | null;
-  projects: Project[];
+  /** Null when the productions could not be read — never "none use it". */
+  projects: Project[] | null;
   unreachable: boolean;
 }> {
   const session = await readSession();
-  if (session === null) return { types: null, projects: [], unreachable: false };
+  if (session === null) return { types: null, projects: null, unreachable: false };
   try {
     const [t, p] = await Promise.all([
       apiFetch<{ contentTypes: ContentType[] }>(session, '/v1/content-types'),
-      apiFetch<{ projects: Project[] }>(session, '/v1/projects?limit=200'),
+      loadProjectRows<Project>(session),
     ]);
     /* A 500 IS NOT AN EMPTY VOCABULARY. */
-    if (!t.ok) return { types: null, projects: [], unreachable: unreadable(t) || true };
+    if (!t.ok) return { types: null, projects: null, unreachable: unreadable(t) || true };
     return {
       types: t.body.contentTypes,
-      projects: p.ok ? p.body.projects : [],
+      projects: p.ok ? p.value : null,
       unreachable: false,
     };
   } catch {
-    return { types: null, projects: [], unreachable: true };
+    return { types: null, projects: null, unreachable: true };
   }
 }
 
@@ -140,7 +142,7 @@ export default async function ContentTypes({ searchParams }: { searchParams: Pro
             </thead>
             <tbody>
               {types.map((t) => {
-                const using = projects.filter((p) => p.contentType === t.key);
+                const using = projects === null ? null : projects.filter((p) => p.contentType === t.key);
                 return (
                   <tr key={t.key} data-testid="content-type-row" data-content-type={t.key}>
                     <th scope="row">
@@ -154,7 +156,9 @@ export default async function ContentTypes({ searchParams }: { searchParams: Pro
                       </span>
                     </td>
                     <td data-testid="content-type-usage">
-                      {using.length === 0 ? (
+                      {using === null ? (
+                        <span className="cfg__none">Could not be read</span>
+                      ) : using.length === 0 ? (
                         /* NOT A ZERO. "0" reads as a measurement of nothing;
                            this says which of the two it is. */
                         <span className="cfg__none">no productions yet</span>
@@ -173,8 +177,10 @@ export default async function ContentTypes({ searchParams }: { searchParams: Pro
 
           <p className="cfg__note" data-testid="content-types-provenance">
             <b>{types.length}</b> terms, read from the database at page load, beside{' '}
-            <b>{projects.length}</b> production{projects.length === 1 ? '' : 's'} in this
-            organisation. Nothing on this page is computed in the browser.
+            {projects === null
+              ? <>this organisation&apos;s productions, which could not be read</>
+              : <><b>{projects.length}</b> production{projects.length === 1 ? '' : 's'} in this organisation</>}.
+            Nothing on this page is computed in the browser.
           </p>
         </section>
       ) : null}
