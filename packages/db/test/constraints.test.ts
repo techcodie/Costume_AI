@@ -7784,6 +7784,152 @@ describe('knowledge, library and inspiration (0121): every CHECK refuses its bad
   });
 });
 
+describe('operations, houses, people, the cart, briefs and transcripts (0122): every CHECK refuses its bad row, by name', () => {
+  const ids = { design: '', house: '', talent: '', item: '', file: '', brief: '', transcript: '' };
+  let n = 0;
+  const cid = () => `o5-${(n += 1)}-${Math.random().toString(36).slice(2)}`;
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, created_by: userId, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  beforeAll(async () => {
+    const collection = await one(sql`insert into merchandise_collections (org_id, project_id, name, created_by) values (${ORG}, ${projectId}::uuid, 'Prompt 5 merch', ${userId}::uuid) returning id`);
+    const product = await one(sql`insert into merchandise_products (org_id, collection_id, product_type, name, pack_size, created_by) values (${ORG}, ${collection}::uuid, 'tshirt', 'Tee', 1, ${userId}::uuid) returning id`);
+    ids.design = await one(sql`insert into merchandise_designs (org_id, product_id, name, created_by) values (${ORG}, ${product}::uuid, 'Launch', ${userId}::uuid) returning id`);
+    ids.house = await one(sql`insert into production_houses (org_id, name, created_by) values (${ORG}, ${`House ${cid()}`}, ${userId}) returning id`);
+    ids.talent = await one(sql`insert into talent_profiles (org_id, name, role, created_by) values (${ORG}, 'Ira Sen', 'surface_design', ${userId}) returning id`);
+    const vendor = await one(sql`insert into vendors (org_id, name, created_by) values (${ORG}, ${`Workshop ${cid()}`}, ${userId}) returning id`);
+    ids.item = await one(sql`insert into library_items (org_id, library, vendor_id, title, created_by) values (${ORG}, 'vendor_work', ${vendor}, 'Angrakha', ${userId}) returning id`);
+    const sha = Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+    ids.file = await one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'document', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'application/pdf', 'bill.pdf', ${userId}) returning id`);
+    ids.brief = await one(sql`insert into image_briefs (org_id, client_id, created_by) values (${ORG}, ${cid()}, ${userId}) returning id`);
+    ids.transcript = await one(sql`insert into transcripts (org_id, client_id, title, created_by) values (${ORG}, ${cid()}, 'Fitting talk', ${userId}) returning id`);
+  });
+
+  let marker = 0;
+  const base: Record<string, () => Record<string, unknown>> = {
+    paper_bills: () => ({ client_id: cid(), kind: 'purchase' }),
+    bank_statements: () => ({ client_id: cid(), bank: 'Harbour Bank' }),
+    merch_design_production: () => ({ client_id: cid(), design_id: ids.design }),
+    house_profiles: () => ({ client_id: cid(), house_id: ids.house }),
+    talent_documents: () => ({ client_id: cid(), talent_id: ids.talent, file_id: ids.file }),
+    talent_notes: () => ({ client_id: cid(), talent_id: ids.talent, body: 'Prefers morning fittings.' }),
+    talent_charges: () => ({ client_id: cid(), talent_id: ids.talent, service: 'Draping' }),
+    shop_saves: () => ({ client_id: cid(), user_id: userId, item_id: ids.item }),
+    shop_cart_items: () => ({ client_id: cid(), user_id: userId, item_id: ids.item, quantity: 1 }),
+    image_briefs: () => ({ client_id: cid() }),
+    image_brief_markers: () => ({ client_id: cid(), brief_id: ids.brief, n: (marker += 1), x: 10, y: 20 }),
+    transcript_videos: () => ({ client_id: cid(), title: 'Talk', video_url: 'https://video.example/talk' }),
+    transcripts: () => ({ client_id: cid(), title: 'Talk' }),
+    transcript_lines: () => ({ client_id: cid(), transcript_id: ids.transcript, text: 'Pin the hem first.' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['paper_bills_client_id_usable', 'paper_bills', { client_id: ' ' }],
+    ['paper_bills_position_non_negative', 'paper_bills', { position: -1 }],
+    ['paper_bills_kind_valid', 'paper_bills', { kind: 'nope' }],
+    ['paper_bills_party_usable', 'paper_bills', { party: ' ' }],
+    ['paper_bills_reference_usable', 'paper_bills', { reference: ' ' }],
+    ['paper_bills_amount_minor_non_negative', 'paper_bills', { amount_minor: -1 }],
+    ['paper_bills_currency_shape', 'paper_bills', { currency: 'inr' }],
+    ['paper_bills_category_valid', 'paper_bills', { category: 'nope' }],
+    ['paper_bills_pay_mode_valid', 'paper_bills', { pay_mode: 'nope' }],
+    ['paper_bills_paid_by_usable', 'paper_bills', { paid_by: ' ' }],
+    ['paper_bills_note_usable', 'paper_bills', { note: ' ' }],
+    ['paper_bills_scene_key_is_derived', 'paper_bills', { scene_key: 'P:Bad!' }],
+    ['paper_bills_file_name_usable', 'paper_bills', { file_name: ' ' }],
+    ['bank_statements_client_id_usable', 'bank_statements', { client_id: ' ' }],
+    ['bank_statements_position_non_negative', 'bank_statements', { position: -1 }],
+    ['bank_statements_bank_usable', 'bank_statements', { bank: ' ' }],
+    ['bank_statements_last4_shape', 'bank_statements', { last4: '12345' }],
+    ['bank_statements_file_name_usable', 'bank_statements', { file_name: ' ' }],
+    ['bank_statements_ordered', 'bank_statements', { from_on: '2026-02-01', to_on: '2026-01-01' }],
+    ['merch_design_production_client_id_usable', 'merch_design_production', { client_id: ' ' }],
+    ['merch_design_production_position_non_negative', 'merch_design_production', { position: -1 }],
+    ['merch_design_production_print_type_usable', 'merch_design_production', { print_type: ' ' }],
+    ['merch_design_production_scene_key_is_derived', 'merch_design_production', { scene_key: 'P:Bad!' }],
+    ['merch_design_production_sizes_object', 'merch_design_production', { sizes: J([]) }],
+    ['merch_design_production_unit_cost_minor_non_negative', 'merch_design_production', { unit_cost_minor: -1 }],
+    ['merch_design_production_currency_shape', 'merch_design_production', { currency: 'inr' }],
+    ['merch_design_production_lead_time_text_usable', 'merch_design_production', { lead_time_text: ' ' }],
+    ['merch_design_production_notes_usable', 'merch_design_production', { notes: ' ' }],
+    ['house_profiles_client_id_usable', 'house_profiles', { client_id: ' ' }],
+    ['house_profiles_position_non_negative', 'house_profiles', { position: -1 }],
+    ['house_profiles_about_usable', 'house_profiles', { about: ' ' }],
+    ['house_profiles_contact_name_usable', 'house_profiles', { contact_name: ' ' }],
+    ['house_profiles_contact_role_usable', 'house_profiles', { contact_role: ' ' }],
+    ['house_profiles_email_shape', 'house_profiles', { email: 'nobody' }],
+    ['house_profiles_phone_usable', 'house_profiles', { phone: ' ' }],
+    ['house_profiles_website_shape', 'house_profiles', { website: 'http://house.example' }],
+    ['house_profiles_formats_bounded', 'house_profiles', { formats: Array.from({ length: 31 }, (_, i) => `f${i}`) }],
+    ['talent_documents_client_id_usable', 'talent_documents', { client_id: ' ' }],
+    ['talent_documents_position_non_negative', 'talent_documents', { position: -1 }],
+    ['talent_documents_file_name_usable', 'talent_documents', { file_name: ' ' }],
+    ['talent_notes_client_id_usable', 'talent_notes', { client_id: ' ' }],
+    ['talent_notes_position_non_negative', 'talent_notes', { position: -1 }],
+    ['talent_notes_body_usable', 'talent_notes', { body: ' ' }],
+    ['talent_charges_client_id_usable', 'talent_charges', { client_id: ' ' }],
+    ['talent_charges_position_non_negative', 'talent_charges', { position: -1 }],
+    ['talent_charges_service_usable', 'talent_charges', { service: ' ' }],
+    ['talent_charges_unit_usable', 'talent_charges', { unit: ' ' }],
+    ['talent_charges_charge_text_usable', 'talent_charges', { charge_text: ' ' }],
+    ['shop_saves_client_id_usable', 'shop_saves', { client_id: ' ' }],
+    ['shop_saves_position_non_negative', 'shop_saves', { position: -1 }],
+    ['shop_cart_items_client_id_usable', 'shop_cart_items', { client_id: ' ' }],
+    ['shop_cart_items_position_non_negative', 'shop_cart_items', { position: -1 }],
+    ['shop_cart_items_quantity_positive', 'shop_cart_items', { quantity: 0 }],
+    ['image_briefs_client_id_usable', 'image_briefs', { client_id: ' ' }],
+    ['image_briefs_position_non_negative', 'image_briefs', { position: -1 }],
+    ['image_briefs_reference_name_usable', 'image_briefs', { reference_name: ' ' }],
+    ['image_briefs_prompt_usable', 'image_briefs', { prompt: ' ' }],
+    ['image_briefs_size_valid', 'image_briefs', { size: 'nope' }],
+    ['image_briefs_highest_marker_non_negative', 'image_briefs', { highest_marker: -1 }],
+    ['image_brief_markers_client_id_usable', 'image_brief_markers', { client_id: ' ' }],
+    ['image_brief_markers_position_non_negative', 'image_brief_markers', { position: -1 }],
+    ['image_brief_markers_n_positive', 'image_brief_markers', { n: 0 }],
+    ['image_brief_markers_x_range', 'image_brief_markers', { x: 101 }],
+    ['image_brief_markers_y_range', 'image_brief_markers', { y: 101 }],
+    ['image_brief_markers_note_usable', 'image_brief_markers', { note: ' ' }],
+    ['transcript_videos_client_id_usable', 'transcript_videos', { client_id: ' ' }],
+    ['transcript_videos_position_non_negative', 'transcript_videos', { position: -1 }],
+    ['transcript_videos_title_usable', 'transcript_videos', { title: ' ' }],
+    ['transcript_videos_video_url_shape', 'transcript_videos', { video_url: 'ftp://x.example/v' }],
+    ['transcript_videos_one_source', 'transcript_videos', { video_url: null, file_id: null }],
+    ['transcripts_client_id_usable', 'transcripts', { client_id: ' ' }],
+    ['transcripts_position_non_negative', 'transcripts', { position: -1 }],
+    ['transcripts_title_usable', 'transcripts', { title: ' ' }],
+    ['transcripts_folder_usable', 'transcripts', { folder: ' ' }],
+    ['transcripts_transcribed_by_shape', 'transcripts', { transcribed_by: 'a robot' }],
+    ['transcript_lines_client_id_usable', 'transcript_lines', { client_id: ' ' }],
+    ['transcript_lines_position_non_negative', 'transcript_lines', { position: -1 }],
+    ['transcript_lines_at_text_shape', 'transcript_lines', { at_text: '99' }],
+    ['transcript_lines_text_usable', 'transcript_lines', { text: ' ' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+  });
+
+  it('a transcript outlives its video: removing the video empties the reference, it does not take the transcript', async () => {
+    const video = await one(sql`insert into transcript_videos (org_id, client_id, title, video_url, created_by) values (${ORG}, ${cid()}, 'To go', 'https://video.example/x', ${userId}) returning id`);
+    const t = await one(sql`insert into transcripts (org_id, client_id, video_id, title, created_by) values (${ORG}, ${cid()}, ${video}::uuid, 'Kept', ${userId}) returning id`);
+    await sql`delete from transcript_videos where id = ${video}::uuid`;
+    const [row] = await sql<{ video_id: string | null }[]>`select video_id from transcripts where id = ${t}::uuid`;
+    expect(row).toEqual({ video_id: null });
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8207,6 +8353,54 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['inspiration_items', 'platform', 'inspiration_items_platform_valid'],
     ['user_preferences', 'key', 'user_preferences_key_shape'],
     ['user_preferences', 'value', 'user_preferences_value_bounded'],
+    // 0122: bare expressions over these columns, sound only while each is NOT NULL.
+    ['paper_bills', 'client_id', 'paper_bills_client_id_usable'],
+    ['paper_bills', 'position', 'paper_bills_position_non_negative'],
+    ['paper_bills', 'kind', 'paper_bills_kind_valid'],
+    ['paper_bills', 'currency', 'paper_bills_currency_shape'],
+    ['bank_statements', 'client_id', 'bank_statements_client_id_usable'],
+    ['bank_statements', 'position', 'bank_statements_position_non_negative'],
+    ['bank_statements', 'bank', 'bank_statements_bank_usable'],
+    ['merch_design_production', 'client_id', 'merch_design_production_client_id_usable'],
+    ['merch_design_production', 'position', 'merch_design_production_position_non_negative'],
+    ['merch_design_production', 'sizes', 'merch_design_production_sizes_object'],
+    ['merch_design_production', 'currency', 'merch_design_production_currency_shape'],
+    ['house_profiles', 'client_id', 'house_profiles_client_id_usable'],
+    ['house_profiles', 'position', 'house_profiles_position_non_negative'],
+    ['house_profiles', 'formats', 'house_profiles_formats_bounded'],
+    ['talent_documents', 'client_id', 'talent_documents_client_id_usable'],
+    ['talent_documents', 'position', 'talent_documents_position_non_negative'],
+    ['talent_notes', 'client_id', 'talent_notes_client_id_usable'],
+    ['talent_notes', 'position', 'talent_notes_position_non_negative'],
+    ['talent_notes', 'body', 'talent_notes_body_usable'],
+    ['talent_charges', 'client_id', 'talent_charges_client_id_usable'],
+    ['talent_charges', 'position', 'talent_charges_position_non_negative'],
+    ['talent_charges', 'service', 'talent_charges_service_usable'],
+    ['shop_saves', 'client_id', 'shop_saves_client_id_usable'],
+    ['shop_saves', 'position', 'shop_saves_position_non_negative'],
+    ['shop_cart_items', 'client_id', 'shop_cart_items_client_id_usable'],
+    ['shop_cart_items', 'position', 'shop_cart_items_position_non_negative'],
+    ['shop_cart_items', 'quantity', 'shop_cart_items_quantity_positive'],
+    ['image_briefs', 'client_id', 'image_briefs_client_id_usable'],
+    ['image_briefs', 'position', 'image_briefs_position_non_negative'],
+    ['image_briefs', 'size', 'image_briefs_size_valid'],
+    ['image_briefs', 'highest_marker', 'image_briefs_highest_marker_non_negative'],
+    ['image_brief_markers', 'client_id', 'image_brief_markers_client_id_usable'],
+    ['image_brief_markers', 'position', 'image_brief_markers_position_non_negative'],
+    ['image_brief_markers', 'n', 'image_brief_markers_n_positive'],
+    ['image_brief_markers', 'x', 'image_brief_markers_x_range'],
+    ['image_brief_markers', 'y', 'image_brief_markers_y_range'],
+    ['transcript_videos', 'client_id', 'transcript_videos_client_id_usable'],
+    ['transcript_videos', 'position', 'transcript_videos_position_non_negative'],
+    ['transcript_videos', 'title', 'transcript_videos_title_usable'],
+    ['transcripts', 'client_id', 'transcripts_client_id_usable'],
+    ['transcripts', 'position', 'transcripts_position_non_negative'],
+    ['transcripts', 'title', 'transcripts_title_usable'],
+    ['transcripts', 'folder', 'transcripts_folder_usable'],
+    ['transcripts', 'transcribed_by', 'transcripts_transcribed_by_shape'],
+    ['transcript_lines', 'client_id', 'transcript_lines_client_id_usable'],
+    ['transcript_lines', 'position', 'transcript_lines_position_non_negative'],
+    ['transcript_lines', 'text', 'transcript_lines_text_usable'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -9861,6 +10055,91 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'saved_videos_video_url_shape',
       'user_preferences_key_shape',
       'user_preferences_value_bounded',
+      /*
+       * 0122 · operations, houses, people, the cart, briefs and transcripts.
+       * Optional columns say `IS NULL OR` first (the bank statement's order
+       * too); one_source is built from IS NULL, which is total; every other
+       * one is over a NOT NULL column, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'paper_bills_client_id_usable',
+      'paper_bills_position_non_negative',
+      'paper_bills_kind_valid',
+      'paper_bills_party_usable',
+      'paper_bills_reference_usable',
+      'paper_bills_amount_minor_non_negative',
+      'paper_bills_currency_shape',
+      'paper_bills_category_valid',
+      'paper_bills_pay_mode_valid',
+      'paper_bills_paid_by_usable',
+      'paper_bills_note_usable',
+      'paper_bills_scene_key_is_derived',
+      'paper_bills_file_name_usable',
+      'bank_statements_client_id_usable',
+      'bank_statements_position_non_negative',
+      'bank_statements_bank_usable',
+      'bank_statements_last4_shape',
+      'bank_statements_file_name_usable',
+      'bank_statements_ordered',
+      'merch_design_production_client_id_usable',
+      'merch_design_production_position_non_negative',
+      'merch_design_production_print_type_usable',
+      'merch_design_production_scene_key_is_derived',
+      'merch_design_production_sizes_object',
+      'merch_design_production_unit_cost_minor_non_negative',
+      'merch_design_production_currency_shape',
+      'merch_design_production_lead_time_text_usable',
+      'merch_design_production_notes_usable',
+      'house_profiles_client_id_usable',
+      'house_profiles_position_non_negative',
+      'house_profiles_about_usable',
+      'house_profiles_contact_name_usable',
+      'house_profiles_contact_role_usable',
+      'house_profiles_email_shape',
+      'house_profiles_phone_usable',
+      'house_profiles_website_shape',
+      'house_profiles_formats_bounded',
+      'talent_documents_client_id_usable',
+      'talent_documents_position_non_negative',
+      'talent_documents_file_name_usable',
+      'talent_notes_client_id_usable',
+      'talent_notes_position_non_negative',
+      'talent_notes_body_usable',
+      'talent_charges_client_id_usable',
+      'talent_charges_position_non_negative',
+      'talent_charges_service_usable',
+      'talent_charges_unit_usable',
+      'talent_charges_charge_text_usable',
+      'shop_saves_client_id_usable',
+      'shop_saves_position_non_negative',
+      'shop_cart_items_client_id_usable',
+      'shop_cart_items_position_non_negative',
+      'shop_cart_items_quantity_positive',
+      'image_briefs_client_id_usable',
+      'image_briefs_position_non_negative',
+      'image_briefs_reference_name_usable',
+      'image_briefs_prompt_usable',
+      'image_briefs_size_valid',
+      'image_briefs_highest_marker_non_negative',
+      'image_brief_markers_client_id_usable',
+      'image_brief_markers_position_non_negative',
+      'image_brief_markers_n_positive',
+      'image_brief_markers_x_range',
+      'image_brief_markers_y_range',
+      'image_brief_markers_note_usable',
+      'transcript_videos_client_id_usable',
+      'transcript_videos_position_non_negative',
+      'transcript_videos_title_usable',
+      'transcript_videos_video_url_shape',
+      'transcript_videos_one_source',
+      'transcripts_client_id_usable',
+      'transcripts_position_non_negative',
+      'transcripts_title_usable',
+      'transcripts_folder_usable',
+      'transcripts_transcribed_by_shape',
+      'transcript_lines_client_id_usable',
+      'transcript_lines_position_non_negative',
+      'transcript_lines_at_text_shape',
+      'transcript_lines_text_usable',
       'video_folders_client_id_usable',
       'video_folders_name_usable',
       'video_folders_position_non_negative',
