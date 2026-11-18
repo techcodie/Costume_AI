@@ -132,7 +132,7 @@ export default async function Projects(): Promise<React.ReactElement> {
             </thead>
             <tbody>
               {projects.map((project) => (
-                <tr key={project.id} data-testid="project-row">
+                <tr key={project.id} data-testid="project-row" data-project={project.id}>
                   <td><Link href={`/projects/${project.id}`} data-testid="project-row-open">{project.title}</Link></td>
                   <td data-testid="project-house" data-source={project.productionHouseSource}>
                     {project.productionHouse ?? (
