@@ -490,3 +490,45 @@ describe('the org context does not leak between transactions', () => {
     expect(chain.some((m) => /invalid input syntax for type uuid/.test(m))).toBe(false);
   });
 });
+
+describe('the authentication tables are not the application role’s to read or write (0123)', () => {
+  // Credentials, sessions, email tokens and profile answers carry no org_id:
+  // signing in happens before there is an organisation. The app role reaches
+  // them only through the auth functions; directly, inside an organisation, it
+  // sees no row and may write none — even rows it seeds with its own user.
+  const TABLES = ['user_credentials', 'sessions', 'email_tokens', 'user_profile_answers'] as const;
+
+  beforeAll(async () => {
+    // Real rows in every one, made the only way the app role can: through the functions.
+    await withOrg(app.db, ORG_A, async (tx) => {
+      const [u] = await tx.execute<{ id: string }>(sql`select app.auth_signup('seeded@auth.test', 'Seeded', 'designer',
+        '$argon2id$v=19$m=19456,t=2,p=1$seed$seed', '{"studio": "Seeded"}'::jsonb) as id`);
+      const id = u?.id ?? '';
+      await tx.execute(sql`select app.auth_session_start(${id}::uuid, ${ORG_A}::uuid, ${'c'.repeat(64)}, 'test')`);
+      await tx.execute(sql`select app.auth_token_create(${id}::uuid, 'verify', ${'d'.repeat(64)})`);
+    });
+  });
+
+  it('the rows exist — the function that may read a credential finds this one', async () => {
+    const rows = await withOrg(app.db, ORG_A, async (tx) => tx.execute<{ n: string }>(sql`select count(*)::text as n from app.auth_credential('SEEDED@auth.test')`));
+    expect(rows[0]?.n).toBe('1');
+  });
+
+  it.each(TABLES)('%s: a member of an organisation reads no row of it', async (table) => {
+    const rows = await withOrg(app.db, ORG_A, async (tx) => tx.execute<{ n: string }>(sql.raw(`select count(*)::text as n from "${table}"`)));
+    expect(rows[0]?.n).toBe('0');
+  });
+
+  it('a member cannot plant a credential for a colleague', async () => {
+    let caught: unknown;
+    try {
+      await withOrg(app.db, ORG_A, async (tx) => {
+        await tx.execute(sql`insert into user_credentials (user_id, password_hash)
+          select id, '$argon2id$v=19$m=19456,t=2,p=1$planted$planted' from users limit 1`);
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, 'the INSERT was ALLOWED').toBeDefined();
+  });
+});

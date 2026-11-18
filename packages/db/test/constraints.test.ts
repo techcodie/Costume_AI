@@ -7930,6 +7930,71 @@ describe('operations, houses, people, the cart, briefs and transcripts (0122): e
   });
 });
 
+describe('accounts (0123): every CHECK refuses its bad row, by name', () => {
+  const hex = (c: string) => c.repeat(64);
+  let n = 0;
+  const next = () => (n += 1);
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  let person = '';
+  beforeAll(async () => {
+    const [u] = await sql<{ id: string }[]>`insert into users (email) values (${`acct-${Date.now()}@accounts.test`}) returning id`;
+    person = u?.id ?? '';
+  });
+  const later = () => new Date(Date.now() + 86_400_000);
+  const base: Record<string, () => Record<string, unknown>> = {
+    user_credentials: () => ({ user_id: person, password_hash: '$argon2id$v=19$m=19456,t=2,p=1$x$y' }),
+    sessions: () => ({ user_id: person, org_id: ORG, secret_hash: hex(String(next() % 10)), expires_at: later() }),
+    email_tokens: () => ({ user_id: person, kind: 'verify', token_hash: `${hex('a').slice(0, 56)}${String(next()).padStart(8, '0')}`, expires_at: later() }),
+    user_profile_answers: () => ({ user_id: person, persona: 'designer', question_key: `q${next()}`, answer: J('Studio Nila') }),
+    invitations: () => ({ org_id: ORG, project_id: projectId, email: 'cast@accounts.test', persona: 'cast', project_role: 'crew', token_hash: `${hex('b').slice(0, 56)}${String(next()).padStart(8, '0')}`, invited_by: userId, expires_at: later() }),
+    project_members: () => ({ org_id: ORG, project_id: projectId, user_id: person, role: 'crew' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['user_credentials_password_hash_argon2id', 'user_credentials', { password_hash: '$2b$10$bcrypt' }],
+    ['sessions_expiry_after_start', 'sessions', { expires_at: new Date(Date.now() - 1000) }],
+    ['sessions_secret_hash_shape', 'sessions', { secret_hash: 'plain-secret' }],
+    ['sessions_user_agent_bounded', 'sessions', { user_agent: 'x'.repeat(301) }],
+    ['email_tokens_kind_valid', 'email_tokens', { kind: 'login' }],
+    ['email_tokens_token_hash_shape', 'email_tokens', { token_hash: 'the-token-itself' }],
+    ['email_tokens_expiry_after_start', 'email_tokens', { expires_at: new Date(Date.now() - 1000) }],
+    ['user_profile_answers_persona_valid', 'user_profile_answers', { persona: 'agent' }],
+    ['user_profile_answers_question_key_shape', 'user_profile_answers', { question_key: 'drop table' }],
+    ['user_profile_answers_answer_shape', 'user_profile_answers', { answer: J({ nested: true }) }],
+    ['invitations_email_shape', 'invitations', { email: 'nobody' }],
+    ['invitations_persona_valid', 'invitations', { persona: 'agent' }],
+    ['invitations_project_role_valid', 'invitations', { project_role: 'mascot' }],
+    ['invitations_cast_has_character', 'invitations', { project_role: 'cast' }],
+    ['invitations_token_hash_shape', 'invitations', { token_hash: 'the-token-itself' }],
+    ['invitations_expiry_after_start', 'invitations', { expires_at: new Date(Date.now() - 1000) }],
+    ['invitations_accepted_whole', 'invitations', { accepted_at: new Date() }],
+    ['project_members_role_valid', 'project_members', { role: 'mascot' }],
+    ['project_members_cast_has_character', 'project_members', { role: 'cast' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+  });
+
+  it('a persona is one of the eight roles, and a membership may now be a guest', async () => {
+    await expectCheckViolation('users_persona_valid', () => sql`insert into users (email, persona) values (${`p-${next()}@accounts.test`}, 'agent')`);
+    await expectCheckViolation('memberships_role_valid', () => sql`insert into memberships (org_id, user_id, role) values (${ORG}, ${person}, 'superuser')`);
+    await expect(sql`insert into memberships (org_id, user_id, role) values (${ORG}, ${person}, 'guest')`).resolves.toBeDefined();
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8401,6 +8466,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['transcript_lines', 'client_id', 'transcript_lines_client_id_usable'],
     ['transcript_lines', 'position', 'transcript_lines_position_non_negative'],
     ['transcript_lines', 'text', 'transcript_lines_text_usable'],
+    // 0123: bare expressions over these columns, sound only while each is NOT NULL.
+    ['user_credentials', 'password_hash', 'user_credentials_password_hash_argon2id'],
+    ['sessions', 'secret_hash', 'sessions_secret_hash_shape'],
+    ['email_tokens', 'kind', 'email_tokens_kind_valid'],
+    ['email_tokens', 'token_hash', 'email_tokens_token_hash_shape'],
+    ['email_tokens', 'expires_at', 'email_tokens_expiry_after_start'],
+    ['user_profile_answers', 'persona', 'user_profile_answers_persona_valid'],
+    ['user_profile_answers', 'question_key', 'user_profile_answers_question_key_shape'],
+    ['user_profile_answers', 'answer', 'user_profile_answers_answer_shape'],
+    ['invitations', 'email', 'invitations_email_shape'],
+    ['invitations', 'persona', 'invitations_persona_valid'],
+    ['invitations', 'project_role', 'invitations_project_role_valid'],
+    ['invitations', 'project_role', 'invitations_cast_has_character'],
+    ['invitations', 'token_hash', 'invitations_token_hash_shape'],
+    ['invitations', 'expires_at', 'invitations_expiry_after_start'],
+    ['project_members', 'role', 'project_members_role_valid'],
+    ['project_members', 'role', 'project_members_cast_has_character'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -10055,6 +10137,33 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'saved_videos_video_url_shape',
       'user_preferences_key_shape',
       'user_preferences_value_bounded',
+      /*
+       * 0123 · accounts. A persona and a user agent say `IS NULL OR` first;
+       * the cast and accepted iffs are equalities of IS NULL tests over NOT NULL
+       * roles, which are total; the expiries compare NOT NULL times; every other
+       * one is over a NOT NULL column, pinned in LOAD_BEARING. One refusal test each.
+       * memberships_role_valid is re-added with guest, `IS NOT NULL` first.
+       */
+      'users_persona_valid',
+      'user_credentials_password_hash_argon2id',
+      'sessions_expiry_after_start',
+      'sessions_secret_hash_shape',
+      'sessions_user_agent_bounded',
+      'email_tokens_kind_valid',
+      'email_tokens_token_hash_shape',
+      'email_tokens_expiry_after_start',
+      'user_profile_answers_persona_valid',
+      'user_profile_answers_question_key_shape',
+      'user_profile_answers_answer_shape',
+      'invitations_email_shape',
+      'invitations_persona_valid',
+      'invitations_project_role_valid',
+      'invitations_cast_has_character',
+      'invitations_token_hash_shape',
+      'invitations_expiry_after_start',
+      'invitations_accepted_whole',
+      'project_members_role_valid',
+      'project_members_cast_has_character',
       /*
        * 0122 · operations, houses, people, the cart, briefs and transcripts.
        * Optional columns say `IS NULL OR` first (the bank statement's order
