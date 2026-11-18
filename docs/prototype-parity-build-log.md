@@ -2801,6 +2801,16 @@ before this update; Prompt 10 fixes it.
 - Prompt 1: `reports-unread.spec.ts` cannot intercept requests or stub the app (CLAUDE.md), and the real `/v1/reports/counts` always carries every key. So the missing-key case is checked on `reportCountText` (`lib/report-count.ts`), the function the page's `ReportCount` renders; a second test walks the real page on a fresh org.
 - Prompt 1: Designer House's pickers (`productionsForPickers`) keep their existing contract, an empty list on a failed read, because six pages depend on it; they now read every page.
 
+- Prompt 2a: the pack had `POST /v1/files/confirm` take `storageKey`. CLAUDE.md's storage-tier rule forbids a client-named key; confirm derives it from the org, the production and the sha256, and `storageKey` is refused by name on both routes.
+- Prompt 2a: `Storage` gains an optional `getPrefix` (an HTTP Range read) so a 500 MB video is not downloaded to read 64 magic bytes. Additive to a shared interface; a Storage without it is read whole.
+- Prompt 2b: the pack drew `mail_outbox.org_id` nullable for platform mail. With FORCE RLS and exactly one org policy per table (rls.test.ts) a NULL-org row is readable by no connection, so `org_id` is NOT NULL; Prompt 6 decides how verify and reset mail reach an outbox.
+- Prompt 2b: the worker needs the organisations with due mail, which no org-scoped query can see. `app.orgs_with_due_mail()` (SECURITY DEFINER, fixed search_path, granted to costume_app only) returns organisation ids and nothing else; each organisation's rows are then read under its own policy. It reads past RLS because the migration owner is the stack's superuser; if it ever is not, the worker logs it and mail stays visibly queued. Prompt 9 uses the same mechanism.
+- Prompt 2b: with no `SMTP_HOST`, mail is not set up: no worker starts and the status says "Not sent — email is not set up yet" rather than "Sending…" forever.
+- Prompt 2b: templates: one layout (text and HTML, one button) and `notify`. The other kinds are added by the prompts that first send them, rather than written now with nothing to send.
+- Prompt 2c: `GET /v1/events` writes `: connected` only after its Redis subscription exists, so the test needs no sleep and a client misses nothing published after that line.
+- Prompt 2c/2d: the web tests the pack asks for here (a message appearing live in a second page; the bridge and the hooks on a test page) are written in the prompts whose screens first use them (3 for the hooks and the bridge, 7 for live messages) — a test page would be a route nobody reaches.
+- Prompt 2d: `useServerList`/`useServerDoc` carry their own latest-edit-wins debounce per row rather than calling `useAutosave`, because that hook is one instance per field and a list's rows are not known when hooks are declared. Same rule: an older answer arriving after a newer edit is ignored.
+
 ### Found, not fixed
 
 ## Prompt 1 (Update 5) — every production in every list
@@ -2846,3 +2856,48 @@ new specs alone                         4 passed (1.1m)
 - Shared-surface changes: `components/PageShell.tsx` (the switcher's read only;
   same props and behaviour) and a new component, `components/ReportCount.tsx`.
 - CI did not run (disabled on GitHub).
+
+## Prompt 2 (Update 5) — files, mail, live events and the import bridge
+
+Stacked on Prompt 1's branch (`web/u5-01-whole-lists`), not merged: Ritik
+chose to keep the work committed locally and push later.
+
+- [x] 2a. Files: `org_files` and `audit_events` (0118), `/v1/files/*`, `lib/files.ts`, `ServerImage`/`ServerVideo` — `5f87eda`, `1d58f71`, `b472ac8`
+- [x] 2b. Mail: `mail_outbox` (0119), the worker, Mailpit, `/v1/mail/:id/status` — `5f87eda`, `c8664ef`
+- [x] 2c. Live events: `GET /v1/events`, `events.ts`, `/api/events`, `useEvents` — `92fb9ce`
+- [x] 2d. The import bridge, `ImportBanner`, `useServerList`, `useServerDoc` — `42ac529`
+
+**New dependencies (apps/api):** `nodemailer` (the SMTP client D23 chose),
+`ioredis` (pub/sub for live events over the stack's Redis), and
+`@types/nodemailer` for development.
+
+**Outside facts looked up on 18 Nov 2026:** Mailpit — image `axllent/mailpit`,
+SMTP 1025, viewer and REST API 8025, `/api/v1/messages`
+(https://hub.docker.com/r/axllent/mailpit, https://github.com/axllent/mailpit).
+The compose file pins `v1.31.2`.
+
+**Runner output, this session, on `42ac529`** (own stack: Postgres 5533,
+Redis 6479, MinIO 9100, Mailpit SMTP 1125 / viewer 8125):
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1010 passed (1010)
+apps/api           vitest          Tests  1558 passed (1558)
+pnpm test:no-skips                 SKIP/COVERAGE CHECK FAILED  (only the llm price guard, C.4 (4))
+apps/web playwright (class-prefixes, breakpoints, sign-in, every-production-listed, reports-unread)
+                                   12 passed (1.5m)
+```
+
+- Not re-run this prompt: the full web suite (last run on Prompt 1's head:
+  1053 passed, one load failure green alone). Prompt 2 adds no screen; the
+  web changes are new library modules, two proxy routes, a component no
+  page renders yet, two class families and two e2e API environment
+  variables.
+- The parser, llm and corpus were not re-run: nothing under them changed.
+- `packages/**` changes for Ritik: migrations 0118 and 0119, their Drizzle
+  declarations, and their constraint tests.
+- Shared-surface changes: `apps/web/app/ux.css` (two new families, `smedia`
+  and `ibridge`); `apps/api/src/storage.ts` (an optional method);
+  `docker-compose.yml` (Mailpit); `scripts/dev.mts` (Mailpit ports, SMTP
+  and Redis defaults); `apps/web/playwright.config.ts` (REDIS_URL, SMTP).
+- Nothing pushed; CI has not run (disabled on GitHub).
