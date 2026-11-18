@@ -7676,6 +7676,114 @@ describe("a production's records (0120): every CHECK refuses its bad row, by nam
   });
 });
 
+describe('knowledge, library and inspiration (0121): every CHECK refuses its bad row, by name', () => {
+  let folderId = '';
+  let videoFolderId = '';
+  let pictureId = '';
+  let videoId = '';
+  let n = 0;
+  const cid = () => `k-${(n += 1)}-${Math.random().toString(36).slice(2)}`;
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, created_by: userId, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const file = async (kind: string): Promise<string> => {
+    const sha = Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, ${kind}, ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, ${kind === 'video' ? 'video/mp4' : 'image/png'}, 'f', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  beforeAll(async () => {
+    const [f] = await sql<{ id: string }[]>`insert into kb_folders (org_id, client_id, name, created_by) values (${ORG}, ${cid()}, 'Draping', ${userId}) returning id`;
+    folderId = f?.id ?? '';
+    const [v] = await sql<{ id: string }[]>`insert into video_folders (org_id, client_id, name, created_by) values (${ORG}, ${cid()}, 'Talks', ${userId}) returning id`;
+    videoFolderId = v?.id ?? '';
+    pictureId = await file('picture');
+    videoId = await file('video');
+  });
+
+  const long = (k: number) => 'x'.repeat(k + 1);
+  const OWN = 'o:5f0c6a52-6b0e-4d7c-9a51-3b8f2c1d4e6a';
+  const base: Record<string, () => Record<string, unknown>> = {
+    kb_folders: () => ({ client_id: cid(), name: 'Period' }),
+    kb_articles: () => ({ folder_id: folderId, client_id: cid(), title: 'Kalidar cuts' }),
+    glossary_terms: () => ({ client_id: cid(), term: 'Angrakha' }),
+    glossary_notes: () => ({ client_id: cid(), term_key: `s:${cid()}`, note: 'Ask the cutter' }),
+    glossary_pictures: () => ({ client_id: cid(), term_key: OWN, file_id: pictureId }),
+    video_folders: () => ({ client_id: cid(), name: 'Embroidery' }),
+    saved_videos: () => ({ folder_id: videoFolderId, client_id: cid(), title: 'Zardozi', video_url: 'https://www.youtube.com/watch?v=abcdefghijk' }),
+    reference_pictures: () => ({ client_id: cid(), title: 'Collar', file_id: pictureId }),
+    inspiration_items: () => ({ client_id: cid(), url: 'https://example.test/a', category: 'Styling', platform: 'Other' }),
+    user_preferences: () => ({ user_id: userId, key: `research.${cid().replace(/[^a-z]/g, '')}`, value: J({ folderId: 'x' }) }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['kb_folders_client_id_usable', 'kb_folders', { client_id: ' ' }],
+    ['kb_folders_position_non_negative', 'kb_folders', { position: -1 }],
+    ['kb_folders_name_usable', 'kb_folders', { name: '' }],
+    ['kb_folders_category_usable', 'kb_folders', { category: ' ' }],
+    ['kb_articles_client_id_usable', 'kb_articles', { client_id: long(200) }],
+    ['kb_articles_position_non_negative', 'kb_articles', { position: -1 }],
+    ['kb_articles_title_usable', 'kb_articles', { title: ' ' }],
+    ['kb_articles_body_usable', 'kb_articles', { body: long(100000) }],
+    ['kb_articles_tags_bounded', 'kb_articles', { tags: Array.from({ length: 31 }, (_, i) => `t${i}`) }],
+    ['glossary_terms_client_id_usable', 'glossary_terms', { client_id: '' }],
+    ['glossary_terms_position_non_negative', 'glossary_terms', { position: -1 }],
+    ['glossary_terms_term_usable', 'glossary_terms', { term: long(120) }],
+    ['glossary_terms_category_valid', 'glossary_terms', { category: 'Shoes' }],
+    ['glossary_terms_definition_usable', 'glossary_terms', { definition: '' }],
+    ['glossary_terms_on_set_usable', 'glossary_terms', { on_set: ' ' }],
+    ['glossary_notes_client_id_usable', 'glossary_notes', { client_id: ' ' }],
+    ['glossary_notes_position_non_negative', 'glossary_notes', { position: -1 }],
+    ['glossary_notes_term_key_shape', 'glossary_notes', { term_key: 'o:not-a-uuid' }],
+    ['glossary_notes_note_usable', 'glossary_notes', { note: ' ' }],
+    ['glossary_pictures_client_id_usable', 'glossary_pictures', { client_id: '' }],
+    ['glossary_pictures_position_non_negative', 'glossary_pictures', { position: -1 }],
+    ['glossary_pictures_term_key_shape', 'glossary_pictures', { term_key: 'Khadi' }],
+    ['video_folders_client_id_usable', 'video_folders', { client_id: '' }],
+    ['video_folders_position_non_negative', 'video_folders', { position: -1 }],
+    ['video_folders_name_usable', 'video_folders', { name: ' ' }],
+    ['saved_videos_client_id_usable', 'saved_videos', { client_id: ' ' }],
+    ['saved_videos_position_non_negative', 'saved_videos', { position: -1 }],
+    ['saved_videos_title_usable', 'saved_videos', { title: '' }],
+    ['saved_videos_video_url_shape', 'saved_videos', { video_url: 'ftp://example.test/v' }],
+    ['saved_videos_file_name_usable', 'saved_videos', { file_name: ' ' }],
+    ['saved_videos_note_usable', 'saved_videos', { note: '' }],
+    ['saved_videos_one_source', 'saved_videos', { file_id: null, video_url: null }],
+    ['reference_pictures_client_id_usable', 'reference_pictures', { client_id: '' }],
+    ['reference_pictures_position_non_negative', 'reference_pictures', { position: -1 }],
+    ['reference_pictures_title_usable', 'reference_pictures', { title: ' ' }],
+    ['reference_pictures_note_usable', 'reference_pictures', { note: '' }],
+    ['inspiration_items_client_id_usable', 'inspiration_items', { client_id: ' ' }],
+    ['inspiration_items_position_non_negative', 'inspiration_items', { position: -1 }],
+    ['inspiration_items_url_shape', 'inspiration_items', { url: 'javascript:alert(1)' }],
+    ['inspiration_items_caption_usable', 'inspiration_items', { caption: ' ' }],
+    ['inspiration_items_category_valid', 'inspiration_items', { category: 'Gossip' }],
+    ['inspiration_items_platform_valid', 'inspiration_items', { platform: 'MySpace' }],
+    ['inspiration_items_has_source', 'inspiration_items', { url: null, file_id: null }],
+    ['user_preferences_key_shape', 'user_preferences', { key: 'Research..folder' }],
+    ['user_preferences_value_bounded', 'user_preferences', { value: J({ big: 'x'.repeat(10001) }) }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+  });
+
+  it('a saved video has exactly one source: both is refused as firmly as neither', async () => {
+    await expectCheckViolation('saved_videos_one_source', insert('saved_videos', { ...base['saved_videos']?.(), file_id: videoId }));
+    await expect(insert('saved_videos', { ...base['saved_videos']?.(), video_url: null, file_id: videoId, file_name: 'zardozi.mp4' })()).resolves.toBeDefined();
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8066,6 +8174,39 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['planned_scenes', 'client_id', 'planned_scenes_client_id_usable'],
     ['planned_scenes', 'position', 'planned_scenes_position_non_negative'],
     ['planned_scenes', 'title', 'planned_scenes_title_usable'],
+    // 0121: bare expressions over these columns, sound only while each is NOT NULL.
+    ['kb_folders', 'client_id', 'kb_folders_client_id_usable'],
+    ['kb_folders', 'position', 'kb_folders_position_non_negative'],
+    ['kb_folders', 'name', 'kb_folders_name_usable'],
+    ['kb_articles', 'client_id', 'kb_articles_client_id_usable'],
+    ['kb_articles', 'position', 'kb_articles_position_non_negative'],
+    ['kb_articles', 'title', 'kb_articles_title_usable'],
+    ['kb_articles', 'tags', 'kb_articles_tags_bounded'],
+    ['glossary_terms', 'client_id', 'glossary_terms_client_id_usable'],
+    ['glossary_terms', 'position', 'glossary_terms_position_non_negative'],
+    ['glossary_terms', 'term', 'glossary_terms_term_usable'],
+    ['glossary_notes', 'client_id', 'glossary_notes_client_id_usable'],
+    ['glossary_notes', 'position', 'glossary_notes_position_non_negative'],
+    ['glossary_notes', 'term_key', 'glossary_notes_term_key_shape'],
+    ['glossary_notes', 'note', 'glossary_notes_note_usable'],
+    ['glossary_pictures', 'client_id', 'glossary_pictures_client_id_usable'],
+    ['glossary_pictures', 'position', 'glossary_pictures_position_non_negative'],
+    ['glossary_pictures', 'term_key', 'glossary_pictures_term_key_shape'],
+    ['video_folders', 'client_id', 'video_folders_client_id_usable'],
+    ['video_folders', 'position', 'video_folders_position_non_negative'],
+    ['video_folders', 'name', 'video_folders_name_usable'],
+    ['saved_videos', 'client_id', 'saved_videos_client_id_usable'],
+    ['saved_videos', 'position', 'saved_videos_position_non_negative'],
+    ['saved_videos', 'title', 'saved_videos_title_usable'],
+    ['reference_pictures', 'client_id', 'reference_pictures_client_id_usable'],
+    ['reference_pictures', 'position', 'reference_pictures_position_non_negative'],
+    ['reference_pictures', 'title', 'reference_pictures_title_usable'],
+    ['inspiration_items', 'client_id', 'inspiration_items_client_id_usable'],
+    ['inspiration_items', 'position', 'inspiration_items_position_non_negative'],
+    ['inspiration_items', 'category', 'inspiration_items_category_valid'],
+    ['inspiration_items', 'platform', 'inspiration_items_platform_valid'],
+    ['user_preferences', 'key', 'user_preferences_key_shape'],
+    ['user_preferences', 'value', 'user_preferences_value_bounded'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -9672,6 +9813,57 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'planned_scenes_number_label_usable',
       'planned_scenes_title_usable',
       'planned_scenes_characters_bounded',
+      /*
+       * 0121 · knowledge, library and inspiration. Optional text and the
+       * category of an own term say `IS NULL OR` first; one_source and
+       * has_source are built from IS NULL, which is total; every other one is
+       * over a NOT NULL column, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'glossary_notes_client_id_usable',
+      'glossary_notes_note_usable',
+      'glossary_notes_position_non_negative',
+      'glossary_notes_term_key_shape',
+      'glossary_pictures_client_id_usable',
+      'glossary_pictures_position_non_negative',
+      'glossary_pictures_term_key_shape',
+      'glossary_terms_category_valid',
+      'glossary_terms_client_id_usable',
+      'glossary_terms_definition_usable',
+      'glossary_terms_on_set_usable',
+      'glossary_terms_position_non_negative',
+      'glossary_terms_term_usable',
+      'inspiration_items_caption_usable',
+      'inspiration_items_category_valid',
+      'inspiration_items_client_id_usable',
+      'inspiration_items_has_source',
+      'inspiration_items_platform_valid',
+      'inspiration_items_position_non_negative',
+      'inspiration_items_url_shape',
+      'kb_articles_body_usable',
+      'kb_articles_client_id_usable',
+      'kb_articles_position_non_negative',
+      'kb_articles_tags_bounded',
+      'kb_articles_title_usable',
+      'kb_folders_category_usable',
+      'kb_folders_client_id_usable',
+      'kb_folders_name_usable',
+      'kb_folders_position_non_negative',
+      'reference_pictures_client_id_usable',
+      'reference_pictures_note_usable',
+      'reference_pictures_position_non_negative',
+      'reference_pictures_title_usable',
+      'saved_videos_client_id_usable',
+      'saved_videos_file_name_usable',
+      'saved_videos_note_usable',
+      'saved_videos_one_source',
+      'saved_videos_position_non_negative',
+      'saved_videos_title_usable',
+      'saved_videos_video_url_shape',
+      'user_preferences_key_shape',
+      'user_preferences_value_bounded',
+      'video_folders_client_id_usable',
+      'video_folders_name_usable',
+      'video_folders_position_non_negative',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

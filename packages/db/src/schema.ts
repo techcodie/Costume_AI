@@ -4979,3 +4979,134 @@ export const plannedScenes = pgTable('planned_scenes', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* 0121 · Update 5, Prompt 4 — knowledge, library and inspiration (see the migration). */
+
+export const kbFolders = pgTable('kb_folders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  name: text('name').notNull(),
+  category: text('category'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const kbArticles = pgTable('kb_articles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  folderId: uuid('folder_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  body: text('body'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const glossaryTerms = pgTable('glossary_terms', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  term: text('term').notNull(),
+  category: text('category'),
+  definition: text('definition'),
+  onSet: text('on_set'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const glossaryNotes = pgTable('glossary_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  termKey: text('term_key').notNull(),
+  note: text('note').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const glossaryPictures = pgTable('glossary_pictures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  termKey: text('term_key').notNull(),
+  fileId: uuid('file_id').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const videoFolders = pgTable('video_folders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  name: text('name').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const savedVideos = pgTable('saved_videos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  folderId: uuid('folder_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  videoUrl: text('video_url'),
+  fileId: uuid('file_id'),
+  fileName: text('file_name'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const referencePictures = pgTable('reference_pictures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  note: text('note'),
+  fileId: uuid('file_id').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const inspirationItems = pgTable('inspiration_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  url: text('url'),
+  caption: text('caption'),
+  category: text('category').notNull(),
+  platform: text('platform').notNull(),
+  fileId: uuid('file_id'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const userPreferences = pgTable('user_preferences', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  key: text('key').notNull(),
+  value: jsonb('value').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
