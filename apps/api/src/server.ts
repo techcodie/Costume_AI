@@ -152,6 +152,7 @@ if (mail === null) process.stderr.write('SMTP_HOST is not set — mail is not se
 
 const app = await buildServer({
   mail,
+  redisUrl: process.env['REDIS_URL'],
   auth,
   throttle: { trustedProxyHops: proxy.hops },
   databaseUrl,

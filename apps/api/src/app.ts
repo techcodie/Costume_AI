@@ -39,6 +39,8 @@ import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerFiles } from './routes/files.js';
 import { registerMail } from './routes/mail.js';
+import { registerEvents } from './routes/events.js';
+import { createEventBus } from './events.js';
 import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
@@ -145,6 +147,11 @@ export interface ServerOptions {
   mail?: MailConfig | null | undefined;
   /** Tests only: the worker's retry delays in seconds, in place of BACKOFF_SECONDS. */
   mailBackoffSeconds?: readonly number[] | undefined;
+  /**
+   * Redis for live events (Update 5, Prompt 2c). Absent: GET /v1/events
+   * answers 503 and pages poll every 30 s instead.
+   */
+  redisUrl?: string | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -703,6 +710,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerDesignRequests(app, orgRoute, storage);
   registerFiles(app, orgRoute, storage);
   registerMail(app, orgRoute, options.mail != null);
+  const events = options.redisUrl === undefined || options.redisUrl === '' ? null : createEventBus(options.redisUrl);
+  if (events !== null) {
+    app.decorate('events', events);
+    app.addHook('onClose', async () => { await events.close(); });
+  }
+  registerEvents(app, sql, events);
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
