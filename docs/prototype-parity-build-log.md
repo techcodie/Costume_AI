@@ -2967,3 +2967,67 @@ read 1126 passed, 0 skipped.
 - Not moved here: the Discussion room's groups (Prompt 7) and look reviews
   (Prompt 8) stay in the browser and still say so.
 - Nothing pushed; CI has not run.
+
+## Prompt 4 (Update 5) — knowledge, library and inspiration move to the server
+
+Stacked on Prompt 3's branch (`api/u5-04-knowledge`), not merged; nothing pushed.
+
+- [x] 4a. Tables: `0121_knowledge.sql` (ten org-scoped tables), Drizzle, constraint tests — `1f4ab89`, `b6e29cc`
+- [x] 4b. API: `GET/PUT /v1/knowledge/:collection`, `GET/PUT /v1/me/preferences/:key`, one importer per part — `a8d7aee`, `b6e29cc`
+- [x] 4c. Web: knowledge base, glossary, videos, references, inspiration, research, Library counts and the Image workspace's picture library read the server; import banners — `d229076`
+- [x] 4d. Tests: API (18) and the five specs rewritten, second browser context, an import that runs twice — `a8d7aee`, `d229076`
+
+**Decisions.**
+- A collection is what one screen kept as one browser document, held as its
+  parts (folders + articles; own terms + notes + pictures; folders + videos).
+  Each part saves as in Prompt 3 — upsert by `client_id` plus the ids
+  removed — and a page sends only rows that changed, each with its position.
+- Removing a row removes what hangs off it in the same transaction (a folder's
+  articles and videos, an own term's notes and pictures) and every file those
+  rows owned.
+- `saved_videos.video_url`, not `youtube_url`: the screen keeps any http(s)
+  link and only plays YouTube inline.
+- `inspiration_items.category` is text (≤ 60), not the seven-word list: the
+  board lets a person add a category, and kept items already hold such
+  categories, which a closed list would refuse on import.
+- An own glossary term's category is one of the starter categories, as the
+  prompt draws it; the form's free-text box became a select.
+- The research page's last folder is a per-person preference. A folder
+  remembered only in a browser is not moved (it is a convenience, re-chosen
+  on the next save).
+- The field machinery from Prompt 3 moved unchanged to `apps/api/src/records.ts`;
+  `useKept` in `lib/use-record.ts` is the shared core of `useRecord`,
+  `useKnowledge` and `usePreference`.
+- The import bridge gained chained parts (`markKey`, `next`), so a folder moves
+  before the articles that name it.
+
+**Mutation check (A.8).** `knowledge.ts` changed to delete every row a save did
+not send: `× the knowledge base > a second person’s save does not delete the
+first person’s new article` (and the position test) went red; restored.
+
+**Found, not fixed.** The import bridge uploads a kept file before asking the
+server whether the item is already there, so moving a collection a second time
+from another browser leaves an unreferenced upload. Harmless to what anyone
+sees; worth a cleanup job (Prompt 19).
+
+**Runner output, this session, on `d229076`** (own stack as before):
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1205 passed (1205)
+apps/api           vitest          Test Files  88 passed (88) / Tests  1588 passed (1588)
+pnpm test:no-skips                 db 1205, api 1588, web 162 files — 0 skipped; red only for the
+                                   llm price guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area)
+                                   1061 passed (29.9m)
+```
+
+- `packages/**` changes for Ritik: migration 0121, its Drizzle declarations
+  and constraint tests.
+- Shared-surface changes: `apps/web/components/` — `KnowledgeBase`,
+  `CostumeGlossary`, `KnowledgeMedia`, `InspirationBoard`, `LibraryFolders`,
+  `ResearchDesk`, `ImageWorkspace` read the server; new `KnowledgeImports`.
+  `lib/import-bridge.ts` and `lib/use-record.ts` extended (both mine, Prompts 2–3).
+- Not moved here: image briefs and transcripts (Prompt 5) stay in the browser
+  and still say so.
+- Nothing pushed; CI has not run.
