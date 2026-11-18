@@ -2797,10 +2797,52 @@ before this update; Prompt 10 fixes it.
 
 ### Decisions taken during Update 5
 
+- Prompt 1: the pack's list of first-page reads (C.4 (1)) missed the `/api/projects` proxy GET, which Designer House's Clients screen reads; it stopped at 50. It now walks every page like the rest.
+- Prompt 1: `reports-unread.spec.ts` cannot intercept requests or stub the app (CLAUDE.md), and the real `/v1/reports/counts` always carries every key. So the missing-key case is checked on `reportCountText` (`lib/report-count.ts`), the function the page's `ReportCount` renders; a second test walks the real page on a fresh org.
+- Prompt 1: Designer House's pickers (`productionsForPickers`) keep their existing contract, an empty list on a failed read, because six pages depend on it; they now read every page.
+
 ### Found, not fixed
 
 ## Prompt 1 (Update 5) — every production in every list
 
-- [ ] 1a. Every page reads every production (`loadProjectRows`, `loadProjectTitles`)
-- [ ] 1b. Reports never shows an unread count as zero
-- [ ] Tests: `every-production-listed.spec.ts`, `reports-unread.spec.ts`, mutation check
+- [x] 1a. Every page reads every production (`loadProjectRows`, `loadProjectTitles`) — `f09c989`
+- [x] 1b. Reports never shows an unread count as zero — `76b88e6`, `5b38497`
+- [x] Tests: `every-production-listed.spec.ts`, `reports-unread.spec.ts`, mutation check — `8cdeae0`
+
+**What changed.** `lib/project-profile.ts` gains `loadProjectRows` (the cursor walk
+`loadProjects` already did, shared) and `loadProjectTitles`. The twelve pages in
+C.4 (1), the switcher, the switch route and the `/api/projects` proxy use them.
+Content Types now says the productions could not be read instead of "no
+productions yet". Reports renders a missing key as "Could not be read".
+
+**Mutation check.** `/moodboards` put back on a single `/v1/projects` read: the
+205 spec failed there —
+`Expected: "Production 205"  Received: "954e039f-00cb-4e93-a311-c4d79f7e0b6f"`.
+Restored.
+
+**Local CI-equivalent, this session, on `8cdeae0`:**
+
+```
+pnpm typecheck                          Tasks:    9 successful, 9 total
+packages/db               vitest        Tests  993 passed (993)
+apps/api                  vitest        Tests  1534 passed (1534)
+packages/screenplay-parser vitest       Tests  296 passed (296)
+packages/llm              vitest        Tests  1 failed | 215 passed (216)
+pnpm test:no-skips                      SKIP/COVERAGE CHECK FAILED  (only the llm price guard)
+pnpm corpus                             CORPUS GREEN — boundaries, characters, hard assertions and per-scene fields
+pnpm corpus:lint                        CORPUS LINT CLEAN
+apps/web playwright (130 spec files, body specs excluded)
+                                        1 failed · 1 did not run · 1053 passed (38.1m)
+  re-run alone: unreadable-is-not-empty.spec.ts   2 passed (1.7m)
+new specs alone                         4 passed (1.1m)
+```
+
+- The llm failure and the no-skips failure are the same test, the price-date
+  guard (C.4 (4)), red on `main` before this prompt.
+- The one web failure was `unreadable-is-not-empty.spec.ts:206` on
+  `/measurements/analytics` (`analytics-failed` not visible in 30 s), a page this
+  prompt does not touch. Copied `test-results/` first; green alone, so load.
+- Body-simulation specs not run (techcodie's area; A.6 runs them in 14 and 19).
+- Shared-surface changes: `components/PageShell.tsx` (the switcher's read only;
+  same props and behaviour) and a new component, `components/ReportCount.tsx`.
+- CI did not run (disabled on GitHub).
