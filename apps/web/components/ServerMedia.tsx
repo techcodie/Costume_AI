@@ -1,0 +1,56 @@
+'use client';
+
+/**
+ * A STORED PICTURE OR VIDEO, by its `org_files` id — Update 5, Prompt 2a.
+ *
+ * Download URLs live 60 seconds. A picture resolves its URL once, so the only
+ * time it needs a new one is when loading fails (the URL expired before the
+ * element used it): then it asks once more, and says so if that fails too. A
+ * video keeps its place across the refresh. Replaces `PreviewImage` and
+ * `KeptVideo` in each screen Prompts 3–5 move to the server.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { fileUrl } from '../lib/files';
+
+function useFileUrl(fileId: string): { url: string | null; error: string | null; retry: () => void } {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const tries = useRef(0);
+  const load = useCallback(async () => {
+    const r = await fileUrl(fileId);
+    if ('url' in r) { setUrl(r.url); setError(null); } else { setUrl(null); setError(r.error); }
+  }, [fileId]);
+  useEffect(() => { tries.current = 0; void load(); }, [load]);
+  const retry = useCallback(() => {
+    // One fresh URL per failure burst; a file that fails twice is reported, not looped on.
+    if (tries.current >= 1) { setError('The file could not be shown.'); return; }
+    tries.current += 1;
+    void load();
+  }, [load]);
+  return { url, error, retry };
+}
+
+export function ServerImage({ fileId, alt, className }: { fileId: string; alt: string; className?: string }): React.ReactElement {
+  const { url, error, retry } = useFileUrl(fileId);
+  if (error !== null) return <span className="smedia__error" role="note" data-file={fileId}>{error}</span>;
+  if (url === null) return <span className="smedia__loading" data-file={fileId} aria-busy="true">Loading…</span>;
+  // eslint-disable-next-line @next/next/no-img-element -- a presigned URL from our own storage, not an optimisable asset
+  return <img src={url} alt={alt} className={className} data-file={fileId} onError={retry} />;
+}
+
+export function ServerVideo({ fileId, title, className }: { fileId: string; title: string; className?: string }): React.ReactElement {
+  const { url, error, retry } = useFileUrl(fileId);
+  const ref = useRef<HTMLVideoElement>(null);
+  const at = useRef(0);
+  useEffect(() => {
+    const v = ref.current;
+    if (v !== null && at.current > 0) v.currentTime = at.current;
+  }, [url]);
+  if (error !== null) return <span className="smedia__error" role="note" data-file={fileId}>{error}</span>;
+  if (url === null) return <span className="smedia__loading" data-file={fileId} aria-busy="true">Loading…</span>;
+  return (
+    <video ref={ref} src={url} controls preload="metadata" title={title} className={className} data-file={fileId}
+      onError={() => { at.current = ref.current?.currentTime ?? 0; retry(); }} />
+  );
+}

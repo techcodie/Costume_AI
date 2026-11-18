@@ -22,7 +22,7 @@
  *
  * @prefix navicon      sidebar      cmdk         help         term
  * @prefix pageshell    home         tour
- * @prefix toast        confirm
+ * @prefix toast        confirm      smedia
  * @prefix menubar      corner       ctxbar       ptabs        why
  */
 
@@ -688,3 +688,7 @@
 .why[open] .why__summary { margin-bottom: var(--space-sm); }
 .why__body { line-height: 1.6; }
 .why__body p { margin: 0 0 var(--space-sm); }
+
+/* ── Update 5 · Prompt 2a — a stored picture or video while it loads, or when it cannot be shown ── */
+.smedia__loading, .smedia__error { display: inline-block; font-size: 12px; color: var(--ink-tertiary); }
+.smedia__error { color: var(--warn-ink); }
