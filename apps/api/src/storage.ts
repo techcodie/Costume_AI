@@ -211,6 +211,13 @@ export interface Storage {
   /** Does the object exist, and how big is it? Used before committing to a parse. */
   head(storageKey: string): Promise<{ size: number } | null>;
   /**
+   * The first `bytes` bytes of an object (an HTTP Range read), for checking a
+   * file's magic bytes without downloading a 500 MB video. Optional and
+   * additive (Update 5, Prompt 2a): a Storage without it is read whole by
+   * `readPrefix` in routes/files.ts.
+   */
+  getPrefix?(storageKey: string, bytes: number): Promise<Uint8Array>;
+  /**
    * Write bytes server-side.
    *
    * The upload path deliberately never does this — a screenplay goes
@@ -273,6 +280,14 @@ export function createS3Storage(config: StorageConfig): Storage {
         throw new StorageObjectMissingError(storageKey, response.status);
       }
       return new Uint8Array(await response.arrayBuffer());
+    },
+
+    async getPrefix(storageKey, bytes) {
+      const url = presign(config, 'GET', storageKey, DOWNLOAD_URL_TTL_SECONDS);
+      // The Range header is not part of what SigV4 signs here, so the GET URL serves it.
+      const response = await fetch(url, { headers: { range: `bytes=0-${Math.max(0, bytes - 1)}` } });
+      if (!response.ok) throw new StorageObjectMissingError(storageKey, response.status);
+      return new Uint8Array(await response.arrayBuffer()).slice(0, bytes);
     },
 
     async head(storageKey) {

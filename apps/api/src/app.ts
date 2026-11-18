@@ -37,6 +37,7 @@ import { registerPerformers } from './routes/performers.js';
 import { registerBudgetPlan } from './routes/budget-plan.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
+import { registerFiles } from './routes/files.js';
 import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
 import { registerProductionHouses } from './routes/production-houses.js';
@@ -690,6 +691,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerMoodboardComments(app, orgRoute);
   registerMerchandise(app, orgRoute, storage);
   registerDesignRequests(app, orgRoute, storage);
+  registerFiles(app, orgRoute, storage);
 
   return app;
 }
