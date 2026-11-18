@@ -7,7 +7,7 @@
  *     identity: the house and its place, each character by id with the actor
  *     linked to it, each scene by its breakdown key with the script's number,
  *     and no part that silently failed to read;
- *   - what the designer adds is kept in this browser and survives a reload:
+ *   - what the designer adds is saved for the team and survives a reload:
  *     the note (typed key by key, since it is saved on every key), a section
  *     switched off, a timeline step by its id, and "sent";
  *   - "Send" says it is not connected, and nothing claims the app sent it;
@@ -19,7 +19,8 @@ import { expect, test } from '@playwright/test';
 
 import { seedOrg, seedWarnedScript, useSession } from './fixtures';
 import { openMoodboards, png, seedBoard, uploadTo, withOwner } from './moodboard-helpers';
-import { keep, keptMember } from './preview-helpers';
+import { keptMember } from './preview-helpers';
+import { seedRecord } from './record-helpers';
 
 test('the proposal reads the production’s records, and keeps the designer’s own words', async ({ page, context }) => {
   const org = await seedOrg('prop-records');
@@ -44,10 +45,9 @@ test('the proposal reads the production’s records, and keeps the designer’s 
   });
 
   await page.goto(`/projects/${org.projectId}/proposal`);
-  await expect(page.getByTestId('preview-note')).toBeVisible();
-  // The team and the fee, kept in this browser as the setup keeps them.
-  await keep(page, `project:${org.projectId}:team`, [keptMember('m-lead', 'Meera Iyer', '', 'Costume designer')]);
-  await keep(page, `project:${org.projectId}:details`, { designerFee: '1200000', designerFeeExclGst: true, gstPercent: '18' });
+  // The team and the fee, saved with the production's records as the setup saves them.
+  await seedRecord(page, org.projectId, 'team', [keptMember('m-lead', 'Meera Iyer', '', 'Costume designer')]);
+  await seedRecord(page, org.projectId, 'details', { designerFee: '1200000', designerFeeExclGst: true, gstPercent: '18' });
   await page.reload();
 
   // The records, by identity. The house's text first, so the count after it is not of an unrendered page.

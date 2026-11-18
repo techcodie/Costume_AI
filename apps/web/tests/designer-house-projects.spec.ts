@@ -12,7 +12,8 @@ import { expect, test } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
-import { keep, keptMember } from './preview-helpers';
+import { keptMember } from './preview-helpers';
+import { seedRecord } from './record-helpers';
 
 async function secondProduction(orgId: string, userId: string): Promise<string> {
   return withOwner(async (sql) => {
@@ -57,7 +58,7 @@ test('Team hierarchy draws the team kept for each production, by who reports to 
 
   await page.goto('/designer/hierarchy');
   await expect(page.getByTestId('designer-hierarchy-card')).toHaveCount(2);
-  await keep(page, `project:${org.projectId}:team`, [
+  await seedRecord(page, org.projectId, 'team', [
     keptMember('m-lead', 'Meera Iyer', '', 'Costume designer'),
     keptMember('m-asst', 'Rhea Sen', 'm-lead', 'Assistant'),
   ]);
@@ -67,7 +68,7 @@ test('Team hierarchy draws the team kept for each production, by who reports to 
   const lead = mine.locator('[data-testid="designer-hierarchy-member"][data-member="m-lead"]');
   await expect(lead).toContainText('Meera Iyer');
   await expect(lead.locator('[data-testid="designer-hierarchy-member"][data-member="m-asst"]')).toContainText('Rhea Sen');
-  await expect(mine).toContainText('Team 2, kept in this browser');
+  await expect(mine).toContainText('Team 2');
 
   const other = page.locator(`[data-testid="designer-hierarchy-card"][data-project="${second}"]`);
   await expect(other.getByTestId('designer-hierarchy-empty')).toBeVisible();

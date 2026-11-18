@@ -17,7 +17,8 @@ import { expect, test } from '@playwright/test';
 
 import { seedOrg, seedWarnedScript, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
-import { keep, keptMember } from './preview-helpers';
+import { keptMember } from './preview-helpers';
+import { seedRecord } from './record-helpers';
 
 test('a house’s profile: its place and description, its productions, the people they keep, and its stats', async ({ page, context }) => {
   const org = await seedOrg('house-prof');
@@ -72,8 +73,8 @@ test('a house’s profile: its place and description, its productions, the peopl
   await expect(page.getByTestId('setup-house')).toHaveValue(house);
 
   await page.goto(`/houses/${house}?tab=people`);
-  await keep(page, `project:${org.projectId}:details`, { producer: 'Meera Iyer' });
-  await keep(page, `project:${org.projectId}:team`, [keptMember('m-lead', 'Asha Rao', '', 'Costume designer')]);
+  await seedRecord(page, org.projectId, 'details', { producer: 'Meera Iyer' });
+  await seedRecord(page, org.projectId, 'team', [keptMember('m-lead', 'Asha Rao', '', 'Costume designer')]);
   await page.reload();
   await expect(page.locator('[data-testid="house-person"][data-role="director"]')).toContainText('A. Rao');
   await expect(page.locator('[data-testid="house-person"][data-role="producer"]')).toContainText('Meera Iyer');

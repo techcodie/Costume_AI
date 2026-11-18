@@ -7,7 +7,7 @@
  *   - the tabs that are the team's records show exactly the rows seeded here
  *     (a cast, two scenes, the places their headings name) — never a guess;
  *   - the setup saves the stored fields for the team (read back from the
- *     database) and keeps the rest in this browser, which a reload keeps;
+ *     database) and its details and team through its records (Update 5);
  *   - a member's manager is held by id, so renaming the manager re-points
  *     nobody;
  *   - a browser-kept reference to a scene the script no longer has says so.
@@ -23,7 +23,7 @@ import postgres from 'postgres';
 
 import { PROJECT_TABS } from '../lib/project-tabs';
 import { OWNER_URL, seedOrg, seedWarnedScript, useSession, type Seeded } from './fixtures';
-import { keep } from './preview-helpers';
+import { seedRecord } from './record-helpers';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -149,20 +149,21 @@ test.describe("a production's profile", () => {
     await expect(page.getByTestId('project-house-place')).toHaveText('City and founding year not recorded');
   });
 
-  test('members who report to each other in a loop are each drawn once on the tree', async ({ page, context }) => {
+  test('a reporting loop is refused when saved, and the tree draws each member once', async ({ page, context }) => {
     const org = await seedOrg('prj-loop');
     await useSession(context, org);
     await page.goto(`/projects/${org.projectId}`);
-    await expect(page.getByTestId('preview-note')).toBeVisible();
     const member = (id: string, name: string, reportsToId: string): Record<string, string> => ({
       id, name, role: '', department: 'Costume', mobile: '', city: '', from: '', to: '', reportsToId,
     });
-    /* The setup's "Reports to" offers everyone but the member, so A → B → A
-       can be made there. Drawn from a list filtered once beforehand, B and C
-       came out twice: five nodes for three people. */
-    await keep(page, `project:${org.projectId}:team`, [
-      member('m-a', 'Asha', 'm-b'), member('m-b', 'Bilal', 'm-a'), member('m-c', 'Chitra', 'm-a'),
-    ]);
+    await seedRecord(page, org.projectId, 'team', [member('m-a', 'Asha', ''), member('m-b', 'Bilal', 'm-a'), member('m-c', 'Chitra', 'm-a')]);
+    /* Update 4 kept the team in the browser, where A → B → A could be saved
+       and the tree had to cope. The server refuses the loop, with a sentence. */
+    const loop = await page.request.put(`/api/project-records/${org.projectId}/records/team`, {
+      data: { items: [member('m-a', 'Asha', 'm-b'), member('m-b', 'Bilal', 'm-a'), member('m-c', 'Chitra', 'm-a')], removed: [] },
+    });
+    expect(loop.status()).toBe(400);
+    expect((await loop.json() as { error: string }).error).toBe('a team member cannot report to someone who reports to them');
     await page.reload();
     await expect(page.getByTestId('team-card')).toHaveCount(3);
     await expect(page.getByTestId('team-node')).toHaveCount(3);
@@ -175,11 +176,17 @@ test.describe("a production's profile", () => {
     const org = await seedOrg('prj-stale');
     await useSession(context, org);
     await seedWarnedScript(org);
+    /* The shared fixture's fingerprints (`wfp-0`) are not the shape a parse
+       produces, and a stored scene key is refused unless it is (Update 5:
+       `p:` plus hex, as scene_analyses requires). This spec gives its own
+       scenes real-shaped fingerprints; the fixture is left for its other users. */
+    const live = 'aaaaaaaaaaaaaaaa';
+    const gone = 'bbbbbbbbbbbbbbbb';
+    await withSql((sql) => sql`update scenes set fingerprint = ${live} where project_id = ${org.projectId}::uuid and fingerprint = 'wfp-0'`);
     await page.goto(`/projects/${org.projectId}/songs`);
-    await expect(page.getByTestId('preview-note')).toBeVisible();
-    await keep(page, `project:${org.projectId}:songs`, [
-      { id: 'song-live', title: 'Winter Waltz', sceneKey: 'p:wfp-0', singer: '', choreographer: '', looks: '2', youtube: '', audioFileId: '', audioName: '' },
-      { id: 'song-gone', title: 'Lost Reel', sceneKey: 'p:no-such-scene', singer: '', choreographer: '', looks: '', youtube: '', audioFileId: '', audioName: '' },
+    await seedRecord(page, org.projectId, 'songs', [
+      { id: 'song-live', title: 'Winter Waltz', sceneKey: `p:${live}`, singer: '', choreographer: '', looks: '2', youtube: '', audioFileId: '', audioName: '' },
+      { id: 'song-gone', title: 'Lost Reel', sceneKey: `p:${gone}`, singer: '', choreographer: '', looks: '', youtube: '', audioFileId: '', audioName: '' },
     ]);
     await page.reload();
     await expect(page.getByTestId('project-song')).toHaveCount(2);
@@ -198,7 +205,7 @@ test.describe("a production's setup", () => {
     await expect(page.getByTestId('project-setup')).toHaveAttribute('data-mode', 'new');
   });
 
-  test('creating one saves its name and director for the team and keeps the rest in this browser', async ({ page, context }) => {
+  test('creating one saves its name, director, details and team for the team', async ({ page, context }) => {
     const org = await seedOrg('prj-create');
     await useSession(context, org);
     await page.goto('/projects/new');
@@ -243,7 +250,10 @@ test.describe("a production's setup", () => {
       select title, director from projects where id = ${id}::uuid and org_id = ${org.orgId}::uuid`);
     expect(rows).toEqual([{ title: 'Harbour Lights', director: 'A. Rao' }]);
 
-    // Kept in this browser, and said so.
+    // Saved for the team: the details and the team are rows, not browser storage.
+    const team = await withSql((sql) => sql<{ name: string }[]>`
+      select name from project_team_members where project_id = ${id}::uuid order by position`);
+    expect(team.map((t) => t.name)).toEqual(['Meera', 'Rhea']);
     await expect(page.getByTestId('project-logline')).toHaveText('A lighthouse keeper keeps one light burning through a strike.');
     await expect(page.getByTestId('project-kept')).toContainText('Hindi');
     await expect(page.getByTestId('team-card')).toHaveCount(2);
@@ -297,6 +307,8 @@ test.describe("a production's setup", () => {
     await expect(page.getByTestId('merch-summary')).toHaveText('1 item · 15 pieces · ₹6,750 budgeted');
     await page.getByTestId('merch-review-approved').click();
     await expect(page.getByTestId('merch-review-approved')).toHaveAttribute('aria-pressed', 'true');
+    // The change is saved on the server before the sheet is opened: the toast comes after the save answers.
+    await expect(page.getByText('Marked approved')).toBeVisible();
 
     await page.getByTestId('merch-print').click();
     await expect(page.getByTestId('merch-sheet')).toContainText('Regiment crest tee');

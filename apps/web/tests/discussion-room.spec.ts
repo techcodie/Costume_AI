@@ -21,7 +21,8 @@ import { expect, test } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
 import { png, withOwner } from './moodboard-helpers';
-import { keep, keptMember } from './preview-helpers';
+import { keptMember } from './preview-helpers';
+import { seedRecord } from './record-helpers';
 
 test('a group is made from the production’s people, and keeps its messages, pictures and decisions in this browser', async ({ page, context }) => {
   const org = await seedOrg('room-group');
@@ -42,7 +43,7 @@ test('a group is made from the production’s people, and keeps its messages, pi
   await expect(page.getByTestId('sidebar-preview-discussion')).toHaveText('Preview');
   await expect(page.getByTestId('room-not-connected')).toContainText('Not connected yet');
   await expect(page.getByTestId('room-no-groups')).toBeVisible();
-  await keep(page, `project:${org.projectId}:team`, [keptMember('m-lead', 'Meera Iyer', '', 'Costume designer')]);
+  await seedRecord(page, org.projectId, 'team', [keptMember('m-lead', 'Meera Iyer', '', 'Costume designer')]);
   await page.reload();
 
   await page.getByTestId('room-new').click();
@@ -113,7 +114,7 @@ test('a member is added by their key, and one who leaves the team is named as go
   await page.goto('/discussion');
   await expect(page.getByTestId('room-no-groups')).toBeVisible();
   const director = { ...keptMember('m-dir', 'Bilal Khan', '', 'Director'), department: 'Direction' };
-  await keep(page, `project:${org.projectId}:team`, [keptMember('m-asha', 'Asha Rao', '', 'Assistant'), director]);
+  await seedRecord(page, org.projectId, 'team', [keptMember('m-asha', 'Asha Rao', '', 'Assistant'), director]);
   await page.reload();
 
   await page.getByTestId('room-new').click();
@@ -133,7 +134,8 @@ test('a member is added by their key, and one who leaves the team is named as go
   await expect(thread.locator('[data-testid="room-member"][data-person="team:m-dir"]')).toHaveText('Bilal Khan');
 
   // Asha leaves the team; the group still holds her place and says so.
-  await keep(page, `project:${org.projectId}:team`, [director]);
+  // Asha leaves the team: removed by her id, as the setup's Remove sends it.
+  await seedRecord(page, org.projectId, 'team', [director], ['m-asha']);
   await page.reload();
   await page.locator(`[data-testid="room-group"][data-group="${groupId}"]`).click();
   await expect(thread.getByTestId('room-member')).toHaveCount(3);
