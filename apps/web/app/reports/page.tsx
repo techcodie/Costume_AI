@@ -44,7 +44,7 @@ export default async function Reports(): Promise<React.ReactElement> {
               <strong>{r.name}</strong>
               <span>{r.contains}</span>
               <span className="tprof__muted">Reads: {r.reads}</span>
-              <span data-testid={`report-count-${r.key}`}>{counts[r.count] ?? 0} {(counts[r.count] ?? 0) === 1 ? 'exists' : 'exist'}</span>
+              <ReportCount testid={`report-count-${r.key}`} n={counts[r.count]} />
               <Link className="button button--ghost button--sm" href={r.href}>Open</Link>
             </li>
           ))}
@@ -52,4 +52,14 @@ export default async function Reports(): Promise<React.ReactElement> {
       )}
     </PageShell>
   );
+}
+
+/**
+ * A KEY THE COUNTS DID NOT CARRY WAS NOT READ — it is not zero. `?? 0` here
+ * printed "0 exist" for a count nobody read, the assertion-that-cannot-fail
+ * shape CLAUDE.md names, rendered for a person instead of a test.
+ */
+function ReportCount({ testid, n }: { testid: string; n: number | undefined }): React.ReactElement {
+  if (typeof n !== 'number') return <span data-testid={testid} data-unread="true">Could not be read</span>;
+  return <span data-testid={testid}>{n} {n === 1 ? 'exists' : 'exist'}</span>;
 }
