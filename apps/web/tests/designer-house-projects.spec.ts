@@ -91,9 +91,13 @@ test('Prepare a proposal: from the tab row and the Menu bar, pick a production a
   await expect(page.getByTestId('project-tab-proposal')).toHaveAttribute('aria-current', 'page');
 
   await page.getByTestId('proposal-send').click();
-  // No house is set, so the panel says there is nobody to send it to.
+  // No house is set, so the panel says there is nobody to send it to, and it stays a draft.
   await expect(page.getByTestId('proposal-send-panel')).toContainText('no production house');
-  await page.getByTestId('proposal-mark-sent').click();
+  await expect(page.getByTestId('proposal-send-now')).toHaveCount(0);
+  await expect(page.getByTestId('proposal-status')).toHaveText('Draft');
+  // Sent another way, recorded as sent (the record route takes a status, as the API's own tests use it).
+  await seedRecord(page, org.projectId, 'proposal', { off: [], intro: '', refs: [], timeline: [], status: 'sent', sentOn: new Date().toISOString().slice(0, 10) });
+  await page.reload();
   await expect(page.getByTestId('proposal-status')).toHaveText(/^Sent \d/);
 
   // The Menu bar's link is the same picker, which now says where it stands.

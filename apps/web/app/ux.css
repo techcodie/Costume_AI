@@ -22,7 +22,7 @@
  *
  * @prefix navicon      sidebar      cmdk         help         term
  * @prefix pageshell    home         tour
- * @prefix toast        confirm      smedia       ibridge      acct
+ * @prefix toast        confirm      smedia       ibridge      acct         mail         bell
  * @prefix menubar      corner       ctxbar       ptabs        why
  */
 
@@ -731,3 +731,20 @@
 .acct__sessions { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
 .acct__sessions li { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: baseline; }
 .acct__sessions small { color: var(--ink-tertiary); }
+
+/* ── mail-state: where a mail is, in its own words (Update 5, Prompt 7). ── */
+.mail-state { font-size: 13px; color: var(--ink-secondary); }
+.mail-state.is-sent { color: var(--ok-ink, var(--ink)); }
+.mail-state.is-failed, .mail-state[role="alert"] { color: var(--warn-ink); }
+
+/* ── bell: notifications (Update 5, Prompt 7). ── */
+.bell { position: relative; }
+.bell__button { position: relative; background: none; border: 0; cursor: pointer; font-size: 17px; padding: 4px 8px; }
+.bell__count { position: absolute; top: -2px; right: -2px; min-width: 17px; height: 17px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #fff); font-size: 11px; line-height: 17px; text-align: center; padding: 0 4px; }
+.bell__panel { position: absolute; right: 0; top: calc(100% + 6px); width: min(360px, 90vw); max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: var(--space-sm); z-index: 40; }
+.bell__head { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 4px 8px; }
+.bell__list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.bell__item { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border-top: 1px solid var(--rule); font-size: 13px; }
+.bell__item.is-unread b::before { content: '● '; color: var(--accent); }
+.bell__item small, .bell__hint, .bell__foot { color: var(--ink-tertiary); font-size: 12px; }
+.bell__foot { margin: 8px 4px 0; }

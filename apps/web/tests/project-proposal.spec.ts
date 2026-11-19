@@ -10,7 +10,8 @@
  *   - what the designer adds is saved for the team and survives a reload:
  *     the note (typed key by key, since it is saved on every key), a section
  *     switched off, a timeline step by its id, and "sent";
- *   - "Send" says it is not connected, and nothing claims the app sent it;
+ *   - "Send to <house>" mails the house's contact; the tab says where the mail
+ *     is, and reads Sent only once the mail's own row does (Update 5, Prompt 7);
  *   - the printed proposal is the same document;
  *   - a reference is held by its image's id, and one whose image has left its
  *     board is said, not dropped.
@@ -31,6 +32,9 @@ test('the proposal reads the production’s records, and keeps the designer’s 
       insert into production_houses (org_id, name, created_by, city, founded_year)
       values (${org.orgId}, 'Harbourside Pictures', ${org.userId}::uuid, 'Kochi', 2011) returning id`;
     await sql`update projects set production_house_id = ${house?.id ?? ''}::uuid, director = 'A. Rao' where id = ${org.projectId}::uuid`;
+    // The house's contact, whom "Send" mails (Update 5, Prompt 7).
+    await sql`insert into house_profiles (org_id, client_id, house_id, email, contact_name, created_by)
+              values (${org.orgId}, ${house?.id ?? ''}, ${house?.id ?? ''}::uuid, ${`contact-${org.orgId}@harbourside.e2e`}, 'Leela Menon', ${org.userId}::uuid)`;
     const [vesna] = await sql<{ id: string }[]>`
       insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
       values (${org.orgId}, ${org.projectId}, 'VESNA', 'Vesna', 2, 2) returning id`;
@@ -87,10 +91,13 @@ test('the proposal reads the production’s records, and keeps the designer’s 
   await when.pressSequentially('1 to 7 December');
   await expect(when).toHaveValue('1 to 7 December');
 
-  // Sending says it is not connected; marking it sent is the designer's own record.
+  // Sending mails the house's contact; it reads Sent once the mail is sent, never before.
+  await expect(page.getByTestId('proposal-status')).toHaveText('Draft');
   await page.getByTestId('proposal-send').click();
-  await expect(page.getByTestId('proposal-send-panel')).toContainText('not connected');
-  await page.getByTestId('proposal-mark-sent').click();
+  await page.getByTestId('proposal-send-now').click();
+  await expect(page.getByTestId('proposal-sending')).toContainText('To Harbourside Pictures’s contact');
+  // The mail worker sends it to Mailpit; only then does the proposal read Sent, and the panel says to whom.
+  await expect(page.getByTestId('proposal-sent-note')).toContainText('Sent to Harbourside Pictures', { timeout: 30_000 });
   await expect(page.getByTestId('proposal-status')).toHaveText(/^Sent \d/);
 
   await page.reload();

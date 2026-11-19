@@ -119,14 +119,15 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
         <section className="iws__panel" aria-label="Review">
           {look === undefined || character === undefined
             ? <p className="know__hint">Choose a look to review it.</p>
-            : <Review key={look.id} look={look} character={character} director={director} review={reviewOf(look.id)} write={write} me={me} ready={state === 'ready'} />}
+            : <Review key={look.id} look={look} character={character} director={director} review={reviewOf(look.id)} write={write} me={me} ready={state === 'ready'} projectId={projectId} />}
         </section>
       </div>
     </div>
   );
 }
 
-function Review({ look, character, director, review, write, me, ready }: {
+function Review({ look, character, director, review, write, me, ready, projectId }: {
+  projectId: string;
   look: LookSummary;
   character: DeskCharacter;
   director: string | null;
@@ -144,6 +145,7 @@ function Review({ look, character, director, review, write, me, ready }: {
   const [as, setAs] = useState<ReviewRole>('Designer');
   const [shown, setShown] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [told, setTold] = useState<number | null>(null);
   const status = statusOf(review);
 
   const fileId = current.pictureFileId;
@@ -187,6 +189,23 @@ function Review({ look, character, director, review, write, me, ready }: {
     };
     write({ ...current, highestMarker: Math.max(current.highestMarker, ...draft.map((m) => m.n)), rounds: [...current.rounds, round] });
     setDraft([]); setNote(''); setShown(round.id);
+    /*
+     * The notes reach the people on this production in the roles they are for
+     * (Update 5, Prompt 7): their bell, and email by their preferences. The
+     * review itself stays in this browser until Prompt 8 moves it.
+     */
+    void fetch('/api/notifications/look-note', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        projectId, roles: to.map((t) => t.toLowerCase()),
+        title: `Notes on ${look.name} for ${character.name}`,
+        body: [round.note, ...round.markers.map((m) => `${m.n}. ${m.note}`)].filter((x) => x !== '').join('\n'),
+      }),
+    }).then(async (res) => {
+      const b = await res.json().catch(() => ({})) as { told?: number; error?: string };
+      setTold(res.ok ? (b.told ?? 0) : null);
+      if (!res.ok) setProblem(`The notes are kept, but nobody was told: ${b.error ?? `the studio answered ${res.status}`}.`);
+    }, () => { setTold(null); setProblem('The notes are kept, but nobody was told: the studio could not be reached.'); });
   };
 
   const approve = (): void => {
@@ -292,7 +311,11 @@ function Review({ look, character, director, review, write, me, ready }: {
         <button type="button" className="button button--ghost button--sm" disabled={!ready || !APPROVERS.includes(as)} onClick={approve} aria-describedby="lrv-approve-why" data-testid="lrv-approve">Approve the look</button>
       </div>
       <p id="lrv-approve-why" className="know__hint">Approving is for the designer, the director or the producer, as you choose above: accounts for each role are not built yet (D17).</p>
-      <p className="prj__note" data-testid="lrv-not-sent">Not connected yet: nobody receives these notes. They are kept in this browser, for whoever reviews here.</p>
+      <p className="prj__note" data-testid="lrv-sent">
+        Keeping notes tells the people on this production in the roles they are for — on their bell, and by email unless they turned it off.
+        {told === null ? '' : told === 0 ? ' Nobody on this production has an account in those roles yet, so nobody was told.' : ` ${told} ${told === 1 ? 'person was' : 'people were'} told.`}
+        {' '}The review itself is kept in this browser until it moves to the server.
+      </p>
 
       <h4 className="lrv__rounds-title">Rounds <span>{rounds.length}</span></h4>
       {rounds.length === 0 ? <p className="know__hint" data-testid="lrv-no-rounds">No notes yet.</p> : (

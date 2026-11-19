@@ -31,6 +31,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { MENU_DROPDOWNS, MENU_LINKS, menuKeyFor } from '../lib/nav';
 import { visibleNavKeys } from '../lib/role-nav';
+import { NotificationBell } from './NotificationBell';
 import { OPEN_PALETTE_EVENT } from './CommandPalette';
 import { HelpButton } from './HelpPanel';
 import { NavIcon } from './NavIcon';
@@ -167,6 +168,7 @@ export function MenuBar({ active, counts = {}, persona = null }: {
           <NavIcon name="search" />
           <kbd className="menubar__kbd" aria-hidden="true">⌘K</kbd>
         </button>
+        <NotificationBell />
         <HelpButton page={active} compact />
       </div>
     </nav>

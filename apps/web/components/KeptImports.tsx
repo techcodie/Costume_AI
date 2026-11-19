@@ -50,6 +50,10 @@ function chain(orgId: string, collection: string, ownerId: string | null): Bridg
         }),
       });
     }
+    case 'talent-messages':
+      // Messages kept in a browser before they could be sent (Update 5, Prompt 7): history, with no mail behind them.
+      if (ownerId === null) return null;
+      return at(orgKey(orgId, `talent:${owner}`))('talent-messages', (d) => list((obj(d) ?? {})['messages']).map((m) => ({ ...m, talentId: owner })));
     case 'shop': {
       const part = at(orgKey(orgId, 'shop'));
       const s = (d: unknown): Partial<ShopKept> => (obj(d) ?? {}) as Partial<ShopKept>;

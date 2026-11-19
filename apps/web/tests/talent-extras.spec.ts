@@ -41,11 +41,12 @@ test('hire records a real job; messages, documents, notes and charges are kept a
     brief: 'Ikat motifs for the wedding sequence\n\nNeeded by 2026-12-12.',
   }]);
 
-  // Messages: kept here, said to reach nobody, with the real email offered.
+  // Messages: sent to their email, with where each mail is (Update 5, Prompt 7), their answer to your inbox.
   await page.getByTestId('talent-message-text').pressSequentially('Can you send swatches by Friday?');
   await page.getByTestId('talent-message-send').click();
   await expect(page.getByTestId('talent-message')).toHaveCount(1);
-  await expect(page.getByTestId('talent-message-note')).toContainText('Wren Hollis does not receive these');
+  await expect(page.getByTestId('talent-message').getByTestId('mail-state')).toHaveAttribute('data-status', /queued|sending|sent/);
+  await expect(page.getByTestId('talent-message-note')).toContainText('Sent to wren@prints.example; their answer comes back to your own inbox.');
   await expect(page.getByTestId('talent-message-note').getByRole('link', { name: 'wren@prints.example' })).toHaveAttribute('href', 'mailto:wren@prints.example');
 
   // Documents, notes and a charge.
@@ -70,7 +71,7 @@ test('hire records a real job; messages, documents, notes and charges are kept a
   await expect(page.getByTestId('talent-charge-service')).toHaveValue('Repeat print');
   await expect(page.getByTestId('talent-charge-amount')).toHaveValue('₹4,000');
 
-  // A second browser context reads the documents, notes and charges — and not the message, which stays in this browser until Prompt 7.
+  // A second browser context reads the documents, notes, charges and the message: all of it is the team's now.
   const other = await browser.newContext();
   try {
     await useSession(other, org);
@@ -79,7 +80,7 @@ test('hire records a real job; messages, documents, notes and charges are kept a
     await expect(elsewhere.getByTestId('talent-doc')).toContainText('rate-card.pdf');
     await expect(elsewhere.getByTestId('talent-notes')).toHaveValue('Quick on revisions; prefers briefs by email.');
     await expect(elsewhere.getByTestId('talent-charge-amount')).toHaveValue('₹4,000');
-    await expect(elsewhere.getByTestId('talent-message')).toHaveCount(0);
+    await expect(elsewhere.getByTestId('talent-message')).toContainText('Can you send swatches by Friday?');
   } finally {
     await other.close();
   }

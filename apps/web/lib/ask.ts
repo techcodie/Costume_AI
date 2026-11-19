@@ -8,8 +8,8 @@
  * the Help panel's own words, so the helper and the panel cannot disagree, and
  * the page says no AI wrote them (decision D13).
  *
- * Emailing the team and booking a call are drafted in full and not sent:
- * where they go is not decided yet (decision D19).
+ * Emailing the team and booking a call are written out here and sent by the
+ * API to the care team (Update 5, Prompt 7: `/v1/care`).
  *
  * No React here.
  */

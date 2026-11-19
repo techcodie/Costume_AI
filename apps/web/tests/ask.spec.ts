@@ -75,7 +75,7 @@ test('Ask answers from the page guides, drafts to the team without sending, and 
   await expect(turn('zyzzogeton').getByTestId('ask-none')).toBeVisible();
   await expect(turn('zyzzogeton').getByTestId('ask-guide')).toHaveCount(0);
 
-  // Email our team: written out in full, starting from your account's email, and not sent.
+  // Email our team: written out in full, starting from your account's email, and sent to the care team (Update 5, Prompt 7).
   await page.getByTestId('ask-chip').filter({ hasText: 'Email our team' }).click();
   const email = turn('Email our team');
   await expect(email.getByTestId('ask-email-contact')).toHaveValue(`ask-${org.orgId}@e2e.test`);
@@ -85,9 +85,10 @@ test('Ask answers from the page guides, drafts to the team without sending, and 
   await expect(email.getByTestId('ask-email-draft')).toContainText('Subject: Measurement import');
   await expect(email.getByTestId('ask-email-draft')).toContainText('Can we import sizes from a sheet?');
   await expect(email.getByTestId('ask-email-draft')).toContainText('(Written on the Freelance gigs page)');
-  await expect(email.getByTestId('ask-email-not-sent')).toContainText('this was not sent');
+  await expect(email.getByTestId('ask-email-sent')).toContainText('To the care team');
+  await expect(email.getByTestId('mail-state')).toHaveAttribute('data-status', /queued|sending|sent/);
 
-  // Book a call: a past day is refused; the request is written out and not sent.
+  // Book a call: a past day is refused; the request is sent with a calendar invitation.
   await page.getByTestId('ask-chip').filter({ hasText: 'Book a call' }).click();
   const call = turn('Book a call');
   await call.getByTestId('ask-call-date').fill('2020-01-01');
@@ -111,7 +112,25 @@ test('Ask answers from the page guides, drafts to the team without sending, and 
   await expect(request).toContainText('45 minutes');
   await expect(request).toContainText('Name: Asha');
   await expect(request).toContainText('Asked from: the Freelance gigs page');
-  await expect(call.getByTestId('ask-call-not-sent')).toContainText('no call was booked');
+  await expect(call.getByTestId('ask-call-sent')).toContainText('Requested — the team confirms and sends the meeting link.');
+  // The requester's copy arrives with the .ics: their own zone, the length asked for.
+  const MAILPIT = `http://localhost:${process.env['MAILPIT_UI_PORT'] ?? '8025'}`;
+  const me = `ask-${org.orgId}@e2e.test`;
+  let ics = '';
+  await expect.poll(async () => {
+    const list = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${me}" subject:"call request"`)}`)).json() as { messages?: { ID: string }[] };
+    const id = list.messages?.[0]?.ID;
+    if (id === undefined) return '';
+    const msg = await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json() as { Attachments?: { PartID: string; FileName: string }[] };
+    const part = msg.Attachments?.find((a) => a.FileName === 'costumeai-call.ics');
+    if (part === undefined) return '';
+    ics = await (await fetch(`${MAILPIT}/api/v1/message/${id}/part/${part.PartID}`)).text();
+    return ics;
+  }, { timeout: 30_000 }).not.toBe('');
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  expect(ics).toContain(`DTSTART;TZID=${zone}:${today.replace(/-/g, '')}T163000`);
+  expect(ics).toContain('DURATION:PT45M');
+  expect(ics).toContain('SUMMARY:CostumeAI call — Pricing & plans');
 
   // Voice: what the browser heard is asked.
   await expect(page.getByTestId('ask-mic')).toBeEnabled();

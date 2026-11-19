@@ -56,7 +56,7 @@ test('a look is reviewed in rounds numbered across the review, approved as a cho
   await expect(look(made.wedding).getByTestId('lrv-look-status')).toHaveText('Waiting for review');
   await look(made.wedding).click();
   await expect(page.getByTestId('lrv-review')).toHaveAttribute('data-look', made.wedding);
-  await expect(page.getByTestId('lrv-not-sent')).toContainText('nobody receives these notes');
+  await expect(page.getByTestId('lrv-sent')).toContainText('tells the people on this production in the roles they are for');
   await expect(page.getByTestId('project-tab-looks')).toHaveAttribute('aria-current', 'page');
 
   await page.getByTestId('lrv-upload').setInputFiles({ name: 'fitting.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });

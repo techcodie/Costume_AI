@@ -11,26 +11,24 @@
  * brief, where it can be read. Nothing is sent to them: a freelancer here has
  * no account, and the panel says to email or call to agree it.
  *
- * MESSAGES are kept in this browser and reach nobody, which the panel says
- * under the box; their email and phone are offered beside it (they move in
- * Prompt 7). DOCUMENTS & NOTES and CHARGES are saved for the team (Update 5,
+ * MESSAGES go to their email, Reply-To you, so their answer arrives in your own
+ * inbox; each says where its mail is (Update 5, Prompt 7). DOCUMENTS & NOTES and
+ * CHARGES are saved for the team (Update 5,
  * Prompt 5: `lib/use-kept-collection.ts`). The design's simulated
  * replies, made-up experience, languages and availability are not copied.
  */
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { fileUrl, uploadFile } from '../lib/files';
 import { newId, orgKey } from '../lib/preview-store';
 import { mailtoLink, telLink } from '../lib/project-preview';
 import { useKeptCollection, type TalentKept } from '../lib/use-kept-collection';
-import { usePreviewDoc } from '../lib/use-preview-doc';
 import { KeptImports } from './KeptImports';
-import { PreviewNote, toast } from './Preview';
+import { MailState } from './MailState';
+import { toast } from './Preview';
 import { RecordNote } from './RecordNote';
 
-/** What this browser still keeps for the person: the messages (Prompt 7 moves them). */
-interface Kept { messages: { id: string; at: string; text: string }[] }
-const EMPTY: Kept = { messages: [] };
+interface SentMessage { id: string; text: string; at: string; mailId: string | null }
 const EMPTY_TEAM: TalentKept = { notes: '', docs: [], charges: [] };
 const MAX_DOC_BYTES = 20 * 1024 * 1024;
 
@@ -41,19 +39,38 @@ export function TalentExtras({ orgId, talent, productions, onHired }: {
   /** Called once a job is recorded, so the profile's own job list reloads. */
   onHired: () => void;
 }): React.ReactElement {
-  const { state, value: browser, save: saveBrowser } = usePreviewDoc<Kept>(orgKey(orgId, `talent:${talent.id}`), EMPTY);
+  const [messages, setMessages] = useState<SentMessage[] | null | 'unread'>(null);
+  const [sending, setSending] = useState(false);
+  const [msgProblem, setMsgProblem] = useState<string | null>(null);
+  const loadMessages = useCallback(async (): Promise<void> => {
+    const r = await fetch(`/api/talent-messages/${encodeURIComponent(talent.id)}`, { cache: 'no-store' }).catch(() => null);
+    setMessages(r !== null && r.ok ? ((await r.json()) as { messages: SentMessage[] }).messages : 'unread');
+  }, [talent.id]);
+  useEffect(() => { void loadMessages(); }, [loadMessages]);
   const team = useKeptCollection<TalentKept>('talent', talent.id, EMPTY_TEAM, true);
-  const kept = { ...team.value, messages: browser.messages ?? [] };
+  const kept = team.value;
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState('');
   const [hire, setHire] = useState({ projectId: productions[0]?.id ?? '', neededBy: '', brief: '', budget: '' });
   const [hiring, setHiring] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const ready = state === 'ready';
   const teamReady = team.state === 'ready';
   const mail = talent.email === null ? null : mailtoLink(talent.email);
   const tel = talent.phone === null ? null : telLink(talent.phone);
-  const keepMessage = (text: string): void => { void saveBrowser({ ...browser, messages: [...(browser.messages ?? []), { id: newId(), at: new Date().toISOString(), text }] }); };
+  const sendMessage = async (text: string): Promise<void> => {
+    setSending(true); setMsgProblem(null);
+    try {
+      const r = await fetch(`/api/talent-messages/${encodeURIComponent(talent.id)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ body: text }) });
+      const a = await r.json().catch(() => ({})) as { error?: string };
+      if (!r.ok) { setMsgProblem(a.error ?? `Not sent: the studio answered ${r.status}.`); return; }
+      setMessage('');
+      await loadMessages();
+    } catch {
+      setMsgProblem('The studio could not be reached. Nothing was sent.');
+    } finally {
+      setSending(false);
+    }
+  };
   const set = (patch: Partial<TalentKept>): void => { void team.save({ ...team.value, ...patch }); };
 
   const recordHire = async (): Promise<void> => {
@@ -112,27 +129,37 @@ export function TalentExtras({ orgId, talent, productions, onHired }: {
 
       <section className="tprof__panel" aria-label="Messages" data-testid="talent-messages">
         <h3 className="tprof__panel-title">Messages</h3>
-        <PreviewNote state={state} what="These messages" />
-        {kept.messages.length === 0 ? <p className="tprof__muted">No messages yet.</p> : (
-          <ol className="tex__messages">
-            {kept.messages.map((m) => <li key={m.id} data-testid="talent-message"><span>{m.text}</span><small>{new Date(m.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></li>)}
-          </ol>
-        )}
+        <KeptImports orgId={orgId} collection="talent-messages" ownerId={talent.id} onMoved={loadMessages} />
+        {messages === null ? <p className="tprof__muted" aria-live="polite">Reading the messages…</p>
+          : messages === 'unread' ? <p className="tlib__error" role="alert" data-testid="talent-messages-unread">The messages could not be read.</p>
+            : messages.length === 0 ? <p className="tprof__muted">No messages yet.</p> : (
+              <ol className="tex__messages">
+                {messages.map((m) => (
+                  <li key={m.id} data-testid="talent-message" data-message={m.id}>
+                    <span>{m.text}</span>
+                    <small>{new Date(m.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {m.mailId === null ? 'kept before messages could be sent' : <MailState mailId={m.mailId} />}</small>
+                  </li>
+                ))}
+              </ol>
+            )}
         <div className="tex__compose">
-          <input className="phx__input" aria-label={`Message ${talent.name}`} placeholder={`Message ${talent.name}`} value={message} onChange={(e) => setMessage(e.target.value)} disabled={!ready} data-testid="talent-message-text" />
+          <input className="phx__input" aria-label={`Message ${talent.name}`} placeholder={`Message ${talent.name}`} value={message} onChange={(e) => setMessage(e.target.value)} disabled={sending || talent.email === null} data-testid="talent-message-text" />
           <button
             type="button"
             className="button button--ghost button--sm"
-            disabled={!ready || message.trim() === ''}
-            onClick={() => { keepMessage(message.trim()); setMessage(''); }}
+            disabled={sending || message.trim() === '' || talent.email === null}
+            onClick={() => { void sendMessage(message.trim()); }}
             data-testid="talent-message-send"
           >
-            Keep the message
+            {sending ? 'Sending…' : 'Send'}
           </button>
         </div>
+        {msgProblem === null ? null : <p className="tlib__error" role="alert" data-testid="talent-message-problem">{msgProblem}</p>}
         <p className="tprof__muted" data-testid="talent-message-note">
-          Not connected yet: {talent.name} does not receive these.
-          {mail === null && tel === null ? ' No email or phone is recorded for them.' : ' Reach them directly:'}
+          {talent.email === null
+            ? `${talent.name} has no email recorded, so a message cannot reach them. Add one to their profile.`
+            : `Sent to ${talent.email}; their answer comes back to your own inbox.`}
+          {mail === null && tel === null ? '' : ' Or reach them directly:'}
           {mail === null ? null : <> <a href={mail}>{talent.email}</a></>}
           {tel === null ? null : <> <a href={tel}>{talent.phone}</a></>}
         </p>

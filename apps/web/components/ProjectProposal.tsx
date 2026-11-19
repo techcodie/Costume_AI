@@ -13,11 +13,10 @@
  *
  * ── SENDING ──
  *
- * The design's "Send to <house>" posted the proposal and marked it sent.
- * Nothing here can deliver it yet, so the button opens what sending would be,
- * to whom, and says plainly that it is not connected: print it or save it as a
- * PDF and send it yourself, then mark it sent, so the tab says where it
- * stands. Nothing claims the app sent it.
+ * "Send to <house>" mails the house's contact (Update 5, Prompt 7: the house
+ * profile's email) with a link to the printed proposal, Reply-To you. The tab
+ * says where that mail is, and the proposal reads Sent only once the mail's
+ * own row does — the server decides it, never this screen.
  *
  * ── IDENTITY ──
  *
@@ -36,6 +35,7 @@ import { newId } from '../lib/preview-store';
 import type { Part, ProposalData } from '../lib/proposal';
 import { type PreviewState } from '../lib/use-preview-doc';
 import { useRecord } from '../lib/use-record';
+import { MailState } from './MailState';
 import { RecordNote } from './RecordNote';
 
 /* ── dates: read on the client after it mounts, so the server's clock and
@@ -85,6 +85,8 @@ function useKept(projectId: string): {
   team: TeamMember[];
   teamState: PreviewState;
   details: ProjectDetails;
+  reload: () => Promise<void>;
+  sending: { mailId: string; state: string } | null;
 } {
   const proposal = useRecord<ProposalDoc | null>(projectId, PROJECT_COLLECTIONS.proposal, null);
   const team = useRecord<TeamMember[]>(projectId, PROJECT_COLLECTIONS.team, []);
@@ -93,6 +95,8 @@ function useKept(projectId: string): {
     doc: proposal.value ?? EMPTY_PROPOSAL,
     docState: proposal.state,
     save: proposal.save,
+    reload: proposal.reload,
+    sending: (proposal.value as (ProposalDoc & { sending?: { mailId: string; state: string } | null }) | null)?.sending ?? null,
     team: team.value,
     teamState: team.state,
     details: details.value,
@@ -107,7 +111,17 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
   const kept = useKept(data.project.id);
   const { doc, docState } = kept;
   const [sending, setSending] = useState(false);
+  const [sendProblem, setSendProblem] = useState<string | null>(null);
+  const [mailId, setMailId] = useState<string | null>(null);
   const ready = docState === 'ready';
+  const shownMail = mailId ?? kept.sending?.mailId ?? null;
+  const send = async (): Promise<void> => {
+    setSendProblem(null);
+    const r = await fetch(`/api/project-records/${encodeURIComponent(data.project.id)}/proposal/send`, { method: 'POST' }).catch(() => null);
+    const a = r === null ? { error: 'The studio could not be reached. Nothing was sent.' } : await r.json().catch(() => ({})) as { mailId?: string; error?: string };
+    if (r === null || !r.ok || typeof (a as { mailId?: string }).mailId !== 'string') { setSendProblem((a as { error?: string }).error ?? 'It was not sent.'); return; }
+    setMailId((a as { mailId: string }).mailId);
+  };
   const change = (next: Partial<ProposalDoc>): void => { void kept.save({ ...doc, ...next }); };
   const isOn = (k: ProposalSection): boolean => !doc.off.includes(k);
   const houseName = data.house.state === 'ok' ? data.house.value.name : null;
@@ -154,23 +168,23 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
               This production has no production house to send it to.{' '}
               <Link href={`/projects/${data.project.id}/edit`}>Choose one in Edit project details</Link>.
             </p>
-          ) : (
-            <p>
-              Sending a proposal to {houseName} from here is not connected yet. Print it or save it as a PDF and send it
-              yourself; then mark it as sent, so this tab says where it stands.
+          ) : doc.sentOn !== '' ? (
+            <p data-testid="proposal-sent-note">Sent to {houseName} {dayLabel(doc.sentOn)}.</p>
+          ) : shownMail !== null ? (
+            <p data-testid="proposal-sending">
+              To {houseName}&rsquo;s contact, with a link to the printed proposal: <MailState mailId={shownMail} sentLabel="Sent" onSent={() => { void kept.reload(); }} />
             </p>
+          ) : (
+            <p>This mails {houseName}&rsquo;s contact (the email on the house&rsquo;s profile) a link to the printed proposal, with replies to you.</p>
           )}
+          {sendProblem === null ? null : <p className="prj__note" role="alert" data-testid="proposal-send-problem">{sendProblem}</p>}
           <div className="prop__send-acts">
             <Link className="button button--ghost button--sm" href={printHref}>Print or save as PDF</Link>
-            {doc.sentOn === '' ? (
-              <button type="button" className="button button--primary button--sm" onClick={() => { change({ sentOn: isoToday() }); setSending(false); }} data-testid="proposal-mark-sent">
-                Mark as sent
+            {houseName !== null && doc.sentOn === '' && shownMail === null ? (
+              <button type="button" className="button button--primary button--sm" onClick={() => { void send(); }} data-testid="proposal-send-now">
+                Send to {houseName}
               </button>
-            ) : (
-              <button type="button" className="button button--ghost button--sm" onClick={() => { change({ sentOn: '' }); setSending(false); }} data-testid="proposal-mark-draft">
-                Mark as a draft again
-              </button>
-            )}
+            ) : null}
             <button type="button" className="button button--ghost button--sm" onClick={() => setSending(false)}>Close</button>
           </div>
         </section>

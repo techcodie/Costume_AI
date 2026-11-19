@@ -1,143 +1,148 @@
 /**
- * preview36 PHASE 3: THE DISCUSSION ROOM.
+ * preview36 PHASE 3: THE DISCUSSION ROOM — on the server since Update 5,
+ * Prompt 7, reaching the people in each group.
  *
  * What is asserted, and why it is the claim worth checking:
  *
- *   - the page says it is not connected, at the top and under the composer,
- *     and its sidebar item carries the Preview tag;
- *   - a group is made of the production's people by their keys (`actor:<id>`,
- *     `team:<id>`), through preview36's quick-add chips, and a chip with
- *     nobody behind it is off rather than selecting nothing;
- *   - a message, a picture, its decisions (who, and in order) and a comment
- *     are kept in this browser and come back after a reload, opened by the
- *     group's id;
- *   - a member added by key is in the group, and one who leaves the team is
- *     named as gone, not dropped.
+ *   - a group is made of the production's people — a studio member by account,
+ *     a team member by the email the setup keeps — through preview36's
+ *     quick-add chips; a chip with nobody reachable behind it is off;
+ *   - two people in two browsers: a message one sends appears in the other's
+ *     open thread without a reload (live), and on their bell;
+ *   - a picture's approval shows who and when to both, and the record keeps
+ *     every decision in order; a comment is kept;
+ *   - the team member known only by email is mailed the message (Mailpit),
+ *     Reply-To the author;
+ *   - all of it is there after a reload, the group opened by its id.
  *
  * Text is typed key by key (CLAUDE.md: a one-character test asserts nothing
  * about a field that loses focus).
  */
-import { expect, test } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 
-import { seedOrg, useSession } from './fixtures';
+import { expect, test, type Page } from '@playwright/test';
+
+import { seedOrg, signToken, useSession } from './fixtures';
 import { png, withOwner } from './moodboard-helpers';
 import { keptMember } from './preview-helpers';
 import { seedRecord } from './record-helpers';
 
-test('a group is made from the production’s people, and keeps its messages, pictures and decisions in this browser', async ({ page, context }) => {
-  const org = await seedOrg('room-group');
+const MAILPIT = `http://localhost:${process.env['MAILPIT_UI_PORT'] ?? '8025'}`;
+
+async function mailTo(to: string): Promise<{ Subject: string; ReplyTo?: { Address: string }[]; Text?: string } | null> {
+  const list = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`)).json() as { messages?: { ID: string }[] };
+  const id = list.messages?.[0]?.ID;
+  return id === undefined ? null : await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json() as { Subject: string; ReplyTo?: { Address: string }[]; Text?: string };
+}
+
+const openGroup = async (page: Page, id: string): Promise<void> => {
+  await page.locator(`[data-testid="room-group"][data-group="${id}"]`).click();
+  await expect(page.getByTestId('room-thread')).toHaveAttribute('data-group', id);
+};
+
+test('a group reaches its people: live in a second browser, on the bell, and by email to the one without an account', async ({ page, context, browser }) => {
+  const org = await seedOrg('room-live');
   await useSession(context, org);
-  const actor = await withOwner(async (sql) => {
-    const [c] = await sql<{ id: string }[]>`
-      insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
-      values (${org.orgId}, ${org.projectId}, 'VESNA', 'Vesna', 1, 1) returning id`;
-    const [a] = await sql<{ id: string }[]>`
-      insert into performers (org_id, name, created_by) values (${org.orgId}, 'Ines Calloway', ${org.userId}::uuid) returning id`;
-    await sql`insert into character_performers (character_id, performer_id, org_id, linked_by)
-              values (${c?.id ?? ''}, ${a?.id ?? ''}, ${org.orgId}, ${org.userId}::uuid)`;
-    return a?.id ?? '';
+  const tailorEmail = `tailor-${Date.now()}@room.e2e`;
+  // A second person in the studio, with their own session behind their own token.
+  const second = await withOwner(async (sql) => {
+    const [u] = await sql<{ id: string }[]>`insert into users (email, display_name) values (${`asha-${Date.now()}@room.e2e`}, 'Asha Rao') returning id`;
+    await sql`insert into memberships (org_id, user_id, role) values (${org.orgId}, ${u?.id ?? ''}, 'designer')`;
+    await sql`update users set display_name = 'Lead Designer' where id = ${org.userId}::uuid`;
+    const [s] = await sql<{ id: string }[]>`insert into sessions (user_id, org_id, secret_hash, expires_at)
+      values (${u?.id ?? ''}, ${org.orgId}, ${randomBytes(32).toString('hex')}, now() + interval '30 days') returning id`;
+    return { userId: u?.id ?? '', token: signToken(u?.id ?? '', s?.id ?? '') };
   });
 
   await page.goto('/discussion');
   await expect(page.getByTestId('nav-discussion')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('sidebar-preview-discussion')).toHaveText('Preview');
-  await expect(page.getByTestId('room-not-connected')).toContainText('Not connected yet');
+  await expect(page.getByTestId('room-connected')).toContainText('A message reaches the group');
   await expect(page.getByTestId('room-no-groups')).toBeVisible();
-  await seedRecord(page, org.projectId, 'team', [keptMember('m-lead', 'Meera Iyer', '', 'Costume designer')]);
+  await seedRecord(page, org.projectId, 'team', [{ ...keptMember('m-rafiq', 'Master Rafiq', '', 'Tailor'), department: 'Costume', email: tailorEmail }]);
   await page.reload();
 
   await page.getByTestId('room-new').click();
   const name = page.getByTestId('room-new-name');
   await name.pressSequentially('Ball sequence');
   await expect(name).toHaveValue('Ball sequence');
-  // Nobody on this production is a tailor yet, so that chip is off, not a no-op.
-  await expect(page.getByTestId('room-quick-tailors')).toBeDisabled();
-  await page.getByTestId('room-quick-cast').click();
+  await expect(page.getByTestId('room-quick-direction')).toBeDisabled();
   await page.getByTestId('room-quick-costume').click();
-  await expect(page.locator(`[data-testid="room-new-person"][data-person="actor:${actor}"]`)).toBeChecked();
-  await expect(page.locator('[data-testid="room-new-person"][data-person="team:m-lead"]')).toBeChecked();
+  await expect(page.locator('[data-testid="room-new-person"][data-person="team:m-rafiq"]')).toBeChecked();
+  await expect(page.locator(`[data-testid="room-new-person"][data-person="user:${second.userId}"]`)).toBeChecked();
   await expect(page.getByTestId('room-create')).toHaveText('Create group (3)');
   await page.getByTestId('room-create').click();
 
   const thread = page.getByTestId('room-thread');
   await expect(thread.getByTestId('room-member')).toHaveCount(3);
-  await expect(thread.locator(`[data-testid="room-member"][data-person="actor:${actor}"]`)).toHaveText('Ines Calloway');
-  await expect(thread.locator('[data-testid="room-member"][data-person="team:m-lead"]')).toHaveText('Meera Iyer');
+  await expect(thread.locator(`[data-testid="room-member"][data-person="email:${tailorEmail}"]`)).toHaveText('Master Rafiq (by email)');
   await expect(page.getByTestId('room-group')).toHaveCount(1);
   const groupId = await page.getByTestId('room-group').getAttribute('data-group') ?? '';
-  expect(groupId).toMatch(/.+/);
+  expect(groupId).toMatch(/^[0-9a-f-]{36}$/);
 
-  const text = page.getByTestId('room-text');
-  await text.pressSequentially('Fittings move to Thursday.');
-  await page.getByTestId('room-send').click();
-  await expect(page.getByTestId('room-message')).toHaveCount(1);
-  await expect(page.getByTestId('room-message')).toContainText('Fittings move to Thursday.');
-  await expect(page.getByTestId('room-send-note')).toContainText('nobody in the group receives it');
+  // The second person opens the same group in their own browser.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, { ...org, userId: second.userId, token: second.token });
+    const asha = await other.newPage();
+    await asha.goto('/discussion');
+    await openGroup(asha, groupId);
+    await expect(asha.getByTestId('room-empty')).toBeVisible();
 
-  // A picture with a caption: awaiting review, approved, then rejected; the record keeps both, in order.
-  await page.getByTestId('room-attach').setInputFiles({ name: 'coat.png', mimeType: 'image/png', buffer: png(8, 8, [120, 40, 40]) });
-  await expect(page.getByTestId('room-picture-ready')).toContainText('coat.png');
-  await text.pressSequentially('The revised coat');
-  await page.getByTestId('room-send').click();
-  await expect(page.getByTestId('room-message')).toHaveCount(2);
-  const picture = page.getByTestId('room-message').filter({ has: page.getByTestId('room-review-state') });
-  await expect(picture).toHaveCount(1);
-  await expect(picture.getByTestId('room-review-state')).toHaveText('Awaiting review');
-  await picture.getByTestId('room-approve').click();
-  await expect(picture.getByTestId('room-review-state')).toHaveText(/^Approved by You · /);
-  await picture.getByTestId('room-reject').click();
-  await expect(picture.getByTestId('room-review-state')).toHaveText(/^Rejected by You · /);
-  await expect(picture.getByTestId('room-approve')).toHaveAttribute('aria-pressed', 'false');
-  // The whole record, in the order it was made.
-  await expect(picture.getByTestId('room-decisions').locator('li')).toHaveText([/^You approved · /, /^You rejected · /]);
+    const text = page.getByTestId('room-text');
+    await text.pressSequentially('Fittings move to Thursday.');
+    await page.getByTestId('room-send').click();
+    await expect(page.getByTestId('room-message')).toHaveCount(1);
+    // Live: in the other browser with no reload.
+    await expect(asha.getByTestId('room-message')).toContainText('Fittings move to Thursday.');
+    await expect(asha.getByTestId('bell-count')).toHaveText('1');
 
-  const comment = picture.getByTestId('room-comment-text');
-  await comment.pressSequentially('Collar is a touch tight.');
-  await expect(comment).toHaveValue('Collar is a touch tight.');
-  await picture.getByTestId('room-comment-post').click();
-  await expect(picture.getByTestId('room-comment')).toHaveCount(1);
-  await expect(picture.getByTestId('room-comment')).toContainText('Collar is a touch tight.');
+    // A picture: approved in the other browser, then shown with who and when to both.
+    await page.getByTestId('room-attach').setInputFiles({ name: 'coat.png', mimeType: 'image/png', buffer: png(8, 8, [120, 40, 40]) });
+    await expect(page.getByTestId('room-picture-ready')).toContainText('coat.png');
+    await text.pressSequentially('The revised coat');
+    await page.getByTestId('room-send').click();
+    const pictureOf = (p: Page) => p.getByTestId('room-message').filter({ has: p.getByTestId('room-review-state') });
+    await expect(pictureOf(asha)).toHaveCount(1);
+    await expect(pictureOf(asha).getByTestId('room-review-state')).toHaveText('Awaiting review');
+    await pictureOf(asha).getByTestId('room-approve').click();
+    await expect(pictureOf(page).getByTestId('room-review-state')).toHaveText(/^Approved by Asha Rao · /);
+    await expect(pictureOf(asha).getByTestId('room-review-state')).toHaveText(/^Approved by Asha Rao · /);
+    await pictureOf(page).getByTestId('room-reject').click();
+    await expect(pictureOf(asha).getByTestId('room-review-state')).toHaveText(/^Rejected by Lead Designer · /);
+    await expect(pictureOf(page).getByTestId('room-decisions').locator('li')).toHaveText([/^Asha Rao approved · /, /^Lead Designer rejected · /]);
 
-  // Kept: after a reload the group is opened by its id, with all of it there.
+    const comment = pictureOf(asha).getByTestId('room-comment-text');
+    await comment.pressSequentially('Collar is a touch tight.');
+    await expect(comment).toHaveValue('Collar is a touch tight.');
+    await pictureOf(asha).getByTestId('room-comment-post').click();
+    await expect(pictureOf(page).getByTestId('room-comment')).toContainText('Collar is a touch tight.');
+  } finally {
+    await other.close();
+  }
+
+  // The member without an account was mailed the first message, with replies to its author.
+  await expect.poll(async () => (await mailTo(tailorEmail))?.Subject ?? '', { timeout: 30_000 }).toBe('Lead Designer in Ball sequence');
+  const mail = await mailTo(tailorEmail);
+  expect(mail?.ReplyTo?.[0]?.Address).toBe((await withOwner((sql) => sql<{ email: string }[]>`select email from users where id = ${org.userId}::uuid`))[0]?.email);
+
+  // On the server: after a reload, opened by its id, with all of it there.
   await page.reload();
-  await page.locator(`[data-testid="room-group"][data-group="${groupId}"]`).click();
+  await openGroup(page, groupId);
   await expect(page.getByTestId('room-message')).toHaveCount(2);
   const again = page.getByTestId('room-message').filter({ has: page.getByTestId('room-review-state') });
-  await expect(again.getByTestId('room-review-state')).toHaveText(/^Rejected by You · /);
-  await expect(again.getByTestId('room-comment')).toContainText('Collar is a touch tight.');
+  await expect(again.getByTestId('room-review-state')).toHaveText(/^Rejected by Lead Designer · /);
   await expect(again.getByRole('img', { name: 'The revised coat' })).toBeVisible();
 });
 
-test('a member is added by their key, and one who leaves the team is named as gone, not dropped', async ({ page, context }) => {
-  const org = await seedOrg('room-members');
+test('a team member with no email cannot be picked, and is said why', async ({ page, context }) => {
+  const org = await seedOrg('room-noemail');
   await useSession(context, org);
   await page.goto('/discussion');
-  await expect(page.getByTestId('room-no-groups')).toBeVisible();
-  const director = { ...keptMember('m-dir', 'Bilal Khan', '', 'Director'), department: 'Direction' };
-  await seedRecord(page, org.projectId, 'team', [keptMember('m-asha', 'Asha Rao', '', 'Assistant'), director]);
+  await seedRecord(page, org.projectId, 'team', [{ ...keptMember('m-dir', 'Bilal Khan', '', 'Director'), department: 'Direction' }]);
   await page.reload();
-
   await page.getByTestId('room-new').click();
-  await page.getByTestId('room-new-name').pressSequentially('Fittings');
-  await page.getByTestId('room-quick-costume').click();
-  await expect(page.locator('[data-testid="room-new-person"][data-person="team:m-dir"]')).not.toBeChecked();
-  await page.getByTestId('room-create').click();
-  const thread = page.getByTestId('room-thread');
-  await expect(thread.getByTestId('room-member')).toHaveCount(2);
-  await expect(page.getByTestId('room-group')).toHaveCount(1);
-  const groupId = await page.getByTestId('room-group').getAttribute('data-group') ?? '';
-  expect(groupId).toMatch(/.+/);
-
-  await page.getByTestId('room-add-member').selectOption('team:m-dir');
-  await page.getByTestId('room-add').click();
-  await expect(thread.getByTestId('room-member')).toHaveCount(3);
-  await expect(thread.locator('[data-testid="room-member"][data-person="team:m-dir"]')).toHaveText('Bilal Khan');
-
-  // Asha leaves the team; the group still holds her place and says so.
-  // Asha leaves the team: removed by her id, as the setup's Remove sends it.
-  await seedRecord(page, org.projectId, 'team', [director], ['m-asha']);
-  await page.reload();
-  await page.locator(`[data-testid="room-group"][data-group="${groupId}"]`).click();
-  await expect(thread.getByTestId('room-member')).toHaveCount(3);
-  await expect(thread.locator('[data-testid="room-member"][data-person="team:m-asha"]')).toHaveText('Someone no longer on this production');
+  const person = page.locator('[data-testid="room-new-person"][data-person="team:m-dir"]');
+  await expect(person).toBeDisabled();
+  await expect(page.locator('label', { has: person })).toContainText('no email in the setup, so nothing could reach them');
+  await expect(page.getByTestId('room-quick-direction')).toBeDisabled();
 });

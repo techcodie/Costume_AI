@@ -44,5 +44,7 @@ export interface MailStatus {
 export function mailLabel(status: MailStatus['status'], lastError: string | null, configured: boolean): string {
   if (status === 'sent') return 'Sent';
   if (status === 'failed') return `Could not send: ${lastError ?? 'the mail server refused it'}`;
-  return configured ? 'Sending…' : 'Not sent — email is not set up yet';
+  if (!configured) return 'Not sent — email is not set up yet';
+  // A refusal it will retry is still a refusal now: said, never dressed as "Sending…" (Update 5, Prompt 7).
+  return lastError === null ? 'Sending…' : `Could not send: ${lastError} — trying again`;
 }

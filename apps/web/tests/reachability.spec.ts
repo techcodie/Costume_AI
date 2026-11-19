@@ -387,7 +387,7 @@ const SIGNED_OUT_OFFERS_FORM = [
   // Update 4, Phase 8: Plans & pricing, Customer care, and the eight roles.
   '/plans', '/care',
   // Update 5, Prompt 6: your home and your account.
-  '/home', '/account',
+  '/home', '/account', '/account/notifications',
 ];
 
 /*
