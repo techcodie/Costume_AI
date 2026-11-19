@@ -3164,3 +3164,55 @@ timed out at start — the machine slept mid-run. Both logs are kept
   `PUBLIC_WEB_URL=https://costumedesigner.live` for mail links; the configured
   credential's first sign-in becomes the owner's password.
 - Nothing pushed; CI has not run.
+
+## Prompt 7 (Update 5) — messages, notifications, and every action that reaches a person
+
+Stacked on Prompt 6's branch (`api/u5-07-messages`), not merged; nothing pushed.
+
+- [x] 7a. Tables: `0124_messaging.sql` — discussion groups, members (account or email, never neither), messages (paged by created_at, id), decisions (append-only by trigger), comments; notifications and per-kind email prefs; talent messages, call requests, care messages (each naming its `mail_outbox` row); `proposals.send_mail_id` — `6cab2aa`
+- [x] 7b. API: `/v1/discussion/*`, `/v1/notifications*`, `/v1/care/{messages,calls}`, `/v1/talent/:id/messages`, `/v1/projects/:id/proposal/send`, hire mails the freelancer, `.ics` builder, inline mail attachments, importers for kept rooms and talent messages — `df1b386`
+- [x] 7c. Web: Discussion room on the server (live), Ask/Care send with delivery state, freelancer messages by email, proposal send, look-note notifications, the bell and `/account/notifications`, `MailState` — `12415fb`, `b1df6e1`
+- [x] 7d. Tests: API `messaging.test.ts` (10); web `discussion-room` (two browsers, live, Mailpit), `messages-reach`, and the ask/care/proposal/talent/looks specs rewritten — `df1b386`, `12415fb`
+
+**Decisions.**
+- A proposal is sent when its mail is: `send_mail_id` names the mail and the
+  proposal is settled from that row whenever it is read (status `sent`, dated by
+  the mail, versioned once). "Mark as sent" is gone from the screen.
+- The proposal mail links to the printed proposal rather than attaching a PDF:
+  rendering it server-side with Playwright is a headless browser on the server,
+  not added on deploy day. Prompt 19 (hardening) is where it belongs.
+- The care address is `CARE_EMAIL`, default D19's `help@costumedesigner.live`,
+  until Prompt 12 makes it a setting.
+- A call's `.ics` is RFC 5545 (TZID start, DURATION, CRLF, folded at 75 octets),
+  carried inline in the outbox (`{filename, contentType, text}`), not as a file.
+- A refused mail the worker will retry now reads "Could not send: <reason> —
+  trying again", never "Sending…".
+- Group members are studio members (accounts) and the setup's team (email);
+  actors and workshops join groups once they have accounts or emails (Prompt 8).
+  A kept room's decisions, made under names, import as comments saying who
+  decided what — never attributed to the importer.
+- The guest walk names the new `/v1/discussion` and `/v1/notifications` routes
+  as reachable; inside, a guest sees only their own groups and cannot make one.
+
+**Runner output, this session, on `b1df6e1`** (`caffeinate`, so the run cannot sleep):
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1426 passed (1426)
+apps/api           vitest          Test Files  92 passed (92) / Tests  1635 passed (1635)
+pnpm test:no-skips                 db 1426, api 1635, web 165 files — 0 skipped; red only for the llm price
+                                   guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area)
+                                   1 failed / 1072 passed (37.9m) — load average 16
+  the one: talent-market.spec.ts:73 (the marketplace price sort read a card before it re-sorted;
+  expected 950000, received 120000) — a spec this prompt did not touch, last changed in 34acbc4
+  (techcodie, Update 4's merge). Evidence copied first; alone: 4 passed (1.1m). Reported, not changed.
+```
+
+- `packages/**` changes for Ritik: migration 0124, Drizzle, constraint tests.
+- Shared surfaces: `components/MenuBar.tsx` (the bell), `DiscussionRoom`,
+  `AskDesk`, `CustomerCare`, `TalentExtras`, `ProjectProposal`, `LookReviewDesk`;
+  new `MailState`, `NotificationBell`, `NotificationPrefs`, `KeptRoomsImport`;
+  `ux.css` registers `mail` and `bell`; `lib/nav.ts` drops Discussion's Preview.
+- Deploying: `CARE_EMAIL` if not the D19 default; `PUBLIC_WEB_URL` (Prompt 6).
+- Nothing pushed; CI has not run.
