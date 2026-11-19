@@ -7995,6 +7995,83 @@ describe('accounts (0123): every CHECK refuses its bad row, by name', () => {
   });
 });
 
+describe('messaging (0124): every CHECK refuses its bad row, by name', () => {
+  const ids = { group: '', message: '', talent: '' };
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, ...row };
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  beforeAll(async () => {
+    ids.group = await one(sql`insert into discussion_groups (org_id, project_id, name, created_by) values (${ORG}, ${projectId}, 'Costume team', ${userId}) returning id`);
+    ids.message = await one(sql`insert into discussion_messages (org_id, group_id, author_id, body) values (${ORG}, ${ids.group}, ${userId}, 'First look') returning id`);
+    ids.talent = await one(sql`insert into talent_profiles (org_id, name, role, created_by) values (${ORG}, 'Wren Hollis', 'surface_design', ${userId}) returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    discussion_groups: () => ({ project_id: projectId, name: 'Directors', created_by: userId }),
+    discussion_members: () => ({ group_id: ids.group, email: `m${Math.random().toString(36).slice(2)}@room.test`, display_name: 'Ravi Kale', created_by: userId }),
+    discussion_messages: () => ({ group_id: ids.group, author_id: userId, body: 'Collar fixed' }),
+    discussion_decisions: () => ({ message_id: ids.message, state: 'approved', by_user: userId }),
+    discussion_comments: () => ({ message_id: ids.message, by_user: userId, body: 'Looks right' }),
+    notifications: () => ({ user_id: userId, kind: 'discussion', title: 'A new message' }),
+    notification_prefs: () => ({ user_id: userId, kind: `k${Math.random().toString(36).slice(2, 8).replace(/[0-9]/g, 'x')}`, email: true }),
+    talent_messages: () => ({ talent_id: ids.talent, author_id: userId, body: 'Swatches by Friday?' }),
+    call_requests: () => ({ user_id: userId, topic: 'Support', on_date: '2026-12-01', at_time: '11:30', minutes: 30, time_zone: 'Asia/Kolkata', name: 'Ira Sen', email: 'ira@care.test' }),
+    care_messages: () => ({ user_id: userId, subject: 'Help', body: 'The print looks off.' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['discussion_groups_client_id_usable', 'discussion_groups', { client_id: ' ' }],
+    ['discussion_groups_name_usable', 'discussion_groups', { name: ' ' }],
+    ['discussion_groups_kind_valid', 'discussion_groups', { kind: 'nope' }],
+    ['discussion_members_reachable', 'discussion_members', { user_id: null, email: null }],
+    ['discussion_members_email_shape', 'discussion_members', { email: 'nobody' }],
+    ['discussion_members_display_name_usable', 'discussion_members', { display_name: ' ' }],
+    ['discussion_members_kind_valid', 'discussion_members', { kind: 'nope' }],
+    ['discussion_messages_client_id_usable', 'discussion_messages', { client_id: ' ' }],
+    ['discussion_messages_body_usable', 'discussion_messages', { body: ' ' }],
+    ['discussion_messages_has_content', 'discussion_messages', { body: null, file_id: null }],
+    ['discussion_decisions_state_valid', 'discussion_decisions', { state: 'maybe' }],
+    ['discussion_comments_body_usable', 'discussion_comments', { body: ' ' }],
+    ['notifications_kind_shape', 'notifications', { kind: 'Bad Kind' }],
+    ['notifications_title_usable', 'notifications', { title: ' ' }],
+    ['notifications_body_usable', 'notifications', { body: '' }],
+    ['notifications_link_in_app', 'notifications', { link: 'https://elsewhere.example/x' }],
+    ['notification_prefs_kind_shape', 'notification_prefs', { kind: 'Bad Kind' }],
+    ['talent_messages_client_id_usable', 'talent_messages', { client_id: ' ' }],
+    ['talent_messages_body_usable', 'talent_messages', { body: ' ' }],
+    ['call_requests_topic_valid', 'call_requests', { topic: 'Gossip' }],
+    ['call_requests_at_time_shape', 'call_requests', { at_time: '25:00' }],
+    ['call_requests_minutes_valid', 'call_requests', { minutes: 20 }],
+    ['call_requests_time_zone_usable', 'call_requests', { time_zone: ' ' }],
+    ['call_requests_name_usable', 'call_requests', { name: ' ' }],
+    ['call_requests_email_shape', 'call_requests', { email: 'nobody' }],
+    ['call_requests_page_usable', 'call_requests', { page: ' ' }],
+    ['care_messages_subject_usable', 'care_messages', { subject: ' ' }],
+    ['care_messages_body_usable', 'care_messages', { body: ' ' }],
+    ['care_messages_contact_usable', 'care_messages', { contact: ' ' }],
+    ['care_messages_page_usable', 'care_messages', { page: '' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+  });
+
+  it('a decision is never edited or removed, but goes with its message', async () => {
+    const m = await one(sql`insert into discussion_messages (org_id, group_id, author_id, body) values (${ORG}, ${ids.group}, ${userId}, 'Second look') returning id`);
+    const d = await one(sql`insert into discussion_decisions (org_id, message_id, state, by_user) values (${ORG}, ${m}, 'approved', ${userId}) returning id`);
+    await expectCheckViolation('discussion_decisions_append_only', () => sql`update discussion_decisions set state = 'rejected' where id = ${d}::uuid`);
+    await expectCheckViolation('discussion_decisions_append_only', () => sql`delete from discussion_decisions where id = ${d}::uuid`);
+    await sql`delete from discussion_messages where id = ${m}::uuid`;
+    expect((await sql`select id from discussion_decisions where id = ${d}::uuid`).length).toBe(0);
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8483,6 +8560,25 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['invitations', 'expires_at', 'invitations_expiry_after_start'],
     ['project_members', 'role', 'project_members_role_valid'],
     ['project_members', 'role', 'project_members_cast_has_character'],
+    // 0124: bare expressions over these columns, sound only while each is NOT NULL.
+    ['discussion_groups', 'name', 'discussion_groups_name_usable'],
+    ['discussion_groups', 'kind', 'discussion_groups_kind_valid'],
+    ['discussion_members', 'display_name', 'discussion_members_display_name_usable'],
+    ['discussion_members', 'kind', 'discussion_members_kind_valid'],
+    ['discussion_decisions', 'state', 'discussion_decisions_state_valid'],
+    ['discussion_comments', 'body', 'discussion_comments_body_usable'],
+    ['notifications', 'kind', 'notifications_kind_shape'],
+    ['notifications', 'title', 'notifications_title_usable'],
+    ['notification_prefs', 'kind', 'notification_prefs_kind_shape'],
+    ['talent_messages', 'body', 'talent_messages_body_usable'],
+    ['call_requests', 'topic', 'call_requests_topic_valid'],
+    ['call_requests', 'at_time', 'call_requests_at_time_shape'],
+    ['call_requests', 'minutes', 'call_requests_minutes_valid'],
+    ['call_requests', 'time_zone', 'call_requests_time_zone_usable'],
+    ['call_requests', 'name', 'call_requests_name_usable'],
+    ['call_requests', 'email', 'call_requests_email_shape'],
+    ['care_messages', 'subject', 'care_messages_subject_usable'],
+    ['care_messages', 'body', 'care_messages_body_usable'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -10137,6 +10233,41 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'saved_videos_video_url_shape',
       'user_preferences_key_shape',
       'user_preferences_value_bounded',
+      /*
+       * 0124 · messaging. Optional columns say `IS NULL OR` first; reachable and
+       * has_content are built from IS NOT NULL, which is total; every other one
+       * is over a NOT NULL column, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'discussion_groups_client_id_usable',
+      'discussion_groups_name_usable',
+      'discussion_groups_kind_valid',
+      'discussion_members_reachable',
+      'discussion_members_email_shape',
+      'discussion_members_display_name_usable',
+      'discussion_members_kind_valid',
+      'discussion_messages_client_id_usable',
+      'discussion_messages_body_usable',
+      'discussion_messages_has_content',
+      'discussion_decisions_state_valid',
+      'discussion_comments_body_usable',
+      'notifications_kind_shape',
+      'notifications_title_usable',
+      'notifications_body_usable',
+      'notifications_link_in_app',
+      'notification_prefs_kind_shape',
+      'talent_messages_client_id_usable',
+      'talent_messages_body_usable',
+      'call_requests_topic_valid',
+      'call_requests_at_time_shape',
+      'call_requests_minutes_valid',
+      'call_requests_time_zone_usable',
+      'call_requests_name_usable',
+      'call_requests_email_shape',
+      'call_requests_page_usable',
+      'care_messages_subject_usable',
+      'care_messages_body_usable',
+      'care_messages_contact_usable',
+      'care_messages_page_usable',
       /*
        * 0123 · accounts. A persona and a user agent say `IS NULL OR` first;
        * the cast and accepted iffs are equalities of IS NULL tests over NOT NULL

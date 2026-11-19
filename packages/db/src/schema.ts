@@ -4928,6 +4928,7 @@ export const proposals = pgTable('proposals', {
   status: text('status').notNull().default('draft'),
   sentAt: timestamp('sent_at', { withTimezone: true }),
   sentToHouseId: uuid('sent_to_house_id'),
+  sendMailId: uuid('send_mail_id'),
   decidedAt: timestamp('decided_at', { withTimezone: true }),
   decidedBy: uuid('decided_by'),
   createdBy: uuid('created_by').notNull(),
@@ -5390,5 +5391,121 @@ export const projectMembers = pgTable('project_members', {
   userId: uuid('user_id').notNull(),
   role: text('role').notNull(),
   characterId: uuid('character_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0124 · Update 5, Prompt 7 — messages and notifications (see the migration). */
+
+export const discussionGroups = pgTable('discussion_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id'),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('custom'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const discussionMembers = pgTable('discussion_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  userId: uuid('user_id'),
+  email: text('email'),
+  displayName: text('display_name').notNull(),
+  kind: text('kind').notNull().default('team'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const discussionMessages = pgTable('discussion_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  clientId: text('client_id'),
+  authorId: uuid('author_id').notNull(),
+  body: text('body'),
+  fileId: uuid('file_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+});
+
+export const discussionDecisions = pgTable('discussion_decisions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  messageId: uuid('message_id').notNull(),
+  state: text('state').notNull(),
+  byUser: uuid('by_user').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const discussionComments = pgTable('discussion_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  messageId: uuid('message_id').notNull(),
+  byUser: uuid('by_user').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  body: text('body').notNull(),
+});
+
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  body: text('body'),
+  link: text('link'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+});
+
+export const notificationPrefs = pgTable('notification_prefs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').notNull(),
+  email: boolean('email').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const talentMessages = pgTable('talent_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  talentId: uuid('talent_id').notNull(),
+  clientId: text('client_id'),
+  authorId: uuid('author_id').notNull(),
+  body: text('body').notNull(),
+  mailId: uuid('mail_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const callRequests = pgTable('call_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  topic: text('topic').notNull(),
+  onDate: date('on_date').notNull(),
+  atTime: text('at_time').notNull(),
+  minutes: integer('minutes').notNull(),
+  timeZone: text('time_zone').notNull(),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  page: text('page'),
+  mailId: uuid('mail_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const careMessages = pgTable('care_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  subject: text('subject').notNull(),
+  body: text('body').notNull(),
+  contact: text('contact'),
+  page: text('page'),
+  mailId: uuid('mail_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
