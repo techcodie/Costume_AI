@@ -3086,3 +3086,81 @@ apps/web playwright (every spec outside the body-simulation area)
   the server; new `KeptImports`, `ServerDocument` (in `ServerMedia`).
   `lib/nav.ts` loses two Preview flags. `lib/files.ts` gains `removeUploadedFile`.
 - Nothing pushed; CI has not run.
+
+## Prompt 6 (Update 5) — accounts for the eight roles
+
+Stacked on Prompt 5's branch (`api/u5-06-accounts`), not merged; nothing pushed.
+
+- [x] 6a. Tables: `0123_accounts.sql` — users' persona, platform admin and verified; `guest` memberships; credentials, sessions, email tokens, profile answers (no org_id; reached only through `app.auth_*` SECURITY DEFINER functions), invitations and project members (standard policy) — `1251fdf`
+- [x] 6b. API: sign-up, sign-in, refresh, logout, verify (+ resend), forgot, reset, password, sessions, demo (DEMO_MODE only), roles, invitations, `/v1/me` additions, guests confined — `a612fcd`
+- [x] 6c. Web: `/sign-in`, `/sign-up/[persona]`, `/verify`, `/forgot`, `/reset/[token]`, `/invite/[token]`, `/home`, `/account`, role navigation, verification banner, refresh middleware — `98cef71`
+- [x] 6d. Tests: API (accounts 23, guest walk 3, same-work 2, ways-in 7) and web (sign-in moved to `/sign-in`, accounts.spec for all eight roles through Mailpit) — `a612fcd`, `98cef71`
+
+**Decisions.**
+- Signing in happens before there is an organisation, and the API connects as a
+  role RLS binds with no owner connection. So the auth tables carry no org_id
+  and are reachable only through narrow definer functions; their policy compares
+  `user_id` with the org context and the nil uuid (no context raises — the
+  planner only evaluates `app.current_org()` against a column — and any context
+  matches nothing). rls.test seeds real rows through the functions and proves a
+  member reads none and cannot plant a credential.
+- A token without `sid` is still accepted: only the JWT secret can mint one,
+  every sign-in's token names a session, and the API's own test helpers sign
+  `sub`-only tokens. A token naming a revoked session is refused within 60 s
+  (per-process cache; Redis would be needed for a second API process).
+- Cast, crew and directors sign up only from an invitation (it fixes their role
+  and email); the five roles with their own studio get it named from their first
+  answer, with a first production, "My first production", since every page is a
+  production's.
+- The configured `AUTH_EMAIL`/`AUTH_PASSWORD_HASH` signs in while no account has
+  a password, then becomes that owner's password (platform admin) and is ignored.
+- The throttle's cap across sources is per instance now: 60/min for sign-in,
+  120/min for the account actions (10 was sized for one credential); the
+  per-source backoff is unchanged. Found when accounts.spec hit the cap.
+- `/v1/files/:id/url` is NOT on the guest allowlist yet: its inside check (only
+  files a guest may see) arrives with the portals (Prompt 8). Safe direction.
+- The questions live only in the API (`accounts/roles.ts`, `GET /v1/roles`); the
+  web keeps the tiles. `RoleProfile` (answers kept in the browser) is gone.
+- Two tests whose premise this changes were replaced, not deleted, and say so:
+  `no-signup` → `ways-in` (the exact routes that may create a person or tenant),
+  `login-touches-no-database` → `login-same-work` (an unknown email and a wrong
+  password send the same statements and run argon2 once each). For Ritik's review.
+
+**Not built here.** Changing your email (with re-verification), the organisation
+switcher, seeded demo users for `DEMO_MODE`, the portals the cast and director
+nav entries point at (Prompt 8 — until then they land on `/home`).
+
+**Found during the run, fixed.** `tests/global-setup.ts` resets the schema AFTER
+Playwright starts the servers, wiping the sign-in identity prepare-db seeded; a
+sign-in never needed those rows until now. Seeded again in global setup
+(`tests/e2e-identity.ts`).
+
+**Mutation check (A.8).** `/v1/events` removed from the guest allowlist: `×
+reaches exactly the allowlisted routes`, naming `- "GET /v1/events"`; restored.
+
+**Runner output, this session, on `98cef71`:**
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1376 passed (1376)
+apps/api           vitest          Test Files  91 passed (91) / Tests  1625 passed (1625)
+pnpm test:no-skips (re-run)        db 1376, api 1625 (91 files), web 164 files — 0 skipped; red only for the
+                                   llm price guard (C.4 (4), Prompt 10)
+apps/web playwright (re-run, every spec outside the body-simulation area)
+                                   1070 passed (27.9m)
+```
+
+The first no-skips and web steps of the same job were invalid: the API step took
+6,653 s and a presigned PUT came back 403 (an expired URL), and the web server
+timed out at start — the machine slept mid-run. Both logs are kept
+(`ns.first`, `web.first`); the re-run above is the result.
+
+- `packages/**` changes for Ritik: migration 0123, Drizzle, constraint and RLS tests.
+- Shared surfaces: `components/Sidebar.tsx` and `MenuBar.tsx` filter by role,
+  `PageShell` carries the banner, `StatePanels`'s `NoSession` links to `/sign-in`,
+  `SignInForm` removed. `tests/scene-studio.spec.ts` (Ritik's) — one assertion
+  follows the panel to `/sign-in`.
+- **Deploying this branch:** run migrations 0121–0123; set
+  `PUBLIC_WEB_URL=https://costumedesigner.live` for mail links; the configured
+  credential's first sign-in becomes the owner's password.
+- Nothing pushed; CI has not run.
