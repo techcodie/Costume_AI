@@ -158,8 +158,8 @@ export const GROUPS: NavGroup[] = [
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
       { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
-      /* preview36 layer 29: groups, messages and picture approvals. Kept in this browser for now. */
-      { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion', preview: true },
+      /* preview36 layer 29: groups, messages and picture approvals — on the server, reaching people (Update 5, Prompt 7). */
+      { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion' },
       { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
       /* preview36: Video transcription, last in My Space as the design adds it.
          Saved for the team (Update 5, Prompt 5); transcribing automatically is not connected (D13). */
