@@ -30,12 +30,21 @@ const ANY = '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b';
 
 /* Every route a guest's token may reach. A new one under an allowlisted prefix is a decision: add it here, or move it. */
 const GUEST_ROUTES = [
+  /* Prompt 7: the Discussion room (inside, a guest reads and writes only in groups they belong to,
+     and is refused making, renaming or removing one) and their own notifications. */
   'DELETE /v1/auth/sessions/:id',
+  'DELETE /v1/discussion/groups/:id',
   'GET /v1/auth/sessions',
+  'GET /v1/discussion/groups/:id/messages',
+  'GET /v1/discussion/projects/:projectId',
   'GET /v1/events',
   'GET /v1/invitations/:token',
   'GET /v1/me',
+  'GET /v1/notifications',
+  'GET /v1/notifications/prefs',
+  'GET /v1/notifications/unread',
   'GET /v1/roles',
+  'PATCH /v1/discussion/groups/:id',
   'POST /v1/auth/demo',
   'POST /v1/auth/forgot',
   'POST /v1/auth/login',
@@ -46,7 +55,14 @@ const GUEST_ROUTES = [
   'POST /v1/auth/signup',
   'POST /v1/auth/verify',
   'POST /v1/auth/verify/resend',
+  'POST /v1/discussion/groups/:id/messages',
+  'POST /v1/discussion/messages/:id/comments',
+  'POST /v1/discussion/messages/:id/decisions',
+  'POST /v1/discussion/projects/:projectId/groups',
   'POST /v1/invitations/:token/accept',
+  'POST /v1/notifications/look-note',
+  'POST /v1/notifications/read',
+  'PUT /v1/notifications/prefs',
 ];
 
 let app: FastifyInstance;

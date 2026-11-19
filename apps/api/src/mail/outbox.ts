@@ -10,6 +10,8 @@ import type { OrgTx } from '../org-context.js';
 
 export type MailKind = 'verify' | 'reset' | 'invite' | 'notify' | 'care' | 'receipt';
 
+export type MailAttachment = { fileId: string; filename: string } | { filename: string; contentType: string; text: string };
+
 export interface MailDraft {
   to: string;
   replyTo?: string | null;
@@ -17,7 +19,8 @@ export interface MailDraft {
   text: string;
   html?: string | null;
   kind: MailKind;
-  attachments?: { fileId: string; filename: string }[];
+  /** A stored file by id, or a small generated text (a calendar invitation) carried inline (Update 5, Prompt 7). */
+  attachments?: MailAttachment[];
 }
 
 export async function enqueueMail(tx: OrgTx, who: { orgId: string; userId: string }, mail: MailDraft): Promise<string> {

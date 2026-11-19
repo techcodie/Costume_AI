@@ -47,6 +47,8 @@ import { registerImports } from './imports.js';
 import { registerProductionRecords } from './routes/production-records.js';
 import { registerKnowledge } from './routes/knowledge.js';
 import { registerInvitations } from './routes/invitations.js';
+import { registerDiscussion } from './routes/discussion.js';
+import { registerMessaging } from './routes/messaging.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
@@ -163,6 +165,8 @@ export interface ServerOptions {
   publicUrl?: string | undefined;
   /** POST /v1/auth/demo exists only when true (DEMO_MODE=1). */
   demoMode?: boolean | undefined;
+  /** Where care messages and call requests go (D19's default until Prompt 12 makes it a setting). */
+  careEmail?: string | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -780,6 +784,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     app.addHook('onClose', async () => { await events.close(); });
   }
   registerEvents(app, sql, events);
+  // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
+  registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
+  registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000', careEmail: options.careEmail ?? 'help@costumedesigner.live' });
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);
   registerKnowledge(app, orgRoute, storage);

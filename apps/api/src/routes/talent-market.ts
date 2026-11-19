@@ -12,6 +12,9 @@
  */
 import type { FastifyInstance } from 'fastify';
 
+import { enqueueMail } from '../mail/outbox.js';
+import { layout } from '../mail/templates/layout.js';
+
 import type { OrgRouteWrapper } from '../app.js';
 import { UUID, readFields, registerLibrary, unknownFields, type Field, type LibrarySpec } from '../library.js';
 import type { OrgTx } from '../org-context.js';
@@ -203,7 +206,24 @@ export function registerTalentMarket(app: FastifyInstance, orgRoute: OrgRouteWra
     const vals: unknown[] = [membership.orgId, membership.userId, ...values.values()];
     const [row] = await tx.unsafe<{ id: string }[]>(`insert into talent_jobs (${cols.map((c) => `"${c}"`).join(', ')}) values (${vals.map((_, i) => `$${i + 1}`).join(', ')}) returning id`, vals as never[]);
     const [job] = await readJobs(tx, 'j.id = $1::uuid', [row?.id ?? '']);
-    return reply.code(201).send({ job });
+    /* A hire reaches the person (Update 5, Prompt 7): a mail to their address, Reply-To whoever hired them. */
+    let mailId: string | null = null;
+    const talentId = values.get('talent_id');
+    if (typeof talentId === 'string') {
+      const [t] = await tx<{ name: string; email: string | null }[]>`select name, email from talent_profiles where id = ${talentId}::uuid`;
+      const [me] = await tx<{ email: string; name: string }[]>`select email, coalesce(display_name, email) as name from users where id = ${membership.userId}::uuid`;
+      if (t?.email != null && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t.email)) {
+        mailId = await enqueueMail(tx, membership, {
+          to: t.email, kind: 'notify', replyTo: me?.email ?? null,
+          ...layout({
+            subject: `${me?.name ?? 'A costume designer'} would like to hire you: ${String(values.get('title') ?? '')}`,
+            heading: `${me?.name ?? 'A costume designer'} would like to hire you`,
+            paragraphs: [String(values.get('title') ?? ''), String(values.get('brief') ?? ''), 'Reply to this mail to agree the work with them.'].filter((x) => x !== ''),
+          }),
+        });
+      }
+    }
+    return reply.code(201).send({ job, mailId });
   }));
 
   app.patch('/v1/talent-jobs/:id', orgRoute(async ({ tx, request, reply }) => {

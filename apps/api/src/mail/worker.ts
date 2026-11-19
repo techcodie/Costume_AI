@@ -22,6 +22,7 @@ import type postgres from 'postgres';
 import { ORG_SETTING } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import type { MailConfig } from './config.js';
+import type { MailAttachment } from './outbox.js';
 
 export const MAX_ATTEMPTS = 5;
 /** Seconds before try 2, 3, 4 and 5. */
@@ -30,7 +31,7 @@ const BATCH = 20;
 
 interface Claimed {
   id: string; to_email: string; reply_to: string | null; subject: string; text_body: string;
-  html_body: string | null; attachments: { fileId: string; filename: string }[]; attempts: number;
+  html_body: string | null; attachments: MailAttachment[]; attempts: number;
 }
 
 export interface MailWorker { stop(): Promise<void>; runOnce(): Promise<void> }
@@ -59,14 +60,16 @@ export function startMailWorker(options: {
       return body(tx);
     }) as Promise<T>;
 
-  async function attachmentsFor(orgId: string, list: Claimed['attachments']): Promise<{ filename: string; content: Buffer }[]> {
+  async function attachmentsFor(orgId: string, list: Claimed['attachments']): Promise<{ filename: string; content: Buffer; contentType?: string }[]> {
     if (list.length === 0) return [];
-    const ids = list.map((a) => a.fileId);
+    const ids = list.flatMap((a) => ('fileId' in a ? [a.fileId] : []));
     const rows = await inOrg(orgId, (tx) => tx<{ id: string; storage_key: string }[]>`
       select id, storage_key from org_files where id = any(${ids}::uuid[])`);
     const byId = new Map(rows.map((r) => [r.id, r.storage_key]));
-    const out: { filename: string; content: Buffer }[] = [];
+    const out: { filename: string; content: Buffer; contentType?: string }[] = [];
     for (const a of list) {
+      // A generated text (a calendar invitation) travels inline; it was never a stored file.
+      if (!('fileId' in a)) { out.push({ filename: a.filename, content: Buffer.from(a.text, 'utf8'), contentType: a.contentType }); continue; }
       const key = byId.get(a.fileId);
       // A mail that promised an attachment it cannot carry is not sent short: it fails, and says why.
       if (key === undefined) throw new Error(`the attachment ${a.filename} is no longer stored`);

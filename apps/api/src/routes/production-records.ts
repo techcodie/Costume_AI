@@ -287,7 +287,34 @@ async function saveDetails(tx: OrgTx, m: Membership, projectId: string, body: un
 
 /* ── the proposal ──────────────────────────────────────────────────────── */
 
+/**
+ * A PROPOSAL IS SENT WHEN ITS MAIL IS (Update 5, Prompt 7). "Send to <house>"
+ * queues the mail and names it on the proposal; the status stays draft until
+ * that mail's own row says sent — then it becomes sent, dated by the mail,
+ * and is versioned once. Settled whenever the proposal is read.
+ */
+export async function settleProposalSend(tx: OrgTx, projectId: string): Promise<{ mailId: string; state: string; error: string | null } | null> {
+  const [p] = await tx<{ id: string; status: string; send_mail_id: string | null }[]>`select id, status, send_mail_id from proposals where project_id = ${projectId}::uuid`;
+  if (p?.send_mail_id == null) return null;
+  const [mail] = await tx<{ status: string; sent_at: Date | null; last_error: string | null; created_by: string }[]>`
+    select status, sent_at, last_error, created_by from mail_outbox where id = ${p.send_mail_id}::uuid`;
+  if (mail === undefined) return null;
+  if (p.status === 'draft' && mail.status === 'sent' && mail.sent_at !== null) {
+    await tx`update proposals set status = 'sent', sent_at = ${mail.sent_at}, updated_at = now() where id = ${p.id}::uuid`;
+    const snapshot = await readProposalRow(tx, projectId);
+    await tx`insert into proposal_versions (org_id, proposal_id, snapshot, sent_at, created_by)
+             select org_id, id, ${JSON.stringify(snapshot)}::text::jsonb, ${mail.sent_at}, ${mail.created_by}::uuid from proposals where id = ${p.id}::uuid`;
+  }
+  return { mailId: p.send_mail_id, state: mail.status, error: mail.last_error };
+}
+
 async function readProposal(tx: OrgTx, projectId: string): Promise<Record<string, unknown> | null> {
+  const sending = await settleProposalSend(tx, projectId);
+  const row = await readProposalRow(tx, projectId);
+  return row === null ? null : { ...row, sending };
+}
+
+async function readProposalRow(tx: OrgTx, projectId: string): Promise<Record<string, unknown> | null> {
   const [p] = await tx<{ id: string; intro: string | null; sections_off: string[]; status: string; sent_at: Date | null }[]>`
     select id, intro, sections_off, status, sent_at from proposals where project_id = ${projectId}::uuid`;
   if (p === undefined) return null;
@@ -358,7 +385,7 @@ async function saveProposal(tx: OrgTx, m: Membership, projectId: string, body: u
 
   // A send is remembered as it was sent, once.
   if (status === 'sent' && existing?.status !== 'sent') {
-    const snapshot = await readProposal(tx, projectId);
+    const snapshot = await readProposalRow(tx, projectId);
     await tx`insert into proposal_versions (org_id, proposal_id, snapshot, sent_at, created_by)
              values (${m.orgId}, ${id}::uuid, ${JSON.stringify(snapshot)}::text::jsonb, ${sentOn as string}::timestamptz, ${m.userId})`;
   }

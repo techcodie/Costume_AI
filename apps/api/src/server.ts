@@ -158,6 +158,7 @@ const app = await buildServer({
   publicUrl: process.env['PUBLIC_WEB_URL'] ?? 'http://localhost:3000',
   // POST /v1/auth/demo exists only with DEMO_MODE=1 (Update 5, Prompt 6).
   demoMode: process.env['DEMO_MODE'] === '1',
+  careEmail: process.env['CARE_EMAIL'] ?? 'help@costumedesigner.live',
   throttle: { trustedProxyHops: proxy.hops },
   databaseUrl,
   jwtSecret,
