@@ -336,6 +336,8 @@ const TAB_PAGES: NavItem[] = [
   /* preview36 layer 18's eight roles and their homes, reached from Settings.
      Accounts per role are not built (D17). */
   { key: 'roles', icon: '◑', name: 'Who uses Costume AI', href: '/roles' },
+  /* Update 5, Prompt 9: reports on published items, for the platform's administrators. */
+  { key: 'moderation', icon: '⚑', name: 'Moderation', href: '/admin/moderation' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */

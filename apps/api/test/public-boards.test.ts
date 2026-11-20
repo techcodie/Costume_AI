@@ -181,10 +181,10 @@ describe('community, marketplace and shop', () => {
     const talent = await one(owner<{ id: string }[]>`insert into talent_profiles (org_id, name, role, email, created_by) values (${ORGS.a}, 'Rafiq', 'pattern_making', 'rafiq-private@a.test', ${users['a']?.id ?? ''}::uuid) returning id`);
     expect((await call('b', 'POST', `/v1/talent/${talent}/publish`)).statusCode).toBe(403);
     const pub = (await call('a', 'POST', `/v1/talent/${talent}/publish`)).json().publicId as string;
-    const community = await call('b', 'GET', '/v1/community');
+    const community = await call('b', 'GET', '/v1/public-profiles');
     expect((community.json().profiles as { id: string; studio: string }[]).map((p) => [p.id, p.studio])).toEqual([[pub, 'Studio A']]);
     expect(community.body).not.toContain('rafiq-private');
-    const hire = await call('b', 'POST', `/v1/community/${pub}/hire`, { message: 'Free in December?' });
+    const hire = await call('b', 'POST', `/v1/public-profiles/${pub}/hire`, { message: 'Free in December?' });
     expect(hire.statusCode, hire.body).toBe(201);
     expect(hire.json().mailed).toBe(true);
     expect(hire.body).not.toContain('rafiq-private');

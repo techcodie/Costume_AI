@@ -17,8 +17,8 @@
  *   POST /v1/lead-applications/:id/status  {status} — the poster's studio only
  * Community:
  *   POST /v1/talent/:id/publish | /unpublish
- *   GET  /v1/community                     published profiles from every studio
- *   POST /v1/community/:publicId/hire      {message} — mails the freelancer
+ *   GET  /v1/public-profiles                   published profiles from every studio
+ *   POST /v1/public-profiles/:publicId/hire     {message} — mails the freelancer
  *   GET  /v1/hire-requests                 sent and received
  * Marketplace:
  *   POST /v1/market/listings/:id/publish | /unpublish
@@ -30,6 +30,8 @@
  *   POST /v1/library-items/:id/publish | /unpublish   a workshop's own piece
  *   GET  /v1/shop/public                   published workshop catalogues
  *   POST /v1/shop/public/:publicId/network add that workshop to your network
+ *   GET  /v1/shop/own-pieces               a workshop's own pieces, to publish
+ *   GET  /v1/published/:kind               what your studio has published, hidden ones marked
  * Moderation:
  *   POST /v1/reports                       {kind, id, reason, note}
  *   GET  /v1/admin/moderation, POST /v1/admin/moderation/hide, POST /v1/admin/moderation/:id/dismiss
@@ -243,12 +245,12 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   publishPair('/v1/market/listings/:id', 'app.publish_listing', 'app.unpublish_listing', 'listing');
   publishPair('/v1/library-items/:id', 'app.publish_catalogue_item', 'app.unpublish_catalogue_item', 'piece');
 
-  app.get('/v1/community', orgRoute(async ({ tx, membership }) => {
+  app.get('/v1/public-profiles', orgRoute(async ({ tx, membership }) => {
     const rows = await tx<Record<string, unknown>[]>`select * from public_profiles order by published_at desc, id`;
     return { profiles: rows.map((r) => ({ id: r['id'], talentId: r['poster_org_id'] === membership.orgId ? r['talent_id'] : null, name: r['name'], role: r['role'], headline: r['headline'] ?? '', skills: r['skills'], rate: r['rate_note'] ?? '', city: r['city'] ?? '', studio: r['poster_name'], mine: r['poster_org_id'] === membership.orgId })) };
   }));
 
-  app.post('/v1/community/:publicId/hire', orgRoute(async ({ tx, membership, request, reply }) => {
+  app.post('/v1/public-profiles/:publicId/hire', orgRoute(async ({ tx, membership, request, reply }) => {
     const { publicId } = request.params as { publicId: string };
     if (!UUID.test(publicId)) return reply.code(404).send({ error: 'That profile is not published.' });
     const message = text((request.body as { message?: unknown } | null)?.message, 2000);
@@ -305,6 +307,12 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
     return { items: rows.map((r) => ({ id: r['id'], itemId: r['poster_org_id'] === membership.orgId ? r['item_id'] : null, name: r['name'], description: r['description'] ?? '', priceMinor: r['price_minor'] === null ? null : Number(r['price_minor']), currency: r['currency'], workshop: r['workshop_name'], city: r['workshop_city'] ?? '', studio: r['poster_name'], mine: r['poster_org_id'] === membership.orgId })) };
   }));
 
+  // A workshop's own pieces: what it may publish (D34).
+  app.get('/v1/shop/own-pieces', orgRoute(async ({ tx }) => {
+    const rows = await tx<{ id: string; title: string }[]>`select id, title from library_items where library = 'vendor_work' order by title, id`;
+    return { items: rows };
+  }));
+
   app.post('/v1/shop/public/:publicId/network', orgRoute(async ({ tx, membership, request, reply }) => {
     const { publicId } = request.params as { publicId: string };
     if (!UUID.test(publicId)) return reply.code(404).send({ error: 'That piece is not published.' });
@@ -316,6 +324,14 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
     if (known !== undefined) return { vendorId: known.id, added: false };
     const [v] = await tx<{ id: string }[]>`insert into vendors (org_id, name, city, created_by) values (${membership.orgId}, ${item.workshop_name}, ${item.workshop_city}, ${membership.userId}) returning id`;
     return reply.code(201).send({ vendorId: v?.id, added: true });
+  }));
+
+  /* ── what your studio has published, hidden ones included (app.my_published) ── */
+  app.get('/v1/published/:kind', orgRoute(async ({ tx, request, reply }) => {
+    const { kind } = request.params as { kind: string };
+    if (!['lead', 'profile', 'listing', 'catalogue'].includes(kind)) return reply.code(404).send({ error: 'Nothing of that kind is published.' });
+    const rows = await tx<{ private_id: string; public_id: string; hidden: boolean }[]>`select private_id, public_id, hidden from app.my_published(${kind})`;
+    return { published: rows.map((r) => ({ id: r.private_id, publicId: r.public_id, hidden: r.hidden })) };
   }));
 
   /* ── reports and moderation ── */

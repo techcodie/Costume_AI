@@ -94,6 +94,7 @@
  * @prefix unit         vasg         vendir       visually     warning      workspace
  * @prefix wspend
  * @prefix ptl
+ * @prefix pub
  */
 
 :root {
@@ -9910,3 +9911,9 @@ div.studio__compare-layer { pointer-events: none; }
 .ptl__look { display: flex; flex-direction: column; gap: var(--space-xs); background: var(--surface); border: 1px solid var(--rule); padding: var(--space-sm); }
 .ptl__pic { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--inset); display: block; }
 .ptl__nopic { display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 4; background: var(--inset); color: var(--ink-tertiary); font-size: var(--size-meta); }
+
+/* ── Shared across studios (Update 5, Prompt 9) ── */
+.pub { display: flex; flex-direction: column; gap: var(--space-md); }
+.pub__report { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+.pub__report-form { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); }
+.gig__poster { font-size: var(--size-meta); color: var(--ink-secondary); margin: 0; }

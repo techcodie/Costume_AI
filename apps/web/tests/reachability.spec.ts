@@ -390,6 +390,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/home', '/account', '/account/notifications',
   // Update 5, Prompt 8: the portals and the cast's own space.
   '/portal/house', '/portal/cast', '/portal/reviews', '/me/gallery', '/me/measurements', '/me/moodboards',
+  // Update 5, Prompt 9: moderation.
+  '/admin/moderation',
 ];
 
 /*
