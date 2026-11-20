@@ -3283,3 +3283,61 @@ portals, reachability (on e9381f9)                          187 passed (3.8m)
   (`ptl`); new `Portals`, `SharedCharts`.
 - Deploying: migration 0125. Nothing new to configure.
 - Nothing pushed; CI has not run.
+
+## Prompt 9 (Update 5) — sharing across studios: leads, community, marketplace, shop
+
+Stacked on Prompt 8's branch (`api/u5-09-public-boards`), not merged; nothing pushed.
+
+- [x] 9a. Tables: `0126_public_boards.sql` — private `leads` and `lead_pictures`; published `public_leads`, `public_profiles`, `public_listings`, `public_catalogue_items` (one SELECT-only policy, no write grant, no contact columns); `lead_applications`, `hire_requests`, `listing_enquiries` readable by either party; `moderation_reports`; every write a SECURITY DEFINER function; 31 CHECKs refused by name — `495fc9f`, `344c3a4`
+- [x] 9b. API: leads board, applications, publish / unpublish for profiles, listings and workshop pieces, hire requests (mailed from the freelancer's studio), enquiries, Add to network, reports and moderation, daily limits — `344c3a4`, `cb99c26`
+- [x] 9c. Web: `/gigs` is the Leads board; Community, Marketplace and Shop gain their shared panels; Report on every public card; `/admin/moderation` — `cb99c26`
+- [x] 9d. Tests: API `public-boards.test.ts` (12, three studios and an admin); `rls.test.ts` asserts the shared tables' policy text; web `gigs.spec` rewritten (two studios), `shared-boards.spec` (three browsers, Mailpit) — `344c3a4`, `cb99c26`
+
+**Decisions.**
+- The acting user reaches SQL as `app.current_user`, set transaction-locally
+  by `withOrgContext` only after membership resolves; `app.actor()` raises
+  when it is unset. Platform-admin checks read `users.is_platform_admin` for it.
+- The published policy compares `poster_org_id` with `app.current_org()` (true
+  for every row) rather than `app.current_org() IS NOT NULL`: the latter
+  became a per-row filter that an empty table never runs, so a contextless
+  read returned nothing instead of raising. `rls.test.ts` caught it.
+- A hidden item is invisible to its poster through that policy, so
+  `app.my_published` tells a studio what it published and what was taken down.
+- Rate limits count the day's rows (leads per studio, applications per person,
+  enquiries per studio) instead of a Redis counter: exact, shared by every
+  instance, nothing new to run. Over the limit: 429, `Retry-After`, and the time.
+- Withdrawing a lead keeps it (status `withdrawn`, off the board) so its
+  applications survive; unpublishing a profile, listing or piece deletes the
+  copy, and the conversations keep their own title.
+- Cross-studio notifications are not sent: a notification belongs to one
+  organisation's tables. The poster sees applications on the lead; a hire
+  request is an email to the freelancer.
+- Reference pictures are not on the board, and gigs kept in a browser move
+  without theirs (the import says so): another studio cannot open a file.
+- Ordering from a published workshop goes through Add to network, which makes
+  a vendor in your studio (once, matched on name); cross-studio purchase orders
+  are not built.
+- `/v1/community` already belonged to the Students workspace, so published
+  profiles are `/v1/public-profiles`.
+
+**Runner output, this session, on `cb99c26`** (`caffeinate`):
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1524 passed (1524)
+apps/api           vitest          Test Files  94 passed (94) / Tests  1661 passed (1661)
+pnpm test:no-skips                 db 1524, api 1661, web 167 spec files — 0 skipped; red only for the llm
+                                   price guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area, 136 files)
+                                   1089 passed (29.4m)
+```
+
+- `packages/**` changes for Ritik: migration 0126, Drizzle, constraint tests,
+  and `rls.test.ts` (the shared tables' policy shapes, asserted by text).
+- `apps/api` existing code changed: `org-context.ts` sets `app.current_user`.
+- Shared surfaces: `GigsBoard` (server), `lib/nav.ts` (Moderation), `globals.css`
+  (`pub`); new `SharedBoards`, `ReportPublic`; the Community, Marketplace and
+  Shop pages render the new panels below what they had.
+- Deploying: migration 0126; make a platform admin with
+  `update users set is_platform_admin = true where email = '<you>'`.
+- Nothing pushed; CI has not run.
