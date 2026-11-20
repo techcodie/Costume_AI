@@ -49,6 +49,7 @@ import { registerKnowledge } from './routes/knowledge.js';
 import { registerInvitations } from './routes/invitations.js';
 import { registerDiscussion } from './routes/discussion.js';
 import { registerMessaging } from './routes/messaging.js';
+import { registerPortals } from './routes/portals.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
@@ -787,6 +788,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000', careEmail: options.careEmail ?? 'help@costumedesigner.live' });
+  registerPortals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);
   registerKnowledge(app, orgRoute, storage);

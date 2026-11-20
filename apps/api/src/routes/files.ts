@@ -136,10 +136,33 @@ function toFile(r: Record<string, unknown>): OrgFileRow {
   };
 }
 
+export const GUEST_FILES = 'A guest adds pictures to their own space; the costume team adds everything else.';
+
+/**
+ * Whether a guest may open a file (Update 5, Prompt 8): one they uploaded, the
+ * picture a look on their production is reviewed on, or a picture in a
+ * Discussion group they are in. Nothing else — a guest's role is confined to
+ * what they were invited to.
+ */
+async function guestMaySee(tx: OrgTx, userId: string, fileId: string): Promise<boolean> {
+  const [hit] = await tx`
+    select 1 from org_files f where f.id = ${fileId}::uuid and f.created_by = ${userId}::uuid
+    union all
+    select 1 from look_reviews r join costumes c on c.id = r.costume_id
+      join project_members pm on pm.project_id = c.project_id and pm.user_id = ${userId}::uuid
+      where r.picture_file_id = ${fileId}::uuid
+    union all
+    select 1 from discussion_messages dm join discussion_members mem on mem.group_id = dm.group_id and mem.user_id = ${userId}::uuid
+      where dm.file_id = ${fileId}::uuid
+    limit 1`;
+  return hit !== undefined;
+}
+
 export function registerFiles(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
   app.post('/v1/files/presign', orgRoute(async ({ tx, membership, request, reply }) => {
     const claim = readClaim(request.body);
     if ('error' in claim) return reply.code(400).send({ error: claim.error });
+    if (membership.role === 'guest' && (claim.kind !== 'picture' || claim.projectId !== null)) return reply.code(403).send({ error: GUEST_FILES });
     if (!(await projectReadable(tx, claim.projectId))) return reply.code(404).send({ error: 'production not found' });
     const up = storage.presignUpload(membership.orgId, claim.projectId ?? 'org', claim.sha256);
     return { uploadUrl: up.url, storageKey: up.storageKey, expiresInSeconds: up.expiresInSeconds };
@@ -148,6 +171,7 @@ export function registerFiles(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
   app.post('/v1/files/confirm', orgRoute(async ({ tx, membership, request, reply }) => {
     const claim = readClaim(request.body);
     if ('error' in claim) return reply.code(400).send({ error: claim.error });
+    if (membership.role === 'guest' && (claim.kind !== 'picture' || claim.projectId !== null)) return reply.code(403).send({ error: GUEST_FILES });
     if (!(await projectReadable(tx, claim.projectId))) return reply.code(404).send({ error: 'production not found' });
     const key = storageKeyFor(membership.orgId, claim.projectId ?? 'org', claim.sha256);
     const head = await storage.head(key);
@@ -174,6 +198,8 @@ export function registerFiles(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
     if (!UUID.test(id)) return reply.code(404).send({ error: 'file not found' });
     const [row] = await tx<{ kind: FileKind; storage_key: string }[]>`select kind, storage_key from org_files where id = ${id}::uuid`;
     if (row === undefined) return reply.code(404).send({ error: 'file not found' });
+    // A guest opens only what is theirs or attached to what they may see; anything else reads as absent.
+    if (membership.role === 'guest' && !(await guestMaySee(tx, membership.userId, id))) return reply.code(404).send({ error: 'file not found' });
     if (row.kind === 'kyc') {
       if (membership.role !== 'owner' && membership.role !== 'admin') {
         return reply.code(403).send({ error: 'Identity documents open only for the studio’s owners and admins.' });

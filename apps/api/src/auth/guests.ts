@@ -7,15 +7,15 @@
  * walks Fastify's route table with a guest's token, so a route added later
  * without a decision fails there.
  *
- * `/v1/files/:id/url` is NOT here yet, though the prompt lists it: it must be
- * re-checked inside (only files attached to what a guest may see), and that
- * check arrives with the portals (Prompt 8). Until then a guest cannot open a
- * file, which is the safe direction to be wrong in.
+ * `/v1/files/:id/url` is re-checked inside (routes/files.ts `guestMaySee`,
+ * Prompt 8): only a file the guest uploaded, a look's review picture on their
+ * production, or a picture in their Discussion group. Presign and confirm
+ * take pictures for the guest's own space only (no production).
  */
 export const GUEST_REFUSED = 'This part of the studio is not open to your role on this production.';
 
 /** Route URL patterns (as Fastify registers them) a guest may reach. */
-const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events']);
+const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events', '/v1/files/:id/url', '/v1/files/presign', '/v1/files/confirm']);
 const PREFIXES = ['/v1/auth/', '/v1/notifications', '/v1/portal/', '/v1/look-reviews', '/v1/discussion', '/v1/invitations/'];
 
 export function guestMayReach(url: string): boolean {
