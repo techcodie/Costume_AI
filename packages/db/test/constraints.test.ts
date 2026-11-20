@@ -8072,6 +8072,80 @@ describe('messaging (0124): every CHECK refuses its bad row, by name', () => {
   });
 });
 
+describe('portals (0125): every CHECK refuses its bad row, by name', () => {
+  const ids = { costume: '', review: '', round: '', file: '', board: '' };
+  let n = 0;
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  beforeAll(async () => {
+    ids.costume = await one(sql`insert into costumes (org_id, project_id, character_id, name) values (${ORG}, ${projectId}, ${characterId}, 'Ball gown') returning id`);
+    ids.review = await one(sql`insert into look_reviews (org_id, costume_id, created_by) values (${ORG}, ${ids.costume}::uuid, ${userId}) returning id`);
+    ids.round = await one(sql`insert into look_review_rounds (org_id, review_id, kind, by_user, as_role) values (${ORG}, ${ids.review}::uuid, 'notes', ${userId}, 'designer') returning id`);
+    const sha = 'f'.repeat(63) + '1';
+    ids.file = await one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'p.png', ${userId}) returning id`);
+    ids.board = await one(sql`insert into personal_boards (org_id, user_id, name) values (${ORG}, ${userId}, 'Mine') returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    look_reviews: () => ({ costume_id: ids.costume, created_by: userId }),
+    look_review_rounds: () => ({ review_id: ids.review, kind: 'notes', by_user: userId, as_role: 'director', to_roles: ['designer'] }),
+    look_review_markers: () => ({ round_id: ids.round, review_id: ids.review, n: (n += 1), x: 10, y: 20, note: 'Collar' }),
+    cast_measurement_sets: () => ({ user_id: userId, kind: 'custom', name: 'Heels', values: J({ chest: '36' }) }),
+    cast_gallery_items: () => ({ user_id: userId, file_id: ids.file, kind: 'My role' }),
+    personal_boards: () => ({ user_id: userId, name: 'Favourites' }),
+    personal_board_images: () => ({ board_id: ids.board, file_id: ids.file, position_key: 'a0' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['look_reviews_highest_marker_non_negative', 'look_reviews', { highest_marker: -1 }],
+    ['look_review_rounds_kind_valid', 'look_review_rounds', { kind: 'maybe' }],
+    ['look_review_rounds_as_role_valid', 'look_review_rounds', { as_role: 'mascot' }],
+    ['look_review_rounds_to_roles_known', 'look_review_rounds', { to_roles: ['designer', 'mascot'] }],
+    ['look_review_rounds_note_usable', 'look_review_rounds', { note: ' ' }],
+    ['look_review_rounds_approver', 'look_review_rounds', { kind: 'approved', as_role: 'cast' }],
+    ['look_review_markers_n_positive', 'look_review_markers', { n: 0 }],
+    ['look_review_markers_x_range', 'look_review_markers', { x: 101 }],
+    ['look_review_markers_y_range', 'look_review_markers', { y: -1 }],
+    ['look_review_markers_note_usable', 'look_review_markers', { note: ' ' }],
+    ['cast_measurement_sets_kind_valid', 'cast_measurement_sets', { kind: 'nope' }],
+    ['cast_measurement_sets_project_iff', 'cast_measurement_sets', { kind: 'project', project_id: null }],
+    ['cast_measurement_sets_name_usable', 'cast_measurement_sets', { name: ' ' }],
+    ['cast_measurement_sets_values_object', 'cast_measurement_sets', { values: J([]) }],
+    ['cast_gallery_items_kind_valid', 'cast_gallery_items', { kind: 'Selfie' }],
+    ['cast_gallery_items_movie_usable', 'cast_gallery_items', { movie: ' ' }],
+    ['cast_gallery_items_scene_usable', 'cast_gallery_items', { scene: '' }],
+    ['cast_gallery_items_role_usable', 'cast_gallery_items', { role: ' ' }],
+    ['cast_gallery_items_tags_bounded', 'cast_gallery_items', { tags: Array.from({ length: 21 }, (_, i) => `t${i}`) }],
+    ['cast_gallery_items_note_usable', 'cast_gallery_items', { note: ' ' }],
+    ['personal_boards_name_usable', 'personal_boards', { name: ' ' }],
+    ['personal_board_images_caption_usable', 'personal_board_images', { caption: ' ' }],
+    ['personal_board_images_position_key_shape', 'personal_board_images', { position_key: 'a b' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    // One review per costume: a fresh costume for each look_reviews case.
+    if (table === 'look_reviews') over = { costume_id: await one(sql`insert into costumes (org_id, project_id, character_id, name) values (${ORG}, ${projectId}, ${characterId}, 'Fresh') returning id`), ...over };
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      const row = table === 'look_reviews'
+        ? { ...make(), costume_id: await one(sql`insert into costumes (org_id, project_id, character_id, name) values (${ORG}, ${projectId}, ${characterId}, 'Base') returning id`) }
+        : make();
+      await expect(insert(table, row)()).resolves.toBeDefined();
+    }
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8579,6 +8653,24 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['call_requests', 'email', 'call_requests_email_shape'],
     ['care_messages', 'subject', 'care_messages_subject_usable'],
     ['care_messages', 'body', 'care_messages_body_usable'],
+    // 0125: bare expressions over these columns, sound only while each is NOT NULL.
+    ['look_reviews', 'highest_marker', 'look_reviews_highest_marker_non_negative'],
+    ['look_review_rounds', 'kind', 'look_review_rounds_kind_valid'],
+    ['look_review_rounds', 'as_role', 'look_review_rounds_as_role_valid'],
+    ['look_review_rounds', 'to_roles', 'look_review_rounds_to_roles_known'],
+    ['look_review_rounds', 'kind', 'look_review_rounds_approver'],
+    ['look_review_rounds', 'as_role', 'look_review_rounds_approver'],
+    ['look_review_markers', 'n', 'look_review_markers_n_positive'],
+    ['look_review_markers', 'x', 'look_review_markers_x_range'],
+    ['look_review_markers', 'y', 'look_review_markers_y_range'],
+    ['look_review_markers', 'note', 'look_review_markers_note_usable'],
+    ['cast_measurement_sets', 'kind', 'cast_measurement_sets_kind_valid'],
+    ['cast_measurement_sets', 'name', 'cast_measurement_sets_name_usable'],
+    ['cast_measurement_sets', 'values', 'cast_measurement_sets_values_object'],
+    ['cast_gallery_items', 'kind', 'cast_gallery_items_kind_valid'],
+    ['cast_gallery_items', 'tags', 'cast_gallery_items_tags_bounded'],
+    ['personal_boards', 'name', 'personal_boards_name_usable'],
+    ['personal_board_images', 'position_key', 'personal_board_images_position_key_shape'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -10233,6 +10325,35 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'saved_videos_video_url_shape',
       'user_preferences_key_shape',
       'user_preferences_value_bounded',
+      /*
+       * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
+       * equality of IS NOT NULL over a NOT NULL kind (total); approver is
+       * `kind <> ... OR ...` over NOT NULL columns; the rest are over NOT NULL
+       * columns, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'look_reviews_highest_marker_non_negative',
+      'look_review_rounds_kind_valid',
+      'look_review_rounds_as_role_valid',
+      'look_review_rounds_to_roles_known',
+      'look_review_rounds_note_usable',
+      'look_review_rounds_approver',
+      'look_review_markers_n_positive',
+      'look_review_markers_x_range',
+      'look_review_markers_y_range',
+      'look_review_markers_note_usable',
+      'cast_measurement_sets_kind_valid',
+      'cast_measurement_sets_project_iff',
+      'cast_measurement_sets_name_usable',
+      'cast_measurement_sets_values_object',
+      'cast_gallery_items_kind_valid',
+      'cast_gallery_items_movie_usable',
+      'cast_gallery_items_scene_usable',
+      'cast_gallery_items_role_usable',
+      'cast_gallery_items_tags_bounded',
+      'cast_gallery_items_note_usable',
+      'personal_boards_name_usable',
+      'personal_board_images_caption_usable',
+      'personal_board_images_position_key_shape',
       /*
        * 0124 · messaging. Optional columns say `IS NULL OR` first; reachable and
        * has_content are built from IS NOT NULL, which is total; every other one
