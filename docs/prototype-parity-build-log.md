@@ -3216,3 +3216,70 @@ apps/web playwright (every spec outside the body-simulation area)
   `ux.css` registers `mail` and `bell`; `lib/nav.ts` drops Discussion's Preview.
 - Deploying: `CARE_EMAIL` if not the D19 default; `PUBLIC_WEB_URL` (Prompt 6).
 - Nothing pushed; CI has not run.
+
+## Prompt 8 (Update 5) — the portals, and look reviews on the server
+
+Stacked on Prompt 7's branch (`api/u5-08-portals`), not merged; nothing pushed.
+
+- [x] 8a. Tables: `0125_portals.sql` — look reviews (one per costume), rounds (`as_role` the author's project role; an approval only as designer, director, producer or house, by CHECK too), markers (`UNIQUE (review_id, n)`, `highest_marker`), cast measurement sets (master once, one per production), gallery items, personal boards and images; 23 CHECKs refused by name — `20ff7fe`
+- [x] 8b. API: `/v1/look-reviews/*`, `/v1/portal/{house,cast,reviews,me/*}`, shared charts and Copy, the guest file check — `057b788`
+- [x] 8c. Web: Look reviews tab on the server, the house / cast / reviewer portals, a production's looks for anyone on it, `/me/{gallery,measurements,moodboards}`, the shared chart on the character's measurements page, a role-only "Your portal" sidebar group — `1a5e203`, `e9381f9`
+- [x] 8d. Tests: API `portals.test.ts` (14); web `portals.spec` (three people in three browsers), `looks.spec` rewritten, `accounts.spec` checks portal items — `057b788`, `1a5e203`
+
+**Decisions.**
+- A studio member (owner, admin, designer) with no production role writes as
+  the designer. A guest with none cannot see the production.
+- Notes reach the people in the roles they are for; an approval reaches the cast
+  member(s) linked to that character. Nobody is told about their own round.
+- Guests now open files, re-checked inside (the Prompt 6 deferral): a file they
+  uploaded, a look picture on their production, or a picture in their
+  Discussion group. They upload pictures only, to no production. Anything else
+  reads 404, not 403.
+- Guests cannot reach the team's `/projects/:id/looks` (it reads team routes),
+  so `/portal/looks/[projectId]` is the same desk for anyone on the production.
+  The house's production view is that desk plus the proposal decision; the
+  read-only team, scenes, characters and script views `renderPH` opens are not
+  built (they need guest-scoped reads of each; later prompt).
+- Reviews kept in a browser before are not moved: their rounds were signed with
+  a chosen role, and the server signs with the account. The tab counts them.
+- A scene in the cast portal is its derived key (`p:` / `m:` / `a:`); its label
+  is the printed number or `#n (position)`. A scene the character is not in
+  reads 404.
+- A shared chart is copied only on Copy: inches to centimetres, the seven body
+  measurements the team's chart has columns for (sizes and notes stay in the
+  shared chart).
+- Posters use the accent gradient for every content type; the HTML's per-type
+  tones would need five new tokens (a shared-surface change), not worth it today.
+
+**Runner output, this session** (`caffeinate`). Full run on `1a5e203`:
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1467 passed (1467)
+apps/api           vitest          Test Files  93 passed (93) / Tests  1649 passed (1649)
+pnpm test:no-skips                 db 1467, api 1649, web 166 spec files — 0 skipped; red only for the llm
+                                   price guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area, 135 files)
+                                   3 failed / 1073 passed (27.9m) — load average 9
+  all three this prompt's own: the `ptl` class family unregistered; the portal routes missing from
+  the signed-out scan (and the pages lacked the signed-out panel); a measurements race — Saved
+  shown before the re-read, so a production chart started straight after copied old values.
+  Evidence copied first. Fixed in e9381f9.
+```
+
+Then, on `e9381f9`'s parent and on `e9381f9`:
+
+```
+portals, reachability, class-prefixes, looks, accounts      196 passed (4.4m)
+portals, reachability (on e9381f9)                          187 passed (3.8m)
+```
+
+- `packages/**` changes for Ritik: migration 0125, Drizzle, constraint tests.
+- `apps/api` existing route changed: `/v1/files/presign|confirm|:id/url` now
+  admit guests with the checks above (they were refused).
+- Shared surfaces: `Sidebar` (draws `PORTAL_GROUP` for roles), `ServerMedia`
+  exports `useFileUrl`, `LookReviewDesk` (server; `Review` exported),
+  `NavIcon`, `lib/nav.ts` (`PORTAL_GROUP`), `lib/role-nav.ts`, `globals.css`
+  (`ptl`); new `Portals`, `SharedCharts`.
+- Deploying: migration 0125. Nothing new to configure.
+- Nothing pushed; CI has not run.
