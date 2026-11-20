@@ -352,13 +352,14 @@ function MeasureCard({ set, title, master, reload }: { set: MeasureSet; title: s
   const [note, setNote] = useState<string | null>(null);
   const save = async (next: Record<string, string>): Promise<void> => {
     const r = await send('/api/portal/me/measurements', 'PUT', { id: set.id, values: next });
-    setNote(r.ok ? 'Saved.' : errorOf(r.body));
+    // Reload BEFORE saying Saved: a chart started from the master right after must read the saved values.
     if (r.ok) await reload();
+    setNote(r.ok ? 'Saved.' : errorOf(r.body));
   };
   const share = async (): Promise<void> => {
     const r = await send(`/api/portal/me/measurements/${encodeURIComponent(set.id)}/share`, 'POST');
-    setNote(r.ok ? 'Shared with the costume team. They see it beside their own chart and copy it only if they choose.' : errorOf(r.body));
     if (r.ok) await reload();
+    setNote(r.ok ? 'Shared with the costume team. They see it beside their own chart and copy it only if they choose.' : errorOf(r.body));
   };
   return (
     <section className="iws__panel" aria-label={title} data-testid="me-set" data-set={set.id} data-kind={set.kind}>

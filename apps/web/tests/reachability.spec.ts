@@ -388,6 +388,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/plans', '/care',
   // Update 5, Prompt 6: your home and your account.
   '/home', '/account', '/account/notifications',
+  // Update 5, Prompt 8: the portals and the cast's own space.
+  '/portal/house', '/portal/cast', '/portal/reviews', '/me/gallery', '/me/measurements', '/me/moodboards',
 ];
 
 /*
@@ -538,6 +540,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     // Update 4, Phase 6: a production house's profile, and one gig.
     `/houses/${NOWHERE_ID}`,
     `/gigs/${NOWHERE_ID}`,
+    // Update 5, Prompt 8: a production in each portal, and a scene.
+    `/portal/house/${NOWHERE_ID}`, `/portal/cast/${NOWHERE_ID}`, `/portal/looks/${NOWHERE_ID}`,
+    `/portal/cast/${NOWHERE_ID}/scenes/p%3Anowhere`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -645,6 +650,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* Update 5, Prompt 6: the signed-out pages themselves — the way in, and what a mailed link opens —
          and the roles' public explanation. Each is driven in accounts.spec.ts or sign-in.spec.ts. */
       '/sign-in', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
+      // Update 5, Prompt 8: scanned above with a placeholder id.
+      '/portal/house/[projectId]', '/portal/cast/[projectId]', '/portal/cast/[projectId]/scenes/[sceneKey]', '/portal/looks/[projectId]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,
