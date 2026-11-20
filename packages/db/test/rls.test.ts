@@ -189,10 +189,48 @@ describe('the enforcement flags themselves', () => {
     // Every table has exactly one policy. A table with none is unreachable to
     // the app role; a table with two is a set nobody can audit at a glance.
     expect(rows.map((r) => r.tablename).sort()).toEqual(tables.map((t) => t.relname).sort());
+    /*
+     * 0126 · SHARED ACROSS STUDIOS (D15). Two more SELECT-only shapes, each
+     * asserted by its policy's own text, not by a name on a list:
+     *
+     *   published copies   `hidden_at IS NULL` — every signed-in studio reads
+     *                      them; nothing writes them but the SECURITY DEFINER
+     *                      functions in 0126, which check the private row's org.
+     *   conversations      either party's org — an application, a hire request,
+     *                      an enquiry — written only through those functions.
+     *   moderation reports the reporter's org.
+     *
+     * A write policy on any of them, or a widened read, fails HERE.
+     */
+    const PUBLISHED = ['public_leads', 'public_profiles', 'public_listings', 'public_catalogue_items'];
+    const TWO_PARTY: Record<string, [string, string]> = {
+      lead_applications: ['poster_org_id', 'applicant_org_id'],
+      hire_requests: ['poster_org_id', 'requester_org_id'],
+      listing_enquiries: ['poster_org_id', 'enquirer_org_id'],
+    };
+    const quals = await app.db.execute<{ tablename: string; qual: string }>(sql`
+      select tablename, qual from pg_policies where schemaname = 'public'`);
+    const qualOf = (t: string): string => quals.find((q) => q.tablename === t)?.qual ?? '';
     for (const row of rows) {
       if (row.tablename === 'users' || row.tablename === 'element_categories'
         || row.tablename === 'content_types') {
         expect(row.cmd, `${row.tablename} has a policy that is not SELECT-only`).toBe('SELECT');
+        continue;
+      }
+      if (PUBLISHED.includes(row.tablename)) {
+        expect(row.cmd, `${row.tablename} (published) has a policy that is not SELECT-only`).toBe('SELECT');
+        expect(qualOf(row.tablename), `${row.tablename} must read hidden_at IS NULL`).toContain('hidden_at IS NULL');
+        continue;
+      }
+      const parties = TWO_PARTY[row.tablename];
+      if (parties !== undefined) {
+        expect(row.cmd, `${row.tablename} (two studios) has a policy that is not SELECT-only`).toBe('SELECT');
+        for (const col of parties) expect(qualOf(row.tablename), `${row.tablename} must scope by ${col}`).toContain(`${col} = app.current_org()`);
+        continue;
+      }
+      if (row.tablename === 'moderation_reports') {
+        expect(row.cmd, 'moderation_reports has a policy that is not SELECT-only').toBe('SELECT');
+        expect(qualOf(row.tablename)).toBe('(reporter_org_id = app.current_org())');
         continue;
       }
       expect(row.cmd, `${row.tablename} policy is not FOR ALL`).toBe('ALL');

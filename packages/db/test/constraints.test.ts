@@ -8146,6 +8146,82 @@ describe('portals (0125): every CHECK refuses its bad row, by name', () => {
   });
 });
 
+describe('shared across studios (0126): every CHECK refuses its bad row, by name', () => {
+  const OTHER = 'c9c9c9c9-c9c9-4c9c-8c9c-c9c9c9c9c9c9';
+  const ids = { lead: '', publicLead: '', file: '' };
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  beforeAll(async () => {
+    await sql`insert into orgs (id, org_id, name) values (${OTHER}, ${OTHER}, 'Other Studio') on conflict do nothing`;
+    ids.lead = await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Pattern maker for a period film', 'Pattern makers', ${userId}) returning id`);
+    ids.publicLead = await one(sql`insert into public_leads (lead_id, poster_org_id, poster_name, title, category, status) values (${ids.lead}::uuid, ${ORG}, 'Studio', 'Pattern maker', 'Pattern makers', 'open') returning id`);
+    const sha = 'e'.repeat(63) + '2';
+    ids.file = await one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'p.png', ${userId}) returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    leads: () => ({ org_id: ORG, title: 'A lead', category: 'Tailors', created_by: userId }),
+    lead_pictures: () => ({ org_id: ORG, lead_id: ids.lead, file_id: ids.file }),
+    public_leads: () => ({ lead_id: ids.lead, poster_org_id: ORG, poster_name: 'Studio', title: 'A lead', category: 'Tailors', status: 'open' }),
+    lead_applications: () => ({ public_lead_id: ids.publicLead, poster_org_id: ORG, applicant_org_id: OTHER, applicant_user_id: userId, applicant_name: 'Asha', lead_title: 'A lead', message: 'I can do this' }),
+    hire_requests: () => ({ poster_org_id: ORG, requester_org_id: OTHER, requester_user_id: userId, requester_name: 'Asha', profile_name: 'Rafiq', message: 'Are you free?' }),
+    listing_enquiries: () => ({ poster_org_id: ORG, enquirer_org_id: OTHER, enquirer_user_id: userId, listing_title: 'Sherwani', kind: 'buy', message: 'Still for sale?', contact_name: 'Asha', contact_email: 'asha@studio.test' }),
+    moderation_reports: () => ({ reporter_org_id: OTHER, reporter_user_id: userId, target_kind: 'lead', target_id: ids.publicLead, reason: 'spam' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['leads_title_usable', 'leads', { title: ' ' }],
+    ['leads_category_valid', 'leads', { category: 'Jugglers' }],
+    ['leads_budget_usable', 'leads', { budget_text: ' ' }],
+    ['leads_place_usable', 'leads', { place: '' }],
+    ['leads_brief_usable', 'leads', { brief: ' ' }],
+    ['leads_lists_bounded', 'leads', { needs: Array.from({ length: 31 }, (_, i) => `n${i}`) }],
+    ['leads_contact_name_usable', 'leads', { contact_name: ' ' }],
+    ['leads_contact_role_usable', 'leads', { contact_role: ' ' }],
+    ['leads_contact_email_shape', 'leads', { contact_email: 'not-an-email' }],
+    ['leads_contact_phone_usable', 'leads', { contact_phone: ' ' }],
+    ['leads_status_valid', 'leads', { status: 'paused' }],
+    ['lead_pictures_position_non_negative', 'lead_pictures', { position: -1 }],
+    ['public_leads_status_valid', 'public_leads', { status: 'paused' }],
+    ['lead_applications_message_usable', 'lead_applications', { message: ' ' }],
+    ['lead_applications_portfolio_https', 'lead_applications', { portfolio_url: 'http://plain.example' }],
+    ['lead_applications_status_valid', 'lead_applications', { status: 'maybe' }],
+    ['lead_applications_not_own', 'lead_applications', { applicant_org_id: ORG }],
+    ['hire_requests_message_usable', 'hire_requests', { message: ' ' }],
+    ['hire_requests_status_valid', 'hire_requests', { status: 'maybe' }],
+    ['hire_requests_not_own', 'hire_requests', { requester_org_id: ORG }],
+    ['listing_enquiries_kind_valid', 'listing_enquiries', { kind: 'swap' }],
+    ['listing_enquiries_message_usable', 'listing_enquiries', { message: ' ' }],
+    ['listing_enquiries_contact_usable', 'listing_enquiries', { contact_name: ' ' }],
+    ['listing_enquiries_email_shape', 'listing_enquiries', { contact_email: 'nope' }],
+    ['listing_enquiries_status_valid', 'listing_enquiries', { status: 'lost' }],
+    ['listing_enquiries_not_own', 'listing_enquiries', { enquirer_org_id: ORG }],
+    ['moderation_reports_kind_valid', 'moderation_reports', { target_kind: 'scene' }],
+    ['moderation_reports_reason_valid', 'moderation_reports', { reason: 'boring' }],
+    ['moderation_reports_note_usable', 'moderation_reports', { note: ' ' }],
+    ['moderation_reports_status_valid', 'moderation_reports', { status: 'pending', resolved_by: 'ACTOR', resolved_at: new Date() }],
+    ['moderation_reports_resolved_iff', 'moderation_reports', { status: 'hidden' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    // One public copy per lead and one application per person: a fresh lead where the base would collide.
+    if (table === 'public_leads') over = { lead_id: await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Fresh', 'Tailors', ${userId}) returning id`), ...over };
+    // A resolver named in the table is the seeded user, known only once beforeAll has run.
+    if (over['resolved_by'] === 'ACTOR') over = { ...over, resolved_by: userId };
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      const row = table === 'public_leads'
+        ? { ...make(), lead_id: await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Base', 'Tailors', ${userId}) returning id`) }
+        : make();
+      await expect(insert(table, row)()).resolves.toBeDefined();
+    }
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8671,6 +8747,32 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['cast_gallery_items', 'tags', 'cast_gallery_items_tags_bounded'],
     ['personal_boards', 'name', 'personal_boards_name_usable'],
     ['personal_board_images', 'position_key', 'personal_board_images_position_key_shape'],
+    // 0126: bare expressions over these columns, sound only while each is NOT NULL.
+    ['leads', 'title', 'leads_title_usable'],
+    ['leads', 'category', 'leads_category_valid'],
+    ['leads', 'needs', 'leads_lists_bounded'],
+    ['leads', 'deliverables', 'leads_lists_bounded'],
+    ['leads', 'status', 'leads_status_valid'],
+    ['lead_pictures', 'position', 'lead_pictures_position_non_negative'],
+    ['public_leads', 'status', 'public_leads_status_valid'],
+    ['lead_applications', 'message', 'lead_applications_message_usable'],
+    ['lead_applications', 'status', 'lead_applications_status_valid'],
+    ['lead_applications', 'applicant_org_id', 'lead_applications_not_own'],
+    ['lead_applications', 'poster_org_id', 'lead_applications_not_own'],
+    ['hire_requests', 'message', 'hire_requests_message_usable'],
+    ['hire_requests', 'status', 'hire_requests_status_valid'],
+    ['hire_requests', 'requester_org_id', 'hire_requests_not_own'],
+    ['hire_requests', 'poster_org_id', 'hire_requests_not_own'],
+    ['listing_enquiries', 'kind', 'listing_enquiries_kind_valid'],
+    ['listing_enquiries', 'message', 'listing_enquiries_message_usable'],
+    ['listing_enquiries', 'contact_name', 'listing_enquiries_contact_usable'],
+    ['listing_enquiries', 'contact_email', 'listing_enquiries_email_shape'],
+    ['listing_enquiries', 'status', 'listing_enquiries_status_valid'],
+    ['listing_enquiries', 'enquirer_org_id', 'listing_enquiries_not_own'],
+    ['listing_enquiries', 'poster_org_id', 'listing_enquiries_not_own'],
+    ['moderation_reports', 'target_kind', 'moderation_reports_kind_valid'],
+    ['moderation_reports', 'reason', 'moderation_reports_reason_valid'],
+    ['moderation_reports', 'status', 'moderation_reports_status_valid'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -10325,6 +10427,42 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'saved_videos_video_url_shape',
       'user_preferences_key_shape',
       'user_preferences_value_bounded',
+      /*
+       * 0126 · shared across studios. Optional text says `IS NULL OR` first;
+       * resolved_iff is equalities of IS NULL (total); the rest are over NOT
+       * NULL columns, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'leads_title_usable',
+      'leads_category_valid',
+      'leads_budget_usable',
+      'leads_place_usable',
+      'leads_brief_usable',
+      'leads_lists_bounded',
+      'leads_contact_name_usable',
+      'leads_contact_role_usable',
+      'leads_contact_email_shape',
+      'leads_contact_phone_usable',
+      'leads_status_valid',
+      'lead_pictures_position_non_negative',
+      'public_leads_status_valid',
+      'lead_applications_message_usable',
+      'lead_applications_portfolio_https',
+      'lead_applications_status_valid',
+      'lead_applications_not_own',
+      'hire_requests_message_usable',
+      'hire_requests_status_valid',
+      'hire_requests_not_own',
+      'listing_enquiries_kind_valid',
+      'listing_enquiries_message_usable',
+      'listing_enquiries_contact_usable',
+      'listing_enquiries_email_shape',
+      'listing_enquiries_status_valid',
+      'listing_enquiries_not_own',
+      'moderation_reports_kind_valid',
+      'moderation_reports_reason_valid',
+      'moderation_reports_note_usable',
+      'moderation_reports_status_valid',
+      'moderation_reports_resolved_iff',
       /*
        * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
        * equality of IS NOT NULL over a NOT NULL kind (total); approver is
