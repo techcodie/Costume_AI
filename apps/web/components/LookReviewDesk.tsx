@@ -3,37 +3,56 @@
 /**
  * LOOK REVIEWS (preview36's "Look review with markers"): choose a character,
  * one of their looks, and review it on a picture of it — numbered markers
- * with a note each, "to" the roles that should act, or an approval
- * (lib/look-reviews.ts).
+ * with a note each, "for" the roles that should act, or an approval.
  *
- * NOTHING IS SENT. "To" records who should act; nobody receives it, and the
- * panel says so beside the buttons (rule 2). A round is signed with your
- * account's name and the role you chose to write it as: accounts per role are
- * not built (D17). Approving is offered to the roles the design lets approve —
- * the designer, the director and the producer — as chosen, not as proven.
+ * ON THE SERVER since Update 5, Prompt 8 (`/v1/look-reviews`). A round is
+ * written AS your own role on this production — nobody chooses it any more —
+ * and only the designer, director, producer or production house may approve:
+ * the button is absent for anybody else, and the API refuses them too. Notes
+ * reach the people in the roles they are for; an approval reaches the cast
+ * member who wears the look. The status is the newest round's.
  *
- * Kept in this browser (Preview): each look's picture, its rounds and markers.
+ * Reviews kept in a browser before this are not moved: their rounds were
+ * signed with a role somebody chose, and the server signs a round with the
+ * account that wrote it. The panel says how many were left behind.
  */
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
+import { uploadFile } from '../lib/files';
 import { nextMarkerNumber, percent, type Marker } from '../lib/image-briefs';
-import {
-  EMPTY_LOOK_REVIEWS, LOOK_REVIEWS, REVIEW_ROLES, STATUS_LABEL, isReviewRole, statusOf,
-  type LookReview, type LookReviewsDoc, type ReviewRole, type ReviewRound,
-} from '../lib/look-reviews';
-import { deleteFile, newId, projectKey, putFile, readFile } from '../lib/preview-store';
+import { LOOK_REVIEWS, REVIEW_ROLES, STATUS_LABEL, type LookStatus, type LookReviewsDoc, type ReviewRole } from '../lib/look-reviews';
+import { newId, projectKey, readDoc } from '../lib/preview-store';
 import type { LookSummary } from '../lib/project-profile';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewNote, toast } from './Preview';
+import { useFileUrl } from './ServerMedia';
 
 export interface DeskCharacter { id: string; name: string; looks: number; actor: string | null }
 
-const APPROVERS: readonly ReviewRole[] = ['Designer', 'Director', 'Producer'];
+interface ServerRound { id: string; kind: 'notes' | 'approved'; byName: string; asRole: string; toRoles: string[]; note: string; at: string; markers: { n: number; x: number; y: number; note: string }[] }
+interface ServerReview { costumeId: string; characterId: string; characterName: string; name: string; pictureFileId: string; highestMarker: number; rounds: ServerRound[]; status: LookStatus }
+export interface DeskRead { myRole: string; canApprove: boolean; title: string; director: string | null; reviews: ServerReview[] }
+
 const MAX_DRAFT_MARKERS = 9;
+const ROLE_LABEL: Record<string, string> = { designer: 'Designer', assistant: 'Assistant', director: 'Director', producer: 'Producer', cast: 'Cast', crew: 'Crew', production_house: 'Production house' };
+const roleKey = (r: ReviewRole): string => r.toLowerCase();
 const whenLabel = (iso: string): string => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-export function LookReviewDesk({ projectId, director, characters, actorsUnread, characterId, looks, lookId, me }: {
+export function useLookReviews(projectId: string): { read: DeskRead | null; error: string | null; reload: () => Promise<void> } {
+  const [read, setRead] = useState<DeskRead | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/look-reviews/projects/${encodeURIComponent(projectId)}`, { cache: 'no-store' });
+      const b = await r.json().catch(() => ({})) as DeskRead & { error?: string };
+      if (!r.ok) { setError(b.error ?? `The studio answered ${r.status}.`); return; }
+      setRead(b); setError(null);
+    } catch { setError('The studio could not be reached.'); }
+  }, [projectId]);
+  useEffect(() => { void reload(); }, [reload]);
+  return { read, error, reload };
+}
+
+export function LookReviewDesk({ projectId, director, characters, actorsUnread, characterId, looks, lookId }: {
   projectId: string;
   director: string | null;
   /** Null when they could not be read. */
@@ -43,22 +62,26 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
   /** The chosen character's looks; 'unread' when they could not be read; null when no character is chosen. */
   looks: LookSummary[] | 'unread' | null;
   lookId: string | null;
-  /** Your account's name, to sign a round with. */
-  me: string;
 }): React.ReactElement {
-  const { state, value: doc, save } = usePreviewDoc<LookReviewsDoc>(projectKey(projectId, LOOK_REVIEWS), EMPTY_LOOK_REVIEWS);
+  const { read, error, reload } = useLookReviews(projectId);
+  const [leftBehind, setLeftBehind] = useState(0);
+  useEffect(() => {
+    void readDoc<LookReviewsDoc>(projectKey(projectId, LOOK_REVIEWS)).then((r) => setLeftBehind(r.ok ? (r.value?.reviews.filter((x) => x.rounds.length > 0).length ?? 0) : 0));
+  }, [projectId]);
   const base = `/projects/${encodeURIComponent(projectId)}/looks`;
   const character = characterId === null || characters === null ? undefined : characters.find((c) => c.id === characterId);
   const look = Array.isArray(looks) ? looks.find((l) => l.id === lookId) : undefined;
-  const reviewOf = (costumeId: string): LookReview | undefined => doc.reviews.find((r) => r.costumeId === costumeId);
-  const write = (next: LookReview): void => {
-    const known = doc.reviews.some((r) => r.costumeId === next.costumeId);
-    void save({ reviews: known ? doc.reviews.map((r) => (r.costumeId === next.costumeId ? next : r)) : [...doc.reviews, next] });
-  };
+  const reviewOf = (costumeId: string): ServerReview | undefined => read?.reviews.find((r) => r.costumeId === costumeId);
+  const statusOf = (costumeId: string): LookStatus | null => (read === null ? null : reviewOf(costumeId)?.status ?? 'waiting');
 
   return (
     <div className="lrv" data-testid="look-reviews">
-      <PreviewNote state={state} what="Look reviews, their pictures and notes" />
+      {error === null ? null : <p className="prj__note" role="alert" data-testid="lrv-unread">The reviews could not be read: {error}</p>}
+      {leftBehind === 0 ? null : (
+        <p className="know__hint" data-testid="lrv-left-behind">
+          {leftBehind === 1 ? '1 review was' : `${leftBehind} reviews were`} kept in this browser before reviews moved to the studio, and {leftBehind === 1 ? 'is' : 'are'} not moved: those rounds were signed with a role somebody chose, not by the account that wrote them.
+        </p>
+      )}
       <div className="lrv__wrap">
         <section className="iws__panel" aria-label="Characters">
           <h3 className="iws__title">Characters</h3>
@@ -96,7 +119,7 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
               ) : (
                 <ul className="lrv__list">
                   {looks.map((l) => {
-                    const status = statusOf(reviewOf(l.id));
+                    const status = statusOf(l.id);
                     return (
                       <li key={l.id}>
                         <Link
@@ -107,7 +130,7 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
                           data-look={l.id}
                         >
                           <b>{l.name}{l.variationLabel === null || l.variationLabel === '' ? '' : ` · ${l.variationLabel}`}</b>
-                          <span className={`lrv__status is-${status}`} data-testid="lrv-look-status">{STATUS_LABEL[status]}</span>
+                          <span className={`lrv__status is-${status ?? 'waiting'}`} data-testid="lrv-look-status">{status === null ? 'Reading…' : STATUS_LABEL[status]}</span>
                         </Link>
                       </li>
                     );
@@ -119,102 +142,69 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
         <section className="iws__panel" aria-label="Review">
           {look === undefined || character === undefined
             ? <p className="know__hint">Choose a look to review it.</p>
-            : <Review key={look.id} look={look} character={character} director={director} review={reviewOf(look.id)} write={write} me={me} ready={state === 'ready'} projectId={projectId} />}
+            : read === null ? <p className="know__hint">{error === null ? 'Reading the review…' : 'The review could not be read.'}</p>
+              : <Review key={look.id} look={look} character={character} director={director} review={reviewOf(look.id)} read={read} reload={reload} projectId={projectId} />}
         </section>
       </div>
     </div>
   );
 }
 
-function Review({ look, character, director, review, write, me, ready, projectId }: {
+export function Review({ look, character, director, review, read, reload, projectId }: {
   projectId: string;
-  look: LookSummary;
-  character: DeskCharacter;
+  look: { id: string; name: string };
+  character: { name: string; actor: string | null };
   director: string | null;
-  review: LookReview | undefined;
-  write: (next: LookReview) => void;
-  me: string;
-  ready: boolean;
+  review: ServerReview | undefined;
+  read: DeskRead;
+  reload: () => Promise<void>;
 }): React.ReactElement {
-  const current: LookReview = review ?? { costumeId: look.id, pictureFileId: '', pictureName: '', highestMarker: 0, rounds: [] };
-  const [url, setUrl] = useState<string | null>(null);
-  const [missing, setMissing] = useState(false);
+  const current: ServerReview = review ?? { costumeId: look.id, characterId: '', characterName: character.name, name: look.name, pictureFileId: '', highestMarker: 0, rounds: [], status: 'waiting' };
+  const { url, error: pictureError } = useFileUrl(current.pictureFileId);
   const [draft, setDraft] = useState<Marker[]>([]);
   const [note, setNote] = useState('');
   const [to, setTo] = useState<ReviewRole[]>(['Designer', 'Assistant']);
-  const [as, setAs] = useState<ReviewRole>('Designer');
   const [shown, setShown] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [told, setTold] = useState<number | null>(null);
-  const status = statusOf(review);
+  const [busy, setBusy] = useState(false);
+  const teamMember = read.myRole === 'designer' || read.myRole === 'assistant';
+  const hasPicture = current.pictureFileId !== '';
 
-  const fileId = current.pictureFileId;
-  useEffect(() => {
-    if (fileId === '') { setUrl(null); setMissing(false); return undefined; }
-    let made: string | null = null;
-    let live = true;
-    void readFile(fileId).then((blob) => {
-      if (!live) return;
-      if (blob === null) { setMissing(true); return; }
-      made = URL.createObjectURL(blob);
-      setUrl(made);
-      setMissing(false);
-    });
-    return () => { live = false; if (made !== null) URL.revokeObjectURL(made); };
-  }, [fileId]);
-
-  const keepPicture = (f: File): void => {
-    if (!f.type.startsWith('image/')) { toast('That is not a picture.'); return; }
-    void putFile(f).then((id) => {
-      if (id === null) { toast('This browser could not keep the picture.'); return; }
-      if (current.pictureFileId !== '') void deleteFile(current.pictureFileId);
-      write({ ...current, pictureFileId: id, pictureName: f.name });
-    });
+  const keepPicture = async (f: File): Promise<void> => {
+    if (!f.type.startsWith('image/')) { setProblem('That is not a picture.'); return; }
+    setBusy(true);
+    const up = await uploadFile(f, { kind: 'picture', projectId });
+    if (!up.ok) { setProblem(up.error); setBusy(false); return; }
+    const r = await fetch(`/api/look-reviews/costumes/${encodeURIComponent(look.id)}/picture`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: up.file.id }) });
+    const b = await r.json().catch(() => ({})) as { error?: string };
+    setProblem(r.ok ? null : b.error ?? `The studio answered ${r.status}.`);
+    await reload();
+    setBusy(false);
   };
 
   const place = (x: number, y: number): void => {
-    if (draft.length >= MAX_DRAFT_MARKERS) { toast(`A round holds up to ${MAX_DRAFT_MARKERS} markers.`); return; }
+    if (draft.length >= MAX_DRAFT_MARKERS) { setProblem(`A round holds up to ${MAX_DRAFT_MARKERS} markers.`); return; }
     const n = nextMarkerNumber(draft, current.highestMarker);
     setDraft((d) => [...d, { id: newId(), n, x, y, note: '' }]);
   };
 
-  const keepNotes = (): void => {
-    if (draft.length === 0 && note.trim() === '') { setProblem('Drop a marker on the picture, or write a note.'); return; }
-    if (draft.some((m) => m.note.trim() === '')) { setProblem('Write a note for every marker.'); return; }
-    if (to.length === 0) { setProblem('Choose who these notes are for.'); return; }
-    setProblem(null);
-    const round: ReviewRound = {
-      id: newId(), kind: 'notes', by: me, as, to, at: new Date().toISOString(),
-      markers: draft.map((m) => ({ n: m.n, x: m.x, y: m.y, note: m.note.trim() })), note: note.trim(),
-    };
-    write({ ...current, highestMarker: Math.max(current.highestMarker, ...draft.map((m) => m.n)), rounds: [...current.rounds, round] });
-    setDraft([]); setNote(''); setShown(round.id);
-    /*
-     * The notes reach the people on this production in the roles they are for
-     * (Update 5, Prompt 7): their bell, and email by their preferences. The
-     * review itself stays in this browser until Prompt 8 moves it.
-     */
-    void fetch('/api/notifications/look-note', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        projectId, roles: to.map((t) => t.toLowerCase()),
-        title: `Notes on ${look.name} for ${character.name}`,
-        body: [round.note, ...round.markers.map((m) => `${m.n}. ${m.note}`)].filter((x) => x !== '').join('\n'),
-      }),
-    }).then(async (res) => {
-      const b = await res.json().catch(() => ({})) as { told?: number; error?: string };
-      setTold(res.ok ? (b.told ?? 0) : null);
-      if (!res.ok) setProblem(`The notes are kept, but nobody was told: ${b.error ?? `the studio answered ${res.status}`}.`);
-    }, () => { setTold(null); setProblem('The notes are kept, but nobody was told: the studio could not be reached.'); });
-  };
-
-  const approve = (): void => {
-    if (!APPROVERS.includes(as)) return;
-    if (draft.length > 0) { setProblem('Keep or clear the markers first: an approval carries no changes.'); return; }
-    setProblem(null);
-    const round: ReviewRound = { id: newId(), kind: 'approved', by: me, as, to, at: new Date().toISOString(), markers: [], note: note.trim() };
-    write({ ...current, rounds: [...current.rounds, round] });
-    setNote('');
+  const send = async (kind: 'notes' | 'approved'): Promise<void> => {
+    if (kind === 'notes') {
+      if (draft.length === 0 && note.trim() === '') { setProblem('Drop a marker on the picture, or write a note.'); return; }
+      if (draft.some((m) => m.note.trim() === '')) { setProblem('Write a note for every marker.'); return; }
+      if (to.length === 0) { setProblem('Choose who these notes are for.'); return; }
+    } else if (draft.length > 0) { setProblem('Keep or clear the markers first: an approval carries no changes.'); return; }
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/look-reviews/costumes/${encodeURIComponent(look.id)}/rounds`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, toRoles: to.map(roleKey), note: note.trim(), markers: kind === 'notes' ? draft.map((m) => ({ n: m.n, x: m.x, y: m.y, note: m.note.trim() })) : [] }),
+      });
+      const b = await r.json().catch(() => ({})) as { id?: string; error?: string };
+      if (!r.ok) { setProblem(b.error ?? `The studio answered ${r.status}.`); return; }
+      setProblem(null); setDraft([]); setNote(''); setShown(b.id ?? null);
+      await reload();
+    } catch { setProblem('The studio could not be reached; nothing was kept.'); } finally { setBusy(false); }
   };
 
   const rounds = [...current.rounds].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
@@ -225,7 +215,7 @@ function Review({ look, character, director, review, write, me, ready, projectId
     <div className="lrv__desk" data-testid="lrv-review" data-look={look.id}>
       <div className="lrv__head">
         <h3 className="iws__title">{look.name} · {character.name}</h3>
-        <span className={`lrv__status is-${status}`} data-testid="lrv-status">{STATUS_LABEL[status]}</span>
+        <span className={`lrv__status is-${current.status}`} data-testid="lrv-status">{STATUS_LABEL[current.status]}</span>
       </div>
       <p className="know__hint">
         {character.actor === null ? 'Nobody is linked as playing them yet.' : `Played by ${character.actor}.`}
@@ -233,14 +223,19 @@ function Review({ look, character, director, review, write, me, ready, projectId
       </p>
 
       <div className="iws__ref lrv__ref" data-testid="lrv-picture">
-        {url === null ? (
-          <label className="iws__upload">
-            <b>+</b>
-            <span>{missing ? 'This look’s picture is not kept in this browser any more: add it again' : 'Add a picture of the look: a fitting photo or a render'}</span>
-            <input type="file" accept="image/*" className="visually-hidden" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) keepPicture(f); }} data-testid="lrv-upload" />
-          </label>
+        {!hasPicture ? (
+          teamMember ? (
+            <label className="iws__upload">
+              <b>+</b>
+              <span>Add a picture of the look: a fitting photo or a render</span>
+              <input type="file" accept="image/*" className="visually-hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void keepPicture(f); }} data-testid="lrv-upload" />
+            </label>
+          ) : <p className="know__hint" data-testid="lrv-no-picture">The costume team has not added a picture of this look yet.</p>
+        ) : url === null ? (
+          <p className="know__hint">{pictureError ?? 'Loading the picture…'}</p>
         ) : (
           <div className="iws__stage">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a presigned URL from our own storage */}
             <img
               src={url}
               alt={`${look.name}, ${character.name}`}
@@ -260,10 +255,12 @@ function Review({ look, character, director, review, write, me, ready, projectId
       {url === null ? null : (
         <div className="iws__tools">
           <button type="button" className="button button--ghost button--sm" onClick={() => place(50, 50)} data-testid="lrv-add-marker">Add a marker in the middle</button>
-          <label className="button button--ghost button--sm">
-            Replace the picture
-            <input type="file" accept="image/*" className="visually-hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) keepPicture(f); }} />
-          </label>
+          {teamMember ? (
+            <label className="button button--ghost button--sm">
+              Replace the picture
+              <input type="file" accept="image/*" className="visually-hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void keepPicture(f); }} />
+            </label>
+          ) : null}
         </div>
       )}
 
@@ -301,20 +298,15 @@ function Review({ look, character, director, review, write, me, ready, projectId
           })}
         </div>
       </div>
-      <label className="gig__field"><span>Writing as</span>
-        <select className="phx__input" value={as} onChange={(e) => { if (isReviewRole(e.target.value)) setAs(e.target.value); }} data-testid="lrv-as">
-          {REVIEW_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-        </select></label>
+      <p className="know__hint" data-testid="lrv-as">You write as {ROLE_LABEL[read.myRole] ?? read.myRole}: your role on this production.</p>
       {problem === null ? null : <p className="tlib__error" role="alert" data-testid="lrv-problem">{problem}</p>}
       <div className="iws__tools">
-        <button type="button" className="button button--primary button--sm" disabled={!ready} onClick={keepNotes} data-testid="lrv-keep">Keep these notes</button>
-        <button type="button" className="button button--ghost button--sm" disabled={!ready || !APPROVERS.includes(as)} onClick={approve} aria-describedby="lrv-approve-why" data-testid="lrv-approve">Approve the look</button>
+        <button type="button" className="button button--primary button--sm" disabled={busy} onClick={() => { void send('notes'); }} data-testid="lrv-keep">Send these notes</button>
+        {read.canApprove ? <button type="button" className="button button--ghost button--sm" disabled={busy} onClick={() => { void send('approved'); }} data-testid="lrv-approve">Approve the look</button> : null}
       </div>
-      <p id="lrv-approve-why" className="know__hint">Approving is for the designer, the director or the producer, as you choose above: accounts for each role are not built yet (D17).</p>
       <p className="prj__note" data-testid="lrv-sent">
-        Keeping notes tells the people on this production in the roles they are for — on their bell, and by email unless they turned it off.
-        {told === null ? '' : told === 0 ? ' Nobody on this production has an account in those roles yet, so nobody was told.' : ` ${told} ${told === 1 ? 'person was' : 'people were'} told.`}
-        {' '}The review itself is kept in this browser until it moves to the server.
+        Notes reach the people on this production in the roles they are for — on their bell, and by email unless they turned it off. An approval reaches the cast member who wears the look.
+        {read.canApprove ? '' : ' Approving a look is for the designer, director or producer of this production.'}
       </p>
 
       <h4 className="lrv__rounds-title">Rounds <span>{rounds.length}</span></h4>
@@ -323,7 +315,7 @@ function Review({ look, character, director, review, write, me, ready, projectId
           {rounds.map((r) => (
             <li key={r.id} className={`lrv__round${shown === r.id ? ' is-shown' : ''}`} data-testid="lrv-round" data-round={r.id} data-kind={r.kind}>
               <div className="lrv__round-head">
-                <b>{r.by === '' ? 'Unnamed' : r.by}</b> <span>as {r.as}</span>
+                <b>{r.byName}</b> <span>as {ROLE_LABEL[r.asRole] ?? r.asRole}</span>
                 <small>{whenLabel(r.at)}</small>
               </div>
               {r.kind === 'approved' ? <p className="lrv__approved">Approved this look.</p> : null}
@@ -333,7 +325,7 @@ function Review({ look, character, director, review, write, me, ready, projectId
                 </ol>
               )}
               {r.note === '' ? null : <p>{r.note}</p>}
-              <small>For {r.to.join(', ')}</small>
+              {r.toRoles.length === 0 ? null : <small>For {r.toRoles.map((x) => ROLE_LABEL[x] ?? x).join(', ')}</small>}
               {r.markers.length === 0 || url === null ? null : (
                 <button type="button" className="room__link" onClick={() => setShown(shown === r.id ? null : r.id)}>{shown === r.id ? 'Stop showing' : 'Show on the picture'}</button>
               )}

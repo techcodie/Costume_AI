@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { CARRIES_SCRIPT, GROUPS, sidebarKeyFor, type NavCounts } from '../lib/nav';
+import { CARRIES_SCRIPT, GROUPS, PORTAL_GROUP, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
@@ -286,7 +286,8 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
           list would announce it with no way to tell it apart from any
           other unlabeled navigation region on the page. */}
       <nav className="nav__groups" aria-label="Designer sections">
-        {GROUPS.map((group) => {
+        {/* A designer's sidebar is GROUPS; a role with a portal also gets PORTAL_GROUP (Update 5, Prompt 8). */}
+        {[...GROUPS, ...(visibleNavKeys(me?.persona) === null ? [] : [PORTAL_GROUP])].map((group) => {
           const visible = visibleNavKeys(me?.persona);
           const shown = group.items.filter((item) => visible === null || visible.has(item.key));
           if (shown.length === 0) return null;

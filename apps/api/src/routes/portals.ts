@@ -106,6 +106,9 @@ async function scenesOf(tx: OrgTx, projectId: string): Promise<{ key: string; la
   }));
 }
 
+const titled = async (tx: OrgTx, projectIds: string[]): Promise<{ id: string; title: string }[]> =>
+  projectIds.length === 0 ? [] : tx<{ id: string; title: string }[]>`select id, title from projects where id = any(${projectIds}::uuid[]) order by title`;
+
 export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper, events: EventBus | null, publicUrl: string): void {
   /* ── look reviews ── */
   app.get('/v1/look-reviews/projects/:projectId', orgRoute(async ({ tx, membership, request, reply }) => {
@@ -114,13 +117,16 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const role = await projectRole(tx, membership, projectId);
     const [p] = await tx`select id from projects where id = ${projectId}::uuid`;
     if (p === undefined || role === null) return reply.code(404).send({ error: 'production not found' });
-    const costumes = await tx<{ id: string; character_id: string; name: string }[]>`select id, character_id, name from costumes where project_id = ${projectId}::uuid order by created_at, id`;
+    const costumes = await tx<{ id: string; character_id: string; character: string; name: string }[]>`
+      select c.id, c.character_id, ch.canonical_name as character, c.name from costumes c join characters ch on ch.id = c.character_id
+      where c.project_id = ${projectId}::uuid order by ch.canonical_name, c.created_at, c.id`;
     const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
+    const [proj] = await tx<{ title: string; director: string | null }[]>`select title, director from projects where id = ${projectId}::uuid`;
     return {
-      myRole: role, canApprove: APPROVERS.has(role),
+      myRole: role, canApprove: APPROVERS.has(role), title: proj?.title ?? '', director: proj?.director ?? null,
       reviews: costumes.map((c) => {
         const r = reviews.get(c.id) ?? { pictureFileId: '', highestMarker: 0, rounds: [] };
-        return { costumeId: c.id, characterId: c.character_id, name: c.name, ...r, status: statusOf(r.rounds) };
+        return { costumeId: c.id, characterId: c.character_id, characterName: c.character, name: c.name, ...r, status: statusOf(r.rounds) };
       }),
     };
   }));
@@ -333,7 +339,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     return {
       fields: MEAS_FIELDS,
       sets: sets.map((s) => ({ id: s.id, kind: s.kind, projectId: s.project_id, name: s.name, values: s.values, sharedAt: s.shared_at })),
-      productions: [...new Map(productions.map((r) => [r.project_id, r.project_id])).keys()],
+      productions: await titled(tx, [...new Set(productions.map((r) => r.project_id))]),
     };
   }));
 

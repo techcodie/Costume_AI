@@ -9888,3 +9888,24 @@ div.studio__compare-layer { pointer-events: none; }
 .pinterest__add { display: flex; flex-direction: column; gap: var(--space-sm); }
 .moodboards__credit { font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-tertiary); overflow-wrap: anywhere; }
 .moodboards__credit a { color: var(--ink-secondary); }
+
+/* ── The portals (Update 5, Prompt 8) ── */
+.ptl { display: flex; flex-direction: column; gap: var(--space-md); }
+.ptl__kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-sm); list-style: none; margin: 0; padding: 0; }
+.ptl__kpi { background: var(--surface); border: 1px solid var(--rule); padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-xs); }
+.ptl__kpi b { font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink); }
+.ptl__kpi span { font-size: var(--size-meta); color: var(--ink-secondary); }
+.ptl__posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md); list-style: none; margin: 0; padding: 0; }
+.ptl__poster { display: flex; flex-direction: column; gap: var(--space-xs); min-height: 160px; justify-content: flex-end; padding: var(--space-md); color: var(--on-accent); text-decoration: none; background: linear-gradient(135deg, var(--accent-from), var(--accent-to)); }
+.ptl__poster b { font-family: var(--font-serif); font-size: var(--size-body-lg); overflow-wrap: anywhere; }
+.ptl__poster small, .ptl__poster span { font-size: var(--size-meta); }
+.ptl__chip { align-self: flex-start; border: 1px solid currentColor; padding: 0 var(--space-xs); }
+.ptl__chart { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-sm); margin: 0; }
+.ptl__chart dt { font-size: var(--size-meta); color: var(--ink-secondary); }
+.ptl__chart dd { margin: 0; color: var(--ink); }
+.ptl__fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-sm); }
+.ptl__script { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--size-meta); background: var(--inset); padding: var(--space-md); max-height: 360px; overflow: auto; }
+.ptl__looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-md); list-style: none; margin: 0; padding: 0; }
+.ptl__look { display: flex; flex-direction: column; gap: var(--space-xs); background: var(--surface); border: 1px solid var(--rule); padding: var(--space-sm); }
+.ptl__pic { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--inset); display: block; }
+.ptl__nopic { display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 4; background: var(--inset); color: var(--ink-tertiary); font-size: var(--size-meta); }

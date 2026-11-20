@@ -217,6 +217,24 @@ export const GROUPS: NavGroup[] = [
 ];
 
 /**
+ * YOUR PORTAL (preview36 `ph-portal`, `cast-portal` and the reviewer's view;
+ * the cast's own space) — Update 5, Prompt 8. Drawn only for the roles that
+ * have a portal (lib/role-nav.ts), never for a designer, whose sidebar is
+ * GROUPS and whose item count `reachability.spec` reads from NAV_ITEM_COUNT.
+ */
+export const PORTAL_GROUP: NavGroup = {
+  label: 'Your portal',
+  items: [
+    { key: 'portal-house', icon: '▤', name: 'Production house portal', href: '/portal/house' },
+    { key: 'portal-cast', icon: '♙', name: 'Your projects', href: '/portal/cast' },
+    { key: 'portal-reviews', icon: '✓', name: 'Awaiting your notes', href: '/portal/reviews', also: ['portal-looks'] },
+    { key: 'me-gallery', icon: '▨', name: 'My gallery', href: '/me/gallery' },
+    { key: 'me-measurements', icon: '◹', name: 'My measurements', href: '/me/measurements' },
+    { key: 'me-moodboards', icon: '⌘', name: 'My mood boards', href: '/me/moodboards' },
+  ],
+};
+
+/**
  * THE MENU BAR (preview36 markup 6856; layers 31, 33 and 35 reshape it). Two
  * dropdowns, then three links. Each entry's `key` is the page key that page
  * passes to `PageShell`. preview35 removed the People dropdown: Clients and
@@ -322,7 +340,7 @@ const TAB_PAGES: NavItem[] = [
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */
 export function sidebarKeyFor(active: string): string | undefined {
-  for (const g of GROUPS) {
+  for (const g of [...GROUPS, PORTAL_GROUP]) {
     for (const i of g.items) {
       if (i.key === active || (i.also ?? []).includes(active)) return i.key;
     }
@@ -354,6 +372,7 @@ export const MENU_HREFS: readonly string[] = [
  *  the same place twice. */
 export const NAV_ITEMS: readonly NavItem[] = [
   ...GROUPS.flatMap((g) => g.items),
+  ...PORTAL_GROUP.items,
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => ({ key: e.key, icon: e.icon, name: e.name, href: e.href }))),
   ...MENU_LINKS.map((l) => ({ key: l.key, icon: l.icon, name: l.name, href: l.href })),
   ...TAB_PAGES,

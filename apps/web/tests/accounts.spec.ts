@@ -18,24 +18,26 @@
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { GROUPS } from '../lib/nav';
+import { GROUPS, PORTAL_GROUP } from '../lib/nav';
 import { ROLE_NAV } from '../lib/role-nav';
 import { withOwner } from './moodboard-helpers';
 
 const PASSWORD = 'tissue silk organza 2026';
 const MAILPIT = `http://localhost:${process.env['MAILPIT_UI_PORT'] ?? '8025'}`;
 const SIDEBAR_KEYS = new Set(GROUPS.flatMap((g) => g.items.map((i) => i.key)));
+/** A role with a portal also draws PORTAL_GROUP (Update 5, Prompt 8); a designer never does, so its count is still SIDEBAR_KEYS.size. */
+const DRAWN_KEYS = new Set([...SIDEBAR_KEYS, ...PORTAL_GROUP.items.map((i) => i.key)]);
 const EVERYONE = ['my-library', 'plans', 'care'];
 
 /** What a role's sidebar draws: its own sections and everyone's, as far as the sidebar holds them. */
 const expectedSidebar = (persona: string): string[] =>
-  [...new Set([...(ROLE_NAV[persona] ?? []), ...EVERYONE])].filter((k) => SIDEBAR_KEYS.has(k)).sort();
+  [...new Set([...(ROLE_NAV[persona] ?? []), ...EVERYONE])].filter((k) => DRAWN_KEYS.has(k)).sort();
 
 async function sidebarKeys(page: Page): Promise<string[]> {
   const nav = page.locator('nav.nav__groups [data-testid^="nav-"]');
   await expect(nav.first()).toBeVisible();
   const ids = await nav.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid') ?? ''));
-  return [...new Set(ids.map((id) => id.replace(/^nav-/, '')).filter((k) => !k.includes('-count') && !k.startsWith('group')))].filter((k) => SIDEBAR_KEYS.has(k)).sort();
+  return [...new Set(ids.map((id) => id.replace(/^nav-/, '')).filter((k) => !k.includes('-count') && !k.startsWith('group')))].filter((k) => DRAWN_KEYS.has(k)).sort();
 }
 
 /** The link in the newest mail of a kind to an address, as Mailpit received it. */
@@ -96,7 +98,7 @@ test.describe('accounts for the eight roles', () => {
 
         // What this role sees.
         if (persona === 'designer') expect((await sidebarKeys(page)).length).toBe(SIDEBAR_KEYS.size);
-        else expect(await sidebarKeys(page)).toEqual(expectedSidebar(persona));
+        else await expect.poll(() => sidebarKeys(page)).toEqual(expectedSidebar(persona));
 
         // The confirmation mail, and its link.
         await expect(page.getByTestId('verify-banner')).toContainText(email);
@@ -157,11 +159,10 @@ test.describe('accounts for the eight roles', () => {
           await guest.page.getByTestId('sign-up-submit').click();
           await expect(guest.page).toHaveURL(/\/home$/, { timeout: 30_000 });
           await expect(guest.page.getByTestId('home')).toHaveAttribute('data-persona', persona);
-          const seen = await (async () => {
-            const nav = guest.page.locator('nav.nav__groups [data-testid^="nav-"]');
-            return (await nav.count()) === 0 ? [] : sidebarKeys(guest.page);
-          })();
-          expect(seen).toEqual(expectedSidebar(persona));
+          // Every guest role has a portal now, so the sidebar is never empty; polled, because it
+          // is drawn before the account's role arrives (a one-shot read could see the full list).
+          expect(expectedSidebar(persona).length).toBeGreaterThan(0);
+          await expect.poll(() => sidebarKeys(guest.page)).toEqual(expectedSidebar(persona));
         } finally {
           await guest.close();
         }

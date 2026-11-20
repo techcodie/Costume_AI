@@ -10,17 +10,17 @@
  * budget-analytics → budget-overview, vendors-page → vendors, report-page →
  * report-library, leads → gigs, library → my-library, pricing → plans,
  * imgws → image-workspace, vtrans → transcription, knowledge → dh-articles.
- * The portals (`ph-portal`, `cast-portal`, look reviews) arrive in Prompt 8;
- * until then those entries are not drawn, rather than pointing nowhere.
+ * The portals (`ph-portal`, `cast-portal`, the reviewer's view and the cast's
+ * own space) are PORTAL_GROUP in lib/nav.ts, drawn for these roles only.
  * Everyone's Home is the profile block's link to /home.
  */
 const EVERYONE = ['my-library', 'plans', 'care'] as const;
 
 export const ROLE_NAV: Record<string, readonly string[]> = {
-  production: ['projects', 'houses', 'budget-overview', 'report-library', 'vendors', 'characters', 'moodboard'],
-  cast: [],
-  director: ['projects', 'scene', 'characters', 'moodboard', 'report-library'],
-  crew: ['scene', 'characters', 'sizes', 'vendors'],
+  production: ['portal-house', 'projects', 'houses', 'budget-overview', 'report-library', 'vendors', 'characters', 'moodboard'],
+  cast: ['portal-cast', 'me-gallery', 'me-measurements', 'me-moodboards'],
+  director: ['portal-reviews', 'projects', 'scene', 'characters', 'moodboard', 'report-library'],
+  crew: ['portal-reviews', 'scene', 'characters', 'sizes', 'vendors'],
   tailor: ['tailor-requests', 'vendors'],
   freelancer: ['marketplace', 'graphic-designers', 'merchandise', 'moodboard', 'create', 'gigs'],
   student: ['moodboard', 'create', 'marketplace', 'graphic-designers'],

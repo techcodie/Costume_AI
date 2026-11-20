@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { fileUrl } from '../lib/files';
 
-function useFileUrl(fileId: string): { url: string | null; error: string | null; retry: () => void } {
+export function useFileUrl(fileId: string): { url: string | null; error: string | null; retry: () => void } {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tries = useRef(0);
