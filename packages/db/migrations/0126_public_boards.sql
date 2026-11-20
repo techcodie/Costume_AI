@@ -542,6 +542,22 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 
+-- What your studio has published, including what an admin hid: the published
+-- tables' policy hides a hidden row from its poster too, and a poster must be
+-- able to see that their item was taken down.
+CREATE OR REPLACE FUNCTION app.my_published(p_kind text) RETURNS TABLE (private_id uuid, public_id uuid, hidden boolean)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  CASE p_kind
+    WHEN 'lead' THEN RETURN QUERY SELECT lead_id, id, hidden_at IS NOT NULL FROM public_leads WHERE poster_org_id = app.current_org();
+    WHEN 'profile' THEN RETURN QUERY SELECT talent_id, id, hidden_at IS NOT NULL FROM public_profiles WHERE poster_org_id = app.current_org();
+    WHEN 'listing' THEN RETURN QUERY SELECT listing_id, id, hidden_at IS NOT NULL FROM public_listings WHERE poster_org_id = app.current_org();
+    WHEN 'catalogue' THEN RETURN QUERY SELECT item_id, id, hidden_at IS NOT NULL FROM public_catalogue_items WHERE poster_org_id = app.current_org();
+    ELSE RAISE EXCEPTION 'Nothing of that kind is published.' USING ERRCODE = '22023';
+  END CASE;
+END;
+$$;--> statement-breakpoint
+
 -- Rate limits read the rows themselves: a day's count, and when the oldest leaves the window.
 CREATE OR REPLACE FUNCTION app.rate_window(p_kind text) RETURNS TABLE (n bigint, oldest timestamptz)
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
@@ -559,13 +575,13 @@ REVOKE ALL ON FUNCTION app.publish_lead(uuid), app.set_lead_status(uuid, text), 
   app.set_application_status(uuid, text), app.publish_profile(uuid), app.unpublish_profile(uuid), app.request_hire(uuid, text, text, text),
   app.publish_listing(uuid), app.unpublish_listing(uuid), app.enquire(uuid, text, text, text, text), app.set_enquiry_status(uuid, text),
   app.publish_catalogue_item(uuid), app.unpublish_catalogue_item(uuid), app.report_public_item(text, uuid, text, text),
-  app.require_platform_admin(), app.hide_public_item(text, uuid), app.dismiss_report(uuid), app.moderation_queue(), app.rate_window(text),
+  app.require_platform_admin(), app.hide_public_item(text, uuid), app.dismiss_report(uuid), app.moderation_queue(), app.rate_window(text), app.my_published(text),
   app.org_display_name(uuid)
   FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app.publish_lead(uuid), app.set_lead_status(uuid, text), app.withdraw_lead(uuid), app.apply_to_lead(uuid, text, text, text),
   app.set_application_status(uuid, text), app.publish_profile(uuid), app.unpublish_profile(uuid), app.request_hire(uuid, text, text, text),
   app.publish_listing(uuid), app.unpublish_listing(uuid), app.enquire(uuid, text, text, text, text), app.set_enquiry_status(uuid, text),
   app.publish_catalogue_item(uuid), app.unpublish_catalogue_item(uuid), app.report_public_item(text, uuid, text, text),
-  app.require_platform_admin(), app.hide_public_item(text, uuid), app.dismiss_report(uuid), app.moderation_queue(), app.rate_window(text),
+  app.require_platform_admin(), app.hide_public_item(text, uuid), app.dismiss_report(uuid), app.moderation_queue(), app.rate_window(text), app.my_published(text),
   app.org_display_name(uuid)
   TO costume_app;
