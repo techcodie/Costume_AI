@@ -71,8 +71,8 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** What the research page keeps in this browser: the folder last saved to, by id. */
-export const RESEARCH_KEPT = 'research';
+/** What the research page remembers for each person (a preference, Update 5 Prompt 4): the folder last saved to, by id. */
+export const RESEARCH_PREFERENCE = 'research.folder';
 export interface ResearchKept { folderId: string }
 /** The name a new folder is given; the folder is found again by its id, never by this. */
 export const RESEARCH_FOLDER_NAME = 'Costume AI Research';

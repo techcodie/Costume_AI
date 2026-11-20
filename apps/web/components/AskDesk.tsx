@@ -6,10 +6,10 @@
  * words (lib/ask.ts), with a link to each page found. The page says no AI
  * wrote the answers (D13).
  *
- * "Email our team" and "Book a call" draft the whole message and say it was
- * not sent: where it goes is not decided yet (D19). The design also made a
- * calendar file for the call; a calendar entry for a call nobody has been
- * asked about would look booked, so it is not made.
+ * "Email our team" and "Book a call" are sent to the care team (Update 5,
+ * Prompt 7): the email Reply-To the contact given, the call with a calendar
+ * invitation to the team and to the person, marked tentative — the team
+ * confirms it and sends the meeting link. Each says where its mail is.
  *
  * Voice typing and reading answers aloud are the browser's own (the Web
  * Speech API), offered where the browser has them. The design's nudge on
@@ -25,6 +25,7 @@ import {
 } from '../lib/ask';
 import { newId } from '../lib/preview-store';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
+import { MailState } from './MailState';
 import { toast } from './Preview';
 
 type Reply =
@@ -201,19 +202,32 @@ function Guides({ answers }: { answers: GuideAnswer[] }): React.ReactElement {
   );
 }
 
-/** The email to the team, written out in full and not sent (D19). Also on Customer care. */
+/** Sends a care request; the answer's mail id is what says whether it went. */
+async function sendCare(path: 'messages' | 'calls', body: unknown): Promise<{ ok: true; mailId: string; to?: string } | { ok: false; error: string }> {
+  try {
+    const r = await fetch(`/api/care/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const a = await r.json().catch(() => ({})) as { mailId?: string; to?: string; error?: string };
+    return r.ok && typeof a.mailId === 'string' ? { ok: true, mailId: a.mailId, ...(a.to === undefined ? {} : { to: a.to }) } : { ok: false, error: a.error ?? `The studio answered ${r.status}.` };
+  } catch {
+    return { ok: false, error: 'The studio could not be reached. Nothing was sent.' };
+  }
+}
+
+/** The email to the care team — sent (Update 5, Prompt 7), Reply-To the contact given, with where it is. Also on Customer care. */
 export function EmailForm({ me, page }: { me: { name: string; email: string }; page: string | null }): React.ReactElement {
   const [d, setD] = useState({ subject: '', message: '', name: me.name, contact: me.email });
   const [problem, setProblem] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
-  if (draft !== null) {
+  const [sent, setSent] = useState<{ mailId: string; to: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (draft !== null && sent !== null) {
     return (
       <div className="ask__done" data-testid="ask-email-draft">
         <pre className="ask__draft">{draft}</pre>
-        <p className="prj__note" data-testid="ask-email-not-sent">Not connected yet: this was not sent, and where it goes is still to be decided (D19). Copy it to send it yourself.</p>
+        <p className="prj__note" data-testid="ask-email-sent">To the care team ({sent.to}), with replies to {d.contact.trim() || me.email}: <MailState mailId={sent.mailId} /></p>
         <div className="ask__chips">
           <button type="button" className="button button--ghost button--sm" onClick={() => copy(draft)}>Copy</button>
-          <button type="button" className="button button--ghost button--sm" onClick={() => setDraft(null)}>Change it</button>
+          <button type="button" className="button button--ghost button--sm" onClick={() => { setDraft(null); setSent(null); }}>Write another</button>
         </div>
       </div>
     );
@@ -227,7 +241,13 @@ export function EmailForm({ me, page }: { me: { name: string; email: string }; p
         e.preventDefault();
         if (d.subject.trim() === '' || d.message.trim() === '') { setProblem('Write a subject and what you would like to say.'); return; }
         setProblem(null);
-        setDraft(emailText({ subject: d.subject.trim(), message: d.message.trim(), name: d.name.trim(), contact: d.contact.trim(), page }));
+        setBusy(true);
+        void sendCare('messages', { subject: d.subject.trim(), body: d.message.trim(), name: d.name.trim(), contact: d.contact.trim(), page }).then((r) => {
+          setBusy(false);
+          if (!r.ok) { setProblem(r.error); return; }
+          setDraft(emailText({ subject: d.subject.trim(), message: d.message.trim(), name: d.name.trim(), contact: d.contact.trim(), page }));
+          setSent({ mailId: r.mailId, to: r.to ?? 'the care team' });
+        });
       }}
     >
       <label className="gig__field"><span>Subject</span>
@@ -239,25 +259,27 @@ export function EmailForm({ me, page }: { me: { name: string; email: string }; p
       <label className="gig__field"><span>Phone or email for the reply</span>
         <input className="phx__input" value={d.contact} onChange={(e) => setD({ ...d, contact: e.target.value })} data-testid="ask-email-contact" /></label>
       {problem === null ? null : <p className="tlib__error" role="alert">{problem}</p>}
-      <button type="submit" className="button button--primary button--sm" data-testid="ask-email-write">Write the email</button>
+      <button type="submit" className="button button--primary button--sm" disabled={busy} data-testid="ask-email-write">{busy ? 'Sending…' : 'Send the email'}</button>
     </form>
   );
 }
 
-/** A call request, written out in full and not sent (D19). Also on Customer care. */
+/** A call request — sent to the care team with a calendar invitation, and a copy to you (Update 5, Prompt 7). Also on Customer care. */
 export function CallForm({ me, page }: { me: { name: string; email: string }; page: string | null }): React.ReactElement {
   const [today] = useState(() => todayInput(new Date()));
   const [c, setC] = useState({ date: today, time: '11:30', minutes: 30, topic: CALL_TOPICS[0] ?? '', name: me.name, email: me.email });
   const [problem, setProblem] = useState<string | null>(null);
   const [request, setRequest] = useState<string | null>(null);
-  if (request !== null) {
+  const [mailId, setMailId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (request !== null && mailId !== null) {
     return (
       <div className="ask__done" data-testid="ask-call-request">
         <pre className="ask__draft">{request}</pre>
-        <p className="prj__note" data-testid="ask-call-not-sent">Not connected yet: the request was not sent and no call was booked (D19). Copy it to send it yourself.</p>
+        <p className="prj__note" data-testid="ask-call-sent">Requested — the team confirms and sends the meeting link. A calendar invitation is on its way to you too. <MailState mailId={mailId} /></p>
         <div className="ask__chips">
           <button type="button" className="button button--ghost button--sm" onClick={() => copy(request)}>Copy</button>
-          <button type="button" className="button button--ghost button--sm" onClick={() => setRequest(null)}>Change it</button>
+          <button type="button" className="button button--ghost button--sm" onClick={() => { setRequest(null); setMailId(null); }}>Request another</button>
         </div>
       </div>
     );
@@ -273,11 +295,14 @@ export function CallForm({ me, page }: { me: { name: string; email: string }; pa
         if (c.time === '') { setProblem('Choose a time.'); return; }
         if (c.name.trim() === '') { setProblem('Write the name to put on the request.'); return; }
         setProblem(null);
-        setRequest(callText({
-          topic: c.topic, date: c.date, time: c.time, minutes: c.minutes,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          name: c.name.trim(), email: c.email.trim(), page,
-        }));
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        setBusy(true);
+        void sendCare('calls', { topic: c.topic, date: c.date, time: c.time, minutes: c.minutes, timeZone, name: c.name.trim(), email: c.email.trim(), page }).then((r) => {
+          setBusy(false);
+          if (!r.ok) { setProblem(r.error); return; }
+          setMailId(r.mailId);
+          setRequest(callText({ topic: c.topic, date: c.date, time: c.time, minutes: c.minutes, timeZone, name: c.name.trim(), email: c.email.trim(), page }));
+        });
       }}
     >
       <label className="gig__field"><span>Day</span>
@@ -303,7 +328,7 @@ export function CallForm({ me, page }: { me: { name: string; email: string }; pa
       <label className="gig__field"><span>Your email</span>
         <input className="phx__input" type="email" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} /></label>
       {problem === null ? null : <p className="tlib__error" role="alert">{problem}</p>}
-      <button type="submit" className="button button--primary button--sm" data-testid="ask-call-write">Write the request</button>
+      <button type="submit" className="button button--primary button--sm" disabled={busy} data-testid="ask-call-write">{busy ? 'Sending…' : 'Request the call'}</button>
     </form>
   );
 }

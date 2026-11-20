@@ -198,7 +198,13 @@ export default defineConfig({
         })(),
         JWT_SECRET: process.env['JWT_SECRET'] ?? 'web-e2e-secret-at-least-32-characters!!',
         S3_ENDPOINT: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
+        // Update 5, Prompt 2: live events (Redis) and the mail outbox (Mailpit), the stack's own.
+        REDIS_URL: process.env['REDIS_URL'] ?? `redis://localhost:${process.env['REDIS_PORT'] ?? '6379'}`,
+        SMTP_HOST: process.env['SMTP_HOST'] ?? 'localhost',
+        SMTP_PORT: process.env['SMTP_PORT'] ?? process.env['MAILPIT_SMTP_PORT'] ?? '1025',
         S3_BUCKET: 'costume-web-e2e',
+        // Update 5, Prompt 6: the links in verify, reset and invitation mail point at this web server.
+        PUBLIC_WEB_URL: WEB_ORIGIN,
         S3_ACCESS_KEY_ID: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
         S3_SECRET_ACCESS_KEY: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
         /*

@@ -1,8 +1,8 @@
 /**
- * FREELANCE GIGS (preview36 layer 34, "Leads"): post what you need for
- * freelancers, tailors and studios. Not shared across organisations yet (D15):
- * the gigs you post are kept in this browser, and the board says so
- * (components/GigsBoard.tsx). Your name and email start the contact.
+ * FREELANCE GIGS — THE LEADS BOARD (preview36 layer 34): every studio's
+ * leads, shared since Update 5, Prompt 9 (D15). Posting publishes at once
+ * (components/GigsBoard.tsx). Your name and email start the contact, which
+ * stays with your studio.
  */
 import { GigsBoard } from '../../components/GigsBoard';
 import { PageShell } from '../../components/PageShell';

@@ -1,73 +1,102 @@
 /**
- * preview36 PHASE 6: FREELANCE GIGS.
+ * preview36 layers 34 and 36 — THE LEADS BOARD, shared across studios since
+ * Update 5, Prompt 9 (D15). Two studios in two browsers.
  *
- * What is asserted: the board says it is not shared and nobody can apply; a
- * gig is posted with what its poster wrote (and nothing made up), filtered by
- * category and found by a word in its brief; its page names what is needed,
- * the deliverables, the reference picture, who to contact, and similar gigs
- * by id; all of it is kept across a reload; and a gig can be removed.
+ * What is asserted: a lead posted by studio A is on studio B's board at once,
+ * under A's name and without A's contact details; B applies with a message and
+ * a portfolio link (typed key by key); A sees the applicant and shortlists
+ * them, and B's card says so; A withdraws the lead and it leaves B's board.
+ * Gigs a browser kept before arrive unpublished, and Publish puts one on the
+ * board.
  */
 import { expect, test } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
-import { png } from './moodboard-helpers';
+import { keep } from './preview-helpers';
 
-test('a gig is posted, found, opened and removed, and the board says it is not shared', async ({ page, context }) => {
-  const org = await seedOrg('gigs');
-  await useSession(context, org);
-  await page.goto('/designer');
-  await page.getByTestId('workspace-gigs').click();
-  await expect(page).toHaveURL(/\/gigs$/);
-  await expect(page.getByTestId('gigs-not-shared')).toContainText('nobody can apply');
-  await expect(page.getByTestId('gigs-empty')).toBeVisible();
+test('a lead posted by one studio is applied to by another, decided, and withdrawn', async ({ page, context, browser }) => {
+  const a = await seedOrg('leads-a');
+  const b = await seedOrg('leads-b');
+  await useSession(context, a);
 
+  await page.goto('/gigs');
+  await expect(page.getByTestId('gigs-shared')).toContainText('Every studio sees this board');
   await page.getByTestId('gigs-post').click();
-  // Nothing made up: the contact starts as the person posting.
-  await expect(page.getByTestId('gig-form-contactEmail')).toHaveValue(`gigs-${org.orgId}@e2e.test`);
-  await page.getByTestId('gig-form-title').pressSequentially('Bridal pattern grading');
+  await expect(page.getByTestId('gig-form-contactEmail')).toHaveValue(`leads-a-${a.orgId}@e2e.test`);
+  const title = page.getByTestId('gig-form-title');
+  await title.pressSequentially('Bridal pattern grading');
+  await expect(title).toHaveValue('Bridal pattern grading');
   await page.getByTestId('gig-form-category').selectOption('Pattern makers');
   await page.getByTestId('gig-form-budget').pressSequentially('₹1,10,000');
-  await page.getByTestId('gig-form-place').pressSequentially('Mumbai');
-  await page.getByTestId('gig-form-brief').pressSequentially('Grade six silhouettes across sizes.');
-  await page.getByTestId('gig-form-needs').pressSequentially('Digital markers');
-  await page.getByTestId('gig-form-needs').press('Enter');
-  await page.getByTestId('gig-form-needs').pressSequentially('Two rounds of fitting notes');
-  await page.getByTestId('gig-form-deliverables').pressSequentially('Graded patterns');
-  await page.getByTestId('gig-form-ref').setInputFiles({ name: 'silhouette.png', mimeType: 'image/png', buffer: png(6, 8, [90, 60, 40]) });
-  await expect(page.getByTestId('gig-form-refs')).toContainText('silhouette.png');
+  await page.getByTestId('gig-form-brief').pressSequentially('Grade six lehenga patterns.');
+  await page.getByTestId('gig-form-contactPhone').pressSequentially('+91 98200 11111');
   await page.getByTestId('gig-form-save').click();
-  await expect(page.getByTestId('gig')).toHaveCount(1);
-  const id = await page.getByTestId('gig').getAttribute('data-gig') ?? '';
-  expect(id).toMatch(/.+/);
+  const mine = page.locator('[data-testid="gig"][data-mine="true"]');
+  await expect(mine).toHaveCount(1);
+  const publicId = await mine.getAttribute('data-gig') ?? '';
+  expect(publicId).toMatch(/^[0-9a-f-]{36}$/);
+  await expect(mine.getByTestId('gig-poster')).toHaveText('Your studio');
 
-  // A second, in the same craft, to be the first one's similar gig.
-  await page.getByTestId('gigs-post').click();
-  await page.getByTestId('gig-form-title').pressSequentially('Period sleeve patterns');
-  await page.getByTestId('gig-form-category').selectOption('Pattern makers');
-  await page.getByTestId('gig-form-save').click();
-  await expect(page.getByTestId('gig')).toHaveCount(2);
-  const other = await page.locator(`[data-testid="gig"]:not([data-gig="${id}"])`).getAttribute('data-gig') ?? '';
-  expect(other).toMatch(/.+/);
+  const other = await browser.newContext();
+  try {
+    await useSession(other, b);
+    const bp = await other.newPage();
+    await bp.goto('/gigs');
+    const card = bp.locator(`[data-testid="gig"][data-gig="${publicId}"]`);
+    await expect(card).toHaveCount(1);
+    await expect(card).toHaveAttribute('data-mine', 'false');
+    await expect(card.getByTestId('gig-poster')).not.toHaveText('Your studio');
+    await card.getByTestId('gig-open').click();
+    await expect(bp.getByTestId('gig-page')).toHaveAttribute('data-gig', publicId);
+    // Contact details stay with A.
+    await expect(bp.getByTestId('gig-contact')).toHaveCount(0);
+    await expect(bp.locator('body')).not.toContainText('98200 11111');
+    await expect(bp.locator('body')).not.toContainText(`leads-a-${a.orgId}@e2e.test`);
 
-  await expect(page.locator('[data-testid="gigs-category"][data-category="Pattern makers"]')).toContainText('2');
-  await page.getByTestId('gigs-search').pressSequentially('silhouettes');
-  await expect(page.getByTestId('gig')).toHaveCount(1);
-  await expect(page.locator(`[data-testid="gig"][data-gig="${id}"]`)).toBeVisible();
+    const message = bp.getByTestId('gig-apply-message');
+    await message.pressSequentially('I graded the patterns for two wedding films.');
+    await expect(message).toHaveValue('I graded the patterns for two wedding films.');
+    await bp.getByTestId('gig-apply-portfolio').pressSequentially('https://b.example/work');
+    await bp.getByTestId('gig-apply-send').click();
+    await expect(bp.getByTestId('gig-applied')).toContainText('New');
 
+    // A sees the applicant and shortlists them.
+    await page.goto(`/gigs/${publicId}`);
+    await expect(page.getByTestId('gig-contact')).toContainText(`leads-a-${a.orgId}@e2e.test`);
+    await expect(page.getByTestId('gig-applicant')).toHaveCount(1);
+    await expect(page.getByTestId('gig-applicant')).toContainText('I graded the patterns for two wedding films.');
+    await page.locator('[data-testid="gig-applicant-set"][data-to="shortlisted"]').click();
+    await expect(page.getByTestId('gig-applicant')).toHaveAttribute('data-status', 'shortlisted');
+
+    await bp.goto('/gigs');
+    await expect(card.getByRole('link', { name: 'Applied · Shortlisted' })).toBeVisible();
+
+    // Withdrawn: off B's board.
+    await page.getByTestId('gig-withdraw').click();
+    await expect(page.getByTestId('gig-missing')).toBeVisible();
+    // Asserted on the lead's own page: the board holds other studios' leads, so its count proves nothing.
+    await bp.goto(`/gigs/${publicId}`);
+    await expect(bp.getByTestId('gig-missing')).toBeVisible();
+  } finally {
+    await other.close();
+  }
+});
+
+test('gigs kept in this browser arrive unpublished, and Publish puts one on the board', async ({ page, context }) => {
+  const org = await seedOrg('leads-kept');
+  await useSession(context, org);
+  await page.goto('/gigs');
+  await keep(page, `org:${org.orgId}:gigs`, [{
+    id: 'kept-1', title: 'Poster for a period drama', category: 'Graphic designers', budget: '₹25,000', neededBy: '', place: 'Remote',
+    brief: 'A one-sheet.', needs: [], deliverables: ['A1 poster'], refs: [], contact: { name: '', role: '', email: '', phone: '' }, postedAt: new Date().toISOString(),
+  }]);
   await page.reload();
-  await page.locator(`[data-testid="gig"][data-gig="${id}"]`).getByTestId('gig-open').click();
-  await expect(page).toHaveURL(new RegExp(`/gigs/${id}$`));
-  const gig = page.getByTestId('gig-page');
-  await expect(gig).toHaveAttribute('data-gig', id);
-  await expect(gig.getByTestId('gig-needs').locator('li')).toHaveText(['Digital markers', 'Two rounds of fitting notes']);
-  await expect(gig.getByTestId('gig-deliverables')).toContainText('Graded patterns');
-  await expect(gig.getByTestId('gig-refs').getByRole('img')).toHaveCount(1);
-  await expect(gig.getByTestId('gig-contact').getByRole('link', { name: /^Email / })).toHaveAttribute('href', `mailto:gigs-${org.orgId}@e2e.test`);
-  await expect(gig.getByTestId('gig-applications')).toContainText('Nobody can apply yet');
-  await expect(gig.locator(`[data-testid="gig-similar"][data-gig="${other}"]`)).toContainText('Period sleeve patterns');
-
-  await gig.getByTestId('gig-page-remove').click();
-  await expect(page).toHaveURL(/\/gigs$/);
-  await expect(page.getByTestId('gig')).toHaveCount(1);
-  await expect(page.locator(`[data-testid="gig"][data-gig="${other}"]`)).toBeVisible();
+  await page.getByTestId('import-move').click();
+  const row = page.getByTestId('gig-unpublished');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('Poster for a period drama');
+  await expect(page.locator('[data-testid="gig"][data-mine="true"]')).toHaveCount(0);
+  await row.getByTestId('gig-publish').click();
+  await expect(page.locator('[data-testid="gig"][data-mine="true"]')).toHaveCount(1);
+  await expect(page.getByTestId('gig-unpublished')).toHaveCount(0);
 });

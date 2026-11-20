@@ -1,0 +1,239 @@
+/**
+ * UPDATE 5 · PROMPT 8 — the portals and look reviews on the server (0125).
+ *
+ * Pinned here:
+ *   - a cast member sees only the productions they are cast in, and inside one
+ *     only the scenes their character is in; another production reads absent;
+ *   - a cast member cannot approve a look (403, the sentence); a director can,
+ *     the round is written AS director (chosen by nobody), and the cast member
+ *     who wears it is told;
+ *   - notes reach the roles they are for; a marker number is never given twice;
+ *   - the house portal's counts equal the database's;
+ *   - a shared chart is shown to the team and NOT copied until Copy is pressed;
+ *     Copy converts inches to the team's centimetres;
+ *   - a guest opens a file they uploaded or a look picture on their production,
+ *     and nothing else; a guest uploads pictures only to their own space.
+ */
+import { createHash } from 'node:crypto';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import postgres from 'postgres';
+
+import { migrate, resetSchema } from '@costume/db';
+
+import { buildServer } from '../src/app.js';
+import { APPROVE_REFUSED } from '../src/routes/portals.js';
+import { APP_URL, OWNER_URL } from './db-url.js';
+import { TEST_STORAGE } from './s3-url.js';
+
+const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
+const ORG = 'e8e8e8e8-e8e8-4e8e-8e8e-e8e8e8e8e8e8';
+
+let app: FastifyInstance;
+let owner: postgres.Sql;
+const users: Record<string, string> = {};
+const ids = { project: '', other: '', vesna: '', dragutin: '', gown: '', coat: '', otherCostume: '', picture: '', stranger: '' };
+
+const h = (who: string) => ({ authorization: `Bearer ${app.jwt.sign({ sub: users[who] ?? '' })}`, 'x-org-id': ORG });
+const call = (who: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) =>
+  app.inject({ method, url, headers: h(who), ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }) });
+const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+const file = (by: string, n: number) => {
+  const sha = createHash('sha256').update(`portal-${n}`).digest('hex');
+  return one(owner<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+    values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'p.png', ${by}::uuid) returning id`);
+};
+
+beforeAll(async () => {
+  await resetSchema(OWNER_URL);
+  await migrate(OWNER_URL);
+  owner = postgres(OWNER_URL, { max: 2, onnotice: () => {} });
+  await owner`insert into orgs (id, org_id, name) values (${ORG}, ${ORG}, 'Portal Studio')`;
+  for (const [who, role] of [['designer', 'owner'], ['actor', 'guest'], ['costar', 'guest'], ['director', 'guest'], ['house', 'guest']] as const) {
+    users[who] = await one(owner<{ id: string }[]>`insert into users (email, display_name) values (${`${who}@portal.test`}, ${who}) returning id`);
+    await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${users[who] ?? ''}::uuid, ${role})`;
+  }
+  ids.project = await one(owner<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Monsoon Letters') returning id`);
+  ids.other = await one(owner<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Other Film') returning id`);
+  const script = await one(owner<{ id: string }[]>`insert into scripts (org_id, project_id, sha256, source_format, parser_version, status)
+    values (${ORG}, ${ids.project}::uuid, ${'a'.repeat(64)}, 'fountain', 'test', 'ready') returning id`);
+  ids.vesna = await one(owner<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${ids.project}::uuid, 'VESNA', 'Vesna') returning id`);
+  ids.dragutin = await one(owner<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${ids.project}::uuid, 'DRAGUTIN', 'Dragutin') returning id`);
+  // Three scenes: Vesna with Dragutin, Vesna alone, Dragutin alone.
+  const scenes: [string, string[]][] = [['INT. WAR ROOM - NIGHT', ['VESNA', 'DRAGUTIN']], ['EXT. RIVER - DAY', ['VESNA']], ['INT. OFFICE - DAY', ['DRAGUTIN']]];
+  for (const [i, [slug, cues]] of scenes.entries()) {
+    const scene = await one(owner<{ id: string }[]>`insert into scenes (org_id, project_id, script_id, scene_index, order_key, fingerprint, slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id)
+      values (${ORG}, ${ids.project}::uuid, ${script}::uuid, ${i}, ${1000 * (i + 1)}, ${`fp-${i}`}, ${`sfp-${i}`}, 0, ${slug}, ${owner.array(['X'])}, 'Body.', 'slug.intext.v1') returning id`);
+    for (const cue of cues) {
+      await owner`insert into scene_characters (org_id, scene_id, character_id, cue, speaking, physically_present, line_count)
+        values (${ORG}, ${scene}::uuid, ${cue === 'VESNA' ? ids.vesna : ids.dragutin}::uuid, ${cue}, true, true, 2)`;
+    }
+  }
+  const otherChar = await one(owner<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${ids.other}::uuid, 'MILOS', 'Milos') returning id`);
+  ids.gown = await one(owner<{ id: string }[]>`insert into costumes (org_id, project_id, character_id, name) values (${ORG}, ${ids.project}::uuid, ${ids.vesna}::uuid, 'Ball gown') returning id`);
+  ids.coat = await one(owner<{ id: string }[]>`insert into costumes (org_id, project_id, character_id, name) values (${ORG}, ${ids.project}::uuid, ${ids.dragutin}::uuid, 'Greatcoat') returning id`);
+  ids.otherCostume = await one(owner<{ id: string }[]>`insert into costumes (org_id, project_id, character_id, name) values (${ORG}, ${ids.other}::uuid, ${otherChar}::uuid, 'Hat') returning id`);
+  for (const [who, project, role, character] of [
+    ['actor', ids.project, 'cast', ids.vesna], ['costar', ids.project, 'cast', ids.dragutin], ['director', ids.project, 'director', null], ['house', ids.project, 'production_house', null],
+  ] as const) {
+    await owner`insert into project_members (org_id, project_id, user_id, role, character_id) values (${ORG}, ${project}::uuid, ${users[who] ?? ''}::uuid, ${role}, ${character})`;
+  }
+  ids.picture = await file(users['designer'] ?? '', 1);
+  ids.stranger = await file(users['designer'] ?? '', 2);
+  app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, publicUrl: 'https://studio.example' });
+  await app.ready();
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await owner.end();
+});
+
+describe('the cast portal is the cast member’s own', () => {
+  it('lists only productions they are cast in, with their scenes counted', async () => {
+    const r = await call('actor', 'GET', '/v1/portal/cast');
+    expect(r.statusCode, r.body).toBe(200);
+    const body = r.json() as { productions: { id: string; scenes: number; plays: { name: string }[] }[] };
+    expect(body.productions.map((p) => p.id)).toEqual([ids.project]);
+    expect(body.productions[0]?.scenes).toBe(2);
+    expect(body.productions[0]?.plays.map((p) => p.name)).toEqual(['Vesna']);
+  });
+
+  it('inside a production: their scenes by key, the co-stars, and another production reads absent', async () => {
+    const r = await call('actor', 'GET', `/v1/portal/cast/${ids.project}`);
+    const body = r.json() as { scenes: { key: string; label: string }[]; coStars: { name: string }[] };
+    expect(body.scenes.map((s) => s.key)).toEqual(['p:fp-0', 'p:fp-1']);
+    // No printed numbers in this script: the label is our position, and says so.
+    expect(body.scenes.map((s) => s.label)).toEqual(['#1 (position)', '#2 (position)']);
+    expect(body.coStars.map((c) => c.name)).toEqual(['Dragutin']);
+    expect((await call('actor', 'GET', `/v1/portal/cast/${ids.other}`)).statusCode).toBe(404);
+    expect((await call('actor', 'GET', `/v1/portal/cast/${ids.project}/scenes/p:fp-2`)).statusCode).toBe(404);
+  });
+
+  it('a scene they are in shows their look and the co-star’s', async () => {
+    const r = await call('actor', 'GET', `/v1/portal/cast/${ids.project}/scenes/p:fp-0`);
+    expect(r.statusCode, r.body).toBe(200);
+    const body = r.json() as { mine: { costumeId: string }[]; coStars: { costumeId: string; character: string }[] };
+    expect(body.mine.map((m) => m.costumeId)).toEqual([ids.gown]);
+    expect(body.coStars.map((m) => [m.costumeId, m.character])).toEqual([[ids.coat, 'Dragutin']]);
+  });
+});
+
+describe('look reviews', () => {
+  it('a cast member cannot approve; the sentence says who can', async () => {
+    const r = await call('actor', 'POST', `/v1/look-reviews/costumes/${ids.gown}/rounds`, { kind: 'approved' });
+    expect(r.statusCode).toBe(403);
+    expect(r.json().error).toBe(APPROVE_REFUSED);
+  });
+
+  it('a look on another production reads absent to a cast member', async () => {
+    const r = await call('actor', 'POST', `/v1/look-reviews/costumes/${ids.otherCostume}/rounds`, { kind: 'notes', toRoles: ['designer'], note: 'Hm' });
+    expect(r.statusCode).toBe(404);
+  });
+
+  it('notes reach the roles they are for; a marker number is never given twice', async () => {
+    expect((await call('designer', 'PUT', `/v1/look-reviews/costumes/${ids.gown}/picture`, { fileId: ids.picture })).statusCode).toBe(200);
+    const r = await call('director', 'POST', `/v1/look-reviews/costumes/${ids.gown}/rounds`, {
+      kind: 'notes', toRoles: ['production_house'], markers: [{ n: 1, x: 40, y: 22, note: 'Lower the neckline' }],
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json().asRole).toBe('director');
+    const [n] = await owner<{ title: string }[]>`select title from notifications where user_id = ${users['house'] ?? ''}::uuid`;
+    expect(n?.title).toBe('Notes on Ball gown for Vesna');
+    const again = await call('director', 'POST', `/v1/look-reviews/costumes/${ids.gown}/rounds`, {
+      kind: 'notes', toRoles: ['designer'], markers: [{ n: 1, x: 10, y: 10, note: 'Again' }],
+    });
+    expect(again.statusCode).toBe(409);
+    expect(again.json().error).toContain('the next is 2');
+  });
+
+  it('a director approves AS director, the status follows, and the cast member who wears it is told', async () => {
+    const r = await call('director', 'POST', `/v1/look-reviews/costumes/${ids.gown}/rounds`, { kind: 'approved', note: 'Lovely' });
+    expect(r.statusCode, r.body).toBe(201);
+    const list = await call('designer', 'GET', `/v1/look-reviews/projects/${ids.project}`);
+    const gown = (list.json().reviews as { costumeId: string; status: string; rounds: { asRole: string; kind: string }[] }[]).find((x) => x.costumeId === ids.gown);
+    expect(gown?.status).toBe('approved');
+    expect(gown?.rounds.map((x) => [x.kind, x.asRole])).toEqual([['notes', 'director'], ['approved', 'director']]);
+    const told = await owner<{ title: string }[]>`select title from notifications where user_id = ${users['actor'] ?? ''}::uuid`;
+    expect(told.map((t) => t.title)).toEqual(['Approved: Ball gown for Vesna']);
+    const costar = await owner`select 1 from notifications where user_id = ${users['costar'] ?? ''}::uuid`;
+    expect(costar).toHaveLength(0);
+  });
+});
+
+describe('the house portal', () => {
+  it('its counts are the database’s', async () => {
+    const r = await call('house', 'GET', '/v1/portal/house');
+    expect(r.statusCode, r.body).toBe(200);
+    const k = r.json().kpis as Record<string, number>;
+    const [db] = await owner<{ chars: number; looks: number }[]>`
+      select (select count(*)::int from characters where project_id = ${ids.project}::uuid) as chars,
+             (select count(*)::int from costumes where project_id = ${ids.project}::uuid) as looks`;
+    expect(k).toEqual({ productions: 1, characters: db?.chars, looks: db?.looks, looksApproved: 1, openNotes: 0 });
+    expect((await call('actor', 'GET', '/v1/portal/house')).json().kpis.productions).toBe(0);
+  });
+});
+
+describe('a shared chart', () => {
+  let chart = '';
+  it('is the cast member’s own until shared, and is shown read-only to the team', async () => {
+    const r = await call('actor', 'PUT', '/v1/portal/me/measurements', { kind: 'project', projectId: ids.project, values: { chest: '34', waist: '26', shoe: '5' } });
+    expect(r.statusCode, r.body).toBe(201);
+    chart = r.json().id;
+    expect((await call('designer', 'GET', `/v1/characters/${ids.vesna}/shared-charts`)).json().charts).toEqual([]);
+    expect((await call('actor', 'POST', `/v1/portal/me/measurements/${chart}/share`)).statusCode).toBe(200);
+    const shared = (await call('designer', 'GET', `/v1/characters/${ids.vesna}/shared-charts`)).json().charts as { id: string; values: Record<string, string> }[];
+    expect(shared.map((s) => s.id)).toEqual([chart]);
+    expect(shared[0]?.values['chest']).toBe('34');
+  });
+
+  it('is not copied into the team’s chart until Copy is pressed; Copy converts to centimetres', async () => {
+    const before = await owner`select 1 from character_measurements where character_id = ${ids.vesna}::uuid`;
+    expect(before).toHaveLength(0);
+    expect((await call('actor', 'POST', `/v1/characters/${ids.vesna}/shared-charts/${chart}/copy`)).statusCode).toBe(403);
+    const r = await call('designer', 'POST', `/v1/characters/${ids.vesna}/shared-charts/${chart}/copy`);
+    expect(r.statusCode, r.body).toBe(200);
+    const [m] = await owner<{ chest_cm: string; waist_cm: string }[]>`select chest_cm, waist_cm from character_measurements where character_id = ${ids.vesna}::uuid`;
+    expect([Number(m?.chest_cm), Number(m?.waist_cm)]).toEqual([86.4, 66]);
+  });
+
+  it('a production chart is only for a production you are cast in', async () => {
+    const r = await call('actor', 'PUT', '/v1/portal/me/measurements', { kind: 'project', projectId: ids.other, values: {} });
+    expect(r.statusCode).toBe(400);
+  });
+});
+
+describe('a guest and files', () => {
+  it('opens a look picture on their production, and not a file attached to nothing of theirs', async () => {
+    expect((await call('actor', 'GET', `/v1/files/${ids.picture}/url`)).statusCode).toBe(200);
+    expect((await call('actor', 'GET', `/v1/files/${ids.stranger}/url`)).statusCode).toBe(404);
+    expect((await call('designer', 'GET', `/v1/files/${ids.stranger}/url`)).statusCode).toBe(200);
+  });
+
+  it('opens a picture they uploaded; uploads only pictures, only to their own space', async () => {
+    const mine = await file(users['actor'] ?? '', 3);
+    expect((await call('actor', 'GET', `/v1/files/${mine}/url`)).statusCode).toBe(200);
+    const sha = 'b'.repeat(64);
+    const doc = await call('actor', 'POST', '/v1/files/presign', { kind: 'document', sha256: sha, byteSize: 10, contentType: 'application/pdf', name: 'a.pdf' });
+    expect(doc.statusCode).toBe(403);
+    const toProject = await call('actor', 'POST', '/v1/files/presign', { kind: 'picture', projectId: ids.project, sha256: sha, byteSize: 10, contentType: 'image/png', name: 'a.png' });
+    expect(toProject.statusCode).toBe(403);
+    const own = await call('actor', 'POST', '/v1/files/presign', { kind: 'picture', sha256: sha, byteSize: 10, contentType: 'image/png', name: 'a.png' });
+    expect(own.statusCode, own.body).toBe(200);
+  });
+
+  it('keeps a gallery picture and a board of their own', async () => {
+    const pic = await file(users['actor'] ?? '', 4);
+    expect((await call('actor', 'POST', '/v1/portal/me/gallery', { fileId: pic, kind: 'My role', movie: 'Monsoon Letters', tags: ['gown'] })).statusCode).toBe(201);
+    expect((await call('actor', 'POST', '/v1/portal/me/gallery', { fileId: ids.stranger, kind: 'Selfie' })).statusCode).toBe(400);
+    const items = (await call('actor', 'GET', '/v1/portal/me/gallery')).json().items as { fileId: string }[];
+    expect(items.map((i) => i.fileId)).toEqual([pic]);
+    expect((await call('costar', 'GET', '/v1/portal/me/gallery')).json().items).toEqual([]);
+    const board = (await call('actor', 'POST', '/v1/portal/me/boards', { name: 'Favourites' })).json().id as string;
+    expect((await call('costar', 'POST', `/v1/portal/me/boards/${board}/images`, { fileId: pic })).statusCode).toBe(404);
+    expect((await call('actor', 'POST', `/v1/portal/me/boards/${board}/images`, { fileId: pic, caption: 'Silk' })).statusCode).toBe(201);
+    const boards = (await call('actor', 'GET', '/v1/portal/me/boards')).json().boards as { id: string; images: { fileId: string }[] }[];
+    expect(boards.find((b) => b.id === board)?.images.map((i) => i.fileId)).toEqual([pic]);
+  });
+});

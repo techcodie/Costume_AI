@@ -6,7 +6,7 @@
  *   - the pieces are the vendors' catalogue pieces, by id, at the charge each
  *     recorded; a piece with no charge is "Price on request" and cannot go in
  *     the cart; a vendor marked "do not use" is left out, and the page says so;
- *   - the cart, kept in this browser, raises a real purchase order: read back
+ *   - the cart, each person's own on the server, raises a real purchase order: read back
  *     from the database with its vendor, its line and its rate;
  *   - what became an order leaves the cart.
  */
@@ -15,7 +15,7 @@ import { expect, test } from '@playwright/test';
 import { seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
-test('catalogue pieces at their recorded charge, saved, carted and raised as a purchase order', async ({ page, context }) => {
+test('catalogue pieces at their recorded charge, saved, carted and raised as a purchase order', async ({ page, context, browser }) => {
   const org = await seedOrg('shop');
   await useSession(context, org);
   const ids = await withOwner(async (sql) => {
@@ -64,6 +64,16 @@ test('catalogue pieces at their recorded charge, saved, carted and raised as a p
 
   await page.reload();
   await expect(page.locator(`[data-testid="shop-cart-line"][data-piece="${ids.priced}"]`)).toContainText('× 3');
+  // The cart is this person's, on the server (Update 5, Prompt 5): a second browser context signed in as them reads it.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, org);
+    const elsewhere = await other.newPage();
+    await elsewhere.goto('/shop');
+    await expect(elsewhere.locator(`[data-testid="shop-cart-line"][data-piece="${ids.priced}"]`)).toContainText('× 3');
+  } finally {
+    await other.close();
+  }
   await page.getByTestId('shop-saved-only').click();
   await expect(page.getByTestId('shop-piece')).toHaveCount(1);
   await expect(page.locator(`[data-testid="shop-piece"][data-piece="${ids.unpriced}"]`)).toBeVisible();

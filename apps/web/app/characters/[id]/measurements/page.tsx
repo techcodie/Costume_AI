@@ -8,6 +8,7 @@ import { loadCharacterPage } from '../../../../lib/character-page';
 import Link from 'next/link';
 
 import { MeasurementsForm } from '../../../../components/MeasurementsForm';
+import { SharedCharts } from '../../../../components/SharedCharts';
 import { apiFetch, readSession } from '../../../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
@@ -29,6 +30,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     <PageShell active="characters" title={<>Characters <em>Costume File</em></>} crumb={character.projectTitle} item={character.canonicalName}>
       <CharacterProfileFrame character={character} profile={profile} tab="measurements">
         <MeasurementCategories />
+        <SharedCharts characterId={character.id} />
         <MeasurementsForm key={character.measurements?.updatedAt ?? 'unmeasured'} characterId={character.id} initial={character.measurements} />
       </CharacterProfileFrame>
     </PageShell>

@@ -20,6 +20,7 @@ import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { MoodboardsWorkspace } from '../../components/MoodboardsWorkspace';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
+import { loadProjectTitles } from '../../lib/project-profile';
 import type { MoodboardListResponse } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -45,14 +46,9 @@ async function loadInitial(): Promise<{ data: MoodboardListResponse | null; unre
  * project it is must say so even when the title call did not answer. */
 async function loadProjectTitle(session: Awaited<ReturnType<typeof readSession>>): Promise<string | null> {
   if (session === null) return null;
-  try {
-    const result = await apiFetch<{ projects?: { id: string; title: string }[] }>(session, '/v1/projects');
-    if (!result.ok) return session.projectId;
-    const match = (result.body.projects ?? []).find((p) => p.id === session.projectId);
-    return match?.title ?? session.projectId;
-  } catch {
-    return session.projectId;
-  }
+  const result = await loadProjectTitles(session);
+  if (!result.ok) return session.projectId;
+  return result.value.find((p) => p.id === session.projectId)?.title ?? session.projectId;
 }
 
 export default async function MoodboardsPage(): Promise<React.ReactElement> {

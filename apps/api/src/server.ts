@@ -5,6 +5,7 @@ import { readTrustedProxyHops, THROTTLE_DEGRADED_MESSAGE } from './auth/throttle
 import { MoodboardConfigError, readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { PinterestConfigError, readPinterestConfig } from './moodboards/pinterest.js';
 import { readStockConfig, StockConfigError, type StockConfig } from './moodboards/stock.js';
+import { MailConfigError, readMailConfig, type MailConfig } from './mail/config.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
 const jwtSecret = process.env['JWT_SECRET'];
@@ -139,8 +140,25 @@ if (proxy.hops === undefined && auth !== undefined) {
   process.stderr.write(`${THROTTLE_DEGRADED_MESSAGE}\n`);
 }
 
+let mail: MailConfig | null;
+try {
+  mail = readMailConfig(process.env);
+} catch (error) {
+  if (!(error instanceof MailConfigError)) throw error;
+  process.stderr.write(`${error.message}\n`);
+  process.exit(2);
+}
+if (mail === null) process.stderr.write('SMTP_HOST is not set — mail is not set up; mails stay queued and say so.\n');
+
 const app = await buildServer({
+  mail,
+  redisUrl: process.env['REDIS_URL'],
   auth,
+  // Where the web app is, for the links in mail (verify, reset, invitations).
+  publicUrl: process.env['PUBLIC_WEB_URL'] ?? 'http://localhost:3000',
+  // POST /v1/auth/demo exists only with DEMO_MODE=1 (Update 5, Prompt 6).
+  demoMode: process.env['DEMO_MODE'] === '1',
+  careEmail: process.env['CARE_EMAIL'] ?? 'help@costumedesigner.live',
   throttle: { trustedProxyHops: proxy.hops },
   databaseUrl,
   jwtSecret,

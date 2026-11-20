@@ -1,4 +1,4 @@
-/** A production's budget: its costume budget plan, and the fees kept in this browser. */
+/** A production's budget: its costume budget plan, and the fees from its details. */
 import { ProjectFrame } from '../../../../components/ProjectFrame';
 import { ProjectBudget } from '../../../../components/ProjectRecords';
 

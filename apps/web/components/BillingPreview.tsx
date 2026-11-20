@@ -2,7 +2,8 @@
 
 /**
  * BILLING'S PREVIEW PARTS (preview36 layer 26): bills kept from paper, and
- * bank statements, both kept in this browser (`lib/billing-preview.ts`).
+ * bank statements, both saved for the team (Update 5, Prompt 5:
+ * `lib/use-kept-collection.ts`).
  *
  * A PAPER BILL IS NOT A PURCHASE BILL. Purchase bills are what productions
  * record on their budget, and the totals are computed from those. A paper bill
@@ -18,38 +19,21 @@ import { useEffect, useRef, useState } from 'react';
 import {
   BILL_CATEGORIES, BILLING_COLLECTIONS, PAY_MODES, previewKind, type BankStatement, type KeptFile, type PaperBill,
 } from '../lib/billing-preview';
-import { deleteFile, newId, orgKey, putFile, readFile } from '../lib/preview-store';
+import { uploadFile } from '../lib/files';
+import { newId } from '../lib/preview-store';
 import { rupees } from '../lib/project-preview';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewNote } from './Preview';
+import { useKeptCollection } from '../lib/use-kept-collection';
+import { KeptImports } from './KeptImports';
+import { RecordNote } from './RecordNote';
+import { ServerDocument } from './ServerMedia';
 import { SwitchAndOpen } from './ProjectBannerDetails';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 interface Refs { hasScript: boolean; scenes: { key: string; label: string }[]; characters: { id: string; name: string }[] }
 
-/** A file kept in this browser: an image or a PDF shown in place, anything else named. */
+/** A bill's or a statement's file: an image or a PDF shown in place, anything else named. */
 export function KeptFileView({ file, title }: { file: KeptFile; title: string }): React.ReactElement {
-  const [url, setUrl] = useState<string | null>(null);
-  const [missing, setMissing] = useState(false);
-  const kind = previewKind(file.fileType);
-  useEffect(() => {
-    if (kind === 'none') return undefined;
-    let made: string | null = null;
-    let live = true;
-    void readFile(file.fileId).then((blob) => {
-      if (!live) return;
-      if (blob === null) { setMissing(true); return; }
-      made = URL.createObjectURL(blob);
-      setUrl(made);
-    });
-    return () => { live = false; if (made !== null) URL.revokeObjectURL(made); };
-  }, [file.fileId, kind]);
-  if (kind === 'none') return <p className="bpv__file" data-testid="kept-file-named">{file.fileName}: no preview for this kind of file.</p>;
-  if (missing) return <p className="bpv__file" data-testid="kept-file-missing">{file.fileName} is not kept in this browser any more.</p>;
-  if (url === null) return <p className="bpv__file" aria-live="polite">Reading the file…</p>;
-  return kind === 'image'
-    ? <img className="bpv__preview" src={url} alt={title} data-testid="kept-file-image" />
-    : <iframe className="bpv__preview bpv__preview--pdf" src={url} title={title} data-testid="kept-file-pdf" />;
+  return <ServerDocument fileId={file.fileId} fileName={file.fileName} fileType={file.fileType} title={title} />;
 }
 
 /** One production's scenes and characters, fetched once per production and kept for the page. */
@@ -82,7 +66,8 @@ export function PaperBills({ orgId, productions, current }: {
   /** The production the session is in: its budget opens without switching. */
   current: string;
 }): React.ReactElement {
-  const { state, value: bills, save } = usePreviewDoc<PaperBill[]>(orgKey(orgId, BILLING_COLLECTIONS.paper), []);
+  const { state, value: bills, save, error, reload } = useKeptCollection<PaperBill[]>(BILLING_COLLECTIONS.paper, null, []);
+  const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState(EMPTY_BILL);
   const [file, setFile] = useState<KeptFile | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -93,7 +78,9 @@ export function PaperBills({ orgId, productions, current }: {
 
   return (
     <div className="bpv" data-testid="paper-bills">
-      <PreviewNote state={state} what="Paper bills" />
+      <RecordNote state={state} what="Paper bills" />
+      {error === null ? null : <p className="prj__note" role="alert" data-testid="paper-save-error">Not saved: {error}</p>}
+      <KeptImports orgId={orgId} collection={BILLING_COLLECTIONS.paper} onMoved={reload} />
       <p className="know__hint">
         Keep the picture or PDF of a bill with what is on it and what it is for. It does not count toward a total:
         record it on the production&rsquo;s budget, where purchase bills are kept.
@@ -105,10 +92,10 @@ export function PaperBills({ orgId, productions, current }: {
           <label><input type="radio" name="paper-kind" checked={form.kind === 'sales'} onChange={() => setForm({ ...form, kind: 'sales' })} data-testid="paper-kind-sales" /> issued (a sale)</label>
         </fieldset>
         <label className="button button--ghost button--sm bpv__pick">
-          {file === null ? 'Choose the bill: an image or a PDF' : `Bill: ${file.fileName}`}
+          {uploading ? 'Uploading…' : file === null ? 'Choose the bill: an image or a PDF' : `Bill: ${file.fileName}`}
           <input
             type="file"
-            accept="image/*,application/pdf"
+            accept="image/png,image/jpeg,application/pdf"
             className="visually-hidden"
             disabled={!ready}
             data-testid="paper-file"
@@ -116,11 +103,13 @@ export function PaperBills({ orgId, productions, current }: {
               const f = e.target.files?.[0];
               e.target.value = '';
               if (f === undefined) return;
-              if (f.size > MAX_FILE_BYTES) { setProblem('That file is over 20 MB; this browser keeps bills up to 20 MB.'); return; }
+              if (f.size > MAX_FILE_BYTES) { setProblem('That file is over 20 MB; bills are kept up to 20 MB.'); return; }
               setProblem(null);
-              void putFile(f).then((id) => {
-                if (id === null) setProblem('This browser could not keep the file.');
-                else setFile({ fileId: id, fileName: f.name, fileType: f.type });
+              setUploading(true);
+              void uploadFile(f, { kind: 'document' }).then((up) => {
+                setUploading(false);
+                if (!up.ok) setProblem(`The file was not uploaded: ${up.error}`);
+                else setFile({ fileId: up.file.id, fileName: f.name, fileType: f.type });
               });
             }}
           />
@@ -168,7 +157,7 @@ export function PaperBills({ orgId, productions, current }: {
         <button
           type="button"
           className="button button--primary button--sm"
-          disabled={!ready}
+          disabled={!ready || uploading}
           onClick={() => {
             if (file === null) { setProblem('Choose the bill’s image or PDF.'); return; }
             if (form.party.trim() === '') { setProblem(form.kind === 'sales' ? 'Name the customer.' : 'Name the vendor.'); return; }
@@ -211,7 +200,7 @@ export function PaperBills({ orgId, productions, current }: {
                     {b.kind === 'purchase' && b.projectId !== '' && productions.some((p) => p.id === b.projectId) ? (
                       <SwitchAndOpen projectId={b.projectId} current={b.projectId === current} href="/budget" label="Record it on the budget" testid="paper-record" />
                     ) : null}
-                    <button type="button" className="button button--ghost button--sm" onClick={() => { void deleteFile(b.fileId); void save(bills.filter((x) => x.id !== b.id)); }} data-testid="paper-remove">
+                    <button type="button" className="button button--ghost button--sm" onClick={() => { void save(bills.filter((x) => x.id !== b.id)); }} data-testid="paper-remove">
                       Remove
                     </button>
                   </div>
@@ -228,7 +217,8 @@ export function PaperBills({ orgId, productions, current }: {
 const EMPTY_STATEMENT = { bank: '', last4: '', from: '', to: '' };
 
 export function BankStatements({ orgId }: { orgId: string }): React.ReactElement {
-  const { state, value: statements, save } = usePreviewDoc<BankStatement[]>(orgKey(orgId, BILLING_COLLECTIONS.statements), []);
+  const { state, value: statements, save, error, reload } = useKeptCollection<BankStatement[]>(BILLING_COLLECTIONS.statements, null, []);
+  const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState(EMPTY_STATEMENT);
   const [file, setFile] = useState<KeptFile | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -236,7 +226,9 @@ export function BankStatements({ orgId }: { orgId: string }): React.ReactElement
   const ready = state === 'ready';
   return (
     <div className="bpv" data-testid="bank-statements">
-      <PreviewNote state={state} what="Bank statements" />
+      <RecordNote state={state} what="Bank statements" />
+      {error === null ? null : <p className="prj__note" role="alert" data-testid="statement-save-error">Not saved: {error}</p>}
+      <KeptImports orgId={orgId} collection={BILLING_COLLECTIONS.statements} onMoved={reload} />
       <div className="bpv__form" data-testid="statement-form">
         <div className="bpv__grid">
           <label className="bpv__field"><span>Bank</span>
@@ -249,10 +241,10 @@ export function BankStatements({ orgId }: { orgId: string }): React.ReactElement
             <input className="phx__input" type="date" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} data-testid="statement-to" /></label>
         </div>
         <label className="button button--ghost button--sm bpv__pick">
-          {file === null ? 'Choose the statement: a PDF, an image or a CSV' : `Statement: ${file.fileName}`}
+          {uploading ? 'Uploading…' : file === null ? 'Choose the statement: a PDF or an image' : `Statement: ${file.fileName}`}
           <input
             type="file"
-            accept="image/*,application/pdf,.csv,text/csv"
+            accept="image/png,image/jpeg,application/pdf"
             className="visually-hidden"
             disabled={!ready}
             data-testid="statement-file"
@@ -260,11 +252,13 @@ export function BankStatements({ orgId }: { orgId: string }): React.ReactElement
               const f = e.target.files?.[0];
               e.target.value = '';
               if (f === undefined) return;
-              if (f.size > MAX_FILE_BYTES) { setProblem('That file is over 20 MB; this browser keeps statements up to 20 MB.'); return; }
+              if (f.size > MAX_FILE_BYTES) { setProblem('That file is over 20 MB; statements are kept up to 20 MB.'); return; }
               setProblem(null);
-              void putFile(f).then((id) => {
-                if (id === null) setProblem('This browser could not keep the file.');
-                else setFile({ fileId: id, fileName: f.name, fileType: f.type });
+              setUploading(true);
+              void uploadFile(f, { kind: 'document' }).then((up) => {
+                setUploading(false);
+                if (!up.ok) setProblem(`The file was not uploaded: ${up.error}`);
+                else setFile({ fileId: up.file.id, fileName: f.name, fileType: f.type });
               });
             }}
           />
@@ -272,7 +266,7 @@ export function BankStatements({ orgId }: { orgId: string }): React.ReactElement
         <button
           type="button"
           className="button button--primary button--sm"
-          disabled={!ready}
+          disabled={!ready || uploading}
           onClick={() => {
             if (form.bank.trim() === '') { setProblem('Name the bank.'); return; }
             if (form.last4.length !== 4) { setProblem('Give the account’s last four digits.'); return; }
@@ -298,7 +292,7 @@ export function BankStatements({ orgId }: { orgId: string }): React.ReactElement
                   <button type="button" className="button button--ghost button--sm" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)} data-testid="statement-view">
                     {open === s.id ? 'Hide the statement' : 'View the statement'}
                   </button>
-                  <button type="button" className="button button--ghost button--sm" onClick={() => { void deleteFile(s.fileId); void save(statements.filter((x) => x.id !== s.id)); }} data-testid="statement-remove">
+                  <button type="button" className="button button--ghost button--sm" onClick={() => { void save(statements.filter((x) => x.id !== s.id)); }} data-testid="statement-remove">
                     Remove
                   </button>
                 </div>

@@ -4,10 +4,11 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { CARRIES_SCRIPT, GROUPS, sidebarKeyFor, type NavCounts } from '../lib/nav';
+import { CARRIES_SCRIPT, GROUPS, PORTAL_GROUP, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
+import { visibleNavKeys } from '../lib/role-nav';
 import { ThemePicker } from './ThemePicker';
 
 /**
@@ -95,6 +96,9 @@ export interface SidebarMe {
   email: string;
   role: string;
   orgName: string | null;
+  /** Update 5, Prompt 6: the account's role, which trims what the sidebar draws (lib/role-nav.ts). */
+  persona?: string | null;
+  verified?: boolean;
 }
 
 /**
@@ -191,8 +195,10 @@ export function NavBrand({ version }: { version: string }): React.ReactElement {
 /** The profile block at the foot of the rail: avatar initial, name, role chip. */
 export function NavProfile({ me }: { me: SidebarMe }): React.ReactElement {
   const name = me.displayName ?? me.email;
+  // A role other than the designer's opens its own home (Update 5, Prompt 6); a designer's profile opens Settings, as before.
+  const home = me.persona != null && me.persona !== 'designer';
   return (
-    <Link href="/settings" className="sidebar__profile" data-testid="sidebar-profile" data-tip="Settings">
+    <Link href={home ? '/home' : '/settings'} className="sidebar__profile" data-testid="sidebar-profile" data-tip={home ? 'Your home' : 'Settings'}>
       <span className="sidebar__avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
       <span className="sidebar__profile-info">
         <b className="sidebar__profile-name" data-testid="sidebar-profile-name">{name}</b>
@@ -280,8 +286,12 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
           list would announce it with no way to tell it apart from any
           other unlabeled navigation region on the page. */}
       <nav className="nav__groups" aria-label="Designer sections">
-        {GROUPS.map((group) => {
-          const items = group.items.map((item) => {
+        {/* A designer's sidebar is GROUPS; a role with a portal also gets PORTAL_GROUP (Update 5, Prompt 8). */}
+        {[...GROUPS, ...(visibleNavKeys(me?.persona) === null ? [] : [PORTAL_GROUP])].map((group) => {
+          const visible = visibleNavKeys(me?.persona);
+          const shown = group.items.filter((item) => visible === null || visible.has(item.key));
+          if (shown.length === 0) return null;
+          const items = shown.map((item) => {
             const built = item.href !== undefined;
             if (!built) {
               return (

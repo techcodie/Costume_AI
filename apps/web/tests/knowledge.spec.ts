@@ -11,7 +11,10 @@
  *   - the starter glossary is every term once (two were in both of the
  *     design's lists), a category filters to exactly its terms, and a note
  *     and a picture are held against the term's key across a reload;
- *   - a YouTube link plays in place through youtube-nocookie, only when asked.
+ *   - a YouTube link plays in place through youtube-nocookie, only when asked;
+ *   - all of it is saved for the team (Update 5, Prompt 4): a second browser
+ *     context, with nothing in its own storage, reads the article, the note,
+ *     the picture, the video and the reference.
  *
  * Text is typed key by key: these fields are saved as they are typed. The
  * YouTube hosts are answered here, so the suite never reaches the network.
@@ -23,6 +26,7 @@ import { KNOWLEDGE_TABS } from '../lib/designer-nav';
 import { GLOSSARY } from '../lib/glossary';
 import { seedOrg, useSession } from './fixtures';
 import { png } from './moodboard-helpers';
+import { keep, keepFile } from './preview-helpers';
 
 test('the seven tabs, in preview36’s order; e-commerce and brands are their own pages, with the same strip', async ({ page, context }) => {
   const org = await seedOrg('know-tabs');
@@ -36,7 +40,7 @@ test('the seven tabs, in preview36’s order; e-commerce and brands are their ow
   }
 });
 
-test('the knowledge base: a folder, an article written in it, edited, found by a word, and deleted', async ({ page, context }) => {
+test('the knowledge base: a folder, an article written in it, edited, found by a word, and deleted', async ({ page, context, browser }) => {
   const org = await seedOrg('know-kb');
   await useSession(context, org);
   await page.goto('/designer/articles');
@@ -70,7 +74,16 @@ test('the knowledge base: a folder, an article written in it, edited, found by a
   await page.getByTestId('kb-edit-save').click();
   await expect(page.getByTestId('kb-article-body-text')).toHaveText('Confirm measurements the day before. Keep three toiles ready.');
 
-  // Kept in this browser, and found by a word that is only in its body.
+  // Saved for the team: a second browser context reads it. Found by a word that is only in its body.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, org);
+    const second = await other.newPage();
+    await second.goto(`/designer/articles?folder=${folderId}&article=${articleId}`);
+    await expect(second.getByTestId('kb-article-body-text')).toHaveText('Confirm measurements the day before. Keep three toiles ready.');
+  } finally {
+    await other.close();
+  }
   await page.goto('/designer/articles');
   await page.getByTestId('kb-search').pressSequentially('toiles');
   await expect(page.getByTestId('kb-hit')).toHaveCount(1);
@@ -83,7 +96,7 @@ test('the knowledge base: a folder, an article written in it, edited, found by a
   await expect(page.getByTestId('kb-folder-empty')).toBeVisible();
 });
 
-test('the glossary: every starter term once, a category, a note and a picture held by the term’s key, and a term of your own', async ({ page, context }) => {
+test('the glossary: every starter term once, a category, a note and a picture held by the term’s key, and a term of your own', async ({ page, context, browser }) => {
   const org = await seedOrg('know-gl');
   await useSession(context, org);
   // Non-vacuous: the design's two lists hold 45 rows, two of them the same terms twice.
@@ -111,11 +124,23 @@ test('the glossary: every starter term once, a category, a note and a picture he
   await page.reload();
   await expect(page.getByTestId('glossary-notes')).toHaveValue('Real zari from the Surat supplier.');
   await expect(page.getByTestId('glossary-picture')).toHaveCount(1);
+  // Saved for the team: a second browser context, with nothing in its own storage, reads both.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, org);
+    const second = await other.newPage();
+    await second.goto('/designer/articles?tab=glossary&term=s%3Azardozi');
+    await expect(second.getByTestId('glossary-notes')).toHaveValue('Real zari from the Surat supplier.');
+    await expect(second.getByTestId('glossary-picture')).toHaveCount(1);
+    await expect(second.getByRole('img', { name: 'Reference for Zardozi' })).toBeVisible();
+  } finally {
+    await other.close();
+  }
 
   await page.goto('/designer/articles?tab=glossary');
   await page.getByTestId('glossary-add').click();
   await page.getByTestId('glossary-form-term').pressSequentially('Kantha');
-  await page.getByTestId('glossary-form-category').pressSequentially('Embroidery');
+  await page.getByTestId('glossary-form-category').selectOption('Embroidery');
   await page.getByTestId('glossary-form-definition').pressSequentially('Running-stitch embroidery from Bengal.');
   await page.getByTestId('glossary-form-save').click();
   await expect(page.getByTestId('costume-term')).toHaveCount(STARTER_TERMS.length + 1);
@@ -124,7 +149,7 @@ test('the glossary: every starter term once, a category, a note and a picture he
   await expect(own).toContainText('Kantha');
 });
 
-test('a video in a folder plays in place through youtube-nocookie, only when asked; a reference keeps its picture', async ({ page, context }) => {
+test('a video in a folder plays in place through youtube-nocookie, only when asked; a reference keeps its picture', async ({ page, context, browser }) => {
   const org = await seedOrg('know-media');
   await useSession(context, org);
   await page.route('https://img.youtube.com/**', (r) => r.abort());
@@ -160,8 +185,64 @@ test('a video in a folder plays in place through youtube-nocookie, only when ask
   await expect(page.getByTestId('references-empty')).toBeVisible();
   await page.getByTestId('references-title').pressSequentially('Monsoon colour story');
   await page.getByTestId('references-file').setInputFiles({ name: 'monsoon.png', mimeType: 'image/png', buffer: png(6, 6, [40, 90, 120]) });
+  // Uploaded before it can be saved: the label names the picture once it is the team's.
+  await expect(page.getByTestId('references-form')).toContainText('Picture: monsoon.png');
   await page.getByTestId('references-save').click();
   await expect(page.getByTestId('reference')).toHaveCount(1);
   await page.reload();
   await expect(page.getByRole('img', { name: 'Monsoon colour story' })).toBeVisible();
+  // The video and the picture are the team's: a second browser context sees both.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, org);
+    const second = await other.newPage();
+    await second.goto(`/designer/articles?tab=videos&folder=${folderId}`);
+    await expect(second.getByTestId('video')).toHaveCount(1);
+    await second.goto('/designer/articles?tab=refs');
+    await expect(second.getByRole('img', { name: 'Monsoon colour story' })).toBeVisible();
+  } finally {
+    await other.close();
+  }
+});
+
+test('what a browser kept moves to the team, parents first and files uploaded; a second move changes nothing', async ({ page, context }) => {
+  const org = await seedOrg('know-move');
+  await useSession(context, org);
+  await page.goto('/designer/articles');
+  await keep(page, `org:${org.orgId}:knowledge-base`, {
+    folders: [{ id: 'kept-f', name: 'Kept folder', category: '', updatedAt: '2026-11-01T10:00:00.000Z' }],
+    articles: [{ id: 'kept-a', folderId: 'kept-f', title: 'Kept article', tags: 'old, kept', body: 'Written before the team could see it.', updatedAt: '2026-11-01T10:00:00.000Z' }],
+  });
+  const term = '6c0f2b1e-8a4d-4f3a-9b2c-1d5e7f9a0b3c';
+  await keepFile(page, 'kept-pic', png(6, 6, [90, 40, 30]).toString('base64'), 'image/png');
+  await keep(page, `org:${org.orgId}:glossary`, {
+    own: [{ id: term, term: 'Kept term', category: 'Fabrics', definition: 'From before.', onSet: '' }],
+    notes: { [`o:${term}`]: 'A kept note.' },
+    pictures: { [`o:${term}`]: ['kept-pic'] },
+  });
+  await page.reload();
+
+  // The folder moves before the article that names it: two items, one banner.
+  const kb = page.locator('[data-testid="import-banner"][data-collection="kb-folders"]');
+  await expect(kb).toContainText('This browser holds 2 items saved before they could be shared with your team.');
+  await kb.getByTestId('import-move').click();
+  await expect(kb).toContainText('2 moved, 0 already there, 0 could not be moved');
+  await expect(page.locator('[data-testid="kb-folder"][data-folder="kept-f"]')).toHaveCount(1);
+
+  // The term moves before its note and its picture; the picture is uploaded on the way.
+  await page.goto('/designer/articles?tab=glossary');
+  const gl = page.locator('[data-testid="import-banner"][data-collection="glossary-terms"]');
+  await expect(gl).toContainText('This browser holds 3 items');
+  await gl.getByTestId('import-move').click();
+  await expect(gl).toContainText('3 moved, 0 already there, 0 could not be moved');
+  await page.goto(`/designer/articles?tab=glossary&term=${encodeURIComponent(`o:${term}`)}`);
+  await expect(page.getByTestId('glossary-notes')).toHaveValue('A kept note.');
+  await expect(page.getByRole('img', { name: 'Reference for Kept term' })).toBeVisible();
+
+  // Marked as moved: the banners are gone, and the server holds each row once.
+  await page.goto('/designer/articles');
+  await expect(page.locator('[data-testid="kb-folder"]')).toHaveCount(1);
+  await expect(page.getByTestId('import-banner')).toHaveCount(0);
+  const base = await (await page.request.get('/api/knowledge/knowledge-base')).json() as { articles: { id: string; tags: string }[] };
+  expect(base.articles.map((a) => [a.id, a.tags])).toEqual([['kept-a', 'old, kept']]);
 });

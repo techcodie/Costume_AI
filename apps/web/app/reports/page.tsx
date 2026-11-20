@@ -6,6 +6,7 @@
 import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
+import { ReportCount } from '../../components/ReportCount';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
 
@@ -44,7 +45,7 @@ export default async function Reports(): Promise<React.ReactElement> {
               <strong>{r.name}</strong>
               <span>{r.contains}</span>
               <span className="tprof__muted">Reads: {r.reads}</span>
-              <span data-testid={`report-count-${r.key}`}>{counts[r.count] ?? 0} {(counts[r.count] ?? 0) === 1 ? 'exists' : 'exist'}</span>
+              <ReportCount testid={`report-count-${r.key}`} n={counts[r.count]} />
               <Link className="button button--ghost button--sm" href={r.href}>Open</Link>
             </li>
           ))}
@@ -53,3 +54,4 @@ export default async function Reports(): Promise<React.ReactElement> {
     </PageShell>
   );
 }
+

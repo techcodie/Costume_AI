@@ -1,0 +1,61 @@
+/**
+ * YOUR HOME (preview36 `renderRoleHome`) — Update 5, Prompt 6. A hero with
+ * your first name and role, "Start here" tiles for your role (lib/roles.ts),
+ * and your profile: your answers to your role's questions, as the server
+ * keeps them. Edit them in /account.
+ */
+import Link from 'next/link';
+
+import { PageShell } from '../../components/PageShell';
+import { NoSession } from '../../components/StatePanels';
+import { readRoles } from '../../lib/account-roles';
+import { apiFetch, readSession } from '../../lib/proxy';
+import { LOOKS, ROLES } from '../../lib/roles';
+
+export const dynamic = 'force-dynamic';
+
+interface Me { displayName: string | null; email: string; persona: string | null; answers: Record<string, string | string[]>; verified: boolean }
+
+export default async function Home(): Promise<React.ReactElement> {
+  const session = await readSession();
+  if (session === null) return <PageShell active="roles" title="Your home" crumb="Not signed in"><NoSession /></PageShell>;
+  const [me, roles] = await Promise.all([apiFetch<Me>(session, '/v1/me').catch(() => null), readRoles()]);
+  if (me === null || !me.ok) {
+    return <PageShell active="roles" title="Your home" crumb="Could not be read"><p className="prj__note" role="alert" data-testid="home-unread">Who you are could not be read. Refresh to try again.</p></PageShell>;
+  }
+  const def = ROLES.find((r) => r.key === (me.body.persona ?? 'designer')) ?? ROLES.find((r) => r.key === 'designer');
+  const first = (me.body.displayName ?? me.body.email).split(/\s+/)[0] ?? '';
+  const looks = `/projects/${encodeURIComponent(session.projectId)}/looks`;
+  // The questions are the API's (GET /v1/roles); unread, the profile says so rather than showing none.
+  const questions = roles?.find((r) => r.key === def?.key)?.questions ?? null;
+  const answered = (questions ?? []).filter((q) => me.body.answers[q.key] !== undefined);
+  return (
+    <PageShell active="roles" title={<>Hello, <em>{first}</em></>} crumb={def?.label ?? 'Your home'}>
+      <div className="rol" data-testid="home" data-persona={me.body.persona ?? ''}>
+        <section className="rol__home" aria-label="Start here">
+          <p className="rol__about">{def?.label} · {def?.description}</p>
+          <h4 className="rol__start">Start here</h4>
+          <ul className="rol__tiles">
+            {(def?.tiles ?? []).map((t) => (
+              <li key={t.name}>
+                <Link className="rol__tile" href={t.href === LOOKS ? looks : t.href} data-testid="home-tile"><b>{t.name}</b><small>{t.what}</small></Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="rol__home" aria-label="Your profile" data-testid="home-profile">
+          <h4 className="rol__start">Your profile</h4>
+          {questions === null ? <p className="prj__note" role="alert">Your role&rsquo;s questions could not be read.</p> : answered.length === 0 ? <p className="know__hint">You have not answered your role&rsquo;s questions yet.</p> : (
+            <dl className="hpf__facts">
+              {answered.map((q) => {
+                const a = me.body.answers[q.key];
+                return <div key={q.key} data-testid="home-answer" data-question={q.key}><dt>{q.label}</dt><dd>{Array.isArray(a) ? a.join(', ') : a}</dd></div>;
+              })}
+            </dl>
+          )}
+          <p><Link href="/account" data-testid="home-account">Your account and answers</Link></p>
+        </section>
+      </div>
+    </PageShell>
+  );
+}

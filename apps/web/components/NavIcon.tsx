@@ -97,6 +97,13 @@ const PATHS: Record<string, string> = {
   'dh-measurements': 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
   'dh-styling': 'M12 19l7-7-3-3-7 7-1 4zM14 7l3 3M3 21h6',
   'dh-tech-packs': 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+  /* Update 5, Prompt 8: the portals, drawn with the pages they mirror. */
+  'portal-house': 'M4 21V5l8-2v18M12 9h8v12M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2M2 21h20',
+  'portal-cast': 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5',
+  'me-gallery': 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M16 9.5a1.5 1.5 0 100-.01',
+  'me-measurements': 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
+  'me-moodboards': 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
+  'portal-reviews': 'M20 6L9 17l-5-5',
 };
 
 export function NavIcon({ name, size = 16 }: {

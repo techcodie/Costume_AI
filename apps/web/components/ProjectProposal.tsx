@@ -8,16 +8,15 @@
  * tailors, mood board images and palette — arrives from the server, read
  * fresh each time (lib/proposal.ts). What the designer adds — a note to the
  * house, the sections switched off, the references picked, the timeline and
- * whether it was sent — is kept in this browser, and the tab says so. The Team
- * section is the team kept for the production in this browser too.
+ * whether it was sent — is saved for the team with the production's records
+ * (Update 5, Prompt 3), and so is the Team section's team.
  *
  * ── SENDING ──
  *
- * The design's "Send to <house>" posted the proposal and marked it sent.
- * Nothing here can deliver it yet, so the button opens what sending would be,
- * to whom, and says plainly that it is not connected: print it or save it as a
- * PDF and send it yourself, then mark it sent, so the tab says where it
- * stands. Nothing claims the app sent it.
+ * "Send to <house>" mails the house's contact (Update 5, Prompt 7: the house
+ * profile's email) with a link to the printed proposal, Reply-To you. The tab
+ * says where that mail is, and the proposal reads Sent only once the mail's
+ * own row does — the server decides it, never this screen.
  *
  * ── IDENTITY ──
  *
@@ -32,10 +31,12 @@ import {
   EMPTY_PROPOSAL, PROJECT_COLLECTIONS, PROPOSAL_SECTIONS, USUAL_PHASES, dayLabel, feeWithGst,
   type ProjectDetails, type ProposalDoc, type ProposalSection, type TeamMember, type TimelineStep,
 } from '../lib/project-preview';
-import { newId, projectKey } from '../lib/preview-store';
+import { newId } from '../lib/preview-store';
 import type { Part, ProposalData } from '../lib/proposal';
-import { usePreviewDoc, type PreviewState } from '../lib/use-preview-doc';
-import { PreviewNote } from './Preview';
+import { type PreviewState } from '../lib/use-preview-doc';
+import { useRecord } from '../lib/use-record';
+import { MailState } from './MailState';
+import { RecordNote } from './RecordNote';
 
 /* ── dates: read on the client after it mounts, so the server's clock and
       time zone never disagree with the reader's ── */
@@ -71,12 +72,12 @@ function Section({ k, title, children }: { k: ProposalSection; title: string; ch
 }
 
 function KeptWaiting({ state }: { state: PreviewState }): React.ReactElement | null {
-  if (state === 'loading') return <p className="prop__note" aria-live="polite">Reading what this browser keeps…</p>;
-  if (state === 'unavailable') return <p className="prop__note" role="alert" data-testid="preview-refused">This browser could not read what it keeps for this proposal.</p>;
+  if (state === 'loading') return <p className="prop__note" aria-live="polite">Reading the proposal…</p>;
+  if (state === 'unavailable') return <p className="prop__note" role="alert" data-testid="preview-refused">The proposal could not be read — refresh to try again.</p>;
   return null;
 }
 
-/** What the proposal keeps in this browser, and the team and details it shows. */
+/** The proposal's own record, and the team and details it shows. */
 function useKept(projectId: string): {
   doc: ProposalDoc;
   docState: PreviewState;
@@ -84,14 +85,18 @@ function useKept(projectId: string): {
   team: TeamMember[];
   teamState: PreviewState;
   details: ProjectDetails;
+  reload: () => Promise<void>;
+  sending: { mailId: string; state: string } | null;
 } {
-  const proposal = usePreviewDoc<ProposalDoc | null>(projectKey(projectId, PROJECT_COLLECTIONS.proposal), null);
-  const team = usePreviewDoc<TeamMember[]>(projectKey(projectId, PROJECT_COLLECTIONS.team), []);
-  const details = usePreviewDoc<ProjectDetails>(projectKey(projectId, PROJECT_COLLECTIONS.details), {});
+  const proposal = useRecord<ProposalDoc | null>(projectId, PROJECT_COLLECTIONS.proposal, null);
+  const team = useRecord<TeamMember[]>(projectId, PROJECT_COLLECTIONS.team, []);
+  const details = useRecord<ProjectDetails>(projectId, PROJECT_COLLECTIONS.details, {});
   return {
     doc: proposal.value ?? EMPTY_PROPOSAL,
     docState: proposal.state,
     save: proposal.save,
+    reload: proposal.reload,
+    sending: (proposal.value as (ProposalDoc & { sending?: { mailId: string; state: string } | null }) | null)?.sending ?? null,
     team: team.value,
     teamState: team.state,
     details: details.value,
@@ -106,7 +111,17 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
   const kept = useKept(data.project.id);
   const { doc, docState } = kept;
   const [sending, setSending] = useState(false);
+  const [sendProblem, setSendProblem] = useState<string | null>(null);
+  const [mailId, setMailId] = useState<string | null>(null);
   const ready = docState === 'ready';
+  const shownMail = mailId ?? kept.sending?.mailId ?? null;
+  const send = async (): Promise<void> => {
+    setSendProblem(null);
+    const r = await fetch(`/api/project-records/${encodeURIComponent(data.project.id)}/proposal/send`, { method: 'POST' }).catch(() => null);
+    const a = r === null ? { error: 'The studio could not be reached. Nothing was sent.' } : await r.json().catch(() => ({})) as { mailId?: string; error?: string };
+    if (r === null || !r.ok || typeof (a as { mailId?: string }).mailId !== 'string') { setSendProblem((a as { error?: string }).error ?? 'It was not sent.'); return; }
+    setMailId((a as { mailId: string }).mailId);
+  };
   const change = (next: Partial<ProposalDoc>): void => { void kept.save({ ...doc, ...next }); };
   const isOn = (k: ProposalSection): boolean => !doc.off.includes(k);
   const houseName = data.house.state === 'ok' ? data.house.value.name : null;
@@ -115,7 +130,7 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
   return (
     <div className="prop" data-testid="proposal">
       <div className="prj__row-head">
-        <PreviewNote state={docState} what="Your note, the team, the references you pick, the timeline, the sections you choose and whether it was sent" />
+        <RecordNote state={docState} what="The proposal" />
       </div>
       <div className="prop__bar">
         <div className="prop__chips" role="group" aria-label="Sections in the proposal">
@@ -153,23 +168,23 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
               This production has no production house to send it to.{' '}
               <Link href={`/projects/${data.project.id}/edit`}>Choose one in Edit project details</Link>.
             </p>
-          ) : (
-            <p>
-              Sending a proposal to {houseName} from here is not connected yet. Print it or save it as a PDF and send it
-              yourself; then mark it as sent, so this tab says where it stands.
+          ) : doc.sentOn !== '' ? (
+            <p data-testid="proposal-sent-note">Sent to {houseName} {dayLabel(doc.sentOn)}.</p>
+          ) : shownMail !== null ? (
+            <p data-testid="proposal-sending">
+              To {houseName}&rsquo;s contact, with a link to the printed proposal: <MailState mailId={shownMail} sentLabel="Sent" onSent={() => { void kept.reload(); }} />
             </p>
+          ) : (
+            <p>This mails {houseName}&rsquo;s contact (the email on the house&rsquo;s profile) a link to the printed proposal, with replies to you.</p>
           )}
+          {sendProblem === null ? null : <p className="prj__note" role="alert" data-testid="proposal-send-problem">{sendProblem}</p>}
           <div className="prop__send-acts">
             <Link className="button button--ghost button--sm" href={printHref}>Print or save as PDF</Link>
-            {doc.sentOn === '' ? (
-              <button type="button" className="button button--primary button--sm" onClick={() => { change({ sentOn: isoToday() }); setSending(false); }} data-testid="proposal-mark-sent">
-                Mark as sent
+            {houseName !== null && doc.sentOn === '' && shownMail === null ? (
+              <button type="button" className="button button--primary button--sm" onClick={() => { void send(); }} data-testid="proposal-send-now">
+                Send to {houseName}
               </button>
-            ) : (
-              <button type="button" className="button button--ghost button--sm" onClick={() => { change({ sentOn: '' }); setSending(false); }} data-testid="proposal-mark-draft">
-                Mark as a draft again
-              </button>
-            )}
+            ) : null}
             <button type="button" className="button button--ghost button--sm" onClick={() => setSending(false)}>Close</button>
           </div>
         </section>
@@ -287,7 +302,7 @@ function ProposalDocument({ data, kept, edit }: {
           <KeptWaiting state={kept.teamState} />
           {kept.teamState !== 'ready' ? null : kept.team.length === 0 ? (
             <p className="prop__note" data-testid="proposal-no-team">
-              No team kept in this browser yet.{edit === null ? null : <> <Link href={`/projects/${p.id}/edit?tab=team`}>Add the team</Link>.</>}
+              No team yet.{edit === null ? null : <> <Link href={`/projects/${p.id}/edit?tab=team`}>Add the team</Link>.</>}
             </p>
           ) : (
             <ul className="prop__grid prop__grid--people">

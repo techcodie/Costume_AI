@@ -7455,6 +7455,773 @@ describe("the workshop's own desk (0115–0117): every CHECK refuses its bad row
   });
 });
 
+describe('files, the audit log and the mail outbox (0118–0119): every CHECK refuses its bad row, by name', () => {
+  const SHA = 'a'.repeat(64);
+  it('org_files refuses each bad row by name', async () => {
+    const file = (over: Record<string, unknown>) => () => {
+      const r = { kind: 'picture', storage_key: `orgs/${ORG}/projects/org/${SHA}`, sha256: SHA, byte_size: 10, content_type: 'image/png', original_name: 'swatch.png', ...over };
+      return sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+        values (${ORG}, ${r.kind as string}, ${r.storage_key as string}, ${r.sha256 as string}, ${r.byte_size as number}, ${r.content_type as string}, ${r.original_name as string}, ${userId})`;
+    };
+    await expect(file({})()).resolves.toBeDefined();
+    await expectCheckViolation('org_files_kind_valid', file({ kind: 'spreadsheet' }));
+    await expectCheckViolation('org_files_sha_shape', file({ sha256: 'ABC' }));
+    await expectCheckViolation('org_files_size_positive', file({ byte_size: 0 }));
+    await expectCheckViolation('org_files_size_positive', file({ byte_size: 524288001 }));
+    await expectCheckViolation('org_files_name_usable', file({ original_name: ' ' }));
+    await expectCheckViolation('org_files_type_usable', file({ content_type: '' }));
+    await expectCheckViolation('org_files_key_usable', file({ storage_key: '' }));
+  });
+
+  it('audit_events refuses blank fields by name, and refuses UPDATE and DELETE by its trigger', async () => {
+    const event = (over: Record<string, unknown>) => () => {
+      const r = { action: 'file.kyc.url', target_kind: 'org_file', target_id: 'x', ...over };
+      return sql`insert into audit_events (org_id, actor_user_id, action, target_kind, target_id)
+        values (${ORG}, ${userId}, ${r.action as string}, ${r.target_kind as string}, ${r.target_id as string}) returning id`;
+    };
+    const [row] = (await event({})()) as unknown as { id: string }[];
+    await expectCheckViolation('audit_events_action_usable', event({ action: ' ' }));
+    await expectCheckViolation('audit_events_target_kind_usable', event({ target_kind: '' }));
+    await expectCheckViolation('audit_events_target_id_usable', event({ target_id: '' }));
+    await expectCheckViolation('audit_events_append_only', () => sql`update audit_events set action = 'tidied' where id = ${row?.id ?? ''}`);
+    await expectCheckViolation('audit_events_append_only', () => sql`delete from audit_events where id = ${row?.id ?? ''}`);
+  });
+
+  it('mail_outbox refuses each bad row by name; sent_at goes with status sent, both ways', async () => {
+    const mail = (over: Record<string, unknown>) => () => {
+      const r = { to_email: 'wardrobe@example.test', reply_to: null, subject: 'Fitting', text_body: 'Hello', html_body: null, attachments: '[]', kind: 'notify', status: 'queued', attempts: 0, last_error: null, sent_at: null, ...over };
+      return sql`insert into mail_outbox (org_id, to_email, reply_to, subject, text_body, html_body, attachments, kind, status, attempts, last_error, sent_at, created_by)
+        values (${ORG}, ${r.to_email as string}, ${r.reply_to as string | null}, ${r.subject as string}, ${r.text_body as string}, ${r.html_body as string | null},
+                ${r.attachments as string}::text::jsonb, ${r.kind as string}, ${r.status as string}, ${r.attempts as number}, ${r.last_error as string | null}, ${r.sent_at as string | null}, ${userId})`;
+    };
+    await expect(mail({})()).resolves.toBeDefined();
+    await expect(mail({ status: 'sent', sent_at: new Date().toISOString() })()).resolves.toBeDefined();
+    await expectCheckViolation('mail_outbox_to_shape', mail({ to_email: 'nobody' }));
+    await expectCheckViolation('mail_outbox_reply_to_shape', mail({ reply_to: 'nope' }));
+    await expectCheckViolation('mail_outbox_subject_usable', mail({ subject: ' ' }));
+    await expectCheckViolation('mail_outbox_text_usable', mail({ text_body: '' }));
+    await expectCheckViolation('mail_outbox_html_usable', mail({ html_body: '' }));
+    await expectCheckViolation('mail_outbox_attachments_array', mail({ attachments: '{}' }));
+    await expectCheckViolation('mail_outbox_kind_valid', mail({ kind: 'spam' }));
+    await expectCheckViolation('mail_outbox_status_valid', mail({ status: 'lost' }));
+    await expectCheckViolation('mail_outbox_attempts_bounded', mail({ attempts: 6 }));
+    await expectCheckViolation('mail_outbox_error_usable', mail({ last_error: 'x'.repeat(2001) }));
+    await expectCheckViolation('mail_outbox_sent_iff', mail({ status: 'sent', sent_at: null }));
+    await expectCheckViolation('mail_outbox_sent_iff', mail({ status: 'queued', sent_at: new Date().toISOString() }));
+  });
+});
+
+describe("a production's records (0120): every CHECK refuses its bad row, by name", () => {
+  let memberId = '';
+  let proposalId = '';
+  let imageId = '';
+  let n = 0;
+  const cid = () => `c-${(n += 1)}-${Math.random().toString(36).slice(2)}`;
+  // JSON values are wrapped and converted at run time: `sql` is assigned in beforeAll, after these cases are collected.
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, created_by: userId, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  beforeAll(async () => {
+    const [m] = await sql<{ id: string }[]>`insert into project_team_members (org_id, project_id, client_id, name, created_by)
+      values (${ORG}, ${projectId}, 'base-member', 'Ira Menon', ${userId}) returning id`;
+    memberId = m?.id ?? '';
+    const [pr] = await sql<{ id: string }[]>`insert into proposals (org_id, project_id, created_by) values (${ORG}, ${projectId}, ${userId}) returning id`;
+    proposalId = pr?.id ?? '';
+    const [b] = await sql<{ id: string }[]>`insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Proposal refs', ${userId}::uuid) returning id`;
+    const hash = '9'.repeat(64);
+    const [img] = await sql<{ id: string }[]>`insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${b?.id ?? ''}::uuid, ${`orgs/${ORG}/projects/${projectId}/${hash}`}, ${hash}, 1000, 'image/jpeg', ${userId}::uuid) returning id`;
+    imageId = img?.id ?? '';
+  });
+
+  const long = (k: number) => 'x'.repeat(k + 1);
+  const base: Record<string, () => Record<string, unknown>> = {
+    project_details: () => ({ project_id: projectId }),
+    project_team_members: () => ({ project_id: projectId, client_id: cid(), name: 'Ravi Kale' }),
+    project_locations: () => ({ project_id: projectId, client_id: cid(), name: 'Old mill' }),
+    project_songs: () => ({ project_id: projectId, client_id: cid(), title: 'Monsoon song' }),
+    merch_plan_items: () => ({ project_id: projectId, client_id: cid() }),
+    brand_deals: () => ({ project_id: projectId, client_id: cid(), brand: 'Tea Co' }),
+    project_terms: () => ({ project_id: projectId, client_id: cid(), word: `term-${cid()}` }),
+    proposal_timeline_steps: () => ({ proposal_id: proposalId, client_id: cid() }),
+    proposal_versions: () => ({ proposal_id: proposalId, snapshot: J({ intro: 'x' }), sent_at: new Date() }),
+    planned_scenes: () => ({ project_id: projectId, client_id: cid(), title: 'Opening' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['project_details_season_usable', 'project_details', { season: ' ' }],
+    ['project_details_episodes_range', 'project_details', { episodes: 0 }],
+    ['project_details_runtime_range', 'project_details', { runtime_minutes: 1441 }],
+    ['project_details_language_usable', 'project_details', { language: '' }],
+    ['project_details_setting_usable', 'project_details', { setting: long(200) }],
+    ['project_details_shoot_ordered', 'project_details', { shoot_start: '2026-12-10', shoot_end: '2026-12-01' }],
+    ['project_details_logline_usable', 'project_details', { logline: ' ' }],
+    ['project_details_producer_usable', 'project_details', { producer: '' }],
+    ['project_details_currency_shape', 'project_details', { currency: 'inr' }],
+    ['project_details_movie_budget_minor_non_negative', 'project_details', { movie_budget_minor: -1 }],
+    ['project_details_designer_fee_minor_non_negative', 'project_details', { designer_fee_minor: -1 }],
+    ['project_details_team_fee_minor_non_negative', 'project_details', { team_fee_minor: -1 }],
+    ['project_details_gst_range', 'project_details', { gst_percent: 29 }],
+    ['project_details_draft_usable', 'project_details', { draft: '' }],
+    ['project_team_members_client_id_usable', 'project_team_members', { client_id: ' ' }],
+    ['project_team_members_position_non_negative', 'project_team_members', { position: -1 }],
+    ['project_team_members_name_usable', 'project_team_members', { name: ' ' }],
+    ['project_team_members_role_usable', 'project_team_members', { role: '' }],
+    ['project_team_members_department_valid', 'project_team_members', { department: 'Catering' }],
+    ['project_team_members_mobile_usable', 'project_team_members', { mobile: '' }],
+    ['project_team_members_email_shape', 'project_team_members', { email: 'nope' }],
+    ['project_team_members_city_usable', 'project_team_members', { city: '' }],
+    ['project_team_members_dates_ordered', 'project_team_members', { from_on: '2026-12-10', to_on: '2026-12-01' }],
+    ['project_locations_client_id_usable', 'project_locations', { client_id: '' }],
+    ['project_locations_position_non_negative', 'project_locations', { position: -1 }],
+    ['project_locations_name_usable', 'project_locations', { name: '' }],
+    ['project_locations_address_usable', 'project_locations', { address: ' ' }],
+    ['project_locations_int_ext_valid', 'project_locations', { int_ext: 'OUTSIDE' }],
+    ['project_locations_scenes_note_usable', 'project_locations', { scenes_note: '' }],
+    ['project_songs_client_id_usable', 'project_songs', { client_id: '' }],
+    ['project_songs_position_non_negative', 'project_songs', { position: -1 }],
+    ['project_songs_title_usable', 'project_songs', { title: ' ' }],
+    ['project_songs_scene_key_is_derived', 'project_songs', { scene_key: '4b1d0e9e-0000-4000-8000-000000000000' }],
+    ['project_songs_singer_usable', 'project_songs', { singer: '' }],
+    ['project_songs_choreographer_usable', 'project_songs', { choreographer: '' }],
+    ['project_songs_looks_note_usable', 'project_songs', { looks_note: '' }],
+    ['project_songs_youtube_https', 'project_songs', { youtube_url: 'http://youtube.example/x' }],
+    ['project_songs_audio_name_usable', 'project_songs', { audio_name: '' }],
+    ['merch_plan_items_client_id_usable', 'merch_plan_items', { client_id: '' }],
+    ['merch_plan_items_position_non_negative', 'merch_plan_items', { position: -1 }],
+    ['merch_plan_items_category_valid', 'merch_plan_items', { category: 'Umbrella' }],
+    ['merch_plan_items_for_whom_usable', 'merch_plan_items', { for_whom: '' }],
+    ['merch_plan_items_name_usable', 'merch_plan_items', { name: '' }],
+    ['merch_plan_items_colour_usable', 'merch_plan_items', { colour: '' }],
+    ['merch_plan_items_graphics_usable', 'merch_plan_items', { graphics: '' }],
+    ['merch_plan_items_embroidery_usable', 'merch_plan_items', { embroidery: '' }],
+    ['merch_plan_items_sizes_object', 'merch_plan_items', { sizes: J([1, 2]) }],
+    ['merch_plan_items_unit_budget_minor_non_negative', 'merch_plan_items', { unit_budget_minor: -5 }],
+    ['merch_plan_items_currency_shape', 'merch_plan_items', { currency: 'RUPEE' }],
+    ['merch_plan_items_review_valid', 'merch_plan_items', { review: 'Maybe' }],
+    ['brand_deals_client_id_usable', 'brand_deals', { client_id: '' }],
+    ['brand_deals_position_non_negative', 'brand_deals', { position: -1 }],
+    ['brand_deals_brand_usable', 'brand_deals', { brand: ' ' }],
+    ['brand_deals_product_usable', 'brand_deals', { product: '' }],
+    ['brand_deals_scene_key_is_derived', 'brand_deals', { scene_key: 'scene-4' }],
+    ['brand_deals_dialogue_usable', 'brand_deals', { dialogue: '' }],
+    ['brand_deals_deal_type_usable', 'brand_deals', { deal_type: '' }],
+    ['brand_deals_value_minor_non_negative', 'brand_deals', { value_minor: -1 }],
+    ['brand_deals_currency_shape', 'brand_deals', { currency: 'X' }],
+    ['brand_deals_contact_name_usable', 'brand_deals', { contact_name: '' }],
+    ['brand_deals_phone_usable', 'brand_deals', { phone: '' }],
+    ['brand_deals_email_shape', 'brand_deals', { email: 'nobody' }],
+    ['brand_deals_status_valid', 'brand_deals', { status: 'Maybe' }],
+    ['project_terms_client_id_usable', 'project_terms', { client_id: '' }],
+    ['project_terms_position_non_negative', 'project_terms', { position: -1 }],
+    ['project_terms_word_usable', 'project_terms', { word: ' ' }],
+    ['project_terms_meaning_usable', 'project_terms', { meaning: '' }],
+    ['proposal_timeline_steps_client_id_usable', 'proposal_timeline_steps', { client_id: '' }],
+    ['proposal_timeline_steps_position_non_negative', 'proposal_timeline_steps', { position: -1 }],
+    ['proposal_timeline_steps_when_text_usable', 'proposal_timeline_steps', { when_text: '' }],
+    ['proposal_timeline_steps_what_usable', 'proposal_timeline_steps', { what: '' }],
+    ['proposal_timeline_steps_detail_usable', 'proposal_timeline_steps', { detail: '' }],
+    ['proposal_versions_snapshot_object', 'proposal_versions', { snapshot: J('a string') }],
+    ['planned_scenes_client_id_usable', 'planned_scenes', { client_id: '' }],
+    ['planned_scenes_position_non_negative', 'planned_scenes', { position: -1 }],
+    ['planned_scenes_number_label_usable', 'planned_scenes', { number_label: long(20) }],
+    ['planned_scenes_title_usable', 'planned_scenes', { title: '' }],
+    ['planned_scenes_characters_bounded', 'planned_scenes', { characters: Array.from({ length: 51 }, (_, i) => `C${i}`) }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    // project_details is one per production; each case runs on a fresh one.
+    if (table === 'project_details') await sql`delete from project_details where project_id = ${projectId}`;
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      if (table === 'project_details') await sql`delete from project_details where project_id = ${projectId}`;
+      await expect(insert(table, make())()).resolves.toBeDefined();
+    }
+  });
+
+  it('team members: a member cannot manage themself, a reporting cycle is refused by its trigger, and KYC kinds are closed', async () => {
+    await expectCheckViolation('project_team_members_not_own_manager', () => sql`update project_team_members set reports_to = id where id = ${memberId}`);
+    const [b] = await sql<{ id: string }[]>`insert into project_team_members (org_id, project_id, client_id, name, reports_to, created_by)
+      values (${ORG}, ${projectId}, ${cid()}, 'Under Ira', ${memberId}, ${userId}) returning id`;
+    await expectCheckViolation('project_team_members_no_cycle', () => sql`update project_team_members set reports_to = ${b?.id ?? ''} where id = ${memberId}`);
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'kyc', ${`orgs/${ORG}/projects/org/${'7'.repeat(64)}`}, ${'7'.repeat(64)}, 10, 'application/pdf', 'id.pdf', ${userId}) returning id`;
+    await expectCheckViolation('team_member_documents_kind_valid', insert('team_member_documents', { member_id: memberId, kind: 'passport', file_id: f?.id, consent_at: new Date() }));
+  });
+
+  it('proposals: sent iff not draft, decided as a whole, known sections; versions are never edited; refs order is non-negative', async () => {
+    const [p2] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Proposal rig') returning id`;
+    const prop = (over: Record<string, unknown>) => insert('proposals', { project_id: p2?.id, ...over });
+    await expectCheckViolation('proposals_intro_usable', prop({ intro: '' }));
+    await expectCheckViolation('proposals_sections_known', prop({ sections_off: ['cover', 'gossip'] }));
+    await expectCheckViolation('proposals_status_valid', prop({ status: 'lost', sent_at: new Date() }));
+    await expectCheckViolation('proposals_sent_iff', prop({ status: 'sent' }));
+    await expectCheckViolation('proposals_sent_iff', prop({ status: 'draft', sent_at: new Date() }));
+    await expectCheckViolation('proposals_decided_whole', prop({ status: 'accepted', sent_at: new Date() }));
+    await expectCheckViolation('proposals_decided_whole', prop({ status: 'sent', sent_at: new Date(), decided_at: new Date(), decided_by: userId }));
+    await expectCheckViolation('proposal_refs_position_non_negative', insert('proposal_refs', { proposal_id: proposalId, moodboard_image_id: imageId, position: -1 }));
+    const [v] = await sql<{ id: string }[]>`insert into proposal_versions (org_id, proposal_id, snapshot, sent_at, created_by)
+      values (${ORG}, ${proposalId}, ${sql.json({ intro: 'v1' })}, now(), ${userId}) returning id`;
+    await expectCheckViolation('proposal_versions_unedited', () => sql`update proposal_versions set sent_at = now() where id = ${v?.id ?? ''}`);
+  });
+});
+
+describe('knowledge, library and inspiration (0121): every CHECK refuses its bad row, by name', () => {
+  let folderId = '';
+  let videoFolderId = '';
+  let pictureId = '';
+  let videoId = '';
+  let n = 0;
+  const cid = () => `k-${(n += 1)}-${Math.random().toString(36).slice(2)}`;
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, created_by: userId, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const file = async (kind: string): Promise<string> => {
+    const sha = Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, ${kind}, ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, ${kind === 'video' ? 'video/mp4' : 'image/png'}, 'f', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  beforeAll(async () => {
+    const [f] = await sql<{ id: string }[]>`insert into kb_folders (org_id, client_id, name, created_by) values (${ORG}, ${cid()}, 'Draping', ${userId}) returning id`;
+    folderId = f?.id ?? '';
+    const [v] = await sql<{ id: string }[]>`insert into video_folders (org_id, client_id, name, created_by) values (${ORG}, ${cid()}, 'Talks', ${userId}) returning id`;
+    videoFolderId = v?.id ?? '';
+    pictureId = await file('picture');
+    videoId = await file('video');
+  });
+
+  const long = (k: number) => 'x'.repeat(k + 1);
+  const OWN = 'o:5f0c6a52-6b0e-4d7c-9a51-3b8f2c1d4e6a';
+  const base: Record<string, () => Record<string, unknown>> = {
+    kb_folders: () => ({ client_id: cid(), name: 'Period' }),
+    kb_articles: () => ({ folder_id: folderId, client_id: cid(), title: 'Kalidar cuts' }),
+    glossary_terms: () => ({ client_id: cid(), term: 'Angrakha' }),
+    glossary_notes: () => ({ client_id: cid(), term_key: `s:${cid()}`, note: 'Ask the cutter' }),
+    glossary_pictures: () => ({ client_id: cid(), term_key: OWN, file_id: pictureId }),
+    video_folders: () => ({ client_id: cid(), name: 'Embroidery' }),
+    saved_videos: () => ({ folder_id: videoFolderId, client_id: cid(), title: 'Zardozi', video_url: 'https://www.youtube.com/watch?v=abcdefghijk' }),
+    reference_pictures: () => ({ client_id: cid(), title: 'Collar', file_id: pictureId }),
+    inspiration_items: () => ({ client_id: cid(), url: 'https://example.test/a', category: 'Styling', platform: 'Other' }),
+    user_preferences: () => ({ user_id: userId, key: `research.${cid().replace(/[^a-z]/g, '')}`, value: J({ folderId: 'x' }) }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['kb_folders_client_id_usable', 'kb_folders', { client_id: ' ' }],
+    ['kb_folders_position_non_negative', 'kb_folders', { position: -1 }],
+    ['kb_folders_name_usable', 'kb_folders', { name: '' }],
+    ['kb_folders_category_usable', 'kb_folders', { category: ' ' }],
+    ['kb_articles_client_id_usable', 'kb_articles', { client_id: long(200) }],
+    ['kb_articles_position_non_negative', 'kb_articles', { position: -1 }],
+    ['kb_articles_title_usable', 'kb_articles', { title: ' ' }],
+    ['kb_articles_body_usable', 'kb_articles', { body: long(100000) }],
+    ['kb_articles_tags_bounded', 'kb_articles', { tags: Array.from({ length: 31 }, (_, i) => `t${i}`) }],
+    ['glossary_terms_client_id_usable', 'glossary_terms', { client_id: '' }],
+    ['glossary_terms_position_non_negative', 'glossary_terms', { position: -1 }],
+    ['glossary_terms_term_usable', 'glossary_terms', { term: long(120) }],
+    ['glossary_terms_category_valid', 'glossary_terms', { category: 'Shoes' }],
+    ['glossary_terms_definition_usable', 'glossary_terms', { definition: '' }],
+    ['glossary_terms_on_set_usable', 'glossary_terms', { on_set: ' ' }],
+    ['glossary_notes_client_id_usable', 'glossary_notes', { client_id: ' ' }],
+    ['glossary_notes_position_non_negative', 'glossary_notes', { position: -1 }],
+    ['glossary_notes_term_key_shape', 'glossary_notes', { term_key: 'o:not-a-uuid' }],
+    ['glossary_notes_note_usable', 'glossary_notes', { note: ' ' }],
+    ['glossary_pictures_client_id_usable', 'glossary_pictures', { client_id: '' }],
+    ['glossary_pictures_position_non_negative', 'glossary_pictures', { position: -1 }],
+    ['glossary_pictures_term_key_shape', 'glossary_pictures', { term_key: 'Khadi' }],
+    ['video_folders_client_id_usable', 'video_folders', { client_id: '' }],
+    ['video_folders_position_non_negative', 'video_folders', { position: -1 }],
+    ['video_folders_name_usable', 'video_folders', { name: ' ' }],
+    ['saved_videos_client_id_usable', 'saved_videos', { client_id: ' ' }],
+    ['saved_videos_position_non_negative', 'saved_videos', { position: -1 }],
+    ['saved_videos_title_usable', 'saved_videos', { title: '' }],
+    ['saved_videos_video_url_shape', 'saved_videos', { video_url: 'ftp://example.test/v' }],
+    ['saved_videos_file_name_usable', 'saved_videos', { file_name: ' ' }],
+    ['saved_videos_note_usable', 'saved_videos', { note: '' }],
+    ['saved_videos_one_source', 'saved_videos', { file_id: null, video_url: null }],
+    ['reference_pictures_client_id_usable', 'reference_pictures', { client_id: '' }],
+    ['reference_pictures_position_non_negative', 'reference_pictures', { position: -1 }],
+    ['reference_pictures_title_usable', 'reference_pictures', { title: ' ' }],
+    ['reference_pictures_note_usable', 'reference_pictures', { note: '' }],
+    ['inspiration_items_client_id_usable', 'inspiration_items', { client_id: ' ' }],
+    ['inspiration_items_position_non_negative', 'inspiration_items', { position: -1 }],
+    ['inspiration_items_url_shape', 'inspiration_items', { url: 'javascript:alert(1)' }],
+    ['inspiration_items_caption_usable', 'inspiration_items', { caption: ' ' }],
+    ['inspiration_items_category_usable', 'inspiration_items', { category: ' ' }],
+    ['inspiration_items_platform_valid', 'inspiration_items', { platform: 'MySpace' }],
+    ['inspiration_items_has_source', 'inspiration_items', { url: null, file_id: null }],
+    ['user_preferences_key_shape', 'user_preferences', { key: 'Research..folder' }],
+    ['user_preferences_value_bounded', 'user_preferences', { value: J({ big: 'x'.repeat(10001) }) }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+  });
+
+  it('a saved video has exactly one source: both is refused as firmly as neither', async () => {
+    await expectCheckViolation('saved_videos_one_source', insert('saved_videos', { ...base['saved_videos']?.(), file_id: videoId }));
+    await expect(insert('saved_videos', { ...base['saved_videos']?.(), video_url: null, file_id: videoId, file_name: 'zardozi.mp4' })()).resolves.toBeDefined();
+  });
+});
+
+describe('operations, houses, people, the cart, briefs and transcripts (0122): every CHECK refuses its bad row, by name', () => {
+  const ids = { design: '', house: '', talent: '', item: '', file: '', brief: '', transcript: '' };
+  let n = 0;
+  const cid = () => `o5-${(n += 1)}-${Math.random().toString(36).slice(2)}`;
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, created_by: userId, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  beforeAll(async () => {
+    const collection = await one(sql`insert into merchandise_collections (org_id, project_id, name, created_by) values (${ORG}, ${projectId}::uuid, 'Prompt 5 merch', ${userId}::uuid) returning id`);
+    const product = await one(sql`insert into merchandise_products (org_id, collection_id, product_type, name, pack_size, created_by) values (${ORG}, ${collection}::uuid, 'tshirt', 'Tee', 1, ${userId}::uuid) returning id`);
+    ids.design = await one(sql`insert into merchandise_designs (org_id, product_id, name, created_by) values (${ORG}, ${product}::uuid, 'Launch', ${userId}::uuid) returning id`);
+    ids.house = await one(sql`insert into production_houses (org_id, name, created_by) values (${ORG}, ${`House ${cid()}`}, ${userId}) returning id`);
+    ids.talent = await one(sql`insert into talent_profiles (org_id, name, role, created_by) values (${ORG}, 'Ira Sen', 'surface_design', ${userId}) returning id`);
+    const vendor = await one(sql`insert into vendors (org_id, name, created_by) values (${ORG}, ${`Workshop ${cid()}`}, ${userId}) returning id`);
+    ids.item = await one(sql`insert into library_items (org_id, library, vendor_id, title, created_by) values (${ORG}, 'vendor_work', ${vendor}, 'Angrakha', ${userId}) returning id`);
+    const sha = Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+    ids.file = await one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'document', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'application/pdf', 'bill.pdf', ${userId}) returning id`);
+    ids.brief = await one(sql`insert into image_briefs (org_id, client_id, created_by) values (${ORG}, ${cid()}, ${userId}) returning id`);
+    ids.transcript = await one(sql`insert into transcripts (org_id, client_id, title, created_by) values (${ORG}, ${cid()}, 'Fitting talk', ${userId}) returning id`);
+  });
+
+  let marker = 0;
+  const base: Record<string, () => Record<string, unknown>> = {
+    paper_bills: () => ({ client_id: cid(), kind: 'purchase' }),
+    bank_statements: () => ({ client_id: cid(), bank: 'Harbour Bank' }),
+    merch_design_production: () => ({ client_id: cid(), design_id: ids.design }),
+    house_profiles: () => ({ client_id: cid(), house_id: ids.house }),
+    talent_documents: () => ({ client_id: cid(), talent_id: ids.talent, file_id: ids.file }),
+    talent_notes: () => ({ client_id: cid(), talent_id: ids.talent, body: 'Prefers morning fittings.' }),
+    talent_charges: () => ({ client_id: cid(), talent_id: ids.talent, service: 'Draping' }),
+    shop_saves: () => ({ client_id: cid(), user_id: userId, item_id: ids.item }),
+    shop_cart_items: () => ({ client_id: cid(), user_id: userId, item_id: ids.item, quantity: 1 }),
+    image_briefs: () => ({ client_id: cid() }),
+    image_brief_markers: () => ({ client_id: cid(), brief_id: ids.brief, n: (marker += 1), x: 10, y: 20 }),
+    transcript_videos: () => ({ client_id: cid(), title: 'Talk', video_url: 'https://video.example/talk' }),
+    transcripts: () => ({ client_id: cid(), title: 'Talk' }),
+    transcript_lines: () => ({ client_id: cid(), transcript_id: ids.transcript, text: 'Pin the hem first.' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['paper_bills_client_id_usable', 'paper_bills', { client_id: ' ' }],
+    ['paper_bills_position_non_negative', 'paper_bills', { position: -1 }],
+    ['paper_bills_kind_valid', 'paper_bills', { kind: 'nope' }],
+    ['paper_bills_party_usable', 'paper_bills', { party: ' ' }],
+    ['paper_bills_reference_usable', 'paper_bills', { reference: ' ' }],
+    ['paper_bills_amount_minor_non_negative', 'paper_bills', { amount_minor: -1 }],
+    ['paper_bills_currency_shape', 'paper_bills', { currency: 'inr' }],
+    ['paper_bills_category_valid', 'paper_bills', { category: 'nope' }],
+    ['paper_bills_pay_mode_valid', 'paper_bills', { pay_mode: 'nope' }],
+    ['paper_bills_paid_by_usable', 'paper_bills', { paid_by: ' ' }],
+    ['paper_bills_note_usable', 'paper_bills', { note: ' ' }],
+    ['paper_bills_scene_key_is_derived', 'paper_bills', { scene_key: 'P:Bad!' }],
+    ['paper_bills_file_name_usable', 'paper_bills', { file_name: ' ' }],
+    ['bank_statements_client_id_usable', 'bank_statements', { client_id: ' ' }],
+    ['bank_statements_position_non_negative', 'bank_statements', { position: -1 }],
+    ['bank_statements_bank_usable', 'bank_statements', { bank: ' ' }],
+    ['bank_statements_last4_shape', 'bank_statements', { last4: '12345' }],
+    ['bank_statements_file_name_usable', 'bank_statements', { file_name: ' ' }],
+    ['bank_statements_ordered', 'bank_statements', { from_on: '2026-02-01', to_on: '2026-01-01' }],
+    ['merch_design_production_client_id_usable', 'merch_design_production', { client_id: ' ' }],
+    ['merch_design_production_position_non_negative', 'merch_design_production', { position: -1 }],
+    ['merch_design_production_print_type_usable', 'merch_design_production', { print_type: ' ' }],
+    ['merch_design_production_scene_key_is_derived', 'merch_design_production', { scene_key: 'P:Bad!' }],
+    ['merch_design_production_sizes_object', 'merch_design_production', { sizes: J([]) }],
+    ['merch_design_production_unit_cost_minor_non_negative', 'merch_design_production', { unit_cost_minor: -1 }],
+    ['merch_design_production_currency_shape', 'merch_design_production', { currency: 'inr' }],
+    ['merch_design_production_lead_time_text_usable', 'merch_design_production', { lead_time_text: ' ' }],
+    ['merch_design_production_notes_usable', 'merch_design_production', { notes: ' ' }],
+    ['house_profiles_client_id_usable', 'house_profiles', { client_id: ' ' }],
+    ['house_profiles_position_non_negative', 'house_profiles', { position: -1 }],
+    ['house_profiles_about_usable', 'house_profiles', { about: ' ' }],
+    ['house_profiles_contact_name_usable', 'house_profiles', { contact_name: ' ' }],
+    ['house_profiles_contact_role_usable', 'house_profiles', { contact_role: ' ' }],
+    ['house_profiles_email_shape', 'house_profiles', { email: 'nobody' }],
+    ['house_profiles_phone_usable', 'house_profiles', { phone: ' ' }],
+    ['house_profiles_website_shape', 'house_profiles', { website: 'http://house.example' }],
+    ['house_profiles_formats_bounded', 'house_profiles', { formats: Array.from({ length: 31 }, (_, i) => `f${i}`) }],
+    ['talent_documents_client_id_usable', 'talent_documents', { client_id: ' ' }],
+    ['talent_documents_position_non_negative', 'talent_documents', { position: -1 }],
+    ['talent_documents_file_name_usable', 'talent_documents', { file_name: ' ' }],
+    ['talent_notes_client_id_usable', 'talent_notes', { client_id: ' ' }],
+    ['talent_notes_position_non_negative', 'talent_notes', { position: -1 }],
+    ['talent_notes_body_usable', 'talent_notes', { body: ' ' }],
+    ['talent_charges_client_id_usable', 'talent_charges', { client_id: ' ' }],
+    ['talent_charges_position_non_negative', 'talent_charges', { position: -1 }],
+    ['talent_charges_service_usable', 'talent_charges', { service: ' ' }],
+    ['talent_charges_unit_usable', 'talent_charges', { unit: ' ' }],
+    ['talent_charges_charge_text_usable', 'talent_charges', { charge_text: ' ' }],
+    ['shop_saves_client_id_usable', 'shop_saves', { client_id: ' ' }],
+    ['shop_saves_position_non_negative', 'shop_saves', { position: -1 }],
+    ['shop_cart_items_client_id_usable', 'shop_cart_items', { client_id: ' ' }],
+    ['shop_cart_items_position_non_negative', 'shop_cart_items', { position: -1 }],
+    ['shop_cart_items_quantity_positive', 'shop_cart_items', { quantity: 0 }],
+    ['image_briefs_client_id_usable', 'image_briefs', { client_id: ' ' }],
+    ['image_briefs_position_non_negative', 'image_briefs', { position: -1 }],
+    ['image_briefs_reference_name_usable', 'image_briefs', { reference_name: ' ' }],
+    ['image_briefs_prompt_usable', 'image_briefs', { prompt: ' ' }],
+    ['image_briefs_size_valid', 'image_briefs', { size: 'nope' }],
+    ['image_briefs_highest_marker_non_negative', 'image_briefs', { highest_marker: -1 }],
+    ['image_brief_markers_client_id_usable', 'image_brief_markers', { client_id: ' ' }],
+    ['image_brief_markers_position_non_negative', 'image_brief_markers', { position: -1 }],
+    ['image_brief_markers_n_positive', 'image_brief_markers', { n: 0 }],
+    ['image_brief_markers_x_range', 'image_brief_markers', { x: 101 }],
+    ['image_brief_markers_y_range', 'image_brief_markers', { y: 101 }],
+    ['image_brief_markers_note_usable', 'image_brief_markers', { note: ' ' }],
+    ['transcript_videos_client_id_usable', 'transcript_videos', { client_id: ' ' }],
+    ['transcript_videos_position_non_negative', 'transcript_videos', { position: -1 }],
+    ['transcript_videos_title_usable', 'transcript_videos', { title: ' ' }],
+    ['transcript_videos_video_url_shape', 'transcript_videos', { video_url: 'ftp://x.example/v' }],
+    ['transcript_videos_one_source', 'transcript_videos', { video_url: null, file_id: null }],
+    ['transcripts_client_id_usable', 'transcripts', { client_id: ' ' }],
+    ['transcripts_position_non_negative', 'transcripts', { position: -1 }],
+    ['transcripts_title_usable', 'transcripts', { title: ' ' }],
+    ['transcripts_folder_usable', 'transcripts', { folder: ' ' }],
+    ['transcripts_transcribed_by_shape', 'transcripts', { transcribed_by: 'a robot' }],
+    ['transcript_lines_client_id_usable', 'transcript_lines', { client_id: ' ' }],
+    ['transcript_lines_position_non_negative', 'transcript_lines', { position: -1 }],
+    ['transcript_lines_at_text_shape', 'transcript_lines', { at_text: '99' }],
+    ['transcript_lines_text_usable', 'transcript_lines', { text: ' ' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+  });
+
+  it('a transcript outlives its video: removing the video empties the reference, it does not take the transcript', async () => {
+    const video = await one(sql`insert into transcript_videos (org_id, client_id, title, video_url, created_by) values (${ORG}, ${cid()}, 'To go', 'https://video.example/x', ${userId}) returning id`);
+    const t = await one(sql`insert into transcripts (org_id, client_id, video_id, title, created_by) values (${ORG}, ${cid()}, ${video}::uuid, 'Kept', ${userId}) returning id`);
+    await sql`delete from transcript_videos where id = ${video}::uuid`;
+    const [row] = await sql<{ video_id: string | null }[]>`select video_id from transcripts where id = ${t}::uuid`;
+    expect(row).toEqual({ video_id: null });
+  });
+});
+
+describe('accounts (0123): every CHECK refuses its bad row, by name', () => {
+  const hex = (c: string) => c.repeat(64);
+  let n = 0;
+  const next = () => (n += 1);
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  let person = '';
+  beforeAll(async () => {
+    const [u] = await sql<{ id: string }[]>`insert into users (email) values (${`acct-${Date.now()}@accounts.test`}) returning id`;
+    person = u?.id ?? '';
+  });
+  const later = () => new Date(Date.now() + 86_400_000);
+  const base: Record<string, () => Record<string, unknown>> = {
+    user_credentials: () => ({ user_id: person, password_hash: '$argon2id$v=19$m=19456,t=2,p=1$x$y' }),
+    sessions: () => ({ user_id: person, org_id: ORG, secret_hash: hex(String(next() % 10)), expires_at: later() }),
+    email_tokens: () => ({ user_id: person, kind: 'verify', token_hash: `${hex('a').slice(0, 56)}${String(next()).padStart(8, '0')}`, expires_at: later() }),
+    user_profile_answers: () => ({ user_id: person, persona: 'designer', question_key: `q${next()}`, answer: J('Studio Nila') }),
+    invitations: () => ({ org_id: ORG, project_id: projectId, email: 'cast@accounts.test', persona: 'cast', project_role: 'crew', token_hash: `${hex('b').slice(0, 56)}${String(next()).padStart(8, '0')}`, invited_by: userId, expires_at: later() }),
+    project_members: () => ({ org_id: ORG, project_id: projectId, user_id: person, role: 'crew' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['user_credentials_password_hash_argon2id', 'user_credentials', { password_hash: '$2b$10$bcrypt' }],
+    ['sessions_expiry_after_start', 'sessions', { expires_at: new Date(Date.now() - 1000) }],
+    ['sessions_secret_hash_shape', 'sessions', { secret_hash: 'plain-secret' }],
+    ['sessions_user_agent_bounded', 'sessions', { user_agent: 'x'.repeat(301) }],
+    ['email_tokens_kind_valid', 'email_tokens', { kind: 'login' }],
+    ['email_tokens_token_hash_shape', 'email_tokens', { token_hash: 'the-token-itself' }],
+    ['email_tokens_expiry_after_start', 'email_tokens', { expires_at: new Date(Date.now() - 1000) }],
+    ['user_profile_answers_persona_valid', 'user_profile_answers', { persona: 'agent' }],
+    ['user_profile_answers_question_key_shape', 'user_profile_answers', { question_key: 'drop table' }],
+    ['user_profile_answers_answer_shape', 'user_profile_answers', { answer: J({ nested: true }) }],
+    ['invitations_email_shape', 'invitations', { email: 'nobody' }],
+    ['invitations_persona_valid', 'invitations', { persona: 'agent' }],
+    ['invitations_project_role_valid', 'invitations', { project_role: 'mascot' }],
+    ['invitations_cast_has_character', 'invitations', { project_role: 'cast' }],
+    ['invitations_token_hash_shape', 'invitations', { token_hash: 'the-token-itself' }],
+    ['invitations_expiry_after_start', 'invitations', { expires_at: new Date(Date.now() - 1000) }],
+    ['invitations_accepted_whole', 'invitations', { accepted_at: new Date() }],
+    ['project_members_role_valid', 'project_members', { role: 'mascot' }],
+    ['project_members_cast_has_character', 'project_members', { role: 'cast' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+  });
+
+  it('a persona is one of the eight roles, and a membership may now be a guest', async () => {
+    await expectCheckViolation('users_persona_valid', () => sql`insert into users (email, persona) values (${`p-${next()}@accounts.test`}, 'agent')`);
+    await expectCheckViolation('memberships_role_valid', () => sql`insert into memberships (org_id, user_id, role) values (${ORG}, ${person}, 'superuser')`);
+    await expect(sql`insert into memberships (org_id, user_id, role) values (${ORG}, ${person}, 'guest')`).resolves.toBeDefined();
+  });
+});
+
+describe('messaging (0124): every CHECK refuses its bad row, by name', () => {
+  const ids = { group: '', message: '', talent: '' };
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, ...row };
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  beforeAll(async () => {
+    ids.group = await one(sql`insert into discussion_groups (org_id, project_id, name, created_by) values (${ORG}, ${projectId}, 'Costume team', ${userId}) returning id`);
+    ids.message = await one(sql`insert into discussion_messages (org_id, group_id, author_id, body) values (${ORG}, ${ids.group}, ${userId}, 'First look') returning id`);
+    ids.talent = await one(sql`insert into talent_profiles (org_id, name, role, created_by) values (${ORG}, 'Wren Hollis', 'surface_design', ${userId}) returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    discussion_groups: () => ({ project_id: projectId, name: 'Directors', created_by: userId }),
+    discussion_members: () => ({ group_id: ids.group, email: `m${Math.random().toString(36).slice(2)}@room.test`, display_name: 'Ravi Kale', created_by: userId }),
+    discussion_messages: () => ({ group_id: ids.group, author_id: userId, body: 'Collar fixed' }),
+    discussion_decisions: () => ({ message_id: ids.message, state: 'approved', by_user: userId }),
+    discussion_comments: () => ({ message_id: ids.message, by_user: userId, body: 'Looks right' }),
+    notifications: () => ({ user_id: userId, kind: 'discussion', title: 'A new message' }),
+    notification_prefs: () => ({ user_id: userId, kind: `k${Math.random().toString(36).slice(2, 8).replace(/[0-9]/g, 'x')}`, email: true }),
+    talent_messages: () => ({ talent_id: ids.talent, author_id: userId, body: 'Swatches by Friday?' }),
+    call_requests: () => ({ user_id: userId, topic: 'Support', on_date: '2026-12-01', at_time: '11:30', minutes: 30, time_zone: 'Asia/Kolkata', name: 'Ira Sen', email: 'ira@care.test' }),
+    care_messages: () => ({ user_id: userId, subject: 'Help', body: 'The print looks off.' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['discussion_groups_client_id_usable', 'discussion_groups', { client_id: ' ' }],
+    ['discussion_groups_name_usable', 'discussion_groups', { name: ' ' }],
+    ['discussion_groups_kind_valid', 'discussion_groups', { kind: 'nope' }],
+    ['discussion_members_reachable', 'discussion_members', { user_id: null, email: null }],
+    ['discussion_members_email_shape', 'discussion_members', { email: 'nobody' }],
+    ['discussion_members_display_name_usable', 'discussion_members', { display_name: ' ' }],
+    ['discussion_members_kind_valid', 'discussion_members', { kind: 'nope' }],
+    ['discussion_messages_client_id_usable', 'discussion_messages', { client_id: ' ' }],
+    ['discussion_messages_body_usable', 'discussion_messages', { body: ' ' }],
+    ['discussion_messages_has_content', 'discussion_messages', { body: null, file_id: null }],
+    ['discussion_decisions_state_valid', 'discussion_decisions', { state: 'maybe' }],
+    ['discussion_comments_body_usable', 'discussion_comments', { body: ' ' }],
+    ['notifications_kind_shape', 'notifications', { kind: 'Bad Kind' }],
+    ['notifications_title_usable', 'notifications', { title: ' ' }],
+    ['notifications_body_usable', 'notifications', { body: '' }],
+    ['notifications_link_in_app', 'notifications', { link: 'https://elsewhere.example/x' }],
+    ['notification_prefs_kind_shape', 'notification_prefs', { kind: 'Bad Kind' }],
+    ['talent_messages_client_id_usable', 'talent_messages', { client_id: ' ' }],
+    ['talent_messages_body_usable', 'talent_messages', { body: ' ' }],
+    ['call_requests_topic_valid', 'call_requests', { topic: 'Gossip' }],
+    ['call_requests_at_time_shape', 'call_requests', { at_time: '25:00' }],
+    ['call_requests_minutes_valid', 'call_requests', { minutes: 20 }],
+    ['call_requests_time_zone_usable', 'call_requests', { time_zone: ' ' }],
+    ['call_requests_name_usable', 'call_requests', { name: ' ' }],
+    ['call_requests_email_shape', 'call_requests', { email: 'nobody' }],
+    ['call_requests_page_usable', 'call_requests', { page: ' ' }],
+    ['care_messages_subject_usable', 'care_messages', { subject: ' ' }],
+    ['care_messages_body_usable', 'care_messages', { body: ' ' }],
+    ['care_messages_contact_usable', 'care_messages', { contact: ' ' }],
+    ['care_messages_page_usable', 'care_messages', { page: '' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+  });
+
+  it('a decision is never edited or removed, but goes with its message', async () => {
+    const m = await one(sql`insert into discussion_messages (org_id, group_id, author_id, body) values (${ORG}, ${ids.group}, ${userId}, 'Second look') returning id`);
+    const d = await one(sql`insert into discussion_decisions (org_id, message_id, state, by_user) values (${ORG}, ${m}, 'approved', ${userId}) returning id`);
+    await expectCheckViolation('discussion_decisions_append_only', () => sql`update discussion_decisions set state = 'rejected' where id = ${d}::uuid`);
+    await expectCheckViolation('discussion_decisions_append_only', () => sql`delete from discussion_decisions where id = ${d}::uuid`);
+    await sql`delete from discussion_messages where id = ${m}::uuid`;
+    expect((await sql`select id from discussion_decisions where id = ${d}::uuid`).length).toBe(0);
+  });
+});
+
+describe('portals (0125): every CHECK refuses its bad row, by name', () => {
+  const ids = { costume: '', review: '', round: '', file: '', board: '' };
+  let n = 0;
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  beforeAll(async () => {
+    ids.costume = await one(sql`insert into costumes (org_id, project_id, character_id, name) values (${ORG}, ${projectId}, ${characterId}, 'Ball gown') returning id`);
+    ids.review = await one(sql`insert into look_reviews (org_id, costume_id, created_by) values (${ORG}, ${ids.costume}::uuid, ${userId}) returning id`);
+    ids.round = await one(sql`insert into look_review_rounds (org_id, review_id, kind, by_user, as_role) values (${ORG}, ${ids.review}::uuid, 'notes', ${userId}, 'designer') returning id`);
+    const sha = 'f'.repeat(63) + '1';
+    ids.file = await one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'p.png', ${userId}) returning id`);
+    ids.board = await one(sql`insert into personal_boards (org_id, user_id, name) values (${ORG}, ${userId}, 'Mine') returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    look_reviews: () => ({ costume_id: ids.costume, created_by: userId }),
+    look_review_rounds: () => ({ review_id: ids.review, kind: 'notes', by_user: userId, as_role: 'director', to_roles: ['designer'] }),
+    look_review_markers: () => ({ round_id: ids.round, review_id: ids.review, n: (n += 1), x: 10, y: 20, note: 'Collar' }),
+    cast_measurement_sets: () => ({ user_id: userId, kind: 'custom', name: 'Heels', values: J({ chest: '36' }) }),
+    cast_gallery_items: () => ({ user_id: userId, file_id: ids.file, kind: 'My role' }),
+    personal_boards: () => ({ user_id: userId, name: 'Favourites' }),
+    personal_board_images: () => ({ board_id: ids.board, file_id: ids.file, position_key: 'a0' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['look_reviews_highest_marker_non_negative', 'look_reviews', { highest_marker: -1 }],
+    ['look_review_rounds_kind_valid', 'look_review_rounds', { kind: 'maybe' }],
+    ['look_review_rounds_as_role_valid', 'look_review_rounds', { as_role: 'mascot' }],
+    ['look_review_rounds_to_roles_known', 'look_review_rounds', { to_roles: ['designer', 'mascot'] }],
+    ['look_review_rounds_note_usable', 'look_review_rounds', { note: ' ' }],
+    ['look_review_rounds_approver', 'look_review_rounds', { kind: 'approved', as_role: 'cast' }],
+    ['look_review_markers_n_positive', 'look_review_markers', { n: 0 }],
+    ['look_review_markers_x_range', 'look_review_markers', { x: 101 }],
+    ['look_review_markers_y_range', 'look_review_markers', { y: -1 }],
+    ['look_review_markers_note_usable', 'look_review_markers', { note: ' ' }],
+    ['cast_measurement_sets_kind_valid', 'cast_measurement_sets', { kind: 'nope' }],
+    ['cast_measurement_sets_project_iff', 'cast_measurement_sets', { kind: 'project', project_id: null }],
+    ['cast_measurement_sets_name_usable', 'cast_measurement_sets', { name: ' ' }],
+    ['cast_measurement_sets_values_object', 'cast_measurement_sets', { values: J([]) }],
+    ['cast_gallery_items_kind_valid', 'cast_gallery_items', { kind: 'Selfie' }],
+    ['cast_gallery_items_movie_usable', 'cast_gallery_items', { movie: ' ' }],
+    ['cast_gallery_items_scene_usable', 'cast_gallery_items', { scene: '' }],
+    ['cast_gallery_items_role_usable', 'cast_gallery_items', { role: ' ' }],
+    ['cast_gallery_items_tags_bounded', 'cast_gallery_items', { tags: Array.from({ length: 21 }, (_, i) => `t${i}`) }],
+    ['cast_gallery_items_note_usable', 'cast_gallery_items', { note: ' ' }],
+    ['personal_boards_name_usable', 'personal_boards', { name: ' ' }],
+    ['personal_board_images_caption_usable', 'personal_board_images', { caption: ' ' }],
+    ['personal_board_images_position_key_shape', 'personal_board_images', { position_key: 'a b' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    // One review per costume: a fresh costume for each look_reviews case.
+    if (table === 'look_reviews') over = { costume_id: await one(sql`insert into costumes (org_id, project_id, character_id, name) values (${ORG}, ${projectId}, ${characterId}, 'Fresh') returning id`), ...over };
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      const row = table === 'look_reviews'
+        ? { ...make(), costume_id: await one(sql`insert into costumes (org_id, project_id, character_id, name) values (${ORG}, ${projectId}, ${characterId}, 'Base') returning id`) }
+        : make();
+      await expect(insert(table, row)()).resolves.toBeDefined();
+    }
+  });
+});
+
+describe('shared across studios (0126): every CHECK refuses its bad row, by name', () => {
+  const OTHER = 'c9c9c9c9-c9c9-4c9c-8c9c-c9c9c9c9c9c9';
+  const ids = { lead: '', publicLead: '', file: '' };
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  beforeAll(async () => {
+    await sql`insert into orgs (id, org_id, name) values (${OTHER}, ${OTHER}, 'Other Studio') on conflict do nothing`;
+    ids.lead = await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Pattern maker for a period film', 'Pattern makers', ${userId}) returning id`);
+    ids.publicLead = await one(sql`insert into public_leads (lead_id, poster_org_id, poster_name, title, category, status) values (${ids.lead}::uuid, ${ORG}, 'Studio', 'Pattern maker', 'Pattern makers', 'open') returning id`);
+    const sha = 'e'.repeat(63) + '2';
+    ids.file = await one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'p.png', ${userId}) returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    leads: () => ({ org_id: ORG, title: 'A lead', category: 'Tailors', created_by: userId }),
+    lead_pictures: () => ({ org_id: ORG, lead_id: ids.lead, file_id: ids.file }),
+    public_leads: () => ({ lead_id: ids.lead, poster_org_id: ORG, poster_name: 'Studio', title: 'A lead', category: 'Tailors', status: 'open' }),
+    lead_applications: () => ({ public_lead_id: ids.publicLead, poster_org_id: ORG, applicant_org_id: OTHER, applicant_user_id: userId, applicant_name: 'Asha', lead_title: 'A lead', message: 'I can do this' }),
+    hire_requests: () => ({ poster_org_id: ORG, requester_org_id: OTHER, requester_user_id: userId, requester_name: 'Asha', profile_name: 'Rafiq', message: 'Are you free?' }),
+    listing_enquiries: () => ({ poster_org_id: ORG, enquirer_org_id: OTHER, enquirer_user_id: userId, listing_title: 'Sherwani', kind: 'buy', message: 'Still for sale?', contact_name: 'Asha', contact_email: 'asha@studio.test' }),
+    moderation_reports: () => ({ reporter_org_id: OTHER, reporter_user_id: userId, target_kind: 'lead', target_id: ids.publicLead, reason: 'spam' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['leads_title_usable', 'leads', { title: ' ' }],
+    ['leads_category_valid', 'leads', { category: 'Jugglers' }],
+    ['leads_budget_usable', 'leads', { budget_text: ' ' }],
+    ['leads_place_usable', 'leads', { place: '' }],
+    ['leads_brief_usable', 'leads', { brief: ' ' }],
+    ['leads_lists_bounded', 'leads', { needs: Array.from({ length: 31 }, (_, i) => `n${i}`) }],
+    ['leads_contact_name_usable', 'leads', { contact_name: ' ' }],
+    ['leads_contact_role_usable', 'leads', { contact_role: ' ' }],
+    ['leads_contact_email_shape', 'leads', { contact_email: 'not-an-email' }],
+    ['leads_contact_phone_usable', 'leads', { contact_phone: ' ' }],
+    ['leads_status_valid', 'leads', { status: 'paused' }],
+    ['lead_pictures_position_non_negative', 'lead_pictures', { position: -1 }],
+    ['public_leads_status_valid', 'public_leads', { status: 'paused' }],
+    ['lead_applications_message_usable', 'lead_applications', { message: ' ' }],
+    ['lead_applications_portfolio_https', 'lead_applications', { portfolio_url: 'http://plain.example' }],
+    ['lead_applications_status_valid', 'lead_applications', { status: 'maybe' }],
+    ['lead_applications_not_own', 'lead_applications', { applicant_org_id: ORG }],
+    ['hire_requests_message_usable', 'hire_requests', { message: ' ' }],
+    ['hire_requests_status_valid', 'hire_requests', { status: 'maybe' }],
+    ['hire_requests_not_own', 'hire_requests', { requester_org_id: ORG }],
+    ['listing_enquiries_kind_valid', 'listing_enquiries', { kind: 'swap' }],
+    ['listing_enquiries_message_usable', 'listing_enquiries', { message: ' ' }],
+    ['listing_enquiries_contact_usable', 'listing_enquiries', { contact_name: ' ' }],
+    ['listing_enquiries_email_shape', 'listing_enquiries', { contact_email: 'nope' }],
+    ['listing_enquiries_status_valid', 'listing_enquiries', { status: 'lost' }],
+    ['listing_enquiries_not_own', 'listing_enquiries', { enquirer_org_id: ORG }],
+    ['moderation_reports_kind_valid', 'moderation_reports', { target_kind: 'scene' }],
+    ['moderation_reports_reason_valid', 'moderation_reports', { reason: 'boring' }],
+    ['moderation_reports_note_usable', 'moderation_reports', { note: ' ' }],
+    ['moderation_reports_status_valid', 'moderation_reports', { status: 'pending', resolved_by: 'ACTOR', resolved_at: new Date() }],
+    ['moderation_reports_resolved_iff', 'moderation_reports', { status: 'hidden' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    // One public copy per lead and one application per person: a fresh lead where the base would collide.
+    if (table === 'public_leads') over = { lead_id: await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Fresh', 'Tailors', ${userId}) returning id`), ...over };
+    // A resolver named in the table is the seeded user, known only once beforeAll has run.
+    if (over['resolved_by'] === 'ACTOR') over = { ...over, resolved_by: userId };
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      const row = table === 'public_leads'
+        ? { ...make(), lead_id: await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Base', 'Tailors', ${userId}) returning id`) }
+        : make();
+      await expect(insert(table, row)()).resolves.toBeDefined();
+    }
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -7794,6 +8561,218 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['library_items', 'created_by_vendor', 'library_items_one_author'],
     ['library_items', 'library', 'library_items_one_author'],
     ['vendor_tags', 'created_by_vendor', 'vendor_tags_one_author'],
+    // 0118–0119 (Update 5, Prompt 2). Bare predicates over NOT NULL columns.
+    ['org_files', 'original_name', 'org_files_name_usable'],
+    ['org_files', 'content_type', 'org_files_type_usable'],
+    ['org_files', 'storage_key', 'org_files_key_usable'],
+    ['audit_events', 'action', 'audit_events_action_usable'],
+    ['audit_events', 'target_kind', 'audit_events_target_kind_usable'],
+    ['audit_events', 'target_id', 'audit_events_target_id_usable'],
+    ['mail_outbox', 'to_email', 'mail_outbox_to_shape'],
+    ['mail_outbox', 'subject', 'mail_outbox_subject_usable'],
+    ['mail_outbox', 'text_body', 'mail_outbox_text_usable'],
+    ['mail_outbox', 'attachments', 'mail_outbox_attachments_array'],
+    ['mail_outbox', 'kind', 'mail_outbox_kind_valid'],
+    ['mail_outbox', 'status', 'mail_outbox_status_valid'],
+    ['mail_outbox', 'status', 'mail_outbox_sent_iff'],
+    ['mail_outbox', 'attempts', 'mail_outbox_attempts_bounded'],
+    // 0120 (Update 5, Prompt 3). Bare predicates over NOT NULL columns.
+    ['project_details', 'currency', 'project_details_currency_shape'],
+    ['project_team_members', 'client_id', 'project_team_members_client_id_usable'],
+    ['project_team_members', 'position', 'project_team_members_position_non_negative'],
+    ['project_team_members', 'name', 'project_team_members_name_usable'],
+    ['team_member_documents', 'kind', 'team_member_documents_kind_valid'],
+    ['project_locations', 'client_id', 'project_locations_client_id_usable'],
+    ['project_locations', 'position', 'project_locations_position_non_negative'],
+    ['project_locations', 'name', 'project_locations_name_usable'],
+    ['project_songs', 'client_id', 'project_songs_client_id_usable'],
+    ['project_songs', 'position', 'project_songs_position_non_negative'],
+    ['project_songs', 'title', 'project_songs_title_usable'],
+    ['merch_plan_items', 'client_id', 'merch_plan_items_client_id_usable'],
+    ['merch_plan_items', 'position', 'merch_plan_items_position_non_negative'],
+    ['merch_plan_items', 'sizes', 'merch_plan_items_sizes_object'],
+    ['merch_plan_items', 'currency', 'merch_plan_items_currency_shape'],
+    ['merch_plan_items', 'review', 'merch_plan_items_review_valid'],
+    ['brand_deals', 'client_id', 'brand_deals_client_id_usable'],
+    ['brand_deals', 'position', 'brand_deals_position_non_negative'],
+    ['brand_deals', 'brand', 'brand_deals_brand_usable'],
+    ['brand_deals', 'currency', 'brand_deals_currency_shape'],
+    ['brand_deals', 'status', 'brand_deals_status_valid'],
+    ['project_terms', 'client_id', 'project_terms_client_id_usable'],
+    ['project_terms', 'position', 'project_terms_position_non_negative'],
+    ['project_terms', 'word', 'project_terms_word_usable'],
+    ['proposals', 'sections_off', 'proposals_sections_known'],
+    ['proposals', 'status', 'proposals_status_valid'],
+    ['proposals', 'status', 'proposals_sent_iff'],
+    ['proposals', 'status', 'proposals_decided_whole'],
+    ['proposal_timeline_steps', 'client_id', 'proposal_timeline_steps_client_id_usable'],
+    ['proposal_timeline_steps', 'position', 'proposal_timeline_steps_position_non_negative'],
+    ['proposal_refs', 'position', 'proposal_refs_position_non_negative'],
+    ['proposal_versions', 'snapshot', 'proposal_versions_snapshot_object'],
+    ['planned_scenes', 'client_id', 'planned_scenes_client_id_usable'],
+    ['planned_scenes', 'position', 'planned_scenes_position_non_negative'],
+    ['planned_scenes', 'title', 'planned_scenes_title_usable'],
+    // 0121: bare expressions over these columns, sound only while each is NOT NULL.
+    ['kb_folders', 'client_id', 'kb_folders_client_id_usable'],
+    ['kb_folders', 'position', 'kb_folders_position_non_negative'],
+    ['kb_folders', 'name', 'kb_folders_name_usable'],
+    ['kb_articles', 'client_id', 'kb_articles_client_id_usable'],
+    ['kb_articles', 'position', 'kb_articles_position_non_negative'],
+    ['kb_articles', 'title', 'kb_articles_title_usable'],
+    ['kb_articles', 'tags', 'kb_articles_tags_bounded'],
+    ['glossary_terms', 'client_id', 'glossary_terms_client_id_usable'],
+    ['glossary_terms', 'position', 'glossary_terms_position_non_negative'],
+    ['glossary_terms', 'term', 'glossary_terms_term_usable'],
+    ['glossary_notes', 'client_id', 'glossary_notes_client_id_usable'],
+    ['glossary_notes', 'position', 'glossary_notes_position_non_negative'],
+    ['glossary_notes', 'term_key', 'glossary_notes_term_key_shape'],
+    ['glossary_notes', 'note', 'glossary_notes_note_usable'],
+    ['glossary_pictures', 'client_id', 'glossary_pictures_client_id_usable'],
+    ['glossary_pictures', 'position', 'glossary_pictures_position_non_negative'],
+    ['glossary_pictures', 'term_key', 'glossary_pictures_term_key_shape'],
+    ['video_folders', 'client_id', 'video_folders_client_id_usable'],
+    ['video_folders', 'position', 'video_folders_position_non_negative'],
+    ['video_folders', 'name', 'video_folders_name_usable'],
+    ['saved_videos', 'client_id', 'saved_videos_client_id_usable'],
+    ['saved_videos', 'position', 'saved_videos_position_non_negative'],
+    ['saved_videos', 'title', 'saved_videos_title_usable'],
+    ['reference_pictures', 'client_id', 'reference_pictures_client_id_usable'],
+    ['reference_pictures', 'position', 'reference_pictures_position_non_negative'],
+    ['reference_pictures', 'title', 'reference_pictures_title_usable'],
+    ['inspiration_items', 'client_id', 'inspiration_items_client_id_usable'],
+    ['inspiration_items', 'position', 'inspiration_items_position_non_negative'],
+    ['inspiration_items', 'category', 'inspiration_items_category_usable'],
+    ['inspiration_items', 'platform', 'inspiration_items_platform_valid'],
+    ['user_preferences', 'key', 'user_preferences_key_shape'],
+    ['user_preferences', 'value', 'user_preferences_value_bounded'],
+    // 0122: bare expressions over these columns, sound only while each is NOT NULL.
+    ['paper_bills', 'client_id', 'paper_bills_client_id_usable'],
+    ['paper_bills', 'position', 'paper_bills_position_non_negative'],
+    ['paper_bills', 'kind', 'paper_bills_kind_valid'],
+    ['paper_bills', 'currency', 'paper_bills_currency_shape'],
+    ['bank_statements', 'client_id', 'bank_statements_client_id_usable'],
+    ['bank_statements', 'position', 'bank_statements_position_non_negative'],
+    ['bank_statements', 'bank', 'bank_statements_bank_usable'],
+    ['merch_design_production', 'client_id', 'merch_design_production_client_id_usable'],
+    ['merch_design_production', 'position', 'merch_design_production_position_non_negative'],
+    ['merch_design_production', 'sizes', 'merch_design_production_sizes_object'],
+    ['merch_design_production', 'currency', 'merch_design_production_currency_shape'],
+    ['house_profiles', 'client_id', 'house_profiles_client_id_usable'],
+    ['house_profiles', 'position', 'house_profiles_position_non_negative'],
+    ['house_profiles', 'formats', 'house_profiles_formats_bounded'],
+    ['talent_documents', 'client_id', 'talent_documents_client_id_usable'],
+    ['talent_documents', 'position', 'talent_documents_position_non_negative'],
+    ['talent_notes', 'client_id', 'talent_notes_client_id_usable'],
+    ['talent_notes', 'position', 'talent_notes_position_non_negative'],
+    ['talent_notes', 'body', 'talent_notes_body_usable'],
+    ['talent_charges', 'client_id', 'talent_charges_client_id_usable'],
+    ['talent_charges', 'position', 'talent_charges_position_non_negative'],
+    ['talent_charges', 'service', 'talent_charges_service_usable'],
+    ['shop_saves', 'client_id', 'shop_saves_client_id_usable'],
+    ['shop_saves', 'position', 'shop_saves_position_non_negative'],
+    ['shop_cart_items', 'client_id', 'shop_cart_items_client_id_usable'],
+    ['shop_cart_items', 'position', 'shop_cart_items_position_non_negative'],
+    ['shop_cart_items', 'quantity', 'shop_cart_items_quantity_positive'],
+    ['image_briefs', 'client_id', 'image_briefs_client_id_usable'],
+    ['image_briefs', 'position', 'image_briefs_position_non_negative'],
+    ['image_briefs', 'size', 'image_briefs_size_valid'],
+    ['image_briefs', 'highest_marker', 'image_briefs_highest_marker_non_negative'],
+    ['image_brief_markers', 'client_id', 'image_brief_markers_client_id_usable'],
+    ['image_brief_markers', 'position', 'image_brief_markers_position_non_negative'],
+    ['image_brief_markers', 'n', 'image_brief_markers_n_positive'],
+    ['image_brief_markers', 'x', 'image_brief_markers_x_range'],
+    ['image_brief_markers', 'y', 'image_brief_markers_y_range'],
+    ['transcript_videos', 'client_id', 'transcript_videos_client_id_usable'],
+    ['transcript_videos', 'position', 'transcript_videos_position_non_negative'],
+    ['transcript_videos', 'title', 'transcript_videos_title_usable'],
+    ['transcripts', 'client_id', 'transcripts_client_id_usable'],
+    ['transcripts', 'position', 'transcripts_position_non_negative'],
+    ['transcripts', 'title', 'transcripts_title_usable'],
+    ['transcripts', 'folder', 'transcripts_folder_usable'],
+    ['transcripts', 'transcribed_by', 'transcripts_transcribed_by_shape'],
+    ['transcript_lines', 'client_id', 'transcript_lines_client_id_usable'],
+    ['transcript_lines', 'position', 'transcript_lines_position_non_negative'],
+    ['transcript_lines', 'text', 'transcript_lines_text_usable'],
+    // 0123: bare expressions over these columns, sound only while each is NOT NULL.
+    ['user_credentials', 'password_hash', 'user_credentials_password_hash_argon2id'],
+    ['sessions', 'secret_hash', 'sessions_secret_hash_shape'],
+    ['email_tokens', 'kind', 'email_tokens_kind_valid'],
+    ['email_tokens', 'token_hash', 'email_tokens_token_hash_shape'],
+    ['email_tokens', 'expires_at', 'email_tokens_expiry_after_start'],
+    ['user_profile_answers', 'persona', 'user_profile_answers_persona_valid'],
+    ['user_profile_answers', 'question_key', 'user_profile_answers_question_key_shape'],
+    ['user_profile_answers', 'answer', 'user_profile_answers_answer_shape'],
+    ['invitations', 'email', 'invitations_email_shape'],
+    ['invitations', 'persona', 'invitations_persona_valid'],
+    ['invitations', 'project_role', 'invitations_project_role_valid'],
+    ['invitations', 'project_role', 'invitations_cast_has_character'],
+    ['invitations', 'token_hash', 'invitations_token_hash_shape'],
+    ['invitations', 'expires_at', 'invitations_expiry_after_start'],
+    ['project_members', 'role', 'project_members_role_valid'],
+    ['project_members', 'role', 'project_members_cast_has_character'],
+    // 0124: bare expressions over these columns, sound only while each is NOT NULL.
+    ['discussion_groups', 'name', 'discussion_groups_name_usable'],
+    ['discussion_groups', 'kind', 'discussion_groups_kind_valid'],
+    ['discussion_members', 'display_name', 'discussion_members_display_name_usable'],
+    ['discussion_members', 'kind', 'discussion_members_kind_valid'],
+    ['discussion_decisions', 'state', 'discussion_decisions_state_valid'],
+    ['discussion_comments', 'body', 'discussion_comments_body_usable'],
+    ['notifications', 'kind', 'notifications_kind_shape'],
+    ['notifications', 'title', 'notifications_title_usable'],
+    ['notification_prefs', 'kind', 'notification_prefs_kind_shape'],
+    ['talent_messages', 'body', 'talent_messages_body_usable'],
+    ['call_requests', 'topic', 'call_requests_topic_valid'],
+    ['call_requests', 'at_time', 'call_requests_at_time_shape'],
+    ['call_requests', 'minutes', 'call_requests_minutes_valid'],
+    ['call_requests', 'time_zone', 'call_requests_time_zone_usable'],
+    ['call_requests', 'name', 'call_requests_name_usable'],
+    ['call_requests', 'email', 'call_requests_email_shape'],
+    ['care_messages', 'subject', 'care_messages_subject_usable'],
+    ['care_messages', 'body', 'care_messages_body_usable'],
+    // 0125: bare expressions over these columns, sound only while each is NOT NULL.
+    ['look_reviews', 'highest_marker', 'look_reviews_highest_marker_non_negative'],
+    ['look_review_rounds', 'kind', 'look_review_rounds_kind_valid'],
+    ['look_review_rounds', 'as_role', 'look_review_rounds_as_role_valid'],
+    ['look_review_rounds', 'to_roles', 'look_review_rounds_to_roles_known'],
+    ['look_review_rounds', 'kind', 'look_review_rounds_approver'],
+    ['look_review_rounds', 'as_role', 'look_review_rounds_approver'],
+    ['look_review_markers', 'n', 'look_review_markers_n_positive'],
+    ['look_review_markers', 'x', 'look_review_markers_x_range'],
+    ['look_review_markers', 'y', 'look_review_markers_y_range'],
+    ['look_review_markers', 'note', 'look_review_markers_note_usable'],
+    ['cast_measurement_sets', 'kind', 'cast_measurement_sets_kind_valid'],
+    ['cast_measurement_sets', 'name', 'cast_measurement_sets_name_usable'],
+    ['cast_measurement_sets', 'values', 'cast_measurement_sets_values_object'],
+    ['cast_gallery_items', 'kind', 'cast_gallery_items_kind_valid'],
+    ['cast_gallery_items', 'tags', 'cast_gallery_items_tags_bounded'],
+    ['personal_boards', 'name', 'personal_boards_name_usable'],
+    ['personal_board_images', 'position_key', 'personal_board_images_position_key_shape'],
+    // 0126: bare expressions over these columns, sound only while each is NOT NULL.
+    ['leads', 'title', 'leads_title_usable'],
+    ['leads', 'category', 'leads_category_valid'],
+    ['leads', 'needs', 'leads_lists_bounded'],
+    ['leads', 'deliverables', 'leads_lists_bounded'],
+    ['leads', 'status', 'leads_status_valid'],
+    ['lead_pictures', 'position', 'lead_pictures_position_non_negative'],
+    ['public_leads', 'status', 'public_leads_status_valid'],
+    ['lead_applications', 'message', 'lead_applications_message_usable'],
+    ['lead_applications', 'status', 'lead_applications_status_valid'],
+    ['lead_applications', 'applicant_org_id', 'lead_applications_not_own'],
+    ['lead_applications', 'poster_org_id', 'lead_applications_not_own'],
+    ['hire_requests', 'message', 'hire_requests_message_usable'],
+    ['hire_requests', 'status', 'hire_requests_status_valid'],
+    ['hire_requests', 'requester_org_id', 'hire_requests_not_own'],
+    ['hire_requests', 'poster_org_id', 'hire_requests_not_own'],
+    ['listing_enquiries', 'kind', 'listing_enquiries_kind_valid'],
+    ['listing_enquiries', 'message', 'listing_enquiries_message_usable'],
+    ['listing_enquiries', 'contact_name', 'listing_enquiries_contact_usable'],
+    ['listing_enquiries', 'contact_email', 'listing_enquiries_email_shape'],
+    ['listing_enquiries', 'status', 'listing_enquiries_status_valid'],
+    ['listing_enquiries', 'enquirer_org_id', 'listing_enquiries_not_own'],
+    ['listing_enquiries', 'poster_org_id', 'listing_enquiries_not_own'],
+    ['moderation_reports', 'target_kind', 'moderation_reports_kind_valid'],
+    ['moderation_reports', 'reason', 'moderation_reports_reason_valid'],
+    ['moderation_reports', 'status', 'moderation_reports_status_valid'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -9277,6 +10256,392 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'vendor_cost_lines_sort_non_negative',
       'library_items_one_author',
       'vendor_tags_one_author',
+
+      /*
+       * 0118–0119 (Update 5, Prompt 2). The three `org_files` CHECKs that
+       * start `col IS NOT NULL AND` are total by construction; the rest read
+       * NOT NULL columns pinned in LOAD_BEARING, or open on `IS NULL OR`.
+       * `mail_outbox_sent_iff` compares two booleans built from IS NOT NULL
+       * and a NOT NULL status, so it is never UNKNOWN. Each has a refusal test.
+       */
+      'org_files_kind_valid',
+      'org_files_sha_shape',
+      'org_files_size_positive',
+      'org_files_name_usable',
+      'org_files_type_usable',
+      'org_files_key_usable',
+      'audit_events_action_usable',
+      'audit_events_target_kind_usable',
+      'audit_events_target_id_usable',
+      'mail_outbox_to_shape',
+      'mail_outbox_reply_to_shape',
+      'mail_outbox_subject_usable',
+      'mail_outbox_text_usable',
+      'mail_outbox_html_usable',
+      'mail_outbox_attachments_array',
+      'mail_outbox_kind_valid',
+      'mail_outbox_status_valid',
+      'mail_outbox_attempts_bounded',
+      'mail_outbox_error_usable',
+      'mail_outbox_sent_iff',
+
+      /*
+       * 0120 (Update 5, Prompt 3). Every optional column opens on `IS NULL OR`;
+       * the bare predicates read NOT NULL columns pinned in LOAD_BEARING; the
+       * two orderings (`shoot_ordered`, `dates_ordered`) and `not_own_manager`
+       * open on IS NULL arms; `proposals_sent_iff` and `proposals_decided_whole`
+       * compare booleans built from IS [NOT] NULL and a NOT NULL status. Each
+       * has a refusal test above.
+       */
+      'project_details_season_usable',
+      'project_details_episodes_range',
+      'project_details_runtime_range',
+      'project_details_language_usable',
+      'project_details_setting_usable',
+      'project_details_shoot_ordered',
+      'project_details_logline_usable',
+      'project_details_producer_usable',
+      'project_details_currency_shape',
+      'project_details_movie_budget_minor_non_negative',
+      'project_details_designer_fee_minor_non_negative',
+      'project_details_team_fee_minor_non_negative',
+      'project_details_gst_range',
+      'project_details_draft_usable',
+      'project_team_members_client_id_usable',
+      'project_team_members_position_non_negative',
+      'project_team_members_name_usable',
+      'project_team_members_role_usable',
+      'project_team_members_department_valid',
+      'project_team_members_mobile_usable',
+      'project_team_members_email_shape',
+      'project_team_members_city_usable',
+      'project_team_members_dates_ordered',
+      'project_team_members_not_own_manager',
+      'team_member_documents_kind_valid',
+      'project_locations_client_id_usable',
+      'project_locations_position_non_negative',
+      'project_locations_name_usable',
+      'project_locations_address_usable',
+      'project_locations_int_ext_valid',
+      'project_locations_scenes_note_usable',
+      'project_songs_client_id_usable',
+      'project_songs_position_non_negative',
+      'project_songs_title_usable',
+      'project_songs_scene_key_is_derived',
+      'project_songs_singer_usable',
+      'project_songs_choreographer_usable',
+      'project_songs_looks_note_usable',
+      'project_songs_youtube_https',
+      'project_songs_audio_name_usable',
+      'merch_plan_items_client_id_usable',
+      'merch_plan_items_position_non_negative',
+      'merch_plan_items_category_valid',
+      'merch_plan_items_for_whom_usable',
+      'merch_plan_items_name_usable',
+      'merch_plan_items_colour_usable',
+      'merch_plan_items_graphics_usable',
+      'merch_plan_items_embroidery_usable',
+      'merch_plan_items_sizes_object',
+      'merch_plan_items_unit_budget_minor_non_negative',
+      'merch_plan_items_currency_shape',
+      'merch_plan_items_review_valid',
+      'brand_deals_client_id_usable',
+      'brand_deals_position_non_negative',
+      'brand_deals_brand_usable',
+      'brand_deals_product_usable',
+      'brand_deals_scene_key_is_derived',
+      'brand_deals_dialogue_usable',
+      'brand_deals_deal_type_usable',
+      'brand_deals_value_minor_non_negative',
+      'brand_deals_currency_shape',
+      'brand_deals_contact_name_usable',
+      'brand_deals_phone_usable',
+      'brand_deals_email_shape',
+      'brand_deals_status_valid',
+      'project_terms_client_id_usable',
+      'project_terms_position_non_negative',
+      'project_terms_word_usable',
+      'project_terms_meaning_usable',
+      'proposals_intro_usable',
+      'proposals_sections_known',
+      'proposals_status_valid',
+      'proposals_sent_iff',
+      'proposals_decided_whole',
+      'proposal_timeline_steps_client_id_usable',
+      'proposal_timeline_steps_position_non_negative',
+      'proposal_timeline_steps_when_text_usable',
+      'proposal_timeline_steps_what_usable',
+      'proposal_timeline_steps_detail_usable',
+      'proposal_refs_position_non_negative',
+      'proposal_versions_snapshot_object',
+      'planned_scenes_client_id_usable',
+      'planned_scenes_position_non_negative',
+      'planned_scenes_number_label_usable',
+      'planned_scenes_title_usable',
+      'planned_scenes_characters_bounded',
+      /*
+       * 0121 · knowledge, library and inspiration. Optional text and the
+       * category of an own term say `IS NULL OR` first; one_source and
+       * has_source are built from IS NULL, which is total; every other one is
+       * over a NOT NULL column, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'glossary_notes_client_id_usable',
+      'glossary_notes_note_usable',
+      'glossary_notes_position_non_negative',
+      'glossary_notes_term_key_shape',
+      'glossary_pictures_client_id_usable',
+      'glossary_pictures_position_non_negative',
+      'glossary_pictures_term_key_shape',
+      'glossary_terms_category_valid',
+      'glossary_terms_client_id_usable',
+      'glossary_terms_definition_usable',
+      'glossary_terms_on_set_usable',
+      'glossary_terms_position_non_negative',
+      'glossary_terms_term_usable',
+      'inspiration_items_caption_usable',
+      'inspiration_items_category_usable',
+      'inspiration_items_client_id_usable',
+      'inspiration_items_has_source',
+      'inspiration_items_platform_valid',
+      'inspiration_items_position_non_negative',
+      'inspiration_items_url_shape',
+      'kb_articles_body_usable',
+      'kb_articles_client_id_usable',
+      'kb_articles_position_non_negative',
+      'kb_articles_tags_bounded',
+      'kb_articles_title_usable',
+      'kb_folders_category_usable',
+      'kb_folders_client_id_usable',
+      'kb_folders_name_usable',
+      'kb_folders_position_non_negative',
+      'reference_pictures_client_id_usable',
+      'reference_pictures_note_usable',
+      'reference_pictures_position_non_negative',
+      'reference_pictures_title_usable',
+      'saved_videos_client_id_usable',
+      'saved_videos_file_name_usable',
+      'saved_videos_note_usable',
+      'saved_videos_one_source',
+      'saved_videos_position_non_negative',
+      'saved_videos_title_usable',
+      'saved_videos_video_url_shape',
+      'user_preferences_key_shape',
+      'user_preferences_value_bounded',
+      /*
+       * 0126 · shared across studios. Optional text says `IS NULL OR` first;
+       * resolved_iff is equalities of IS NULL (total); the rest are over NOT
+       * NULL columns, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'leads_title_usable',
+      'leads_category_valid',
+      'leads_budget_usable',
+      'leads_place_usable',
+      'leads_brief_usable',
+      'leads_lists_bounded',
+      'leads_contact_name_usable',
+      'leads_contact_role_usable',
+      'leads_contact_email_shape',
+      'leads_contact_phone_usable',
+      'leads_status_valid',
+      'lead_pictures_position_non_negative',
+      'public_leads_status_valid',
+      'lead_applications_message_usable',
+      'lead_applications_portfolio_https',
+      'lead_applications_status_valid',
+      'lead_applications_not_own',
+      'hire_requests_message_usable',
+      'hire_requests_status_valid',
+      'hire_requests_not_own',
+      'listing_enquiries_kind_valid',
+      'listing_enquiries_message_usable',
+      'listing_enquiries_contact_usable',
+      'listing_enquiries_email_shape',
+      'listing_enquiries_status_valid',
+      'listing_enquiries_not_own',
+      'moderation_reports_kind_valid',
+      'moderation_reports_reason_valid',
+      'moderation_reports_note_usable',
+      'moderation_reports_status_valid',
+      'moderation_reports_resolved_iff',
+      /*
+       * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
+       * equality of IS NOT NULL over a NOT NULL kind (total); approver is
+       * `kind <> ... OR ...` over NOT NULL columns; the rest are over NOT NULL
+       * columns, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'look_reviews_highest_marker_non_negative',
+      'look_review_rounds_kind_valid',
+      'look_review_rounds_as_role_valid',
+      'look_review_rounds_to_roles_known',
+      'look_review_rounds_note_usable',
+      'look_review_rounds_approver',
+      'look_review_markers_n_positive',
+      'look_review_markers_x_range',
+      'look_review_markers_y_range',
+      'look_review_markers_note_usable',
+      'cast_measurement_sets_kind_valid',
+      'cast_measurement_sets_project_iff',
+      'cast_measurement_sets_name_usable',
+      'cast_measurement_sets_values_object',
+      'cast_gallery_items_kind_valid',
+      'cast_gallery_items_movie_usable',
+      'cast_gallery_items_scene_usable',
+      'cast_gallery_items_role_usable',
+      'cast_gallery_items_tags_bounded',
+      'cast_gallery_items_note_usable',
+      'personal_boards_name_usable',
+      'personal_board_images_caption_usable',
+      'personal_board_images_position_key_shape',
+      /*
+       * 0124 · messaging. Optional columns say `IS NULL OR` first; reachable and
+       * has_content are built from IS NOT NULL, which is total; every other one
+       * is over a NOT NULL column, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'discussion_groups_client_id_usable',
+      'discussion_groups_name_usable',
+      'discussion_groups_kind_valid',
+      'discussion_members_reachable',
+      'discussion_members_email_shape',
+      'discussion_members_display_name_usable',
+      'discussion_members_kind_valid',
+      'discussion_messages_client_id_usable',
+      'discussion_messages_body_usable',
+      'discussion_messages_has_content',
+      'discussion_decisions_state_valid',
+      'discussion_comments_body_usable',
+      'notifications_kind_shape',
+      'notifications_title_usable',
+      'notifications_body_usable',
+      'notifications_link_in_app',
+      'notification_prefs_kind_shape',
+      'talent_messages_client_id_usable',
+      'talent_messages_body_usable',
+      'call_requests_topic_valid',
+      'call_requests_at_time_shape',
+      'call_requests_minutes_valid',
+      'call_requests_time_zone_usable',
+      'call_requests_name_usable',
+      'call_requests_email_shape',
+      'call_requests_page_usable',
+      'care_messages_subject_usable',
+      'care_messages_body_usable',
+      'care_messages_contact_usable',
+      'care_messages_page_usable',
+      /*
+       * 0123 · accounts. A persona and a user agent say `IS NULL OR` first;
+       * the cast and accepted iffs are equalities of IS NULL tests over NOT NULL
+       * roles, which are total; the expiries compare NOT NULL times; every other
+       * one is over a NOT NULL column, pinned in LOAD_BEARING. One refusal test each.
+       * memberships_role_valid is re-added with guest, `IS NOT NULL` first.
+       */
+      'users_persona_valid',
+      'user_credentials_password_hash_argon2id',
+      'sessions_expiry_after_start',
+      'sessions_secret_hash_shape',
+      'sessions_user_agent_bounded',
+      'email_tokens_kind_valid',
+      'email_tokens_token_hash_shape',
+      'email_tokens_expiry_after_start',
+      'user_profile_answers_persona_valid',
+      'user_profile_answers_question_key_shape',
+      'user_profile_answers_answer_shape',
+      'invitations_email_shape',
+      'invitations_persona_valid',
+      'invitations_project_role_valid',
+      'invitations_cast_has_character',
+      'invitations_token_hash_shape',
+      'invitations_expiry_after_start',
+      'invitations_accepted_whole',
+      'project_members_role_valid',
+      'project_members_cast_has_character',
+      /*
+       * 0122 · operations, houses, people, the cart, briefs and transcripts.
+       * Optional columns say `IS NULL OR` first (the bank statement's order
+       * too); one_source is built from IS NULL, which is total; every other
+       * one is over a NOT NULL column, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'paper_bills_client_id_usable',
+      'paper_bills_position_non_negative',
+      'paper_bills_kind_valid',
+      'paper_bills_party_usable',
+      'paper_bills_reference_usable',
+      'paper_bills_amount_minor_non_negative',
+      'paper_bills_currency_shape',
+      'paper_bills_category_valid',
+      'paper_bills_pay_mode_valid',
+      'paper_bills_paid_by_usable',
+      'paper_bills_note_usable',
+      'paper_bills_scene_key_is_derived',
+      'paper_bills_file_name_usable',
+      'bank_statements_client_id_usable',
+      'bank_statements_position_non_negative',
+      'bank_statements_bank_usable',
+      'bank_statements_last4_shape',
+      'bank_statements_file_name_usable',
+      'bank_statements_ordered',
+      'merch_design_production_client_id_usable',
+      'merch_design_production_position_non_negative',
+      'merch_design_production_print_type_usable',
+      'merch_design_production_scene_key_is_derived',
+      'merch_design_production_sizes_object',
+      'merch_design_production_unit_cost_minor_non_negative',
+      'merch_design_production_currency_shape',
+      'merch_design_production_lead_time_text_usable',
+      'merch_design_production_notes_usable',
+      'house_profiles_client_id_usable',
+      'house_profiles_position_non_negative',
+      'house_profiles_about_usable',
+      'house_profiles_contact_name_usable',
+      'house_profiles_contact_role_usable',
+      'house_profiles_email_shape',
+      'house_profiles_phone_usable',
+      'house_profiles_website_shape',
+      'house_profiles_formats_bounded',
+      'talent_documents_client_id_usable',
+      'talent_documents_position_non_negative',
+      'talent_documents_file_name_usable',
+      'talent_notes_client_id_usable',
+      'talent_notes_position_non_negative',
+      'talent_notes_body_usable',
+      'talent_charges_client_id_usable',
+      'talent_charges_position_non_negative',
+      'talent_charges_service_usable',
+      'talent_charges_unit_usable',
+      'talent_charges_charge_text_usable',
+      'shop_saves_client_id_usable',
+      'shop_saves_position_non_negative',
+      'shop_cart_items_client_id_usable',
+      'shop_cart_items_position_non_negative',
+      'shop_cart_items_quantity_positive',
+      'image_briefs_client_id_usable',
+      'image_briefs_position_non_negative',
+      'image_briefs_reference_name_usable',
+      'image_briefs_prompt_usable',
+      'image_briefs_size_valid',
+      'image_briefs_highest_marker_non_negative',
+      'image_brief_markers_client_id_usable',
+      'image_brief_markers_position_non_negative',
+      'image_brief_markers_n_positive',
+      'image_brief_markers_x_range',
+      'image_brief_markers_y_range',
+      'image_brief_markers_note_usable',
+      'transcript_videos_client_id_usable',
+      'transcript_videos_position_non_negative',
+      'transcript_videos_title_usable',
+      'transcript_videos_video_url_shape',
+      'transcript_videos_one_source',
+      'transcripts_client_id_usable',
+      'transcripts_position_non_negative',
+      'transcripts_title_usable',
+      'transcripts_folder_usable',
+      'transcripts_transcribed_by_shape',
+      'transcript_lines_client_id_usable',
+      'transcript_lines_position_non_negative',
+      'transcript_lines_at_text_shape',
+      'transcript_lines_text_usable',
+      'video_folders_client_id_usable',
+      'video_folders_name_usable',
+      'video_folders_position_non_negative',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

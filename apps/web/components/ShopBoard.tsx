@@ -10,17 +10,17 @@
  * none says "Price on request" and cannot go in the cart, since an order line
  * needs a rate. The cart's sums are this page's own arithmetic on those
  * charges; the orders' totals are the API's. Saved pieces and the cart are
- * kept in this browser and said so; a line whose piece has left the catalogue
- * says that rather than keeping an old price.
+ * each person's own, saved on the server (Update 5, Prompt 5); a line whose
+ * piece has left the catalogue says that rather than keeping an old price.
  */
 import Link from 'next/link';
 import { useState } from 'react';
 
 import { money } from '../lib/money';
-import { orgKey } from '../lib/preview-store';
 import { EMPTY_SHOP, KIND_LABEL, SHOP_COLLECTION, todayIso, type ShopKept, type ShopPiece } from '../lib/shop';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewNote } from './Preview';
+import { useKeptCollection } from '../lib/use-kept-collection';
+import { KeptImports } from './KeptImports';
+import { RecordNote } from './RecordNote';
 
 type Result = { vendorId: string; currency: string; ok: true; orderId: string; reference: string } | { vendorId: string; currency: string; ok: false; error: string };
 
@@ -32,7 +32,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
   productions: { id: string; title: string }[];
   current: string;
 }): React.ReactElement {
-  const { state, value: kept, save } = usePreviewDoc<ShopKept>(orgKey(orgId, SHOP_COLLECTION), EMPTY_SHOP);
+  const { state, value: kept, save, error, reload } = useKeptCollection<ShopKept>(SHOP_COLLECTION, null, EMPTY_SHOP);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('All');
   const [onlySaved, setOnlySaved] = useState(false);
@@ -101,7 +101,9 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
 
   return (
     <div className="shop" data-testid="shop">
-      <PreviewNote state={state} what="Your saved pieces and your cart" />
+      <RecordNote state={state} what="Your saved pieces and your cart" />
+      {error === null ? null : <p className="prj__note" role="alert" data-testid="shop-save-error">Not saved: {error}</p>}
+      <KeptImports orgId={orgId} collection="shop" onMoved={reload} />
       <p className="know__hint">
         Pieces from the catalogues of the workshops and suppliers in your <Link href="/vendors">Tailor Network</Link>, at
         the charge each one recorded. A cart goes out as draft purchase orders, one per vendor.

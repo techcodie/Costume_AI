@@ -12,6 +12,7 @@ import { TailorRequestsInbox } from '../../components/TailorRequestsInbox';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { loadProjectTitles } from '../../lib/project-profile';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,12 +36,12 @@ export default async function TailorRequestsPage({ searchParams }: {
   /* Names for the filter badges and the form, matched by id. A failed read leaves them unnamed, never wrong. */
   const [vendors, projects] = await Promise.all([
     apiFetch<{ vendors?: { id: string; name: string }[] }>(session, '/v1/vendors').catch(() => null),
-    apiFetch<{ projects?: { id: string; title: string }[] }>(session, '/v1/projects?limit=200').catch(() => null),
+    loadProjectTitles(session),
   ]);
   const vendorName = vendorId === null || vendors === null || !vendors.ok ? null
     : (vendors.body.vendors ?? []).find((v) => v.id === vendorId)?.name ?? null;
-  const titleOf = (id: string | null): string | null => (id === null || projects === null || !projects.ok ? null
-    : (projects.body.projects ?? []).find((p) => p.id === id)?.title ?? null);
+  const titleOf = (id: string | null): string | null => (id === null || !projects.ok ? null
+    : projects.value.find((p) => p.id === id)?.title ?? null);
   return (
     <PageShell active="tailor-requests" title={<>Tailor <em>Requests</em></>}
       crumb={`${vendorId === null ? 'Every workshop' : (vendorName ?? 'One workshop')} · ${project === null ? 'every production' : (titleOf(project) ?? 'one production')}`}>

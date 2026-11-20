@@ -11,7 +11,8 @@
  * "Add to planner" — which puts it on the production's merchandise plan
  * (Phase 2), with its mockup picture.
  *
- * Kept in this browser, per saved design (`merch-design:<id>`), and said. The
+ * Saved for the team, per saved design (Update 5, Prompt 5:
+ * `merch_design_production`, `lib/use-kept-collection.ts`). The
  * design's lead times by quantity ("5–7 days") were the design file's
  * invention; here the lead time is the one the designer's printer gives.
  * Totals are this panel's own arithmetic on what was typed into it.
@@ -19,10 +20,20 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
-import { MERCH_SIZES, PROJECT_COLLECTIONS, type MerchPlanItem } from '../lib/project-preview';
-import { newId, projectKey, putFile, readDoc, writeDoc } from '../lib/preview-store';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewNote, toast } from './Preview';
+import { uploadFile } from '../lib/files';
+import { saveRecord } from '../lib/use-record';
+import { MERCH_CATEGORIES, MERCH_SIZES, PROJECT_COLLECTIONS, type MerchPlanItem } from '../lib/project-preview';
+
+/** The plan's own category for a product type: its label where the plan has one (`T-Shirt` is `T-shirt`), a bag is a tote bag, anything else is Other. */
+function planCategory(label: string): MerchPlanItem['category'] {
+  const l = label.toLowerCase();
+  return MERCH_CATEGORIES.find((c) => c.toLowerCase() === l) ?? (l === 'bag' ? 'Tote bag' : 'Other');
+}
+import { newId } from '../lib/preview-store';
+import { useKeptCollection } from '../lib/use-kept-collection';
+import { KeptImports } from './KeptImports';
+import { toast } from './Preview';
+import { RecordNote } from './RecordNote';
 
 const PRINT_TYPES = ['Screen print', 'DTG', 'Puff print'] as const;
 type Size = (typeof MERCH_SIZES)[number];
@@ -55,7 +66,7 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
   /** The saved design rendered as a PNG data URL, or null while it renders. */
   previewUrl: string | null;
 }): React.ReactElement {
-  const { state, value: d, save } = usePreviewDoc<ProductionDetails>(designId === null ? null : `merch-design:${designId}`, EMPTY);
+  const { state, value: d, save, error, reload } = useKeptCollection<ProductionDetails>('merch-design', designId, EMPTY, true);
   const [refs, setRefs] = useState<Refs | 'unread' | null>(null);
   const [sheet, setSheet] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -115,19 +126,20 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
       let imageFileId = '';
       if (previewUrl !== null) {
         const blob = await (await fetch(previewUrl)).blob();
-        imageFileId = (await putFile(blob)) ?? '';
+        const ext = (blob.type.split('/')[1] ?? 'png').replace(/[^a-z0-9]/g, '');
+        const up = await uploadFile(new File([blob], `design.${ext}`, { type: blob.type }), { kind: 'picture', projectId: project.id });
+        if (!up.ok) { toast(`The picture was not uploaded, so nothing was added: ${up.error}`); return; }
+        imageFileId = up.file.id;
       }
-      const key = projectKey(project.id, PROJECT_COLLECTIONS.merch);
-      const read = await readDoc<MerchPlanItem[]>(key);
-      if (!read.ok) { toast('This browser could not read the merchandise plan, so nothing was added.'); return; }
       const item: MerchPlanItem = {
-        id: newId(), imageFileId, category: productTypeLabel, forWhom: characterName ?? '', name: productName, colour: colourName,
+        id: newId(), imageFileId, category: planCategory(productTypeLabel), forWhom: characterName ?? '', name: productName, colour: colourName,
         graphics: d.printType, embroidery: hasEmbroidery ? 'Embroidered' : '', sizes: { ...d.sizes }, unitBudget: d.unitCost, review: 'Pending',
       };
-      const ok = await writeDoc(key, [...(read.value ?? []), item]);
-      if (!ok) { toast('This browser could not keep the merchandise plan, so nothing was added.'); return; }
+      // One new item and nothing removed: the rest of the plan is untouched (lib/use-record.ts).
+      const saved = await saveRecord(project.id, PROJECT_COLLECTIONS.merch, [item], []);
+      if (!saved.ok) { toast(`Nothing was added: ${saved.error}`); return; }
       setAdded(item.id);
-      toast(`Added to ${project.title}’s merchandise plan, kept in this browser.`);
+      toast(`Added to ${project.title}’s merchandise plan.`);
     } finally {
       setAdding(false);
     }
@@ -136,7 +148,9 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
   return (
     <div className="merch-customizer__group mpp" data-testid="merch-production">
       <h4 className="merch-customizer__group-title">For the production</h4>
-      <PreviewNote state={state} what="The print type, pieces, cost, lead time and notes" />
+      <RecordNote state={state} what="The print type, pieces, cost, lead time and notes" />
+      {error === null ? null : <p className="prj__note" role="alert" data-testid="merch-production-save-error">Not saved: {error}</p>}
+      <KeptImports orgId="" collection="merch-design" ownerId={designId} onMoved={reload} />
       <div className="mpp__chips" role="group" aria-label="Print type">
         {PRINT_TYPES.map((t) => (
           <button key={t} type="button" className={`mpp__chip${d.printType === t ? ' is-on' : ''}`} aria-pressed={d.printType === t} onClick={() => set({ printType: t })} data-testid={`merch-print-type-${t.replace(/\s/g, '-').toLowerCase()}`}>
@@ -188,7 +202,7 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
       </div>
       {added === null || project === null ? null : (
         <p className="merch-customizer__caption" data-testid="merch-production-added">
-          On the plan, kept in this browser. <Link href={`/projects/${project.id}/merch`}>Open the merchandise plan</Link>
+          On the production’s plan. <Link href={`/projects/${project.id}/merch`}>Open the merchandise plan</Link>
         </p>
       )}
       {sheet ? (

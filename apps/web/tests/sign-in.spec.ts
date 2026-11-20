@@ -42,25 +42,25 @@ test.describe('signing in', () => {
    */
   test.use({ storageState: { cookies: [], origins: [] } });
 
+  /*
+   * UPDATE 5, PROMPT 6 MOVED THE FORM TO /sign-in. A signed-out page links
+   * there with itself as `next`; the four claims below are unchanged, only
+   * where the form lives. Forgot-password and Create account now exist, so the
+   * old assertion that they were ABSENT is now that they are THERE.
+   */
   test('the form is what a signed-out visitor is given', async ({ page }) => {
     await page.goto('/scene');
+    await expect(page.getByTestId('sign-in-link')).toHaveAttribute('href', '/sign-in?next=%2Fscene', { timeout: 15_000 });
+    await page.getByTestId('sign-in-link').click();
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('sign-in-email')).toBeVisible();
     await expect(page.getByTestId('sign-in-password')).toBeVisible();
-
-    /*
-     * ABSENT, NOT DISABLED. A greyed-out "forgot password" is a claim that a
-     * reset flow exists and is switched off; there is no reset flow and no
-     * signup, so nothing renders. Asserted on the panel rather than the whole
-     * page so an unrelated word elsewhere cannot make this pass or fail.
-     */
-    const panel = page.getByTestId('no-session');
-    await expect(panel).not.toContainText(/forgot/i);
-    await expect(panel).not.toContainText(/create an account|sign up|register/i);
+    await expect(page.getByTestId('account-forgot')).toHaveAttribute('href', '/forgot');
+    await expect(page.getByTestId('account-tab-signup')).toBeVisible();
   });
 
   test('correct credentials give a session and the page behind it', async ({ page, context }) => {
-    await page.goto('/scene');
+    await page.goto('/sign-in?next=%2Fscene');
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
 
     /*
@@ -75,13 +75,14 @@ test.describe('signing in', () => {
 
     await page.getByTestId('sign-in-submit').click();
 
-    // THE SIGN-IN PANEL IS GONE, which is the user-visible half.
+    // BACK ON THE PAGE IT CAME FROM, signed in — the user-visible half.
+    await expect(page).toHaveURL(/\/scene$/, { timeout: 20_000 });
     await expect(page.getByTestId('no-session')).toHaveCount(0, { timeout: 20_000 });
     await expect(page.getByTestId('sign-in')).toHaveCount(0);
 
     // AND A REAL SESSION EXISTS, which is the half a redirect could fake.
     const names = (await context.cookies()).map((c) => c.name);
-    for (const cookie of COOKIES) expect(names, `${cookie} was not set`).toContain(cookie);
+    for (const cookie of [...COOKIES, 'costume_refresh']) expect(names, `${cookie} was not set`).toContain(cookie);
 
     /*
      * THE TOKEN COOKIE IS HttpOnly. If script can read it, an XSS can take the
@@ -96,7 +97,7 @@ test.describe('signing in', () => {
   });
 
   test('a wrong password shows ONE generic message and no session', async ({ page, context }) => {
-    await page.goto('/scene');
+    await page.goto('/sign-in?next=%2Fscene');
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('sign-in-email').fill(EMAIL);
@@ -123,7 +124,7 @@ test.describe('signing in', () => {
   });
 
   test('a wrong EMAIL is answered exactly like a wrong password', async ({ page }) => {
-    await page.goto('/scene');
+    await page.goto('/sign-in?next=%2Fscene');
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('sign-in-email').fill('someone-else@costume.test');

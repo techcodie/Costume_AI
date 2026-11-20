@@ -26,7 +26,9 @@ import {
 import { recordUsage, type UsageRecord } from './spend/usage.js';
 import type { AuthConfig } from './auth/boot.js';
 import { LoginThrottle, type ThrottleConfig } from './auth/throttle.js';
-import { registerAuth } from './routes/auth.js';
+import { GUEST_REFUSED, guestMayReach, MembershipRoles } from './auth/guests.js';
+import { SessionCache } from './auth/session.js';
+import { isPublicAuthPath, registerAuth } from './routes/auth.js';
 import { registerCharacters } from './routes/characters.js';
 import { registerCostumes } from './routes/costumes.js';
 // PROPOSAL — the tailor network. Migration 0072.
@@ -37,6 +39,21 @@ import { registerPerformers } from './routes/performers.js';
 import { registerBudgetPlan } from './routes/budget-plan.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
+import { registerFiles } from './routes/files.js';
+import { registerMail } from './routes/mail.js';
+import { registerEvents } from './routes/events.js';
+import { createEventBus } from './events.js';
+import { registerImports } from './imports.js';
+import { registerProductionRecords } from './routes/production-records.js';
+import { registerKnowledge } from './routes/knowledge.js';
+import { registerInvitations } from './routes/invitations.js';
+import { registerDiscussion } from './routes/discussion.js';
+import { registerMessaging } from './routes/messaging.js';
+import { registerPortals } from './routes/portals.js';
+import { registerPublicBoards } from './routes/public-boards.js';
+import { registerOperationsPeople } from './routes/operations-people.js';
+import type { MailConfig } from './mail/config.js';
+import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
 import { registerProductionHouses } from './routes/production-houses.js';
@@ -134,11 +151,33 @@ export interface ServerOptions {
    * possible while this stays empty, and one edit is all it takes.
    */
   onQuery?: ((sql: string) => void) | undefined;
+  /**
+   * SMTP for the outbox worker (Update 5, Prompt 2b). Absent or null: mail is
+   * not set up — mail stays queued and says so; no worker starts.
+   */
+  mail?: MailConfig | null | undefined;
+  /** Tests only: the worker's retry delays in seconds, in place of BACKOFF_SECONDS. */
+  mailBackoffSeconds?: readonly number[] | undefined;
+  /**
+   * Redis for live events (Update 5, Prompt 2c). Absent: GET /v1/events
+   * answers 503 and pages poll every 30 s instead.
+   */
+  redisUrl?: string | undefined;
+  /** Where the web app is, for links in mail. */
+  publicUrl?: string | undefined;
+  /** POST /v1/auth/demo exists only when true (DEMO_MODE=1). */
+  demoMode?: boolean | undefined;
+  /** Where care messages and call requests go (D19's default until Prompt 12 makes it a setting). */
+  careEmail?: string | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
 export interface TokenPayload {
   sub: string;
+  /** The session this token was issued for (Update 5, Prompt 6); checked on every request, 60 s cached. */
+  sid?: string;
+  persona?: string;
+  role?: string;
   /**
    * 'vendor' on a workshop's token (Update 3, Prompt 4b; routes/tailor-enter.ts),
    * absent on a member's. A workshop's token is admitted to /v1/tailor/* and to
@@ -159,10 +198,14 @@ declare module 'fastify' {
      * it — the rule is enforced, not agreed.
      */
     rawPoolForFailClosedProofOnly: postgres.Sql;
+    /** Every route as registered, method and URL pattern — for the guest-allowlist walk (test/guest-allowlist.test.ts). */
+    registeredRoutes: { method: string; url: string }[];
   }
   interface FastifyRequest {
     /** Set by the auth hook. Absent means the request never got past 401. */
     userId?: string;
+    /** The session the token names, when it names one (every sign-in's does). */
+    sessionId?: string;
     /** Set by the auth hook for a workshop's token instead of `userId` (Prompt 4b). */
     workshop?: Workshop;
   }
@@ -364,6 +407,20 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   await app.register(fastifyJwt, { secret: options.jwtSecret });
 
+  const registeredRoutes: { method: string; url: string }[] = [];
+  app.decorate('registeredRoutes', registeredRoutes);
+  app.addHook('onRoute', (route) => {
+    for (const method of [route.method].flat()) if (method !== 'HEAD') registeredRoutes.push({ method, url: route.url });
+  });
+  const sessions = new SessionCache(async (sid) => {
+    const [row] = await sql<{ alive: boolean }[]>`select app.auth_session_alive(${sid}::uuid) as alive`;
+    return row?.alive === true;
+  }, options.now);
+  const roles = new MembershipRoles(async (userId, orgId) => {
+    const [row] = await sql<{ role: string | null }[]>`select app.auth_membership(${userId}::uuid, ${orgId}::uuid) as role`;
+    return row?.role ?? null;
+  }, options.now);
+
   /**
    * 401 — no usable identity.
    *
@@ -381,7 +438,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
      * it is given IS its credential.
      */
     if (request.url === '/health') return;
-    if (request.method === 'POST' && request.url === '/v1/auth/login') return;
+    if (isPublicAuthPath(request.method, request.url.split('?')[0] ?? '')) return;
     if (request.method === 'POST' && request.url === '/v1/tailor/enter') return;
     let payload: TokenPayload;
     try {
@@ -421,7 +478,30 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       await reply.code(403).send({ error: 'forbidden' });
       return;
     }
+    /* A token names its session (every sign-in's does): a revoked or expired one is refused within 60 s. */
+    if (payload.sid !== undefined) {
+      if (typeof payload.sid !== 'string' || !isUuid(payload.sid) || !(await sessions.alive(payload.sid))) {
+        await reply.code(401).send({ error: 'unauthenticated' });
+        return;
+      }
+      request.sessionId = payload.sid;
+    }
     request.userId = payload.sub;
+
+    /*
+     * GUESTS ARE CONFINED (D32). A person invited to a production is a guest of
+     * its organisation: every route is refused to them except the allowlist.
+     * Hidden is not forbidden — the web hides what a role does not use, and this
+     * forbids what a guest may not touch. test/guest-allowlist.test.ts walks
+     * every route, so one added later without a decision fails there.
+     */
+    const orgHeader = request.headers['x-org-id'];
+    if (typeof orgHeader === 'string' && isUuid(orgHeader) && !guestMayReach(request.routeOptions.url ?? path)) {
+      if ((await roles.of(payload.sub, orgHeader)) === 'guest') {
+        await reply.code(403).send({ error: GUEST_REFUSED });
+        return;
+      }
+    }
   });
 
   /*
@@ -611,7 +691,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     registerAuth(app, {
       config: options.auth ?? null,
       jwtSecret: options.jwtSecret,
-      throttle: new LoginThrottle(throttleConfig),
+      sql,
+      sessions,
+      // Sign-up, verify, forgot, reset and refresh: per-source backoff, and a platform-sized cap across sources.
+      accountThrottle: new LoginThrottle(throttleConfig, 120),
+      publicUrl: options.publicUrl ?? 'http://localhost:3000',
+      demoMode: options.demoMode === true,
+      log: (message) => app.log.info(message),
+      // Accounts mean many people signing in; the per-source backoff is what stops guessing at one of them.
+      throttle: new LoginThrottle(throttleConfig, 60),
       throttleConfig,
       // One setting decides both: if we do not know who is in front of us, we
       // believe neither their x-forwarded-for nor their x-forwarded-proto.
@@ -690,6 +778,33 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerMoodboardComments(app, orgRoute);
   registerMerchandise(app, orgRoute, storage);
   registerDesignRequests(app, orgRoute, storage);
+  registerFiles(app, orgRoute, storage);
+  registerMail(app, orgRoute, options.mail != null);
+  const events = options.redisUrl === undefined || options.redisUrl === '' ? null : createEventBus(options.redisUrl);
+  if (events !== null) {
+    app.decorate('events', events);
+    app.addHook('onClose', async () => { await events.close(); });
+  }
+  registerEvents(app, sql, events);
+  // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
+  registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
+  registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000', careEmail: options.careEmail ?? 'help@costumedesigner.live' });
+  registerPortals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
+  registerPublicBoards(app, orgRoute);
+  registerImports(app, orgRoute);
+  registerProductionRecords(app, orgRoute, storage);
+  registerKnowledge(app, orgRoute, storage);
+  registerInvitations(app, orgRoute, sql, { publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, ...(options.now === undefined ? {} : { now: options.now }) });
+  registerOperationsPeople(app, orgRoute, storage);
+  if (options.mail != null) {
+    const worker = startMailWorker({
+      sql, config: options.mail, storage,
+      ...(options.mailBackoffSeconds === undefined ? {} : { backoffSeconds: options.mailBackoffSeconds }),
+      log: (line) => app.log.warn(line),
+    });
+    app.decorate('mailWorker', worker);
+    app.addHook('onClose', async () => { await worker.stop(); });
+  }
 
   return app;
 }

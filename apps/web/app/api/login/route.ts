@@ -3,7 +3,8 @@ export const runtime = 'nodejs';
 
 import { NextResponse } from 'next/server';
 
-import { API_BASE, SESSION_COOKIE } from '../../../lib/api';
+import { API_BASE } from '../../../lib/api';
+import { setSessionCookies, type IssuedSession } from '../../../lib/session-cookies';
 
 /**
  * The browser's half of signing in.
@@ -71,33 +72,8 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const response = NextResponse.json({ ok: true });
-  /*
-   * ── COOKIE ATTRIBUTES ──
-   *
-   * httpOnly   script cannot read the token, so an XSS cannot exfiltrate it
-   * sameSite   Strict — nothing in this product is entered from another site,
-   *            and Strict is the only value that does not send the cookie on a
-   *            cross-site request at all. The visible cost is real: following
-   *            an external link in shows signed-out until the next navigation.
-   * path       '/' and no Domain — no Domain means host-only, so the cookie is
-   *            never sent to a sibling subdomain that might not be ours
-   * maxAge     THE SAME NUMBER AS THE TOKEN'S exp. A cookie outliving its
-   *            token gives silent 401s; a token outliving its cookie leaves a
-   *            live credential nobody cleared.
-   * secure     decided by the API from the CONNECTION, never from NODE_ENV
-   */
-  const maxAge = typeof answer.expiresInSeconds === 'number'
-    ? answer.expiresInSeconds : 2 * 60 * 60;
-  const shared = {
-    httpOnly: true,
-    sameSite: 'strict' as const,
-    path: '/',
-    maxAge,
-    secure: answer.secure === true,
-  };
-  response.cookies.set(SESSION_COOKIE.token, answer.token, shared);
-  response.cookies.set(SESSION_COOKIE.org, answer.orgId ?? '', shared);
-  response.cookies.set(SESSION_COOKIE.project, answer.projectId ?? '', shared);
+  const response = NextResponse.json({ ok: true, persona: (answer as { persona?: string | null }).persona ?? null });
+  // The cookies — token, refresh, studio and production — are set in one place (lib/session-cookies.ts).
+  setSessionCookies(response, answer as IssuedSession);
   return response;
 }

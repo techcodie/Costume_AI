@@ -3,7 +3,7 @@
 /**
  * A PRODUCTION'S PROFILE TABS WHOSE DATA HAS NO TABLE YET (preview36 layers 23,
  * 27 and 28): its team and hierarchy, pinned locations, songs, brand deals,
- * merchandise plan and glossary. Each reads its collection from this browser
+ * merchandise plan and glossary. Each reads its collection from the server
  * (`lib/project-preview.ts`) and says so in one line; each is edited on the
  * production's setup page, except the merchandise review and the glossary,
  * which the design edits in place.
@@ -23,22 +23,24 @@ import {
   MERCH_REVIEW, MERCH_SIZES, PROJECT_COLLECTIONS, mailtoLink, mapsLink, merchPieces, merchTotal, teamTree, telLink, whatsappLink,
   type BrandDeal, type MerchPlanItem, type PinnedLocation, type ProjectTerm, type Song, type TeamBranch, type TeamMember,
 } from '../lib/project-preview';
-import { newId, projectKey, readFile } from '../lib/preview-store';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewImage, PreviewNote, toast } from './Preview';
+import { newId } from '../lib/preview-store';
+import { useRecord } from '../lib/use-record';
+import { toast } from './Preview';
+import { RecordNote } from './RecordNote';
+import { ServerAudio, ServerImage } from './ServerMedia';
 
 function EditLink({ projectId, tab, children }: { projectId: string; tab: string; children: React.ReactNode }): React.ReactElement {
   return <Link className="button button--ghost button--sm" href={`/projects/${projectId}/edit?tab=${tab}`}>{children}</Link>;
 }
 
 function Waiting(): React.ReactElement {
-  return <p className="prj__muted" aria-live="polite">Reading what this browser keeps…</p>;
+  return <p className="prj__muted" aria-live="polite">Reading this production’s records…</p>;
 }
 
 /* ── Team and hierarchy ─────────────────────────────────────────────────── */
 
 export function ProjectTeam({ projectId }: { projectId: string }): React.ReactElement {
-  const { state, value: team } = usePreviewDoc<TeamMember[]>(projectKey(projectId, PROJECT_COLLECTIONS.team), []);
+  const { state, value: team } = useRecord<TeamMember[]>(projectId, PROJECT_COLLECTIONS.team, []);
   const byId = new Map(team.map((m) => [m.id, m]));
   /* By the ids members report to; everyone once, loops included (`teamTree`). */
   const node = ({ member: m, under }: TeamBranch): React.ReactElement => (
@@ -51,7 +53,7 @@ export function ProjectTeam({ projectId }: { projectId: string }): React.ReactEl
   return (
     <div className="prj__stack" data-testid="project-team">
       <div className="prj__row-head">
-        <PreviewNote state={state} what="The team and its hierarchy" />
+        <RecordNote state={state} what="The team and its hierarchy" />
         <EditLink projectId={projectId} tab="team">Edit team</EditLink>
       </div>
       {state === 'loading' ? <Waiting /> : state === 'unavailable' ? null : team.length === 0 ? (
@@ -99,14 +101,14 @@ export function ProjectTeam({ projectId }: { projectId: string }): React.ReactEl
 /* ── Pinned locations ───────────────────────────────────────────────────── */
 
 export function PinnedLocations({ projectId }: { projectId: string }): React.ReactElement {
-  const { state, value: places } = usePreviewDoc<PinnedLocation[]>(projectKey(projectId, PROJECT_COLLECTIONS.locations), []);
+  const { state, value: places } = useRecord<PinnedLocation[]>(projectId, PROJECT_COLLECTIONS.locations, []);
   return (
     <section className="prj__stack" data-testid="project-pinned-places">
       <div className="prj__row-head">
         <h3 className="prj__h">Shooting locations</h3>
         <EditLink projectId={projectId} tab="locations">Edit locations</EditLink>
       </div>
-      <PreviewNote state={state} what="Shooting locations" />
+      <RecordNote state={state} what="Shooting locations" />
       {state === 'loading' ? <Waiting /> : state === 'unavailable' ? null : places.length === 0 ? (
         <p className="prj__muted">No locations pinned yet.</p>
       ) : (
@@ -132,21 +134,11 @@ export function PinnedLocations({ projectId }: { projectId: string }): React.Rea
 
 /* ── Songs ──────────────────────────────────────────────────────────────── */
 
-function PreviewAudio({ fileId, name }: { fileId: string; name: string }): React.ReactElement {
-  const [url, setUrl] = useState<string | null>(null);
-  const [missing, setMissing] = useState(false);
-  /* The object URL holds the clip in memory until it is released. */
-  useEffect(() => () => { if (url !== null) URL.revokeObjectURL(url); }, [url]);
-  const load = (): void => {
-    void readFile(fileId).then((blob) => {
-      if (blob === null) { setMissing(true); return; }
-      setUrl(URL.createObjectURL(blob));
-    });
-  };
-  if (missing) return <p className="prj__muted">The audio is not in this browser.</p>;
-  /* Loaded on request: a list of songs should not pull every MP3 into memory. */
-  if (url === null) return <button type="button" className="button button--ghost button--sm" onClick={load}>Play {name}</button>;
-  return <audio controls src={url} className="prj__audio" aria-label={name} />;
+/* Loaded on request: a list of songs should not pull every clip at once. */
+function SongAudio({ fileId, name }: { fileId: string; name: string }): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  if (!open) return <button type="button" className="button button--ghost button--sm" onClick={() => setOpen(true)}>Play {name}</button>;
+  return <ServerAudio fileId={fileId} name={name} className="prj__audio" />;
 }
 
 function youtubeLink(raw: string): string | null {
@@ -163,11 +155,11 @@ export function ProjectSongs({ projectId, sceneLabels }: {
   /** Breakdown key → the scene's label, for the script as it is now. */
   sceneLabels: Record<string, string>;
 }): React.ReactElement {
-  const { state, value: songs } = usePreviewDoc<Song[]>(projectKey(projectId, PROJECT_COLLECTIONS.songs), []);
+  const { state, value: songs } = useRecord<Song[]>(projectId, PROJECT_COLLECTIONS.songs, []);
   return (
     <div className="prj__stack" data-testid="project-songs">
       <div className="prj__row-head">
-        <PreviewNote state={state} what="Songs" />
+        <RecordNote state={state} what="Songs" />
         <EditLink projectId={projectId} tab="songs">Edit songs</EditLink>
       </div>
       {state === 'loading' ? <Waiting /> : state === 'unavailable' ? null : songs.length === 0 ? (
@@ -188,7 +180,7 @@ export function ProjectSongs({ projectId, sceneLabels }: {
                   {s.choreographer === '' ? null : <div><dt>Choreographer</dt><dd>{s.choreographer}</dd></div>}
                   {s.looks === '' ? null : <div><dt>Looks</dt><dd>{s.looks}</dd></div>}
                 </dl>
-                {s.audioFileId === '' ? null : <PreviewAudio fileId={s.audioFileId} name={s.audioName || 'the reference'} />}
+                {s.audioFileId === '' ? null : <SongAudio fileId={s.audioFileId} name={s.audioName || 'the reference'} />}
                 {yt === null ? null : <a className="prj__more" href={yt} target="_blank" rel="noopener noreferrer">Watch the reference on YouTube</a>}
               </li>
             );
@@ -206,12 +198,12 @@ export function ProjectBrands({ projectId, sceneLabels, characterNames }: {
   sceneLabels: Record<string, string>;
   characterNames: Record<string, string>;
 }): React.ReactElement {
-  const { state, value: deals } = usePreviewDoc<BrandDeal[]>(projectKey(projectId, PROJECT_COLLECTIONS.brands), []);
+  const { state, value: deals } = useRecord<BrandDeal[]>(projectId, PROJECT_COLLECTIONS.brands, []);
   const signed = deals.filter((d) => d.status === 'Signed').length;
   return (
     <div className="prj__stack" data-testid="project-brands">
       <div className="prj__row-head">
-        <PreviewNote state={state} what="Brand deals" />
+        <RecordNote state={state} what="Brand deals" />
         <EditLink projectId={projectId} tab="brands">Edit brand deals</EditLink>
       </div>
       {state === 'loading' ? <Waiting /> : state === 'unavailable' ? null : deals.length === 0 ? (
@@ -229,7 +221,7 @@ export function ProjectBrands({ projectId, sceneLabels, characterNames }: {
               const value = Number.parseFloat(d.value);
               return (
                 <li key={d.id} className="prj__card" data-testid="project-brand" data-deal={d.id}>
-                  {d.imageFileId === '' ? null : <PreviewImage fileId={d.imageFileId} alt={`Reference for ${d.brand || 'the deal'}`} className="prj__ref" />}
+                  {d.imageFileId === '' ? null : <ServerImage fileId={d.imageFileId} alt={`Reference for ${d.brand || 'the deal'}`} className="prj__ref" />}
                   <div className="prj__tags">
                     {d.product === '' ? null : <span className="prj__tag">{d.product}</span>}
                     <span className={`prj__tag${d.status === 'Signed' ? ' is-good' : ' is-quiet'}`}>{d.status}</span>
@@ -262,9 +254,9 @@ export function ProjectBrands({ projectId, sceneLabels, characterNames }: {
 /* ── Merchandise plan ───────────────────────────────────────────────────── */
 
 export function ProjectMerch({ projectId }: { projectId: string }): React.ReactElement {
-  const { state, value: items, save } = usePreviewDoc<MerchPlanItem[]>(projectKey(projectId, PROJECT_COLLECTIONS.merch), []);
+  const { state, value: items, save } = useRecord<MerchPlanItem[]>(projectId, PROJECT_COLLECTIONS.merch, []);
   const review = (id: string, to: MerchPlanItem['review']): void => {
-    void save(items.map((m) => (m.id === id ? { ...m, review: to } : m))).then((ok) => { if (ok) toast(`Marked ${to.toLowerCase()} in this browser`); });
+    void save(items.map((m) => (m.id === id ? { ...m, review: to } : m))).then((ok) => { toast(ok ? `Marked ${to.toLowerCase()}` : 'Not saved — the server refused it; try again'); });
   };
   const pieces = items.reduce((n, m) => n + merchPieces(m), 0);
   const budgets = items.map(merchTotal);
@@ -272,7 +264,7 @@ export function ProjectMerch({ projectId }: { projectId: string }): React.ReactE
   return (
     <div className="prj__stack" data-testid="project-merch">
       <div className="prj__row-head">
-        <PreviewNote state={state} what="The merchandise plan" />
+        <RecordNote state={state} what="The merchandise plan" />
         <div className="prj__card-acts">
           <EditLink projectId={projectId} tab="merch">Edit the plan</EditLink>
           {items.length === 0 ? null : <Link className="button button--ghost button--sm" href={`/projects/${projectId}/merch/print`} data-testid="merch-print">Print on letterhead</Link>}
@@ -293,7 +285,7 @@ export function ProjectMerch({ projectId }: { projectId: string }): React.ReactE
               const total = merchTotal(m);
               return (
                 <li key={m.id} className="prj__card" data-testid="merch-item" data-item={m.id}>
-                  {m.imageFileId === '' ? null : <PreviewImage fileId={m.imageFileId} alt={`Reference for ${m.name || m.category || 'the piece'}`} className="prj__ref" />}
+                  {m.imageFileId === '' ? null : <ServerImage fileId={m.imageFileId} alt={`Reference for ${m.name || m.category || 'the piece'}`} className="prj__ref" />}
                   <div className="prj__tags">
                     {m.category === '' ? null : <span className="prj__tag">{m.category}</span>}
                     <span className={`prj__tag${m.review === 'Approved' ? ' is-good' : m.review === 'Rejected' ? ' is-bad' : ' is-quiet'}`}>{m.review}</span>
@@ -331,7 +323,7 @@ export function ProjectMerch({ projectId }: { projectId: string }): React.ReactE
 /* ── Glossary ───────────────────────────────────────────────────────────── */
 
 export function ProjectGlossary({ projectId }: { projectId: string }): React.ReactElement {
-  const { state, value: terms, save } = usePreviewDoc<ProjectTerm[]>(projectKey(projectId, PROJECT_COLLECTIONS.terms), []);
+  const { state, value: terms, save } = useRecord<ProjectTerm[]>(projectId, PROJECT_COLLECTIONS.terms, []);
   const [word, setWord] = useState('');
   const [meaning, setMeaning] = useState('');
   const known = GLOSSARY.find((t) => t.word.toLowerCase() === word.trim().toLowerCase());
@@ -340,12 +332,12 @@ export function ProjectGlossary({ projectId }: { projectId: string }): React.Rea
     if (w === '') return;
     const m = meaning.trim() !== '' ? meaning.trim() : known?.definition ?? '';
     void save([...terms, { id: newId(), word: w, meaning: m }]).then((ok) => {
-      if (ok) { toast('Added in this browser'); setWord(''); setMeaning(''); }
+      if (ok) { toast('Added'); setWord(''); setMeaning(''); } else toast('Not added — the server refused it; try again');
     });
   };
   return (
     <div className="prj__stack" data-testid="project-glossary">
-      <PreviewNote state={state} what="This production's terms" />
+      <RecordNote state={state} what="This production's terms" />
       {state === 'unavailable' ? null : (
         <form className="prj__form-row" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <label className="visually-hidden" htmlFor="glossary-word">Term</label>
@@ -367,7 +359,7 @@ export function ProjectGlossary({ projectId }: { projectId: string }): React.Rea
               <button
                 type="button"
                 className="button button--ghost button--sm"
-                onClick={() => { void save(terms.filter((x) => x.id !== t.id)).then((ok) => { if (ok) toast('Removed in this browser'); }); }}
+                onClick={() => { void save(terms.filter((x) => x.id !== t.id)).then((ok) => { toast(ok ? 'Removed' : 'Not removed — the server refused it; try again'); }); }}
               >
                 Remove
               </button>

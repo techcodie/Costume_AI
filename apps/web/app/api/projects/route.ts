@@ -1,12 +1,17 @@
 import { NextResponse } from 'next/server';
+import { loadProjectRows } from '../../../lib/project-profile';
 import { apiFetch, readSession } from '../../../lib/proxy';
 
-/** Every production in this org. GET /v1/projects existed and no UI called it. */
+/**
+ * Every production in this org, every page of the list. A single upstream read
+ * stopped at 50, so the 51st production was missing from whatever called this.
+ */
 export async function GET(): Promise<Response> {
   const session = await readSession();
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
-  const result = await apiFetch<unknown>(session, '/v1/projects');
-  return NextResponse.json(result.body, { status: result.status });
+  const result = await loadProjectRows<{ id: string }>(session);
+  if (!result.ok) return NextResponse.json({ error: 'the productions could not be read' }, { status: result.status });
+  return NextResponse.json({ projects: result.value, nextCursor: null });
 }
 
 /**

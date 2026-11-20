@@ -22,7 +22,7 @@
  *
  * @prefix navicon      sidebar      cmdk         help         term
  * @prefix pageshell    home         tour
- * @prefix toast        confirm
+ * @prefix toast        confirm      smedia       ibridge      acct         mail         bell
  * @prefix menubar      corner       ctxbar       ptabs        why
  */
 
@@ -688,3 +688,63 @@
 .why[open] .why__summary { margin-bottom: var(--space-sm); }
 .why__body { line-height: 1.6; }
 .why__body p { margin: 0 0 var(--space-sm); }
+
+/* ── Update 5 · Prompt 2a — a stored picture or video while it loads, or when it cannot be shown ── */
+.smedia__loading, .smedia__error { display: inline-block; font-size: 12px; color: var(--ink-tertiary); }
+.smedia__error { color: var(--warn-ink); }
+
+/* ── Update 5 · Prompt 2d — the offer to move what a browser kept to the team ── */
+.ibridge { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); margin: 0 0 var(--space-md); border: 1px solid var(--rule); border-radius: 12px; background: var(--panel); font-size: 14px; }
+.ibridge p { margin: 0; }
+.ibridge__link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+.ibridge__why { margin: 0; padding-left: 1.2em; width: 100%; font-size: 13px; color: var(--ink-secondary); }
+.ibridge__error { color: var(--warn-ink); }
+
+/* ── acct: sign-in, sign-up and the account pages (Update 5, Prompt 6). ── */
+.acct__page { max-width: 760px; margin: 0 auto; padding: var(--space-xl) var(--space-md); }
+.acct__brand { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-lg); }
+.acct__brand b { font-family: var(--font-display, inherit); font-size: 22px; }
+.acct__brand span, .acct__small { color: var(--ink-tertiary); font-size: 13px; }
+.acct__title { font-size: 26px; margin: 0 0 var(--space-md); }
+.acct { display: flex; flex-direction: column; gap: var(--space-md); }
+.acct--wide { max-width: 720px; }
+.acct__tabs { display: flex; gap: var(--space-xs); border-bottom: 1px solid var(--rule); }
+.acct__tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--space-sm) var(--space-md); font: inherit; cursor: pointer; color: var(--ink-secondary); }
+.acct__tab.is-on { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
+.acct__roles { border: 0; padding: 0; margin: 0; }
+.acct__roles legend { font-weight: 600; margin-bottom: var(--space-sm); }
+.acct__roles ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--space-sm); }
+.acct__role { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: var(--space-sm) var(--space-md); border: 1px solid var(--rule); border-radius: 12px; background: var(--panel); cursor: pointer; font: inherit; }
+.acct__role small { color: var(--ink-tertiary); font-size: 12px; }
+.acct__role.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.acct__form { display: flex; flex-direction: column; gap: var(--space-sm); }
+.acct__questions { border: 1px solid var(--rule); border-radius: 12px; padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+.acct__questions legend { font-weight: 600; padding: 0 4px; }
+.acct__multi { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.acct__chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 999px; font-size: 13px; cursor: pointer; }
+.acct__chip.is-on { border-color: var(--accent); }
+.acct__note, .acct__invite { margin: 0; padding: var(--space-sm) var(--space-md); border-radius: 10px; background: var(--panel); border: 1px solid var(--rule); }
+.acct__banner { margin: 0 0 var(--space-md); padding: var(--space-sm) var(--space-md); border-radius: 10px; border: 1px solid var(--rule); background: var(--panel); font-size: 14px; }
+.acct__link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+.acct__section { display: flex; flex-direction: column; gap: var(--space-sm); padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule); }
+.acct__h { margin: 0; font-size: 17px; }
+.acct__sessions { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+.acct__sessions li { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: baseline; }
+.acct__sessions small { color: var(--ink-tertiary); }
+
+/* ── mail-state: where a mail is, in its own words (Update 5, Prompt 7). ── */
+.mail-state { font-size: 13px; color: var(--ink-secondary); }
+.mail-state.is-sent { color: var(--ok-ink, var(--ink)); }
+.mail-state.is-failed, .mail-state[role="alert"] { color: var(--warn-ink); }
+
+/* ── bell: notifications (Update 5, Prompt 7). ── */
+.bell { position: relative; }
+.bell__button { position: relative; background: none; border: 0; cursor: pointer; font-size: 17px; padding: 4px 8px; }
+.bell__count { position: absolute; top: -2px; right: -2px; min-width: 17px; height: 17px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #fff); font-size: 11px; line-height: 17px; text-align: center; padding: 0 4px; }
+.bell__panel { position: absolute; right: 0; top: calc(100% + 6px); width: min(360px, 90vw); max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: var(--space-sm); z-index: 40; }
+.bell__head { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 4px 8px; }
+.bell__list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.bell__item { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border-top: 1px solid var(--rule); font-size: 13px; }
+.bell__item.is-unread b::before { content: '● '; color: var(--accent); }
+.bell__item small, .bell__hint, .bell__foot { color: var(--ink-tertiary); font-size: 12px; }
+.bell__foot { margin: 8px 4px 0; }

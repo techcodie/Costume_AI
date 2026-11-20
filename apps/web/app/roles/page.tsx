@@ -1,16 +1,13 @@
 /**
- * WHO USES COSTUME AI (preview36 layer 18: the eight roles, their sign-up
- * questions and their homes). `?role=` chooses one; each has its tiles to the
- * pages that role uses today, and your own answers (components/RoleProfile.tsx).
- * Accounts per role are not built (D17), and the page says so first.
+ * WHO USES COSTUME AI (preview36 layer 18): the eight roles, what each does and
+ * where each starts — the public explanation, linked from /sign-in (Update 5,
+ * Prompt 6). Your own role's home, with your answers, is /home.
  */
 import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
-import { RoleProfile } from '../../components/RoleProfile';
 import { SectionTabs } from '../../components/SectionTabs';
-import { NoSession } from '../../components/StatePanels';
-import { apiFetch, readSession } from '../../lib/proxy';
+import { readSession } from '../../lib/proxy';
 import { LOOKS, ROLES, isRoleKey, roleOf } from '../../lib/roles';
 
 export const dynamic = 'force-dynamic';
@@ -19,18 +16,17 @@ export default async function Roles({ searchParams }: { searchParams: Promise<{ 
   const { role } = await searchParams;
   const session = await readSession();
   const title = <>Who uses <em>Costume AI</em></>;
-  if (session === null) return <PageShell active="roles" title={title} crumb="Not signed in"><NoSession /></PageShell>;
-  const me = await apiFetch<{ userId: string }>(session, '/v1/me').catch(() => null);
-  const userId = me?.ok === true ? me.body.userId : '';
   const key = isRoleKey(role) ? role : 'designer';
   const def = roleOf(key);
-  const looks = `/projects/${encodeURIComponent(session.projectId)}/looks`;
+  const looks = session === null ? '/sign-in' : `/projects/${encodeURIComponent(session.projectId)}/looks`;
   return (
     <PageShell active="roles" title={title} crumb="Eight roles, and where each starts">
       <div className="rol" data-testid="roles">
-        <p className="prj__note" data-testid="roles-not-built">
-          Accounts for each role are not built yet (D17): everyone signs in to the same kind of account and sees every page.
-          A role here shows where it starts, and keeps your answers in this browser; it does not change what you can see.
+        <p className="prj__note" data-testid="roles-accounts">
+          Everyone signs up as one of these roles and sees what that role uses.{' '}
+          {session === null
+            ? <Link href={`/sign-up/${key}`} data-testid="roles-sign-up">Create a {def.label.toLowerCase()} account</Link>
+            : <Link href="/home" data-testid="roles-home">Your own home</Link>}
         </p>
         <SectionTabs tabs={ROLES.map((r) => ({ key: r.key, label: r.label, href: `/roles?role=${r.key}` }))} active={key} label="Roles" testid="role-tab" />
         <section className="rol__home" aria-label={def.label} data-testid="role-home" data-role={key}>
@@ -49,7 +45,6 @@ export default async function Roles({ searchParams }: { searchParams: Promise<{ 
           </ul>
           {key === 'tailor' ? <p className="know__hint">A workshop&rsquo;s own desk opens from the link its designer sends it.</p> : null}
         </section>
-        <RoleProfile orgId={session.orgId} userId={userId} role={key} />
       </div>
     </PageShell>
   );

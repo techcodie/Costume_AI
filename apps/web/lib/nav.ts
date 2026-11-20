@@ -158,12 +158,12 @@ export const GROUPS: NavGroup[] = [
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
       { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
-      /* preview36 layer 29: groups, messages and picture approvals. Kept in this browser for now. */
-      { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion', preview: true },
+      /* preview36 layer 29: groups, messages and picture approvals — on the server, reaching people (Update 5, Prompt 7). */
+      { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion' },
       { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
       /* preview36: Video transcription, last in My Space as the design adds it.
-         Kept in this browser; transcribing automatically is not connected (D13). */
-      { key: 'transcription', icon: '▶', name: 'Video transcription', href: '/transcription', preview: true },
+         Saved for the team (Update 5, Prompt 5); transcribing automatically is not connected (D13). */
+      { key: 'transcription', icon: '▶', name: 'Video transcription', href: '/transcription' },
     ],
   },
   {
@@ -203,8 +203,8 @@ export const GROUPS: NavGroup[] = [
       { key: 'dh-clients', icon: '▣', name: 'Clients', href: '/designer/clients' },
       { key: 'dh-vendors', icon: '▤', name: 'Vendors', href: '/designer/vendors' },
       /* preview36: the Image workspace, last in Resources as the design adds it.
-         Briefs are kept in this browser; generating is not connected (D13). */
-      { key: 'image-workspace', icon: '▨', name: 'Image workspace', href: '/image-workspace', preview: true },
+         Briefs are saved for the team (Update 5, Prompt 5); generating is not connected (D13). */
+      { key: 'image-workspace', icon: '▨', name: 'Image workspace', href: '/image-workspace' },
     ],
   },
   {
@@ -215,6 +215,24 @@ export const GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+/**
+ * YOUR PORTAL (preview36 `ph-portal`, `cast-portal` and the reviewer's view;
+ * the cast's own space) — Update 5, Prompt 8. Drawn only for the roles that
+ * have a portal (lib/role-nav.ts), never for a designer, whose sidebar is
+ * GROUPS and whose item count `reachability.spec` reads from NAV_ITEM_COUNT.
+ */
+export const PORTAL_GROUP: NavGroup = {
+  label: 'Your portal',
+  items: [
+    { key: 'portal-house', icon: '▤', name: 'Production house portal', href: '/portal/house' },
+    { key: 'portal-cast', icon: '♙', name: 'Your projects', href: '/portal/cast' },
+    { key: 'portal-reviews', icon: '✓', name: 'Awaiting your notes', href: '/portal/reviews', also: ['portal-looks'] },
+    { key: 'me-gallery', icon: '▨', name: 'My gallery', href: '/me/gallery' },
+    { key: 'me-measurements', icon: '◹', name: 'My measurements', href: '/me/measurements' },
+    { key: 'me-moodboards', icon: '⌘', name: 'My mood boards', href: '/me/moodboards' },
+  ],
+};
 
 /**
  * THE MENU BAR (preview36 markup 6856; layers 31, 33 and 35 reshape it). Two
@@ -318,11 +336,13 @@ const TAB_PAGES: NavItem[] = [
   /* preview36 layer 18's eight roles and their homes, reached from Settings.
      Accounts per role are not built (D17). */
   { key: 'roles', icon: '◑', name: 'Who uses Costume AI', href: '/roles' },
+  /* Update 5, Prompt 9: reports on published items, for the platform's administrators. */
+  { key: 'moderation', icon: '⚑', name: 'Moderation', href: '/admin/moderation' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */
 export function sidebarKeyFor(active: string): string | undefined {
-  for (const g of GROUPS) {
+  for (const g of [...GROUPS, PORTAL_GROUP]) {
     for (const i of g.items) {
       if (i.key === active || (i.also ?? []).includes(active)) return i.key;
     }
@@ -354,6 +374,7 @@ export const MENU_HREFS: readonly string[] = [
  *  the same place twice. */
 export const NAV_ITEMS: readonly NavItem[] = [
   ...GROUPS.flatMap((g) => g.items),
+  ...PORTAL_GROUP.items,
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => ({ key: e.key, icon: e.icon, name: e.name, href: e.href }))),
   ...MENU_LINKS.map((l) => ({ key: l.key, icon: l.icon, name: l.name, href: l.href })),
   ...TAB_PAGES,

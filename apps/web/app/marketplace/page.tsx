@@ -1,4 +1,5 @@
 /** Marketplace: pieces listed by members of this organisation; no online payment. */
+import { MarketShared } from '../../components/SharedBoards';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
 import { readSession } from '../../lib/proxy';
@@ -11,7 +12,11 @@ export default async function Page(): Promise<React.ReactElement> {
   return (
     <PageShell active="marketplace" title={<><em>Marketplace</em></>} crumb={session === null ? 'Not signed in' : 'Marketplace'}>
       {session === null ? <NoSession /> : (
-        <Marketplace />
+        <>
+          <Marketplace />
+          {/* Shared across studios (Update 5, Prompt 9, D15). */}
+          <MarketShared />
+        </>
       )}
     </PageShell>
   );

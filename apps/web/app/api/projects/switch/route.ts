@@ -3,7 +3,8 @@ export const runtime = 'nodejs';
 
 import { NextResponse } from 'next/server';
 
-import { API_BASE, SESSION_COOKIE } from '../../../../lib/api';
+import { SESSION_COOKIE } from '../../../../lib/api';
+import { loadProjectTitles } from '../../../../lib/project-profile';
 import { readSession } from '../../../../lib/proxy';
 
 /**
@@ -61,17 +62,15 @@ export async function POST(request: Request): Promise<Response> {
    * read, the switch is refused and says so, rather than being applied
    * optimistically or silently declined.
    */
-  const upstream = await fetch(`${API_BASE}/v1/projects?limit=200`, {
-    headers: { authorization: `Bearer ${session.token}`, 'x-org-id': session.orgId },
-  });
-  if (!upstream.ok) {
+  // Every page of the list: one read stops at 200, and the 201st production could not be switched to.
+  const listed = await loadProjectTitles(session);
+  if (!listed.ok) {
     return NextResponse.json(
       { error: 'the productions could not be read, so nothing was switched' },
       { status: 502 },
     );
   }
-  const listed = await upstream.json() as { projects?: { id: string }[] };
-  const found = (listed.projects ?? []).some((p) => p.id === wanted);
+  const found = listed.value.some((p) => p.id === wanted);
   if (!found) {
     /* Not yours and does not exist read alike, as everywhere else in this API. */
     return NextResponse.json({ error: 'production not found' }, { status: 404 });

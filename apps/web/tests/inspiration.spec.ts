@@ -6,15 +6,16 @@
  * site it is on, read from its host; a new category becomes a filter with its
  * count; the site and category filters and the search narrow to exactly the
  * matching cards; a YouTube video plays in place only when asked; a link that
- * is not a web address is refused in words; all of it is kept across a reload
- * and an item can be removed. The YouTube hosts are answered here, so the
+ * is not a web address is refused in words; all of it is saved for the team —
+ * a second browser context reads it (Update 5, Prompt 4) — and an item can be
+ * removed. The YouTube hosts are answered here, so the
  * suite never reaches the network.
  */
 import { expect, test } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
 
-test('links saved by site and category, filtered and searched, kept, played in place and removed', async ({ page, context }) => {
+test('links saved by site and category, filtered and searched, kept, played in place and removed', async ({ page, context, browser }) => {
   const org = await seedOrg('insp');
   await useSession(context, org);
   await page.route('https://img.youtube.com/**', (r) => r.abort());
@@ -66,6 +67,17 @@ test('links saved by site and category, filtered and searched, kept, played in p
 
   await page.reload();
   await expect(page.getByTestId('inspiration-item')).toHaveCount(2);
+  // Saved for the team: a second browser context, with nothing in its own storage, reads both, and the new category.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, org);
+    const second = await other.newPage();
+    await second.goto('/content?tab=inspiration');
+    await expect(second.getByTestId('inspiration-item')).toHaveCount(2);
+    await expect(second.locator('[data-testid="inspiration-filter"][data-category="Bridal reels"]')).toContainText('1');
+  } finally {
+    await other.close();
+  }
   const instagram = page.locator('[data-testid="inspiration-item"][data-platform="Instagram"]');
   await expect(instagram.getByRole('link', { name: 'Open the link ↗' })).toHaveAttribute('href', 'https://instagram.com/p/angarkha-cut');
   await instagram.getByTestId('inspiration-remove').click();

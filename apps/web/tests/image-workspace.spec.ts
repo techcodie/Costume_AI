@@ -1,8 +1,8 @@
 /**
  * preview36 PHASE 7: THE IMAGE WORKSPACE — a brief, not a generated image.
  *
- * What is asserted: the library shows your kept pictures and leaves out a
- * kept file that is not a picture; a picture picked becomes the reference, and
+ * What is asserted: the library shows your glossary and reference pictures,
+ * read from the server; a picture picked becomes the reference, and
  * clicks on it drop numbered markers whose numbers never change — removing
  * marker 1 leaves marker 2 as 2, the next is 3, and after a reload the next is
  * 4; notes and the prompt (typed key by key, then dictated through the
@@ -10,14 +10,13 @@
  * disabled; a brief survives a reload and reopens whole; the marked picture
  * downloads at the reference's own size; an uploaded picture makes a second
  * brief, and removing one leaves the other; the Library counts them; and the
- * sidebar reaches the page with its Preview tag.
+ * sidebar reaches the page; all of it saved for the team (Update 5, Prompt 5).
  */
 import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
-import { keep, keepFile } from './preview-helpers';
 
 /** A 64 × 32 picture, made for this test. */
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAATklEQVR4nO3PUQkAIBTAwBfbTCYxliH8OITBAtzm7PV1wwUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjx2AWt+UOKrtlebAAAAAElFTkSuQmCC';
@@ -40,16 +39,17 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
     (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = FakeRecognition;
   });
 
+  // A picture on a glossary term, uploaded the way a designer adds one (saved for the team since Update 5, Prompt 4).
+  await page.goto('/designer/articles?tab=glossary&term=s%3Akhadi');
+  await page.getByTestId('glossary-picture-add').setInputFiles({ name: 'khadi.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
+  await expect(page.getByTestId('glossary-picture')).toHaveCount(1);
+  const fileId = await page.getByTestId('glossary-picture').getAttribute('data-picture') ?? '';
+  expect(fileId).toMatch(/^[0-9a-f-]{36}$/);
   await page.goto('/image-workspace');
-  await keepFile(page, 'pic-1', PNG, 'image/png');
-  await keepFile(page, 'doc-1', Buffer.from('Motif: 4,000 each').toString('base64'), 'text/plain');
-  await keep(page, `org:${org.orgId}:glossary`, { own: [], notes: {}, pictures: { 's:khadi': ['pic-1'] } });
-  await keep(page, `org:${org.orgId}:references`, [{ id: 'r-1', title: 'Rate card', note: '', fileId: 'doc-1' }]);
-  await page.reload();
 
-  // The library: the glossary's picture, and not the reference that is a text file.
+  // The library: the glossary's picture, by its term and file.
   await expect(page.getByTestId('iws-picture')).toHaveCount(1);
-  const picture = page.locator('[data-testid="iws-picture"][data-picture="g:s:khadi:pic-1"]');
+  const picture = page.locator(`[data-testid="iws-picture"][data-picture="g:s:khadi:${fileId}"]`);
   await expect(picture).toContainText('Khadi');
   await picture.click();
   const image = page.getByTestId('iws-image');
@@ -120,10 +120,10 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await expect(page.getByTestId('iws-brief')).toHaveCount(1);
   await expect(page.getByTestId('iws-brief')).toContainText('An ivory bandhgala coat');
 
-  // The Library counts it, and the sidebar reaches the page with its Preview tag.
+  // The Library counts it from the server, and the sidebar reaches the page, with no Preview tag: briefs are the team's (Update 5, Prompt 5).
   await page.goto('/library');
   await expect(page.locator('[data-testid="library-folder"][data-folder="image-briefs"] [data-testid="library-folder-count"]'))
-    .toHaveText('1 brief, kept in this browser');
+    .toHaveText('1 brief');
   await expect(page.getByTestId('nav-image-workspace')).toHaveAttribute('href', '/image-workspace');
-  await expect(page.getByTestId('sidebar-preview-image-workspace')).toBeVisible();
+  await expect(page.getByTestId('sidebar-preview-image-workspace')).toHaveCount(0);
 });

@@ -32,6 +32,7 @@ test('a bank statement: last four digits only, a period that makes sense, the fi
   await page.getByTestId('statement-from').fill('2026-10-31');
   await page.getByTestId('statement-to').fill('2026-10-01');
   await page.getByTestId('statement-file').setInputFiles({ name: 'october.png', mimeType: 'image/png', buffer: png(8, 8, [220, 220, 220]) });
+  await expect(page.getByTestId('bank-statements')).toContainText('Statement: october.png');
   await page.getByTestId('statement-save').click();
   await expect(page.getByTestId('statement-problem')).toHaveText('The period ends before it starts.');
   await expect(page.getByTestId('statement')).toHaveCount(0);
@@ -47,10 +48,14 @@ test('a bank statement: last four digits only, a period that makes sense, the fi
   await expect(page.getByTestId('kept-file-image')).toBeVisible();
 });
 
-test('a paper bill: tagged by identity, named back, kept, and not counted in the totals', async ({ page, context }) => {
+test('a paper bill: tagged by identity, named back, kept, and not counted in the totals', async ({ page, context, browser }) => {
   const org = await seedOrg('bill-paper');
   await useSession(context, org);
   await seedWarnedScript(org);
+  /* The shared fixture's fingerprints (`wfp-0`) are not the shape a parse produces, and a stored scene key
+     is refused unless it is (Update 5). This spec gives its scene a real-shaped one; the fixture is left alone. */
+  const fp = 'cccccccccccccccc';
+  await withOwner((sql) => sql`update scenes set fingerprint = ${fp} where project_id = ${org.projectId}::uuid and fingerprint = 'wfp-0'`);
   const vesna = await withOwner(async (sql) => {
     const [c] = await sql<{ id: string }[]>`
       insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
@@ -66,6 +71,7 @@ test('a paper bill: tagged by identity, named back, kept, and not counted in the
   await expect(page.getByTestId('paper-empty')).toBeVisible();
 
   await page.getByTestId('paper-file').setInputFiles({ name: 'trims-bill.png', mimeType: 'image/png', buffer: png(10, 14, [240, 236, 228]) });
+  // Uploaded to the studio's files first, then shown from there.
   await expect(page.getByTestId('kept-file-image')).toBeVisible();
   await page.getByTestId('paper-party').pressSequentially('Crawford trims stall');
   await page.getByTestId('paper-reference').pressSequentially('T-1142');
@@ -73,8 +79,8 @@ test('a paper bill: tagged by identity, named back, kept, and not counted in the
   await page.getByTestId('paper-category').selectOption('Trims');
   await page.getByTestId('paper-project').selectOption(org.projectId);
   // The scene is chosen by its breakdown key, the character by id.
-  await expect(page.getByTestId('paper-scene').locator('option[value="p:wfp-0"]')).toHaveCount(1);
-  await page.getByTestId('paper-scene').selectOption('p:wfp-0');
+  await expect(page.getByTestId('paper-scene').locator(`option[value="p:${fp}"]`)).toHaveCount(1);
+  await page.getByTestId('paper-scene').selectOption(`p:${fp}`);
   await page.getByTestId('paper-character').selectOption(vesna);
   await page.getByTestId('paper-save').click();
 
@@ -90,6 +96,16 @@ test('a paper bill: tagged by identity, named back, kept, and not counted in the
   await page.reload();
   await expect(page.getByTestId('paper-bill')).toHaveCount(1);
   await expect(page.getByTestId('paper-bill').getByTestId('paper-tags')).toContainText('Vesna');
+  // Saved for the team (Update 5, Prompt 5): a second browser context, with nothing in its own storage, reads it.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, org);
+    const second = await other.newPage();
+    await second.goto('/designer/billing/upload');
+    await expect(second.getByTestId('paper-bill')).toContainText('Crawford trims stall');
+  } finally {
+    await other.close();
+  }
   await page.goto('/designer/billing');
   await expect(page.getByTestId('billing-summary-empty')).toBeVisible();
 });

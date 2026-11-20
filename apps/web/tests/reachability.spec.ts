@@ -385,7 +385,13 @@ const SIGNED_OUT_OFFERS_FORM = [
   // Update 4, Phase 7: Costume AI research over everything you keep, Ask Costume AI, the Image workspace and Video transcription.
   '/research', '/ask', '/image-workspace', '/transcription',
   // Update 4, Phase 8: Plans & pricing, Customer care, and the eight roles.
-  '/plans', '/care', '/roles',
+  '/plans', '/care',
+  // Update 5, Prompt 6: your home and your account.
+  '/home', '/account', '/account/notifications',
+  // Update 5, Prompt 8: the portals and the cast's own space.
+  '/portal/house', '/portal/cast', '/portal/reviews', '/me/gallery', '/me/measurements', '/me/moodboards',
+  // Update 5, Prompt 9: moderation.
+  '/admin/moderation',
 ];
 
 /*
@@ -453,13 +459,14 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
   for (const route of SIGNED_OUT_OFFERS_FORM) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
-      /* The shared panel, and the real form inside it — not the dev shim,
+      /* The shared panel, and the way to the real form — not the dev shim,
          which renders nothing outside development and is what left eleven of
-         these blank. */
+         these blank. Since Update 5, Prompt 6 the form is /sign-in, and the
+         panel links there with this page as `next`. */
       await expect(page.getByTestId('no-session'), `${route} has no signed-out panel`)
         .toBeVisible();
-      await expect(page.getByTestId('sign-in'), `${route} offers no real form`)
-        .toBeVisible();
+      await expect(page.getByTestId('sign-in-link'), `${route} offers no way to sign in`)
+        .toHaveAttribute('href', /^\/sign-in\?next=%2F/);
     });
   }
 
@@ -535,13 +542,17 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     // Update 4, Phase 6: a production house's profile, and one gig.
     `/houses/${NOWHERE_ID}`,
     `/gigs/${NOWHERE_ID}`,
+    // Update 5, Prompt 8: a production in each portal, and a scene.
+    `/portal/house/${NOWHERE_ID}`, `/portal/cast/${NOWHERE_ID}`, `/portal/looks/${NOWHERE_ID}`,
+    `/portal/cast/${NOWHERE_ID}/scenes/p%3Anowhere`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
       await expect(page.getByTestId('no-session'), `${route} has no signed-out panel`)
         .toBeVisible();
-      await expect(page.getByTestId('sign-in'), `${route} offers no real form`)
-        .toBeVisible();
+      // Update 5, Prompt 6: the panel links to /sign-in with this page as `next`.
+      await expect(page.getByTestId('sign-in-link'), `${route} offers no way to sign in`)
+        .toHaveAttribute('href', /^\/sign-in\?next=%2F/);
     });
   }
 
@@ -638,6 +649,11 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/houses/[id]', '/gigs/[id]',
       // Update 4, Phase 7: a transcript, printed; scanned above with a placeholder id in its query.
       '/transcription/print',
+      /* Update 5, Prompt 6: the signed-out pages themselves — the way in, and what a mailed link opens —
+         and the roles' public explanation. Each is driven in accounts.spec.ts or sign-in.spec.ts. */
+      '/sign-in', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
+      // Update 5, Prompt 8: scanned above with a placeholder id.
+      '/portal/house/[projectId]', '/portal/cast/[projectId]', '/portal/cast/[projectId]/scenes/[sceneKey]', '/portal/looks/[projectId]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

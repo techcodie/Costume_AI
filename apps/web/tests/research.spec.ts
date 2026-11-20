@@ -2,7 +2,7 @@
  * preview36 PHASE 7: COSTUME AI RESEARCH — a search of what you keep.
  *
  * What is asserted: a question finds a saved link and a research note (rows
- * seeded here) and a knowledge base article (kept in this browser), each by
+ * seeded here) and a knowledge base article (saved for the team), each by
  * its own key, with how many of the question's words it holds, most first; an
  * inspiration item that holds none is not found; the page says no AI wrote
  * it, and the AI button is disabled; a question nothing matches gets no
@@ -15,7 +15,7 @@ import { expect, test } from '@playwright/test';
 import { STARTER_TERMS } from '../lib/costume-glossary';
 import { seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
-import { keep } from './preview-helpers';
+import { seedKnowledge } from './record-helpers';
 
 /*
  * THE FIXTURE'S PREMISE: none of these words is in a starter glossary term, so
@@ -43,15 +43,14 @@ test('a question finds what you keep, each with its source; no AI wrote it; savi
   expect(linkId).not.toBe('');
   expect(noteId).not.toBe('');
 
-  await page.goto('/research');
-  await keep(page, `org:${org.orgId}:knowledge-base`, {
-    folders: [{ id: 'f-1', name: 'Fitting days', category: '', updatedAt: '2026-11-18T10:00:00.000Z' }],
-    articles: [{ id: 'a-1', folderId: 'f-1', title: 'Oilcloth through a long shoot', tags: '', body: 'Buy double; it cracks when folded.', updatedAt: '2026-11-18T10:00:00.000Z' }],
+  await seedKnowledge(page, 'knowledge-base', {
+    folders: [{ id: 'f-1', name: 'Fitting days', category: '' }],
+    articles: [{ id: 'a-1', folderId: 'f-1', title: 'Oilcloth through a long shoot', tags: '', body: 'Buy double; it cracks when folded.' }],
   });
-  await keep(page, `org:${org.orgId}:inspiration`, [
-    { id: 'i-1', url: 'https://example.com/harbour', caption: 'Harbour crews', category: 'Period', platform: 'Other', fileId: '', addedAt: '2026-11-18T10:00:00.000Z' },
-  ]);
-  await page.reload();
+  await seedKnowledge(page, 'inspiration', { items: [
+    { id: 'i-1', url: 'https://example.com/harbour', caption: 'Harbour crews', category: 'Period', platform: 'Other', fileId: '' },
+  ] });
+  await page.goto('/research');
 
   const point = (key: string) => page.locator(`[data-testid="research-point"][data-source="${key}"]`);
   const question = page.getByTestId('research-question');

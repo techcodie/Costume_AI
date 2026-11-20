@@ -36,6 +36,8 @@ import postgres from 'postgres';
 
 import { assertDatabaseReachable, ensureDatabase, migrate, migrationDrift, resetSchema } from '@costume/db';
 
+import { seedSignInIdentity } from './e2e-identity';
+
 import { OWNER_URL, SERVER_URL, setConnections } from './fixtures.js';
 
 await assertDatabaseReachable(SERVER_URL);
@@ -141,29 +143,6 @@ process.stdout.write(
  * its own schema, and sharing an id with the dev seed would make a test depend
  * on whether somebody had run `pnpm dev` first.
  */
-const AUTH_USER_ID = 'a11ce000-0000-4000-8000-000000000001';
-const AUTH_ORG_ID = 'a11ce000-0000-4000-8000-000000000002';
-const AUTH_PROJECT_ID = 'a11ce000-0000-4000-8000-000000000003';
+await seedSignInIdentity(OWNER_URL);
+process.stdout.write('e2e sign-in identity present\n');
 
-const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
-try {
-  await owner`
-    insert into orgs (id, org_id, name)
-    values (${AUTH_ORG_ID}, ${AUTH_ORG_ID}, 'Sign-in E2E')
-    on conflict (id) do nothing`;
-  await owner`
-    insert into users (id, email, display_name)
-    values (${AUTH_USER_ID}, 'e2e@costume.test', 'E2E Operator')
-    on conflict (email) do nothing`;
-  await owner`
-    insert into memberships (org_id, user_id, role)
-    values (${AUTH_ORG_ID}, ${AUTH_USER_ID}, 'owner')
-    on conflict (org_id, user_id) do nothing`;
-  await owner`
-    insert into projects (id, org_id, title)
-    values (${AUTH_PROJECT_ID}, ${AUTH_ORG_ID}, 'Sign-in E2E Feature')
-    on conflict (id) do nothing`;
-  process.stdout.write('e2e sign-in identity present\n');
-} finally {
-  await owner.end({ timeout: 5 });
-}

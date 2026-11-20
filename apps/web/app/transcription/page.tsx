@@ -1,7 +1,7 @@
 /**
  * VIDEO TRANSCRIPTION (preview36: the last item of the designer's My Space).
- * Two tabs, Videos and Transcripts; `?transcript=` opens one to write. Kept in
- * this browser; transcribing automatically is not connected
+ * Two tabs, Videos and Transcripts; `?transcript=` opens one to write. Saved for
+ * the team; transcribing automatically is not connected
  * (components/TranscriptionDesk.tsx).
  */
 import { PageShell } from '../../components/PageShell';

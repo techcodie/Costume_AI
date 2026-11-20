@@ -53,16 +53,16 @@ test('plans are named, not priced, beside your real use; care drafts to the team
   await expect(page).toHaveURL(/\/care$/);
   await expect(page.getByTestId('care-contact')).toHaveCount(3);
   await expect(page.getByTestId('care-contact').filter({ hasText: 'Not set yet' })).toHaveCount(3);
-  await expect(page.getByTestId('care-not-set')).toContainText('nothing on this page can reach them yet');
+  await expect(page.getByTestId('care-not-set')).toContainText('does reach them, by email');
   for (const designs of ['@costume', '98200']) await expect(page.getByTestId('care')).not.toContainText(designs);
 
-  // Writing to the team: the whole draft, and not sent.
+  // Writing to the team: the whole message, sent, with where its mail is (Update 5, Prompt 7).
   await page.getByTestId('ask-email-subject').pressSequentially('Invoices in two currencies');
   await page.getByTestId('ask-email-message').pressSequentially('Can one bill carry both?');
   await page.getByTestId('ask-email-write').click();
   await expect(page.getByTestId('ask-email-draft')).toContainText('Subject: Invoices in two currencies');
   await expect(page.getByTestId('ask-email-draft')).toContainText('Can one bill carry both?');
-  await expect(page.getByTestId('ask-email-not-sent')).toContainText('this was not sent');
+  await expect(page.getByTestId('ask-email-sent')).toContainText('To the care team');
   await expect(page.getByTestId('ask-call-form')).toBeVisible();
   await expect(page.getByTestId('care-training')).toContainText('None yet');
 

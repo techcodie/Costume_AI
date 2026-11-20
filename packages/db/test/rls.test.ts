@@ -189,10 +189,48 @@ describe('the enforcement flags themselves', () => {
     // Every table has exactly one policy. A table with none is unreachable to
     // the app role; a table with two is a set nobody can audit at a glance.
     expect(rows.map((r) => r.tablename).sort()).toEqual(tables.map((t) => t.relname).sort());
+    /*
+     * 0126 · SHARED ACROSS STUDIOS (D15). Two more SELECT-only shapes, each
+     * asserted by its policy's own text, not by a name on a list:
+     *
+     *   published copies   `hidden_at IS NULL` — every signed-in studio reads
+     *                      them; nothing writes them but the SECURITY DEFINER
+     *                      functions in 0126, which check the private row's org.
+     *   conversations      either party's org — an application, a hire request,
+     *                      an enquiry — written only through those functions.
+     *   moderation reports the reporter's org.
+     *
+     * A write policy on any of them, or a widened read, fails HERE.
+     */
+    const PUBLISHED = ['public_leads', 'public_profiles', 'public_listings', 'public_catalogue_items'];
+    const TWO_PARTY: Record<string, [string, string]> = {
+      lead_applications: ['poster_org_id', 'applicant_org_id'],
+      hire_requests: ['poster_org_id', 'requester_org_id'],
+      listing_enquiries: ['poster_org_id', 'enquirer_org_id'],
+    };
+    const quals = await app.db.execute<{ tablename: string; qual: string }>(sql`
+      select tablename, qual from pg_policies where schemaname = 'public'`);
+    const qualOf = (t: string): string => quals.find((q) => q.tablename === t)?.qual ?? '';
     for (const row of rows) {
       if (row.tablename === 'users' || row.tablename === 'element_categories'
         || row.tablename === 'content_types') {
         expect(row.cmd, `${row.tablename} has a policy that is not SELECT-only`).toBe('SELECT');
+        continue;
+      }
+      if (PUBLISHED.includes(row.tablename)) {
+        expect(row.cmd, `${row.tablename} (published) has a policy that is not SELECT-only`).toBe('SELECT');
+        expect(qualOf(row.tablename), `${row.tablename} must read hidden_at IS NULL`).toContain('hidden_at IS NULL');
+        continue;
+      }
+      const parties = TWO_PARTY[row.tablename];
+      if (parties !== undefined) {
+        expect(row.cmd, `${row.tablename} (two studios) has a policy that is not SELECT-only`).toBe('SELECT');
+        for (const col of parties) expect(qualOf(row.tablename), `${row.tablename} must scope by ${col}`).toContain(`${col} = app.current_org()`);
+        continue;
+      }
+      if (row.tablename === 'moderation_reports') {
+        expect(row.cmd, 'moderation_reports has a policy that is not SELECT-only').toBe('SELECT');
+        expect(qualOf(row.tablename)).toBe('(reporter_org_id = app.current_org())');
         continue;
       }
       expect(row.cmd, `${row.tablename} policy is not FOR ALL`).toBe('ALL');
@@ -488,5 +526,47 @@ describe('the org context does not leak between transactions', () => {
     expect(chain.some((m) => /no organisation context is set/.test(m)), chain.join(' <- '))
       .toBe(true);
     expect(chain.some((m) => /invalid input syntax for type uuid/.test(m))).toBe(false);
+  });
+});
+
+describe('the authentication tables are not the application role’s to read or write (0123)', () => {
+  // Credentials, sessions, email tokens and profile answers carry no org_id:
+  // signing in happens before there is an organisation. The app role reaches
+  // them only through the auth functions; directly, inside an organisation, it
+  // sees no row and may write none — even rows it seeds with its own user.
+  const TABLES = ['user_credentials', 'sessions', 'email_tokens', 'user_profile_answers'] as const;
+
+  beforeAll(async () => {
+    // Real rows in every one, made the only way the app role can: through the functions.
+    await withOrg(app.db, ORG_A, async (tx) => {
+      const [u] = await tx.execute<{ id: string }>(sql`select app.auth_signup('seeded@auth.test', 'Seeded', 'designer',
+        '$argon2id$v=19$m=19456,t=2,p=1$seed$seed', '{"studio": "Seeded"}'::jsonb) as id`);
+      const id = u?.id ?? '';
+      await tx.execute(sql`select app.auth_session_start(${id}::uuid, ${ORG_A}::uuid, ${'c'.repeat(64)}, 'test')`);
+      await tx.execute(sql`select app.auth_token_create(${id}::uuid, 'verify', ${'d'.repeat(64)})`);
+    });
+  });
+
+  it('the rows exist — the function that may read a credential finds this one', async () => {
+    const rows = await withOrg(app.db, ORG_A, async (tx) => tx.execute<{ n: string }>(sql`select count(*)::text as n from app.auth_credential('SEEDED@auth.test')`));
+    expect(rows[0]?.n).toBe('1');
+  });
+
+  it.each(TABLES)('%s: a member of an organisation reads no row of it', async (table) => {
+    const rows = await withOrg(app.db, ORG_A, async (tx) => tx.execute<{ n: string }>(sql.raw(`select count(*)::text as n from "${table}"`)));
+    expect(rows[0]?.n).toBe('0');
+  });
+
+  it('a member cannot plant a credential for a colleague', async () => {
+    let caught: unknown;
+    try {
+      await withOrg(app.db, ORG_A, async (tx) => {
+        await tx.execute(sql`insert into user_credentials (user_id, password_hash)
+          select id, '$argon2id$v=19$m=19456,t=2,p=1$planted$planted' from users limit 1`);
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, 'the INSERT was ALLOWED').toBeDefined();
   });
 });

@@ -7,6 +7,7 @@
  * not in the shop, nor one your team marked "do not use" — the page says how
  * many were left out for that, and how many catalogues could not be read.
  */
+import { ShopShared } from '../../components/SharedBoards';
 import { PageShell } from '../../components/PageShell';
 import { ShopBoard } from '../../components/ShopBoard';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
@@ -37,9 +38,10 @@ export default async function Shop(): Promise<React.ReactElement> {
   const session = await readSession();
   const title = <><em>Shop</em></>;
   if (session === null) return <PageShell active="shop" title={title} crumb="Not signed in"><NoSession /></PageShell>;
-  const [vendors, productions] = await Promise.all([
+  const [vendors, productions, me] = await Promise.all([
     apiFetch<{ vendors?: VendorRow[] }>(session, '/v1/vendors').catch(() => null),
     loadProjects(session),
+    apiFetch<{ persona: string | null }>(session, '/v1/me').catch(() => null),
   ]);
   if (vendors === null || !vendors.ok) return <PageShell active="shop" title={title} crumb="Could not be read"><ApiUnreachable what="The shop" /></PageShell>;
   const live = (vendors.body.vendors ?? []).filter((v) => v.retiredAt === null);
@@ -62,6 +64,8 @@ export default async function Shop(): Promise<React.ReactElement> {
         productions={productions.ok ? productions.value.map((p) => ({ id: p.id, title: p.title })) : []}
         current={session.projectId}
       />
+      {/* Published workshop catalogues (Update 5, Prompt 9, D34); a workshop publishes its own pieces here. */}
+      <ShopShared workshop={me?.ok === true && me.body.persona === 'tailor'} />
     </PageShell>
   );
 }

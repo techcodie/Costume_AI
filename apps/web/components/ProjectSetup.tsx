@@ -7,15 +7,15 @@
  *
  * ── TWO KINDS OF FIELD, SAID ONCE ──
  *
- * The production's name, type, house, director and poster are saved for the
- * team through the API, as the Productions page saves them. Everything else
- * here has no table yet and is kept in this browser (Update 4, "frontend
- * first"); each tab that keeps things here says so in one line.
+ * The production's name, type, house, director and poster are saved through
+ * the production's own routes; its details, team, places, songs, merchandise
+ * plan, brand deals and fees through its records (Update 5, Prompt 3). All of
+ * it is the team's.
  *
  * ── SAVE ORDER, AND WHAT A FAILURE LEAVES ──
  *
  * A new house first, then the production (created or changed), then its
- * cover, then the browser's part, then — for a new production — the session
+ * cover, then its records, then — for a new production — the session
  * switches to it, as + New Project always did. The first refusal stops the
  * rest and the message says what is already saved, so nothing is left
  * half-done without a word.
@@ -24,11 +24,11 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { PROJECT_COLLECTIONS, type BrandDeal, type MerchPlanItem, type PinnedLocation, type ProjectDetails, type Song, type TeamMember } from '../lib/project-preview';
 import { SETUP_TABS, type SetupTab } from '../lib/project-tabs';
-import { projectKey, writeDoc } from '../lib/preview-store';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
-import { usePreviewDoc } from '../lib/use-preview-doc';
+import { saveRecord, useRecord } from '../lib/use-record';
 import { toast } from './Preview';
 import { SwitchAndOpen } from './ProjectBannerDetails';
+import { ProjectImportBanners } from './ProjectSetupServer';
 import {
   BrandsTab, BudgetTab, CastTab, LocationsTab, MerchTab, NEW_HOUSE, OverviewTab, ScenesTab, ScriptTab, SongsTab, TeamTab,
   type CharacterOption, type RealFields, type SceneOption, type SetupDraft,
@@ -77,15 +77,14 @@ export function ProjectSetup({ mode, project, houses, contentTypes, characters, 
     cover: null,
   });
 
-  /* The browser's part, read for an existing production; a new one starts empty. */
+  /* The production's records, read for an existing production; a new one starts empty. */
   const pid = project?.id ?? null;
-  const key = (c: string): string | null => (pid === null ? null : projectKey(pid, c));
-  const details = usePreviewDoc<ProjectDetails>(key(PROJECT_COLLECTIONS.details), {});
-  const team = usePreviewDoc<TeamMember[]>(key(PROJECT_COLLECTIONS.team), []);
-  const locations = usePreviewDoc<PinnedLocation[]>(key(PROJECT_COLLECTIONS.locations), []);
-  const songs = usePreviewDoc<Song[]>(key(PROJECT_COLLECTIONS.songs), []);
-  const merch = usePreviewDoc<MerchPlanItem[]>(key(PROJECT_COLLECTIONS.merch), []);
-  const brands = usePreviewDoc<BrandDeal[]>(key(PROJECT_COLLECTIONS.brands), []);
+  const details = useRecord<ProjectDetails>(pid, PROJECT_COLLECTIONS.details, {});
+  const team = useRecord<TeamMember[]>(pid, PROJECT_COLLECTIONS.team, []);
+  const locations = useRecord<PinnedLocation[]>(pid, PROJECT_COLLECTIONS.locations, []);
+  const songs = useRecord<Song[]>(pid, PROJECT_COLLECTIONS.songs, []);
+  const merch = useRecord<MerchPlanItem[]>(pid, PROJECT_COLLECTIONS.merch, []);
+  const brands = useRecord<BrandDeal[]>(pid, PROJECT_COLLECTIONS.brands, []);
   const all = [details, team, locations, songs, merch, brands];
   const reading = all.some((d) => d.state === 'loading');
   const refused = all.some((d) => d.state === 'unavailable');
@@ -187,16 +186,20 @@ export function ProjectSetup({ mode, project, houses, contentTypes, characters, 
         saved.push('the poster');
       }
 
-      /* 4 · this browser's part */
-      const writes = await Promise.all([
-        writeDoc(projectKey(id, PROJECT_COLLECTIONS.details), draft.details),
-        writeDoc(projectKey(id, PROJECT_COLLECTIONS.team), draft.team),
-        writeDoc(projectKey(id, PROJECT_COLLECTIONS.locations), draft.locations),
-        writeDoc(projectKey(id, PROJECT_COLLECTIONS.songs), draft.songs),
-        writeDoc(projectKey(id, PROJECT_COLLECTIONS.merch), draft.merch),
-        writeDoc(projectKey(id, PROJECT_COLLECTIONS.brands), draft.brands),
-      ]);
-      if (writes.some((ok) => !ok)) { stop('This browser refused to keep the team, places, songs, plan, deals and fees.'); return; }
+      /* 4 · its records — in turn, so the first refusal names what it was and what is already saved */
+      const records: [string, string, unknown, unknown][] = [
+        ['the details and fees', PROJECT_COLLECTIONS.details, draft.details, details.value],
+        ['the team', PROJECT_COLLECTIONS.team, draft.team, mode === 'new' ? [] : team.value],
+        ['the locations', PROJECT_COLLECTIONS.locations, draft.locations, mode === 'new' ? [] : locations.value],
+        ['the songs', PROJECT_COLLECTIONS.songs, draft.songs, mode === 'new' ? [] : songs.value],
+        ['the merchandise plan', PROJECT_COLLECTIONS.merch, draft.merch, mode === 'new' ? [] : merch.value],
+        ['the brand deals', PROJECT_COLLECTIONS.brands, draft.brands, mode === 'new' ? [] : brands.value],
+      ];
+      for (const [label, collection, next, previous] of records) {
+        const r = await saveRecord(id, collection, next, previous);
+        if (!r.ok) { stop(`Saving ${label} was refused: ${r.error}`); return; }
+        saved.push(label);
+      }
 
       /* 5 · a new production becomes the one you are in, as + New Project always did */
       if (mode === 'new') {
@@ -230,23 +233,24 @@ export function ProjectSetup({ mode, project, houses, contentTypes, characters, 
       </nav>
       <section className="psu__body" aria-labelledby="setup-heading">
         <h2 id="setup-heading" className="psu__h">{SETUP_TABS[at]?.label}</h2>
+        {pid === null ? null : <ProjectImportBanners projectId={pid} />}
         {refused ? (
           <p className="pvw__note is-refused" role="alert" data-testid="preview-refused">
-            This browser cannot keep anything right now — storage is blocked or full — so only the name, type, house, director and poster can be saved.
+            This production’s records could not be read, so they cannot be edited here right now — refresh to try again. The name, type, house, director and poster can still be saved.
           </p>
         ) : null}
-        {draft === null ? <p className="psu__lead" aria-live="polite">Reading what this browser keeps for this production…</p> : (
+        {draft === null ? <p className="psu__lead" aria-live="polite">Reading this production’s records…</p> : (
           <>
             {tab === 'overview' ? <OverviewTab real={real} setReal={setReal} draft={draft} setDraft={setDraft} houses={houses} contentTypes={contentTypes} coverUrl={project?.coverUrl ?? null} /> : null}
             {tab === 'script' ? (
               <ScriptTab scripts={scripts} mode={mode} draft={draft} setDraft={setDraft}
                 studio={project === null ? null : <SwitchAndOpen projectId={project.id} current={current} href="/scene" label="Open Scene Studio" testid="setup-open-studio" />} />
             ) : null}
-            {tab === 'team' ? <TeamTab draft={draft} setDraft={setDraft} /> : null}
+            {tab === 'team' ? <TeamTab draft={draft} setDraft={setDraft} projectId={pid} /> : null}
             {tab === 'cast' ? <CastTab characters={characters} mode={mode} /> : null}
             {tab === 'locations' ? <LocationsTab draft={draft} setDraft={setDraft} /> : null}
             {tab === 'songs' ? <SongsTab draft={draft} setDraft={setDraft} scenes={scenes} /> : null}
-            {tab === 'scenes' ? <ScenesTab scenes={scenes} /> : null}
+            {tab === 'scenes' ? <ScenesTab scenes={scenes} projectId={pid} /> : null}
             {tab === 'merch' ? <MerchTab draft={draft} setDraft={setDraft} /> : null}
             {tab === 'brands' ? <BrandsTab draft={draft} setDraft={setDraft} scenes={scenes} characters={characters} /> : null}
             {tab === 'budget' ? <BudgetTab draft={draft} setDraft={setDraft} /> : null}

@@ -2770,3 +2770,574 @@ tsc --noEmit (web)                                            exit 0
 ```
 
 Not run this phase: the body-simulation specs (techcodie's area), and the full suite in one run.
+
+## Update 5 — from preview to production (18 November)
+
+The plan is the Update 5 prompt pack (second edition, 18 Nov 2026), kept outside
+the repository. Baseline `main` at `34acbc4` (PR #49); final design
+`design/uploads/preview36.html`, blob `4ade80c52b542399541b46ce5ce1fb24d9fe7078`.
+
+**Step 0, checked at the start of Prompt 1:** `origin/main` = `34acbc4`;
+`34acbc4` is an ancestor of `origin/main`; the preview36 blob is `4ade80c`; PR #49
+reads `MERGED` with merge commit `34acbc4`.
+
+**Baseline before any change** (own stack: `COMPOSE_PROJECT_NAME=u5`, Postgres
+5533, Redis 6479, MinIO 9100), runner lines from this session:
+
+```
+pnpm typecheck                         Tasks:    9 successful, 9 total
+packages/db               vitest       Tests  993 passed (993)
+apps/api                  vitest       Tests  1534 passed (1534)
+packages/screenplay-parser vitest      Tests  296 passed (296)
+packages/llm              vitest       Tests  1 failed | 215 passed (216)
+```
+
+The llm failure is the price-date guard (the pack's C.4 (4)), red on `main`
+before this update; Prompt 10 fixes it.
+
+### Decisions taken during Update 5
+
+- Prompt 1: the pack's list of first-page reads (C.4 (1)) missed the `/api/projects` proxy GET, which Designer House's Clients screen reads; it stopped at 50. It now walks every page like the rest.
+- Prompt 1: `reports-unread.spec.ts` cannot intercept requests or stub the app (CLAUDE.md), and the real `/v1/reports/counts` always carries every key. So the missing-key case is checked on `reportCountText` (`lib/report-count.ts`), the function the page's `ReportCount` renders; a second test walks the real page on a fresh org.
+- Prompt 1: Designer House's pickers (`productionsForPickers`) keep their existing contract, an empty list on a failed read, because six pages depend on it; they now read every page.
+
+- Prompt 2a: the pack had `POST /v1/files/confirm` take `storageKey`. CLAUDE.md's storage-tier rule forbids a client-named key; confirm derives it from the org, the production and the sha256, and `storageKey` is refused by name on both routes.
+- Prompt 2a: `Storage` gains an optional `getPrefix` (an HTTP Range read) so a 500 MB video is not downloaded to read 64 magic bytes. Additive to a shared interface; a Storage without it is read whole.
+- Prompt 2b: the pack drew `mail_outbox.org_id` nullable for platform mail. With FORCE RLS and exactly one org policy per table (rls.test.ts) a NULL-org row is readable by no connection, so `org_id` is NOT NULL; Prompt 6 decides how verify and reset mail reach an outbox.
+- Prompt 2b: the worker needs the organisations with due mail, which no org-scoped query can see. `app.orgs_with_due_mail()` (SECURITY DEFINER, fixed search_path, granted to costume_app only) returns organisation ids and nothing else; each organisation's rows are then read under its own policy. It reads past RLS because the migration owner is the stack's superuser; if it ever is not, the worker logs it and mail stays visibly queued. Prompt 9 uses the same mechanism.
+- Prompt 2b: with no `SMTP_HOST`, mail is not set up: no worker starts and the status says "Not sent — email is not set up yet" rather than "Sending…" forever.
+- Prompt 2b: templates: one layout (text and HTML, one button) and `notify`. The other kinds are added by the prompts that first send them, rather than written now with nothing to send.
+- Prompt 2c: `GET /v1/events` writes `: connected` only after its Redis subscription exists, so the test needs no sleep and a client misses nothing published after that line.
+- Prompt 2c/2d: the web tests the pack asks for here (a message appearing live in a second page; the bridge and the hooks on a test page) are written in the prompts whose screens first use them (3 for the hooks and the bridge, 7 for live messages) — a test page would be a route nobody reaches.
+- Prompt 2d: `useServerList`/`useServerDoc` carry their own latest-edit-wins debounce per row rather than calling `useAutosave`, because that hook is one instance per field and a list's rows are not known when hooks are declared. Same rule: an older answer arriving after a newer edit is ignored.
+
+### Found, not fixed
+
+## Prompt 1 (Update 5) — every production in every list
+
+- [x] 1a. Every page reads every production (`loadProjectRows`, `loadProjectTitles`) — `f09c989`
+- [x] 1b. Reports never shows an unread count as zero — `76b88e6`, `5b38497`
+- [x] Tests: `every-production-listed.spec.ts`, `reports-unread.spec.ts`, mutation check — `8cdeae0`
+
+**What changed.** `lib/project-profile.ts` gains `loadProjectRows` (the cursor walk
+`loadProjects` already did, shared) and `loadProjectTitles`. The twelve pages in
+C.4 (1), the switcher, the switch route and the `/api/projects` proxy use them.
+Content Types now says the productions could not be read instead of "no
+productions yet". Reports renders a missing key as "Could not be read".
+
+**Mutation check.** `/moodboards` put back on a single `/v1/projects` read: the
+205 spec failed there —
+`Expected: "Production 205"  Received: "954e039f-00cb-4e93-a311-c4d79f7e0b6f"`.
+Restored.
+
+**Local CI-equivalent, this session, on `8cdeae0`:**
+
+```
+pnpm typecheck                          Tasks:    9 successful, 9 total
+packages/db               vitest        Tests  993 passed (993)
+apps/api                  vitest        Tests  1534 passed (1534)
+packages/screenplay-parser vitest       Tests  296 passed (296)
+packages/llm              vitest        Tests  1 failed | 215 passed (216)
+pnpm test:no-skips                      SKIP/COVERAGE CHECK FAILED  (only the llm price guard)
+pnpm corpus                             CORPUS GREEN — boundaries, characters, hard assertions and per-scene fields
+pnpm corpus:lint                        CORPUS LINT CLEAN
+apps/web playwright (130 spec files, body specs excluded)
+                                        1 failed · 1 did not run · 1053 passed (38.1m)
+  re-run alone: unreadable-is-not-empty.spec.ts   2 passed (1.7m)
+new specs alone                         4 passed (1.1m)
+```
+
+- The llm failure and the no-skips failure are the same test, the price-date
+  guard (C.4 (4)), red on `main` before this prompt.
+- The one web failure was `unreadable-is-not-empty.spec.ts:206` on
+  `/measurements/analytics` (`analytics-failed` not visible in 30 s), a page this
+  prompt does not touch. Copied `test-results/` first; green alone, so load.
+- Body-simulation specs not run (techcodie's area; A.6 runs them in 14 and 19).
+- Shared-surface changes: `components/PageShell.tsx` (the switcher's read only;
+  same props and behaviour) and a new component, `components/ReportCount.tsx`.
+- CI did not run (disabled on GitHub).
+
+## Prompt 2 (Update 5) — files, mail, live events and the import bridge
+
+Stacked on Prompt 1's branch (`web/u5-01-whole-lists`), not merged: Ritik
+chose to keep the work committed locally and push later.
+
+- [x] 2a. Files: `org_files` and `audit_events` (0118), `/v1/files/*`, `lib/files.ts`, `ServerImage`/`ServerVideo` — `5f87eda`, `1d58f71`, `b472ac8`
+- [x] 2b. Mail: `mail_outbox` (0119), the worker, Mailpit, `/v1/mail/:id/status` — `5f87eda`, `c8664ef`
+- [x] 2c. Live events: `GET /v1/events`, `events.ts`, `/api/events`, `useEvents` — `92fb9ce`
+- [x] 2d. The import bridge, `ImportBanner`, `useServerList`, `useServerDoc` — `42ac529`
+
+**New dependencies (apps/api):** `nodemailer` (the SMTP client D23 chose),
+`ioredis` (pub/sub for live events over the stack's Redis), and
+`@types/nodemailer` for development.
+
+**Outside facts looked up on 18 Nov 2026:** Mailpit — image `axllent/mailpit`,
+SMTP 1025, viewer and REST API 8025, `/api/v1/messages`
+(https://hub.docker.com/r/axllent/mailpit, https://github.com/axllent/mailpit).
+The compose file pins `v1.31.2`.
+
+**Runner output, this session, on `42ac529`** (own stack: Postgres 5533,
+Redis 6479, MinIO 9100, Mailpit SMTP 1125 / viewer 8125):
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1010 passed (1010)
+apps/api           vitest          Tests  1558 passed (1558)
+pnpm test:no-skips                 SKIP/COVERAGE CHECK FAILED  (only the llm price guard, C.4 (4))
+apps/web playwright (class-prefixes, breakpoints, sign-in, every-production-listed, reports-unread)
+                                   12 passed (1.5m)
+```
+
+- Not re-run this prompt: the full web suite (last run on Prompt 1's head:
+  1053 passed, one load failure green alone). Prompt 2 adds no screen; the
+  web changes are new library modules, two proxy routes, a component no
+  page renders yet, two class families and two e2e API environment
+  variables.
+- The parser, llm and corpus were not re-run: nothing under them changed.
+- `packages/**` changes for Ritik: migrations 0118 and 0119, their Drizzle
+  declarations, and their constraint tests.
+- Shared-surface changes: `apps/web/app/ux.css` (two new families, `smedia`
+  and `ibridge`); `apps/api/src/storage.ts` (an optional method);
+  `docker-compose.yml` (Mailpit); `scripts/dev.mts` (Mailpit ports, SMTP
+  and Redis defaults); `apps/web/playwright.config.ts` (REDIS_URL, SMTP).
+- Nothing pushed; CI has not run (disabled on GitHub).
+
+## Prompt 3 (Update 5) — a production's records move to the server
+
+Stacked on Prompt 2's branch, not merged; nothing pushed.
+
+- [x] 3a. Tables: `0120_production_records.sql`, Drizzle, constraint tests — `eaf3725`, `208da54`
+- [x] 3b. API: records routes, KYC documents, planned scenes, importers — `07dbcb7`
+- [x] 3c. Web: screens read and write the server; KYC in Team; Preview tags go — `fa3dd89`, `a017bae`
+- [x] 3d. Tests: API and web (fresh org, second browser context) — `07dbcb7`, `59c31f5`
+
+**Decisions.**
+- One route pair, `GET/PUT /v1/projects/:id/records/:collection`, instead of
+  `registerLibrary` per table: the screens keep each collection as one list or
+  one document, and a field spec per column converts the kept shape (strings,
+  rupees as typed) to columns and back. A list PUT is `{items, removed}` — an
+  upsert by `client_id` plus the ids this person removed — so a teammate's row
+  added meanwhile is never deleted by a save.
+- `client_id` is NOT NULL on these tables (A.7 drew it nullable for tables that
+  also get server-made rows; none of these do).
+- `proposal_refs.moodboard_image_id` has no foreign key, so a picked reference
+  whose picture leaves its board is still counted and said, not dropped.
+- Saves run in a savepoint, so a refused row is a 400 with its sentence, not a
+  failed commit.
+- `useRecord` keeps `usePreviewDoc`'s contract; saves are serialised, latest
+  value wins, and a successful save never echoes the server's trimmed text into
+  a field being typed in.
+
+**Found during the run, fixed.** `merch-production.spec.ts:18` failed in the
+whole-suite run and again alone (evidence copied first): "Add to plan" sent the
+product type's label (`T-Shirt`) and the server, which now holds the plan's
+vocabulary, answered 400. The panel maps the label to the plan's category
+(`a017bae`). The same commit removed five sentences that still said these
+records were kept in, or could not be read by, this browser.
+
+**Runner output, this session** (own stack: Postgres 5533, Redis 6479, MinIO
+9100, Mailpit 1125 / 8125). The whole suite ran on `59c31f5`; the fix
+`a017bae` was then checked by the specs it touches:
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1126 passed (1126)
+apps/api           vitest          Test Files  1 failed | 86 passed (87) / Tests  1546 passed (1546)
+                                   the failed file: tailor-desk.test.ts, "[vitest-worker]: Timeout calling
+                                   "fetch"" at load 9; alone: Tests  24 passed (24)
+apps/web playwright (whole suite)  1 failed / 1058 passed (38.0m)   merch-production.spec.ts:18, fixed above
+on a017bae: merch-production, project-profile, house-profile, designer-house-projects,
+            production-records, unreadable-is-not-empty            22 passed (1.8m)
+pnpm test:no-skips (re-run)        db 1126, 0 skipped; web 162 files, 0 skipped; red only for the llm
+                                   price guard (C.4 (4)) and mail.test.ts — the re-run was started
+                                   without MAILPIT_UI_PORT; with it: Tests  3 passed (3)
+```
+
+The first no-skips run reported `packages/db` as 1057 skipped at load 9 (a
+`beforeAll` that did not finish); the re-run above and the direct db run both
+read 1126 passed, 0 skipped.
+
+- `packages/**` changes for Ritik: migration 0120, its Drizzle declarations
+  and constraint tests.
+- Shared-surface changes: `apps/web/components/` — `ProjectSetup`,
+  `ProjectSetupParts`, `ProjectKept`, `ProjectBannerDetails`, `MerchPrintSheet`,
+  `DesignerHouseKept`, `DiscussionRoom` (the team only), `ProjectProposal`,
+  `HouseProfileKept`, `MerchProductionPanel` read the server; new
+  `RecordNote`, `ProjectSetupServer`. `app/parity.css` gains `psu__` styles.
+- Not moved here: the Discussion room's groups (Prompt 7) and look reviews
+  (Prompt 8) stay in the browser and still say so.
+- Nothing pushed; CI has not run.
+
+## Prompt 4 (Update 5) — knowledge, library and inspiration move to the server
+
+Stacked on Prompt 3's branch (`api/u5-04-knowledge`), not merged; nothing pushed.
+
+- [x] 4a. Tables: `0121_knowledge.sql` (ten org-scoped tables), Drizzle, constraint tests — `1f4ab89`, `b6e29cc`
+- [x] 4b. API: `GET/PUT /v1/knowledge/:collection`, `GET/PUT /v1/me/preferences/:key`, one importer per part — `a8d7aee`, `b6e29cc`
+- [x] 4c. Web: knowledge base, glossary, videos, references, inspiration, research, Library counts and the Image workspace's picture library read the server; import banners — `d229076`
+- [x] 4d. Tests: API (18) and the five specs rewritten, second browser context, an import that runs twice — `a8d7aee`, `d229076`
+
+**Decisions.**
+- A collection is what one screen kept as one browser document, held as its
+  parts (folders + articles; own terms + notes + pictures; folders + videos).
+  Each part saves as in Prompt 3 — upsert by `client_id` plus the ids
+  removed — and a page sends only rows that changed, each with its position.
+- Removing a row removes what hangs off it in the same transaction (a folder's
+  articles and videos, an own term's notes and pictures) and every file those
+  rows owned.
+- `saved_videos.video_url`, not `youtube_url`: the screen keeps any http(s)
+  link and only plays YouTube inline.
+- `inspiration_items.category` is text (≤ 60), not the seven-word list: the
+  board lets a person add a category, and kept items already hold such
+  categories, which a closed list would refuse on import.
+- An own glossary term's category is one of the starter categories, as the
+  prompt draws it; the form's free-text box became a select.
+- The research page's last folder is a per-person preference. A folder
+  remembered only in a browser is not moved (it is a convenience, re-chosen
+  on the next save).
+- The field machinery from Prompt 3 moved unchanged to `apps/api/src/records.ts`;
+  `useKept` in `lib/use-record.ts` is the shared core of `useRecord`,
+  `useKnowledge` and `usePreference`.
+- The import bridge gained chained parts (`markKey`, `next`), so a folder moves
+  before the articles that name it.
+
+**Mutation check (A.8).** `knowledge.ts` changed to delete every row a save did
+not send: `× the knowledge base > a second person’s save does not delete the
+first person’s new article` (and the position test) went red; restored.
+
+**Found, not fixed.** The import bridge uploads a kept file before asking the
+server whether the item is already there, so moving a collection a second time
+from another browser leaves an unreferenced upload. Harmless to what anyone
+sees; worth a cleanup job (Prompt 19).
+
+**Runner output, this session, on `d229076`** (own stack as before):
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1205 passed (1205)
+apps/api           vitest          Test Files  88 passed (88) / Tests  1588 passed (1588)
+pnpm test:no-skips                 db 1205, api 1588, web 162 files — 0 skipped; red only for the
+                                   llm price guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area)
+                                   1061 passed (29.9m)
+```
+
+- `packages/**` changes for Ritik: migration 0121, its Drizzle declarations
+  and constraint tests.
+- Shared-surface changes: `apps/web/components/` — `KnowledgeBase`,
+  `CostumeGlossary`, `KnowledgeMedia`, `InspirationBoard`, `LibraryFolders`,
+  `ResearchDesk`, `ImageWorkspace` read the server; new `KnowledgeImports`.
+  `lib/import-bridge.ts` and `lib/use-record.ts` extended (both mine, Prompts 2–3).
+- Not moved here: image briefs and transcripts (Prompt 5) stay in the browser
+  and still say so.
+- Nothing pushed; CI has not run.
+
+## Prompt 5 (Update 5) — operations, houses, people, the cart, briefs and transcripts move to the server
+
+Stacked on Prompt 4's branch (`api/u5-05-operations-people`), not merged; nothing pushed.
+
+- [x] 5a. Tables: `0122_operations_people.sql` (fourteen tables), Drizzle, constraint tests — `19b9961`
+- [x] 5b. API: `GET/PUT /v1/kept/:collection[/:ownerId]` on the engine `src/kept.ts`, one importer per part — `f03c6bb`
+- [x] 5c. Web: billing's paper bills and statements, a design's production details, a house's profile, a person's documents/notes/charges, the shop, image briefs, transcription and the Library read the server; import banners — `762e2fe`
+- [x] 5d. Tests: API (13) and the specs rewritten, second browser context, a kept-data move — `f03c6bb`, `762e2fe`
+
+**Decisions.**
+- Prompt 4's knowledge route became an engine (`apps/api/src/kept.ts`) that also
+  confines a collection to an OWNER: a merchandise design, a production house, a
+  person in the talent directory, or the signed-in person (the shop). A client id
+  that is another owner's cannot be taken over (refused, with a test).
+- A record that is one per owner travels as one row under the owner's id, with a
+  unique index on the owner column; a list that belongs to an owner is unique per
+  owner, so two people may each save the same catalogue piece.
+- `recorded_bill_id` is not added: there is no purchase-bill table and nothing
+  records a paper bill yet; the prompt that records one adds it.
+- A bank statement no longer takes CSV: uploads are checked by their bytes, and a
+  CSV has none to check. PNG, JPEG and PDF.
+- While a field is being retyped the server is sent a usable value (an empty
+  charge or line stays on the screen until words are typed; a half-typed time is
+  no time; an emptied title or folder keeps its default), so a refusal never
+  reverts a field mid-word.
+- A person's messages stay in the browser until Prompt 7 and still say so.
+- The sidebar's Image workspace and Video transcription lose their Preview tag;
+  no Library folder carries one.
+
+**Mutation check (A.8).** The owner guard in `upsert` removed: `× records that
+belong to an owner > a design’s production details are that design’s alone`;
+restored.
+
+**Runner output, this session, on `762e2fe`:**
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1333 passed (1333)
+apps/api           vitest          Test Files  89 passed (89) / Tests  1601 passed (1601)
+pnpm test:no-skips                 db 1333, api 1601, web 163 files — 0 skipped; red only for the
+                                   llm price guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area)
+                                   5 failed / 1057 passed (41.0m) — load average 12
+  the five, all timeouts or a disposed response, in specs this prompt did not touch:
+  responsive-surfaces:453, scene-costume-sheet:184 and :225, scene-studio-cast-filter:113,
+  scene-studio-in-flow:43. Evidence copied first; the four files alone: 31 passed (1.9m)
+```
+
+- `packages/**` changes for Ritik: migration 0122, its Drizzle declarations and
+  constraint tests.
+- Shared-surface changes: `apps/web/components/` — the eight screens above read
+  the server; new `KeptImports`, `ServerDocument` (in `ServerMedia`).
+  `lib/nav.ts` loses two Preview flags. `lib/files.ts` gains `removeUploadedFile`.
+- Nothing pushed; CI has not run.
+
+## Prompt 6 (Update 5) — accounts for the eight roles
+
+Stacked on Prompt 5's branch (`api/u5-06-accounts`), not merged; nothing pushed.
+
+- [x] 6a. Tables: `0123_accounts.sql` — users' persona, platform admin and verified; `guest` memberships; credentials, sessions, email tokens, profile answers (no org_id; reached only through `app.auth_*` SECURITY DEFINER functions), invitations and project members (standard policy) — `1251fdf`
+- [x] 6b. API: sign-up, sign-in, refresh, logout, verify (+ resend), forgot, reset, password, sessions, demo (DEMO_MODE only), roles, invitations, `/v1/me` additions, guests confined — `a612fcd`
+- [x] 6c. Web: `/sign-in`, `/sign-up/[persona]`, `/verify`, `/forgot`, `/reset/[token]`, `/invite/[token]`, `/home`, `/account`, role navigation, verification banner, refresh middleware — `98cef71`
+- [x] 6d. Tests: API (accounts 23, guest walk 3, same-work 2, ways-in 7) and web (sign-in moved to `/sign-in`, accounts.spec for all eight roles through Mailpit) — `a612fcd`, `98cef71`
+
+**Decisions.**
+- Signing in happens before there is an organisation, and the API connects as a
+  role RLS binds with no owner connection. So the auth tables carry no org_id
+  and are reachable only through narrow definer functions; their policy compares
+  `user_id` with the org context and the nil uuid (no context raises — the
+  planner only evaluates `app.current_org()` against a column — and any context
+  matches nothing). rls.test seeds real rows through the functions and proves a
+  member reads none and cannot plant a credential.
+- A token without `sid` is still accepted: only the JWT secret can mint one,
+  every sign-in's token names a session, and the API's own test helpers sign
+  `sub`-only tokens. A token naming a revoked session is refused within 60 s
+  (per-process cache; Redis would be needed for a second API process).
+- Cast, crew and directors sign up only from an invitation (it fixes their role
+  and email); the five roles with their own studio get it named from their first
+  answer, with a first production, "My first production", since every page is a
+  production's.
+- The configured `AUTH_EMAIL`/`AUTH_PASSWORD_HASH` signs in while no account has
+  a password, then becomes that owner's password (platform admin) and is ignored.
+- The throttle's cap across sources is per instance now: 60/min for sign-in,
+  120/min for the account actions (10 was sized for one credential); the
+  per-source backoff is unchanged. Found when accounts.spec hit the cap.
+- `/v1/files/:id/url` is NOT on the guest allowlist yet: its inside check (only
+  files a guest may see) arrives with the portals (Prompt 8). Safe direction.
+- The questions live only in the API (`accounts/roles.ts`, `GET /v1/roles`); the
+  web keeps the tiles. `RoleProfile` (answers kept in the browser) is gone.
+- Two tests whose premise this changes were replaced, not deleted, and say so:
+  `no-signup` → `ways-in` (the exact routes that may create a person or tenant),
+  `login-touches-no-database` → `login-same-work` (an unknown email and a wrong
+  password send the same statements and run argon2 once each). For Ritik's review.
+
+**Not built here.** Changing your email (with re-verification), the organisation
+switcher, seeded demo users for `DEMO_MODE`, the portals the cast and director
+nav entries point at (Prompt 8 — until then they land on `/home`).
+
+**Found during the run, fixed.** `tests/global-setup.ts` resets the schema AFTER
+Playwright starts the servers, wiping the sign-in identity prepare-db seeded; a
+sign-in never needed those rows until now. Seeded again in global setup
+(`tests/e2e-identity.ts`).
+
+**Mutation check (A.8).** `/v1/events` removed from the guest allowlist: `×
+reaches exactly the allowlisted routes`, naming `- "GET /v1/events"`; restored.
+
+**Runner output, this session, on `98cef71`:**
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1376 passed (1376)
+apps/api           vitest          Test Files  91 passed (91) / Tests  1625 passed (1625)
+pnpm test:no-skips (re-run)        db 1376, api 1625 (91 files), web 164 files — 0 skipped; red only for the
+                                   llm price guard (C.4 (4), Prompt 10)
+apps/web playwright (re-run, every spec outside the body-simulation area)
+                                   1070 passed (27.9m)
+```
+
+The first no-skips and web steps of the same job were invalid: the API step took
+6,653 s and a presigned PUT came back 403 (an expired URL), and the web server
+timed out at start — the machine slept mid-run. Both logs are kept
+(`ns.first`, `web.first`); the re-run above is the result.
+
+- `packages/**` changes for Ritik: migration 0123, Drizzle, constraint and RLS tests.
+- Shared surfaces: `components/Sidebar.tsx` and `MenuBar.tsx` filter by role,
+  `PageShell` carries the banner, `StatePanels`'s `NoSession` links to `/sign-in`,
+  `SignInForm` removed. `tests/scene-studio.spec.ts` (Ritik's) — one assertion
+  follows the panel to `/sign-in`.
+- **Deploying this branch:** run migrations 0121–0123; set
+  `PUBLIC_WEB_URL=https://costumedesigner.live` for mail links; the configured
+  credential's first sign-in becomes the owner's password.
+- Nothing pushed; CI has not run.
+
+## Prompt 7 (Update 5) — messages, notifications, and every action that reaches a person
+
+Stacked on Prompt 6's branch (`api/u5-07-messages`), not merged; nothing pushed.
+
+- [x] 7a. Tables: `0124_messaging.sql` — discussion groups, members (account or email, never neither), messages (paged by created_at, id), decisions (append-only by trigger), comments; notifications and per-kind email prefs; talent messages, call requests, care messages (each naming its `mail_outbox` row); `proposals.send_mail_id` — `6cab2aa`
+- [x] 7b. API: `/v1/discussion/*`, `/v1/notifications*`, `/v1/care/{messages,calls}`, `/v1/talent/:id/messages`, `/v1/projects/:id/proposal/send`, hire mails the freelancer, `.ics` builder, inline mail attachments, importers for kept rooms and talent messages — `df1b386`
+- [x] 7c. Web: Discussion room on the server (live), Ask/Care send with delivery state, freelancer messages by email, proposal send, look-note notifications, the bell and `/account/notifications`, `MailState` — `12415fb`, `b1df6e1`
+- [x] 7d. Tests: API `messaging.test.ts` (10); web `discussion-room` (two browsers, live, Mailpit), `messages-reach`, and the ask/care/proposal/talent/looks specs rewritten — `df1b386`, `12415fb`
+
+**Decisions.**
+- A proposal is sent when its mail is: `send_mail_id` names the mail and the
+  proposal is settled from that row whenever it is read (status `sent`, dated by
+  the mail, versioned once). "Mark as sent" is gone from the screen.
+- The proposal mail links to the printed proposal rather than attaching a PDF:
+  rendering it server-side with Playwright is a headless browser on the server,
+  not added on deploy day. Prompt 19 (hardening) is where it belongs.
+- The care address is `CARE_EMAIL`, default D19's `help@costumedesigner.live`,
+  until Prompt 12 makes it a setting.
+- A call's `.ics` is RFC 5545 (TZID start, DURATION, CRLF, folded at 75 octets),
+  carried inline in the outbox (`{filename, contentType, text}`), not as a file.
+- A refused mail the worker will retry now reads "Could not send: <reason> —
+  trying again", never "Sending…".
+- Group members are studio members (accounts) and the setup's team (email);
+  actors and workshops join groups once they have accounts or emails (Prompt 8).
+  A kept room's decisions, made under names, import as comments saying who
+  decided what — never attributed to the importer.
+- The guest walk names the new `/v1/discussion` and `/v1/notifications` routes
+  as reachable; inside, a guest sees only their own groups and cannot make one.
+
+**Runner output, this session, on `b1df6e1`** (`caffeinate`, so the run cannot sleep):
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1426 passed (1426)
+apps/api           vitest          Test Files  92 passed (92) / Tests  1635 passed (1635)
+pnpm test:no-skips                 db 1426, api 1635, web 165 files — 0 skipped; red only for the llm price
+                                   guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area)
+                                   1 failed / 1072 passed (37.9m) — load average 16
+  the one: talent-market.spec.ts:73 (the marketplace price sort read a card before it re-sorted;
+  expected 950000, received 120000) — a spec this prompt did not touch, last changed in 34acbc4
+  (techcodie, Update 4's merge). Evidence copied first; alone: 4 passed (1.1m). Reported, not changed.
+```
+
+- `packages/**` changes for Ritik: migration 0124, Drizzle, constraint tests.
+- Shared surfaces: `components/MenuBar.tsx` (the bell), `DiscussionRoom`,
+  `AskDesk`, `CustomerCare`, `TalentExtras`, `ProjectProposal`, `LookReviewDesk`;
+  new `MailState`, `NotificationBell`, `NotificationPrefs`, `KeptRoomsImport`;
+  `ux.css` registers `mail` and `bell`; `lib/nav.ts` drops Discussion's Preview.
+- Deploying: `CARE_EMAIL` if not the D19 default; `PUBLIC_WEB_URL` (Prompt 6).
+- Nothing pushed; CI has not run.
+
+## Prompt 8 (Update 5) — the portals, and look reviews on the server
+
+Stacked on Prompt 7's branch (`api/u5-08-portals`), not merged; nothing pushed.
+
+- [x] 8a. Tables: `0125_portals.sql` — look reviews (one per costume), rounds (`as_role` the author's project role; an approval only as designer, director, producer or house, by CHECK too), markers (`UNIQUE (review_id, n)`, `highest_marker`), cast measurement sets (master once, one per production), gallery items, personal boards and images; 23 CHECKs refused by name — `20ff7fe`
+- [x] 8b. API: `/v1/look-reviews/*`, `/v1/portal/{house,cast,reviews,me/*}`, shared charts and Copy, the guest file check — `057b788`
+- [x] 8c. Web: Look reviews tab on the server, the house / cast / reviewer portals, a production's looks for anyone on it, `/me/{gallery,measurements,moodboards}`, the shared chart on the character's measurements page, a role-only "Your portal" sidebar group — `1a5e203`, `e9381f9`
+- [x] 8d. Tests: API `portals.test.ts` (14); web `portals.spec` (three people in three browsers), `looks.spec` rewritten, `accounts.spec` checks portal items — `057b788`, `1a5e203`
+
+**Decisions.**
+- A studio member (owner, admin, designer) with no production role writes as
+  the designer. A guest with none cannot see the production.
+- Notes reach the people in the roles they are for; an approval reaches the cast
+  member(s) linked to that character. Nobody is told about their own round.
+- Guests now open files, re-checked inside (the Prompt 6 deferral): a file they
+  uploaded, a look picture on their production, or a picture in their
+  Discussion group. They upload pictures only, to no production. Anything else
+  reads 404, not 403.
+- Guests cannot reach the team's `/projects/:id/looks` (it reads team routes),
+  so `/portal/looks/[projectId]` is the same desk for anyone on the production.
+  The house's production view is that desk plus the proposal decision; the
+  read-only team, scenes, characters and script views `renderPH` opens are not
+  built (they need guest-scoped reads of each; later prompt).
+- Reviews kept in a browser before are not moved: their rounds were signed with
+  a chosen role, and the server signs with the account. The tab counts them.
+- A scene in the cast portal is its derived key (`p:` / `m:` / `a:`); its label
+  is the printed number or `#n (position)`. A scene the character is not in
+  reads 404.
+- A shared chart is copied only on Copy: inches to centimetres, the seven body
+  measurements the team's chart has columns for (sizes and notes stay in the
+  shared chart).
+- Posters use the accent gradient for every content type; the HTML's per-type
+  tones would need five new tokens (a shared-surface change), not worth it today.
+
+**Runner output, this session** (`caffeinate`). Full run on `1a5e203`:
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1467 passed (1467)
+apps/api           vitest          Test Files  93 passed (93) / Tests  1649 passed (1649)
+pnpm test:no-skips                 db 1467, api 1649, web 166 spec files — 0 skipped; red only for the llm
+                                   price guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area, 135 files)
+                                   3 failed / 1073 passed (27.9m) — load average 9
+  all three this prompt's own: the `ptl` class family unregistered; the portal routes missing from
+  the signed-out scan (and the pages lacked the signed-out panel); a measurements race — Saved
+  shown before the re-read, so a production chart started straight after copied old values.
+  Evidence copied first. Fixed in e9381f9.
+```
+
+Then, on `e9381f9`'s parent and on `e9381f9`:
+
+```
+portals, reachability, class-prefixes, looks, accounts      196 passed (4.4m)
+portals, reachability (on e9381f9)                          187 passed (3.8m)
+```
+
+- `packages/**` changes for Ritik: migration 0125, Drizzle, constraint tests.
+- `apps/api` existing route changed: `/v1/files/presign|confirm|:id/url` now
+  admit guests with the checks above (they were refused).
+- Shared surfaces: `Sidebar` (draws `PORTAL_GROUP` for roles), `ServerMedia`
+  exports `useFileUrl`, `LookReviewDesk` (server; `Review` exported),
+  `NavIcon`, `lib/nav.ts` (`PORTAL_GROUP`), `lib/role-nav.ts`, `globals.css`
+  (`ptl`); new `Portals`, `SharedCharts`.
+- Deploying: migration 0125. Nothing new to configure.
+- Nothing pushed; CI has not run.
+
+## Prompt 9 (Update 5) — sharing across studios: leads, community, marketplace, shop
+
+Stacked on Prompt 8's branch (`api/u5-09-public-boards`), not merged; nothing pushed.
+
+- [x] 9a. Tables: `0126_public_boards.sql` — private `leads` and `lead_pictures`; published `public_leads`, `public_profiles`, `public_listings`, `public_catalogue_items` (one SELECT-only policy, no write grant, no contact columns); `lead_applications`, `hire_requests`, `listing_enquiries` readable by either party; `moderation_reports`; every write a SECURITY DEFINER function; 31 CHECKs refused by name — `495fc9f`, `344c3a4`
+- [x] 9b. API: leads board, applications, publish / unpublish for profiles, listings and workshop pieces, hire requests (mailed from the freelancer's studio), enquiries, Add to network, reports and moderation, daily limits — `344c3a4`, `cb99c26`
+- [x] 9c. Web: `/gigs` is the Leads board; Community, Marketplace and Shop gain their shared panels; Report on every public card; `/admin/moderation` — `cb99c26`
+- [x] 9d. Tests: API `public-boards.test.ts` (12, three studios and an admin); `rls.test.ts` asserts the shared tables' policy text; web `gigs.spec` rewritten (two studios), `shared-boards.spec` (three browsers, Mailpit) — `344c3a4`, `cb99c26`
+
+**Decisions.**
+- The acting user reaches SQL as `app.current_user`, set transaction-locally
+  by `withOrgContext` only after membership resolves; `app.actor()` raises
+  when it is unset. Platform-admin checks read `users.is_platform_admin` for it.
+- The published policy compares `poster_org_id` with `app.current_org()` (true
+  for every row) rather than `app.current_org() IS NOT NULL`: the latter
+  became a per-row filter that an empty table never runs, so a contextless
+  read returned nothing instead of raising. `rls.test.ts` caught it.
+- A hidden item is invisible to its poster through that policy, so
+  `app.my_published` tells a studio what it published and what was taken down.
+- Rate limits count the day's rows (leads per studio, applications per person,
+  enquiries per studio) instead of a Redis counter: exact, shared by every
+  instance, nothing new to run. Over the limit: 429, `Retry-After`, and the time.
+- Withdrawing a lead keeps it (status `withdrawn`, off the board) so its
+  applications survive; unpublishing a profile, listing or piece deletes the
+  copy, and the conversations keep their own title.
+- Cross-studio notifications are not sent: a notification belongs to one
+  organisation's tables. The poster sees applications on the lead; a hire
+  request is an email to the freelancer.
+- Reference pictures are not on the board, and gigs kept in a browser move
+  without theirs (the import says so): another studio cannot open a file.
+- Ordering from a published workshop goes through Add to network, which makes
+  a vendor in your studio (once, matched on name); cross-studio purchase orders
+  are not built.
+- `/v1/community` already belonged to the Students workspace, so published
+  profiles are `/v1/public-profiles`.
+
+**Runner output, this session, on `cb99c26`** (`caffeinate`):
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db        vitest          Tests  1524 passed (1524)
+apps/api           vitest          Test Files  94 passed (94) / Tests  1661 passed (1661)
+pnpm test:no-skips                 db 1524, api 1661, web 167 spec files — 0 skipped; red only for the llm
+                                   price guard (C.4 (4), Prompt 10)
+apps/web playwright (every spec outside the body-simulation area, 136 files)
+                                   1089 passed (29.4m)
+```
+
+- `packages/**` changes for Ritik: migration 0126, Drizzle, constraint tests,
+  and `rls.test.ts` (the shared tables' policy shapes, asserted by text).
+- `apps/api` existing code changed: `org-context.ts` sets `app.current_user`.
+- Shared surfaces: `GigsBoard` (server), `lib/nav.ts` (Moderation), `globals.css`
+  (`pub`); new `SharedBoards`, `ReportPublic`; the Community, Marketplace and
+  Shop pages render the new panels below what they had.
+- Deploying: migration 0126; make a platform admin with
+  `update users set is_platform_admin = true where email = '<you>'`.
+- Nothing pushed; CI has not run.

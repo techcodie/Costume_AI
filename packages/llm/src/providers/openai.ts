@@ -91,16 +91,24 @@ export const PRICES: Record<OpenAiModel, OpenAiPrice> = {
   // THE DEFAULT. ~$0.16 per full 82-scene run, which is what makes 30 runs fit
   // in a $5 budget.
   'gpt-5-nano': { input: 0.05, cachedInput: 0.005, output: 0.40 },
+  // NOT ON OPENAI'S PRICING PAGE as of 2026-11-20 (developers.openai.com/api/docs/pricing):
+  // these are the 2026-08-14 figures, unverified since. Treat its cost as an
+  // estimate, and check before relying on it.
   'gpt-4.1-nano': { input: 0.10, cachedInput: null, output: 0.40 },
   // ⚠ ROUGHLY 5x THE COST PER RUN OF gpt-5-nano, driven by the 5x output rate
   // and the fact that output dominates our token mix. THIS DOES NOT FIT 30 RUNS
   // IN $5 — at these rates the same budget buys about 6. Selectable on purpose,
   // for a deliberate quality comparison, not as a casual default.
-  'gpt-5-mini': { input: 0.25, cachedInput: null, output: 2.00 },
+  'gpt-5-mini': { input: 0.25, cachedInput: 0.025, output: 2.00 },
 };
 
-/** ISO date the table above was checked. The staleness test reads this. */
-export const PRICES_VERIFIED_AT = '2026-08-14';
+/**
+ * ISO date the table above was checked. The staleness test reads this.
+ * 2026-11-20: gpt-5-nano and gpt-5-mini checked against the Standard table at
+ * developers.openai.com/api/docs/pricing (openai.com/api/pricing answered 403);
+ * gpt-5-mini gained its published cached rate. gpt-4.1-nano is not listed.
+ */
+export const PRICES_VERIFIED_AT = '2026-11-20';
 
 /** How long a price table may go unverified before the build fails. */
 export const PRICE_STALE_AFTER_DAYS = 90;

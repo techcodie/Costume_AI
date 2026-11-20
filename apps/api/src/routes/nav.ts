@@ -56,12 +56,22 @@ export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): vo
     // The caller's own row is visible through users_visible_via_membership —
     // they are a member of the org whose context is set. Absent is impossible.
     if (row === undefined) throw new Error('impossible: the signed-in user is not readable');
+    // Update 5, Prompt 6: who they are as an account, through the auth functions (0123).
+    const [me] = await tx<{ persona: string | null; verified: boolean; is_platform_admin: boolean; answers: Record<string, unknown> }[]>`
+      select persona, verified, is_platform_admin, answers from app.auth_me(${membership.userId}::uuid)`;
+    const roles = await tx<{ project_id: string; role: string; character_id: string | null }[]>`
+      select project_id, role, character_id from app.auth_project_roles(${membership.userId}::uuid, ${membership.orgId}::uuid)`;
     return {
       userId: membership.userId,
       displayName: row.display_name,
       email: row.email,
       role: membership.role,
       orgName: row.org_name,
+      persona: me?.persona ?? null,
+      verified: me?.verified ?? false,
+      isPlatformAdmin: me?.is_platform_admin ?? false,
+      answers: me?.answers ?? {},
+      projectRoles: roles.map((r) => ({ projectId: r.project_id, role: r.role, characterId: r.character_id })),
     };
   }));
 

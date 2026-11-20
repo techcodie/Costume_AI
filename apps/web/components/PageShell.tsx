@@ -93,6 +93,7 @@ import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
 import { MenuBar } from './MenuBar';
+import { VerifyBanner } from './VerifyBanner';
 import { NavIcon } from './NavIcon';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
 import { SectionGuide } from './SectionGuide';
@@ -104,6 +105,7 @@ import { helpFor } from '../lib/help';
 import { navItem, nextOnPath, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { studentItemName } from '../lib/student-nav';
 import { apiFetch, readSession } from '../lib/proxy';
+import { loadProjectRows } from '../lib/project-profile';
 
 interface ProjectFacts {
   id: string;
@@ -140,11 +142,12 @@ async function loadChrome(withContext: boolean): Promise<{
     }
   };
   const [projects, counts, me] = await Promise.all([
-    settle<{ projects?: ProjectFacts[] }>('/v1/projects?limit=200'),
+    // Every page: the switcher offered only the first 200, so a later production could not be switched to.
+    loadProjectRows<ProjectFacts>(session),
     settle<{ counts?: NavCounts }>(`/v1/nav-counts?projectId=${encodeURIComponent(session.projectId)}`),
     settle<SidebarMe>('/v1/me'),
   ]);
-  const all = projects?.projects ?? [];
+  const all = projects.ok ? projects.value : [];
   const current = all.find((p) => p.id === session.projectId) ?? null;
   let typeLabel: string | null = null;
   if (withContext && current?.contentType != null) {
@@ -240,7 +243,8 @@ export async function PageShell({
             says so on every page or it is a lie on the ones it does not. Reads
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
-        {students ? null : <MenuBar active={active} counts={menuCounts} />}
+        {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} />}
+        {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
         <PageCrumbs
           production={production}
           section={sec}

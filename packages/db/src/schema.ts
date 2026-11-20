@@ -95,6 +95,9 @@ export const users = pgTable('users', {
   email: text('email').notNull(),
   displayName: text('display_name'),
   createdAt,
+  persona: text('persona'),
+  isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
+  emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);
@@ -4714,3 +4717,1033 @@ export const vendorCostLines = pgTable('vendor_cost_lines', {
     foreignColumns: [vendorCostSheets.id, vendorCostSheets.vendorId] }).onDelete('cascade'),
   index('vendor_cost_lines_sheet_idx').on(t.sheetId),
 ]);
+
+/* ── Update 5 · Prompt 2a — files the team owns, and the audit log (0118) ── */
+
+export const orgFiles = pgTable('org_files', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  byteSize: bigint('byte_size', { mode: 'number' }).notNull(),
+  contentType: text('content_type').notNull(),
+  originalName: text('original_name').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const auditEvents = pgTable('audit_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  actorUserId: uuid('actor_user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  action: text('action').notNull(),
+  targetKind: text('target_kind').notNull(),
+  targetId: text('target_id').notNull(),
+  createdAt,
+});
+
+/* ── Update 5 · Prompt 2b — the mail outbox (0119) ── */
+
+export const mailOutbox = pgTable('mail_outbox', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  toEmail: text('to_email').notNull(),
+  replyTo: text('reply_to'),
+  subject: text('subject').notNull(),
+  textBody: text('text_body').notNull(),
+  htmlBody: text('html_body'),
+  attachments: jsonb('attachments').notNull().default(sql`'[]'::jsonb`),
+  kind: text('kind').notNull(),
+  status: text('status').notNull().default('queued'),
+  attempts: integer('attempts').notNull().default(0),
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+  lastError: text('last_error'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+});
+
+/* ── Update 5 · Prompt 3 — a production's records (0120) ── */
+
+export const projectDetails = pgTable('project_details', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  season: text('season'),
+  episodes: integer('episodes'),
+  runtimeMinutes: integer('runtime_minutes'),
+  language: text('language'),
+  setting: text('setting'),
+  releaseOn: date('release_on'),
+  shootStart: date('shoot_start'),
+  shootEnd: date('shoot_end'),
+  logline: text('logline'),
+  producer: text('producer'),
+  bannerFileId: uuid('banner_file_id'),
+  currency: text('currency').notNull().default('INR'),
+  movieBudgetMinor: bigint('movie_budget_minor', { mode: 'number' }),
+  designerFeeMinor: bigint('designer_fee_minor', { mode: 'number' }),
+  designerFeeExclGst: boolean('designer_fee_excl_gst').notNull(),
+  teamFeeMinor: bigint('team_fee_minor', { mode: 'number' }),
+  teamFeeExclGst: boolean('team_fee_excl_gst').notNull(),
+  gstPercent: numeric('gst_percent', { precision: 5, scale: 2 }),
+  draft: text('draft'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const projectTeamMembers = pgTable('project_team_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  name: text('name').notNull(),
+  role: text('role'),
+  department: text('department'),
+  mobile: text('mobile'),
+  email: text('email'),
+  city: text('city'),
+  fromOn: date('from_on'),
+  toOn: date('to_on'),
+  reportsTo: uuid('reports_to'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const teamMemberDocuments = pgTable('team_member_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  memberId: uuid('member_id').notNull(),
+  kind: text('kind').notNull(),
+  fileId: uuid('file_id').notNull(),
+  consentAt: timestamp('consent_at', { withTimezone: true }).notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const projectLocations = pgTable('project_locations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  name: text('name').notNull(),
+  address: text('address'),
+  intExt: text('int_ext'),
+  scenesNote: text('scenes_note'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const projectSongs = pgTable('project_songs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  sceneKey: text('scene_key'),
+  singer: text('singer'),
+  choreographer: text('choreographer'),
+  looksNote: text('looks_note'),
+  youtubeUrl: text('youtube_url'),
+  audioFileId: uuid('audio_file_id'),
+  audioName: text('audio_name'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const merchPlanItems = pgTable('merch_plan_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  imageFileId: uuid('image_file_id'),
+  category: text('category'),
+  forWhom: text('for_whom'),
+  name: text('name'),
+  colour: text('colour'),
+  graphics: text('graphics'),
+  embroidery: text('embroidery'),
+  sizes: jsonb('sizes').notNull().default(sql`'{}'::jsonb`),
+  unitBudgetMinor: bigint('unit_budget_minor', { mode: 'number' }),
+  currency: text('currency').notNull().default('INR'),
+  review: text('review').notNull().default('Pending'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const brandDeals = pgTable('brand_deals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  brand: text('brand').notNull(),
+  product: text('product'),
+  characterId: uuid('character_id'),
+  sceneKey: text('scene_key'),
+  dialogue: text('dialogue'),
+  dealType: text('deal_type'),
+  valueMinor: bigint('value_minor', { mode: 'number' }),
+  currency: text('currency').notNull().default('INR'),
+  contactName: text('contact_name'),
+  phone: text('phone'),
+  email: text('email'),
+  status: text('status').notNull().default('In talks'),
+  imageFileId: uuid('image_file_id'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const projectTerms = pgTable('project_terms', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  word: text('word').notNull(),
+  meaning: text('meaning'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const proposals = pgTable('proposals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  intro: text('intro'),
+  sectionsOff: text('sections_off').array().notNull().default(sql`'{}'::text[]`),
+  status: text('status').notNull().default('draft'),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  sentToHouseId: uuid('sent_to_house_id'),
+  sendMailId: uuid('send_mail_id'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const proposalTimelineSteps = pgTable('proposal_timeline_steps', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  proposalId: uuid('proposal_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  whenText: text('when_text'),
+  what: text('what'),
+  detail: text('detail'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const proposalRefs = pgTable('proposal_refs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  proposalId: uuid('proposal_id').notNull(),
+  moodboardImageId: uuid('moodboard_image_id').notNull(),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const proposalVersions = pgTable('proposal_versions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  proposalId: uuid('proposal_id').notNull(),
+  snapshot: jsonb('snapshot').notNull(),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const plannedScenes = pgTable('planned_scenes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  numberLabel: text('number_label'),
+  title: text('title').notNull(),
+  characters: text('characters').array().notNull().default(sql`'{}'::text[]`),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0121 · Update 5, Prompt 4 — knowledge, library and inspiration (see the migration). */
+
+export const kbFolders = pgTable('kb_folders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  name: text('name').notNull(),
+  category: text('category'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const kbArticles = pgTable('kb_articles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  folderId: uuid('folder_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  body: text('body'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const glossaryTerms = pgTable('glossary_terms', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  term: text('term').notNull(),
+  category: text('category'),
+  definition: text('definition'),
+  onSet: text('on_set'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const glossaryNotes = pgTable('glossary_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  termKey: text('term_key').notNull(),
+  note: text('note').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const glossaryPictures = pgTable('glossary_pictures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  termKey: text('term_key').notNull(),
+  fileId: uuid('file_id').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const videoFolders = pgTable('video_folders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  name: text('name').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const savedVideos = pgTable('saved_videos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  folderId: uuid('folder_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  videoUrl: text('video_url'),
+  fileId: uuid('file_id'),
+  fileName: text('file_name'),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const referencePictures = pgTable('reference_pictures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  note: text('note'),
+  fileId: uuid('file_id').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const inspirationItems = pgTable('inspiration_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  url: text('url'),
+  caption: text('caption'),
+  category: text('category').notNull(),
+  platform: text('platform').notNull(),
+  fileId: uuid('file_id'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const userPreferences = pgTable('user_preferences', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  key: text('key').notNull(),
+  value: jsonb('value').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0122 · Update 5, Prompt 5 — operations, houses, people, the cart, briefs and transcripts (see the migration). */
+
+export const paperBills = pgTable('paper_bills', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  kind: text('kind').notNull(),
+  party: text('party'),
+  reference: text('reference'),
+  billOn: date('bill_on'),
+  amountMinor: bigint('amount_minor', { mode: 'number' }),
+  currency: text('currency').notNull().default('INR'),
+  category: text('category'),
+  payMode: text('pay_mode'),
+  paidBy: text('paid_by'),
+  note: text('note'),
+  projectId: uuid('project_id'),
+  sceneKey: text('scene_key'),
+  characterId: uuid('character_id'),
+  fileId: uuid('file_id'),
+  fileName: text('file_name'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const bankStatements = pgTable('bank_statements', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  bank: text('bank').notNull(),
+  last4: text('last4'),
+  fromOn: date('from_on'),
+  toOn: date('to_on'),
+  fileId: uuid('file_id'),
+  fileName: text('file_name'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const merchDesignProduction = pgTable('merch_design_production', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  designId: uuid('design_id').notNull(),
+  printType: text('print_type'),
+  characterId: uuid('character_id'),
+  sceneKey: text('scene_key'),
+  sizes: jsonb('sizes').notNull().default(sql`'{}'::jsonb`),
+  unitCostMinor: bigint('unit_cost_minor', { mode: 'number' }),
+  currency: text('currency').notNull().default('INR'),
+  leadTimeText: text('lead_time_text'),
+  notes: text('notes'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const houseProfiles = pgTable('house_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  houseId: uuid('house_id').notNull(),
+  about: text('about'),
+  contactName: text('contact_name'),
+  contactRole: text('contact_role'),
+  email: text('email'),
+  phone: text('phone'),
+  website: text('website'),
+  formats: text('formats').array().notNull().default(sql`'{}'::text[]`),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const talentDocuments = pgTable('talent_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  talentId: uuid('talent_id').notNull(),
+  fileId: uuid('file_id').notNull(),
+  fileName: text('file_name'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const talentNotes = pgTable('talent_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  talentId: uuid('talent_id').notNull(),
+  body: text('body').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const talentCharges = pgTable('talent_charges', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  talentId: uuid('talent_id').notNull(),
+  service: text('service').notNull(),
+  unit: text('unit'),
+  chargeText: text('charge_text'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const shopSaves = pgTable('shop_saves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  userId: uuid('user_id').notNull(),
+  itemId: uuid('item_id').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const shopCartItems = pgTable('shop_cart_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  userId: uuid('user_id').notNull(),
+  itemId: uuid('item_id').notNull(),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const imageBriefs = pgTable('image_briefs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  referenceFileId: uuid('reference_file_id'),
+  referenceName: text('reference_name'),
+  prompt: text('prompt'),
+  size: text('size').notNull().default('1024'),
+  highestMarker: integer('highest_marker').notNull().default(0),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const imageBriefMarkers = pgTable('image_brief_markers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  briefId: uuid('brief_id').notNull(),
+  n: integer('n').notNull(),
+  x: numeric('x', { precision: 5, scale: 2 }).notNull(),
+  y: numeric('y', { precision: 5, scale: 2 }).notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const transcriptVideos = pgTable('transcript_videos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  videoUrl: text('video_url'),
+  fileId: uuid('file_id'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const transcripts = pgTable('transcripts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  videoId: uuid('video_id'),
+  title: text('title').notNull(),
+  folder: text('folder').notNull().default('Transcripts'),
+  transcribedBy: text('transcribed_by').notNull().default('person'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const transcriptLines = pgTable('transcript_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  transcriptId: uuid('transcript_id').notNull(),
+  atText: text('at_text'),
+  text: text('text').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0123 · Update 5, Prompt 6 — accounts for the eight roles (see the migration). */
+
+export const userCredentials = pgTable('user_credentials', {
+  userId: uuid('user_id').primaryKey(),
+  passwordHash: text('password_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const sessions = pgTable('sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull(),
+  orgId: uuid('org_id').notNull(),
+  secretHash: text('secret_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  userAgent: text('user_agent'),
+});
+
+export const emailTokens = pgTable('email_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+});
+
+export const userProfileAnswers = pgTable('user_profile_answers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull(),
+  persona: text('persona').notNull(),
+  questionKey: text('question_key').notNull(),
+  answer: jsonb('answer').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const invitations = pgTable('invitations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id'),
+  email: text('email').notNull(),
+  persona: text('persona').notNull(),
+  projectRole: text('project_role').notNull(),
+  characterId: uuid('character_id'),
+  tokenHash: text('token_hash').notNull(),
+  invitedBy: uuid('invited_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  acceptedBy: uuid('accepted_by'),
+});
+
+export const projectMembers = pgTable('project_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  role: text('role').notNull(),
+  characterId: uuid('character_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0124 · Update 5, Prompt 7 — messages and notifications (see the migration). */
+
+export const discussionGroups = pgTable('discussion_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id'),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('custom'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const discussionMembers = pgTable('discussion_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  userId: uuid('user_id'),
+  email: text('email'),
+  displayName: text('display_name').notNull(),
+  kind: text('kind').notNull().default('team'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const discussionMessages = pgTable('discussion_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  clientId: text('client_id'),
+  authorId: uuid('author_id').notNull(),
+  body: text('body'),
+  fileId: uuid('file_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+});
+
+export const discussionDecisions = pgTable('discussion_decisions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  messageId: uuid('message_id').notNull(),
+  state: text('state').notNull(),
+  byUser: uuid('by_user').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const discussionComments = pgTable('discussion_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  messageId: uuid('message_id').notNull(),
+  byUser: uuid('by_user').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  body: text('body').notNull(),
+});
+
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  body: text('body'),
+  link: text('link'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+});
+
+export const notificationPrefs = pgTable('notification_prefs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').notNull(),
+  email: boolean('email').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const talentMessages = pgTable('talent_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  talentId: uuid('talent_id').notNull(),
+  clientId: text('client_id'),
+  authorId: uuid('author_id').notNull(),
+  body: text('body').notNull(),
+  mailId: uuid('mail_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const callRequests = pgTable('call_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  topic: text('topic').notNull(),
+  onDate: date('on_date').notNull(),
+  atTime: text('at_time').notNull(),
+  minutes: integer('minutes').notNull(),
+  timeZone: text('time_zone').notNull(),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  page: text('page'),
+  mailId: uuid('mail_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const careMessages = pgTable('care_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  subject: text('subject').notNull(),
+  body: text('body').notNull(),
+  contact: text('contact'),
+  page: text('page'),
+  mailId: uuid('mail_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0125 · Update 5, Prompt 8 — the portals and look reviews (see the migration). */
+
+export const lookReviews = pgTable('look_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  costumeId: uuid('costume_id').notNull(),
+  pictureFileId: uuid('picture_file_id'),
+  highestMarker: integer('highest_marker').notNull().default(0),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const lookReviewRounds = pgTable('look_review_rounds', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  reviewId: uuid('review_id').notNull(),
+  kind: text('kind').notNull(),
+  byUser: uuid('by_user').notNull(),
+  asRole: text('as_role').notNull(),
+  toRoles: text('to_roles').array().notNull().default(sql`'{}'::text[]`),
+  note: text('note'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const lookReviewMarkers = pgTable('look_review_markers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  roundId: uuid('round_id').notNull(),
+  reviewId: uuid('review_id').notNull(),
+  n: integer('n').notNull(),
+  x: numeric('x', { precision: 5, scale: 2 }).notNull(),
+  y: numeric('y', { precision: 5, scale: 2 }).notNull(),
+  note: text('note').notNull(),
+});
+
+export const castMeasurementSets = pgTable('cast_measurement_sets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').notNull(),
+  projectId: uuid('project_id'),
+  name: text('name').notNull(),
+  values: jsonb('values').notNull().default(sql`'{}'::jsonb`),
+  sharedAt: timestamp('shared_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const castGalleryItems = pgTable('cast_gallery_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  fileId: uuid('file_id').notNull(),
+  kind: text('kind').notNull(),
+  movie: text('movie'),
+  scene: text('scene'),
+  role: text('role'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  note: text('note'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const personalBoards = pgTable('personal_boards', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  name: text('name').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const personalBoardImages = pgTable('personal_board_images', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  boardId: uuid('board_id').notNull(),
+  fileId: uuid('file_id').notNull(),
+  caption: text('caption'),
+  positionKey: text('position_key').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0126 · Update 5, Prompt 9 — leads, published copies, cross-studio conversations, moderation (see the migration). */
+
+export const leads = pgTable('leads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: text('client_id'),
+  title: text('title').notNull(),
+  category: text('category').notNull(),
+  budgetText: text('budget_text'),
+  neededBy: date('needed_by'),
+  place: text('place'),
+  brief: text('brief'),
+  needs: text('needs').array().notNull().default(sql`'{}'::text[]`),
+  deliverables: text('deliverables').array().notNull().default(sql`'{}'::text[]`),
+  contactName: text('contact_name'),
+  contactRole: text('contact_role'),
+  contactEmail: text('contact_email'),
+  contactPhone: text('contact_phone'),
+  status: text('status').notNull().default('open'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const leadPictures = pgTable('lead_pictures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  leadId: uuid('lead_id').notNull(),
+  fileId: uuid('file_id').notNull(),
+  position: integer('position').notNull().default(0),
+});
+
+export const publicLeads = pgTable('public_leads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  leadId: uuid('lead_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  posterName: text('poster_name').notNull(),
+  title: text('title').notNull(),
+  category: text('category').notNull(),
+  budgetText: text('budget_text'),
+  neededBy: date('needed_by'),
+  place: text('place'),
+  brief: text('brief'),
+  needs: text('needs').array().notNull().default(sql`'{}'::text[]`),
+  deliverables: text('deliverables').array().notNull().default(sql`'{}'::text[]`),
+  status: text('status').notNull(),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const leadApplications = pgTable('lead_applications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicLeadId: uuid('public_lead_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  applicantOrgId: uuid('applicant_org_id').notNull(),
+  applicantUserId: uuid('applicant_user_id').notNull(),
+  applicantName: text('applicant_name').notNull(),
+  leadTitle: text('lead_title').notNull(),
+  message: text('message').notNull(),
+  portfolioUrl: text('portfolio_url'),
+  status: text('status').notNull().default('new'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const publicProfiles = pgTable('public_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  talentId: uuid('talent_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  posterName: text('poster_name').notNull(),
+  name: text('name').notNull(),
+  role: text('role').notNull(),
+  headline: text('headline'),
+  skills: text('skills').array().notNull().default(sql`'{}'::text[]`),
+  rateNote: text('rate_note'),
+  city: text('city'),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const hireRequests = pgTable('hire_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicProfileId: uuid('public_profile_id'),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  requesterOrgId: uuid('requester_org_id').notNull(),
+  requesterUserId: uuid('requester_user_id').notNull(),
+  requesterName: text('requester_name').notNull(),
+  profileName: text('profile_name').notNull(),
+  message: text('message').notNull(),
+  mailId: uuid('mail_id'),
+  status: text('status').notNull().default('new'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const publicListings = pgTable('public_listings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  listingId: uuid('listing_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  posterName: text('poster_name').notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  maker: text('maker'),
+  material: text('material'),
+  priceMinor: bigint('price_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  sizes: text('sizes').array().notNull().default(sql`'{}'::text[]`),
+  category: text('category').notNull(),
+  badge: text('badge'),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const listingEnquiries = pgTable('listing_enquiries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicListingId: uuid('public_listing_id'),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  enquirerOrgId: uuid('enquirer_org_id').notNull(),
+  enquirerUserId: uuid('enquirer_user_id').notNull(),
+  listingTitle: text('listing_title').notNull(),
+  kind: text('kind').notNull(),
+  message: text('message').notNull(),
+  contactName: text('contact_name').notNull(),
+  contactEmail: text('contact_email').notNull(),
+  status: text('status').notNull().default('new'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const publicCatalogueItems = pgTable('public_catalogue_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  posterName: text('poster_name').notNull(),
+  workshopName: text('workshop_name').notNull(),
+  workshopCity: text('workshop_city'),
+  name: text('name').notNull(),
+  description: text('description'),
+  priceMinor: bigint('price_minor', { mode: 'number' }),
+  currency: text('currency'),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const moderationReports = pgTable('moderation_reports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  reporterOrgId: uuid('reporter_org_id').notNull(),
+  reporterUserId: uuid('reporter_user_id').notNull(),
+  targetKind: text('target_kind').notNull(),
+  targetId: uuid('target_id').notNull(),
+  reason: text('reason').notNull(),
+  note: text('note'),
+  status: text('status').notNull().default('open'),
+  resolvedBy: uuid('resolved_by'),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

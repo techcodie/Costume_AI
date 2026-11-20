@@ -53,7 +53,7 @@ export const NO_ORG_CONTEXT = 'no organisation context is set';
 export interface Membership {
   userId: string;
   orgId: string;
-  role: 'owner' | 'admin' | 'designer' | 'viewer';
+  role: 'owner' | 'admin' | 'designer' | 'viewer' | 'guest';
 }
 
 export class NoMembershipError extends Error {
@@ -88,6 +88,9 @@ export async function withOrgContext<T>(
       select role from memberships where user_id = ${userId}::uuid`;
     const role = rows[0]?.role;
     if (role === undefined) throw new NoMembershipError(userId, orgId);
+    // The acting user, for the SECURITY DEFINER functions that write across
+    // studios (0126, app.actor()). Set only now that the membership is real.
+    await tx`select set_config('app.current_user', ${userId}, true)`;
 
     return body(tx as OrgTx, { userId, orgId, role });
   }) as T;

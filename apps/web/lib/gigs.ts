@@ -3,13 +3,9 @@
  * a designer or a studio posts for freelancers, tailors and studios to take
  * up.
  *
- * A gig board is shared across organisations by nature, and nothing is yet
- * (decision D15). So until it is, the board holds the gigs you post, kept in
- * this browser under the organisation (`org:<orgId>:gigs`), and it says that
- * nobody else sees them and that nobody can apply yet.
- *
- * Every gig has an id minted when it is posted; a reference picture is a file
- * kept in this browser, by its id. No React here.
+ * Shared across studios since Update 5, Prompt 9 (the server's leads and
+ * public_leads). `Gig` is the shape a browser kept before (`org:<orgId>:gigs`),
+ * read only to move it to the server, where it arrives unpublished. No React here.
  */
 
 export const GIGS_COLLECTION = 'gigs';

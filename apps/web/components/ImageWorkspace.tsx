@@ -8,13 +8,13 @@
  * GENERATE IS NOT CONNECTED (D13): its button is there, disabled, and says so.
  * The design drew a stand-in picture on a canvas and filed it as generated,
  * and counted "generations left" on a plan; neither is copied. What is real:
- * the brief is kept (in this browser, Preview), the marked-up picture can be
+ * the brief is saved for the team (Update 5, Prompt 5), the marked-up picture can be
  * downloaded and the whole prompt copied, for an illustrator or for whichever
  * image service is chosen.
  *
  * The design's library was sample stock pictures from two named stock sites.
- * Here the library is your own pictures kept in this browser — the glossary's
- * pictures and the references that are pictures — and any picture can be
+ * Here the library is your own pictures, saved for the team — the glossary's
+ * pictures and the reference pictures — and any picture can be
  * uploaded or dropped on the reference. The stock sites are not connected.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -25,10 +25,15 @@ import {
   type ImageBrief, type Marker,
 } from '../lib/image-briefs';
 import { EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS, type GlossaryDoc, type Reference } from '../lib/knowledge';
-import { deleteFile, newId, orgKey, putFile, readFile } from '../lib/preview-store';
+import { newId } from '../lib/preview-store';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
-import { usePreviewDoc } from '../lib/use-preview-doc';
-import { PreviewImage, PreviewNote, toast } from './Preview';
+import { fileUrl, removeUploadedFile, uploadFile } from '../lib/files';
+import { useKeptCollection } from '../lib/use-kept-collection';
+import { useKnowledge } from '../lib/use-knowledge';
+import { toast } from './Preview';
+import { KeptImports } from './KeptImports';
+import { RecordNote } from './RecordNote';
+import { ServerImage } from './ServerMedia';
 
 interface Picture { key: string; fileId: string; title: string; kind: 'Glossary' | 'References' }
 interface Draft {
@@ -51,14 +56,13 @@ function cssToken(name: string, fallback: string): string {
 }
 
 export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement {
-  const briefs = usePreviewDoc<ImageBrief[]>(orgKey(orgId, IMAGE_BRIEFS), []);
-  const glossary = usePreviewDoc<GlossaryDoc>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.glossary), EMPTY_GLOSSARY);
-  const refs = usePreviewDoc<Reference[]>(orgKey(orgId, KNOWLEDGE_COLLECTIONS.references), []);
+  const briefs = useKeptCollection<ImageBrief[]>(IMAGE_BRIEFS, null, []);
+  const glossary = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
+  const refs = useKnowledge<Reference[]>(KNOWLEDGE_COLLECTIONS.references, []);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [refUrl, setRefUrl] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<(typeof KINDS)[number]>('All');
-  const [imageIds, setImageIds] = useState<Set<string> | null>(null);
   const [dragging, setDragging] = useState(false);
   const [listening, setListening] = useState(false);
   const [canListen, setCanListen] = useState(false);
@@ -90,21 +94,9 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
       ids.map((fileId): Picture => ({ key: `g:${termKey}:${fileId}`, fileId, title: termName(termKey), kind: 'Glossary' }))),
     ...refs.value.filter((r) => r.fileId !== '').map((r): Picture => ({ key: `r:${r.id}`, fileId: r.fileId, title: r.title, kind: 'References' })),
   ];
-  const candidateIds = candidates.map((c) => c.fileId).join(',');
-
-  // Only pictures: a reference can be any file, so each is checked by what it holds.
-  useEffect(() => {
-    let live = true;
-    const ids = candidateIds === '' ? [] : candidateIds.split(',');
-    void Promise.all(ids.map(async (id) => ({ id, blob: await readFile(id) }))).then((read) => {
-      if (live) setImageIds(new Set(read.filter((r) => r.blob !== null && r.blob.type.startsWith('image/')).map((r) => r.id)));
-    });
-    return () => { live = false; };
-  }, [candidateIds]);
-
   const needle = q.trim().toLowerCase();
-  const pictures = candidates.filter((p) => (imageIds?.has(p.fileId) ?? false)
-    && (kind === 'All' || p.kind === kind)
+  // Every one is an uploaded picture: the server refuses any other kind of file in either place.
+  const pictures = candidates.filter((p) => (kind === 'All' || p.kind === kind)
     && (needle === '' || p.title.toLowerCase().includes(needle)));
 
   const takeBlob = (blob: Blob, name: string): void => {
@@ -112,10 +104,12 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
     setDraft((d) => ({ ...d, ref: { blob, name, fileId: null }, markers: [], highest: 0 }));
   };
   const takePicture = (p: Picture): void => {
-    void readFile(p.fileId).then((blob) => {
-      if (blob === null) { toast('That picture is not kept in this browser any more.'); return; }
+    void (async () => {
+      const at = await fileUrl(p.fileId);
+      const blob = 'url' in at ? await fetch(at.url).then((r) => (r.ok ? r.blob() : null)).catch(() => null) : null;
+      if (blob === null) { toast('That picture could not be read; try again.'); return; }
       takeBlob(blob, p.title);
-    });
+    })();
   };
 
   const placeMarker = (x: number, y: number): void => {
@@ -154,13 +148,12 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
     if (draft.ref !== null) {
       if (draft.ref.fileId !== null) fileId = draft.ref.fileId;
       else {
-        const put = await putFile(draft.ref.blob);
-        if (put === null) { setProblem('This browser could not keep the picture.'); return; }
-        fileId = put;
+        const blob = draft.ref.blob;
+        const up = await uploadFile(new File([blob], draft.ref.name || 'reference', { type: blob.type }), { kind: 'picture' });
+        if (!up.ok) { setProblem(`The picture was not uploaded: ${up.error}`); return; }
+        fileId = up.file.id;
       }
     }
-    // The picture this brief no longer uses is its own copy, so it goes.
-    if (before !== undefined && before.referenceFileId !== '' && before.referenceFileId !== fileId) void deleteFile(before.referenceFileId);
     const brief: ImageBrief = {
       id: draft.id ?? newId(),
       referenceFileId: fileId,
@@ -171,15 +164,24 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
       size: draft.size,
       savedAt: new Date().toISOString(),
     };
-    await briefs.save(before === undefined ? [brief, ...briefs.value] : briefs.value.map((b) => (b.id === brief.id ? brief : b)));
+    if (!(await briefs.save(before === undefined ? [brief, ...briefs.value] : briefs.value.map((b) => (b.id === brief.id ? brief : b))))) {
+      setProblem('The brief was not saved; the reason is above.');
+      return;
+    }
+    // The picture this brief no longer uses was its own copy, so it goes once the brief no longer names it.
+    if (before !== undefined && before.referenceFileId !== '' && before.referenceFileId !== fileId) void removeUploadedFile(before.referenceFileId);
     setDraft((d) => ({ ...d, id: brief.id, ref: d.ref === null ? null : { ...d.ref, fileId: fileId === '' ? null : fileId } }));
-    toast('Brief saved, kept in this browser.');
+    toast('Brief saved for your team.');
   };
 
   const open = (b: ImageBrief): void => {
-    const load = b.referenceFileId === '' ? Promise.resolve(null) : readFile(b.referenceFileId);
-    void load.then((blob) => {
-      if (b.referenceFileId !== '' && blob === null) toast('This brief’s picture is not kept in this browser any more.');
+    const load = async (): Promise<Blob | null> => {
+      if (b.referenceFileId === '') return null;
+      const at = await fileUrl(b.referenceFileId);
+      return 'url' in at ? fetch(at.url).then((res) => (res.ok ? res.blob() : null)).catch(() => null) : null;
+    };
+    void load().then((blob) => {
+      if (b.referenceFileId !== '' && blob === null) toast('This brief’s picture could not be read; try again.');
       setDraft({
         id: b.id,
         ref: blob === null ? null : { blob, name: b.referenceName, fileId: b.referenceFileId },
@@ -189,7 +191,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
   };
 
   const remove = (b: ImageBrief): void => {
-    if (b.referenceFileId !== '') void deleteFile(b.referenceFileId);
+    // The server removes the brief's markers and its picture with it.
     void briefs.save(briefs.value.filter((x) => x.id !== b.id));
     if (draft.id === b.id) setDraft(EMPTY_DRAFT);
   };
@@ -233,7 +235,9 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
 
   return (
     <div className="iws" data-testid="image-workspace">
-      <PreviewNote state={briefs.state} what="Image briefs" />
+      <RecordNote state={briefs.state} what="Image briefs" />
+      {briefs.error === null ? null : <p className="prj__note" role="alert" data-testid="iws-save-error">Not saved: {briefs.error}</p>}
+      <KeptImports orgId={orgId} collection={IMAGE_BRIEFS} onMoved={briefs.reload} />
       <div className="iws__wrap">
         <section className="iws__panel iws__lib" aria-label="Your pictures">
           <h3 className="iws__title">Your pictures</h3>
@@ -243,9 +247,11 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
               <button key={k} type="button" className={`ask__chip${kind === k ? ' is-on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{k}</button>
             ))}
           </div>
-          {imageIds === null ? <p className="know__hint">Reading this browser…</p> : pictures.length === 0 ? (
+          <RecordNote state={glossary.state === 'unavailable' || refs.state === 'unavailable' ? 'unavailable' : 'ready'} what="Your glossary and reference pictures" />
+          {glossary.state === 'loading' || refs.state === 'loading' ? <p className="know__hint">Reading your pictures…</p>
+            : glossary.state === 'unavailable' || refs.state === 'unavailable' ? null : pictures.length === 0 ? (
             <p className="know__hint" data-testid="iws-no-pictures">
-              {candidates.length === 0 ? 'No pictures kept yet: add them to glossary terms or references, or upload one here.' : 'No pictures match.'}
+              {candidates.length === 0 ? 'No pictures yet: add them to glossary terms or references, or upload one here.' : 'No pictures match.'}
             </p>
           ) : (
             <ul className="iws__pictures">
@@ -260,7 +266,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
                     data-testid="iws-picture"
                     data-picture={p.key}
                   >
-                    <PreviewImage fileId={p.fileId} alt="" className="iws__thumb" />
+                    <ServerImage fileId={p.fileId} alt="" className="iws__thumb" quiet />
                     <span>{p.title}</span>
                   </button>
                 </li>
@@ -388,7 +394,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
             <ul className="iws__brief-list">
               {briefs.value.map((b) => (
                 <li key={b.id} className={`iws__brief${draft.id === b.id ? ' is-open' : ''}`} data-testid="iws-brief" data-brief={b.id}>
-                  {b.referenceFileId === '' ? <span className="iws__thumb iws__thumb--none">No picture</span> : <PreviewImage fileId={b.referenceFileId} alt="" className="iws__thumb" />}
+                  {b.referenceFileId === '' ? <span className="iws__thumb iws__thumb--none">No picture</span> : <ServerImage fileId={b.referenceFileId} alt="" className="iws__thumb" quiet />}
                   <div>
                     <b>{briefTitle(b)}</b>
                     <small>{b.markers.length} marker{b.markers.length === 1 ? '' : 's'} · {IMAGE_SIZES.find((s) => s.value === b.size)?.label ?? `${b.size} px`}</small>

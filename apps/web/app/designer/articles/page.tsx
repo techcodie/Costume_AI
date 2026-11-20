@@ -6,8 +6,8 @@
  * Saved links are the saved articles table, with chips per production (real
  * counts, and "Untagged"), each opened in a new tab. E-commerce bookmarks and
  * favourite brands are their own pages with their tables. The knowledge base,
- * the glossary's own terms, notes and pictures, videos and references are kept
- * in this browser until their tables exist, and each tab says so. The glossary
+ * the glossary's own terms, notes and pictures, videos and references are
+ * saved for the team (Update 5, Prompt 4: `lib/use-knowledge.ts`). The glossary
  * tab also keeps the product's own terms and the production's measurement
  * library, as it did.
  */

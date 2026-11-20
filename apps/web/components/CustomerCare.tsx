@@ -28,7 +28,7 @@ export function CustomerCare({ me }: { me: { name: string; email: string } }): R
           ))}
         </dl>
         <p className="prj__note" data-testid="care-not-set">
-          The team&rsquo;s email, phone and hours are still to be decided (D19), so nothing on this page can reach them yet.
+          The team&rsquo;s phone and hours are still to be set (D19). A message or a call request below does reach them, by email.
         </p>
       </section>
 

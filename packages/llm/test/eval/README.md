@@ -302,8 +302,8 @@ cost guards is designed to that number rather than to a general principle.
 | model | input | cached input | output | fits 30 runs in $5? |
 |---|---|---|---|---|
 | `gpt-5-nano` | $0.05 | $0.005 | $0.40 | yes — the default |
-| `gpt-4.1-nano` | $0.10 | — | $0.40 | yes |
-| `gpt-5-mini` | $0.25 | — | $2.00 | **no — roughly 5x per run** |
+| `gpt-4.1-nano` | $0.10 | — | $0.40 | yes (not on the pricing page as of 2026-11-20; unverified since 2026-08-14) |
+| `gpt-5-mini` | $0.25 | $0.025 | $2.00 | **no — roughly 5x per run** |
 
 Per million tokens, verified against OpenAI's published pricing on
 **2026-08-14**. A test hard-fails once that date is more than 90 days old,

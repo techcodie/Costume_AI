@@ -6,10 +6,12 @@
  * route), each waiting for review; a picture added to a look; markers numbered
  * across the whole review — the second round's marker is 3, never a second 1,
  * and after a reload the next is 4; a marker with no note refused in words;
- * notes typed key by key and kept "for" the roles chosen, the director named
- * beside the role; approving offered only as the designer, director or
- * producer; the status following the latest round, on the review and in the
- * list; everything surviving a reload; and the page saying nobody receives it.
+ * notes typed key by key and sent "for" the roles chosen, the director named
+ * beside the role; every round written AS your own role on the production
+ * (a studio member with none is the designer) — nobody chooses it; the status
+ * following the latest round, on the review and in the list; everything on
+ * the server, surviving a reload. Who may approve, and who is told, is
+ * portals.spec.ts (Update 5, Prompt 8).
  */
 import { expect, test } from '@playwright/test';
 
@@ -19,7 +21,7 @@ import { withOwner } from './moodboard-helpers';
 /** A 64 × 32 picture, made for the image workspace's test. */
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAATklEQVR4nO3PUQkAIBTAwBfbTCYxliH8OITBAtzm7PV1wwUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjx2AWt+UOKrtlebAAAAAElFTkSuQmCC';
 
-test('a look is reviewed in rounds numbered across the review, approved as a chosen role, and nothing is sent', async ({ page, context }) => {
+test('a look is reviewed in rounds numbered across the review, written as your own role, and kept on the server', async ({ page, context }) => {
   const org = await seedOrg('looks');
   await useSession(context, org);
   const ids = await withOwner(async (sql) => {
@@ -56,7 +58,8 @@ test('a look is reviewed in rounds numbered across the review, approved as a cho
   await expect(look(made.wedding).getByTestId('lrv-look-status')).toHaveText('Waiting for review');
   await look(made.wedding).click();
   await expect(page.getByTestId('lrv-review')).toHaveAttribute('data-look', made.wedding);
-  await expect(page.getByTestId('lrv-not-sent')).toContainText('nobody receives these notes');
+  await expect(page.getByTestId('lrv-sent')).toContainText('Notes reach the people on this production in the roles they are for');
+  await expect(page.getByTestId('lrv-as')).toHaveText('You write as Designer: your role on this production.');
   await expect(page.getByTestId('project-tab-looks')).toHaveAttribute('aria-current', 'page');
 
   await page.getByTestId('lrv-upload').setInputFiles({ name: 'fitting.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
@@ -77,10 +80,9 @@ test('a look is reviewed in rounds numbered across the review, approved as a cho
   await expect(role('Director')).toHaveText('Director · Mira Basu');
   await role('Assistant').click();
   await role('Director').click();
-  await page.getByTestId('lrv-as').selectOption('Director');
   await page.getByTestId('lrv-keep').click();
   await expect(page.getByTestId('lrv-round')).toHaveCount(1);
-  await expect(page.getByTestId('lrv-round')).toContainText('as Director');
+  await expect(page.getByTestId('lrv-round')).toContainText('as Designer');
   await expect(page.getByTestId('lrv-round')).toContainText('For Designer, Director');
   await expect(page.getByTestId('lrv-status')).toHaveText('Changes requested');
 
@@ -93,16 +95,19 @@ test('a look is reviewed in rounds numbered across the review, approved as a cho
   await expect(page.getByTestId('lrv-round')).toHaveCount(2);
   for (const n of [1, 2, 3]) await expect(pin(n)).toHaveCount(1);
 
-  // Approving: only as the designer, the director or the producer.
-  await page.getByTestId('lrv-as').selectOption('Cast');
-  await expect(page.getByTestId('lrv-approve')).toBeDisabled();
-  await page.getByTestId('lrv-as').selectOption('Producer');
+  // The designer may approve; the round says so.
   await page.getByTestId('lrv-approve').click();
   await expect(page.getByTestId('lrv-round')).toHaveCount(3);
-  await expect(page.locator('[data-testid="lrv-round"][data-kind="approved"]')).toContainText('as Producer');
+  await expect(page.locator('[data-testid="lrv-round"][data-kind="approved"]')).toContainText('as Designer');
   await expect(page.getByTestId('lrv-status')).toHaveText('Approved');
   await expect(look(made.wedding).getByTestId('lrv-look-status')).toHaveText('Approved');
   await expect(look(made.market).getByTestId('lrv-look-status')).toHaveText('Waiting for review');
+
+  // On the server: one review, three rounds, three markers.
+  const stored = await withOwner((sql) => sql<{ rounds: number; markers: number }[]>`
+    select (select count(*)::int from look_review_rounds r join look_reviews v on v.id = r.review_id where v.costume_id = ${made.wedding}::uuid) as rounds,
+           (select count(*)::int from look_review_markers m join look_reviews v on v.id = m.review_id where v.costume_id = ${made.wedding}::uuid) as markers`);
+  expect(stored[0]).toEqual({ rounds: 3, markers: 3 });
 
   // Kept: all of it survives a reload, and the count goes on at 4.
   await page.reload();
