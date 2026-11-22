@@ -53,9 +53,22 @@ async function mailedLink(to: string, path: RegExp): Promise<string> {
   return found;
 }
 
+/**
+ * The account form, once React has hydrated it. Every page streams in behind
+ * the root loading skeleton (Update 5, Prompt 15j): a click before hydration
+ * does nothing, and `pressSequentially` does not wait for a field to be
+ * visible, so keys typed into the streamed page are lost. Waited for before
+ * the first click or key on each page.
+ */
+async function hydratedForm(page: Page, state: 'roles' | 'form'): Promise<void> {
+  await expect(page.locator(`[data-testid="account-form"][data-state="${state}"][data-hydrated="true"]`)).toBeVisible({ timeout: 30_000 });
+}
+
 async function signUp(page: Page, persona: string, email: string, firstAnswer: string): Promise<void> {
   await page.goto('/sign-in?tab=signup');
+  await hydratedForm(page, 'roles');
   await page.locator(`[data-testid="account-role"][data-role="${persona}"]`).click();
+  await hydratedForm(page, 'form');
   await page.getByTestId('account-name').pressSequentially('Asha Rao');
   await page.getByTestId('account-email').pressSequentially(email);
   await page.getByTestId('account-password').pressSequentially(PASSWORD);
@@ -83,7 +96,9 @@ test.describe('accounts for the eight roles', () => {
         // A freelancer's first question is a choice, not text: answer the name field only and choose below.
         if (persona === 'freelancer') {
           await page.goto('/sign-in?tab=signup');
+          await hydratedForm(page, 'roles');
           await page.locator('[data-testid="account-role"][data-role="freelancer"]').click();
+          await hydratedForm(page, 'form');
           await page.getByTestId('account-name').pressSequentially('Asha Rao');
           await page.getByTestId('account-email').pressSequentially(email);
           await page.getByTestId('account-password').pressSequentially(PASSWORD);
@@ -115,7 +130,9 @@ test.describe('accounts for the eight roles', () => {
         await expect(page.getByTestId('no-session')).toBeVisible();
         await page.goto('/sign-in?next=%2Fhome');
         // The roles come first since Prompt 18; the account, not the card, decides where it lands.
+        await hydratedForm(page, 'roles');
         await page.locator(`[data-testid="account-role"][data-role="${persona}"]`).click();
+        await hydratedForm(page, 'form');
         await page.getByTestId('sign-in-email').pressSequentially(email);
         await page.getByTestId('sign-in-password').pressSequentially(PASSWORD);
         await page.getByTestId('sign-in-submit').click();
@@ -153,6 +170,7 @@ test.describe('accounts for the eight roles', () => {
         const guest = await fresh(browser);
         try {
           await guest.page.goto(link);
+          await hydratedForm(guest.page, 'form');
           await expect(guest.page.getByTestId('account-invitation')).toContainText('invited you');
           await expect(guest.page.getByTestId('account-email')).toHaveValue(email);
           await guest.page.getByTestId('account-name').pressSequentially('Vee Menon');
