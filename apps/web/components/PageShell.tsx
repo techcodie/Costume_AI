@@ -270,7 +270,7 @@ export async function PageShell({
             </div>
           )}
         </header>
-        {guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} />}
+        {guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} member={me !== null && me.role !== 'guest'} />}
         {facts === null ? null : <ContextBar facts={facts} />}
         {children}
         {next === undefined || next.href === undefined ? null : (
