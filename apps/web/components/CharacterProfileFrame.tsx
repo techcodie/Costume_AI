@@ -16,6 +16,7 @@ import { toDisplay } from '../lib/units';
 import { HeroActions, HeroPhoto } from './CharacterProfile';
 import { Monogram } from './Monogram';
 import { ConnectedLayout } from './ConnectedPanel';
+import { NextStep } from './NextStep';
 import { hrefFor, viewOptions } from '../lib/entities';
 
 export const CHARACTER_TABS = [
@@ -71,6 +72,8 @@ export function CharacterProfileFrame({ character, profile, tab, children }: {
         ))}
       </nav>
       <div className="cprof__screen">{children}</div>
+      {/* Update 5, Prompt 15f: the character's next step, from the record. */}
+      <NextStep kind="character" id={character.id} />
     </div>
     </ConnectedLayout>
   );

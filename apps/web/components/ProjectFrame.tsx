@@ -25,6 +25,7 @@ import { PageShell } from './PageShell';
 import { SectionTabs } from './SectionTabs';
 import { ApiUnreachable, NoSession } from './StatePanels';
 import { ConnectedLayout } from './ConnectedPanel';
+import { NextStep } from './NextStep';
 import { hrefFor } from '../lib/entities';
 
 /** The design's title: the last word emphasised, as every page title here is. */
@@ -84,6 +85,8 @@ export async function ProjectFrame({ projectId, tab, render }: {
         <CastStrip projectId={p.id} characters={characters} actors={actors} />
         <SectionTabs tabs={projectTabs(p.id)} active={tab} label={`${p.title}: parts`} testid="project-tab" variant="profile" />
         <div className="prj__body" data-testid={`project-body-${tab}`}>{body}</div>
+        {/* Update 5, Prompt 15f: the production's next step, from the record. */}
+        <NextStep kind="production" id={p.id} />
       </ConnectedLayout>
     </PageShell>
   );

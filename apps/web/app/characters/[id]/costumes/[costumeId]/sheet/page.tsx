@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
 import { ConnectedLayout } from '../../../../../../components/ConnectedPanel';
+import { NextStep } from '../../../../../../components/NextStep';
 import { RecordElsewhere } from '../../../../../../components/RecordElsewhere';
 import { findElsewhere } from '../../../../../../lib/elsewhere';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../../components/SamplePrintNote';
@@ -682,6 +683,8 @@ export default async function CostumeSheetPage(
           <dd />
         </dl>
       </section>
+      {/* Update 5, Prompt 15f: the costume's next step, on screen only. */}
+      <div className="no-print"><NextStep kind="costume" id={look.id} /></div>
       <footer className="print-sheet__footer">
         Printed from Costume AI — the costume, embroidery and measurements as stored for {who.canonicalName}.
         Not a fitting, and not a substitute for one.
