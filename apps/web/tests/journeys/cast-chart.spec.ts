@@ -57,6 +57,8 @@ test('J.3 an actor’s own chart: invited, signed up, shared, copied into the te
   // The casting panel's own read has finished, so React is running and the field keeps its keys.
   await expect(page.getByTestId('casting-panel')).toHaveAttribute('data-phase', 'ready');
   const invite = page.getByTestId('cast-invite');
+  // Asserted before typing, so a page without the invitation fails here, named, rather than at the test's timeout.
+  await expect(invite).toBeVisible();
   await invite.getByTestId('cast-invite-email').pressSequentially(actorEmail);
   await expect(invite.getByTestId('cast-invite-email')).toHaveValue(actorEmail);
   await invite.getByTestId('cast-invite-send').click();
