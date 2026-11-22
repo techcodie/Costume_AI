@@ -43,8 +43,10 @@ import type { Part, ProposalData, ProposalFigures } from '../lib/proposal';
 import { proposalDeck } from '../lib/proposal-deck';
 import { type PreviewState } from '../lib/use-preview-doc';
 import { useRecord } from '../lib/use-record';
+import { LookSketch } from './LookSketch';
 import { MailState } from './MailState';
 import { RecordNote } from './RecordNote';
+import { ServerImage } from './ServerMedia';
 
 /* ── dates: read on the client after it mounts, so the server's clock and
       time zone never disagree with the reader's ── */
@@ -310,6 +312,10 @@ function ProposalDocument({ data, kept, edit }: {
                   const f = data.figures.state === 'ok' ? data.figures.value.characters[c.id] : undefined;
                   return (
                     <li key={c.id} className="prop__card" data-testid="proposal-character" data-character={c.id}>
+                      {/* preview36's character card art: the first look — its picture where one was added, the sketch otherwise (D43). */}
+                      {f?.firstLook == null ? null : f.firstLook.pictureFileId !== null
+                        ? <ServerImage fileId={f.firstLook.pictureFileId} alt={`${f.firstLook.name}, ${c.name}`} className="prop__look-pic" />
+                        : <LookSketch name={f.firstLook.name} sketch={f.firstLook.sketch} size="sm" />}
                       <b>{c.name}</b>
                       <small>{c.actor ?? 'Cast to be confirmed'}</small>
                       <span className="prop__meta" data-testid="proposal-character-counts">

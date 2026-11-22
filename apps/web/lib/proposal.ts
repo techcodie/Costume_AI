@@ -25,6 +25,7 @@
  * Server-only (it reads the session cookie through `lib/proxy.ts`).
  */
 import type { Amount } from './amounts';
+import type { LookSketchFacts } from './look-sketch';
 import type { Scene, Session } from './api';
 import { CATEGORY_LABEL, type PlanView } from './budget-plan';
 import { sceneLabel } from './character-script';
@@ -54,7 +55,11 @@ export interface ProposalImage { id: string; url: string; board: string; note: s
 /** The server's sums for the proposal (13e), joined to the page's scenes and cast by identity. */
 export interface ProposalFigures {
   /** Per roster character, by id. A plain record: this crosses from the server to the page. */
-  characters: Record<string, { looks: number; garments: number; cost: Amount[] }>;
+  characters: Record<string, {
+    looks: number; garments: number; cost: Amount[];
+    /** The character's first look, with its review picture where one was added and its sketch facts (13h). */
+    firstLook: { costumeId: string; name: string; pictureFileId: string | null; sketch: LookSketchFacts } | null;
+  }>;
   /** Costume changes whose cue no roster character carries, with their amounts. */
   unmatchedCost: { character: string; cost: Amount[] }[];
   /** Per scene, by its derived key. */
@@ -81,7 +86,7 @@ export interface ProposalData {
 }
 
 interface FiguresRead {
-  characters: { characterId: string; looks: number; garments: number; cost: Amount[] }[];
+  characters: { characterId: string; looks: number; garments: number; cost: Amount[]; firstLook: ProposalFigures['characters'][string]['firstLook'] }[];
   unmatchedCost: { character: string; cost: Amount[] }[];
   scenes: { key: string; looks: { costumeId: string; name: string; characterId: string }[]; garments: number }[];
   looks: number;
@@ -179,7 +184,7 @@ export async function loadProposal(session: Session, p: ProjectSummary): Promise
       : ok(colours.map((c) => ({ word: c.word, hex: c.hex })));
 
   const figures: ProposalData['figures'] = figuresRead === null || !Array.isArray(figuresRead.characters) ? UNREAD : ok({
-    characters: Object.fromEntries(figuresRead.characters.map((c) => [c.characterId, { looks: c.looks, garments: c.garments, cost: c.cost }])),
+    characters: Object.fromEntries(figuresRead.characters.map((c) => [c.characterId, { looks: c.looks, garments: c.garments, cost: c.cost, firstLook: c.firstLook ?? null }])),
     unmatchedCost: figuresRead.unmatchedCost,
     scenes: Object.fromEntries(figuresRead.scenes.map((s) => [s.key, { looks: s.looks, garments: s.garments }])),
     looks: figuresRead.looks,

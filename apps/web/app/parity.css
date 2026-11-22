@@ -25,7 +25,7 @@
  * @prefix gig          shop         tex
  * @prefix rsch         ask          iws          vtr          plan
  * @prefix care         lrv          rol          caih
- * @prefix crp          ppk          scrt         ebk
+ * @prefix crp          ppk          scrt         ebk          lsk
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2593,3 +2593,12 @@ a.rsch__cite:hover { border-color: var(--accent); }
 .prop__kpis dt { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-label); }
 .prop__kpis dd { margin: 2px 0 0; font: 600 20px var(--font-serif); color: var(--ink); }
 .prop__review { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+
+/* ── Update 5, Prompt 13h: the look sketch (preview36 `lookSVG`, D43) — always labelled as a sketch ── */
+.lsk { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; }
+.lsk svg { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: 10px; border: 1px solid var(--rule-faint); }
+.lsk--md { width: 180px; max-width: 100%; }
+.lsk--sm { width: 96px; max-width: 100%; }
+.lsk__label { font-size: 11px; font-style: italic; text-align: center; color: var(--ink-muted); }
+.lrv__sketch-wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 12px; }
+.prop__look-pic { display: block; width: 96px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; }
