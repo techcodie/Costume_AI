@@ -13,12 +13,14 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { readEntity, type EntityKey } from '../entities.js';
 import { CHARACTER_SECTIONS } from './character.js';
+import { PERFORMER_SECTIONS } from './performer.js';
 import { PRODUCTION_SECTIONS } from './production.js';
 import { runSections, type SectionSpec } from './section.js';
 
 export const HUBS: Readonly<Partial<Record<EntityKey, readonly SectionSpec[]>>> = {
   production: PRODUCTION_SECTIONS,
   character: CHARACTER_SECTIONS,
+  performer: PERFORMER_SECTIONS,
 };
 
 export function registerConnections(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
