@@ -6065,3 +6065,28 @@ export const researchTags = pgTable('research_tags', {
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * WHAT CHANGED, AND WHO CHANGED IT (0132; Update 5, Prompt 15e).
+ *
+ * Append-only (a trigger refuses UPDATE and DELETE by name), written in the
+ * same transaction as the change it describes. `entityIdentity` is a uuid or a
+ * scene key, CHECKed to those two shapes; no foreign key, so a row outlives
+ * its record and the feed shows "<Noun> removed". `summary` is written at the
+ * time and is deliberately a copy. Cursor-paged by (created_at, id).
+ */
+export const activityEvents = pgTable('activity_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  /** The production it happened in; NULL for a studio-wide record. No foreign key: history outlives a production. */
+  projectId: uuid('project_id'),
+  actorUserId: uuid('actor_user_id').notNull(),
+  /** created · updated · deleted · approved · sent · measured · uploaded · commented */
+  verb: text('verb').notNull(),
+  /** A kind from the registry (apps/api/src/entities.ts). */
+  entityKind: text('entity_kind').notNull(),
+  entityIdentity: text('entity_identity').notNull(),
+  /** At most 200 characters, written at the time. */
+  summary: text('summary').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

@@ -8693,6 +8693,54 @@ describe('the body (0131): every CHECK refuses its bad row, by name, and a snaps
   });
 });
 
+describe('activity (0132): every CHECK refuses its bad row, by name, and the log is append-only', () => {
+  const insert = (row: Record<string, unknown>) => () => sql`insert into activity_events ${sql(row as Record<string, string>)} returning id`;
+  const base = (): Record<string, unknown> => ({
+    org_id: ORG, project_id: projectId, actor_user_id: userId, verb: 'measured',
+    entity_kind: 'character', entity_identity: characterId, summary: 'Measured VESNA: chest 102 cm',
+  });
+
+  it.each([
+    ['activity_events_verb_valid', { verb: 'archived' }],
+    ['activity_events_kind_shape', { entity_kind: 'Character' }],
+    ['activity_events_identity_shape', { entity_identity: 'VESNA' }],
+    ['activity_events_identity_shape', { entity_identity: '3' }],
+    ['activity_events_summary_usable', { summary: '   ' }],
+    ['activity_events_summary_usable', { summary: 'x'.repeat(201) }],
+  ] as const)('%s refuses %j', async (name, over) => {
+    await expectCheckViolation(name, insert({ ...base(), ...over }));
+  });
+
+  it('a uuid and a scene key are both identities, so each refusal above is the CHECK and not the base', async () => {
+    await expect(insert(base())()).resolves.toBeDefined();
+    await expect(insert({ ...base(), entity_kind: 'scene', entity_identity: 'p:0123456789abcdef0123456789abcdef' })()).resolves.toBeDefined();
+  });
+
+  it('an UPDATE and a DELETE are refused by activity_events_append_only', async () => {
+    const [row] = (await insert(base())()) as unknown as { id: string }[];
+    const id = row?.id ?? '';
+    await expectCheckViolation('activity_events_append_only', () => sql`update activity_events set summary = 'rewritten' where id = ${id}`);
+    await expectCheckViolation('activity_events_append_only', () => sql`delete from activity_events where id = ${id}`);
+    const [kept] = await sql<{ summary: string }[]>`select summary from activity_events where id = ${id}`;
+    expect(kept?.summary).toBe('Measured VESNA: chest 102 cm');
+  });
+
+  it('removing the organisation removes its log with it — the one delete that is not refused', async () => {
+    const doomed = '44444444-4444-4444-8444-444444444444';
+    await sql`select set_config('app.current_org', ${doomed}, false)`;
+    try {
+      await sql`insert into orgs (id, org_id, name) values (${doomed}, ${doomed}, 'Closing Co')`;
+      await sql`insert into activity_events (org_id, actor_user_id, verb, entity_kind, entity_identity, summary)
+        values (${doomed}, ${userId}, 'created', 'production', ${projectId}, 'Created a production')`;
+      await sql`delete from orgs where id = ${doomed}`;
+      const [left] = await sql<{ n: number }[]>`select count(*)::int as n from activity_events where org_id = ${doomed}`;
+      expect(left?.n).toBe(0);
+    } finally {
+      await sql`select set_config('app.current_org', ${ORG}, false)`;
+    }
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -11148,6 +11196,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'trm_build_valid',
       'trm_name_usable',
       'trm_measured_by_usable',
+      /*
+       * 0132 · activity_events (Update 5, Prompt 15e). Every column is NOT NULL,
+       * so each expression is total; one refusal test each, by name.
+       */
+      'activity_events_verb_valid',
+      'activity_events_kind_shape',
+      'activity_events_identity_shape',
+      'activity_events_summary_usable',
       /*
        * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
        * equality of IS NOT NULL over a NOT NULL kind (total); approver is
