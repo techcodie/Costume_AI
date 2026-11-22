@@ -8,7 +8,7 @@
  *
  *   - every icon-only button that shows a tooltip has an accessible name equal
  *     to it, word for word (a mismatch is invisible to anyone sighted, and
- *     CLAUDE.md calls an accessible name a second rendering of the same fact);
+ *     the repository's rules call an accessible name a second rendering of the same fact);
  *   - with reduced motion asked for, nothing on the page is animating once it
  *     has loaded (`document.getAnimations()` is empty), the user-started
  *     sign-in video apart.

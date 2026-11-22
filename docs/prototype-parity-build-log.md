@@ -5241,7 +5241,7 @@ once 15 lands. Settings and the platform console (item 19) as above.
 - `apps/web/tests/scene-studio.spec.ts` — the navigation test at :458 opens at 1600px, where the
   Menu bar still shows Marketplace (it folds into More below 1600px). No Scene Studio source changed.
 
-**Shared surfaces touched** (CLAUDE.md), for review:
+**Shared surfaces touched** (the repository's rules name them), for review:
 
 - `lib/tokens.ts` and the first `:root` of `app/globals.css` — tokens added (17.3); three sizes moved
   (page title 30→34px through `--size-display-3`, h2 24→22px, h3 19→18px); `SIZE.display` removed;
