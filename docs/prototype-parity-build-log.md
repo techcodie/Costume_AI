@@ -3729,7 +3729,7 @@ existed:
 - [x] 12b. The API: the care details for every page and for a signed-out visitor, the care settings for administrators, training videos measured with ffprobe
 - [x] 12c. The screens: the care strip and popover, the sidebar's care button and line, `/care` made real, the training videos pane and the Library's folder
 - [x] 12d. `/admin/settings` (the care details) and `/admin/training`
-- [ ] Tests, mutation checks and the runner's lines (below)
+- [x] Tests, mutation checks and the runner's lines (below)
 
 **Decisions taken (Prompt 12).**
 
@@ -4072,3 +4072,27 @@ apps/web  playwright admin-care, care, reachability, class-prefixes-are-register
           help-guides-current, navigation, library, plans-care              205 passed (3.0m)
 apps/web  playwright admin-care (the stale-value mutation, then restored)   1 failed · 2 passed (1.2m)
 ```
+
+**The final runs, this session, at `e1b64b0`** (CI is disabled on GitHub, so CI
+did not run). Every line is the runner's own:
+
+```
+git merge --no-edit api/u5-10-ai          Already up to date.   (api/u5-10-ai at 54e65cc)
+pnpm typecheck                            Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test            Test Files  9 passed (9)   Tests  1671 passed (1671)
+apps/api  vitest care, training-videos, messaging, guest-allowlist, ways-in, api, files,
+          ask, storage-key-is-not-an-input
+                                          Test Files  9 passed (9)   Tests  87 passed (87)
+apps/web  playwright, 18 files: admin-care, care, plans-care, library, gigs, reachability,
+          class-prefixes-are-registered, help-guides-current, navigation, chrome,
+          no-page-scrolls-sideways, narrow-window, responsive-surfaces, ai-helper, accounts,
+          students-workspace, no-hardcoded-colour, scene-studio-in-flow
+                                          258 passed (4.4m)
+```
+
+- The whole API suite ran at `893c2b9` (12b, above: `Test Files  103 passed
+  (103)`, `Tests  1740 passed (1740)`); the API's code is unchanged since,
+  except the regenerated guides, whose reader (`ask.test.ts`) ran again.
+- Not run here, and left for the lead's integrated run: the whole web suite,
+  `pnpm test:no-skips`, the parser and llm suites (unchanged) and the corpus.
+  No body-simulation spec was run or opened for change (CLAUDE.md).
