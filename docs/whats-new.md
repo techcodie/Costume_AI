@@ -9,6 +9,14 @@ lines.
 
 ## November 2026
 
+- Every hub page shows what is connected to it. A production, a character, an actor, a costume, a workshop, a tailor request, a moodboard and a specification each have a Connected panel — beside the page on a wide screen, at its foot on a narrow one — with each kind of related record, its real count, up to six of them to open, and See all. A part that could not be read says so, and the rest still show.
+- Actors have their own page: the characters they play in every production, their body drawn from their saved sizes, and their families. Open it from an actor's name on Sizes & Measurements → Families.
+- ⌘K searches everything on the server — productions, characters, actors, costumes, moodboards, specifications, workshops, scripts, articles, glossary terms, discussion groups, leads and more — and shows your recent items and actions before you type: New production, Upload a script, Measure a character, Send a tailor request, Post a lead, Switch theme and others, each shown only to the roles that can use it.
+- Needs you, at the top of Home and in the bell, lists what is waiting for you: looks to approve or notes for you, workshops that wrote or quoted, applications and old invitations, characters not measured yet, mail that failed, and your trial ending.
+- A production's Activity tab shows what changed and who changed it, newest first, as it happens. A record that was deleted keeps its line and shows as removed.
+- Hub pages end with the next step for that record — "Measure VESNA", "Plan VESNA's costumes", "Send to a workshop" — worked out from the record each time.
+- A link to a character, costume or specification in another of your productions offers to switch to it instead of saying it was not found, and the production you switch to is remembered for you on every device.
+
 - Every character has a body you can see. On a character's Measurements & body tab the figure is drawn from their numbers as you type, on the build you choose (or their recorded gender's), and each number says whether it was measured. The Sizes & Measurements roster shows a small figure for every measured person, and a dashed outline for anyone not measured yet.
 - "Open the fitting workspace" on a character's body opens their own specification with their numbers in it, and each tab of the workspace says what it is for. With no photograph, the body stands on a neutral mannequin, labelled as the engine's standard body.
 - The fit card: print a character's measurements in centimetres and inches, three views of their body and where the numbers came from, with no phone or email on it. A request to a workshop that names a character sends their card; when the numbers change, the request lists what changed and "Send the update" sends a new card and says so in the conversation.
