@@ -30,7 +30,7 @@ test('the Activity tab: who changed what, filtered in the URL, live, and a remov
   const measured = await page.request.put(`/api/characters/${character}/measurements`, { data: { chestCm: 102 } });
   expect(measured.status(), await measured.text()).toBe(200);
 
-  await page.getByTestId('project-tab').filter({ hasText: 'Activity' }).click();
+  await page.getByTestId('project-tab-activity').click();
   await expect(page).toHaveURL(new RegExp(`/projects/${org.projectId}/activity$`));
   const measuredRow = page.locator(`[data-testid="activity-row"][data-kind="character"][data-identity="${character}"]`);
   await expect(measuredRow.locator('.actv__summary')).toHaveText('Measured Vesna: chest 102 cm');

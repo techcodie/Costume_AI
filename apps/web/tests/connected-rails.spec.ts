@@ -19,8 +19,8 @@ import { OWNER_URL, seedOrg, useSession } from './fixtures';
 const FP = (n: number): string => `${'b'.repeat(31)}${n}`;
 
 interface Seed {
-  vesna: string; dragutin: string; costume: string; performer: string; spec: string; board: string;
-  vendor: string; request: string; script: string;
+  vesna: string; dragutin: string; performer: string; spec: string; board: string;
+  vendor: string; request: string; script: string; scenes: string[];
 }
 
 async function seedHubs(orgId: string, userId: string, projectId: string): Promise<Seed> {
@@ -46,8 +46,6 @@ async function seedHubs(orgId: string, userId: string, projectId: string): Promi
     }
     const performer = await one(sql`insert into performers (org_id, name, created_by) values (${orgId}, 'Rail Actor', ${userId}) returning id`);
     await sql`insert into character_performers (character_id, performer_id, org_id, linked_by) values (${vesna}, ${performer}, ${orgId}, ${userId})`;
-    const costume = await one(sql`insert into costumes (org_id, project_id, character_id, name, scene_key)
-      values (${orgId}, ${projectId}, ${vesna}, 'Wedding', ${`p:${FP(1)}`}) returning id`);
     const spec = await one(sql`insert into measurement_specifications (org_id, project_id, character_id, name, size_labels, base_size_label)
       values (${orgId}, ${projectId}, ${vesna}, 'Vesna blouse', ${sql.array(['M'])}, 'M') returning id`);
     const board = await one(sql`insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
@@ -57,7 +55,7 @@ async function seedHubs(orgId: string, userId: string, projectId: string): Promi
       values (${orgId}, ${projectId}, ${vendor}, 'manual', 'Wedding blouse', 'new', ${userId}) returning id`);
     await sql`insert into tailor_request_items (org_id, request_id, item_kind, change_key, scene_key, character_id, caption, sort_order)
       values (${orgId}, ${request}, 'costume', ${`c:VESNA:p:${FP(1)}`}, ${`p:${FP(1)}`}, ${vesna}, 'Vesna — wedding', 0)`;
-    return { vesna, dragutin, costume, performer, spec, board, vendor, request, script };
+    return { vesna, dragutin, performer, spec, board, vendor, request, script, scenes };
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -79,6 +77,11 @@ test('the eight hubs, walked by their rails alone', async ({ page, context }) =>
   const org = await seedOrg('rails');
   const s = await seedHubs(org.orgId, org.userId, org.projectId);
   await useSession(context, org);
+  /* The costume is made through the API, as the editor makes it: its config is
+     normalised there and its scene key derived from the scene it starts in. */
+  const made = await page.request.post(`/api/characters/${s.vesna}/costumes`, { data: { name: 'Wedding', sceneId: s.scenes[1] } });
+  expect(made.status(), await made.text()).toBe(201);
+  const costume = (await made.json() as { id: string }).id;
 
   // 1 · Production
   await page.goto(`/projects/${org.projectId}`);
@@ -108,10 +111,10 @@ test('the eight hubs, walked by their rails alone', async ({ page, context }) =>
   await expectCount(page, 'characters', '1');
   await clickChip(page, 'characters', s.vesna);
   await expect(page).toHaveURL(new RegExp(`/characters/${s.vesna}$`));
-  await clickChip(page, 'costumes', s.costume);
+  await clickChip(page, 'costumes', costume);
 
   // 4 · Costume (its sheet)
-  await expect(page).toHaveURL(new RegExp(`/characters/${s.vesna}/costumes/${s.costume}/sheet$`));
+  await expect(page).toHaveURL(new RegExp(`/characters/${s.vesna}/costumes/${costume}/sheet$`));
   await expect(page.getByTestId('connected')).toHaveAttribute('data-hub', 'costume');
   await expectCount(page, 'tailor-requests', '1');
   await clickChip(page, 'specifications', s.spec);
