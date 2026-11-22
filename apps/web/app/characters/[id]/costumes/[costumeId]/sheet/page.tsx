@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
 import { ConnectedLayout } from '../../../../../../components/ConnectedPanel';
 import { NextStep } from '../../../../../../components/NextStep';
+import { EntityTrail } from '../../../../../../components/EntityTrail';
 import { RecordElsewhere } from '../../../../../../components/RecordElsewhere';
 import { findElsewhere } from '../../../../../../lib/elsewhere';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../../components/SamplePrintNote';
@@ -333,6 +334,8 @@ export default async function CostumeSheetPage(
     /* Update 5, Prompt 15b: the costume's Connected rail, beside the sheet on screen and never on paper. */
     <ConnectedLayout kind="costume" id={look.id}>
     <main className="print-sheet" data-testid="costume-sheet" data-status={look.status}>
+      {/* Update 5, Prompt 15g: Production › Character › Costume, from the registry. */}
+      <EntityTrail steps={[{ kind: 'production', id: who.projectId, label: who.projectTitle }, { kind: 'character', id: who.id, label: who.canonicalName }]} here={look.name} />
       <PrintButtonClient
         backHref={hrefFor('character', who.id)}
         backLabel="Back to the character"
