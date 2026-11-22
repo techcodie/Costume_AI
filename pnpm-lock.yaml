@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  postgres@3.4.9:
+    hash: zk4vkte7vaippfbgmyillgny2u
+    path: patches/postgres@3.4.9.patch
+
 importers:
 
   .:
@@ -26,7 +31,7 @@ importers:
         version: 22.20.1
       postgres:
         specifier: ^3.4.7
-        version: 3.4.9
+        version: 3.4.9(patch_hash=zk4vkte7vaippfbgmyillgny2u)
       tsx:
         specifier: ^4.19
         version: 4.23.12
@@ -71,7 +76,7 @@ importers:
         version: 0.19.1
       postgres:
         specifier: ^3.4.7
-        version: 3.4.9
+        version: 3.4.9(patch_hash=zk4vkte7vaippfbgmyillgny2u)
     devDependencies:
       '@types/nodemailer':
         specifier: ^8.0.2
@@ -115,7 +120,7 @@ importers:
         version: 19.2.4(@types/react@19.2.18)
       postgres:
         specifier: ^3.4.7
-        version: 3.4.9
+        version: 3.4.9(patch_hash=zk4vkte7vaippfbgmyillgny2u)
 
   packages/db:
     dependencies:
@@ -127,10 +132,10 @@ importers:
         version: link:../screenplay-parser
       drizzle-orm:
         specifier: ^0.44.6
-        version: 0.44.7(postgres@3.4.9)
+        version: 0.44.7(postgres@3.4.9(patch_hash=zk4vkte7vaippfbgmyillgny2u))
       postgres:
         specifier: ^3.4.7
-        version: 3.4.9
+        version: 3.4.9(patch_hash=zk4vkte7vaippfbgmyillgny2u)
     devDependencies:
       drizzle-kit:
         specifier: ^0.31.5
@@ -2816,9 +2821,9 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.12
 
-  drizzle-orm@0.44.7(postgres@3.4.9):
+  drizzle-orm@0.44.7(postgres@3.4.9(patch_hash=zk4vkte7vaippfbgmyillgny2u)):
     optionalDependencies:
-      postgres: 3.4.9
+      postgres: 3.4.9(patch_hash=zk4vkte7vaippfbgmyillgny2u)
 
   ecdsa-sig-formatter@1.0.11:
     dependencies:
@@ -3205,7 +3210,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.1
 
-  postgres@3.4.9: {}
+  postgres@3.4.9(patch_hash=zk4vkte7vaippfbgmyillgny2u): {}
 
   pptxgenjs@4.0.1:
     dependencies:
