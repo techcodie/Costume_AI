@@ -24,6 +24,7 @@ import { ProjectBannerDetails, SwitchAndOpen } from './ProjectBannerDetails';
 import { PageShell } from './PageShell';
 import { SectionTabs } from './SectionTabs';
 import { ApiUnreachable, NoSession } from './StatePanels';
+import { ConnectedLayout } from './ConnectedPanel';
 import { hrefFor } from '../lib/entities';
 
 /** The design's title: the last word emphasised, as every page title here is. */
@@ -77,10 +78,13 @@ export async function ProjectFrame({ projectId, tab, render }: {
       item={p.title}
       action={<Link className="button button--primary" href={hrefFor('production', p.id, { view: 'edit' })} data-testid="project-edit">Edit project details</Link>}
     >
-      <ProjectBanner project={p} script={script} scripts={scripts} current={current} research={research} />
-      <CastStrip projectId={p.id} characters={characters} actors={actors} />
-      <SectionTabs tabs={projectTabs(p.id)} active={tab} label={`${p.title}: parts`} testid="project-tab" variant="profile" />
-      <div className="prj__body" data-testid={`project-body-${tab}`}>{body}</div>
+      {/* Update 5, Prompt 15b: the production's Connected rail, beside every tab. */}
+      <ConnectedLayout kind="production" id={p.id}>
+        <ProjectBanner project={p} script={script} scripts={scripts} current={current} research={research} />
+        <CastStrip projectId={p.id} characters={characters} actors={actors} />
+        <SectionTabs tabs={projectTabs(p.id)} active={tab} label={`${p.title}: parts`} testid="project-tab" variant="profile" />
+        <div className="prj__body" data-testid={`project-body-${tab}`}>{body}</div>
+      </ConnectedLayout>
     </PageShell>
   );
 }
