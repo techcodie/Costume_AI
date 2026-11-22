@@ -5406,3 +5406,314 @@ apps/web  playwright (on 2978f23): control-room admin-console
 suite after the last migration change (constraints and RLS were run), the full web suite, the body
 suite, Prompts 1–14's specs other than the four changed ones, `test:no-skips`, the corpus, the parser
 and llm suites. CI did not run (the workflow is disabled).
+
+## Prompt 19 (Update 5) — hardening, launch, and retiring the browser store
+
+Branch `ops/u5-19-launch`, cut from `web/u5-14-body-and-fit` at `3f292a9` (Prompts 1–14), built on 23
+November beside Prompts 15–18. `web/u5-16-run-the-studio` (Prompts 15 and 16, which already carried the
+combined branch's newer commits) was merged in at `a18d4fc`, so the backup could be written to
+Prompt 16's `backup_runs`; a later `git merge --no-edit web/u5-14-body-and-fit` was `Already up to
+date`. No migration (Appendix B gives Prompt 19 none). The user's build-first instruction applied:
+typecheck and this prompt's own tests per part, one mutation check, the full suites once at the end.
+
+**Step 0 — what existed on `3f292a9`.** No Content-Security-Policy and no `nosniff` on any page (only
+the two file routes, `pattern-file` and `tailor-request-files`, sent `default-src 'none'; sandbox`);
+`middleware.ts` refreshed tokens and nothing else. Session cookies HttpOnly, SameSite=Strict, Secure
+as the API decides (`lib/session-cookies.ts`). The API logged with Fastify's own request ids (`req-1`,
+`req-2`…), never the web's, and its request log wrote every URL in full — `/v1/invitations/<token>`
+included; the web logged nothing structured. Deploy files: the development `docker-compose.yml`,
+`.env.example`, `docs/deploy-plan.md` ("not provisioned"); no Dockerfile, no production compose, no
+`docs/operations.md`, no backup, no performance budget.
+
+**Checklist**
+
+- [ ] 19.1 Retire "Preview" — **left for the lead** (it touches screens Prompts 15 and 17 are changing)
+- [x] 19.2 Security pass — the evidence below; the policy, the request-log redaction, the two log sweeps, the dependency upgrades
+- [x] 19.3 Operations — `docker-compose.prod.yml` with the gated migration step, its images; one request id across web and API; the nightly backup to Prompt 16's `backup_runs`; `docs/operations.md` with the restore drill (written, **not run**); the budgets measured. `GET /healthz` and incident mail are Prompt 16's, not rebuilt
+- [x] 19.4 `docs/launch-checklist.md`
+- [ ] 19.5 The final full run — **left for the lead**
+
+### 19.2, item by item, with its evidence
+
+- **Authentication.** The throttle under a script of 50 attempts: `apps/api/test/security-pass.test.ts` —
+  from one source the first six are judged (401), the other 44 refused before any password is read (429
+  with Retry-After), the right password refused too while the source waits, a second source untouched,
+  and the right password let through once the wait is over. Sessions revoke within 60 s and a reset
+  revokes all of them: `accounts.test.ts` "reset changes the password and ends every session of that
+  person" (61 s past the session cache, the old token 401) and "logout revokes this one". No route says
+  whether an email exists: `accounts.test.ts` (sign-up collision, forgot for known and unknown),
+  `login.test.ts` "answers a wrong email and a wrong password identically", `login-same-work.test.ts`,
+  `sign-in.spec.ts`. Only the first is this prompt's; the others are Prompt 6's, not re-run here.
+- **Uploads.** Magic bytes: `/v1/files/confirm` sniffs the stored object (`sniffType`,
+  `routes/files.ts`) and stores the sniffed type; pictures the server fetches are sniffed
+  (`sniffImage`); pattern files by extension and bytes (`patternType`). Caps: `FILE_RULES` (25 MB
+  picture, 500 MB video, 100 MB audio, 20 MB document and KYC), `MAX_IMAGE_BYTES`, 20 MB patterns.
+  KYC: download URLs for owners and admins only, each one an `audit_events` row (`file.kyc.url`).
+  Signed URLs: 60 s for every URL a browser gets (`DOWNLOAD_URL_TTL_SECONDS`, `storage.ts`); the two
+  longer ones (ffprobe 300 s, the transcription runner 6 h) are read on the server and never leave it;
+  upload URLs 300 s. No HTML or executable type in any allowlist; SVG only for pattern files, served as
+  an attachment with `default-src 'none'; sandbox` and `nosniff` by the API and again by the web.
+  Gaps are under "Found, not fixed".
+- **Output.** `dangerouslySetInnerHTML`, two uses: `app/layout.tsx` (THEME_BOOT, a fixed string,
+  now carrying the nonce) and `components/GarmentThumbnail.tsx` (`merchGarmentSvg`: every colour in the
+  markup is re-emitted by `shade()` as `#rrggbb`, so no stored text reaches it).
+  `security-pass.spec.ts` fails if a third appears. Other raw-HTML sinks searched (`innerHTML =`,
+  `outerHTML`, `insertAdjacentHTML`, `document.write`): none; one `srcdoc` (the research print), every
+  value through `escapeHtml` (`lib/research.ts`), and the frame inherits the page's policy.
+- **Requests.** Cookies are HttpOnly and SameSite=**Strict**, not Lax — the pack calls Lax today's rule;
+  the code and `sign-in.spec.ts` say Strict, and Strict refuses everything Lax does, so it stays (the
+  cost: a link followed from another site opens signed out until the next page). Secure by transport:
+  the API decides from the connection, believing X-Forwarded-Proto only behind a trusted proxy
+  (`login.test.ts` "the Secure cookie flag"). The browser reaches the API only through the web's own
+  routes (`lib/proxy.ts`, `lib/forward.ts`); in production the API listens on 127.0.0.1, and nginx
+  forwards it only the Razorpay webhook and `/healthz`.
+- **Headers.** The Content-Security-Policy below, on every page, with `X-Content-Type-Options:
+  nosniff`. `security-pass.spec.ts` asserts the header is what `lib/csp.ts` writes, a fresh nonce per
+  request carried by the theme script, an injected inline script and an inline handler REFUSED with the
+  browser's own reports (`script-src-elem`, `script-src-attr`), and every page on disk loaded under it.
+- **Secrets.** Before this prompt the API logged invitation tokens in their URLs; the request log now
+  writes `/v1/invitations/[redacted]` (`log-redact.ts`). `security-pass.test.ts` sends a secret through
+  every place one travels and finds none of the 13 in the log and nothing key-shaped (`KEY_SHAPES`). The
+  e2e suite now writes the API's log to a file and `tests/global-teardown.ts` sweeps all of it after
+  every run, naming the shape and the line, never the value; the first run's sweep read 6,703 lines
+  (3,434 requests, every line carrying a request id, one invitation lookup, redacted) and found nothing.
+- **Dependencies.** `pnpm audit --prod`, before: `58 vulnerabilities found` / `Severity: 4 low | 20
+  moderate | 28 high | 6 critical`. Fixed by upgrading: next 15.5.23 → 15.5.29 (remote code execution in
+  the image optimiser, cache poisoning, an HttpOnly cookie exposed on edge routes), fastify 5.12.0 →
+  5.12.8 (authentication bypass through malformed URLs; body and header validation), @fastify/jwt 9 → 10
+  for fast-jwt 6.3.7 (cache confusion, empty-secret and unsigned-token bypasses; fast-jwt 6's one
+  breaking change is single-valued claims, which every token here has), zod 4.4.3 → 4.6.7, and fast-uri
+  inside fastify's ranges. After: `11 vulnerabilities found` / `Severity: 2 moderate | 9 high`, each
+  justified: **drizzle-orm** 0.44.7 (SQL injection through identifiers) — the API builds no drizzle query
+  at run time (postgres.js throughout) and nothing a person types becomes an identifier; upgrading is
+  Ritik's call; **sharp** 0.34.5 ×3 (libvips, libheif, librsvg) — only Next's image optimiser uses it,
+  nothing imports `next/image` and no remote image is allowed, so it can only be pointed at our own
+  `public/` files; next 15.5 pins it; **postcss** 8.4.31 (2 high, 2 moderate) and **source-map-js** —
+  build-time processing of our own stylesheets; **image-size** ×2 (via pptxgenjs) — measures pictures a
+  person put in their own deck, in their own tab. The postgres.js patch (`patches/postgres@3.4.9.patch`,
+  porsager/postgres#1133, an uncatchable crash when a connection drops mid-write) is deliberate.
+- **Administration (Prompt 16, merged here).** `admin-console.test.ts` walks every registered
+  `/v1/admin` route (403 to an ordinary owner, the administrator let through) and searches the routes for
+  an impersonation path; every admin action writes `admin_audit` with its reason (Prompt 16's mutation
+  check). Not re-run here. This prompt's own search for a way to act as another user, every place a
+  session token is minted (`git grep -n "mintToken\|mintWorkshopToken\|issue("`): sign-in (the matched
+  credential), sign-up (the person just made), refresh (the session's own person), password change
+  (`request.userId`), invitation accept (the signed-in person whose email it names), `/v1/tailor/enter`
+  (a workshop token for the link's workshop), `/v1/auth/demo` (a seeded demo account, behind
+  `DEMO_MODE=1`, which no server starts with), and the web's development shim (refused under
+  production). None takes another person's id and returns a session for them.
+
+**The Content-Security-Policy as written** (`apps/web/lib/csp.ts`), production form:
+
+```
+default-src 'self'; script-src 'self' 'nonce-<fresh per request>' https://checkout.razorpay.com;
+style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;
+img-src 'self' data: blob: <S3_ENDPOINT's origin> https://img.youtube.com https://images.pexels.com
+https://img.freepik.com https://i.pinimg.com; media-src 'self' blob: <S3_ENDPOINT's origin>;
+connect-src 'self' data: <S3_ENDPOINT's origin> https://api.razorpay.com;
+frame-src <S3_ENDPOINT's origin> https://checkout.razorpay.com https://api.razorpay.com https://www.youtube-nocookie.com;
+object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+```
+
+`next dev` adds `'unsafe-eval'` to script-src; the e2e suite adds its loopback stand-in
+(`CSP_TEST_ORIGIN`) to script-src, img-src and connect-src.
+
+**Decisions taken (Prompt 19).**
+
+- A nonce, not `'unsafe-inline'`, and no `'strict-dynamic'`: the host list is the rule, so it is the
+  whole of it. Next stamps its own scripts from the request's policy; the root layout reads the nonce,
+  which makes every page render per request (they nearly all did already). Styles keep
+  `'unsafe-inline'`: React writes `style={…}` as attributes and a nonce cannot cover one.
+- Origins beyond the brief's list, each because the code loads from it: `i.pinimg.com` (a connected
+  Pinterest board's pins, `routes/pinterest.ts` `pinImage`); `fonts.googleapis.com` and
+  `fonts.gstatic.com` until Prompt 17 self-hosts the faces; `data:` in connect-src
+  (`MerchProductionPanel` fetches a canvas's data: URL to upload it). Razorpay publishes no CSP list
+  (razorpay.com docs and its llms.txt searched); checkout.js itself (52,294 bytes, read 23 Nov 2026)
+  opens its frame on api.razorpay.com and beacons to lumberjack.razorpay.com, which is refused — the
+  script catches it, and payment happens inside the frame. No `upgrade-insecure-requests`: production
+  origins are https already and development storage is http on localhost.
+- The storage domain is S3_ENDPOINT's origin, because the API signs every URL against it. The web now
+  needs S3_ENDPOINT too, and refuses to start in production without it (`instrumentation.ts`): every
+  picture and upload would otherwise be refused in the browser. `CSP_TEST_ORIGIN` is accepted only as a
+  loopback http origin, so a slip on a real host cannot widen the policy past the visitor's machine.
+- Request ids: a usable `X-Request-Id` from the proxy in front (letters, digits, hyphens, 8–64) is
+  kept, anything else replaced by a uuid, in both tiers, so nothing is written into a log through it;
+  logged under Fastify's own label `reqId` in both, because "request id" already means a tailor request
+  here.
+- The migration step sets the `costume_app` role's password from `DATABASE_APP_PASSWORD` on every
+  deploy — idempotent, and what lets a first deploy start with the API's connection string already
+  carrying it.
+- Backups run as the owner role (row-level security stops the app role reading every studio, and
+  `backup_runs` is a platform table it cannot write), are kept by the ledger (storage cannot list a
+  prefix here; a removed dump's row says so in `detail`, which also stops a second delete), and may use a
+  bucket and keys of their own (`BACKUP_S3_*`, each falling back to `S3_*`). The image takes
+  `postgresql-client-16` from PGDG, key checked by fingerprint, because bookworm ships 15.
+- Images hold the whole workspace (node_modules included): the API resolves workspace packages and
+  pdfjs-dist at run time and the migration runner reads `packages/db/migrations` beside its dist.
+  `.dockerignore` is an allowlist, so gitignored client material cannot enter a build context.
+- No line in `docs/whats-new.md`: nothing a person sees changed.
+
+**Outside facts, read on 23 Nov 2026.** Next.js, "Content Security Policy"
+(https://nextjs.org/docs/app/guides/content-security-policy): the nonce from the request's policy,
+dynamic rendering required, `'unsafe-eval'` in development only. Razorpay: no published CSP list
+(above). Lighthouse throttling (https://github.com/GoogleChrome/lighthouse/blob/main/docs/throttling.md),
+DevTools-method mobile: 562.5 ms RTT, 1,474.56 Kbps down, 675 Kbps up, CPU 4x. PGDG for Debian
+(https://www.postgresql.org/download/linux/debian/): key fingerprint
+B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8, bookworm and arm64 supported. @fastify/jwt v10.0.0 and fast-jwt
+v6.0.0 release notes (GitHub): the only breaking changes are the fast-jwt major and single-valued
+claims. MDN was not read separately.
+
+### 19.3 and 19.4, measured
+
+- **The gated deploy.** `docker compose -f docker-compose.prod.yml config` validates (six services:
+  postgres, redis, migrate, api, web, backup) and refuses a missing secret by name. With every built
+  service replaced by a stand-in: the migration step exiting 3 gave `service "migrate" didn't complete
+  successfully: exit 3` with `api created 0` and `web created 0` (never started); exiting 0 started both,
+  healthy. `scripts/deploy-migrate.mts` on a scratch database: `applied 133` migrations, then
+  `costume_app: password set from DATABASE_APP_PASSWORD`, a connection as costume_app with the new
+  password answered (`connected as costume_app`), a second run `migrations: none to apply`; a missing
+  database, a short password and no DATABASE_URL each `exit=1`. The role's local password was put back.
+  The PGDG step built alone: `pg_dump (PostgreSQL) 16.16 (Debian 16.16-1.pgdg12+1)`. **The full images
+  were not built here** (the web build inside Docker is too heavy for this machine with five stacks
+  running); the first `docker compose build` on the VPS is their first build.
+- **The backup.** `backup.test.ts`, 7 tests (below). One real run with PostgreSQL 16.15's pg_dump
+  against the API's test database: `1366727 bytes at backups/postgres/2026/11/22/costume-20261122T202422Z.dump`,
+  its row `ok`, the bytes read back begin `PGDMP`, and `pg_restore --list` read the archive: `TOC
+  entries: 2849`, `TABLE DATA entries: 234`. That is not a restore: **the restore drill has not been
+  run** (`docs/operations.md`).
+- **Performance budgets** (`pnpm --filter @costume/web perf:budget`, on run 1's e2e build, before the
+  next upgrade): `JavaScript per route … budget 250 kB — 194 routes`, `largest /measurements/specs/[id]
+  244.2 kB`, `median 169.1 kB`, `over budget: 0`. `Sign-in LCP on throttled 4G, budget 2500 ms — 3 loads:
+  1816 ms, 1696 ms, 1700 ms`, `median 1700 ms, LCP element: h1.acct__title`. Not measured: the poster as
+  the LCP element (Prompt 18 is not on this branch), a real 4G network (DevTools emulation against
+  localhost), and the VPS's own latency.
+- **The checklist** checked every name on this machine: no `.env` in either checkout, and `names found: 0`
+  in this session's environment; the production server was not contacted.
+
+**Mutation checks** — broken on purpose, watched red, restored byte for byte (`cmp`).
+
+| broken on purpose | what went red, quoted |
+|---|---|
+| `urlForLog` returns the URL unchanged | `security-pass.test.ts`: `Tests  4 failed \| 5 passed (9)` — `secrets in the log (named, never printed): expected [ 'an invitation token' ] to deeply equal []`; `key-shaped strings in the log …: expected [ 'an invitation token in a URL' ] to deeply equal []` |
+| pruning keeps 12 days instead of 14 | `backup.test.ts`: `Tests  1 failed \| 6 passed (7)` — `expected [ …(4) ] to not include 'backups/postgres/2026/12/11/costume-2…'` |
+
+The policy's enforcement is pinned by "refuses an inline script and an inline event handler", not by a
+mutation run (one mutation check for the prompt, by the user's instruction; two were cheap).
+
+**Found, not fixed.**
+
+- **The demo sign-in cannot be reached.** `POST /v1/auth/demo` exists behind `DEMO_MODE=1` (Prompt 6), but
+  `apps/api/src/server.ts` (`if (process.env['DEMO_MODE'] !== undefined)` … exit 2) and
+  `apps/web/instrumentation.ts` (`demoModeRetired`) refuse to start when it is set at all, so no host can
+  turn it on — including the "separate demo host" 19.3 allows. A decision: retire the route, or let
+  `DEMO_MODE=1` through outside production. The live site is unaffected (it must stay unset).
+- **Stored files keep the type the browser chose.** A presigned PUT signs only `host`
+  (`storage.ts`, `signPath`), so the uploader picks the object's Content-Type; a presigned GET sets no
+  `response-content-type` or `response-content-disposition`; and `attachImage` (`library.ts`) checks the
+  claimed type and the size, not the bytes, unlike `/v1/files/confirm`. An HTML or scripted-SVG file can
+  therefore be served from the storage domain under its signed URL. The app's cookies are not exposed
+  (another origin), BUT a storage domain under costumedesigner.live would be same-site, and SameSite=Strict
+  is the only defence against cross-site requests: the web's route handlers check no Origin and read
+  `text/plain` bodies as JSON (`lib/forward.ts`). Hence the checklist's rule — storage NOT on a subdomain
+  of the site — until signed GETs carry a type and a disposition and `attachImage` sniffs. Ritik's area.
+- **A refresh that fails for any reason signs the person out.** `middleware.ts` (Prompt 6's logic, kept
+  as it was) clears the refresh cookie on every non-OK answer, 429 and 5xx included, so an API restart or
+  the account throttle's cap signs people out; and the refresh call carries no X-Forwarded-For, so every
+  refresh shares the account throttle's global 120 a minute with sign-ups, verifications and resets.
+  Clearing only on 401, and forwarding the client's address, are each one line.
+- **A fresh database cannot start the API without hand-made rows**: the five `AUTH_*` ids must name a
+  real user, organisation, membership and production (`verifyIdentity`); there is no production bootstrap
+  script. And no screen makes another platform admin (Prompt 16's People page does not); only SQL.
+- **nginx access logs will hold one-time tokens** that travel in page addresses (`/invite/…`, `/reset/…`,
+  `/verify?token=…`, `/tailor/enter?t=…`); keep their retention short (in the checklist).
+- **Image optimisation is on and unused**: nothing imports `next/image`; `images: { unoptimized: true }`
+  would take sharp's remaining findings off the table entirely (a shared surface, `next.config.mjs`).
+- **Two older deploy documents now disagree with the deploy file.** `.env.example` still describes
+  `DEMO_MODE=1` as the demo's way in (both servers now refuse to start with it) and lists none of Update
+  5's variables; `docs/deploy-plan.md` is the Vercel/Railway plan. `docker-compose.prod.yml` and
+  `docs/launch-checklist.md` are the current lists; the two were left as they are.
+- Before this branch was merged with Prompt 15/16, `accounts.spec.ts` failed five times on a stale copy of
+  the sections every role sees (`+ "size-universe"`); fixed upstream by `730e15f`, which is in this branch.
+
+**Changes to Ritik's areas, for his review.** No migration. `apps/api/src/app.ts` (request id taken from
+`x-request-id` and echoed on every answer, the first onRequest hook; the logger's request serializer is
+`requestForLog`; no route changes). New: `apps/api/src/request-id.ts`, `apps/api/src/log-redact.ts`
+(`urlForLog`, `requestForLog`, `KEY_SHAPES`), `apps/api/src/backup/nightly.ts`; `apps/api/src/index.ts`
+exports them. `apps/api/package.json`: fastify ^5.12.8, @fastify/jwt ^10.2.8. `packages/llm/package.json`:
+zod ^4.6.7. Tests: `apps/api/test/security-pass.test.ts`, `apps/api/test/backup.test.ts`.
+
+**Shared surfaces touched.** `apps/web/middleware.ts` (the policy, the nonce and the request id; the
+refresh unchanged but now skipped for `/api/account` and `/api/login` by path, the matcher widened so those
+two carry a request id); `apps/web/app/layout.tsx` (async, the nonce on THEME_BOOT — every page now renders
+per request); `apps/web/instrumentation.ts` (the policy's configuration checked at start);
+`apps/web/lib/proxy.ts` (`apiFetch` sends the request id and logs a failed API call as one JSON line);
+`apps/web/lib/session-cookies.ts` (`forwardedHeaders` carries the request id); `apps/web/app/api/login/route.ts`
+(the same); `apps/web/playwright.config.ts` (the web server gets `S3_ENDPOINT` and `CSP_TEST_ORIGIN`; the
+API's stdout goes to `API_LOG_FILE`; `globalTeardown`); `apps/web/tests/ports.ts` (`API_LOG_FILE`);
+`apps/web/package.json` (next ^15.5.29, `perf:budget`); `pnpm-lock.yaml`. New: `apps/web/lib/csp.ts`,
+`lib/request-id.ts`, `lib/log.ts`, `tests/security-pass.spec.ts`, `tests/global-teardown.ts`,
+`tests/perf-budget.mts`; `Dockerfile`, `.dockerignore`, `docker-compose.prod.yml`, `scripts/deploy-migrate.mts`,
+`scripts/backup.mts`, `docs/operations.md`, `docs/launch-checklist.md`. No body-simulation file was
+opened for change or run, and Scene Studio is unchanged.
+
+**Left for the lead.**
+
+- 19.1, retiring Preview and the browser store, and `import-bridge-expiry.test.ts`.
+- 19.5, the final full run on the release commit (A.6, the visual tour, the link-integrity crawl, every
+  journey, `test:body`, a fresh database).
+- When Prompt 17 lands: take `GOOGLE_FONTS_CSS` and `GOOGLE_FONTS_FILES` out of `lib/csp.ts`;
+  `security-pass.spec.ts`'s walk then shows whether anything still loads from them.
+- When Prompt 18 lands: check the reel and its poster load from the storage domain (otherwise add their
+  origin by configuration), and measure the sign-in again with `perf:budget --url` — the poster should
+  become the LCP element.
+- The restore drill, once, by whoever deploys; and the first full image build, on the VPS.
+
+**Runs** — every line copied from its runner in this session. Playwright one run at a time under the
+shared lock; each run's `test-results/` copied to `scratchpad/p19/e2e-<n>-test-results/` before
+anything else ran.
+
+```
+pnpm typecheck (after each part; last on c6b81c0, the dependency upgrade)
+ Tasks:    9 successful, 9 total
+apps/api  vitest security-pass (first)                 Tests  9 passed (9)
+apps/api  vitest security-pass (with KEY_SHAPES)       Tests  10 passed (10)
+apps/api  vitest security-pass, redaction mutated      Tests  4 failed | 5 passed (9)
+apps/api  vitest backup                                Tests  7 passed (7)
+apps/api  vitest backup, 12-day pruning mutated        Tests  1 failed | 6 passed (7)
+apps/api  vitest security-pass backup (after the upgrades, on c6b81c0)
+ Test Files  2 passed (2)
+      Tests  17 passed (17)
+apps/web  playwright, run 1 (on e78812d, before the Prompt 15/16 merge and the upgrades):
+          security-pass sign-in plans-billing image-workspace-stock moodboards-stock moodboards-pinterest
+          knowledge themes pptx-export billing-preview costume-design-preview accounts
+  5 failed
+  173 passed (6.7m)
+          the five: accounts.spec.ts, the stale copy of the sections every role sees (+ "size-universe"),
+          fixed by 730e15f (merged since); security-pass 134 of 134; the teardown's sweep found nothing
+apps/web  playwright, run 2 (on 134ce93, merged, upgraded): security-pass sign-in accounts plans-billing
+          themes knowledge image-workspace-stock moodboards-pinterest
+  6 failed
+  171 passed (7.7m)
+          security-pass 142 of 142, sign-in 4 of 4, plans-billing 5, themes 7, knowledge 5, stock 1,
+          pinterest 7; the teardown's sweep (6,130 lines, 3,134 requests) found nothing. The six: every
+          test in accounts.spec.ts — see below
+pnpm audit --prod, before   58 vulnerabilities found / Severity: 4 low | 20 moderate | 28 high | 6 critical
+pnpm audit --prod, after    11 vulnerabilities found / Severity: 2 moderate | 9 high
+perf:budget                 JavaScript per route … — 194 routes … over budget: 0
+                            Sign-in LCP on throttled 4G, budget 2500 ms — 3 loads: 1816 ms, 1696 ms, 1700 ms
+```
+
+**accounts.spec.ts on the merged branch.** All six tests stop at the same step: a form is filled
+(`pressSequentially` straight after `goto`, no wait for the page to hydrate) and submitted, and nothing is
+sent — run 2's trace has no `POST /api/login` after the click, the fields are empty in the snapshot, and
+the submit button went "not visible" for ~270 ms just before the click. The same tests passed that step in
+run 1. The change on that path since run 1 is Prompt 16's `66e4c42`: `AccountForm` now re-renders when
+`/api/features` answers, and a controlled input typed into before hydration is reset to its empty state by
+the next render, after which `required` stops the submit in the browser. `sign-in.spec.ts`, which waits
+for the form before filling it, passed 4 of 4 on the same build. Not fixed here: it is Prompt 6's spec and
+Prompt 16's change; the spec wants to wait until the form is interactive before typing.
+
+**Not run on this branch** (the user's build-first instruction of 23 November): the full API and db
+suites (Prompt 6's and Prompt 16's tests cited above included), the full web suite, the body suite, every
+spec but the eight above, `test:no-skips`, the corpus, the parser and llm suites; the full production
+images; and the restore drill. CI did not run (the workflow is disabled).
