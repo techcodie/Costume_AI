@@ -28,6 +28,8 @@ import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { productionBreakdown, type ProductionBreakdown } from './production.js';
 import { capture } from '../body/snapshots.js';
+import type { FastifyRequest } from 'fastify';
+import { recordActivity } from '../activity.js';
 
 export const REQUEST_KINDS = [
   'manual', 'looks', 'measurement_guide', 'glossary', 'moodboard', 'pattern',
@@ -119,6 +121,8 @@ export async function writeRequest(tx: OrgTx, input: {
   items: readonly NewItem[];
   message: string;
   files?: readonly NewFile[];
+  /** The request being answered, so the activity it records is announced once it commits (Update 5, Prompt 15e). */
+  request?: FastifyRequest;
 }): Promise<string> {
   const body = input.message.trim();
   if (body.length > MAX_BODY) throw new MessageTooLong(body.length);
@@ -159,6 +163,16 @@ export async function writeRequest(tx: OrgTx, input: {
     }
   }
   await writeMessage(tx, { orgId: input.orgId, requestId: row.id, author: input.author, body, files: input.files ?? [] });
+  /* Update 5, Prompt 15e: "request sent", in this transaction. A workshop's own
+     request has no member behind it, and the log records a person. */
+  if (input.author.kind === 'member') {
+    const [names] = await tx<{ vendor: string }[]>`select name as vendor from vendors where id = ${input.vendorId}::uuid`;
+    await recordActivity(tx, {
+      orgId: input.orgId, projectId: input.projectId, actorUserId: input.author.userId, verb: 'sent',
+      entityKind: 'tailor-request', entityIdentity: row.id,
+      summary: `Sent “${subjectOf(input.subject)}” to ${names?.vendor ?? 'a workshop'}`,
+    }, input.request);
+  }
   return row.id;
 }
 

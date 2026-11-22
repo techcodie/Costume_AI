@@ -28,6 +28,7 @@ import {
   NUMERIC_COLUMN, SHARED_COLUMNS, SHARED_COLUMN_LIST, profileColumns,
   readFacts, readNumbers, readText, sharedFieldsOf, toNumber, type MeasurementNumericField, type SharedRow,
 } from '../body/measurement-columns.js';
+import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -537,6 +538,11 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const { performers } = await readDirectory(tx);
     const updated = performers.find((p) => p.id === id);
     if (updated === undefined) throw new Error('impossible: saved sizes were written and are not readable');
+    // Update 5, Prompt 15e: "saved sizes changed", on the actor, in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'measured',
+      entityKind: 'performer', entityIdentity: id, summary: `Saved ${updated.name}’s sizes`,
+    }, request);
     return { performer: updated };
   }));
 
@@ -745,6 +751,15 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
       values (${characterId}::uuid, ${performerId}::uuid, ${membership.orgId}::uuid, ${membership.userId}::uuid)
       on conflict (character_id) do update set
         performer_id = excluded.performer_id, linked_by = excluded.linked_by, linked_at = now()`;
+    // Update 5, Prompt 15e: "actor linked", on the character, in this transaction.
+    const [names] = await tx<{ actor: string; character: string }[]>`
+      select (select name from performers where id = ${performerId}::uuid) as actor,
+             (select canonical_name from characters where id = ${characterId}::uuid) as character`;
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId, actorUserId: membership.userId, verb: 'updated',
+      entityKind: 'character', entityIdentity: characterId,
+      summary: `Cast ${names?.actor ?? 'an actor'} as ${names?.character ?? 'a character'}`,
+    }, request);
     return { characterId, ...(await readCasting(tx, characterId)) };
   }));
 
