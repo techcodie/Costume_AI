@@ -3727,7 +3727,7 @@ existed:
 
 - [x] 12a. `0129_care.sql`: the four care keys and their CHECKs, `training_videos`, the administrators' and the public functions; Drizzle; every CHECK refused by name
 - [x] 12b. The API: the care details for every page and for a signed-out visitor, the care settings for administrators, training videos measured with ffprobe
-- [ ] 12c. The screens: the care strip and popover, the sidebar's care button and line, `/care` made real, the training videos pane and the Library's folder
+- [x] 12c. The screens: the care strip and popover, the sidebar's care button and line, `/care` made real, the training videos pane and the Library's folder
 - [ ] 12d. `/admin/settings` (the care details) and `/admin/training`
 - [ ] Tests, mutation checks and the runner's lines (below)
 
@@ -3849,7 +3849,74 @@ existed:
   ("designer GET: expected 200 to be 403"; `Tests  1 failed | 9 passed (10)`).
   Both restored byte for byte (`cmp`).
 
+- 12c: the strip is preview36's FINAL layer: the round care button, "Post a
+  lead" and "Library". The pack lists "▶ Training videos" on the strip, but
+  the HTML's last pass (`ensure36`) turns that button into "📁 Library", and
+  the HTML is final (A.2). Training videos open from the popover's button and
+  the Library's folder, as the design has them.
+- 12c: drawn in the theme's tokens and the product's line icons, as the rest
+  of the shell is: the care button is a round accent-coloured button with the
+  design's own headset (from `ensure36`'s SVG) rather than its purple-to-amber
+  gradient, and `NavIcon` gains `care`, `mail`, `phone` and `play` (additive).
+  The new look is Prompt 17's.
+- 12c: one read per page. PageShell reads `GET /v1/care` beside its other
+  reads and provides it through `CareContext`; the strip, the popover and the
+  sidebar read that one answer, so two places can never show two addresses.
+  PageShell is wrapped without re-indenting the shell, so Prompt 11's edits to
+  the same file merge.
+- 12c: for the studio's members only — not a guest (D32: a guest's token is
+  refused `/v1/care`), not the Students workspace (it has no Menu bar), not
+  signed out. "Post a lead" is shown to the roles that see Freelance gigs
+  (`lib/role-nav.ts`: hidden, not forbidden).
+- 12c: the phone row appears only once a phone is set, labelled "Customer
+  care · <hours>" as the HTML labels it; so the popover shows the hours with
+  the phone, and Customer care always shows them.
+- 12c: a failed read is said: the popover says the addresses could not be
+  read, the sidebar draws its button and no line, and Customer care says so
+  while its forms still work.
+- 12c: the sidebar's button opens the strip's popover by window event, brings
+  it into view (the strip is not sticky, and the page may be scrolled) and,
+  on Escape, gives focus back to whichever button opened it.
+- 12c: the training pane is a native `<dialog>` (as `NewProjectDialog`),
+  placed on the right like the HTML's `openPane`, with the HTML's line "Short
+  walkthroughs for the whole platform." Lengths print as the HTML prints them
+  ("4:20 min"), rounded for reading from ffprobe's measure. A video plays in
+  place; its 60-second address is asked for once more when it expires, and
+  playing resumes where it was (as `ServerVideo` does).
+- 12c: the Library's "Training videos" folder comes first, as in the HTML's
+  `libFolders`, counted by the server, and opens the pane in place (a button,
+  not a link). `library.spec.ts` now counts fourteen folders and reads the
+  published count in the test, because training videos are the platform's,
+  not the org's.
+- 12c: signed out, Customer care reads `GET /v1/care/public` and shows the
+  addresses and hours above the sign-in panel, so someone who cannot sign in
+  can still reach the team; `reachability.spec.ts`'s signed-out check (the
+  panel and its sign-in link) is unchanged and still holds.
+- 12c: "Post a lead" links to `/gigs?post=1`, which opens Prompt 9's form
+  (`GigsBoard` gains an optional `startPosting`).
+- 12c: retired in the commit that reads the settings: Customer care's three
+  "Not set yet", "The team's phone and hours are still to be set (D19)", and
+  "None yet: the training videos are the team's to make (D19)"; the care
+  guide's "not set yet … Send it yourself, until this page can" (`lib/help.ts`,
+  guides re-exported); the D19 notes in `LibraryFolders` and `HelpPanel`.
+  `plans-care.spec.ts`'s care lines changed in the same commit; its plans
+  half is Prompt 11's.
+- 12c: every phone number in this prompt's tests is from the range Ofcom
+  recommends for drama, so none reaches a person (see the outside facts).
+- 12c mutation check: with the popover's phone row drawn whenever the hours
+  exist, and "Not set yet" in place of a missing phone (the retired
+  placeholder's shape), `care.spec.ts` failed —
+  `✘ tests/care.spec.ts:40:1 › the strip, the popover and the sidebar give the care details, with no phone row until one is set`
+  ("Expected: 2 / Received: 3"; `1 failed · 4 passed (1.4m)`). Restored byte
+  for byte (`cmp`); its `test-results` copied to the scratch folder before the
+  next run.
+
 **Outside facts, read on 22 November 2026 (A.9 rule 4).**
+
+- Ofcom, "Telephone numbers for use in TV and radio drama programmes",
+  https://www.ofcom.org.uk/phones-and-broadband/phone-numbers/numbers-for-drama:
+  London's range is 020 7946 0000 to 020 7946 0999, "recommended for TV and
+  radio drama purposes". The tests use +44 20 7946 0018 and 0042.
 
 - ffprobe, https://ffmpeg.org/ffprobe.html: `-show_entries` takes
   `section=entry` lists ("Set list of entries to show"); the default writer
@@ -3879,4 +3946,15 @@ apps/api  vitest test/care.test.ts test/training-videos.test.ts      Test Files 
 apps/api  vitest messaging, guest-allowlist, ways-in, api, storage-key-is-not-an-input,
           storage-isolation, files, care, training-videos             Test Files  9 passed (9)   Tests  85 passed (85)
 apps/api  vitest (all files)                                          Test Files  103 passed (103)   Tests  1740 passed (1740)
+```
+
+**12c runner output, this session:**
+
+```
+apps/web  playwright care, plans-care, library, gigs, help-guides-current,
+          class-prefixes-are-registered                                    13 passed (1.3m)
+apps/web  playwright care (the phone-row mutation, then restored)          1 failed · 4 passed (1.4m)
+apps/web  playwright care, reachability, chrome, navigation, no-page-scrolls-sideways,
+          narrow-window, responsive-surfaces, ai-helper, accounts,
+          students-workspace, no-hardcoded-colour                          239 passed (4.0m)
 ```

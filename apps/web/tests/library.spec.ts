@@ -36,8 +36,11 @@ test('each folder counts what it holds, read from the API, and none says Preview
   await page.reload();
 
   const folder = (key: string) => page.locator(`[data-testid="library-folder"][data-folder="${key}"]`);
-  // Thirteen since Update 5, Prompt 10: Generated images joins Image briefs and Transcripts.
-  await expect(page.getByTestId('library-folder')).toHaveCount(13);
+  // Fourteen since Update 5, Prompt 12: Training videos comes first, as in the design (Prompt 10 added Generated images).
+  await expect(page.getByTestId('library-folder')).toHaveCount(14);
+  // The platform's published training videos are everyone's, so the count is read here, not assumed.
+  const published = await withOwner(async (sql) => (await sql<{ n: number }[]>`select count(*)::int as n from training_videos where published`)[0]?.n ?? -1);
+  await expect(folder('training-videos').getByTestId('library-folder-count')).toHaveText(`${published} ${published === 1 ? 'video' : 'videos'}`);
   await expect(folder('image-briefs').getByTestId('library-folder-count')).toHaveText('0 briefs');
   await expect(folder('generated-images').getByTestId('library-folder-count')).toHaveText('0 pictures');
   await expect(folder('transcripts').getByTestId('library-folder-count')).toHaveText('0 transcripts');

@@ -1,0 +1,40 @@
+'use client';
+
+/**
+ * THE SIDEBAR'S CARE BUTTON AND LINE (preview36 `.sb-care`, `.sb-mail`,
+ * `ensure34`) — Update 5, Prompt 12.
+ *
+ * A round button at the end of the brand row that opens the care strip's
+ * popover (`openCare`), and under the brand the line "✉ <Costume designer
+ * help>", read from the same platform settings as the popover (`useCare`), so
+ * the two cannot disagree. The button is a line icon, as the rail's are; the
+ * line's envelope is the design's text glyph.
+ *
+ * Nothing is drawn where the strip is not (signed out, a guest, the Students
+ * workspace). A failed read draws the button, which opens a popover that
+ * says so, and no line.
+ */
+import { openCare } from '../lib/care';
+import { useCare } from './CareContext';
+import { NavIcon } from './NavIcon';
+
+export function SidebarCareButton(): React.ReactElement | null {
+  const care = useCare();
+  if (care.status === 'off') return null;
+  return (
+    <button type="button" className="sidebar__care" aria-label="Customer care" title="Customer care" data-testid="sidebar-care" onClick={openCare}>
+      <NavIcon name="care" />
+    </button>
+  );
+}
+
+export function SidebarCareLine(): React.ReactElement | null {
+  const care = useCare();
+  if (care.status !== 'ready') return null;
+  return (
+    <p className="sidebar__care-mail" data-testid="sidebar-care-mail">
+      <span aria-hidden="true">✉ </span>
+      <a href={`mailto:${care.contacts.emailDesigner}`}>{care.contacts.emailDesigner}</a>
+    </p>
+  );
+}

@@ -6,9 +6,9 @@
  *
  * Every folder's items are saved for the team (the knowledge folders since
  * Update 5, Prompt 4; image briefs and transcripts since Prompt 5): each shows
- * the count the API read, or says it could not be read. The design's "Training videos"
- * folder is not here: its videos and their lengths were placeholders, and the
- * real ones are the business's to supply (D19). "Image briefs" are what the
+ * the count the API read, or says it could not be read. "Training videos" comes
+ * first, as in the design: the platform's published walkthroughs (Update 5,
+ * Prompt 12), counted by the server, opening the training pane in place. "Image briefs" are what the
  * Image workspace keeps, and the design's "Generated images" are the pictures
  * drawn from them (Update 5, Prompt 10c), counted by the server. Transcripts
  * are one folder here however many folders they are filed in; their page
@@ -25,12 +25,17 @@ import {
 } from '../lib/knowledge';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { useKnowledge } from '../lib/use-knowledge';
+import { openTraining } from '../lib/care';
 import type { PreviewState } from '../lib/use-preview-doc';
 
 /** What the server read for the folders the team's tables hold: a count, or null when it could not be read. */
 export interface SavedCounts { links: number | null; shops: number | null; brands: number | null; closet: number | null; notes: number | null }
 
-interface Folder { key: string; name: string; href: string; what: [one: string, many: string]; count: number | null; state?: PreviewState }
+interface Folder {
+  key: string; name: string; href: string; what: [one: string, many: string]; count: number | null; state?: PreviewState;
+  /** Opens in place instead of going to a page: the training videos (Update 5, Prompt 12). */
+  onOpen?: () => void;
+}
 
 export function LibraryFolders({ orgId, counts }: { orgId: string; counts: SavedCounts }): React.ReactElement {
   const base = useKnowledge<KnowledgeBaseDoc>(KNOWLEDGE_COLLECTIONS.base, EMPTY_BASE);
@@ -41,6 +46,15 @@ export function LibraryFolders({ orgId, counts }: { orgId: string; counts: Saved
   const briefs = useKeptCollection<ImageBrief[]>(IMAGE_BRIEFS, null, []);
   const transcription = useKeptCollection<TranscriptionDoc>(TRANSCRIPTION, null, EMPTY_TRANSCRIPTION);
   const [generated, setGenerated] = useState<{ state: PreviewState; count: number | null }>({ state: 'loading', count: null });
+  const [training, setTraining] = useState<{ state: PreviewState; count: number | null }>({ state: 'loading', count: null });
+  useEffect(() => {
+    let live = true;
+    void fetch('/api/care/training-videos', { cache: 'no-store' })
+      .then(async (r) => (r.ok ? ((await r.json() as { videos?: unknown[] }).videos ?? null) : null))
+      .catch(() => null)
+      .then((videos) => { if (live) setTraining(videos === null ? { state: 'unavailable', count: null } : { state: 'ready', count: videos.length }); });
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
     let live = true;
     void fetch('/api/image-generations', { cache: 'no-store' })
@@ -51,6 +65,7 @@ export function LibraryFolders({ orgId, counts }: { orgId: string; counts: Saved
   }, []);
 
   const folders: Folder[] = [
+    { key: 'training-videos', name: 'Training videos', href: '/care', what: ['video', 'videos'], count: training.count, state: training.state, onOpen: openTraining },
     { key: 'knowledge-base', name: 'Knowledge base', href: '/designer/articles', what: ['article', 'articles'], count: base.value.articles.length, state: base.state },
     { key: 'saved-links', name: 'Saved links', href: '/designer/articles?tab=links', what: ['link', 'links'], count: counts.links },
     { key: 'inspiration', name: 'Inspiration board', href: '/content?tab=inspiration', what: ['saved item', 'saved items'], count: inspiration.value.length, state: inspiration.state },
@@ -70,11 +85,19 @@ export function LibraryFolders({ orgId, counts }: { orgId: string; counts: Saved
     <ul className="lib__folders" data-testid="library">
       {folders.map((f) => (
         <li key={f.key}>
-          <Link className="lib__folder" href={f.href} data-testid="library-folder" data-folder={f.key}>
-            <span className="lib__icon" aria-hidden="true" />
-            <b>{f.name}</b>
-            <small data-testid="library-folder-count">{countLine(f)}</small>
-          </Link>
+          {f.onOpen === undefined ? (
+            <Link className="lib__folder" href={f.href} data-testid="library-folder" data-folder={f.key}>
+              <span className="lib__icon" aria-hidden="true" />
+              <b>{f.name}</b>
+              <small data-testid="library-folder-count">{countLine(f)}</small>
+            </Link>
+          ) : (
+            <button type="button" className="lib__folder lib__folder--open" onClick={f.onOpen} data-testid="library-folder" data-folder={f.key}>
+              <span className="lib__icon" aria-hidden="true" />
+              <b>{f.name}</b>
+              <small data-testid="library-folder-count">{countLine(f)}</small>
+            </button>
+          )}
         </li>
       ))}
     </ul>

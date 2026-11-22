@@ -326,11 +326,11 @@ export const HELP: Record<string, PageHelp> = {
   },
   care: {
     purpose: 'Help from the team: write to them, book a call, or watch a training video.',
-    about: 'The team’s email, phone and hours are not set yet, so this page cannot reach them. An email or a call request is written out in full for you to copy and send yourself. Training videos come once the team has made them.',
+    about: 'The team’s help addresses and hours, as the platform’s team sets them, and their phone once one is set. A message or a call request goes to the team by email, and the page says when it has gone. The training videos are short walkthroughs of the app; the care button under the menu and the Library open them too.',
     steps: [
       'Write what you need, or choose a day and time for a call.',
-      'Copy the email or the request.',
-      'Send it yourself, until this page can.',
+      'Send it: the page says when the email has gone.',
+      'Or watch a training video.',
     ],
     terms: [],
   },

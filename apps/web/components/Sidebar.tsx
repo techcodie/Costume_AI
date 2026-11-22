@@ -8,6 +8,7 @@ import { CARRIES_SCRIPT, GROUPS, PORTAL_GROUP, sidebarKeyFor, type NavCounts } f
 import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
+import { SidebarCareButton, SidebarCareLine } from './SidebarCare';
 import { visibleNavKeys } from '../lib/role-nav';
 import { ThemePicker } from './ThemePicker';
 
@@ -257,6 +258,8 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
       <div className="nav__head">
         <div className="sidebar__brand-row">
           <NavBrand version="Studio · v2.1" />
+          {/* preview36 `.sb-care` and `.sb-mail` (Update 5, Prompt 12): opens the care strip's popover. */}
+          <SidebarCareButton />
           <button
             type="button"
             className="sidebar__rail"
@@ -270,6 +273,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
             <NavIcon name="chevron" />
           </button>
         </div>
+        <SidebarCareLine />
         <ThemePicker />
         {/* preview36 layer 27: + New Project opens the full-page setup. The
             quick dialog stays where a short form is enough (the Students

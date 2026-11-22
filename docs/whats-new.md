@@ -9,6 +9,8 @@ lines.
 
 ## November 2026
 
+- Customer care is under the menu on every page: its button shows the team's help addresses, their hours with a phone number once the team sets one, and the training videos. The sidebar shows the costume designer help address, and Customer care shows them all — even to someone who cannot sign in.
+- Training videos are short walkthroughs of the app, each with its real length measured from the file. Watch them from the care button, the Library's Training videos folder or Customer care.
 - Costume AI research can write an answer from your own library. On the research page, "Write an answer with Costume AI" writes a few short paragraphs from the twelve closest things your team keeps, and each paragraph links to the sources it used. Every answer says which model wrote it, and a question your library does not answer is said to be unanswered.
 - The Costume AI helper is at the bottom right of every page. Ask it how to use the page you are on or what is new, or use it to email the team or ask for a call. It answers only from the app's own guides, and each answer says which model wrote it.
 - The Image workspace can generate a picture from a brief: your reference picture with its numbered markers, and your words, at 512, 1024 or 2048 px. Each picture says what drew it and is kept in the Library under Generated images.
