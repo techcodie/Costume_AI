@@ -35,6 +35,25 @@ function reachabilityRoutes(): string[] {
 
 const ROUTES = reachabilityRoutes();
 
+/**
+ * DESIGNED ANSWERS, NOT FAILURES — each named with its reason, so that any
+ * other failed load still fails the tour (the first run found exactly these
+ * two, beside a missing favicon that is now fixed):
+ *
+ *   GET /api/dev-login → 404   DevBanner asks on every page whether the
+ *                              development sign-in is live; a production build
+ *                              answers that it is not (lib/dev-login.ts).
+ *   /api/admin/* → 403         the platform console refuses an account that is
+ *                              not a platform admin; the tour's fresh org is
+ *                              not one, and the page says so.
+ *
+ * How many were let through is printed, so a run says what it did not count.
+ */
+const DESIGNED: readonly ((status: number, path: string) => boolean)[] = [
+  (status, path) => status === 404 && path === '/api/dev-login',
+  (status, path) => status === 403 && path.startsWith('/api/admin/'),
+];
+
 async function tour(page: Page, width: number): Promise<string[]> {
   await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
   const problems: string[] = [];
@@ -46,8 +65,12 @@ async function tour(page: Page, width: number): Promise<string[]> {
    * says nothing anybody could fix. Every other console error is reported as
    * it was logged.
    */
+  let designed = 0;
   page.on('response', (r) => {
-    if (r.status() >= 400) problems.push(`${current} @${width}: ${r.status()} ${new URL(r.url()).pathname}`);
+    if (r.status() < 400) return;
+    const where = new URL(r.url()).pathname;
+    if (DESIGNED.some((d) => d(r.status(), where))) { designed += 1; return; }
+    problems.push(`${current} @${width}: ${r.status()} ${where}`);
   });
   page.on('console', (m) => {
     if (m.type() !== 'error' || m.text().startsWith('Failed to load resource')) return;
@@ -63,6 +86,8 @@ async function tour(page: Page, width: number): Promise<string[]> {
     if (sideways > 0) problems.push(`${route} @${width}: scrolls sideways by ${sideways}px`);
     await page.screenshot({ path: path.join(OUT, String(width), `${route.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '_') || 'root'}.png`), fullPage: true });
   }
+  // Said, not hidden: the designed answers this run did not count as failures.
+  console.log(`visual tour @${width}: ${ROUTES.length} routes, ${designed} designed 4xx answers let through (dev-login probe, admin refusals)`);
   return problems;
 }
 
