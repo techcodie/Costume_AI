@@ -70,6 +70,12 @@ afterAll(async () => {
 });
 
 describe('GET /v1/size-universe/cast', () => {
+  it('a projectId — which the web proxy adds to every request — does not narrow the list', async () => {
+    const r = await get('designer', `/v1/size-universe/cast?projectId=${ids['reel'] ?? ''}`, ORG);
+    expect(r.statusCode).toBe(200);
+    expect((r.json() as Cast).characters).toHaveLength(3);
+  });
+
   it('lists every character of every production, measured or not, with nothing filled in', async () => {
     const r = await get('designer', '/v1/size-universe/cast', ORG);
     expect(r.statusCode, r.body).toBe(200);
@@ -81,13 +87,13 @@ describe('GET /v1/size-universe/cast', () => {
   });
 
   it('answers one production alone', async () => {
-    const r = await get('designer', `/v1/size-universe/cast?projectId=${ids['reel'] ?? ''}`, ORG);
+    const r = await get('designer', `/v1/size-universe/cast?production=${ids['reel'] ?? ''}`, ORG);
     expect(r.statusCode).toBe(200);
     expect((r.json() as Cast).characters.map((c) => c.id)).toEqual([ids['reelVesna']]);
   });
 
   it('another organisation’s production is not found, and it sees none of these characters', async () => {
-    expect((await get('outsider', `/v1/size-universe/cast?projectId=${ids['film'] ?? ''}`, OTHER)).statusCode).toBe(404);
+    expect((await get('outsider', `/v1/size-universe/cast?production=${ids['film'] ?? ''}`, OTHER)).statusCode).toBe(404);
     const theirs = await get('outsider', '/v1/size-universe/cast', OTHER);
     expect((theirs.json() as Cast).characters.map((c) => c.name)).toEqual(['Nobody']);
   });

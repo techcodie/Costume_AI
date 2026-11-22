@@ -1,7 +1,7 @@
 /**
  * SIZE UNIVERSE'S READ — Update 5, Prompt 13f (D21, "Your cast's sizes").
  *
- *   GET /v1/size-universe/cast[?projectId=<id>]
+ *   GET /v1/size-universe/cast[?production=<id>]
  *        → {productions: [{id, title}], characters: [{id, name, projectId, measured, sizes…}]}
  *
  * Every character in every production — or in the one asked for — with the
@@ -10,6 +10,13 @@
  * the page says as "Not measured yet"; a recorded size is never filled in from
  * anything else. Unpaged: the page filters by production, and a list that
  * stopped at a page would make a cast look smaller than it is.
+ *
+ * The filter is `production`, NOT `projectId`: the web's catch-all proxy adds
+ * the session's `projectId` to every request it forwards (lib/forward.ts), so
+ * a route reading `projectId` as a filter answers only the production the
+ * session is on — which is how the first version of this lost every other
+ * production's cast on the page while its own tests, calling the API
+ * directly, passed.
  */
 import type { FastifyInstance } from 'fastify';
 
@@ -20,8 +27,8 @@ const num = (v: string | null): number | null => (v === null ? null : Number(v))
 
 export function registerSizeUniverse(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   app.get('/v1/size-universe/cast', orgRoute(async ({ tx, request, reply }) => {
-    const q = request.query as { projectId?: unknown };
-    const only = typeof q.projectId === 'string' && q.projectId !== '' ? q.projectId : null;
+    const q = request.query as { production?: unknown };
+    const only = typeof q.production === 'string' && q.production !== '' ? q.production : null;
     if (only !== null && !UUID.test(only)) return reply.code(404).send({ error: 'production not found' });
     const productions = await tx<{ id: string; title: string }[]>`select id, title from projects order by created_at asc, id asc`;
     if (only !== null && !productions.some((p) => p.id === only)) return reply.code(404).send({ error: 'production not found' });
