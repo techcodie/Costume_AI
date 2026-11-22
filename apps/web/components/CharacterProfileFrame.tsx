@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { GENDER_LABEL, type Profile } from '../lib/character-types';
 import type { CharacterDetail } from '../lib/api';
 import { toDisplay } from '../lib/units';
+import { formatDay } from '../lib/sizes';
 import { HeroActions, HeroPhoto } from './CharacterProfile';
 import { Monogram } from './Monogram';
 import { ConnectedLayout } from './ConnectedPanel';
@@ -51,7 +52,8 @@ export function CharacterProfileFrame({ character, profile, tab, children }: {
             {height === null ? null : <div><dt>Height</dt><dd>{toDisplay(height, 'cm', 'length')} cm</dd></div>}
             <div><dt>Scenes</dt><dd>{character.sceneCount}</dd></div>
             <div><dt>Costumes</dt><dd>{character.costumeCount}</dd></div>
-            <div><dt>Measured</dt><dd data-testid="profile-measured">{m === null ? '—' : `on ${m.updatedAt.slice(0, 10)}`}</dd></div>
+            {/* Update 5, Prompt 15h: the shared day format, never a raw ISO date. */}
+            <div><dt>Measured</dt><dd data-testid="profile-measured">{m === null ? '—' : `on ${formatDay(m.updatedAt)}`}</dd></div>
           </dl>
           {character.costumes.length === 0 ? null : (
             <ul className="cprof__looks" aria-label="Looks" data-testid="profile-looks">

@@ -28,7 +28,7 @@
  * @prefix crp          ppk          scrt         ebk          lsk          suv
  * @prefix bodyv
  * @prefix echip        conn         actr         needs        actv
- * @prefix etrail
+ * @prefix etrail       fact
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2900,3 +2900,7 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .etrail__step { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .etrail__sep { color: var(--ink-muted); }
 .etrail__here { color: var(--ink); font-weight: 600; }
+/* One way to show each kind of fact: a measurement in mono, a count or its failure, a person with their role. */
+.fact--measure, .fact--count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.fact--none, .fact--unread { color: var(--ink-muted); }
+.fact__role { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--inset); color: var(--ink-secondary); font-size: var(--size-micro); }
