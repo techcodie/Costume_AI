@@ -25,7 +25,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import {
-  FACT_COLUMN, MEASUREMENT_NUMERIC_FIELDS, NUMERIC_COLUMN, SHARED_COLUMNS, SHARED_COLUMN_LIST,
+  NUMERIC_COLUMN, SHARED_COLUMNS, SHARED_COLUMN_LIST, profileColumns,
   readFacts, readNumbers, readText, sharedFieldsOf, toNumber, type MeasurementNumericField, type SharedRow,
 } from '../body/measurement-columns.js';
 
@@ -517,14 +517,10 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const preferredUnit = body['preferredUnit'] === 'in' ? 'in' : 'cm';
 
     /* Built from the shared column list, as the character's writer is, so the
-       two tables cannot be written with different columns. */
+       two tables cannot be written with different columns; an absent 0131
+       field keeps its stored value, on insert and on update alike. */
     const written: [string, unknown][] = [
-      ...MEASUREMENT_NUMERIC_FIELDS.map((f): [string, unknown] => [COLUMN[f], numbers.values[f]]),
-      ['body_type', readText(body['bodyType'])],
-      ['shoe_size', readText(body['shoeSize'])],
-      ['preferred_unit', preferredUnit],
-      ...(Object.entries(FACT_COLUMN) as [keyof typeof FACT_COLUMN, string][])
-        .map(([field, column]): [string, unknown] => [column, facts.values[field]]),
+      ...profileColumns(numbers, facts, body, preferredUnit),
       ['notes', notes],
       ['updated_by', membership.userId],
     ];
@@ -534,7 +530,7 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
       `insert into performer_measurements (${columns.join(', ')})
        values (${values.map((_, i) => `$${i + 1}`).join(', ')})
        on conflict (performer_id) do update set
-         ${UPDATE_COPIED}, notes = excluded.notes, updated_by = excluded.updated_by, updated_at = now()`,
+         ${written.map(([c]) => `${c} = excluded.${c}`).join(', ')}, updated_at = now()`,
       values as never[],
     );
 

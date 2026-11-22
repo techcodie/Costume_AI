@@ -151,13 +151,33 @@ export function readNumeric(
 }
 
 /**
+ * WHETHER A REQUEST SAID ANYTHING ABOUT A FIELD.
+ *
+ * The two PUTs replace the whole profile, and for the eleven numbers 0047
+ * shipped an absent field still means "not recorded" — every client has always
+ * sent all eleven. 0131's fifteen are different: clients written before them
+ * (the designer's measurement sheet, the families editor) send a whole profile
+ * that does not name them, and reading that silence as "clear it" would erase
+ * a build, a size or a provenance line on every save from those screens. So a
+ * 0131 field ABSENT from the request keeps its stored value, and one sent as
+ * null or empty clears it — the same "empty is not recorded" rule, applied
+ * only to what the request actually mentions.
+ */
+export function mentions(body: Record<string, unknown>, field: string): boolean {
+  return Object.prototype.hasOwnProperty.call(body, field) && body[field] !== undefined;
+}
+
+/**
  * Every number in a profile: the base eleven by `readNumeric`, 0131's ten by
  * their ranges. Every field is read before any is refused, so a form with two
- * bad fields hears about both at once.
+ * bad fields hears about both at once. `present` lists the 0131 numbers the
+ * request mentioned; the others are left as stored (see `mentions`).
  */
 export function readNumbers(body: Record<string, unknown>):
-  { ok: true; values: Record<MeasurementNumericField, number | null> } | { ok: false; errors: string[] } {
+  { ok: true; values: Record<MeasurementNumericField, number | null>; present: Set<BodyNumericField> }
+  | { ok: false; errors: string[] } {
   const values = {} as Record<MeasurementNumericField, number | null>;
+  const present = new Set<BodyNumericField>();
   const errors: string[] = [];
   for (const field of BASE_NUMERIC_FIELDS) {
     const parsed = readNumeric(body[field], field);
@@ -166,6 +186,7 @@ export function readNumbers(body: Record<string, unknown>):
   }
   const height = values.heightCm ?? null;
   for (const field of BODY_NUMERIC_FIELDS) {
+    if (mentions(body, field)) present.add(field);
     const parsed = readNumeric(body[field], field);
     if (!parsed.ok) { errors.push(parsed.error); continue; }
     if (parsed.value === null) { values[field] = null; continue; }
@@ -178,7 +199,7 @@ export function readNumbers(body: Record<string, unknown>):
       values[field] = parsed.value;
     }
   }
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, values };
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, values, present };
 }
 
 export function readText(raw: unknown): string | null {
@@ -198,11 +219,14 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
  * stored as a measurement nobody has taken yet.
  */
 export function readFacts(body: Record<string, unknown>, today: Date = new Date()):
-  { ok: true; values: Record<FactField, string | null> } | { ok: false; errors: string[] } {
+  { ok: true; values: Record<FactField, string | null>; present: Set<FactField> } | { ok: false; errors: string[] } {
   const errors: string[] = [];
   const values: Record<FactField, string | null> = {
     build: null, shirtSize: null, trouserSize: null, measuredOn: null, measuredBy: null,
   };
+  const present = new Set<FactField>(
+    (Object.keys(FACT_COLUMN) as FactField[]).filter((field) => mentions(body, field)),
+  );
 
   const build = body['build'];
   if (build !== undefined && build !== null && build !== '') {
@@ -230,7 +254,32 @@ export function readFacts(body: Record<string, unknown>, today: Date = new Date(
       else values.measuredOn = (on as string).trim();
     }
   }
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, values };
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, values, present };
+}
+
+/**
+ * The (column, value) pairs a whole-profile PUT writes: every base number, body
+ * type, shoe size and unit, and each 0131 field the request mentioned (see
+ * `mentions`). One function for both tables, so their writers cannot drift.
+ */
+export function profileColumns(
+  numbers: { values: Record<MeasurementNumericField, number | null>; present: Set<BodyNumericField> },
+  facts: { values: Record<FactField, string | null>; present: Set<FactField> },
+  body: Record<string, unknown>,
+  preferredUnit: 'cm' | 'in',
+): [string, unknown][] {
+  const out: [string, unknown][] = [];
+  for (const field of BASE_NUMERIC_FIELDS) out.push([NUMERIC_COLUMN[field], numbers.values[field]]);
+  for (const field of BODY_NUMERIC_FIELDS) {
+    if (numbers.present.has(field)) out.push([NUMERIC_COLUMN[field], numbers.values[field]]);
+  }
+  out.push(['body_type', readText(body['bodyType'])]);
+  out.push(['shoe_size', readText(body['shoeSize'])]);
+  out.push(['preferred_unit', preferredUnit]);
+  for (const [field, column] of Object.entries(FACT_COLUMN) as [FactField, string][]) {
+    if (facts.present.has(field)) out.push([column, facts.values[field]]);
+  }
+  return out;
 }
 
 /** postgres.js returns numeric as a string, on purpose; converted once, here. */

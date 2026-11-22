@@ -262,3 +262,49 @@ describe('the copies move every column, both ways', () => {
     expect(r.statusCode).toBe(404);
   });
 });
+
+describe('a save from a screen written before 0131 does not erase what it never showed', () => {
+  /* The eleven numbers 0047 shipped and the three texts, exactly what the
+     designer's measurement sheet and the families editor send. */
+  const OLD_SCREEN = {
+    heightCm: 180, weightKg: 80, chestCm: 100, waistCm: 84, hipsCm: 96, shoulderWidthCm: 46,
+    sleeveLengthCm: 63, inseamCm: 81, neckCm: 39, armLengthCm: 61, thighCm: 57,
+    bodyType: 'athletic', shoeSize: '44 EU', notes: null, preferredUnit: 'cm',
+  };
+  const KEPT = ['build', 'headCm', 'kneeCm', 'shirtSize', 'trouserSize', 'measuredOn', 'measuredBy'] as const;
+
+  it('a character keeps its build, sizes, provenance and 0131 numbers; the eleven are replaced', async () => {
+    const url = `/v1/characters/${ids.character}/measurements?projectId=${ids.project}`;
+    const before = await call('PUT', url, FULL_PROFILE);
+    expect(before.statusCode, before.body).toBe(200);
+    const saved = await call('PUT', url, OLD_SCREEN);
+    expect(saved.statusCode, saved.body).toBe(200);
+    const m = saved.json().measurements as Record<string, unknown>;
+    for (const field of KEPT) expect(m[field], `${field} was erased by a screen that never showed it`).toEqual(FULL_PROFILE[field]);
+    expect(m['chestCm']).toBe(100);
+    expect(m['heightCm']).toBe(180);
+  });
+
+  it('an actor keeps them too, on the update path', async () => {
+    const created = await call('POST', '/v1/performers', { name: 'Dragutin Milosavljevic, the actor' });
+    const id = (created.json().performer as { id: string }).id;
+    const first = await call('PUT', `/v1/performers/${id}/measurements`, FULL_PROFILE);
+    expect(first.statusCode, first.body).toBe(200);
+    const saved = await call('PUT', `/v1/performers/${id}/measurements`, OLD_SCREEN);
+    expect(saved.statusCode, saved.body).toBe(200);
+    const sizes = (saved.json().performer as { savedSizes: Record<string, unknown> }).savedSizes;
+    for (const field of KEPT) expect(sizes[field], `${field} was erased by a screen that never showed it`).toEqual(FULL_PROFILE[field]);
+    expect(sizes['chestCm']).toBe(100);
+  });
+
+  it('naming a 0131 field empty still clears it — silence keeps, an empty field clears', async () => {
+    const url = `/v1/characters/${ids.character}/measurements?projectId=${ids.project}`;
+    const cleared = await call('PUT', url, { ...OLD_SCREEN, build: '', kneeCm: '', measuredBy: null });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    const m = cleared.json().measurements as Record<string, unknown>;
+    expect(m['build']).toBeNull();
+    expect(m['kneeCm']).toBeNull();
+    expect(m['measuredBy']).toBeNull();
+    expect(m['shirtSize'], 'a field nobody named was cleared with the ones that were').toBe('40');
+  });
+});

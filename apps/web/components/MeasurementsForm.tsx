@@ -19,13 +19,16 @@ import { useCallback, useMemo, useState } from 'react';
 import type { CharacterMeasurements } from '../lib/api';
 import { utcDateTime } from '../lib/format';
 import {
-  MEASUREMENT_FIELDS, MEASUREMENT_SECTIONS, fromInput, toDisplay, unitLabel,
+  MEASUREMENT_FIELDS, MEASUREMENT_SECTIONS, fieldProblem, fromInput, toDisplay, unitLabel,
   type MeasurementField, type MeasurementSection, type MeasurementStandard, type MeasurementUnit,
 } from '../lib/units';
 import { MeasurementStandardSelect } from './MeasurementStandardSelect';
 
 /** Every numeric field, as the user is currently typing it. */
 type Draft = Record<string, string>;
+
+/** 0131's facts, held in the draft as text like every other field. */
+const FACT_KEYS = ['build', 'shirtSize', 'trouserSize', 'measuredOn', 'measuredBy'] as const;
 
 function draftFrom(
   measurements: CharacterMeasurements | null,
@@ -41,6 +44,9 @@ function draftFrom(
   draft['bodyType'] = measurements?.bodyType ?? '';
   draft['shoeSize'] = measurements?.shoeSize ?? '';
   draft['notes'] = measurements?.notes ?? '';
+  /* 0131: the build (chosen beside the form, on the Body view), the sizes as a
+     person wrote them, and when and by whom the numbers were taken. */
+  for (const key of FACT_KEYS) draft[key] = measurements?.[key] ?? '';
   return draft;
 }
 
@@ -73,14 +79,15 @@ export function MeasurementsForm({
    */
   const problems = useMemo(() => {
     const found: Record<string, string> = {};
+    const heightCm = fromInput(draft['heightCm'] ?? '', unit, 'length');
+    const height = heightCm === null || Number.isNaN(heightCm) ? null : heightCm;
     for (const field of MEASUREMENT_FIELDS) {
       const raw = draft[field.key] ?? '';
       if (raw.trim() === '') continue;
       const cm = fromInput(raw, unit, field.kind);
       if (cm === null) continue;
-      if (Number.isNaN(cm)) found[field.key] = 'must be a number';
-      else if (cm < 0) found[field.key] = 'cannot be negative';
-      else if (cm > field.max) found[field.key] = 'out of range';
+      const problem = fieldProblem(field, cm, height);
+      if (problem !== null) found[field.key] = problem;
     }
     return found;
   }, [draft, unit]);
@@ -124,6 +131,7 @@ export function MeasurementsForm({
       notes: draft['notes'] ?? '',
       preferredUnit: unit,
     };
+    for (const key of FACT_KEYS) payload[key] = draft[key] ?? '';
     for (const field of MEASUREMENT_FIELDS) {
       const cm = fromInput(draft[field.key] ?? '', unit, field.kind);
       // NaN never reaches the wire: the button is disabled while any field is
@@ -240,6 +248,44 @@ export function MeasurementsForm({
             placeholder="9 US, 42 EU"
             value={draft['shoeSize'] ?? ''}
             onChange={(v) => set('shoeSize', v)}
+          />
+          {/* The sizes as a person wrote them — the prototype's "Shirt size"
+              and "Trouser size" — free text, like the shoe size. */}
+          <TextField
+            id="shirtSize"
+            label="Shirt size"
+            placeholder="40, M"
+            value={draft['shirtSize'] ?? ''}
+            onChange={(v) => set('shirtSize', v)}
+          />
+          <TextField
+            id="trouserSize"
+            label="Trouser size"
+            placeholder="32/32"
+            value={draft['trouserSize'] ?? ''}
+            onChange={(v) => set('trouserSize', v)}
+          />
+          {/* When the numbers were TAKEN and by whom — what lets a cutter trust
+              a number. Not when they were typed: that is "Last saved". */}
+          <label className="field" htmlFor="measuredOn">
+            <span className="field__label">Measured on</span>
+            <span className="field__wrap">
+              <input
+                id="measuredOn"
+                type="date"
+                className="field__input"
+                data-testid="field-measuredOn"
+                value={draft['measuredOn'] ?? ''}
+                onChange={(e) => set('measuredOn', e.target.value)}
+              />
+            </span>
+          </label>
+          <TextField
+            id="measuredBy"
+            label="Measured by"
+            placeholder="Wardrobe — fitting 2"
+            value={draft['measuredBy'] ?? ''}
+            onChange={(v) => set('measuredBy', v)}
           />
           <label className="field measure__notes" htmlFor="measure-notes">
             <span className="field__label">Notes</span>

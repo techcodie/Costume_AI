@@ -77,6 +77,18 @@ export interface MeasurementField {
   group: MeasurementSection;
   /** Sanity bound for the inline validator, in cm. */
   max: number;
+  /**
+   * The smallest value a body could measure here, in cm, for the fields that
+   * have one (0131's). Absent means the older rule: anything not negative.
+   */
+  min?: number;
+  /**
+   * 0131's lengths with no sourced range in the repository are bounded by the
+   * person's own height when one is typed — no part of a body measures more
+   * than the body is tall. The API applies the same rule
+   * (`apps/api/src/body/measurement-columns.ts`).
+   */
+  atMostHeight?: boolean;
 }
 
 /**
@@ -97,20 +109,55 @@ export const MEASUREMENT_SECTIONS: readonly { id: MeasurementSection; title: str
 
 /* Head to toe inside each section, so the form reads down a body. The summary
    table filters this list and keeps its order: height, chest, waist, hips —
-   the same four in the same order as before. */
+   the same four in the same order as before.
+
+   0131 (Update 5, Prompt 14b) adds ten, in the order the pack's Appendix I
+   lists them. Their bounds: upper and under bust take the body engine's own
+   (`lib/body-measurements.ts`, 50–180 and 45–180 cm); the other eight have no
+   sourced range in this repository, so they are at least 1 cm and at most the
+   height — the person's own when typed, otherwise the height field's 260. */
+const HEIGHT_BOUND = 260;
 export const MEASUREMENT_FIELDS: readonly MeasurementField[] = [
-  { key: 'heightCm', label: 'Height', kind: 'length', group: 'basic', max: 260 },
+  { key: 'heightCm', label: 'Height', kind: 'length', group: 'basic', max: HEIGHT_BOUND },
   { key: 'weightKg', label: 'Weight', kind: 'weight', group: 'basic', max: 400 },
+  { key: 'headCm', label: 'Head', kind: 'length', group: 'upper', min: 1, max: HEIGHT_BOUND, atMostHeight: true },
   { key: 'neckCm', label: 'Neck', kind: 'length', group: 'upper', max: 80 },
   { key: 'shoulderWidthCm', label: 'Shoulder width', kind: 'length', group: 'upper', max: 100 },
   { key: 'chestCm', label: 'Chest', kind: 'length', group: 'upper', max: 200 },
+  { key: 'upperBustCm', label: 'Upper bust', kind: 'length', group: 'upper', min: 50, max: 180 },
+  { key: 'underBustCm', label: 'Under bust', kind: 'length', group: 'upper', min: 45, max: 180 },
   { key: 'waistCm', label: 'Waist', kind: 'length', group: 'upper', max: 200 },
   { key: 'sleeveLengthCm', label: 'Sleeve length', kind: 'length', group: 'upper', max: 120 },
   { key: 'armLengthCm', label: 'Arm length', kind: 'length', group: 'upper', max: 120 },
+  { key: 'bicepCm', label: 'Bicep', kind: 'length', group: 'upper', min: 1, max: HEIGHT_BOUND, atMostHeight: true },
+  { key: 'wristCm', label: 'Wrist', kind: 'length', group: 'upper', min: 1, max: HEIGHT_BOUND, atMostHeight: true },
+  { key: 'backLengthCm', label: 'Back length', kind: 'length', group: 'upper', min: 1, max: HEIGHT_BOUND, atMostHeight: true },
   { key: 'hipsCm', label: 'Hips', kind: 'length', group: 'lower', max: 200 },
   { key: 'thighCm', label: 'Thigh', kind: 'length', group: 'lower', max: 120 },
+  { key: 'kneeCm', label: 'Knee', kind: 'length', group: 'lower', min: 1, max: HEIGHT_BOUND, atMostHeight: true },
+  { key: 'calfCm', label: 'Calf', kind: 'length', group: 'lower', min: 1, max: HEIGHT_BOUND, atMostHeight: true },
+  { key: 'ankleCm', label: 'Ankle', kind: 'length', group: 'lower', min: 1, max: HEIGHT_BOUND, atMostHeight: true },
   { key: 'inseamCm', label: 'Inseam', kind: 'length', group: 'lower', max: 140 },
+  { key: 'outseamCm', label: 'Outseam', kind: 'length', group: 'lower', min: 1, max: HEIGHT_BOUND, atMostHeight: true },
 ] as const;
+
+/**
+ * WHAT IS WRONG WITH ONE TYPED VALUE, in centimetres, or null when nothing is.
+ *
+ * Refused, never clamped, as `lib/body-measurements.ts` refuses: a typed 920
+ * where 92 was meant must not become a quiet 260. `heightCm` is the height in
+ * the same profile, for the fields bounded by it.
+ */
+export function fieldProblem(field: MeasurementField, cm: number, heightCm: number | null): string | null {
+  if (Number.isNaN(cm)) return 'must be a number';
+  if (cm < 0) return 'cannot be negative';
+  if (field.min !== undefined && cm < field.min) return `at least ${field.min} cm — check the unit`;
+  if (cm > field.max) return 'out of range';
+  if (field.atMostHeight === true && heightCm !== null && heightCm >= 1 && cm > heightCm) {
+    return 'more than the height — check the unit';
+  }
+  return null;
+}
 
 /** The subset shown in the roster-wide table, where eleven columns will not fit. */
 export const SUMMARY_FIELD_KEYS = ['heightCm', 'chestCm', 'waistCm', 'hipsCm'] as const;

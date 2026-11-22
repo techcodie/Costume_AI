@@ -313,12 +313,21 @@ test.describe('measurements', () => {
     await expect(titles).toHaveText(['Basic', 'Upper body', 'Lower body', 'Other']);
 
     expect(await fieldsIn(page, 'basic', 3)).toEqual(['field-heightCm', 'field-weightKg', 'field-bodyType']);
-    expect(await fieldsIn(page, 'upper', 6)).toEqual([
-      'field-neckCm', 'field-shoulderWidthCm', 'field-chestCm',
-      'field-waistCm', 'field-sleeveLengthCm', 'field-armLengthCm',
+    /* 0131 (Update 5, Prompt 14b) added ten numbers, head to toe in the order
+       the pack's Appendix I lists them, and the shirt and trouser sizes and
+       when and by whom the numbers were taken. */
+    expect(await fieldsIn(page, 'upper', 12)).toEqual([
+      'field-headCm', 'field-neckCm', 'field-shoulderWidthCm', 'field-chestCm',
+      'field-upperBustCm', 'field-underBustCm', 'field-waistCm', 'field-sleeveLengthCm',
+      'field-armLengthCm', 'field-bicepCm', 'field-wristCm', 'field-backLengthCm',
     ]);
-    expect(await fieldsIn(page, 'lower', 3)).toEqual(['field-hipsCm', 'field-thighCm', 'field-inseamCm']);
-    expect(await fieldsIn(page, 'other', 2)).toEqual(['field-shoeSize', 'field-notes']);
+    expect(await fieldsIn(page, 'lower', 7)).toEqual([
+      'field-hipsCm', 'field-thighCm', 'field-kneeCm', 'field-calfCm', 'field-ankleCm',
+      'field-inseamCm', 'field-outseamCm',
+    ]);
+    expect(await fieldsIn(page, 'other', 6)).toEqual([
+      'field-shoeSize', 'field-shirtSize', 'field-trouserSize', 'field-measuredOn', 'field-measuredBy', 'field-notes',
+    ]);
 
     // Each section is a named group for a screen reader too.
     await expect(page.getByRole('region', { name: 'Upper body' })).toBeVisible();

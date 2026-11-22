@@ -67,8 +67,13 @@ export const STYLING: LibrarySpec = {
 
 /* ── the measurement sheet ── */
 
+/* 0131's ten numbers ride along (Update 5, Prompt 14b): the designer's sheet
+   saves a whole profile from every field the form lists, so a number it did
+   not read would go back empty and clear what was stored. */
 const SHEET_COLUMNS = `height_cm, weight_kg, body_type, chest_cm, waist_cm, hips_cm, shoulder_width_cm,
-  sleeve_length_cm, inseam_cm, neck_cm, arm_length_cm, thigh_cm, shoe_size, preferred_unit, notes, updated_at`;
+  sleeve_length_cm, inseam_cm, neck_cm, arm_length_cm, thigh_cm, head_cm, upper_bust_cm, under_bust_cm,
+  bicep_cm, wrist_cm, knee_cm, calf_cm, ankle_cm, back_length_cm, outseam_cm,
+  shoe_size, preferred_unit, notes, updated_at`;
 
 interface SheetRow extends Record<string, unknown> { updated_at: Date | string }
 
@@ -78,7 +83,11 @@ function toSheetValues(row: SheetRow | undefined): Record<string, unknown> | nul
   return {
     heightCm: n('height_cm'), weightKg: n('weight_kg'), bodyType: row['body_type'], chestCm: n('chest_cm'), waistCm: n('waist_cm'),
     hipsCm: n('hips_cm'), shoulderWidthCm: n('shoulder_width_cm'), sleeveLengthCm: n('sleeve_length_cm'), inseamCm: n('inseam_cm'),
-    neckCm: n('neck_cm'), armLengthCm: n('arm_length_cm'), thighCm: n('thigh_cm'), shoeSize: row['shoe_size'],
+    neckCm: n('neck_cm'), armLengthCm: n('arm_length_cm'), thighCm: n('thigh_cm'),
+    headCm: n('head_cm'), upperBustCm: n('upper_bust_cm'), underBustCm: n('under_bust_cm'), bicepCm: n('bicep_cm'),
+    wristCm: n('wrist_cm'), kneeCm: n('knee_cm'), calfCm: n('calf_cm'), ankleCm: n('ankle_cm'),
+    backLengthCm: n('back_length_cm'), outseamCm: n('outseam_cm'),
+    shoeSize: row['shoe_size'],
     preferredUnit: row['preferred_unit'], notes: row['notes'],
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
   };

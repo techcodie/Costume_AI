@@ -648,6 +648,26 @@ export interface CharacterMeasurements {
   neckCm: number | null;
   armLengthCm: number | null;
   thighCm: number | null;
+  /* 0131 (Update 5, Prompt 14b): ten more numbers, in centimetres. */
+  headCm: number | null;
+  upperBustCm: number | null;
+  underBustCm: number | null;
+  bicepCm: number | null;
+  wristCm: number | null;
+  kneeCm: number | null;
+  calfCm: number | null;
+  ankleCm: number | null;
+  backLengthCm: number | null;
+  outseamCm: number | null;
+  /** The build the figure is drawn on; null means nobody has chosen one. */
+  build: 'man' | 'woman' | 'child' | null;
+  /** As a person wrote them ("40", "32/32"). */
+  shirtSize: string | null;
+  trouserSize: string | null;
+  /** When the numbers were taken (YYYY-MM-DD), not when they were typed. */
+  measuredOn: string | null;
+  /** Who took them; may not be a user ("Wardrobe — fitting 2"). */
+  measuredBy: string | null;
   /** Free text: "9 US", "42 EU". Not a linear unit, so not converted. */
   shoeSize: string | null;
   preferredUnit: 'cm' | 'in';

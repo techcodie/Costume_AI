@@ -20,8 +20,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import {
-  FACT_COLUMN, MEASUREMENT_NUMERIC_FIELDS, NUMERIC_COLUMN, SHARED_COLUMNS,
-  readFacts, readNumbers, readText, sharedFieldsOf, type SharedRow,
+  SHARED_COLUMNS, profileColumns, readFacts, readNumbers, readText, sharedFieldsOf, type SharedRow,
 } from '../body/measurement-columns.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -285,15 +284,12 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const preferredUnit = body['preferredUnit'] === 'in' ? 'in' : 'cm';
 
     /* One row of (column, value) pairs, built from the shared column list so
-       the writer cannot skip a column the table has. Column names are
+       the writer cannot skip a column the table has, and naming only the 0131
+       fields the request mentioned — an absent one keeps its stored value
+       (`mentions` in body/measurement-columns.ts says why). Column names are
        constants from that list; every value is a parameter. */
     const written: [string, unknown][] = [
-      ...MEASUREMENT_NUMERIC_FIELDS.map((f): [string, unknown] => [NUMERIC_COLUMN[f], numbers.values[f]]),
-      ['body_type', readText(body['bodyType'])],
-      ['shoe_size', readText(body['shoeSize'])],
-      ['preferred_unit', preferredUnit],
-      ...(Object.entries(FACT_COLUMN) as [keyof typeof FACT_COLUMN, string][])
-        .map(([field, column]): [string, unknown] => [column, facts.values[field]]),
+      ...profileColumns(numbers, facts, body, preferredUnit),
       ['notes', readText(body['notes'])],
       ['updated_by', membership.userId],
     ];
