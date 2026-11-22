@@ -179,6 +179,8 @@ const app = await buildServer({
   stock,
   freepik,
   razorpay,
+  // Update 5, Prompt 16: exports every 30 s (and at once when asked), closures every 15 minutes, health every 5 minutes.
+  schedules: { exportsMs: 30_000, closuresMs: 15 * 60_000, healthMs: 5 * 60_000 },
   storage: {
     endpoint: storageEndpoint,
     bucket: storageBucket,

@@ -68,6 +68,9 @@ import { registerPlans } from './routes/plans.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
 import { registerAdminConsole } from './routes/admin-console.js';
 import { registerOrgConsole } from './routes/org-console.js';
+import { registerOrgData } from './routes/org-data.js';
+import { createOrgJobs, type OrgJobs } from './org/jobs.js';
+import { createHealthRunner, healthz, type HealthRunner } from './health/checks.js';
 import { presenceFrom } from './admin/connections.js';
 import { CONSOLE_REFUSED, isConsolePath } from './admin/reason.js';
 import { FEATURE_OFF, featureForRoute } from './admin/features.js';
@@ -208,6 +211,14 @@ export interface ServerOptions {
    * control room's Connections and the health checks). Absent: process.env.
    */
   environment?: Record<string, string | undefined> | undefined;
+  /**
+   * Background cadence for exports and closures (Prompt 16c/d) and for the
+   * health checks (16f). Absent: nothing runs on a timer — tests call
+   * `app.orgJobs` and `app.healthRunner` themselves. server.ts sets both.
+   */
+  schedules?: { exportsMs: number; closuresMs: number; healthMs: number } | undefined;
+  /** Tests only: where the health checks reach the AI providers. */
+  healthEndpoints?: { anthropic?: string; openai?: string } | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -239,6 +250,10 @@ declare module 'fastify' {
     rawPoolForFailClosedProofOnly: postgres.Sql;
     /** Every route as registered, method and URL pattern — for the guest-allowlist walk (test/guest-allowlist.test.ts). */
     registeredRoutes: { method: string; url: string }[];
+    /** Exports and closures, run after the request (Prompt 16c/d). */
+    orgJobs: OrgJobs;
+    /** The health checks (Prompt 16f). */
+    healthRunner: HealthRunner;
   }
   interface FastifyRequest {
     /** Set by the auth hook. Absent means the request never got past 401. */
@@ -935,6 +950,33 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     sessions, publicUrl: options.publicUrl ?? 'http://localhost:3000', presence,
     ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }),
   });
+  // Update 5, Prompt 16c/d: export everything, and closing a studio.
+  {
+    const clock = options.now === undefined ? undefined : () => new Date((options.now as () => number)());
+    const jobs = createOrgJobs({
+      sql, storage, publicUrl: options.publicUrl ?? 'http://localhost:3000', log: (line) => app.log.warn(line),
+      ...(clock === undefined ? {} : { now: clock }),
+      intervals: options.schedules === undefined ? undefined : { exportsMs: options.schedules.exportsMs, closuresMs: options.schedules.closuresMs },
+    });
+    app.decorate('orgJobs', jobs);
+    app.addHook('onClose', async () => { await jobs.stop(); });
+    registerOrgData(app, orgRoute, storage, {
+      jobs, razorpay: options.razorpay ?? null, publicUrl: options.publicUrl ?? 'http://localhost:3000',
+      ...(clock === undefined ? {} : { now: clock }),
+    });
+    // Update 5, Prompt 16f: health, watched; GET /healthz answers from the same rows plus a live ping.
+    const health = createHealthRunner({
+      sql, storage, presence, redisUrl: options.redisUrl ?? null, mail: options.mail ?? null, razorpay: options.razorpay ?? null,
+      env: options.environment ?? process.env, endpoints: options.healthEndpoints, log: (line) => app.log.warn(line),
+      intervalMs: options.schedules?.healthMs, ...(clock === undefined ? {} : { now: clock }),
+    });
+    app.decorate('healthRunner', health);
+    app.addHook('onClose', async () => { await health.stop(); });
+    app.get('/healthz', async (_request, reply) => {
+      const answer = await healthz(sql);
+      return reply.code(answer.status).header('cache-control', 'no-store').send(answer.body);
+    });
+  }
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
