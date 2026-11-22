@@ -13,6 +13,7 @@ import { apiFetch, readSession, unreadable } from '../../../../../lib/proxy';
 import type {
   MerchandiseDesignListResponse, MerchandiseProductDetail, MoodboardListResponse,
 } from '../../../../../lib/api';
+import { hrefFor } from '../../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,7 +88,7 @@ export default async function MerchandiseProductPage({
             {detail !== null ? (
               <>
                 {' · '}
-                <Link href={`/merchandise/${collectionId}`}>{detail.collection.name}</Link>
+                <Link href={hrefFor('merch-collection', collectionId)}>{detail.collection.name}</Link>
                 {` · ${detail.product.name}`}
               </>
             ) : null}</>}
@@ -102,7 +103,7 @@ export default async function MerchandiseProductPage({
         <div className="panel__eyebrow">NOT FOUND</div>
         <h2 className="panel__headline">This product does not exist, or is not yours</h2>
         <p className="panel__detail">
-          <Link href={`/merchandise/${collectionId}`}>Back to the catalogue</Link>
+          <Link href={hrefFor('merch-collection', collectionId)}>Back to the catalogue</Link>
         </p>
       </section>
     ) : (

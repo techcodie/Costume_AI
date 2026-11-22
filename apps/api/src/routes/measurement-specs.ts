@@ -23,6 +23,7 @@ import {
   recalculatePomValues, relabelSketchPoms,
 } from '../measurement-grading.js';
 import { storageKeyFor, type Storage } from '../storage.js';
+import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_NAME = 200;
@@ -833,6 +834,11 @@ export function registerMeasurementSpecs(
       ) returning id`;
     if (row === undefined) throw new Error('specification insert returned no row');
 
+    // Update 5, Prompt 15e: "created", in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId, actorUserId: membership.userId, verb: 'created',
+      entityKind: 'specification', entityIdentity: row.id, summary: `Created the specification ${name}`,
+    }, request);
     return reply.code(201).send(await loadSpecDetail(tx, row.id, storage));
   }));
 

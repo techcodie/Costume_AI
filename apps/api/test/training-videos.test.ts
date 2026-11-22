@@ -44,7 +44,10 @@ import { TEST_STORAGE } from './s3-url.js';
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG_A = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3';
 const ORG_B = 'c4c4c4c4-c4c4-4c4c-8c4c-c4c4c4c4c4c4';
-const ADMIN_ONLY = "Customer care and training videos are set by the platform's administrators.";
+// Prompt 16: the console refuses anyone else before a route is reached, in one sentence.
+const ADMIN_ONLY = 'The platform console is for the platform’s administrators.';
+/** Prompt 16: every platform action carries a reason, kept in admin_audit. */
+const R = 'Training library upkeep';
 
 let app: FastifyInstance;
 let owner: postgres.Sql;
@@ -54,8 +57,13 @@ const storage = createS3Storage(TEST_STORAGE);
 
 const h = (who: string, org: string) => ({ authorization: `Bearer ${app.jwt.sign({ sub: users[who] ?? '' })}`, 'x-org-id': org });
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
-const call = (who: string, org: string, method: Method, url: string, payload?: unknown) =>
-  app.inject({ method, url, headers: h(who, org), ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }) });
+/** An admin write carries the reason (a DELETE in its query, as the web's proxy sends it). */
+const call = (who: string, org: string, method: Method, url: string, payload?: unknown) => {
+  const admin = url.startsWith('/v1/admin/');
+  const target = admin && method === 'DELETE' ? `${url}?reason=${encodeURIComponent(R)}` : url;
+  const body = admin && (method === 'POST' || method === 'PUT') && payload !== undefined ? { ...(payload as Record<string, unknown>), reason: R } : payload;
+  return app.inject({ method, url: target, headers: h(who, org), ...(body === undefined ? {} : { payload: body as Record<string, unknown> }) });
+};
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
 function tool(bin: 'ffmpeg' | 'ffprobe', args: string[]): string {
@@ -160,6 +168,9 @@ describe('adding a training video', () => {
     expect(v).toMatchObject({ title: 'Getting started', published: false, file: { id: files['walkthrough'], name: 'walkthrough.mp4' } });
     const [row] = await owner<{ d: string }[]>`select duration_seconds::text as d from training_videos where id = ${v.id}::uuid`;
     expect(row?.d).toBe(measured);
+    // Prompt 16: one audit row for the addition, with its reason.
+    const audit = await owner<{ action: string; reason: string }[]>`select action, reason from admin_audit where target_id = ${v.id}`;
+    expect(audit).toEqual([{ action: 'training.add', reason: R }]);
   });
 
   it('a WebM is measured the same way', async () => {
@@ -197,7 +208,7 @@ describe('adding a training video', () => {
     const blind = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: TEST_STORAGE, ffprobePath: path.join(dir, 'no-such-ffprobe') });
     try {
       await blind.ready();
-      const r = await blind.inject({ method: 'POST', url: '/v1/admin/training-videos', headers: { authorization: `Bearer ${blind.jwt.sign({ sub: users['admin'] ?? '' })}`, 'x-org-id': ORG_A }, payload: { fileId: files['broken'], title: 'Blind' } });
+      const r = await blind.inject({ method: 'POST', url: '/v1/admin/training-videos', headers: { authorization: `Bearer ${blind.jwt.sign({ sub: users['admin'] ?? '' })}`, 'x-org-id': ORG_A }, payload: { fileId: files['broken'], title: 'Blind', reason: R } });
       expect(r.statusCode, r.body).toBe(503);
       expect(r.json().error).toBe(FFPROBE_MISSING);
     } finally {

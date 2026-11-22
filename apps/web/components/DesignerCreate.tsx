@@ -27,6 +27,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
+import { hrefFor } from '../lib/entities';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
 const errorOf = async (r: Response, fallback: string): Promise<string> =>
@@ -745,7 +746,7 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
                         <br /><span className="tprof__muted">{p.items.length} design{p.items.length === 1 ? '' : 's'}{p.assignedName === null ? '' : ` · ${p.assignedName}`} · {addedBy(p.createdBy, p.createdAt)}</span>
                       </span>
                       <span className="tlib__actions">
-                        <Link className="button button--ghost button--sm" href={`/designer/tech-packs/${p.id}/print`} data-testid={`tech-pack-print-${p.id}`}>Print</Link>
+                        <Link className="button button--ghost button--sm" href={hrefFor('tech-pack', p.id)} data-testid={`tech-pack-print-${p.id}`}>Print</Link>
                         {p.status === 'draft' ? <button type="button" className="button button--ghost button--sm" data-testid={`tech-pack-send-${p.id}`} onClick={() => { void move(p, 'sent'); }}>Send</button> : null}
                         {next === undefined ? null : <button type="button" className="button button--ghost button--sm" data-testid={`tech-pack-next-${p.id}`} onClick={() => { void move(p, next[0]); }}>{next[1]}</button>}
                         {p.status === 'draft' ? <ConfirmAction label="Delete" confirmLabel="Delete draft" consequence="This draft request is deleted." testid={`tech-pack-delete-${p.id}`} onConfirm={() => { void remove(p); }} /> : null}

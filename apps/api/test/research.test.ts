@@ -203,13 +203,14 @@ describe('the monthly AI budget', () => {
   it('only a platform administrator sets or reads caps', async () => {
     const set = await putJson('designer', `/v1/admin/ai-budgets/${ORG}`, { capUsd: 0 });
     expect(set.statusCode).toBe(403);
-    expect(set.json()).toEqual({ error: 'AI budgets are set by the platform\'s administrators.' });
+    // Prompt 16: the console refuses anyone else first, in one sentence.
+    expect(set.json()).toEqual({ error: 'The platform console is for the platform’s administrators.' });
     expect((await get('designer', '/v1/admin/ai-budgets')).statusCode).toBe(403);
   });
 
   it('a cap of nothing stops the next answer, with the date it renews', async () => {
     const before = await researchSpend();
-    expect((await putJson('platform', `/v1/admin/ai-budgets/${ORG}`, { capUsd: 0 })).statusCode).toBe(200);
+    expect((await putJson('platform', `/v1/admin/ai-budgets/${ORG}`, { capUsd: 0, reason: 'Testing the cap' })).statusCode).toBe(200);
     const r = await post('designer', '/v1/research/answer', { question: 'How is khadi aged for screen?' });
     expect(r.statusCode).toBe(429);
     const body = r.json() as { error: string; message: string; renewsOn: string };
@@ -230,8 +231,8 @@ describe('the monthly AI budget', () => {
   });
 
   it('a cap back at ten lets answers through again; a cap to the half-cent is refused', async () => {
-    expect((await putJson('platform', `/v1/admin/ai-budgets/${ORG}`, { capUsd: 10.1 })).statusCode).toBe(200);
-    expect((await putJson('platform', `/v1/admin/ai-budgets/${ORG}`, { capUsd: 10.005 })).statusCode).toBe(400);
+    expect((await putJson('platform', `/v1/admin/ai-budgets/${ORG}`, { capUsd: 10.1, reason: 'Testing the cap' })).statusCode).toBe(200);
+    expect((await putJson('platform', `/v1/admin/ai-budgets/${ORG}`, { capUsd: 10.005, reason: 'Testing the cap' })).statusCode).toBe(400);
     const r = await post('designer', '/v1/research/answer', { question: 'How is khadi aged for screen?' });
     expect(r.statusCode, r.body).toBe(200);
   });

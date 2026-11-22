@@ -25,6 +25,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
+import { hrefFor } from '../lib/entities';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
 const errorOf = async (r: Response, fallback: string): Promise<string> =>
@@ -95,7 +96,7 @@ export function CharacterLibrary({ characters, profiles }: { characters: Charact
             const p = byId.get(c.id);
             return (
               <li key={c.id}>
-                <Link href={`/characters/${c.id}`} className="cprof__card" data-testid="character-card" data-character={c.id}>
+                <Link href={hrefFor('character', c.id)} className="cprof__card" data-testid="character-card" data-character={c.id}>
                   <div className="cprof__card-photo">
                     {p?.photoUrl == null ? <Monogram name={c.canonicalName} size="fill" /> : <img src={p.photoUrl} alt="" />}
                     <div className="cprof__card-over">
@@ -117,7 +118,7 @@ export function CharacterLibrary({ characters, profiles }: { characters: Charact
       ) : (
         <div className="roster" data-testid="roster">
           {shown.map((c) => (
-            <Link key={c.id} href={`/characters/${c.id}`} className="roster-card" data-testid="character-card" data-character={c.id}>
+            <Link key={c.id} href={hrefFor('character', c.id)} className="roster-card" data-testid="character-card" data-character={c.id}>
               <h3 className="roster-card__name">{c.canonicalName}</h3>
               <dl className="roster-card__facts">
                 <div className="roster-card__fact"><dt>Scenes</dt><dd>{c.sceneCount}</dd></div>
@@ -460,7 +461,7 @@ export function CoStarCards({ coStars }: { coStars: CoStar[] }): React.ReactElem
           <p className="dhome__label">Shared scenes</p>
           <ul>{open.shared.map((s) => <li key={s.key}>{s.label}</li>)}</ul>
           {actors.map((a) => <p key={a.id} className="tprof__muted">Played by {a.name}{a.agent === null ? '' : ` · agent ${a.agent}`}{a.phone === null ? '' : ` · ${a.phone}`}</p>)}
-          {open.id === null ? null : <Link className="button button--ghost button--sm" href={`/characters/${open.id}/identity`} data-testid="costar-full">Open full profile</Link>}
+          {open.id === null ? null : <Link className="button button--ghost button--sm" href={hrefFor('character', open.id, { view: 'identity' })} data-testid="costar-full">Open full profile</Link>}
         </aside>
       )}
     </div>

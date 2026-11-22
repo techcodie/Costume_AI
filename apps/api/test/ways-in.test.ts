@@ -190,15 +190,31 @@ describe('the ways in are exactly these', () => {
    *   PUT   /v1/admin/orgs/:orgId/plan      (Update 5, Prompt 11) matched by "orgs"; a platform administrator
    *   POST  /v1/admin/orgs/:orgId/trial       changes an existing organisation's plan, trial or limits, through
    *   PUT   /v1/admin/orgs/:orgId/limits      0128's SECURITY DEFINER functions; none creates a person or a tenant
+   *   POST  /v1/admin/orgs/:orgId/read-only   (Update 5, Prompt 16b) imposes or lifts read-only on an existing organisation
+   *   POST  /v1/org/export                    (Prompt 16, matched by "org": the studio's control room, all on the
+   *   POST  /v1/org/closure                    caller's own organisation) an export, a closure, a member's role,
+   *   PUT   /v1/org/people/:userId/role         a new link for an invitation that already exists, the owner offering
+   *   POST  /v1/org/invitations/:id/resend      the studio to an existing member and that member accepting (a role
+   *   POST  /v1/org/ownership                   change between two people who are already members), and the printed
+   *   POST  /v1/org/ownership/accept            name. None creates a person, a membership or a tenant.
+   *   PUT   /v1/org/branding
    */
   const WAYS_IN = [
     'PATCH /v1/me/account',
+    'POST /v1/admin/orgs/:orgId/read-only',
     'POST /v1/admin/orgs/:orgId/trial',
     'POST /v1/auth/signup',
     'POST /v1/invitations/:token/accept',
+    'POST /v1/org/closure',
+    'POST /v1/org/export',
+    'POST /v1/org/invitations/:id/resend',
+    'POST /v1/org/ownership',
+    'POST /v1/org/ownership/accept',
     'POST /v1/projects/:id/invitations',
     'PUT /v1/admin/orgs/:orgId/limits',
     'PUT /v1/admin/orgs/:orgId/plan',
+    'PUT /v1/org/branding',
+    'PUT /v1/org/people/:userId/role',
   ];
 
   it('registers exactly the intended endpoints that could create a user or an organisation', () => {

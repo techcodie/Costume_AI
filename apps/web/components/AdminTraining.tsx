@@ -17,6 +17,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
+import { AdminReason, withReason } from './admin/AdminReason';
+
 import { durationText } from '../lib/care';
 import { removeUploadedFile, uploadFile } from '../lib/files';
 import { ConfirmAction } from './ConfirmAction';
@@ -50,6 +52,8 @@ export function AdminTraining(): React.ReactElement {
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; title: string; description: string } | null>(null);
   const [watching, setWatching] = useState<string | null>(null);
+  /* Prompt 16: every change carries a reason, kept in the audit log. */
+  const [reason, setReason] = useState('');
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -70,7 +74,7 @@ export function AdminTraining(): React.ReactElement {
     const up = await uploadFile(file, { kind: 'video' });
     if (!up.ok) { setAdding(null); setSaid({ ok: false, text: up.error }); return; }
     setAdding('measuring');
-    const r = await send('/api/admin/training-videos', 'POST', { fileId: up.file.id, title: title.trim(), description: description.trim() === '' ? null : description.trim() });
+    const r = await send('/api/admin/training-videos', 'POST', { fileId: up.file.id, title: title.trim(), description: description.trim() === '' ? null : description.trim(), reason });
     setAdding(null);
     if (!r.ok) {
       // Not added, so the file uploaded for it goes too: nothing is left behind unexplained.
@@ -90,7 +94,7 @@ export function AdminTraining(): React.ReactElement {
   const update = async (v: AdminVideo, change: { title?: string; description?: string | null; published?: boolean }): Promise<boolean> => {
     setRowError(null);
     const r = await send(`/api/admin/training-videos/${encodeURIComponent(v.id)}`, 'PUT', {
-      title: change.title ?? v.title, description: change.description === undefined ? v.description : change.description, published: change.published ?? v.published,
+      title: change.title ?? v.title, description: change.description === undefined ? v.description : change.description, published: change.published ?? v.published, reason,
     });
     if (!r.ok) { setRowError({ id: v.id, text: errorOf(r.body) }); return false; }
     await load();
@@ -108,14 +112,14 @@ export function AdminTraining(): React.ReactElement {
     ids[to] = v.id;
     ids[at] = other;
     setRowError(null);
-    const r = await send('/api/admin/training-videos/order', 'PUT', { ids });
+    const r = await send('/api/admin/training-videos/order', 'PUT', { ids, reason });
     if (!r.ok) setRowError({ id: v.id, text: errorOf(r.body) });
     await load();
   };
 
   const remove = async (v: AdminVideo): Promise<void> => {
     setRowError(null);
-    const r = await send(`/api/admin/training-videos/${encodeURIComponent(v.id)}`, 'DELETE');
+    const r = await send(withReason(`/api/admin/training-videos/${encodeURIComponent(v.id)}`, reason), 'DELETE');
     if (!r.ok) { setRowError({ id: v.id, text: errorOf(r.body) }); return; }
     await load();
   };
@@ -123,6 +127,7 @@ export function AdminTraining(): React.ReactElement {
   if (refused !== null) return <p className="prj__note" role="alert" data-testid="admin-training-refused">{refused}</p>;
   return (
     <div className="care care-admin" data-testid="admin-training">
+      <AdminReason value={reason} onChange={setReason} id="admin-training-reason" />
       <form className="care__panel" aria-labelledby="admin-training-add-title" noValidate onSubmit={(e) => { void add(e); }} data-testid="admin-training-form">
         <h3 id="admin-training-add-title" className="iws__title">Add a training video</h3>
         <p className="know__hint">MP4, WebM or MOV, up to 500 MB. Its length is measured from the file when it is added.</p>

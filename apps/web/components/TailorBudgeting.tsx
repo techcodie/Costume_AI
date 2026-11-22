@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { money } from '../lib/money';
 import { addedBy } from '../lib/tailors';
+import { hrefFor } from '../lib/entities';
 
 interface QuoteLine { id: string; section: string; label: string; hours: number | null; quantityNote: string | null; rateMinor: number | null; amountMinor: number }
 export interface Quote {
@@ -79,7 +80,7 @@ export function TailorBudgeting({ vendorId, vendorName }: { vendorId: string; ve
       <div className="tprof__panel-head">
         <h3 className="tprof__panel-title">Quote from {vendorName}</h3>
         {quote === null ? null : (
-          <Link className="button button--ghost button--sm" href={`/vendors/${vendorId}/budgeting/print?quote=${quote.id}`}
+          <Link className="button button--ghost button--sm" href={hrefFor('vendor', vendorId, { view: 'budgeting/print', query: { quote: quote.id } })}
             target="_blank" data-testid="quote-print">Print (A4)</Link>
         )}
       </div>

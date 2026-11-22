@@ -133,7 +133,9 @@ const refusal = (code: string, sentence: string): Refusal => ({ error: sentence,
  * administration, and asking for help. Exports are reads (GET) and were
  * never refused.
  */
-const READ_ONLY_ALLOWS = ['/v1/billing', '/v1/me', '/v1/auth', '/v1/admin', '/v1/care', '/v1/ask', '/v1/notifications/read', '/v1/notifications/prefs'];
+const READ_ONLY_ALLOWS = ['/v1/billing', '/v1/me', '/v1/auth', '/v1/admin', '/v1/care', '/v1/ask', '/v1/notifications/read', '/v1/notifications/prefs',
+  // Prompt 16: "Export everything" works on a read-only studio (D14), and a closing studio's owner can cancel the closure.
+  '/v1/org/export', '/v1/org/closure', '/v1/announcement/dismiss'];
 
 export function writeAllowedWhenReadOnly(routeUrl: string): boolean {
   return READ_ONLY_ALLOWS.some((p) => routeUrl === p || routeUrl.startsWith(`${p}/`));
@@ -151,8 +153,35 @@ export function readOnlySentence(plan: PlanKey, reason: ReadOnlyReason): string 
   return `Your ${name} plan has ended, so the studio is read-only: ${what}. Choose a plan to carry on. See Plans & pricing.`;
 }
 
+/**
+ * TWO MORE REASONS A STUDIO IS READ-ONLY (Update 5, Prompt 16; 0133), apart
+ * from its plan: it is closing (16d — until the day, the owner can cancel), or
+ * the platform team imposed read-only (16b). Either holds whatever the plan
+ * says. Everything can still be viewed and exported; nothing is deleted.
+ */
+export type StudioHold = { kind: 'closing'; scheduledFor: Date } | { kind: 'imposed' };
+
+export async function studioHold(tx: OrgTx): Promise<StudioHold | null> {
+  const [closing] = await tx<{ scheduled_for: Date }[]>`
+    select scheduled_for from org_closures where cancelled_at is null and completed_at is null`;
+  if (closing !== undefined) return { kind: 'closing', scheduledFor: closing.scheduled_for };
+  const [imposed] = await tx<{ at: Date | null }[]>`select read_only_imposed_at as at from subscriptions`;
+  return imposed?.at == null ? null : { kind: 'imposed' };
+}
+
+export function holdSentence(hold: StudioHold): string {
+  const what = 'everything can still be viewed and exported, and nothing new can be made';
+  if (hold.kind === 'closing') {
+    const day = hold.scheduledFor.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+    return `This studio is closing on ${day}, so it is read-only: ${what}. Its owner can cancel the closure in Settings.`;
+  }
+  return `The CostumeAI team has made this studio read-only: ${what}. Write to Customer care to ask why.`;
+}
+
 /** The 402 a write gets from a read-only organisation, or null to go ahead. */
 export async function readOnlyRefusal(tx: OrgTx, now: Date = new Date()): Promise<Refusal | null> {
+  const hold = await studioHold(tx);
+  if (hold !== null) return refusal(READ_ONLY_ERROR, holdSentence(hold));
   const sub = await readSubscription(tx);
   const effective = await settle(tx, sub, now);
   if (effective.status !== 'read_only' || effective.reason === null) return null;

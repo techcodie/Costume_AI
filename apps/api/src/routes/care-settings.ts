@@ -11,7 +11,8 @@
  *   GET /v1/admin/care             the four, with when each was last set (platform administrators)
  *   PUT /v1/admin/care/:key        {value} — one detail; the phone alone may be cleared (null)
  *
- * Writes go through 0128's `app.set_platform_setting`; the database's CHECKs
+ * Writes go through 0133's reasoned `app.set_platform_setting` (Prompt 16:
+ * a `reason` with every change, kept in `admin_audit`); the database's CHECKs
  * (0129) refuse a bad value again by name. The company's details and the
  * policies are Prompt 11's routes (admin-plans.ts), on the same settings table.
  */
@@ -21,6 +22,7 @@ import type postgres from 'postgres';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { CARE_KEYS, contactsFrom, isCareKey, readCareValue, type CareContacts } from '../care/settings.js';
+import { REASON_REQUIRED, readReason } from '../admin/reason.js';
 
 /** Run a SECURITY DEFINER call in a savepoint, its refusals mapped to statuses (as research.ts does). */
 export async function viaCareFunction<T>(tx: OrgTx, reply: DeferredReply, run: (sp: OrgTx) => Promise<T>): Promise<T | DeferredReply> {
@@ -75,9 +77,11 @@ export function registerCareSettings(app: FastifyInstance, orgRoute: OrgRouteWra
     const allowed = await viaCareFunction(tx, reply, async (sp) => { await sp`select app.require_care_admin()`; return 'ok' as const; });
     if (allowed !== 'ok') return allowed;
     if (!isCareKey(key)) return reply.code(404).send({ error: 'There is no such setting.' });
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
     const body = (request.body ?? {}) as Record<string, unknown>;
     if (typeof body !== 'object' || Array.isArray(body)) return reply.code(400).send({ error: 'Send {"value": …}.' });
-    const unknown = Object.keys(body).filter((k) => k !== 'value');
+    const unknown = Object.keys(body).filter((k) => k !== 'value' && k !== 'reason');
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
     if (!('value' in body)) return reply.code(400).send({ error: 'Send {"value": …}.' });
     const read = readCareValue(key, body['value']);
@@ -91,8 +95,8 @@ export function registerCareSettings(app: FastifyInstance, orgRoute: OrgRouteWra
      */
     const value = read.value;
     const done = await viaCareFunction(tx, reply, async (sp) => {
-      if (value === null) await sp`select app.set_platform_setting(${key}, null)`;
-      else await sp`select app.set_platform_setting(${key}, ${sp.json(value)})`;
+      if (value === null) await sp`select app.set_platform_setting(${key}, null, ${reason})`;
+      else await sp`select app.set_platform_setting(${key}, ${sp.json(value)}, ${reason})`;
       return 'ok' as const;
     });
     if (done !== 'ok') return done;

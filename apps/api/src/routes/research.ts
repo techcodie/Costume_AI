@@ -27,6 +27,7 @@ import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { AI_BUDGET_KINDS, DEFAULT_TEXT_CAP_USD, budgetFor, researchBudgetUsed } from '../ai-budget.js';
 import { STARTER_CATEGORIES, STARTER_TERMS } from '../knowledge/starter-terms.js';
 import type { OrgTx } from '../org-context.js';
+import { REASON_REQUIRED, readReason } from '../admin/reason.js';
 import { searchLibrary, type ResearchHit } from '../research/search.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -158,15 +159,18 @@ export function registerResearch(app: FastifyInstance, orgRoute: OrgRouteWrapper
   app.put('/v1/admin/ai-budgets/:orgId', orgRoute(async ({ tx, request, reply }) => {
     const { orgId } = request.params as { orgId: string };
     if (!UUID.test(orgId)) return reply.code(404).send({ error: 'There is no such organisation.' });
+    // Prompt 16: a reason with every change, kept in admin_audit (0133).
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const unknown = Object.keys(body).filter((k) => k !== 'capUsd');
+    const unknown = Object.keys(body).filter((k) => k !== 'capUsd' && k !== 'reason');
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
     const cap = body['capUsd'];
     // "To the cent", allowing for binary fractions: 10.1 * 100 is 1009.9999999999999.
     if (typeof cap !== 'number' || !Number.isFinite(cap) || cap < 0 || cap > 100_000 || Math.abs(cap * 100 - Math.round(cap * 100)) > 1e-6) {
       return reply.code(400).send({ error: 'The cap is US dollars from 0 to 100,000, to the cent.' });
     }
-    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.set_org_ai_budget(${orgId}::uuid, ${cap})`; return 'ok'; });
+    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.set_org_ai_budget(${orgId}::uuid, ${cap}, ${reason})`; return 'ok'; });
     return done === 'ok' ? { orgId, capUsd: cap } : done;
   }));
 }

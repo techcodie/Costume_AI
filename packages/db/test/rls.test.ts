@@ -649,3 +649,80 @@ describe('the platform’s training videos: every member reads a published one, 
     expect(rows[0]?.n).toBe('0');
   });
 });
+
+describe('the platform’s own tables are not the application role’s to read or write (0133)', () => {
+  // The audit log, health checks and incidents, and backup runs carry no
+  // org_id: they are the platform's, not a studio's. The app role reaches
+  // them only through 0133's SECURITY DEFINER functions, which require a
+  // platform administrator (or are the health worker's). Directly, inside an
+  // organisation, it sees no row and may write none — even with rows there.
+  const TABLES = ['admin_audit', 'health_checks', 'health_incidents', 'backup_runs'] as const;
+
+  beforeAll(async () => {
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [u] = await owner<{ id: string }[]>`insert into users (email, is_platform_admin) values ('platform@ops.test', true) returning id`;
+      await owner`insert into admin_audit (actor_user_id, action, target_kind, target_id, reason)
+        values (${u?.id ?? ''}, 'feature.set', 'feature', 'feature.aiText', 'Provider outage')`;
+      await owner`insert into health_checks (check_key, ok, state, latency_ms) values ('database', true, 'ok', 3)`;
+      await owner`insert into health_incidents (check_key, opened_at, last_detail) values ('redis', now(), 'connection refused')`;
+      await owner`insert into backup_runs (started_at, finished_at, ok, byte_size, storage_key) values (now(), now(), true, 10, 'backups/x.dump')`;
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  });
+
+  it.each(TABLES)('%s: a member of an organisation reads no row of it', async (table) => {
+    const rows = await withOrg(app.db, ORG_A, async (tx) => tx.execute<{ n: string }>(sql.raw(`select count(*)::text as n from "${table}"`)));
+    expect(rows[0]?.n).toBe('0');
+  });
+
+  it.each(TABLES)('%s: a member cannot write a row — the role has no write grant', async (table) => {
+    const statement = table === 'admin_audit'
+      ? sql`insert into admin_audit (actor_user_id, action, target_kind, target_id, reason) select id, 'user.enable', 'user', id::text, 'Planted by a studio' from users limit 1`
+      : table === 'health_checks' ? sql`insert into health_checks (check_key, ok, state) values ('redis', true, 'ok')`
+        : table === 'health_incidents' ? sql`insert into health_incidents (check_key, opened_at) values ('jobs', now())`
+          : sql`insert into backup_runs (started_at) values (now())`;
+    let caught: unknown;
+    try {
+      await withOrg(app.db, ORG_A, async (tx) => { await tx.execute(statement); });
+    } catch (error) {
+      caught = error;
+    }
+    const chain: string[] = [];
+    for (let e: unknown = caught; e instanceof Error; e = (e as { cause?: unknown }).cause) chain.push(e.message);
+    expect(caught, 'the write was ALLOWED').toBeDefined();
+    expect(chain.some((m) => /permission denied/i.test(m)), chain.join(' <- ')).toBe(true);
+  });
+
+  it('the policies are the impossible, context-naming kind, not a forgotten FOR ALL', async () => {
+    const rows = await app.db.execute<{ tablename: string; qual: string }>(sql`
+      select tablename, qual from pg_policies where schemaname = 'public'
+        and tablename in ('admin_audit', 'health_checks', 'health_incidents', 'backup_runs') order by tablename`);
+    expect(rows.map((r) => r.tablename)).toEqual([...TABLES].sort());
+    for (const r of rows) expect(r.qual, r.tablename).toBe("((id = app.current_org()) AND (id = '00000000-0000-0000-0000-000000000000'::uuid))");
+  });
+});
+
+describe('an archived production is read-only in every table that names one (0133)', () => {
+  // Enumerated from the database, so a table added later without the trigger
+  // fails here. Two are left out on purpose, and asserted: Prompt 15's
+  // activity log records the archive itself, and deletion_audit is a log.
+  const EXEMPT = ['activity_events', 'deletion_audit'];
+
+  it('every table with a project_id carries the archived-production trigger, and the exemptions are exactly the logs', async () => {
+    const tables = await app.db.execute<{ table_name: string }>(sql`
+      select c.table_name from information_schema.columns c
+      join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+      where c.table_schema = 'public' and t.table_type = 'BASE TABLE' and c.column_name = 'project_id'
+      order by 1`);
+    expect(tables.length).toBeGreaterThanOrEqual(50);
+    const triggers = await app.db.execute<{ relname: string }>(sql`
+      select c.relname from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
+      where not t.tgisinternal and p.proname = 'archived_production_refuses'`);
+    const guarded = new Set(triggers.map((r) => r.relname));
+    const missing = tables.map((r) => r.table_name).filter((t) => !guarded.has(t) && !EXEMPT.includes(t));
+    expect(missing, 'tables with a project_id that an archived production could still be written through').toEqual([]);
+    for (const t of EXEMPT) expect(guarded.has(t), `${t} was meant to be exempt`).toBe(false);
+  });
+});

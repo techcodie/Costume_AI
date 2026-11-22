@@ -27,7 +27,7 @@ export interface GuidePage { key: string; name: string; href: string }
  */
 export function helperPages(items: readonly { key: string; name: string; href?: string | undefined }[]): GuidePage[] {
   return items
-    .filter((i): i is { key: string; name: string; href: string } => typeof i.href === 'string' && i.href !== '' && !i.href.startsWith('/admin/'))
+    .filter((i): i is { key: string; name: string; href: string } => typeof i.href === 'string' && i.href !== '' && i.href !== '/admin' && !i.href.startsWith('/admin/'))
     .map((i) => ({ key: i.key, name: i.name, href: i.href }));
 }
 

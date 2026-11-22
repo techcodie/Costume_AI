@@ -1,0 +1,132 @@
+/**
+ * A PRODUCTION'S ACTIVITY (Update 5, Prompt 15e; D55): what changed, who
+ * changed it, and when — newest first, filtered by person and by kind, updated
+ * live when a change commits.
+ *
+ * The filters live in the URL (`?person=&kind=`, 15g), so Back returns to the
+ * same view and a filtered feed can be shared as a link. People and kinds are
+ * read from the log itself, never typed.
+ *
+ * Each row keeps the summary written at the time. Its chip opens the record;
+ * a record that was deleted shows "<Noun> removed" in place of the link, and
+ * the summary stays as it was.
+ */
+'use client';
+
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+
+import { ENTITY_KINDS, isEntityKey, nounFor, type EntityKey } from '../lib/entities';
+import { formatDateTime } from '../lib/sizes';
+import { useEvents } from '../lib/use-events';
+import { EntityChip } from './EntityChip';
+
+interface ActivityRow {
+  id: string; verb: string; kind: string; identity: string; summary: string; at: string;
+  removed: boolean; label: string | null; parent: string | null; actor: { id: string; name: string | null };
+}
+interface Feed { events: ActivityRow[]; next: string | null; people: { id: string; name: string }[] }
+type Read = { state: 'loading' } | { state: 'unreadable' } | { state: 'ok'; feed: Feed };
+
+export function ActivityFeed({ projectId }: { projectId: string }): React.ReactElement {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const person = params.get('person') ?? '';
+  const kind = params.get('kind') ?? '';
+  const [read, setRead] = useState<Read>({ state: 'loading' });
+  const [more, setMore] = useState<ActivityRow[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+
+  const query = useCallback((before: string | null): string => {
+    const q = new URLSearchParams();
+    if (person !== '') q.set('person', person);
+    if (kind !== '') q.set('kind', kind);
+    if (before !== null) q.set('before', before);
+    const s = q.toString();
+    return `/api/activity-feed/${encodeURIComponent(projectId)}${s === '' ? '' : `?${s}`}`;
+  }, [projectId, person, kind]);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch(query(null), { cache: 'no-store' });
+      if (!r.ok) { setRead({ state: 'unreadable' }); return; }
+      const feed = await r.json() as Feed;
+      setRead({ state: 'ok', feed });
+      setMore([]);
+      setNext(feed.next);
+    } catch {
+      setRead({ state: 'unreadable' });
+    }
+  }, [query]);
+
+  useEffect(() => { void load(); }, [load]);
+  useEvents(['activity'], () => { void load(); });
+
+  const setFilter = (key: 'person' | 'kind', value: string): void => {
+    const q = new URLSearchParams(params.toString());
+    if (value === '') q.delete(key); else q.set(key, value);
+    const s = q.toString();
+    // replace, not push: a filter refines this place; it is not a new one to go Back to.
+    router.replace(s === '' ? pathname : `${pathname}?${s}`, { scroll: false });
+  };
+
+  const loadMore = async (): Promise<void> => {
+    if (next === null) return;
+    const r = await fetch(query(next), { cache: 'no-store' }).catch(() => null);
+    if (r === null || !r.ok) return;
+    const feed = await r.json() as Feed;
+    setMore((m) => [...m, ...feed.events]);
+    setNext(feed.next);
+  };
+
+  if (read.state === 'loading') return <section className="actv" data-testid="activity" data-state="loading" aria-busy="true">Reading what changed…</section>;
+  if (read.state === 'unreadable') {
+    return (
+      <section className="actv" data-testid="activity" data-state="unreadable">
+        <p role="status">Could not be read <button type="button" className="button button--ghost button--sm" onClick={() => { void load(); }}>Retry</button></p>
+      </section>
+    );
+  }
+  const rows = [...read.feed.events, ...more];
+  const kinds = (Object.keys(ENTITY_KINDS) as EntityKey[]);
+  return (
+    <section className="actv" data-testid="activity" data-state="ok">
+      <div className="actv__filters">
+        <label>
+          <span>Person</span>
+          <select value={person} onChange={(e) => setFilter('person', e.target.value)} data-testid="activity-person">
+            <option value="">Everyone</option>
+            {read.feed.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Kind</span>
+          <select value={kind} onChange={(e) => setFilter('kind', e.target.value)} data-testid="activity-kind">
+            <option value="">Every kind</option>
+            {kinds.map((k) => <option key={k} value={k}>{nounFor(k, 2)}</option>)}
+          </select>
+        </label>
+      </div>
+      {rows.length === 0 ? <p className="actv__none" data-testid="activity-none">Nothing has changed here yet{person !== '' || kind !== '' ? ' that matches these filters' : ''}.</p> : (
+        <ol className="actv__list">
+          {rows.map((row) => {
+            const k = isEntityKey(row.kind) ? row.kind as EntityKey : null;
+            return (
+              <li key={row.id} className="actv__row" data-testid="activity-row" data-event={row.id} data-kind={row.kind} data-identity={row.identity}>
+                <time className="actv__at" dateTime={row.at}>{formatDateTime(row.at)}</time>
+                <span className="actv__who">{row.actor.name ?? 'Someone'}</span>
+                <span className="actv__summary">{row.summary}</span>
+                {k === null ? null : (
+                  <EntityChip kind={k} identity={row.identity} removed={row.removed}
+                    label={row.removed ? undefined : (row.label ?? nounFor(k))} parent={row.parent} testid="activity-chip" />
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {next === null ? null : <button type="button" className="button button--ghost button--sm" onClick={() => { void loadMore(); }} data-testid="activity-more">Show earlier</button>}
+    </section>
+  );
+}

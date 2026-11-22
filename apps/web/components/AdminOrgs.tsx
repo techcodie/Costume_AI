@@ -7,10 +7,22 @@
  * a trial, and set an Enterprise organisation's own limits.
  *
  * Anyone else reads the server's sentence and nothing more.
+ *
+ * PROMPT 16b: every action carries a reason, kept in the audit log; the list
+ * is searchable; an organisation opens to its plan, members (names and roles
+ * only), productions, exports and closure, and read-only can be imposed or
+ * lifted there.
  */
 import { useEffect, useState } from 'react';
 
 import { dayWords, gbUsed, type PlanLimits } from '../lib/plans';
+import { AdminReason } from './admin/AdminReason';
+
+interface Detail {
+  state: string; readOnlyImposedAt: string | null; members: { name: string; role: string }[];
+  productions: { active: number; archived: number }; exports: { status: string; createdAt: string }[];
+  closure: { scheduledFor: string; cancelledAt: string | null; completedAt: string | null } | null;
+}
 
 interface Row {
   orgId: string; name: string; sample: boolean; createdAt: string;
@@ -32,21 +44,32 @@ export function AdminOrgs(): React.ReactElement {
   const [plan, setPlan] = useState('plus');
   const [days, setDays] = useState('14');
   const [limits, setLimits] = useState<Record<keyof PlanLimits, string>>({ storageGb: '', generations: '', scripts: '', productions: '' });
+  const [reason, setReason] = useState('');
+  const [q, setQ] = useState('');
+  const [detail, setDetail] = useState<Detail | null>(null);
 
-  const load = async (): Promise<void> => {
-    const r = await fetch('/api/admin/orgs').catch(() => null);
+  const load = async (text = q): Promise<void> => {
+    const r = await fetch(`/api/admin/orgs?q=${encodeURIComponent(text)}`).catch(() => null);
     const body = await r?.json().catch(() => null) as (Overview & { error?: string }) | null;
     if (r === null || r === undefined || !r.ok || body === null) { setRefused(body?.error ?? 'The organisations could not be read. Refresh to try again.'); return; }
     setData(body);
   };
   useEffect(() => { void load(); }, []);
 
-  const send = async (path: string, method: 'PUT' | 'POST', body: unknown): Promise<void> => {
-    const r = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+  const readDetail = async (orgId: string): Promise<void> => {
+    const r = await fetch(`/api/admin/orgs/${encodeURIComponent(orgId)}`).catch(() => null);
+    const body = await r?.json().catch(() => null) as { org?: Detail } | null;
+    setDetail(body?.org ?? null);
+  };
+
+  const send = async (path: string, method: 'PUT' | 'POST', body: Record<string, unknown>): Promise<void> => {
+    const r = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, reason }) }).catch(() => null);
     const answer = await r?.json().catch(() => null) as { error?: string } | null;
     if (r === null || r === undefined || !r.ok) { setProblem(answer?.error ?? 'Nothing was changed.'); return; }
     setProblem(null);
+    setReason('');
     await load();
+    if (open !== null) await readDetail(open);
   };
 
   const readLimits = (): PlanLimits | null => {
@@ -64,6 +87,8 @@ export function AdminOrgs(): React.ReactElement {
     setPlan(row.plan.key);
     setLimits({ storageGb: String(row.limits.storageGb), generations: String(row.limits.generations), scripts: String(row.limits.scripts), productions: String(row.limits.productions) });
     setProblem(null);
+    setDetail(null);
+    void readDetail(row.orgId);
   };
 
   if (refused !== null) return <p className="prj__note" role="alert" data-testid="admin-orgs-refused">{refused}</p>;
@@ -74,6 +99,13 @@ export function AdminOrgs(): React.ReactElement {
         Every organisation, its plan and what it holds. A plan set here is a grant, not a payment: it is active with no period, and a
         payment through Razorpay sets the plan again. Webhook deliveries that named no subscription of ours: <b data-testid="admin-orgs-unmatched">{data.unmatchedWebhooks}</b>.
       </p>
+      <div className="ops__form">
+        <label>Search by name
+          <input className="phx__input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void load(q); }} data-testid="admin-orgs-q" />
+        </label>
+        <button type="button" className="button button--ghost button--sm" data-testid="admin-orgs-search" onClick={() => { void load(q); }}>Search</button>
+      </div>
+      <AdminReason value={reason} onChange={setReason} id="admin-orgs-reason" />
       {problem === null ? null : <p className="tlib__error" role="alert" data-testid="admin-orgs-problem">{problem}</p>}
       <table className="tlib__table">
         <thead>
@@ -96,6 +128,18 @@ export function AdminOrgs(): React.ReactElement {
               <td>
                 {open === o.orgId ? (
                   <div className="plan__confirm" data-testid="admin-org-form">
+                    {detail === null ? <p className="know__hint" aria-busy="true">Reading the organisation…</p> : (
+                      <div className="ops__card" data-testid="admin-org-detail" data-state={detail.state}>
+                        <p>{detail.members.map((m) => `${m.name} (${m.role})`).join(', ')}</p>
+                        <p className="ops__muted">{detail.productions.active} active and {detail.productions.archived} archived productions · {detail.exports.length} exports
+                          {detail.closure === null || detail.closure.cancelledAt !== null ? '' : detail.closure.completedAt !== null ? ' · closed' : ` · closing on ${dayWords(detail.closure.scheduledFor)}`}</p>
+                        {detail.readOnlyImposedAt === null ? (
+                          <button type="button" className="button button--ghost button--sm" data-testid="admin-org-read-only" onClick={() => { void send(`/api/admin/orgs/${encodeURIComponent(o.orgId)}/read-only`, 'POST', { on: true }); }}>Make read-only</button>
+                        ) : (
+                          <button type="button" className="button button--ghost button--sm" data-testid="admin-org-lift" onClick={() => { void send(`/api/admin/orgs/${encodeURIComponent(o.orgId)}/read-only`, 'POST', { on: false }); }}>Lift the read-only the team imposed</button>
+                        )}
+                      </div>
+                    )}
                     <label>Plan
                       <select className="phx__input" value={plan} onChange={(e) => setPlan(e.target.value)} data-testid="admin-org-plan-select">
                         {data.plans.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
@@ -123,7 +167,7 @@ export function AdminOrgs(): React.ReactElement {
                         <button type="button" className="button button--ghost button--sm" data-testid="admin-org-set-limits" onClick={() => {
                           const l = readLimits();
                           if (l === null) { setProblem('Enterprise limits are whole numbers, none of them empty.'); return; }
-                          void send(`/api/admin/orgs/${encodeURIComponent(o.orgId)}/limits`, 'PUT', l);
+                          void send(`/api/admin/orgs/${encodeURIComponent(o.orgId)}/limits`, 'PUT', { ...l });
                         }}>Save limits only</button>
                       ) : null}
                     </div>

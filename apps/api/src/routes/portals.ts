@@ -35,6 +35,7 @@ import { notifyUsers } from '../notify.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { sketchOf } from '../look-sketch.js';
+import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLES = ['designer', 'assistant', 'director', 'producer', 'cast', 'crew', 'production_house'] as const;
@@ -203,6 +204,14 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       link,
     });
     await events?.publish({ org: membership.orgId }, 'look-review', { costumeId: found.c.id });
+    // Update 5, Prompt 15e: an approval (and notes, as a comment) on the costume, in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: found.c.project_id, actorUserId: membership.userId,
+      verb: b.kind === 'approved' ? 'approved' : 'commented', entityKind: 'costume', entityIdentity: found.c.id,
+      summary: b.kind === 'approved'
+        ? `Approved ${found.c.name} for ${ch?.name ?? 'a character'}`
+        : `Left notes on ${found.c.name} for ${ch?.name ?? 'a character'}`,
+    }, request);
     return reply.code(201).send({ id: round?.id, asRole: found.role });
   }));
 
@@ -211,6 +220,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const projects = await tx<{ id: string; title: string; content_type: string | null; house: string | null }[]>`
       select p.id, p.title, p.format as content_type, p.production_house as house from projects p
       where p.id in (select project_id from project_members where user_id = ${membership.userId}::uuid and role = 'production_house')
+        and p.archived_at is null
       order by p.created_at, p.id`;
     const ids = projects.map((p) => p.id);
     const costumes = ids.length === 0 ? [] : await tx<{ id: string; project_id: string }[]>`select id, project_id from costumes where project_id = any(${ids}::uuid[])`;
@@ -234,6 +244,12 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const done = await tx`update proposals set status = ${decision}, decided_at = now(), decided_by = ${membership.userId}::uuid, updated_at = now()
       where project_id = ${projectId}::uuid and status = 'sent' returning id`;
     if (done.length === 0) return reply.code(409).send({ error: 'There is no sent proposal waiting for a decision.' });
+    // Update 5, Prompt 15e: "proposal decided", in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId, actorUserId: membership.userId, verb: decision === 'accepted' ? 'approved' : 'updated',
+      entityKind: 'production', entityIdentity: projectId,
+      summary: decision === 'accepted' ? 'The production house accepted the proposal' : 'The production house declined the proposal',
+    }, request);
     return { status: decision };
   }));
 

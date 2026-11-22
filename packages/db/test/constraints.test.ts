@@ -8693,6 +8693,282 @@ describe('the body (0131): every CHECK refuses its bad row, by name, and a snaps
   });
 });
 
+describe('activity (0132): every CHECK refuses its bad row, by name, and the log is append-only', () => {
+  const insert = (row: Record<string, unknown>) => () => sql`insert into activity_events ${sql(row as Record<string, string>)} returning id`;
+  const base = (): Record<string, unknown> => ({
+    org_id: ORG, project_id: projectId, actor_user_id: userId, verb: 'measured',
+    entity_kind: 'character', entity_identity: characterId, summary: 'Measured VESNA: chest 102 cm',
+  });
+
+  it.each([
+    ['activity_events_verb_valid', { verb: 'archived' }],
+    ['activity_events_kind_shape', { entity_kind: 'Character' }],
+    ['activity_events_identity_shape', { entity_identity: 'VESNA' }],
+    ['activity_events_identity_shape', { entity_identity: '3' }],
+    ['activity_events_summary_usable', { summary: '   ' }],
+    ['activity_events_summary_usable', { summary: 'x'.repeat(201) }],
+  ] as const)('%s refuses %j', async (name, over) => {
+    await expectCheckViolation(name, insert({ ...base(), ...over }));
+  });
+
+  it('a uuid and a scene key are both identities, so each refusal above is the CHECK and not the base', async () => {
+    await expect(insert(base())()).resolves.toBeDefined();
+    await expect(insert({ ...base(), entity_kind: 'scene', entity_identity: 'p:0123456789abcdef0123456789abcdef' })()).resolves.toBeDefined();
+  });
+
+  it('an UPDATE and a DELETE are refused by activity_events_append_only', async () => {
+    const [row] = (await insert(base())()) as unknown as { id: string }[];
+    const id = row?.id ?? '';
+    await expectCheckViolation('activity_events_append_only', () => sql`update activity_events set summary = 'rewritten' where id = ${id}`);
+    await expectCheckViolation('activity_events_append_only', () => sql`delete from activity_events where id = ${id}`);
+    const [kept] = await sql<{ summary: string }[]>`select summary from activity_events where id = ${id}`;
+    expect(kept?.summary).toBe('Measured VESNA: chest 102 cm');
+  });
+
+  it('removing the organisation removes its log with it — the one delete that is not refused', async () => {
+    const doomed = '44444444-4444-4444-8444-444444444444';
+    await sql`select set_config('app.current_org', ${doomed}, false)`;
+    try {
+      await sql`insert into orgs (id, org_id, name) values (${doomed}, ${doomed}, 'Closing Co')`;
+      await sql`insert into activity_events (org_id, actor_user_id, verb, entity_kind, entity_identity, summary)
+        values (${doomed}, ${userId}, 'created', 'production', ${projectId}, 'Created a production')`;
+      await sql`delete from orgs where id = ${doomed}`;
+      const [left] = await sql<{ n: number }[]>`select count(*)::int as n from activity_events where org_id = ${doomed}`;
+      expect(left?.n).toBe(0);
+    } finally {
+      await sql`select set_config('app.current_org', ${ORG}, false)`;
+    }
+  });
+});
+
+describe('the operations console (0133): every CHECK refuses its bad row, by name; the audit log never changes', () => {
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const audit = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    actor_user_id: userId, action: 'org.plan.set', target_kind: 'org', target_id: ORG, reason: 'Agreed on the phone', ...over,
+  });
+  const check = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ check_key: 'redis', ok: false, state: 'failing', ...over });
+  const incident = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ check_key: 'storage', opened_at: '2026-11-20T10:00:00Z', ...over });
+  const backup = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ started_at: '2026-11-20T01:00:00Z', ...over });
+  const exportRow = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ org_id: ORG, requested_by: userId, ...over });
+  const closure = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    org_id: '44444444-4444-4444-8444-444444444444', org_name: 'Closing Co', requested_by: userId, reason: 'We are done',
+    requested_at: '2026-11-20T10:00:00Z', scheduled_for: '2026-12-04T10:00:00Z', ...over,
+  });
+  let otherUser = '';
+  beforeAll(async () => {
+    otherUser = await one(sql`insert into users (email) values ('successor@test') returning id`);
+  });
+  const transfer = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    org_id: ORG, from_user_id: userId, to_user_id: otherUser, token_hash: 'a'.repeat(64),
+    created_at: '2026-11-20T10:00:00Z', expires_at: '2026-11-27T10:00:00Z', ...over,
+  });
+
+  it('users_disabled_whole refuses a time with no reason, a reason with no time, and an empty reason', async () => {
+    await expectCheckViolation('users_disabled_whole', () => sql`update users set disabled_at = now() where id = ${userId}`);
+    await expectCheckViolation('users_disabled_whole', () => sql`update users set disabled_reason = 'Spam' where id = ${userId}`);
+    await expectCheckViolation('users_disabled_whole', () => sql`update users set disabled_at = now(), disabled_reason = '   ' where id = ${userId}`);
+    // Both, or neither: accepted, so each refusal above is the CHECK.
+    await expect(sql`update users set disabled_at = now(), disabled_reason = 'Spam' where id = ${userId}`).resolves.toBeDefined();
+    await expect(sql`update users set disabled_at = null, disabled_reason = null where id = ${userId}`).resolves.toBeDefined();
+  });
+
+  it('orgs_printed_name_usable refuses an empty printed name, and NULL is its own arm', async () => {
+    await expectCheckViolation('orgs_printed_name_usable', () => sql`update orgs set printed_name = '  ' where id = ${ORG}`);
+    await expect(sql`update orgs set printed_name = 'Constraint Costumes' where id = ${ORG}`).resolves.toBeDefined();
+    await expect(sql`update orgs set printed_name = null where id = ${ORG}`).resolves.toBeDefined();
+  });
+
+  it('a handled care message or call request names who handled it, both or neither', async () => {
+    const care = await one(sql`insert into care_messages (org_id, user_id, subject, body) values (${ORG}, ${userId}, 'Help', 'Please') returning id`);
+    await expectCheckViolation('care_messages_handled_whole', () => sql`update care_messages set handled_at = now() where id = ${care}`);
+    await expectCheckViolation('care_messages_handled_whole', () => sql`update care_messages set handled_by = ${userId} where id = ${care}`);
+    await expect(sql`update care_messages set handled_at = now(), handled_by = ${userId} where id = ${care}`).resolves.toBeDefined();
+    const call = await one(sql`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email)
+      values (${ORG}, ${userId}, 'Support', '2026-12-01', '10:30', 30, 'Asia/Kolkata', 'Asha', 'asha@studio.test') returning id`);
+    await expectCheckViolation('call_requests_handled_whole', () => sql`update call_requests set handled_at = now() where id = ${call}`);
+    await expect(sql`update call_requests set handled_at = now(), handled_by = ${userId} where id = ${call}`).resolves.toBeDefined();
+  });
+
+  const AUDIT: [string, Record<string, unknown>][] = [
+    ['admin_audit_action_shape', { action: 'Set Plan' }],
+    ['admin_audit_target_kind_valid', { target_kind: 'scene' }],
+    ['admin_audit_target_id_usable', { target_id: ' ' }],
+    // Three characters after trimming: "ok" with spaces round it is not a reason.
+    ['admin_audit_reason_given', { reason: '  ok  ' }],
+    ['admin_audit_snapshots_bounded', { before: JSON.stringify({ v: 'x'.repeat(20001) }) }],
+  ];
+  it.each(AUDIT)('%s refuses its bad row', async (name, over) => {
+    const row = { ...audit(), ...over };
+    if ('before' in over) {
+      await expectCheckViolation(name, () => sql`insert into admin_audit (actor_user_id, action, target_kind, target_id, reason, before)
+        values (${userId}, 'org.plan.set', 'org', ${ORG}, 'Agreed on the phone', ${over['before'] as string}::jsonb)`);
+      return;
+    }
+    await expectCheckViolation(name, insert('admin_audit', row));
+  });
+
+  it('admin_audit refuses UPDATE and DELETE, by its trigger’s name — and a valid row is accepted first', async () => {
+    const id = await one(sql`insert into admin_audit ${sql(audit() as Record<string, string>)} returning id`);
+    expect(id).not.toBe('');
+    await expectCheckViolation('admin_audit_append_only', () => sql`update admin_audit set reason = 'Rewritten later' where id = ${id}`);
+    await expectCheckViolation('admin_audit_append_only', () => sql`delete from admin_audit where id = ${id}`);
+    const [kept] = await sql<{ reason: string }[]>`select reason from admin_audit where id = ${id}`;
+    expect(kept?.reason).toBe('Agreed on the phone');
+  });
+
+  const HEALTH: [string, string, Record<string, unknown>][] = [
+    ['health_checks_key_valid', 'health_checks', check({ check_key: 'printer' })],
+    ['health_checks_state_valid', 'health_checks', check({ state: 'unknown', ok: false })],
+    // `ok` is the state, not a second opinion about it.
+    ['health_checks_ok_is_state', 'health_checks', check({ state: 'not_set_up', ok: true })],
+    ['health_checks_latency_range', 'health_checks', check({ latency_ms: -1 })],
+    ['health_checks_detail_usable', 'health_checks', check({ detail: 'x'.repeat(501) })],
+    ['health_incidents_key_valid', 'health_incidents', incident({ check_key: 'printer' })],
+    ['health_incidents_closed_after_opened', 'health_incidents', incident({ closed_at: '2026-11-20T09:00:00Z' })],
+    ['health_incidents_closed_mail_needs_close', 'health_incidents', incident({ closed_mailed_at: '2026-11-20T11:00:00Z' })],
+    ['health_incidents_detail_usable', 'health_incidents', incident({ last_detail: ' ' })],
+    // Finished needs both a time and a result; a result alone is not a finished run.
+    ['backup_runs_finished_whole', 'backup_runs', backup({ ok: true, byte_size: 10, storage_key: 'backups/a.dump' })],
+    ['backup_runs_ok_has_file', 'backup_runs', backup({ finished_at: '2026-11-20T01:30:00Z', ok: true })],
+    ['backup_runs_failure_says_why', 'backup_runs', backup({ finished_at: '2026-11-20T01:30:00Z', ok: false })],
+    ['backup_runs_byte_size_non_negative', 'backup_runs', backup({ byte_size: -1 })],
+    ['backup_runs_storage_key_usable', 'backup_runs', backup({ storage_key: ' ' })],
+    ['backup_runs_detail_usable', 'backup_runs', backup({ detail: '' })],
+  ];
+  it.each(HEALTH)('%s refuses its bad row', async (name, table, row) => {
+    await expectCheckViolation(name, insert(table, row));
+  });
+
+  it('a finished backup that failed before it started is refused; valid rows of each table are accepted', async () => {
+    await expectCheckViolation('backup_runs_finished_whole', insert('backup_runs', backup({ finished_at: '2026-11-20T00:30:00Z', ok: false, detail: 'clock' })));
+    await expect(insert('health_checks', check())()).resolves.toBeDefined();
+    await expect(insert('health_checks', check({ check_key: 'smtp', ok: false, state: 'not_set_up' }))()).resolves.toBeDefined();
+    await expect(insert('backup_runs', backup({ finished_at: '2026-11-20T01:30:00Z', ok: true, byte_size: 2048, storage_key: 'backups/2026-11-20.dump' }))()).resolves.toBeDefined();
+    await expect(insert('backup_runs', backup({ finished_at: '2026-11-20T01:30:00Z', ok: false, detail: 'pg_dump exited 1' }))()).resolves.toBeDefined();
+  });
+
+  it('at most one incident is open per check: a second open one is refused by the partial unique index', async () => {
+    await expect(insert('health_incidents', incident({ check_key: 'jobs' }))()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await insert('health_incidents', incident({ check_key: 'jobs', opened_at: '2026-11-21T10:00:00Z' }))(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second open incident for one check was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('health_incidents_one_open');
+    // A closed one beside it is history, not a second incident.
+    await expect(insert('health_incidents', incident({ check_key: 'jobs', closed_at: '2026-11-20T12:00:00Z' }))()).resolves.toBeDefined();
+  });
+
+  const EXPORTS: [string, Record<string, unknown>][] = [
+    ['org_exports_status_valid', ({ status: 'done', started_at: '2026-11-20T10:00:00Z' })],
+    ['org_exports_ready_has_file', ({ status: 'ready', started_at: '2026-11-20T10:00:00Z' })],
+    ['org_exports_file_only_when_ready', ({ status: 'building', started_at: '2026-11-20T10:00:00Z', storage_key: `orgs/${ORG}/exports/${ORG}.zip` })],
+    // NULL first: failed with no error is FALSE = FALSE … refused because failed = true and error IS NOT NULL = false.
+    ['org_exports_failed_iff_error', ({ status: 'failed', started_at: '2026-11-20T10:00:00Z' })],
+    ['org_exports_expired_has_end', ({ status: 'expired', started_at: '2026-11-20T10:00:00Z' })],
+    ['org_exports_started_unless_queued', ({ status: 'building' })],
+    ['org_exports_error_usable', ({ status: 'failed', started_at: '2026-11-20T10:00:00Z', error: ' ' })],
+    ['org_exports_byte_size_non_negative', ({ byte_size: -5 })],
+    ['org_exports_storage_key_shape', ({ status: 'ready', started_at: '2026-11-20T10:00:00Z', storage_key: 'somewhere/else.zip', byte_size: 1, expires_at: '2026-11-21T10:00:00Z', manifest: '{}' })],
+  ];
+  it.each(EXPORTS)('%s refuses its bad row', async (name, row) => {
+    await expectCheckViolation(name, insert('org_exports', exportRow(row)));
+  });
+
+  it('an error on an export that has not failed is refused too, and each status’s valid row is accepted', async () => {
+    await expectCheckViolation('org_exports_failed_iff_error', insert('org_exports', exportRow({ error: 'stray' })));
+    await expect(insert('org_exports', exportRow())()).resolves.toBeDefined();
+    await expect(insert('org_exports', exportRow({ status: 'ready', started_at: '2026-11-20T10:00:00Z', storage_key: `orgs/${ORG}/exports/${ORG}.zip`, byte_size: 10, expires_at: '2026-11-21T10:00:00Z', manifest: '{"tables": 1}' }))()).resolves.toBeDefined();
+    await expect(insert('org_exports', exportRow({ status: 'failed', started_at: '2026-11-20T10:00:00Z', error: 'storage refused it' }))()).resolves.toBeDefined();
+    await expect(insert('org_exports', exportRow({ status: 'expired', started_at: '2026-11-20T10:00:00Z', expires_at: '2026-11-21T10:00:00Z', byte_size: 10 }))()).resolves.toBeDefined();
+  });
+
+  const CLOSURES: [string, Record<string, unknown>][] = [
+    ['org_closures_org_name_usable', ({ org_name: ' ' })],
+    ['org_closures_reason_given', ({ reason: 'no' })],
+    // Exactly fourteen days: thirteen is refused.
+    ['org_closures_fourteen_days', ({ scheduled_for: '2026-12-03T10:00:00Z' })],
+    ['org_closures_cancelled_whole', ({ cancelled_at: '2026-11-21T10:00:00Z' })],
+    ['org_closures_cancelled_or_completed', ({ cancelled_at: '2026-11-21T10:00:00Z', cancelled_by: 'requester', completed_at: '2026-12-04T10:00:00Z', removed: '{}' })],
+    ['org_closures_completed_says_what', ({ completed_at: '2026-12-04T10:00:00Z' })],
+    ['org_closures_purged_after_completed', ({ purged_at: '2026-12-05T10:00:00Z' })],
+  ];
+  it.each(CLOSURES)('%s refuses its bad row', async (name, row) => {
+    await expectCheckViolation(name, insert('org_closures', closure(row.cancelled_by === 'requester' ? { ...row, cancelled_by: userId } : row)));
+  });
+
+  it('a valid closure is accepted, and a second one for the same studio is refused by org_closures_org_once', async () => {
+    await expect(insert('org_closures', closure())()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await insert('org_closures', closure({ reason: 'Asked again' }))(); } catch (error) { caught = error; }
+    expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('org_closures_org_once');
+  });
+
+  const TRANSFERS: [string, Record<string, unknown>][] = [
+    ['ownership_transfers_token_hash_shape', ({ token_hash: 'not-a-hash' })],
+    ['ownership_transfers_expiry_after_start', ({ expires_at: '2026-11-20T10:00:00Z' })],
+    ['ownership_transfers_settled_once', ({ accepted_at: '2026-11-21T10:00:00Z', cancelled_at: '2026-11-21T11:00:00Z' })],
+  ];
+  it.each(TRANSFERS)('%s refuses its bad row', async (name, row) => {
+    await expectCheckViolation(name, insert('ownership_transfers', transfer(row)));
+  });
+
+  it('ownership_transfers_not_to_self refuses handing a studio to yourself; a valid hand-over is accepted', async () => {
+    await expectCheckViolation('ownership_transfers_not_to_self', insert('ownership_transfers', transfer({ to_user_id: userId })));
+    await expect(insert('ownership_transfers', transfer())()).resolves.toBeDefined();
+  });
+
+  it('every switch is seeded on, and a switch is a boolean or nothing at all is refused', async () => {
+    const rows = await sql<{ key: string; value: unknown }[]>`select key, value from platform_settings where key like 'feature.%' order by key`;
+    expect(rows.map((r) => [r.key, r.value])).toEqual([
+      ['feature.aiImages', true], ['feature.aiText', true], ['feature.emailSending', true], ['feature.payments', true],
+      ['feature.publicBoards', true], ['feature.signUps', true], ['feature.transcription', true],
+    ]);
+    await expectCheckViolation('platform_settings_feature_switch', () => sql`update platform_settings set value = null where key = 'feature.aiText'`);
+    await expectCheckViolation('platform_settings_feature_switch', () => sql`update platform_settings set value = '"off"'::jsonb where key = 'feature.aiText'`);
+    await expect(sql`update platform_settings set value = 'false'::jsonb where key = 'feature.aiText'`).resolves.toBeDefined();
+    await sql`update platform_settings set value = 'true'::jsonb where key = 'feature.aiText'`;
+  });
+
+  it('platform_settings_announcement refuses a malformed banner; nothing at all is its own arm', async () => {
+    const good = { id: '55555555-5555-4555-8555-555555555555', text: 'Maintenance on Sunday', level: 'info', from: '2026-12-01', until: '2026-12-07' };
+    const set = (v: unknown) => () => sql`update platform_settings set value = ${sql.json(v as string)} where key = 'announcement.banner'`;
+    for (const bad of [
+      { ...good, text: 'x'.repeat(201) },
+      { ...good, text: ' padded ' },
+      { ...good, level: 'urgent' },
+      { ...good, from: '2026-12-08' },
+      { ...good, until: '2026-02-30' },
+      { ...good, extra: true },
+      { text: good.text, level: good.level, from: good.from, until: good.until },
+    ]) {
+      await expectCheckViolation('platform_settings_announcement', set(bad));
+    }
+    await expect(set(good)()).resolves.toBeDefined();
+    await expect(sql`update platform_settings set value = null where key = 'announcement.banner'`).resolves.toBeDefined();
+  });
+
+  it('every table with a project_id refuses a write to an archived production, by one constraint name; restoring lifts it', async () => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Shelved') returning id`;
+    const shelved = p?.id ?? '';
+    await sql`update projects set archived_at = now() where id = ${shelved}`;
+    let caught: unknown;
+    try {
+      await sql`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${shelved}, 'VESNA', 'Vesna')`;
+    } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string; message?: string } | undefined;
+    expect(e?.code, 'a write to an archived production was ACCEPTED').toBe('55000');
+    expect(e?.constraint_name).toBe('production_archived');
+    expect(e?.message).toBe('This production is archived — restore it to change it.');
+    // The production's own row: a rename is refused, restoring is not.
+    let renamed: unknown;
+    try { await sql`update projects set title = 'Renamed' where id = ${shelved}`; } catch (error) { renamed = error; }
+    expect((renamed as { constraint_name?: string } | undefined)?.constraint_name).toBe('production_archived');
+    await sql`update projects set archived_at = null where id = ${shelved}`;
+    await expect(sql`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${shelved}, 'VESNA', 'Vesna')`).resolves.toBeDefined();
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -9312,6 +9588,33 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['research_tags', 'tag_ref', 'research_tags_ref_matches_kind'],
     // 0131: a bare expression over a NOT NULL column.
     ['tailor_request_measurements', 'character_name', 'trm_name_usable'],
+    // 0133: bare expressions over these columns, sound only while each is NOT NULL.
+    ['admin_audit', 'action', 'admin_audit_action_shape'],
+    ['admin_audit', 'target_kind', 'admin_audit_target_kind_valid'],
+    ['admin_audit', 'target_id', 'admin_audit_target_id_usable'],
+    ['admin_audit', 'reason', 'admin_audit_reason_given'],
+    ['health_checks', 'check_key', 'health_checks_key_valid'],
+    ['health_checks', 'state', 'health_checks_state_valid'],
+    ['health_checks', 'ok', 'health_checks_ok_is_state'],
+    ['health_checks', 'state', 'health_checks_ok_is_state'],
+    ['health_incidents', 'check_key', 'health_incidents_key_valid'],
+    ['health_incidents', 'opened_at', 'health_incidents_closed_after_opened'],
+    ['backup_runs', 'started_at', 'backup_runs_finished_whole'],
+    ['org_exports', 'status', 'org_exports_status_valid'],
+    ['org_exports', 'status', 'org_exports_ready_has_file'],
+    ['org_exports', 'status', 'org_exports_file_only_when_ready'],
+    ['org_exports', 'status', 'org_exports_failed_iff_error'],
+    ['org_exports', 'status', 'org_exports_expired_has_end'],
+    ['org_exports', 'status', 'org_exports_started_unless_queued'],
+    ['org_closures', 'org_name', 'org_closures_org_name_usable'],
+    ['org_closures', 'reason', 'org_closures_reason_given'],
+    ['org_closures', 'requested_at', 'org_closures_fourteen_days'],
+    ['org_closures', 'scheduled_for', 'org_closures_fourteen_days'],
+    ['ownership_transfers', 'token_hash', 'ownership_transfers_token_hash_shape'],
+    ['ownership_transfers', 'created_at', 'ownership_transfers_expiry_after_start'],
+    ['ownership_transfers', 'expires_at', 'ownership_transfers_expiry_after_start'],
+    ['ownership_transfers', 'from_user_id', 'ownership_transfers_not_to_self'],
+    ['ownership_transfers', 'to_user_id', 'ownership_transfers_not_to_self'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -11148,6 +11451,81 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'trm_build_valid',
       'trm_name_usable',
       'trm_measured_by_usable',
+      /*
+       * 0132 · activity_events (Update 5, Prompt 15e). Every column is NOT NULL,
+       * so each expression is total; one refusal test each, by name.
+       */
+      'activity_events_verb_valid',
+      'activity_events_kind_shape',
+      'activity_events_identity_shape',
+      'activity_events_summary_usable',
+      /*
+       * 0133 · the operations console. users_disabled_whole is two arms
+       * opened by IS NULL / IS NOT NULL, the second trimming a reason it has
+       * just said is not NULL (total); the handled_whole pair, the
+       * closures' cancelled_whole and the transfers' settled_once are
+       * equalities or ORs of IS NULL tests (total). Every optional column
+       * says `IS NULL OR` first (printed name, snapshots, latency, details,
+       * byte sizes, storage keys, error). backup_runs: finished_whole's
+       * comparison runs only inside the arm that has said finished_at IS NOT
+       * NULL, against NOT NULL started_at; ok_has_file and failure_says_why
+       * open with `ok IS NULL OR ok = <constant>`, total once ok is known.
+       * org_exports' status checks are `<>`/`=` over NOT NULL status OR IS
+       * NOT NULL tests, and failed_iff_error is an equality of a NOT NULL
+       * comparison and IS NOT NULL (both its rows tested).
+       * platform_settings_feature_switch opens with `key NOT LIKE` (the
+       * primary key) and then says `value IS NOT NULL AND`, so a NULL switch
+       * is FALSE, not UNKNOWN (its own test); the announcement says `value IS
+       * NULL OR` a function that returns TRUE or FALSE and never NULL (its
+       * own test of seven bad banners). The rest are over NOT NULL columns,
+       * pinned in LOAD_BEARING. One refusal test each, by name.
+       */
+      'users_disabled_whole',
+      'orgs_printed_name_usable',
+      'care_messages_handled_whole',
+      'call_requests_handled_whole',
+      'admin_audit_action_shape',
+      'admin_audit_target_kind_valid',
+      'admin_audit_target_id_usable',
+      'admin_audit_reason_given',
+      'admin_audit_snapshots_bounded',
+      'health_checks_key_valid',
+      'health_checks_state_valid',
+      'health_checks_ok_is_state',
+      'health_checks_latency_range',
+      'health_checks_detail_usable',
+      'health_incidents_key_valid',
+      'health_incidents_closed_after_opened',
+      'health_incidents_closed_mail_needs_close',
+      'health_incidents_detail_usable',
+      'backup_runs_finished_whole',
+      'backup_runs_ok_has_file',
+      'backup_runs_failure_says_why',
+      'backup_runs_byte_size_non_negative',
+      'backup_runs_storage_key_usable',
+      'backup_runs_detail_usable',
+      'org_exports_status_valid',
+      'org_exports_ready_has_file',
+      'org_exports_file_only_when_ready',
+      'org_exports_failed_iff_error',
+      'org_exports_expired_has_end',
+      'org_exports_started_unless_queued',
+      'org_exports_error_usable',
+      'org_exports_byte_size_non_negative',
+      'org_exports_storage_key_shape',
+      'org_closures_org_name_usable',
+      'org_closures_reason_given',
+      'org_closures_fourteen_days',
+      'org_closures_cancelled_whole',
+      'org_closures_cancelled_or_completed',
+      'org_closures_completed_says_what',
+      'org_closures_purged_after_completed',
+      'ownership_transfers_token_hash_shape',
+      'ownership_transfers_expiry_after_start',
+      'ownership_transfers_not_to_self',
+      'ownership_transfers_settled_once',
+      'platform_settings_feature_switch',
+      'platform_settings_announcement',
       /*
        * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
        * equality of IS NOT NULL over a NOT NULL kind (total); approver is

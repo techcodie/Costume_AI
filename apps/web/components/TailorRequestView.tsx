@@ -34,6 +34,7 @@ import { DESK, uploadToDesk } from '../lib/desk';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { Monogram } from './Monogram';
 import { MeasurementsSent } from './body/MeasurementsSent';
+import { hrefFor } from '../lib/entities';
 
 type Phase = 'loading' | 'ready' | 'failed' | 'missing';
 const FILE_TYPES = [...IMAGE_TYPES, 'application/pdf'] as const;
@@ -251,7 +252,7 @@ export function TailorRequestView({ id, side = 'member' }: {
         </div>
         <div className="trq__hero-acts">
           <Link className="button button--ghost" href={listHref}>← Back</Link>
-          <Link className="button button--ghost" href={desk ? `/tailor/requests/${r.id}/print` : `/tailor-requests/${r.id}/print`}
+          <Link className="button button--ghost" href={desk ? `/tailor/requests/${r.id}/print` : hrefFor('tailor-request', r.id, { view: 'print' })}
             data-testid="request-print">Print job card</Link>
           <label className="visually-hidden" htmlFor="request-status">Status</label>
           <select id="request-status" className="trq__status" value={r.status} disabled={!hydrated} data-testid="request-view-status"

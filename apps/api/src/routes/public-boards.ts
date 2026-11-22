@@ -41,6 +41,7 @@ import type { FastifyInstance } from 'fastify';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { registerImporter, type ImportResult } from '../imports.js';
 import type { OrgTx } from '../org-context.js';
+import { REASON_REQUIRED, readReason } from '../admin/reason.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -350,17 +351,22 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
     return { reports: done.map((r) => ({ id: r['id'], kind: r['target_kind'], targetId: r['target_id'], reason: r['reason'], note: r['note'] ?? '', at: r['created_at'], reporter: r['reporter_org'], title: r['title'] ?? '', poster: r['poster'] ?? '', reports: Number(r['reports']) })) };
   }));
 
+  /* Prompt 16: each moderation action carries a reason, kept in admin_audit (0133). */
   app.post('/v1/admin/moderation/hide', orgRoute(async ({ tx, request, reply }) => {
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
     const b = (request.body ?? {}) as { kind?: unknown; id?: unknown };
     if (typeof b.kind !== 'string' || typeof b.id !== 'string' || !UUID.test(b.id)) return reply.code(400).send({ error: 'Name the kind and the published item.' });
-    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.hide_public_item(${b.kind as string}, ${b.id as string}::uuid)`; return 'ok'; });
+    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.hide_public_item(${b.kind as string}, ${b.id as string}::uuid, ${reason})`; return 'ok'; });
     return done === 'ok' ? { hidden: true } : done;
   }));
 
   app.post('/v1/admin/moderation/:id/dismiss', orgRoute(async ({ tx, request, reply }) => {
     const { id } = request.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'That report is not open.' });
-    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.dismiss_report(${id}::uuid)`; return 'ok'; });
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
+    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.dismiss_report(${id}::uuid, ${reason})`; return 'ok'; });
     return done === 'ok' ? { dismissed: true } : done;
   }));
 }

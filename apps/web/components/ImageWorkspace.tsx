@@ -38,6 +38,8 @@ import { toast } from './Preview';
 import { KeptImports } from './KeptImports';
 import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';
+import { FeatureOff } from './FeatureOff';
+import { isOff, useFeatures } from '../lib/features';
 
 interface Picture { key: string; fileId: string; title: string; kind: 'Glossary' | 'References' }
 interface Draft {
@@ -96,6 +98,8 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
   const [plan, setPlan] = useState<{ name: string; left: number } | null | 'unread'>(null);
   const [generating, setGenerating] = useState(false);
   const [generateProblem, setGenerateProblem] = useState<string | null>(null);
+  /* Prompt 16e: AI pictures switched off by the platform team say so here, in place of Generate. */
+  const features = useFeatures();
   const [source, setSource] = useState<Source>('mine');
   const [sources, setSources] = useState<SourceInfo[] | null>(null);
   const [stockQ, setStockQ] = useState('');
@@ -599,10 +603,12 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
                     </option>
                   ))}
                 </select></label>
+              {isOff(features, 'aiImages') ? <FeatureOff feature="aiImages" /> : (
               <button type="button" className="button button--primary button--sm" disabled={!ready || generating || !sizeOffered || full === ''}
                 onClick={() => { void generate(); }} data-testid="iws-generate">
                 {generating ? 'Generating…' : 'Generate ✦'}
               </button>
+              )}
             </div>
             {sizeOffered ? null : (
               <p className="know__hint" data-testid="iws-size-not-offered">

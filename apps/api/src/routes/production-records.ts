@@ -38,6 +38,7 @@ import { registerImporter, type ImportContext, type ImportResult, type KeptItem 
 import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { MAX_ITEMS, Refused, UUID, blank, dropFiles, toColumn, toKept, type Field } from '../records.js';
+import { recordActivity } from '../activity.js';
 
 const DEPARTMENTS = ['Costume', 'Direction', 'Production', 'Hair & Makeup', 'Art', 'Camera', 'Other'] as const;
 const MERCH_CATEGORIES = ['T-shirt', 'Hoodie', 'Jacket', 'Cap', 'Poster', 'Mug', 'Tote bag', 'Keychain', 'Other'] as const;
@@ -294,7 +295,7 @@ async function saveDetails(tx: OrgTx, m: Membership, projectId: string, body: un
  * and is versioned once. Settled whenever the proposal is read.
  */
 export async function settleProposalSend(tx: OrgTx, projectId: string): Promise<{ mailId: string; state: string; error: string | null } | null> {
-  const [p] = await tx<{ id: string; status: string; send_mail_id: string | null }[]>`select id, status, send_mail_id from proposals where project_id = ${projectId}::uuid`;
+  const [p] = await tx<{ id: string; org_id: string; status: string; send_mail_id: string | null }[]>`select id, org_id, status, send_mail_id from proposals where project_id = ${projectId}::uuid`;
   if (p?.send_mail_id == null) return null;
   const [mail] = await tx<{ status: string; sent_at: Date | null; last_error: string | null; created_by: string }[]>`
     select status, sent_at, last_error, created_by from mail_outbox where id = ${p.send_mail_id}::uuid`;
@@ -304,6 +305,11 @@ export async function settleProposalSend(tx: OrgTx, projectId: string): Promise<
     const snapshot = await readProposalRow(tx, projectId);
     await tx`insert into proposal_versions (org_id, proposal_id, snapshot, sent_at, created_by)
              select org_id, id, ${JSON.stringify(snapshot)}::text::jsonb, ${mail.sent_at}, ${mail.created_by}::uuid from proposals where id = ${p.id}::uuid`;
+    // Update 5, Prompt 15e: "proposal sent" — when the mail server accepted it, by whoever sent it.
+    await recordActivity(tx, {
+      orgId: p.org_id, projectId, actorUserId: mail.created_by, verb: 'sent',
+      entityKind: 'production', entityIdentity: projectId, summary: 'Sent the proposal to the production house',
+    });
   }
   return { mailId: p.send_mail_id, state: mail.status, error: mail.last_error };
 }

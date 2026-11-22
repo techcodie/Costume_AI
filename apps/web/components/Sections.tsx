@@ -17,6 +17,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { Monogram } from './Monogram';
 import { ScriptBook } from './ScriptBook';
 import { TOAST_EVENT } from './Toast';
+import { hrefFor } from '../lib/entities';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
 async function getJson<T>(url: string): Promise<T | null> {
@@ -66,7 +67,7 @@ export function ContentStudio({ currentProjectId }: { currentProjectId: string }
                 {s.genre.length === 0 ? '' : `${s.genre.join(', ')} · `}{s.sceneCount ?? '—'} scenes · {s.pageCount ?? '—'} pages · {s.createdAt.slice(0, 10)}
               </span>
               <div className="tlib__actions">
-                <Link className="button button--ghost button--sm" href={`/content-studio/${s.id}`} data-testid={`studio-read-${s.id}`}>Read</Link>
+                <Link className="button button--ghost button--sm" href={hrefFor('script', s.id)} data-testid={`studio-read-${s.id}`}>Read</Link>
                 {s.projectId === currentProjectId ? <Link className="button button--ghost button--sm" href="/scene">Open in Scene Studio</Link> : null}
                 <button type="button" className="button button--ghost button--sm" data-testid={`logline-edit-${s.id}`} onClick={() => { setEditing(s.id); setText(s.logline ?? ''); }}>Edit logline</button>
               </div>
@@ -127,7 +128,7 @@ export function ProjectCards({ projects, currentProjectId }: { projects: Project
           <span className="tprof__muted" data-testid={`project-progress-${p.id}`}>{p.progress === null ? 'Progress: no single script to measure' : `Stages ${p.progress.done} of ${p.progress.of}`}</span>
           <div className="tlib__actions">
             <label className="button button--ghost button--sm">Cover<input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void setCover(p.id, f); }} /></label>
-            <Link className="button button--ghost button--sm" href={`/projects/${p.id}`} data-testid="project-card-profile">Profile</Link>
+            <Link className="button button--ghost button--sm" href={hrefFor('production', p.id)} data-testid="project-card-profile">Profile</Link>
             {p.id === currentProjectId ? <Link className="button button--primary button--sm" href="/scene">Open Studio</Link> : null}
           </div>
         </li>
@@ -152,10 +153,10 @@ export function HouseCards({ houses }: { houses: HouseCard[] }): React.ReactElem
     <ul className="cstud__cards" data-testid="house-cards">
       {rows.map((h) => (
         <li key={h.id} className="cstud__card" data-testid="house-card" data-house={h.id}>
-          <div className="tlib__heading"><Monogram name={h.name} /> <strong><Link href={`/houses/${h.id}`} data-testid="house-card-profile">{h.name}</Link></strong></div>
+          <div className="tlib__heading"><Monogram name={h.name} /> <strong><Link href={hrefFor('house', h.id)} data-testid="house-card-profile">{h.name}</Link></strong></div>
           <span className="tprof__muted">{[h.city, h.foundedYear === null ? null : `est. ${h.foundedYear}`].filter((x) => x !== null).join(' · ') || 'City and year not recorded'}</span>
           <span data-testid={`house-stats-${h.id}`}>{h.productions} production{h.productions === 1 ? '' : 's'} · {h.wrapped} wrapped</span>
-          {h.projects.length === 0 ? null : <ul className="tprof__muted">{h.projects.map((p) => <li key={p.id}><Link href={`/projects/${p.id}`} data-testid="house-card-project" data-project={p.id}>{p.title}</Link></li>)}</ul>}
+          {h.projects.length === 0 ? null : <ul className="tprof__muted">{h.projects.map((p) => <li key={p.id}><Link href={hrefFor('production', p.id)} data-testid="house-card-project" data-project={p.id}>{p.title}</Link></li>)}</ul>}
           {edit?.id === h.id ? (
             <div className="tlib__form-row">
               <input className="phx__input" placeholder="City" aria-label="City" value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })} />

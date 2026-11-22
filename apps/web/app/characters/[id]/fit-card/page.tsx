@@ -19,6 +19,7 @@ import { loadCharacterPage } from '../../../../lib/character-page';
 import { utcDate } from '../../../../lib/format';
 import { apiFetch } from '../../../../lib/proxy';
 import { PrintButtonClient } from '../../../measurements/specs/[id]/print/PrintButtonClient';
+import { hrefFor } from '../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Fit card' };
@@ -51,7 +52,7 @@ export default async function FitCardPage({ params }: { params: Promise<{ id: st
   return (
     <main className="print-sheet bodyv__sheet" data-testid="fit-card-sheet">
       <div className="print-sheet__toolbar">
-        <PrintButtonClient backHref={`/characters/${character.id}/measurements`} backLabel="Back to the character" />
+        <PrintButtonClient backHref={hrefFor('character', character.id, { view: 'measurements' })} backLabel="Back to the character" />
       </div>
       <h1 className="print-sheet__section-title">Fit card</h1>
       <FitCard

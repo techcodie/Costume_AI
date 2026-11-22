@@ -22,6 +22,7 @@ export function registerScriptShelf(app: FastifyInstance, orgRoute: OrgRouteWrap
     const productions = await tx<{ id: string; title: string; type_label: string | null }[]>`
       select p.id, p.title, ct.label as type_label
       from projects p left join content_types ct on ct.key = p.content_type
+      where p.archived_at is null -- Prompt 16: an archived production is in no list but "Archived"
       order by p.created_at asc, p.id asc`;
     const scripts = await tx<{
       id: string; project_id: string; filename: string | null; source_format: string; page_count: number | null;

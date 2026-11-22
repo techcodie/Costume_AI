@@ -70,6 +70,22 @@ import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
 import { registerPlans } from './routes/plans.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
+import { registerAdminConsole } from './routes/admin-console.js';
+import { registerOrgConsole } from './routes/org-console.js';
+import { registerOrgData } from './routes/org-data.js';
+import { createOrgJobs, type OrgJobs } from './org/jobs.js';
+import { createHealthRunner, healthz, type HealthRunner } from './health/checks.js';
+import { presenceFrom } from './admin/connections.js';
+import { CONSOLE_REFUSED, isConsolePath } from './admin/reason.js';
+import { FEATURE_OFF, featureForRoute } from './admin/features.js';
+// Update 5, Prompt 15: one connected studio — a record by identity.
+import { registerEntities } from './routes/entities.js';
+import { registerConnections } from './connections/index.js';
+import { registerSearch } from './routes/search.js';
+import { registerNeedsMe } from './routes/needs-me.js';
+import { registerActivity } from './activity.js';
+import { registerNextStep } from './routes/next-step.js';
+import { registerDataHealth } from './routes/data-health.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
 import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
@@ -202,6 +218,19 @@ export interface ServerOptions {
   freepik?: FreepikConfig | null | undefined;
   /** Razorpay Subscriptions (Update 5, Prompt 11). Null or absent: payments are not set up. */
   razorpay?: RazorpayConfig | null | undefined;
+  /**
+   * Where provider keys are looked for, BY NAME ONLY (Update 5, Prompt 16: the
+   * control room's Connections and the health checks). Absent: process.env.
+   */
+  environment?: Record<string, string | undefined> | undefined;
+  /**
+   * Background cadence for exports and closures (Prompt 16c/d) and for the
+   * health checks (16f). Absent: nothing runs on a timer — tests call
+   * `app.orgJobs` and `app.healthRunner` themselves. server.ts sets both.
+   */
+  schedules?: { exportsMs: number; closuresMs: number; healthMs: number } | undefined;
+  /** Tests only: where the health checks reach the AI providers. */
+  healthEndpoints?: { anthropic?: string; openai?: string } | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -233,6 +262,10 @@ declare module 'fastify' {
     rawPoolForFailClosedProofOnly: postgres.Sql;
     /** Every route as registered, method and URL pattern — for the guest-allowlist walk (test/guest-allowlist.test.ts). */
     registeredRoutes: { method: string; url: string }[];
+    /** Exports and closures, run after the request (Prompt 16c/d). */
+    orgJobs: OrgJobs;
+    /** The health checks (Prompt 16f). */
+    healthRunner: HealthRunner;
   }
   interface FastifyRequest {
     /** Set by the auth hook. Absent means the request never got past 401. */
@@ -491,6 +524,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
      */
     if (request.url === '/health') return;
     if (isPublicAuthPath(request.method, request.url.split('?')[0] ?? '')) return;
+    // Prompt 16: the switches' states (the sign-up page reads them) and /healthz (Prompt 19's monitor) need no session.
+    if (request.method === 'GET' && ['/v1/features', '/healthz'].includes(request.url.split('?')[0] ?? '')) return;
     if (request.method === 'POST' && request.url === '/v1/tailor/enter') return;
     let payload: TokenPayload;
     try {
@@ -553,6 +588,38 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         await reply.code(403).send({ error: GUEST_REFUSED });
         return;
       }
+    }
+
+    /*
+     * THE PLATFORM CONSOLE IS FOR PLATFORM ADMINISTRATORS (Prompt 16, D58), and
+     * says so before any route reads a body (after the guest rule, whose sentence a guest hears): every /v1/admin route answers
+     * 403 to anyone else, whatever they send. Each route's own function
+     * checks again in the database. test/admin-console.test.ts walks them all.
+     */
+    if (isConsolePath(path)) {
+      const [me] = await sql<{ admin: boolean }[]>`select is_platform_admin as admin from app.auth_me(${payload.sub}::uuid)`;
+      if (me?.admin !== true) {
+        await reply.code(403).send({ error: CONSOLE_REFUSED });
+        return;
+      }
+    }
+
+  });
+
+  /*
+   * requireFeature (Prompt 16e). A route a switch covers (admin/features.ts)
+   * answers 503 with one sentence while the platform team has that switch
+   * off; the screens read GET /v1/features and say the same sentence where
+   * the feature lives. Read on every covered request, so a switch takes
+   * effect at once and on every process.
+   */
+  app.addHook('onRequest', async (request, reply) => {
+    if (reply.sent) return;
+    const key = featureForRoute(request.method, request.routeOptions.url ?? '');
+    if (key === null) return;
+    const [row] = await sql<{ on: boolean }[]>`select app.feature_on(${key}) as on`;
+    if (row?.on === false) {
+      await reply.code(503).send({ error: FEATURE_OFF, feature: key });
     }
   });
 
@@ -692,6 +759,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
           // 403 — identity established, no membership in the claimed org. The
           // body says nothing about whether the org exists.
           return reply.code(403).send({ error: 'forbidden' });
+        }
+        if (isArchivedRefusal(error)) {
+          // 0133: a write to an archived production, refused by the database in whichever table it touched.
+          return reply.code(409).send({ error: ARCHIVED_SENTENCE });
         }
         if (error instanceof ParseFailure) {
           // The transaction has already rolled back by the time we get here —
@@ -852,6 +923,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     app.addHook('onClose', async () => { await events.close(); });
   }
   registerEvents(app, sql, events);
+  // Update 5, Prompt 15e: the activity feeds, and their live event once a change has committed.
+  registerActivity(app, orgRoute, events);
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
@@ -899,6 +972,57 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }
   // Update 5, Prompt 11: organisations' plans and the platform's settings, for its administrators; the public policies.
   registerAdminPlans(app, orgRoute, sql);
+  // Update 5, Prompt 16: the platform console, the feature switches and the announcement.
+  registerAdminConsole(app, orgRoute, sql, { sessions, ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }) });
+  // Update 5, Prompt 16a: the studio's control room.
+  const presence = presenceFrom(options.environment ?? process.env, {
+    mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
+    freepik: (options.freepik ?? null) !== null, redis: options.redisUrl !== undefined && options.redisUrl !== '',
+  });
+  registerOrgConsole(app, orgRoute, {
+    sessions, publicUrl: options.publicUrl ?? 'http://localhost:3000', presence,
+    ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }),
+  });
+  // Update 5, Prompt 16c/d: export everything, and closing a studio.
+  {
+    const clock = options.now === undefined ? undefined : () => new Date((options.now as () => number)());
+    const jobs = createOrgJobs({
+      sql, storage, publicUrl: options.publicUrl ?? 'http://localhost:3000', log: (line) => app.log.warn(line),
+      ...(clock === undefined ? {} : { now: clock }),
+      intervals: options.schedules === undefined ? undefined : { exportsMs: options.schedules.exportsMs, closuresMs: options.schedules.closuresMs },
+    });
+    app.decorate('orgJobs', jobs);
+    app.addHook('onClose', async () => { await jobs.stop(); });
+    registerOrgData(app, orgRoute, storage, {
+      jobs, razorpay: options.razorpay ?? null, publicUrl: options.publicUrl ?? 'http://localhost:3000',
+      ...(clock === undefined ? {} : { now: clock }),
+    });
+    // Update 5, Prompt 16f: health, watched; GET /healthz answers from the same rows plus a live ping.
+    const health = createHealthRunner({
+      sql, storage, presence, redisUrl: options.redisUrl ?? null, mail: options.mail ?? null, razorpay: options.razorpay ?? null,
+      env: options.environment ?? process.env, endpoints: options.healthEndpoints, log: (line) => app.log.warn(line),
+      intervalMs: options.schedules?.healthMs, ...(clock === undefined ? {} : { now: clock }),
+    });
+    app.decorate('healthRunner', health);
+    app.addHook('onClose', async () => { await health.stop(); });
+    app.get('/healthz', async (_request, reply) => {
+      const answer = await healthz(sql);
+      return reply.code(answer.status).header('cache-control', 'no-store').send(answer.body);
+    });
+  }
+  // Update 5, Prompt 15a: one read for any record, by kind and identity.
+  registerEntities(app, orgRoute);
+  // Update 5, Prompt 15b: the Connected rails of the eight hub pages.
+  registerConnections(app, orgRoute);
+  // Update 5, Prompt 15c: search everything, and recent items.
+  registerSearch(app, orgRoute);
+  // Update 5, Prompt 15d: what is waiting for you, computed on every read.
+  // Update 5, Prompt 15f: the next step, computed from the record.
+  registerNextStep(app, orgRoute);
+  // Update 5, Prompt 15i: what points at something no longer there.
+  registerDataHealth(app, orgRoute);
+  const needsClock = options.now;
+  registerNeedsMe(app, orgRoute, needsClock === undefined ? undefined : () => new Date(needsClock()));
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
@@ -910,6 +1034,18 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }
 
   return app;
+}
+
+/** The one sentence every write to an archived production gets (0133's trigger raises it). */
+export const ARCHIVED_SENTENCE = 'This production is archived — restore it to change it.';
+
+/** True when the database refused a write because its production is archived (0133, `production_archived`). */
+export function isArchivedRefusal(error: unknown): boolean {
+  for (let e: unknown = error; e instanceof Error; e = (e as { cause?: unknown }).cause) {
+    const pg = e as { code?: string; constraint_name?: string };
+    if (pg.code === '55000' && pg.constraint_name === 'production_archived') return true;
+  }
+  return false;
 }
 
 /** Shape check only. A syntactically valid uuid still has to survive RLS. */

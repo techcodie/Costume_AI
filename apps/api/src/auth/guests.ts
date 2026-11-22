@@ -15,7 +15,11 @@
 export const GUEST_REFUSED = 'This part of the studio is not open to your role on this production.';
 
 /** Route URL patterns (as Fastify registers them) a guest may reach. */
-const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events', '/v1/files/:id/url', '/v1/files/presign', '/v1/files/confirm']);
+/* Update 5, Prompt 15d: `/v1/needs-me` — a production house's proposal waiting for its decision (Appendix J, J.2);
+   every source inside it reads only the guest's own productions. */
+const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events', '/v1/files/:id/url', '/v1/files/presign', '/v1/files/confirm', '/v1/needs-me',
+  // Prompt 16: the switches' states (public anyway) and the one banner for everyone, which a guest may dismiss too.
+  '/v1/features', '/v1/announcement', '/v1/announcement/dismiss']);
 const PREFIXES = ['/v1/auth/', '/v1/notifications', '/v1/portal/', '/v1/look-reviews', '/v1/discussion', '/v1/invitations/'];
 
 export function guestMayReach(url: string): boolean {

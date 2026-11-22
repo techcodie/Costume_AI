@@ -10,6 +10,7 @@ import { ApiUnreachable, NoSession } from '../../../../../components/StatePanels
 import { MerchandiseBundleDetail } from '../../../../../components/MerchandiseBundleDetail';
 import { apiFetch, readSession, unreadable } from '../../../../../lib/proxy';
 import type { MerchandiseBundleDetail as BundleDetail, MerchandiseProductListResponse } from '../../../../../lib/api';
+import { hrefFor } from '../../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +54,7 @@ export default async function MerchandiseBundlePage({
       title={<>{bundle === null ? 'Bundle' : bundle.name}</>}
       crumb={<><Link href="/merchandise">Movie Merchandise</Link>
             {' · '}
-            <Link href={`/merchandise/${collectionId}`}>{collectionName ?? 'Collection'}</Link></>}
+            <Link href={hrefFor('merch-collection', collectionId)}>{collectionName ?? 'Collection'}</Link></>}
     >
 
     {session === null ? (
@@ -65,7 +66,7 @@ export default async function MerchandiseBundlePage({
         <div className="panel__eyebrow">NOT FOUND</div>
         <h2 className="panel__headline">This bundle does not exist, or is not yours</h2>
         <p className="panel__detail">
-          <Link href={`/merchandise/${collectionId}`}>Back to the catalogue</Link>
+          <Link href={hrefFor('merch-collection', collectionId)}>Back to the catalogue</Link>
         </p>
       </section>
     ) : (

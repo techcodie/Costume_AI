@@ -17,6 +17,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { LibraryGrid, type GridField } from './LibraryGrid';
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
+import { hrefFor } from '../lib/entities';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
 const errorOf = async (r: Response, fallback: string): Promise<string> =>
@@ -131,7 +132,7 @@ export function AssignmentsBoard({ projects }: { projects: readonly { id: string
               const st = stateOf(a);
               return (
                 <li key={a.id}>
-                  <Link href={`/students/assignments/${a.id}`} className={`sasg__card is-${st}`} data-testid="assignment" data-assignment={a.id} data-state={st}>
+                  <Link href={hrefFor('assignment', a.id)} className={`sasg__card is-${st}`} data-testid="assignment" data-assignment={a.id} data-state={st}>
                     <strong>{a.title}</strong>
                     <span className="tprof__muted">{[a.subject, a.marks === null ? null : `${a.marks} marks`, a.projectTitle].filter((x) => x !== null).join(' · ')}</span>
                     <span>{STATE_LABEL[st]}{a.mySubmission?.grade == null ? '' : ` · ${a.mySubmission.grade}`}</span>
@@ -279,7 +280,7 @@ export function FeedbackBoard(): React.ReactElement {
         {b.toGrade.length === 0 ? <p className="tlib__empty">Nothing to grade.</p> : (
           <ul className="dhome__activity">{b.toGrade.map((s) => (
             <li key={s.id} className="dhome__event" data-testid="feedback-to-grade"><span className="dhome__event-what">{s.assignmentTitle} — {s.student}</span>
-              <Link className="button button--ghost button--sm" href={`/students/assignments/${s.assignmentId}`}>Open</Link></li>
+              <Link className="button button--ghost button--sm" href={hrefFor('assignment', s.assignmentId)}>Open</Link></li>
           ))}</ul>
         )}
       </section>

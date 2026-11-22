@@ -11,6 +11,8 @@
  */
 import { useEffect, useState } from 'react';
 
+import { AdminReason } from './admin/AdminReason';
+
 interface Row { orgId: string; name: string; capUsd: number; capIsDefault: boolean; spentUsd: number; unpriced: number }
 interface Overview { defaultCapUsd: number; orgs: Row[] }
 
@@ -21,6 +23,8 @@ export function AiBudgets(): React.ReactElement {
   const [refused, setRefused] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
+  /* Prompt 16: every change carries a reason, kept in the audit log. */
+  const [reason, setReason] = useState('');
 
   const load = async (): Promise<void> => {
     const r = await fetch('/api/admin/ai-budgets').catch(() => null);
@@ -35,7 +39,7 @@ export function AiBudgets(): React.ReactElement {
     const cap = Number(text);
     if (text === '' || !Number.isFinite(cap)) { setProblem('Write the cap in US dollars, for example 25 or 12.50.'); return; }
     const r = await fetch(`/api/admin/ai-budgets/${encodeURIComponent(row.orgId)}`, {
-      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capUsd: cap }),
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capUsd: cap, reason }),
     });
     const body = await r.json().catch(() => null) as { error?: string } | null;
     if (!r.ok) { setProblem(body?.error ?? 'The cap was not saved.'); return; }
@@ -48,6 +52,7 @@ export function AiBudgets(): React.ReactElement {
   if (data === null) return <p className="know__hint" aria-busy="true">Reading AI budgets…</p>;
   return (
     <div className="pub" data-testid="ai-budgets">
+      <AdminReason value={reason} onChange={setReason} id="ai-budgets-reason" />
       <p className="know__hint">
         Each organisation&rsquo;s monthly cap on research answers, the Costume AI helper and automatic transcription, and what it has
         spent this month (UTC). With no cap set, the default is {usd(data.defaultCapUsd)}. A new cap applies from this month on.

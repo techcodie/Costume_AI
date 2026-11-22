@@ -47,6 +47,7 @@ import { readFields, type Field, type FieldValue } from '../library.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { deriveCostumes } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
+import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -346,6 +347,11 @@ export function registerVendors(app: FastifyInstance, orgRoute: OrgRouteWrapper)
     if (created === undefined) {
       throw new Error('impossible: the vendor was inserted and is not readable');
     }
+    // Update 5, Prompt 15e: "added to the network", in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'created',
+      entityKind: 'vendor', entityIdentity: row.id, summary: `Added ${name} to the network`,
+    }, request);
     return reply.code(201).send({ vendor: toVendor(created) });
   }));
 

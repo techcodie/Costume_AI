@@ -7,6 +7,13 @@
  * and refusing the rest — see `components/SettingsPanel.tsx` for the two
  * candidates that did not survive that check.
  *
+ * UPDATE 5, PROMPT 16a (D57): for the studio's owners and admins this page is
+ * the studio's control room (components/ControlRoom.tsx) — Overview, People,
+ * Productions, Data, Connections, Branding and, for the owner, Close the
+ * studio — above their own preferences. Everyone else sees only their own
+ * preferences, as before. A platform administrator also finds the platform
+ * console here.
+ *
  * The plan and the role are two more read-only facts (Update 4, Phase 8):
  * there is no plan to choose, since none is priced or limits anything yet
  * (D14), and every account is the same kind (D17). The page says so beside
@@ -14,6 +21,7 @@
  */
 import Link from 'next/link';
 
+import { ControlRoom, HandOverAccept } from '../../components/ControlRoom';
 import { NoSession } from '../../components/StatePanels';
 import { SettingsPanel } from '../../components/SettingsPanel';
 import { SchoolFields } from '../../components/StudentsWorkspace';
@@ -23,18 +31,27 @@ import type { UsageAnswer } from '../../lib/plans';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Settings(): Promise<React.ReactElement> {
+export default async function Settings({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; accept?: string | string[] }> }): Promise<React.ReactElement> {
   const session = await readSession();
   const usage = session === null ? null : await apiFetch<UsageAnswer>(session, '/v1/usage').then((r) => (r.ok ? r.body : null)).catch(() => null);
+  const me = session === null ? null : await apiFetch<{ role: string; orgName: string | null; isPlatformAdmin: boolean }>(session, '/v1/me').then((r) => (r.ok ? r.body : null)).catch(() => null);
+  const controls = me !== null && (me.role === 'owner' || me.role === 'admin');
+  const { tab, accept } = await searchParams;
 
   return (
     <PageShell
       active="settings"
       title={<>Set<em>tings</em></>}
-      crumb={session === null ? 'Not signed in' : 'What is configured, and what is not'}
+      crumb={session === null ? 'Not signed in' : controls ? 'The studio’s control room, and your own preferences' : 'Your own preferences: what is configured, and what is not'}
     >
       {session === null ? <NoSession /> : (
         <>
+          {me?.isPlatformAdmin === true ? (
+            <p className="know__hint" data-testid="settings-console-link">You run the platform too: <Link href="/admin">the platform console</Link>.</p>
+          ) : null}
+          {typeof accept === 'string' && accept !== '' ? <HandOverAccept token={accept} /> : null}
+          {controls ? <ControlRoom studio={me?.orgName ?? ''} role={me?.role ?? ''} initialTab={typeof tab === 'string' ? tab : null} /> : null}
+          {controls ? <h2 className="iws__title" data-testid="settings-preferences">Your own preferences</h2> : null}
           <SettingsPanel />
           <SchoolFields />
           <section className="plan__settings" aria-label="Plan" data-testid="settings-plan">

@@ -10,6 +10,7 @@ import Link from 'next/link';
 
 import { PROJECT_COLLECTIONS, teamTree, type TeamBranch, type TeamMember } from '../lib/project-preview';
 import { useRecord } from '../lib/use-record';
+import { hrefFor } from '../lib/entities';
 
 /**
  * preview36's mini tree — house, production, designer, assistants — drawn
@@ -31,7 +32,7 @@ export function KeptTeamTree({ projectId, title, houseName }: {
         : state === 'unavailable' ? <span className="dhp__tree-note" role="alert" data-testid="preview-refused">The production’s team could not be read.</span>
           : team.length === 0 ? (
             <span className="dhp__tree-note" data-testid="designer-hierarchy-empty">
-              No team yet. <Link href={`/projects/${projectId}/edit?tab=team`}>Add the team</Link>
+              No team yet. <Link href={hrefFor('production', projectId, { view: 'edit', query: { tab: 'team' } })}>Add the team</Link>
             </span>
           ) : (
             <ul className="dhp__tree-top">

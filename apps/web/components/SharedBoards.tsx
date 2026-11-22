@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { ReportPublic } from './ReportPublic';
+import { AdminReason } from './admin/AdminReason';
 
 type Json = Record<string, unknown>;
 
@@ -310,6 +311,8 @@ interface Report { id: string; kind: string; targetId: string; reason: string; n
 export function ModerationQueue(): React.ReactElement {
   const { data, error, reload } = useRead<{ reports: Report[] }>(['/api/admin/moderation']);
   const [problem, setProblem] = useState<string | null>(null);
+  /* Prompt 16: every moderation action carries a reason, kept in the audit log. */
+  const [reason, setReason] = useState('');
   if (error !== null) return <p className="prj__note" role="alert" data-testid="moderation-refused">{error}</p>;
   if (data === null) return <p className="know__hint" aria-busy="true">Reading reports…</p>;
   const reports = data[0]?.reports ?? [];
@@ -320,6 +323,7 @@ export function ModerationQueue(): React.ReactElement {
   };
   return (
     <div className="pub" data-testid="moderation">
+      <AdminReason value={reason} onChange={setReason} id="moderation-reason" />
       {problem === null ? null : <p className="tlib__error" role="alert">{problem}</p>}
       {reports.length === 0 ? <p className="know__hint" data-testid="moderation-empty">No open reports.</p> : (
         <ul className="gig__list">
@@ -328,8 +332,8 @@ export function ModerationQueue(): React.ReactElement {
               <b>{r.title}</b> <small>{r.kind} by {r.poster}</small>
               <p>{r.reason}{r.note === '' ? '' : `: ${r.note}`} — reported by {r.reporter}{r.reports > 1 ? ` (${r.reports} reports)` : ''}</p>
               <div className="know__acts">
-                <button type="button" className="button button--primary button--sm" onClick={() => { void act('/api/admin/moderation/hide', { kind: r.kind, id: r.targetId }); }} data-testid="moderation-hide">Take it down everywhere</button>
-                <button type="button" className="button button--ghost button--sm" onClick={() => { void act(`/api/admin/moderation/${encodeURIComponent(r.id)}/dismiss`); }} data-testid="moderation-dismiss">Dismiss</button>
+                <button type="button" className="button button--primary button--sm" onClick={() => { void act('/api/admin/moderation/hide', { kind: r.kind, id: r.targetId, reason }); }} data-testid="moderation-hide">Take it down everywhere</button>
+                <button type="button" className="button button--ghost button--sm" onClick={() => { void act(`/api/admin/moderation/${encodeURIComponent(r.id)}/dismiss`, { reason }); }} data-testid="moderation-dismiss">Dismiss</button>
               </div>
             </li>
           ))}

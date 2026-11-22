@@ -21,6 +21,7 @@ import { LineArt } from './LineArt';
 import { Monogram } from './Monogram';
 import { TalentExtras } from './TalentExtras';
 import { TOAST_EVENT } from './Toast';
+import { hrefFor } from '../lib/entities';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
 const errorOf = async (r: Response, fallback: string): Promise<string> =>
@@ -151,7 +152,7 @@ export function TalentLibrary(): React.ReactElement {
               {shown.map((t) => (
                 <li key={t.id} className="gtal__card" data-testid="talent-card" data-talent={t.id}>
                   <Collage images={t.portfolio} name={t.name} />
-                  <div className="tlib__heading"><Monogram name={t.name} size="sm" /> <Link href={`/graphic-designers/${t.id}`}><strong>{t.name}</strong></Link></div>
+                  <div className="tlib__heading"><Monogram name={t.name} size="sm" /> <Link href={hrefFor('talent', t.id)}><strong>{t.name}</strong></Link></div>
                   <span className="tprof__muted">{ROLE_LABEL[t.role] ?? t.role}{t.city === null ? '' : ` · ${t.city}`}</span>
                   <span data-testid={`talent-rating-${t.id}`}>{rating(t)}</span>
                   {t.skills.length === 0 ? null : <p className="tlib__tags">{t.skills.slice(0, 4).map((s) => <span key={s} className="tprof__chip">{s}</span>)}</p>}
@@ -370,7 +371,7 @@ export function Marketplace(): React.ReactElement {
         <ul className="gmkt__grid">
           {listings.map((l) => (
             <li key={l.id} className="gmkt__card" data-testid="listing" data-listing={l.id} data-price={l.priceMinor}>
-              <Link href={`/marketplace/${l.id}`} className="gmkt__image">
+              <Link href={hrefFor('listing', l.id)} className="gmkt__image">
                 {l.images[0]?.imageUrl == null ? <Monogram name={l.title} size="fill" /> : <img src={l.images[0].imageUrl} alt={l.title} />}
                 {l.badge === null ? null : <span className="tprof__pill gmkt__badge">{BADGE_LABEL[l.badge] ?? l.badge}</span>}
               </Link>
@@ -378,7 +379,7 @@ export function Marketplace(): React.ReactElement {
                 <button type="button" className="button button--ghost button--sm" aria-pressed={l.saved} aria-label={l.saved ? 'Saved — unsave' : 'Save'} data-testid={`save-${l.id}`} onClick={() => { void toggle(l); }}>{l.saved ? '♥' : '♡'}</button>
                 {l.isSeller || l.status !== 'listed' ? null : <button type="button" className="button button--ghost button--sm" data-testid={`custom-${l.id}`} onClick={() => setEnquiry(l)}>Request custom →</button>}
               </div>
-              <Link href={`/marketplace/${l.id}`}><strong>{l.title}</strong></Link>
+              <Link href={hrefFor('listing', l.id)}><strong>{l.title}</strong></Link>
               <span className="tprof__muted">{[l.maker, l.material].filter((x) => x !== null).join(' · ')}</span>
               <span className="gmkt__price" data-testid={`price-${l.id}`}>{money(l.priceMinor, l.currency)}</span>
               {l.sizes.length === 0 ? null : <span className="tprof__muted">{l.sizes.join(' · ')}</span>}

@@ -11,7 +11,13 @@
  *
  * Every admin route goes through a SECURITY DEFINER function that checks
  * `users.is_platform_admin` for the acting user, so a member of any studio
- * gets 403 whatever the web shows them.
+ * gets 403 whatever the web shows them (and app.ts refuses them before any
+ * body is read, Prompt 16).
+ *
+ * PROMPT 16: every write here takes a `reason` and calls 0133's reasoned
+ * form of its function, which writes one `admin_audit` row with what the
+ * organisation or setting was before and after. No reason: 400,
+ * REASON_REQUIRED, and nothing changes.
  */
 import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
@@ -20,6 +26,7 @@ import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { GST_STATES, GSTIN } from '../billing/gst.js';
 import { PLAN_KEYS, PLAN_NAMES, isPlanKey, limitsFor, type PlanKey, type PlanLimits } from '../billing/plans.js';
+import { REASON_REQUIRED, readReason, withoutReason } from '../admin/reason.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -71,7 +78,9 @@ export const LEGAL_DOCS: Readonly<Record<string, { key: string; title: string }>
 };
 
 export function registerAdminPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql): void {
-  app.get('/v1/admin/orgs', orgRoute(async ({ tx, reply }) => {
+  app.get('/v1/admin/orgs', orgRoute(async ({ tx, request, reply }) => {
+    // Prompt 16: the console searches organisations by name.
+    const q = String((request.query as { q?: unknown }).q ?? '').trim().toLowerCase();
     const done = await viaFunction(tx, reply, async (sp) => {
       const rows = await sp<{
         org_id: string; org_name: string; source: string; created_at: Date; plan: string; status: string; trial_ends_at: Date | null;
@@ -85,7 +94,7 @@ export function registerAdminPlans(app: FastifyInstance, orgRoute: OrgRouteWrapp
     return {
       plans: PLAN_KEYS.map((k) => ({ key: k, name: PLAN_NAMES[k] })),
       unmatchedWebhooks: done.unmatched,
-      orgs: done.rows.map((r) => {
+      orgs: done.rows.filter((r) => q === '' || r.org_name.toLowerCase().includes(q)).map((r) => {
         const plan: PlanKey = isPlanKey(r.plan) ? r.plan : 'plus';
         return {
           orgId: r.org_id, name: r.org_name, sample: r.source === 'demo', createdAt: r.created_at.toISOString(),
@@ -103,25 +112,29 @@ export function registerAdminPlans(app: FastifyInstance, orgRoute: OrgRouteWrapp
   app.put('/v1/admin/orgs/:orgId/plan', orgRoute(async ({ tx, request, reply }) => {
     const { orgId } = request.params as { orgId: string };
     if (!UUID.test(orgId)) return reply.code(404).send({ error: 'There is no such organisation.' });
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const unknown = Object.keys(body).filter((k) => k !== 'plan' && k !== 'limits');
+    const unknown = Object.keys(body).filter((k) => k !== 'plan' && k !== 'limits' && k !== 'reason');
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
     const plan = body['plan'];
     if (!isPlanKey(plan)) return reply.code(400).send({ error: `plan must be one of ${PLAN_KEYS.join(', ')}` });
     const limits = plan === 'enterprise' ? readLimits(body['limits']) : null;
     if (plan === 'enterprise' && limits === null) return reply.code(400).send({ error: 'Enterprise needs its limits: storageGb, generations, scripts and productions, each a whole number from 0 to 1,000,000.' });
     if (plan !== 'enterprise' && body['limits'] !== undefined) return reply.code(400).send({ error: 'Only Enterprise has its own limits.' });
-    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.admin_set_plan(${orgId}::uuid, ${plan}, ${limits === null ? null : sp.json(limits as unknown as postgres.JSONValue)})`; return 'ok' as const; });
+    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.admin_set_plan(${orgId}::uuid, ${plan}, ${limits === null ? null : sp.json(limits as unknown as postgres.JSONValue)}, ${reason})`; return 'ok' as const; });
     return done === 'ok' ? { orgId, plan } : done;
   }));
 
   app.post('/v1/admin/orgs/:orgId/trial', orgRoute(async ({ tx, request, reply }) => {
     const { orgId } = request.params as { orgId: string };
     if (!UUID.test(orgId)) return reply.code(404).send({ error: 'There is no such organisation.' });
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
     const days = ((request.body ?? {}) as Record<string, unknown>)['days'];
     if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 365) return reply.code(400).send({ error: 'A trial is extended by 1 to 365 days.' });
     const done = await viaFunction(tx, reply, async (sp) => {
-      const [row] = await sp<{ ends: Date }[]>`select app.admin_extend_trial(${orgId}::uuid, ${days}) as ends`;
+      const [row] = await sp<{ ends: Date }[]>`select app.admin_extend_trial(${orgId}::uuid, ${days}, ${reason}) as ends`;
       return row;
     });
     if (done === undefined) return reply.code(404).send({ error: 'There is no such organisation.' });
@@ -131,9 +144,11 @@ export function registerAdminPlans(app: FastifyInstance, orgRoute: OrgRouteWrapp
   app.put('/v1/admin/orgs/:orgId/limits', orgRoute(async ({ tx, request, reply }) => {
     const { orgId } = request.params as { orgId: string };
     if (!UUID.test(orgId)) return reply.code(404).send({ error: 'There is no such organisation.' });
-    const limits = readLimits(request.body);
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
+    const limits = readLimits(withoutReason(request.body));
     if (limits === null) return reply.code(400).send({ error: 'Limits are storageGb, generations, scripts and productions, each a whole number from 0 to 1,000,000.' });
-    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.admin_set_custom_limits(${orgId}::uuid, ${sp.json(limits as unknown as postgres.JSONValue)})`; return 'ok' as const; });
+    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.admin_set_custom_limits(${orgId}::uuid, ${sp.json(limits as unknown as postgres.JSONValue)}, ${reason})`; return 'ok' as const; });
     return done === 'ok' ? { orgId, limits } : done;
   }));
 
@@ -155,6 +170,8 @@ export function registerAdminPlans(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const { key } = request.params as { key: string };
     const setting = SETTINGS[key];
     if (setting === undefined) return reply.code(404).send({ error: 'There is no such setting.' });
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
     const raw = ((request.body ?? {}) as Record<string, unknown>)['value'];
     if (raw !== null && typeof raw !== 'string') return reply.code(400).send({ error: 'value is text, or null to clear it' });
     const value = raw === null || raw.trim() === '' ? null : (key === 'company.gstin' ? raw.trim().toUpperCase() : raw.trim());
@@ -162,7 +179,7 @@ export function registerAdminPlans(app: FastifyInstance, orgRoute: OrgRouteWrapp
       const wrong = setting.check(value);
       if (wrong !== null) return reply.code(400).send({ error: wrong });
     }
-    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.set_platform_setting(${key}, ${value === null ? null : sp.json(value)})`; return 'ok' as const; });
+    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.set_platform_setting(${key}, ${value === null ? null : sp.json(value)}, ${reason})`; return 'ok' as const; });
     return done === 'ok' ? { key, value } : done;
   }));
 

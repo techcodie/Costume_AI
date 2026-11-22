@@ -14,6 +14,7 @@
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { hrefFor } from '../lib/entities';
 
 interface CastRow {
   id: string; name: string; projectId: string; measured: boolean;
@@ -70,7 +71,7 @@ export function SizeUniverseCast(): React.ReactElement {
             <tbody>
               {shown.map((c) => (
                 <tr key={c.id} data-testid="size-cast-row" data-character={c.id} data-measured={c.measured ? 'true' : 'false'}>
-                  <th scope="row"><Link href={`/characters/${encodeURIComponent(c.id)}`} data-testid="size-cast-link">{c.name}</Link></th>
+                  <th scope="row"><Link href={hrefFor('character', c.id)} data-testid="size-cast-link">{c.name}</Link></th>
                   <td>{titleOf.get(c.projectId) ?? 'A production'}</td>
                   {c.measured ? (
                     <>

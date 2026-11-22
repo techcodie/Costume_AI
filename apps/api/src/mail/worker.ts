@@ -126,6 +126,9 @@ export function startMailWorker(options: {
     if (running) return;
     running = true;
     try {
+      // Prompt 16e: while the platform team has sending switched off, mail stays queued — nothing is dropped.
+      const [sending] = await sql<{ on: boolean }[]>`select app.feature_on('emailSending') as on`;
+      if (sending?.on === false) return;
       const orgs = await sql<{ org: string }[]>`select app.orgs_with_due_mail() as org`;
       for (const { org } of orgs) {
         try { await runOrg(org); } catch (error) { log(`mail worker: organisation ${org}: ${(error as Error).message}`); }

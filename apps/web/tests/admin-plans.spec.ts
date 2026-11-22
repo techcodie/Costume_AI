@@ -47,6 +47,8 @@ test.describe('platform administration', () => {
     await expect(row.getByTestId('admin-org-plan')).toHaveText('Plus');
     await expect(row.getByTestId('admin-org-status')).toContainText('Trial · ends');
     await row.getByTestId('admin-org-change').click();
+    // Prompt 16: every platform action carries a reason, kept in the audit log.
+    await page.getByTestId('admin-orgs-reason').pressSequentially('Agreed on the phone');
     await row.getByTestId('admin-org-days').fill('30');
     await row.getByTestId('admin-org-extend').click();
     // Two days left plus thirty, counted from the trial's own end.
@@ -55,6 +57,7 @@ test.describe('platform administration', () => {
 
     await page.goto('/admin/settings');
     const refunds = page.locator('[data-testid="admin-setting"][data-key="legal.refunds"]');
+    await page.getByTestId('admin-settings-reason').pressSequentially('The lawyer approved it');
     await refunds.getByTestId('admin-setting-input').fill('Refunds within seven days of a payment.\n\nWrite to us to ask for one.');
     await refunds.getByTestId('admin-setting-save').click();
     await expect(page.getByTestId('admin-settings-saved')).toHaveText('Refund policy saved.');
@@ -69,7 +72,8 @@ test.describe('platform administration', () => {
     await useSession(member, customer);
     const memberPage = await member.newPage();
     await memberPage.goto('/admin/orgs');
-    await expect(memberPage.getByTestId('admin-orgs-refused')).toHaveText('Plans and platform settings are set by the platform\'s administrators.');
+    // Prompt 16: the console refuses anyone else before a route is reached, in one sentence.
+    await expect(memberPage.getByTestId('admin-orgs-refused')).toHaveText('The platform console is for the platform’s administrators.');
     await member.close();
   });
 });

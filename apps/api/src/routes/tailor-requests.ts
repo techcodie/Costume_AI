@@ -185,7 +185,7 @@ export function registerTailorRequests(app: FastifyInstance, orgRoute: OrgRouteW
         subject, note, dueOn: (read.values.get('due_on') ?? null) as string | null,
         quantity: (read.values.get('quantity') ?? null) as number | null,
         budget: budgetMinor === null ? null : { minor: budgetMinor as number, currency: currency as string },
-        author: { kind: 'member', userId: membership.userId }, items, message: note ?? subject,
+        author: { kind: 'member', userId: membership.userId }, items, message: note ?? subject, request,
       });
       return reply.code(201).send(await readDetail(tx, storage, id, membership));
     } catch (error) {

@@ -30,19 +30,22 @@ const ANY = '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b';
 
 /* Every route a guest's token may reach. A new one under an allowlisted prefix is a decision: add it here, or move it. */
 const GUEST_ROUTES = [
-  /* Prompt 7: the Discussion room (inside, a guest reads and writes only in groups they belong to,
-     and is refused making, renaming or removing one) and their own notifications. */
+  // Prompt 16 adds the banner (GET /v1/announcement, POST /v1/announcement/dismiss) and GET /v1/features.
   'DELETE /v1/auth/sessions/:id',
   'DELETE /v1/discussion/groups/:id',
   'DELETE /v1/portal/me/gallery/:id',
+  'GET /v1/announcement',
   'GET /v1/auth/sessions',
   'GET /v1/discussion/groups/:id/messages',
   'GET /v1/discussion/projects/:projectId',
   'GET /v1/events',
+  'GET /v1/features',
   'GET /v1/files/:id/url',
   'GET /v1/invitations/:token',
   'GET /v1/look-reviews/projects/:projectId',
   'GET /v1/me',
+  // Update 5, Prompt 15d: what is waiting for a guest — a house's proposal (J.2); their own productions only.
+  'GET /v1/needs-me',
   'GET /v1/notifications',
   'GET /v1/notifications/prefs',
   'GET /v1/notifications/unread',
@@ -56,6 +59,7 @@ const GUEST_ROUTES = [
   'GET /v1/portal/reviews',
   'GET /v1/roles',
   'PATCH /v1/discussion/groups/:id',
+  'POST /v1/announcement/dismiss',
   'POST /v1/auth/demo',
   'POST /v1/auth/forgot',
   'POST /v1/auth/login',
@@ -108,7 +112,8 @@ beforeAll(async () => {
 afterAll(async () => { await app?.close(); });
 
 /** A workshop's desk and the health check are outside a member's world; their own tests cover them. */
-const outside = (url: string): boolean => url === '/health' || url === '/v1/tailor' || url.startsWith('/v1/tailor/');
+/** …and so is Prompt 16's /healthz, the monitor's: no session, states only. */
+const outside = (url: string): boolean => url === '/health' || url === '/healthz' || url === '/v1/tailor' || url.startsWith('/v1/tailor/');
 
 describe('a guest’s token, on every registered route', () => {
   it('has a route table to walk — an empty one would pass vacuously', () => {

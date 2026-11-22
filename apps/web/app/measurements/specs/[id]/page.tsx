@@ -2,6 +2,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { MeasurementSpecEditor } from '../../../../components/MeasurementSpecEditor';
+import { ConnectedLayout } from '../../../../components/ConnectedPanel';
+import { RecordElsewhere } from '../../../../components/RecordElsewhere';
+import { findElsewhere } from '../../../../lib/elsewhere';
+import { hrefFor } from '../../../../lib/entities';
 import { PageShell } from '../../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../../components/StatePanels';
 import { apiFetch, readSession, unreadable } from '../../../../lib/proxy';
@@ -51,7 +55,12 @@ export default async function MeasurementSpecPage(
   } catch {
     unreachable = true;
   }
-  if (missing) notFound();
+  if (missing) {
+    /* Update 5, Prompt 15b: a specification in another production is one switch away, not "not found". */
+    const where = await findElsewhere(session, 'specification', id);
+    if (where === null) notFound();
+    return <Shell crumb={where.label}><RecordElsewhere where={where} noun="Specification" href={hrefFor('specification', id)} /></Shell>;
+  }
 
   if (unreachable) {
     return (
@@ -71,6 +80,8 @@ export default async function MeasurementSpecPage(
 
   return (
     <Shell crumb={detail.name}>
+      {/* Update 5, Prompt 15b: the specification's Connected rail. */}
+      <ConnectedLayout kind="specification" id={detail.id}>
       <MeasurementSpecEditor
         initial={detail}
         categories={categories.ok ? categories.body.categories : []}
@@ -78,6 +89,7 @@ export default async function MeasurementSpecPage(
         characters={characters.ok ? characters.body.characters : []}
         scripts={scripts.ok ? scripts.body.scripts : []}
       />
+      </ConnectedLayout>
     </Shell>
   );
 }

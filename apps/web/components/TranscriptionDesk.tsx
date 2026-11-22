@@ -36,6 +36,8 @@ import { toast } from './Preview';
 import { RecordNote } from './RecordNote';
 import { ServerVideo } from './ServerMedia';
 import { SectionTabs } from './SectionTabs';
+import { FeatureOff } from './FeatureOff';
+import { isOff, useFeatures } from '../lib/features';
 
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 const TABS = [
@@ -208,6 +210,8 @@ function TranscriptEditor({ doc, transcript: t, write, state, reload }: {
   const job = status === null || status === 'unread' ? null : status.job;
   const uploaded = video !== undefined && video.fileId !== '';
   const canTranscribe = state === 'ready' && uploaded && t.lines.length === 0 && !active(job) && status !== null && status !== 'unread';
+  /* Prompt 16e: transcription switched off by the platform team says so here, in place of the button. */
+  const features = useFeatures();
 
   const fileId = video?.fileId ?? '';
   useEffect(() => {
@@ -239,10 +243,12 @@ function TranscriptEditor({ doc, transcript: t, write, state, reload }: {
                   : <video ref={player} className="know__player" controls src={videoUrl} title={video.title} data-testid="transcript-player" />
             ) : yt !== null ? <YouTubeCard id={yt} title={video.title} /> : null}
           <div className="iws__tools">
+            {isOff(features, 'transcription') ? <FeatureOff feature="transcription" /> : (
             <button type="button" className="button button--primary button--sm" disabled={!canTranscribe} aria-describedby="vtr-auto-why"
               onClick={() => { setStartProblem(null); void start().then((problem) => setStartProblem(problem)); }} data-testid="transcript-auto">
               Transcribe automatically
             </button>
+            )}
           </div>
           <p id="vtr-auto-why" className="know__hint" data-testid="transcript-auto-why">
             {video === undefined ? 'The video was removed, so there is nothing to transcribe.'

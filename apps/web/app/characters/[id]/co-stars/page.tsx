@@ -10,6 +10,7 @@ import type { Session } from '../../../../lib/api';
 import { CoStarCards, type CoStar } from '../../../../components/CharacterProfile';
 import { CoStars } from '../../../../components/CoStars';
 import { apiFetch } from '../../../../lib/proxy';
+import { sceneLabel } from '../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +44,7 @@ async function coStarsOf(session: Session, name: string, scenes: ExportScene[]):
     if (!s.cast.some((c) => c.name === name)) continue;
     for (const c of s.cast) {
       if (c.name === name) continue;
-      shared.set(c.name, [...(shared.get(c.name) ?? []), { key: s.key, label: `${s.identifierFrom === 'printed' ? s.identifier : `#${s.identifier}`} ${s.slug}` }]);
+      shared.set(c.name, [...(shared.get(c.name) ?? []), { key: s.key, label: `${sceneLabel(s)} ${s.slug}` }]);
     }
   }
   let ids = new Map<string, string>();

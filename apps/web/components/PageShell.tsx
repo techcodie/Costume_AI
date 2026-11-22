@@ -89,6 +89,7 @@
  * guessing one — the crumb then starts at the section.
  */
 import { CareProvider } from './CareContext';
+import { AnnouncementBanner } from './AnnouncementBanner';
 import { CareStrip } from './CareStrip';
 import { ContextBar, type ContextBarFacts } from './ContextBar';
 import { CornerSwitch } from './CornerSwitch';
@@ -108,6 +109,7 @@ import type { UsageAnswer } from '../lib/plans';
 import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
+import { NextStepBar } from './NextStep';
 import type { CareState } from '../lib/care';
 import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
@@ -264,6 +266,8 @@ export async function PageShell({
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
         {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} />}
+        {/* Update 5, Prompt 16b: the platform's one announcement, for everyone signed in, under the Menu bar. */}
+        {me === null ? null : <AnnouncementBanner />}
         <CareStrip persona={me?.persona ?? null} />
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
         {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
@@ -295,13 +299,8 @@ export async function PageShell({
         {guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} member={me !== null && me.role !== 'guest'} />}
         {facts === null ? null : <ContextBar facts={facts} />}
         {children}
-        {next === undefined || next.href === undefined ? null : (
-          <a className="pageshell__next" href={next.href} data-testid="next-step">
-            <span className="pageshell__next-label">Next step</span>
-            <span className="pageshell__next-name">{next.name}</span>
-            <NavIcon name="arrow" />
-          </a>
-        )}
+        {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
+        {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
       </main>
       <VisitRecorder />
       <ToastHost />

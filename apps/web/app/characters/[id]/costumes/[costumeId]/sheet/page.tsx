@@ -4,6 +4,11 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
+import { ConnectedLayout } from '../../../../../../components/ConnectedPanel';
+import { NextStep } from '../../../../../../components/NextStep';
+import { EntityTrail } from '../../../../../../components/EntityTrail';
+import { RecordElsewhere } from '../../../../../../components/RecordElsewhere';
+import { findElsewhere } from '../../../../../../lib/elsewhere';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../../components/SamplePrintNote';
 import { productionHouseOf } from '../../../../../../lib/production-house';
 import {
@@ -24,6 +29,7 @@ import { GARMENT_ASSETS } from '../../../../../../lib/garment-assets';
 import { CostumeDesignPreview } from '../../../../../../components/CostumeDesignPreview';
 import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
 import { NoSessionPrint } from '../../../../../../components/StatePanels';
+import { hrefFor } from '../../../../../../lib/entities';
 
 /**
  * ══ THE COSTUME SHEET — "THIS IS THE COSTUME", ON ONE PAGE ══
@@ -212,8 +218,12 @@ export default async function CostumeSheetPage(
   }
   /* "Not yours" and "does not exist" read the same, on purpose; so does an id
      that is not one. */
-  if (character.status === 404 || character.status === 400) notFound();
-  if (costume.status === 404 || costume.status === 400) notFound();
+  if (character.status === 404 || character.status === 400 || costume.status === 404 || costume.status === 400) {
+    /* Update 5, Prompt 15b: a costume in another production is one switch away, not "not found". */
+    const where = await findElsewhere(session, 'costume', costumeId);
+    if (where === null) notFound();
+    return <main className="print-sheet"><RecordElsewhere where={where} noun="Costume" href={hrefFor('costume', costumeId, { parent: id })} /></main>;
+  }
   if (!character.ok) return <main className="print-sheet"><p>Could not load this character.</p></main>;
   if (!costume.ok) return <main className="print-sheet"><p>Could not load this costume.</p></main>;
   /* A COSTUME IS ONE CHARACTER'S. The URL names both, and they must agree —
@@ -241,7 +251,7 @@ export default async function CostumeSheetPage(
   /* The editor, opened on THIS costume; the specification list, opened on
      THIS character. Links that keep their identity, so a step can be made
      and the sheet come back to. */
-  const editorHref = `/characters/${who.id}?costume=${look.id}`;
+  const editorHref = hrefFor('character', who.id, { query: { costume: look.id } });
   const newSpecHref = `/measurements/specs?character=${who.id}`;
   const described = COMPONENT_SLOTS.some((slot) => config.components[slot.key] !== null) || fabric !== null;
   const measuredCount = measurements === null ? 0
@@ -291,7 +301,7 @@ export default async function CostumeSheetPage(
       says: linked === null ? 'The specification list could not be read'
         : none ? `No garment specification for ${who.canonicalName} yet`
           : linked.map((spec) => `${spec.name} · ${spec.status} · ${String(spec.pomCount)} measurement${spec.pomCount === 1 ? '' : 's'}`).join('; '),
-      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : `/measurements/specs/${only.id}`,
+      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : hrefFor('specification', only.id),
       action: linked === null ? 'Open the specification list'
         : none ? `Make one for ${who.canonicalName}`
           : only === null ? 'Open the specification list' : 'Open the specification',
@@ -306,7 +316,7 @@ export default async function CostumeSheetPage(
             : only === null
               ? `Reference picture stored on ${withReference.map((f) => `${specNamed(f.id)}: ${f.referenceSides.join(' and ')}`).join('; ')}`
               : `Reference picture stored: ${withReference.map((f) => f.referenceSides.join(' and ')).join('; ')}`,
-      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : `/measurements/specs/${only.id}`,
+      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : hrefFor('specification', only.id),
       action: linked === null ? 'Open the specification list'
         : none ? `Make a specification for ${who.canonicalName}`
           : only === null ? 'Open the specification list'
@@ -321,9 +331,13 @@ export default async function CostumeSheetPage(
   ];
 
   return (
+    /* Update 5, Prompt 15b: the costume's Connected rail, beside the sheet on screen and never on paper. */
+    <ConnectedLayout kind="costume" id={look.id}>
     <main className="print-sheet" data-testid="costume-sheet" data-status={look.status}>
+      {/* Update 5, Prompt 15g: Production › Character › Costume, from the registry. */}
+      <EntityTrail steps={[{ kind: 'production', id: who.projectId, label: who.projectTitle }, { kind: 'character', id: who.id, label: who.canonicalName }]} here={look.name} />
       <PrintButtonClient
-        backHref={`/characters/${who.id}`}
+        backHref={hrefFor('character', who.id)}
         backLabel="Back to the character"
         /* The design frame is a canvas, which a browser will not wait for.
            While it reads `loading` this selector matches and the print holds. */
@@ -587,7 +601,7 @@ export default async function CostumeSheetPage(
         {measurements === null ? (
           <p className="print-sheet__note" data-testid="sheet-measurements-none">
             No measurements taken for {who.canonicalName} yet. They are entered on{' '}
-            <Link className="link" href={`/characters/${who.id}`}>the character&rsquo;s page</Link>.
+            <Link className="link" href={hrefFor('character', who.id)}>the character&rsquo;s page</Link>.
           </p>
         ) : (
           <>
@@ -647,7 +661,7 @@ export default async function CostumeSheetPage(
                   <td>{spec.name}</td>
                   <td>{spec.status}</td>
                   <td className="print-sheet__value">{String(spec.pomCount)}</td>
-                  <td><Link className="link" href={`/measurements/specs/${spec.id}/print`}>Production sheet</Link></td>
+                  <td><Link className="link" href={hrefFor('specification', spec.id, { view: 'print' })}>Production sheet</Link></td>
                 </tr>
               ))}
             </tbody>
@@ -672,10 +686,13 @@ export default async function CostumeSheetPage(
           <dd />
         </dl>
       </section>
+      {/* Update 5, Prompt 15f: the costume's next step, on screen only. */}
+      <div className="no-print"><NextStep kind="costume" id={look.id} /></div>
       <footer className="print-sheet__footer">
         Printed from Costume AI — the costume, embroidery and measurements as stored for {who.canonicalName}.
         Not a fitting, and not a substitute for one.
       </footer>
     </main>
+    </ConnectedLayout>
   );
 }

@@ -6,6 +6,8 @@
  * A count that could not be read shows no number — never a 0.
  */
 import Link from 'next/link';
+
+import { NeedsYou } from './NeedsYou';
 import { useCallback, useEffect, useState } from 'react';
 
 import { useEvents } from '../lib/use-events';
@@ -43,6 +45,8 @@ export function NotificationBell(): React.ReactElement {
               void fetch('/api/notifications/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(() => { void readCount(); void readItems(); });
             }}>Mark all read</button>
           </div>
+          {/* Update 5, Prompt 15d: the shorter Needs you, above the notifications. */}
+          <NeedsYou compact />
           {items === null ? <p className="bell__hint">Reading…</p> : items === 'unread' ? <p className="bell__hint" role="alert">Your notifications could not be read.</p>
             : items.length === 0 ? <p className="bell__hint" data-testid="bell-empty">Nothing yet.</p> : (
               <ul className="bell__list">

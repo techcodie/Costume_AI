@@ -7,6 +7,7 @@
  */
 import { AdminCareSettings } from '../../../components/AdminCareSettings';
 import { AdminSettings } from '../../../components/AdminSettings';
+import { AdminMenu } from '../../../components/admin/AdminMenu';
 import { PageShell } from '../../../components/PageShell';
 import { NoSession } from '../../../components/StatePanels';
 import { readSession } from '../../../lib/proxy';
@@ -19,8 +20,10 @@ export default async function Page(): Promise<React.ReactElement> {
   if (session === null) return <PageShell active="admin-settings" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   return (
     <PageShell active="admin-settings" title={title} crumb="For the platform’s administrators">
-      <AdminSettings />
-      <AdminCareSettings />
+      <AdminMenu active="admin-settings">
+        <AdminSettings />
+        <AdminCareSettings />
+      </AdminMenu>
     </PageShell>
   );
 }
