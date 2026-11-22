@@ -13,6 +13,7 @@ import { apiFetch, readSession } from '../../lib/proxy';
 import { LOOKS, ROLES } from '../../lib/roles';
 import { hrefFor } from '../../lib/entities';
 import { NeedsYou } from '../../components/NeedsYou';
+import { PanelBoundary } from '../../components/PanelBoundary';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,7 @@ export default async function Home(): Promise<React.ReactElement> {
   return (
     <PageShell active="roles" title={<>Hello, <em>{first}</em></>} crumb={def?.label ?? 'Your home'}>
       {/* Update 5, Prompt 15d: what is waiting for you, at the top of Home. */}
-      <NeedsYou />
+      <PanelBoundary testid="needs-failed"><NeedsYou /></PanelBoundary>
       <div className="rol" data-testid="home" data-persona={me.body.persona ?? ''}>
         <section className="rol__home" aria-label="Start here">
           <p className="rol__about">{def?.label} · {def?.description}</p>

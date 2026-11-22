@@ -28,6 +28,7 @@ import type { EntityKey } from '../lib/entities';
 import { money } from '../lib/money';
 import { apiFetch, readSession } from '../lib/proxy';
 import { EntityChip } from './EntityChip';
+import { PanelBoundary } from './PanelBoundary';
 import { PanelRetry } from './PanelRetry';
 import { RecordVisit } from './RecordVisit';
 
@@ -151,9 +152,12 @@ export function ConnectedPanel({ kind, id }: { kind: EntityKey; id: string }): R
   return (
     <aside className="conn__rail no-print" aria-label="Connected" data-testid="connected" data-hub={kind} data-hub-id={id}>
       <h2 className="conn__heading">Connected</h2>
-      <Suspense fallback={<RailSkeleton />}>
-        <RailBody kind={kind} id={id} />
-      </Suspense>
+      {/* 15j: a rail that fails to render fails alone; the page around it stands. */}
+      <PanelBoundary testid="conn-failed">
+        <Suspense fallback={<RailSkeleton />}>
+          <RailBody kind={kind} id={id} />
+        </Suspense>
+      </PanelBoundary>
     </aside>
   );
 }
