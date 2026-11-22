@@ -29,7 +29,7 @@ export function registerScriptShelf(app: FastifyInstance, orgRoute: OrgRouteWrap
     }[]>`
       select id, project_id, filename, source_format, page_count, scene_count, status, created_at
       from scripts order by created_at desc, id desc`;
-    const byProject = new Map<string, typeof scripts>();
+    const byProject = new Map<string, (typeof scripts)[number][]>();
     for (const s of scripts) byProject.set(s.project_id, [...(byProject.get(s.project_id) ?? []), s]);
     return {
       productions: productions.map((p) => ({
