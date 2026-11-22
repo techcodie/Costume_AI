@@ -24,6 +24,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { budgetFor } from '../budget/service.js';
+import { sketchOf, type LookSketchFacts } from '../look-sketch.js';
 import { lineTotal } from './budget-plan.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -119,6 +120,14 @@ export function registerProposalFigures(app: FastifyInstance, orgRoute: OrgRoute
       order by lr.costume_id, r.created_at desc, r.id desc`;
     const statusOf = new Map(newest.map((r) => [r.costume_id, r.kind === 'approved' ? 'approved' : 'changes']));
     const nameOf = new Map(roster.map((c) => [c.id, c.canonical_name]));
+    // 13h: each character's first look, with its review picture where one was added, and what its sketch is drawn from.
+    const pictures = looks.length === 0 ? [] : await tx<{ costume_id: string; picture_file_id: string | null }[]>`
+      select costume_id, picture_file_id from look_reviews where costume_id = any(${looks.map((l) => l.id)}::uuid[])`;
+    const pictureOf = new Map(pictures.map((p) => [p.costume_id, p.picture_file_id]));
+    const firstLook = new Map<string, { costumeId: string; name: string; pictureFileId: string | null; sketch: LookSketchFacts }>();
+    for (const l of looks) {
+      if (!firstLook.has(l.character_id)) firstLook.set(l.character_id, { costumeId: l.id, name: l.name, pictureFileId: pictureOf.get(l.id) ?? null, sketch: sketchOf(l.config) });
+    }
 
     const perCharacter = new Map(roster.map((c) => [c.id, { looks: 0, garments: 0, cost: new Map() as ByCurrency }]));
     const perScene = new Map<string, { looks: { costumeId: string; name: string; characterId: string }[]; garments: number }>();
@@ -170,7 +179,7 @@ export function registerProposalFigures(app: FastifyInstance, orgRoute: OrgRoute
       linesCounted,
       characters: roster.map((c) => {
         const at = perCharacter.get(c.id);
-        return { characterId: c.id, looks: at?.looks ?? 0, garments: at?.garments ?? 0, cost: listed(at?.cost ?? new Map()) };
+        return { characterId: c.id, looks: at?.looks ?? 0, garments: at?.garments ?? 0, cost: listed(at?.cost ?? new Map()), firstLook: firstLook.get(c.id) ?? null };
       }),
       unmatchedCost: [...unmatched.entries()].map(([character, m]) => ({ character, cost: listed(m) })),
       scenes: [...perScene.entries()].map(([key, v]) => ({ key, looks: v.looks, garments: v.garments })),

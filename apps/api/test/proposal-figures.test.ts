@@ -47,7 +47,10 @@ const planUrl = (suffix = '') => `/v1/scripts/${scriptId}/budget-plan${suffix}?p
 interface Figures {
   scriptId: string | null;
   linesCounted: number;
-  characters: { characterId: string; looks: number; garments: number; cost: { currency: string; minor: number }[] }[];
+  characters: {
+    characterId: string; looks: number; garments: number; cost: { currency: string; minor: number }[];
+    firstLook: { costumeId: string; name: string; pictureFileId: string | null; sketch: { colors: Record<string, string | null>; items: string[] } } | null;
+  }[];
   unmatchedCost: { character: string; cost: { currency: string; minor: number }[] }[];
   scenes: { key: string; looks: { costumeId: string; name: string; characterId: string }[]; garments: number }[];
   looks: number;
@@ -169,6 +172,17 @@ describe('GET /v1/projects/:id/proposal-figures', () => {
     expect(lead?.garments).toBe(5);
     expect(f.looks).toBe(3);
     expect(f.garments).toBe(5);
+  });
+
+  it('carries each character’s first look with what its sketch is drawn from (13h)', async () => {
+    const f = await figures();
+    const lead = f.characters.find((c) => c.characterId === fx.lead);
+    expect(lead?.firstLook).toEqual({
+      costumeId: fx.approved, name: 'Ivory greatcoat', pictureFileId: null,
+      sketch: { colors: { primary: null, secondary: null, accent: null }, items: ['Shirt', 'Trousers', 'Greatcoat', 'Scarf'] },
+    });
+    // A character with no look has none: not a borrowed one.
+    expect(f.characters.find((c) => c.characterId === fx.second)?.firstLook).toBeNull();
   });
 
   it('lists the looks made for a scene, by its derived key, with their garments', async () => {
