@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
+import { ConnectedLayout } from '../../../../../../components/ConnectedPanel';
+import { RecordElsewhere } from '../../../../../../components/RecordElsewhere';
+import { findElsewhere } from '../../../../../../lib/elsewhere';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../../components/SamplePrintNote';
 import { productionHouseOf } from '../../../../../../lib/production-house';
 import {
@@ -213,8 +216,12 @@ export default async function CostumeSheetPage(
   }
   /* "Not yours" and "does not exist" read the same, on purpose; so does an id
      that is not one. */
-  if (character.status === 404 || character.status === 400) notFound();
-  if (costume.status === 404 || costume.status === 400) notFound();
+  if (character.status === 404 || character.status === 400 || costume.status === 404 || costume.status === 400) {
+    /* Update 5, Prompt 15b: a costume in another production is one switch away, not "not found". */
+    const where = await findElsewhere(session, 'costume', costumeId);
+    if (where === null) notFound();
+    return <main className="print-sheet"><RecordElsewhere where={where} noun="Costume" href={hrefFor('costume', costumeId, { parent: id })} /></main>;
+  }
   if (!character.ok) return <main className="print-sheet"><p>Could not load this character.</p></main>;
   if (!costume.ok) return <main className="print-sheet"><p>Could not load this costume.</p></main>;
   /* A COSTUME IS ONE CHARACTER'S. The URL names both, and they must agree —
@@ -322,6 +329,8 @@ export default async function CostumeSheetPage(
   ];
 
   return (
+    /* Update 5, Prompt 15b: the costume's Connected rail, beside the sheet on screen and never on paper. */
+    <ConnectedLayout kind="costume" id={look.id}>
     <main className="print-sheet" data-testid="costume-sheet" data-status={look.status}>
       <PrintButtonClient
         backHref={hrefFor('character', who.id)}
@@ -678,5 +687,6 @@ export default async function CostumeSheetPage(
         Not a fitting, and not a substitute for one.
       </footer>
     </main>
+    </ConnectedLayout>
   );
 }
