@@ -58,6 +58,7 @@ import { registerImageGenerations } from './routes/image-generations.js';
 import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
 import { registerPlans } from './routes/plans.js';
+import type { RazorpayConfig } from './billing/razorpay.js';
 import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
 import { readTranscribeConfig, type TranscribeConfig } from './transcription/config.js';
@@ -183,6 +184,8 @@ export interface ServerOptions {
   transcription?: TranscribeConfig | undefined;
   /** Freepik stock pictures (Update 5, Prompt 10e). Null or absent means not offered. */
   freepik?: FreepikConfig | null | undefined;
+  /** Razorpay Subscriptions (Update 5, Prompt 11). Null or absent: payments are not set up. */
+  razorpay?: RazorpayConfig | null | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -840,10 +843,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerStockPictures(app, orgRoute, storage, {
     stock: options.stock ?? null, freepik: options.freepik ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}),
   });
-  // Update 5, Prompt 11: plans, what a studio holds, and the limits a plan holds.
+  // Update 5, Prompt 11: plans, payments through Razorpay, GST invoices, and the limits a plan holds.
   {
     const clock = options.now;
-    registerPlans(app, orgRoute, clock === undefined ? {} : { now: () => new Date(clock()) });
+    registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
   }
   if (options.mail != null) {
     const worker = startMailWorker({
