@@ -18,6 +18,12 @@
  * not an overlay — and its caret turns while it is open. On `/research`, the
  * panel's full-page form, the pill is the item marked current.
  *
+ * ── THE GOLD PILL (preview36 `openProposalPicker`; Prompt 13b) ──
+ *
+ * "Prepare a proposal", last on the right, opens the picker as a dialog over
+ * the page (components/ProposalPicker.tsx). `/designer/proposal` is the same
+ * grid as a page, for a link.
+ *
  * ── CURRENT ──
  *
  * A route marks exactly one navigation item current, in the sidebar OR here.
@@ -37,12 +43,13 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { MENU_DROPDOWNS, MENU_LINKS, MENU_RESEARCH, menuKeyFor } from '../lib/nav';
+import { MENU_DROPDOWNS, MENU_LINKS, MENU_PROPOSAL, MENU_RESEARCH, menuKeyFor } from '../lib/nav';
 import { visibleNavKeys } from '../lib/role-nav';
 import { NotificationBell } from './NotificationBell';
 import { OPEN_PALETTE_EVENT } from './CommandPalette';
 import { HelpButton } from './HelpPanel';
 import { NavIcon } from './NavIcon';
+import { ProposalPickerButton } from './ProposalPicker';
 import { ResearchPanel } from './ResearchPanel';
 
 interface Place { top: number; left: number }
@@ -117,6 +124,7 @@ export function MenuBar({ active, counts = {}, persona = null }: {
   );
   const links = MENU_LINKS.filter((l) => visible === null || visible.has(l.key));
   const showResearch = visible === null || visible.has(MENU_RESEARCH.key);
+  const showProposal = visible === null || visible.has(MENU_PROPOSAL.key);
 
   return (
     <>
@@ -192,6 +200,8 @@ export function MenuBar({ active, counts = {}, persona = null }: {
           </button>
         ) : null}
         {links.filter((l) => !LEFT_LINKS.has(l.key)).map(link)}
+        {/* The gold pill (preview36 `openProposalPicker`; Update 5, Prompt 13b): the picker opens over the page. */}
+        {showProposal ? <ProposalPickerButton variant="pill" testid={MENU_PROPOSAL.testid} /> : null}
       </div>
       <div className="menubar__tools">
         <button

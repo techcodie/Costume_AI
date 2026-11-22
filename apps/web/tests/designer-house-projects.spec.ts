@@ -81,9 +81,12 @@ test('Prepare a proposal: from the tab row and the Menu bar, pick a production a
   const org = await seedOrg('dh-proposal');
   await useSession(context, org);
 
+  // The tab row opens the picker as a dialog over the page (Update 5, Prompt 13b), as preview36 does.
   await page.goto('/designer');
   await page.getByTestId('designer-prepare-proposal').click();
-  await expect(page).toHaveURL(/\/designer\/proposal$/);
+  // The open one: the Menu bar's gold pill has a picker of its own, closed, on this page too.
+  await expect(page.locator('[data-testid="proposal-picker-dialog"][open]')).toBeVisible();
+  await expect(page).toHaveURL(/\/designer$/);
   const pick = page.locator(`[data-testid="proposal-pick"][data-project="${org.projectId}"]`);
   await expect(pick.getByTestId('proposal-standing')).toHaveText('Not started');
   await pick.click();
@@ -100,8 +103,11 @@ test('Prepare a proposal: from the tab row and the Menu bar, pick a production a
   await page.reload();
   await expect(page.getByTestId('proposal-status')).toHaveText(/^Sent \d/);
 
-  // The Menu bar's link is the same picker, which now says where it stands.
+  // The Menu bar's gold pill is the same picker, which now says where it stands.
   await page.getByTestId('workspace-proposal').click();
-  await expect(page).toHaveURL(/\/designer\/proposal$/);
+  await expect(page.locator('[data-testid="proposal-picker-dialog"][open]')).toBeVisible();
+  await expect(page.locator(`[data-testid="proposal-pick"][data-project="${org.projectId}"]`).getByTestId('proposal-standing')).toHaveText(/^Sent \d/);
+  // And /designer/proposal stays as a deep link to the same grid.
+  await page.goto('/designer/proposal');
   await expect(page.locator(`[data-testid="proposal-pick"][data-project="${org.projectId}"]`).getByTestId('proposal-standing')).toHaveText(/^Sent \d/);
 });

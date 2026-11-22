@@ -293,9 +293,6 @@ export const MENU_LINKS: MenuLink[] = [
   { key: 'shop', name: 'Shop', href: '/shop', icon: '▣', testid: 'workspace-shop', prefix: '/shop' },
   /* preview36 layers 34–36: Freelance gigs. Kept in this browser until gigs are shared (D15). */
   { key: 'gigs', name: 'Freelance gigs', href: '/gigs', icon: '✦', testid: 'workspace-gigs', prefix: '/gigs' },
-  /* preview36 layer 31: "Prepare a proposal" at the right of the menu. The
-     design opens a picker over the page; here the picker is its own page. */
-  { key: 'designer-proposal', name: 'Prepare a proposal', href: '/designer/proposal', icon: '✎', testid: 'workspace-proposal', prefix: '/designer/proposal' },
 ];
 
 /**
@@ -308,6 +305,16 @@ export const MENU_LINKS: MenuLink[] = [
  */
 export const MENU_RESEARCH: MenuLink = {
   key: 'ai-research', name: 'Costume AI Research', href: '/research', icon: '✦', testid: 'workspace-ai-research', prefix: '/research',
+};
+
+/**
+ * THE MENU BAR'S GOLD PILL (preview36 layer 31, `openProposalPicker`):
+ * "Prepare a proposal", at the right end. It opens the picker as a dialog over
+ * the page (Update 5, Prompt 13b); `/designer/proposal` stays as a deep link to
+ * the same grid, so the pill keeps the page's key and address here.
+ */
+export const MENU_PROPOSAL: MenuLink = {
+  key: 'designer-proposal', name: 'Prepare a proposal', href: '/designer/proposal', icon: '✎', testid: 'workspace-proposal', prefix: '/designer/proposal',
 };
 
 /**
@@ -365,7 +372,7 @@ export function menuKeyFor(active: string): string | undefined {
   if (sidebarKeyFor(active) !== undefined) return undefined;
   const dropdown = MENU_DROPDOWNS.find((d) => d.entries.some((e) => e.key === active));
   if (dropdown !== undefined) return dropdown.key;
-  return [...MENU_LINKS, MENU_RESEARCH].find((l) => l.key === active)?.key;
+  return [...MENU_LINKS, MENU_RESEARCH, MENU_PROPOSAL].find((l) => l.key === active)?.key;
 }
 
 /** The sidebar's items. The Menu bar is not counted here. */
@@ -376,6 +383,7 @@ export const MENU_HREFS: readonly string[] = [
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => e.href)),
   ...MENU_LINKS.map((l) => l.href),
   MENU_RESEARCH.href,
+  MENU_PROPOSAL.href,
 ];
 
 /** Every destination — sidebar, Menu bar and tab pages — flat, for lookups by
@@ -388,7 +396,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   ...PORTAL_GROUP.items,
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => ({ key: e.key, icon: e.icon, name: e.name, href: e.href }))),
   ...MENU_LINKS.map((l) => ({ key: l.key, icon: l.icon, name: l.name, href: l.href })),
-  { key: MENU_RESEARCH.key, icon: MENU_RESEARCH.icon, name: MENU_RESEARCH.name, href: MENU_RESEARCH.href },
+  ...[MENU_RESEARCH, MENU_PROPOSAL].map((l) => ({ key: l.key, icon: l.icon, name: l.name, href: l.href })),
   ...TAB_PAGES,
 ].filter((item, i, all) => all.findIndex((other) => other.key === item.key) === i);
 
