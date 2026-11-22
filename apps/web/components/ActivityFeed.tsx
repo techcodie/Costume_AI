@@ -28,7 +28,8 @@ interface ActivityRow {
 interface Feed { events: ActivityRow[]; next: string | null; people: { id: string; name: string }[] }
 type Read = { state: 'loading' } | { state: 'unreadable' } | { state: 'ok'; feed: Feed };
 
-export function ActivityFeed({ projectId }: { projectId: string }): React.ReactElement {
+/** One production's feed, or — with no production (Prompt 16a: the control room's Activity tab) — the whole studio's. */
+export function ActivityFeed({ projectId }: { projectId?: string | undefined }): React.ReactElement {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -44,7 +45,8 @@ export function ActivityFeed({ projectId }: { projectId: string }): React.ReactE
     if (kind !== '') q.set('kind', kind);
     if (before !== null) q.set('before', before);
     const s = q.toString();
-    return `/api/activity-feed/${encodeURIComponent(projectId)}${s === '' ? '' : `?${s}`}`;
+    const base = projectId === undefined ? '/api/activity-log' : `/api/activity-feed/${encodeURIComponent(projectId)}`;
+    return `${base}${s === '' ? '' : `?${s}`}`;
   }, [projectId, person, kind]);
 
   const load = useCallback(async () => {
