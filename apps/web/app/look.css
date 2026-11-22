@@ -635,3 +635,13 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
 /* A role's home: each tile opens with its area's colour icon (17.4). */
 .rol__tile { gap: 4px; padding: 14px; border-radius: var(--radius-card); background: var(--surface); border-color: var(--rule-soft); box-shadow: var(--shadow-1); }
 .rol__tile .fluent { margin-bottom: 6px; }
+
+/* The ring is a shadow, and forced-colours mode draws no shadows: there, the
+   focus is an outline in the system's own text colour, so it never vanishes. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
+}
+/* Reduced motion: durations are 1ms (globals.css), and nothing lifts or slides. */
+@media (prefers-reduced-motion: reduce) {
+  .rcard:hover { transform: none; }
+}
