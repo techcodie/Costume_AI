@@ -80,8 +80,9 @@ function SentCard({ chain, team, busy, onSend }: {
         <div data-testid="measurements-previous">
           <p className="bodyv__sent-meta">Previous values</p>
           <ul className="bodyv__sent-previous">
-            {chain.previous.map((older, i) => {
-              const newer = i === 0 ? s : chain.previous[i - 1];
+            {chain.previous.map((older) => {
+              /* The card that replaced this one, by its supersedes link — never by where it sits. */
+              const newer = [s, ...chain.previous].find((c) => c.supersedesId === older.id);
               const values = newer === undefined ? [] : previousValues(older.numbers, newer.numbers);
               return (
                 <li key={older.id} data-testid="measurements-previous-card" data-snapshot={older.id}>
