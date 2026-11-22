@@ -33,6 +33,7 @@ import {
   COMMENT_TOOL, ordered, PIN_INSTRUCTIONS, round6, TOOLS, toolForType, type Tool,
 } from './studio/pins';
 import { STYLE_OPTIONS as EMBROIDERY_STYLES, THREADS } from '../lib/embroidery';
+import { hrefFor } from '../lib/entities';
 
 type Tab = 'pins' | 'colour' | 'fabric' | 'embroidery' | 'ai' | 'comments';
 const TABS: { key: Tab; label: string }[] = [
@@ -1035,7 +1036,7 @@ export function MoodboardStudio({
                   <CreateDesignRequestPanel
                     board={board}
                     image={front}
-                    onCreated={(id) => { window.location.href = `/design-requests/${id}`; }}
+                    onCreated={(id) => { window.location.href = hrefFor('design-request', id); }}
                     onCancel={() => setRequestOpen(false)}
                   />
                 ) : (

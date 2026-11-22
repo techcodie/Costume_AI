@@ -39,6 +39,7 @@ import { StockSearch } from './StockSearch';
 import { RefreshingImage } from './studio/RefreshingImage';
 import { ordered, TYPE_LABEL } from './studio/pins';
 import { CommentsPanel, useMembers, useThreads } from './studio/Comments';
+import { hrefFor } from '../lib/entities';
 
 interface CharacterOption { id: string; canonicalName: string }
 
@@ -1037,7 +1038,7 @@ function DetailPanel({
         <CreateDesignRequestPanel
           board={board}
           image={image}
-          onCreated={(id) => router.push(`/design-requests/${id}`)}
+          onCreated={(id) => router.push(hrefFor('design-request', id))}
           onCancel={() => setRequestOpen(false)}
         />
       ) : (
