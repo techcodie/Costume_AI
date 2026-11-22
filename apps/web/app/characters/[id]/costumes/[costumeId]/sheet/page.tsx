@@ -9,7 +9,13 @@ import { productionHouseOf } from '../../../../../../lib/production-house';
 import {
   MEASUREMENT_FIELDS, MEASUREMENT_SECTIONS, toDisplay, unitLabel,
 } from '../../../../../../lib/units';
-import type { CharacterDetail, CharacterMeasurements, Costume, CostumeEmbroidery } from '../../../../../../lib/api';
+import type {
+  CharacterDetail, CharacterMeasurements, Costume, CostumeEmbroidery, MeasurementSpecificationDetail,
+} from '../../../../../../lib/api';
+import { FitChecks } from '../../../../../../components/body/BodySizes';
+import { hasGarment, type SpecFit } from '../../../../../../lib/body-sizes';
+import { numbersOf } from '../../../../../../lib/body-view';
+import { fitCheck } from '../../../../../../lib/fit-check';
 import { describeDesign, placementLabel, styleLabel, threadByKey } from '../../../../../../lib/embroidery';
 import { GARMENT_ASSETS } from '../../../../../../lib/garment-assets';
 import { CostumeDesignPreview } from '../../../../../../components/CostumeDesignPreview';
@@ -57,6 +63,8 @@ interface SpecRow {
 interface SpecFacts {
   id: string;
   referenceSides: ('front' | 'back')[];
+  /** The fit check against the character's saved numbers (Update 5, Prompt 14e); null with no garment, or unread. */
+  fit: SpecFit | null;
 }
 
 const loadSheet = cache(async (characterId: string, costumeId: string): Promise<{
@@ -98,17 +106,20 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
      picture, which only the detail carries. A handful at most. */
   const linked = specs === null ? [] : specs.filter((s) => s.characterId === character.body.id);
   const details = await Promise.all(linked.map((s) =>
-    apiFetch<{ references: { front: { id: string } | null; back: { id: string } | null } }>(
+    apiFetch<MeasurementSpecificationDetail>(
       session, `/v1/measurement-specifications/${s.id}?projectId=${character.body.projectId}`,
     )));
+  const person = numbersOf(character.body.measurements);
   const facts: SpecFacts[] = linked.map((s, i) => {
     const detail = details[i];
     const sides: ('front' | 'back')[] = [];
+    let fit: SpecFit | null = null;
     if (detail?.ok === true) {
       if (detail.body.references.front !== null) sides.push('front');
       if (detail.body.references.back !== null) sides.push('back');
+      if (hasGarment(detail.body)) fit = { id: s.id, name: s.name, ...fitCheck(detail.body, person) };
     }
-    return { id: s.id, referenceSides: sides };
+    return { id: s.id, referenceSides: sides, fit };
   });
   return {
     session, character, costume, orgName, demoOrg, projectHouse,
@@ -615,6 +626,15 @@ export default async function CostumeSheetPage(
           </table>
         )}
       </section>
+
+      {/* ── FIT CHECK (Update 5, Prompt 14e): each garment against the
+          character's saved numbers, every figure a subtraction shown. ── */}
+      {facts.some((f) => f.fit !== null && (f.fit.rows.length > 0 || f.fit.unmeasured.length > 0)) ? (
+        <section className="print-sheet__block" data-testid="sheet-fit-check">
+          <h2 className="print-sheet__section-title">Fit check</h2>
+          <FitChecks fits={facts.flatMap((f) => (f.fit === null ? [] : [f.fit]))} />
+        </section>
+      ) : null}
 
       <section className="print-sheet__block" data-testid="sheet-sign">
         <dl className="print-sheet__sign">

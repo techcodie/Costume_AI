@@ -13,7 +13,10 @@ import { ApiUnreachable, NoSession } from '../../../../components/StatePanels';
 import { loadCharacterPage } from '../../../../lib/character-page';
 import Link from 'next/link';
 
+import { BodySizes } from '../../../../components/body/BodySizes';
 import { CharacterBody, type CopiedFrom } from '../../../../components/body/CharacterBody';
+import { loadBodySizes } from '../../../../lib/body-sizes';
+import { numbersOf } from '../../../../lib/body-view';
 import { SharedCharts } from '../../../../components/SharedCharts';
 import type { Session } from '../../../../lib/api';
 import { apiFetch, readSession } from '../../../../lib/proxy';
@@ -33,7 +36,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   }
   const { character, profile, actors, breakdown, session } = page;
   void actors; void breakdown;
-  const copiedFrom = await readCopiedFrom(session, character.id);
+  const [copiedFrom, sizes] = await Promise.all([
+    readCopiedFrom(session, character.id),
+    /* Size match and fit check (14e), from the SAVED numbers — the form's
+       unsaved typing is the figure's business, not a size's. */
+    loadBodySizes(session, character.projectId, character.id, numbersOf(character.measurements)),
+  ]);
   return (
     <PageShell active="characters" title={<>Characters <em>Costume File</em></>} crumb={character.projectTitle} item={character.canonicalName}>
       <CharacterProfileFrame character={character} profile={profile} tab="measurements">
@@ -45,6 +53,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           gender={profile?.gender ?? null}
           copiedFrom={copiedFrom}
         />
+        {sizes.state === 'ready'
+          ? <BodySizes charts={sizes.charts} fits={sizes.fits} />
+          : <p className="tsend__error" role="alert" data-testid="body-sizes-unreadable">The production’s size charts could not be read, so no size is shown.</p>}
       </CharacterProfileFrame>
     </PageShell>
   );
