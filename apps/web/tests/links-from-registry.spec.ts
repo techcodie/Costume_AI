@@ -24,7 +24,8 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { EntityIdentityError, hrefFor, sceneLabel } from '../lib/entities';
+import { ENTITY_KEYS } from '../../api/src/entities';
+import { ENTITY_KINDS, EntityIdentityError, hrefFor, sceneLabel } from '../lib/entities';
 import { scanSource } from './link-scan';
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -110,6 +111,10 @@ test.describe('the scan itself', () => {
     for (const [what, build] of refused) {
       expect(build, `accepted ${what}`).toThrow(EntityIdentityError);
     }
+  });
+
+  test('the API names exactly the registry’s kinds (its twin cannot import this file)', () => {
+    expect([...ENTITY_KEYS].sort()).toEqual(Object.keys(ENTITY_KINDS).sort());
   });
 
   test('one scene label: the printed number, or #N marked as our count', () => {
