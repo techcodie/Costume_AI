@@ -12,6 +12,7 @@ lines.
 - Costume AI research can write an answer from your own library. On the research page, "Write an answer with Costume AI" writes a few short paragraphs from the twelve closest things your team keeps, and each paragraph links to the sources it used. Every answer says which model wrote it, and a question your library does not answer is said to be unanswered.
 - The Costume AI helper is at the bottom right of every page. Ask it how to use the page you are on or what is new, or use it to email the team or ask for a call. It answers only from the app's own guides, and each answer says which model wrote it.
 - The Image workspace can generate a picture from a brief: your reference picture with its numbered markers, and your words, at 512, 1024 or 2048 px. Each picture says what drew it and is kept in the Library under Generated images.
+- An uploaded video can be transcribed automatically: its lines appear with their times, and the transcript and its printed sheet say what transcribed it and when. A YouTube video's transcript is still pasted, as YouTube's terms require.
 - Each organisation has a monthly budget for the AI features. When it is used, they say when it renews.
 - Accounts for eight roles: sign up for your role, sign in, invite people, and guests see only the production they were invited to.
 - The Discussion room updates live between browsers, with notifications, email preferences, messages to customer care and call requests.

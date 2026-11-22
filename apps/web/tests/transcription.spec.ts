@@ -10,12 +10,26 @@
  * printed sheet carries every line and says nobody's software wrote it; an
  * uploaded video's player stamps a line with its time; transcripts are listed
  * by folder; removing a video keeps its transcript and says so;
- * "Transcribe automatically" is disabled; and the Library and the sidebar
- * reach it.
+ * "Transcribe automatically" is disabled for a YouTube video, with D16's
+ * sentence; and the Library and the sidebar reach it.
+ *
+ * Update 5, Prompt 10d: an uploaded video with sound is transcribed
+ * automatically — a three-minute clip made here with ffmpeg (a tone over a
+ * black picture), the FAKE transcriber (playwright.config pins it, with
+ * one-minute parts) — its timed lines fill the transcript, and the transcript
+ * and its printed sheet say what transcribed it and when.
  */
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
 import { expect, test } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
+
+/** D16's sentence, as the API's transcription route and the page both say it. */
+const YOUTUBE_REFUSED = 'YouTube’s terms do not allow downloading a video to transcribe it — paste its transcript instead.';
 
 test('a transcript is written, stamped and pasted, filed, printed, and outlives its video', async ({ page, context }) => {
   const org = await seedOrg('transcription');
@@ -48,7 +62,8 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await expect(page.getByTestId('transcript')).toBeVisible();
   await expect(page.getByTestId('transcript-title')).toHaveValue('Fitting walkthrough');
   await expect(page.getByTestId('transcript-folder')).toHaveValue('Transcripts');
-  await expect(page.getByRole('button', { name: 'Transcribe automatically' })).toBeDisabled();
+  await expect(page.getByTestId('transcript-auto')).toBeDisabled();
+  await expect(page.getByTestId('transcript-auto-why')).toHaveText(YOUTUBE_REFUSED);
   await page.getByTestId('transcript-add-line').click();
   await expect(page.getByTestId('transcript-line')).toHaveCount(1);
   await page.getByTestId('transcript-line-at').pressSequentially('0:05');
@@ -113,4 +128,42 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
     .toHaveText('2 transcripts');
   await expect(page.getByTestId('nav-transcription')).toHaveAttribute('href', '/transcription');
   await expect(page.getByTestId('sidebar-preview-transcription')).toHaveCount(0);
+});
+
+test('an uploaded video is transcribed automatically: timed lines, and what wrote them', async ({ page, context }) => {
+  // The clip, made here: ffmpeg is needed, as it is on the server; the test fails, saying so, without it.
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-transcribe-'));
+  try {
+    const clip = path.join(dir, 'fitting-notes.mp4');
+    const made = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=180',
+      '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=180', '-shortest', '-c:v', 'mpeg4', '-q:v', '31', '-c:a', 'aac', '-b:a', '32k', clip]);
+    expect(made.status, `ffmpeg is needed to make the clip: ${made.error?.message ?? made.stderr.toString()}`).toBe(0);
+
+    const org = await seedOrg('transcribe-auto');
+    await useSession(context, org);
+    await page.goto('/transcription');
+    await page.getByTestId('vtr-upload').setInputFiles({ name: 'fitting-notes.mp4', mimeType: 'video/mp4', buffer: readFileSync(clip) });
+    await expect(page.getByTestId('vtr-video')).toHaveCount(1);
+    await page.getByTestId('vtr-write').click();
+    await expect(page.getByTestId('transcript')).toBeVisible();
+    await expect(page.getByTestId('transcript-empty')).toBeVisible();
+
+    const auto = page.getByTestId('transcript-auto');
+    await expect(auto).toBeEnabled();
+    await auto.click();
+    // Three one-minute parts, a line every twenty seconds: nine lines, timed from the start of the video.
+    await expect(page.getByTestId('transcript-line')).toHaveCount(9, { timeout: 60_000 });
+    const times = await page.getByTestId('transcript-line-at').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+    expect(times).toEqual(['0:00', '0:20', '0:40', '1:00', '1:20', '1:40', '2:00', '2:20', '2:40']);
+    await expect(page.getByTestId('transcript-provenance')).toHaveText(/^Transcribed by the FAKE transcriber \(no speech service ran\) on \d{1,2} [A-Z][a-z]{2} \d{4}\.$/);
+    // It never writes over lines: the button is off now that there are some.
+    await expect(auto).toBeDisabled();
+
+    // The printed sheet says the same.
+    await page.getByTestId('transcript-print').click();
+    await expect(page.getByTestId('transcript-print-line')).toHaveCount(9);
+    await expect(page.getByTestId('transcript-print-provenance')).toHaveText(/^Transcribed by the FAKE transcriber \(no speech service ran\) on /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

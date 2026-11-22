@@ -3369,7 +3369,7 @@ on 20 November, inside PR #50.
 - [x] 10a. Research answers: the server search, an answer with citations, the monthly AI budget
 - [x] 10b. The floating Costume AI helper
 - [x] 10c. Image generation from a brief
-- [ ] 10d. Automatic transcription
+- [x] 10d. Automatic transcription
 - [ ] 10e. Stock pictures in the Image workspace
 - [ ] Tests: `no-model-claims.spec.ts`, mutation checks, the local CI-equivalent
 
@@ -3519,6 +3519,54 @@ on 20 November, inside PR #50.
   and the swatch render path record less than was charged. The brief path
   (`drawBriefImage`) prices the split correctly; the existing path is left for
   Ritik, as it changes recorded costs on features outside this prompt.
+
+- 10d, read on 22 November 2026: https://developers.openai.com/api/docs/guides/speech-to-text
+  ("The `timestamp_granularities[]` parameter is only supported for
+  `whisper-1`"; whisper-1, gpt-4o-transcribe and the others "will shut down on
+  February 26, 2027"; files up to 25 MB, mp3 accepted), the API reference
+  (`verbose_json` segments carry `start`, `end`, `text`; `usage` is
+  `{type: "duration", seconds}`) and https://developers.openai.com/api/docs/pricing
+  (whisper-1 $0.006 a minute). So the model is `whisper-1` — the only one with
+  segment timestamps — configurable as `TRANSCRIBE_MODEL` but refused unless
+  it returns segments, and `transcription-price.test.ts` turns red a month
+  before its shutdown.
+- 10d: one ffmpeg run reads the stored video from a download address (never
+  into the API's memory), keeps the sound (`-vn -ac 1 -ar 16000 -b:a 64k`, mp3)
+  and cuts it into parts of 20 minutes (9.6 MB at that rate; each part is still
+  checked against 24 MB). The segment muxer's list gives each part's real start,
+  so a line's time is that start plus the segment's.
+- 10d, found by the test: the segment muxer leaves a last part of 0.07 s
+  (encoder padding). The speech service refuses audio under 0.1 s, which would
+  have failed every job; parts under a second are not sent.
+- 10d: the runner (in the API process, one job at a time) records each part's
+  cost the moment it is answered, moves the job's real progress and heartbeat,
+  and publishes a `transcription` event; the page re-reads on the event, and
+  every 4 s while a job runs in case the stream is down. All lines are written
+  in one transaction with `transcribed_by`, so a failed job leaves no half
+  transcript. A job whose heartbeat stops for 15 minutes reads as stopped.
+- 10d: a transcript with lines is never transcribed over, and the button says
+  why. Empty segments are counted (`segments_skipped`); a segment over 4,000
+  characters is split, not cut. `transcription_jobs` (0127) holds all this.
+- 10d: the transcript and its printed sheet say who wrote the lines: "Typed or
+  pasted by the team…", or "Transcribed by OpenAI whisper-1 on <date>", with
+  how many lines a person added or changed since.
+- 10d: ffmpeg is needed on the server and on a developer's machine (the
+  README's Running it section says so); without it the route answers 503 and
+  says ffmpeg is missing. `TRANSCRIBE_PROVIDER=fake` (refused under
+  production) answers a line every twenty seconds, each saying it is the fake;
+  `playwright.config.ts` pins it, with one-minute parts.
+- 10d mutation check: without each part's start added, `transcription.test.ts`
+  failed — `× transcribing an uploaded video > writes timestamped lines in order, each chunk offset by where it starts, with real progress`
+  (`Tests  1 failed | 8 passed (9)`). Restored.
+
+**10d runner output, this session:**
+
+```
+apps/api  vitest test/transcription.test.ts        Tests  9 passed (9)
+apps/api  vitest test/transcription-price.test.ts  Tests  3 passed (3)
+apps/web  playwright transcription, help-guides-current
+                                                    3 passed (53.8s)
+```
 
 **10c runner output, this session:**
 

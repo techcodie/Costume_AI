@@ -230,6 +230,13 @@ export default defineConfig({
          */
         LLM_PROVIDER: 'fake',
         /*
+         * And the fake transcriber (Update 5, Prompt 10d), refused under
+         * production like the others, with one-minute parts so a short clip
+         * has several. ffmpeg runs for real.
+         */
+        TRANSCRIBE_PROVIDER: 'fake',
+        TRANSCRIBE_CHUNK_SECONDS: '60',
+        /*
          * ── A REAL CREDENTIAL, SO THE REAL SIGN-IN SCREEN CAN BE DRIVEN ──
          *
          * Before this, no test anywhere exercised signing in. `useSession` in

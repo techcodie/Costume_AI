@@ -55,6 +55,9 @@ import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
+import { registerTranscription } from './routes/transcription.js';
+import { readTranscribeConfig, type TranscribeConfig } from './transcription/config.js';
+import { createTranscriptionRunner } from './transcription/runner.js';
 import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
@@ -172,6 +175,8 @@ export interface ServerOptions {
   demoMode?: boolean | undefined;
   /** Where care messages and call requests go (D19's default until Prompt 12 makes it a setting). */
   careEmail?: string | undefined;
+  /** Automatic transcription (Update 5, Prompt 10d). Absent: read from the environment. */
+  transcription?: TranscribeConfig | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -805,6 +810,14 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAsk(app, orgRoute);
   // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
   registerImageGenerations(app, orgRoute, storage);
+  // Update 5, Prompt 10: automatic transcription of uploaded videos, run after the request that queues it.
+  {
+    const config = options.transcription ?? readTranscribeConfig(process.env);
+    const runner = createTranscriptionRunner({ sql, storage, events, config, log: (line) => app.log.warn(line) });
+    app.decorate('transcriptionRunner', runner);
+    app.addHook('onClose', async () => { await runner.stop(); });
+    registerTranscription(app, orgRoute, runner, config);
+  }
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,

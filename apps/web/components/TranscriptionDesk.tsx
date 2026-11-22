@@ -5,12 +5,16 @@
  * link or upload, and a transcript of each in timed lines, filed in a folder
  * and printed on letterhead (lib/transcripts.ts).
  *
- * TRANSCRIBING AUTOMATICALLY IS NOT CONNECTED (D13): the button is there,
- * disabled, and says so. A transcript is typed beside the player, stamped
- * with the player's time (for an uploaded video, whose time the page can
- * read; a YouTube player's it cannot), or pasted — YouTube shows many
- * videos' own transcripts, and the paste keeps their times. Everything here
- * is saved for the team (Update 5, Prompt 5: `lib/use-kept-collection.ts`).
+ * TRANSCRIBING AUTOMATICALLY (Update 5, Prompt 10d): for an UPLOADED video
+ * with no lines yet, "Transcribe automatically" starts a job on the server —
+ * the sound in parts, each transcribed with its times — and the page shows
+ * its real progress and fills the lines when it is done. For a YouTube video
+ * it stays disabled with D16's sentence: its terms do not allow downloading a
+ * video to transcribe it. A transcript can also be typed beside the player,
+ * stamped with the player's time, or pasted — YouTube shows many videos' own
+ * transcripts, and the paste keeps their times. Under the lines, the page says
+ * who wrote them. Everything here is saved for the team (Update 5, Prompt 5:
+ * `lib/use-kept-collection.ts`).
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -25,6 +29,7 @@ import {
 } from '../lib/transcripts';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import type { PreviewState } from '../lib/use-preview-doc';
+import { active, progressText, provenanceLine, useTranscription } from '../lib/use-transcription';
 import { KeptImports } from './KeptImports';
 import { YouTubeCard } from './KnowledgeMedia';
 import { toast } from './Preview';
@@ -59,7 +64,7 @@ export function TranscriptionDesk({ orgId, tab, transcriptId }: {
         </div>
       );
     }
-    return <>{saveError}<TranscriptEditor key={t.id} doc={doc} transcript={t} write={write} state={state} /></>;
+    return <>{saveError}<TranscriptEditor key={t.id} doc={doc} transcript={t} write={write} state={state} reload={reload} /></>;
   }
 
   return (
@@ -184,11 +189,12 @@ function Transcripts({ doc }: { doc: TranscriptionDoc }): React.ReactElement {
   );
 }
 
-function TranscriptEditor({ doc, transcript: t, write, state }: {
+function TranscriptEditor({ doc, transcript: t, write, state, reload }: {
   doc: TranscriptionDoc;
   transcript: Transcript;
   write: (next: TranscriptionDoc) => void;
   state: PreviewState;
+  reload: () => Promise<void>;
 }): React.ReactElement {
   const video = doc.videos.find((v) => v.id === t.videoId);
   const yt = video === undefined || video.url === '' ? null : youTubeId(video.url);
@@ -196,6 +202,12 @@ function TranscriptEditor({ doc, transcript: t, write, state }: {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoMissing, setVideoMissing] = useState(false);
   const [paste, setPaste] = useState('');
+  const [startProblem, setStartProblem] = useState<string | null>(null);
+  // When a job finishes, its lines are read in with the rest of the transcript.
+  const { status, start } = useTranscription(t.id, () => { void reload(); });
+  const job = status === null || status === 'unread' ? null : status.job;
+  const uploaded = video !== undefined && video.fileId !== '';
+  const canTranscribe = state === 'ready' && uploaded && t.lines.length === 0 && !active(job) && status !== null && status !== 'unread';
 
   const fileId = video?.fileId ?? '';
   useEffect(() => {
@@ -227,12 +239,20 @@ function TranscriptEditor({ doc, transcript: t, write, state }: {
                   : <video ref={player} className="know__player" controls src={videoUrl} title={video.title} data-testid="transcript-player" />
             ) : yt !== null ? <YouTubeCard id={yt} title={video.title} /> : null}
           <div className="iws__tools">
-            <button type="button" className="button button--ghost button--sm" disabled aria-describedby="vtr-auto-why">Transcribe automatically</button>
+            <button type="button" className="button button--primary button--sm" disabled={!canTranscribe} aria-describedby="vtr-auto-why"
+              onClick={() => { setStartProblem(null); void start().then((problem) => setStartProblem(problem)); }} data-testid="transcript-auto">
+              Transcribe automatically
+            </button>
           </div>
-          <p id="vtr-auto-why" className="know__hint">
-            Not connected yet: no speech-to-text service is chosen (D13){yt === null ? '' : ', and YouTube’s terms do not allow downloading a video to transcribe it (D16)'}.
-            Type the lines beside the video, or paste a transcript below.
+          <p id="vtr-auto-why" className="know__hint" data-testid="transcript-auto-why">
+            {video === undefined ? 'The video was removed, so there is nothing to transcribe.'
+              : yt !== null ? 'YouTube’s terms do not allow downloading a video to transcribe it — paste its transcript instead.'
+                : t.lines.length > 0 ? 'This transcript has lines already: automatic transcription fills an empty transcript, and never writes over lines.'
+                  : 'The sound is transcribed in parts, each line with its time, and the lines appear here when it is done.'}
           </p>
+          {job !== null && active(job) ? <p className="prj__note" role="status" data-testid="transcript-progress">{progressText(job)}</p> : null}
+          {job?.status === 'failed' && t.lines.length === 0 ? <p className="tlib__error" role="alert" data-testid="transcript-auto-failed">{job.error}</p> : null}
+          {startProblem === null ? null : <p className="tlib__error" role="alert" data-testid="transcript-auto-problem">{startProblem}</p>}
           {yt === null ? null : <p className="know__hint">YouTube shows many videos&rsquo; own transcript (under the description, Show transcript): copy it and paste it below, and its times come too.</p>}
         </section>
 
@@ -254,6 +274,7 @@ function TranscriptEditor({ doc, transcript: t, write, state }: {
               ))}
             </ol>
           )}
+          {t.lines.length === 0 ? null : <p className="know__hint" data-testid="transcript-provenance">{provenanceLine(status)}</p>}
           <div className="iws__tools">
             <button type="button" className="button button--ghost button--sm" onClick={() => addLine('')} data-testid="transcript-add-line">Add a line</button>
             {videoUrl === null ? null : (
