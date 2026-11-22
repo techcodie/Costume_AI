@@ -8306,6 +8306,124 @@ describe('the AI features (0127): every CHECK refuses its bad row, by name', () 
   });
 });
 
+describe('the body (0131): every CHECK refuses its bad row, by name, and a snapshot never changes', () => {
+  const ids = { character: '', otherCharacter: '', performer: '', spec: '', vendor: '', request: '' };
+  /* `returning *`, not `returning id`: performer_measurements is keyed on its
+     performer and has no id column of its own. */
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)} returning *`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  /** A character of its own each time: character_measurements is one row per character. */
+  let n = 0;
+  const character = async (): Promise<string> => one(sql`
+    insert into characters (org_id, project_id, normalized, canonical_name)
+    values (${ORG}, ${projectId}, ${`BODY ${String((n += 1))}`}, ${`Body ${String(n)}`}) returning id`);
+  /** A performer of its own each time: performer_measurements is keyed on the performer. */
+  const performer = async (): Promise<string> => one(sql`
+    insert into performers (org_id, name, created_by) values (${ORG}, ${`Body actor ${String((n += 1))}`}, ${userId}) returning id`);
+
+  beforeAll(async () => {
+    ids.character = await character();
+    ids.otherCharacter = await character();
+    ids.performer = await performer();
+    ids.spec = await one(sql`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Body sources', ${sql.array(['M'])}, 'M') returning id`);
+    ids.vendor = await one(sql`insert into vendors (org_id, name, created_by) values (${ORG}, 'Body Stitch', ${userId}) returning id`);
+    ids.request = await one(sql`
+      insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by)
+      values (${ORG}, ${projectId}, ${ids.vendor}, 'manual', 'Blouse for a fitting', 'new', ${userId}) returning id`);
+  });
+
+  const base: Record<string, () => Promise<Record<string, unknown>>> = {
+    character_measurements: async () => ({ org_id: ORG, project_id: projectId, character_id: await character(), chest_cm: 96 }),
+    performer_measurements: async () => ({ org_id: ORG, performer_id: await performer(), chest_cm: 96, updated_by: userId }),
+    specification_poms: async () => ({ org_id: ORG, specification_id: ids.spec, base_value_cm: 42 }),
+    tailor_request_measurements: async () => ({
+      org_id: ORG, request_id: ids.request, character_id: ids.character, character_name: 'Body 1',
+      numbers: sql.json({ chestCm: 96 }), captured_by: userId,
+    }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['character_measurements_build_valid', 'character_measurements', { build: 'adult' }],
+    ['character_measurements_shirt_size_usable', 'character_measurements', { shirt_size: '  ' }],
+    ['character_measurements_trouser_size_usable', 'character_measurements', { trouser_size: 'x'.repeat(41) }],
+    ['character_measurements_measured_by_usable', 'character_measurements', { measured_by: ' ' }],
+    // A new column, on a row whose other numbers are fine: this leaf is what fires.
+    ['character_measurements_nonnegative', 'character_measurements', { knee_cm: -1 }],
+    ['performer_measurements_build_valid', 'performer_measurements', { build: 'kid' }],
+    ['performer_measurements_shirt_size_usable', 'performer_measurements', { shirt_size: '' }],
+    ['performer_measurements_trouser_size_usable', 'performer_measurements', { trouser_size: ' ' }],
+    ['performer_measurements_measured_by_usable', 'performer_measurements', { measured_by: 'x'.repeat(121) }],
+    ['performer_measurements_nonnegative', 'performer_measurements', { head_cm: -2 }],
+    ['specification_poms_value_source_valid', 'specification_poms', { value_source: 'guessed' }],
+    ['specification_poms_tolerance_source_valid', 'specification_poms', { tolerance_source: 'vibes' }],
+    ['trm_build_valid', 'tailor_request_measurements', { build: 'adult' }],
+    ['trm_name_usable', 'tailor_request_measurements', { character_name: '  ' }],
+    ['trm_measured_by_usable', 'tailor_request_measurements', { measured_by: ' ' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...(await make()), ...over }));
+  });
+
+  it('a snapshot\'s numbers must be an object: a list and a bare number are both refused', async () => {
+    const make = base['tailor_request_measurements'];
+    if (make === undefined) throw new Error('no base snapshot row');
+    await expectCheckViolation('trm_numbers_object', insert('tailor_request_measurements', { ...(await make()), numbers: sql.json([96]) }));
+    await expectCheckViolation('trm_numbers_object', insert('tailor_request_measurements', { ...(await make()), numbers: sql.json(96) }));
+  });
+
+  it('every NULL the new columns allow is admitted by its own arm, not by an UNKNOWN', async () => {
+    const make = base['character_measurements'];
+    if (make === undefined) throw new Error('no base row');
+    await expect(insert('character_measurements', {
+      ...(await make()), build: null, shirt_size: null, trouser_size: null, measured_on: null, measured_by: null, knee_cm: null,
+    })()).resolves.toBeDefined();
+    await expect(insert('specification_poms', { org_id: ORG, specification_id: ids.spec, base_value_cm: 40, value_source: null, tolerance_source: null })())
+      .resolves.toBeDefined();
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      await expect(insert(table, {
+        ...(await make()),
+        ...(table.endsWith('_measurements') && table !== 'tailor_request_measurements'
+          ? { build: 'woman', shirt_size: '38', trouser_size: '30/32', measured_on: '2026-11-12', measured_by: 'Wardrobe — fitting 2', knee_cm: 38.5 }
+          : {}),
+        ...(table === 'specification_poms' ? { value_source: 'projection', tolerance_source: 'fitting' } : {}),
+      })()).resolves.toBeDefined();
+    }
+  });
+
+  it('a snapshot is never edited: an UPDATE is refused by tailor_request_measurements_append_only', async () => {
+    const make = base['tailor_request_measurements'];
+    if (make === undefined) throw new Error('no base snapshot row');
+    const [row] = (await insert('tailor_request_measurements', { ...(await make()), character_id: ids.otherCharacter })()) as unknown as { id: string }[];
+    const id = row?.id ?? '';
+    await expectCheckViolation('tailor_request_measurements_append_only',
+      () => sql`update tailor_request_measurements set numbers = ${sql.json({ chestCm: 104 })} where id = ${id}`);
+    // Clearing the character by hand is an edit too: only the foreign key may do it, and only alone.
+    await expectCheckViolation('tailor_request_measurements_append_only',
+      () => sql`update tailor_request_measurements set character_id = null, character_name = 'Someone else' where id = ${id}`);
+  });
+
+  it('removing the character keeps the snapshot, with the character emptied by its foreign key and the name as sent', async () => {
+    const make = base['tailor_request_measurements'];
+    if (make === undefined) throw new Error('no base snapshot row');
+    const doomed = await character();
+    const [row] = (await insert('tailor_request_measurements', { ...(await make()), character_id: doomed, character_name: 'Body doomed' })()) as unknown as { id: string }[];
+    await sql`delete from characters where id = ${doomed}`;
+    const [kept] = await sql<{ character_id: string | null; character_name: string; numbers: { chestCm: number } }[]>`
+      select character_id, character_name, numbers from tailor_request_measurements where id = ${row?.id ?? ''}`;
+    expect(kept, 'the snapshot went with the character').toBeDefined();
+    expect(kept?.character_id).toBeNull();
+    expect(kept?.character_name).toBe('Body doomed');
+    expect(kept?.numbers.chestCm).toBe(96);
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8874,6 +8992,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['transcription_jobs', 'status', 'transcription_jobs_failure_says_why'],
     ['transcription_jobs', 'status', 'transcription_jobs_done_is_whole'],
     ['transcription_jobs', 'chunks_done', 'transcription_jobs_chunks_valid'],
+    // 0131: a bare expression over a NOT NULL column.
+    ['tailor_request_measurements', 'character_name', 'trm_name_usable'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -10598,6 +10718,32 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'transcription_jobs_finished_iff',
       'transcription_jobs_failure_says_why',
       'transcription_jobs_done_is_whole',
+      /*
+       * 0131 · the body. Every new optional column says `IS NULL OR` first,
+       * so its NULL is admitted by a total arm (the "every NULL … own arm"
+       * test above): build, shirt and trouser sizes and measured_by on both
+       * measurement tables; value_source and tolerance_source on
+       * specification_poms; build and measured_by on the snapshot. The two
+       * `_nonnegative` checks were dropped and re-added with every leaf
+       * `col IS NULL OR col >= 0`, as before. trm_numbers_object opens with
+       * IS NOT NULL over a NOT NULL column; trm_name_usable is a bare
+       * predicate over NOT NULL character_name, pinned in LOAD_BEARING. One
+       * refusal test each, by name.
+       */
+      'character_measurements_build_valid',
+      'character_measurements_shirt_size_usable',
+      'character_measurements_trouser_size_usable',
+      'character_measurements_measured_by_usable',
+      'performer_measurements_build_valid',
+      'performer_measurements_shirt_size_usable',
+      'performer_measurements_trouser_size_usable',
+      'performer_measurements_measured_by_usable',
+      'specification_poms_value_source_valid',
+      'specification_poms_tolerance_source_valid',
+      'trm_numbers_object',
+      'trm_build_valid',
+      'trm_name_usable',
+      'trm_measured_by_usable',
       /*
        * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
        * equality of IS NOT NULL over a NOT NULL kind (total); approver is

@@ -660,6 +660,10 @@ export const characterMeasurements = pgTable('character_measurements', {
     .references(() => performers.id, { onDelete: 'set null' }),
   copiedAt: timestamp('copied_at', { withTimezone: true }),
 
+  ...bodyColumns(),
+  /** 0131. Who last wrote these numbers. NULL for rows written before 0131. */
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'restrict' }),
+
   createdAt,
   updatedAt,
 }, (t) => [
@@ -668,6 +672,13 @@ export const characterMeasurements = pgTable('character_measurements', {
   check('character_measurements_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
   check('character_measurements_copy_is_dated',
     sql`${t.copiedFromPerformerId} is null or ${t.copiedAt} is not null`),
+  check('character_measurements_build_valid', sql`${t.build} is null or ${t.build} in ('man','woman','child')`),
+  check('character_measurements_shirt_size_usable',
+    sql`${t.shirtSize} is null or (btrim(${t.shirtSize}) <> '' and length(${t.shirtSize}) <= 40)`),
+  check('character_measurements_trouser_size_usable',
+    sql`${t.trouserSize} is null or (btrim(${t.trouserSize}) <> '' and length(${t.trouserSize}) <= 40)`),
+  check('character_measurements_measured_by_usable',
+    sql`${t.measuredBy} is null or (btrim(${t.measuredBy}) <> '' and length(${t.measuredBy}) <= 120)`),
   check(
     'character_measurements_nonnegative',
     sql`(${t.heightCm} is null or ${t.heightCm} >= 0)
@@ -680,9 +691,52 @@ export const characterMeasurements = pgTable('character_measurements', {
     and (${t.inseamCm} is null or ${t.inseamCm} >= 0)
     and (${t.neckCm} is null or ${t.neckCm} >= 0)
     and (${t.armLengthCm} is null or ${t.armLengthCm} >= 0)
-    and (${t.thighCm} is null or ${t.thighCm} >= 0)`,
+    and (${t.thighCm} is null or ${t.thighCm} >= 0)
+    and (${t.headCm} is null or ${t.headCm} >= 0)
+    and (${t.upperBustCm} is null or ${t.upperBustCm} >= 0)
+    and (${t.underBustCm} is null or ${t.underBustCm} >= 0)
+    and (${t.bicepCm} is null or ${t.bicepCm} >= 0)
+    and (${t.wristCm} is null or ${t.wristCm} >= 0)
+    and (${t.kneeCm} is null or ${t.kneeCm} >= 0)
+    and (${t.calfCm} is null or ${t.calfCm} >= 0)
+    and (${t.ankleCm} is null or ${t.ankleCm} >= 0)
+    and (${t.backLengthCm} is null or ${t.backLengthCm} >= 0)
+    and (${t.outseamCm} is null or ${t.outseamCm} >= 0)`,
   ),
 ]);
+
+/**
+ * THE FIFTEEN COLUMNS BOTH MEASUREMENT TABLES GAINED IN 0131, declared once.
+ *
+ * `character_measurements` and `performer_measurements` copy column for column,
+ * so these are built by one function and spread into both tables: a column
+ * added here is added to both, in the same order and with the same type. The
+ * CHECKs live beside each table, because a constraint name is per table.
+ *
+ *   build            the base body the figure is drawn on; NULL = not chosen
+ *   ten numbers      head to outseam, centimetres at one decimal like the rest
+ *   two sizes        shirt and trouser, as a person wrote them
+ *   measured on, by  when the numbers were taken, and by whom (not a user id)
+ */
+function bodyColumns() {
+  return {
+    build: text('build'),
+    headCm: numeric('head_cm', { precision: 5, scale: 1 }),
+    upperBustCm: numeric('upper_bust_cm', { precision: 5, scale: 1 }),
+    underBustCm: numeric('under_bust_cm', { precision: 5, scale: 1 }),
+    bicepCm: numeric('bicep_cm', { precision: 5, scale: 1 }),
+    wristCm: numeric('wrist_cm', { precision: 5, scale: 1 }),
+    kneeCm: numeric('knee_cm', { precision: 5, scale: 1 }),
+    calfCm: numeric('calf_cm', { precision: 5, scale: 1 }),
+    ankleCm: numeric('ankle_cm', { precision: 5, scale: 1 }),
+    backLengthCm: numeric('back_length_cm', { precision: 5, scale: 1 }),
+    outseamCm: numeric('outseam_cm', { precision: 5, scale: 1 }),
+    shirtSize: text('shirt_size'),
+    trouserSize: text('trouser_size'),
+    measuredOn: date('measured_on'),
+    measuredBy: text('measured_by'),
+  };
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PERFORMERS AND FAMILIES (0091) — sizes that outlive one production.
@@ -713,7 +767,7 @@ export const performers = pgTable('performers', {
 ]);
 
 /**
- * A performer's saved sizes. The same eleven columns and units as
+ * A performer's saved sizes. The same columns and units as
  * `character_measurements`, so a copy in either direction moves column for
  * column and nothing is converted on the way.
  */
@@ -736,10 +790,18 @@ export const performerMeasurements = pgTable('performer_measurements', {
   shoeSize: text('shoe_size'),
   preferredUnit: text('preferred_unit').notNull().default('cm'),
   notes: text('notes'),
+  ...bodyColumns(),
   updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   updatedAt,
 }, (t) => [
   check('performer_measurements_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
+  check('performer_measurements_build_valid', sql`${t.build} is null or ${t.build} in ('man','woman','child')`),
+  check('performer_measurements_shirt_size_usable',
+    sql`${t.shirtSize} is null or (btrim(${t.shirtSize}) <> '' and length(${t.shirtSize}) <= 40)`),
+  check('performer_measurements_trouser_size_usable',
+    sql`${t.trouserSize} is null or (btrim(${t.trouserSize}) <> '' and length(${t.trouserSize}) <= 40)`),
+  check('performer_measurements_measured_by_usable',
+    sql`${t.measuredBy} is null or (btrim(${t.measuredBy}) <> '' and length(${t.measuredBy}) <= 120)`),
   check(
     'performer_measurements_nonnegative',
     sql`(${t.heightCm} is null or ${t.heightCm} >= 0)
@@ -752,7 +814,17 @@ export const performerMeasurements = pgTable('performer_measurements', {
     and (${t.inseamCm} is null or ${t.inseamCm} >= 0)
     and (${t.neckCm} is null or ${t.neckCm} >= 0)
     and (${t.armLengthCm} is null or ${t.armLengthCm} >= 0)
-    and (${t.thighCm} is null or ${t.thighCm} >= 0)`,
+    and (${t.thighCm} is null or ${t.thighCm} >= 0)
+    and (${t.headCm} is null or ${t.headCm} >= 0)
+    and (${t.upperBustCm} is null or ${t.upperBustCm} >= 0)
+    and (${t.underBustCm} is null or ${t.underBustCm} >= 0)
+    and (${t.bicepCm} is null or ${t.bicepCm} >= 0)
+    and (${t.wristCm} is null or ${t.wristCm} >= 0)
+    and (${t.kneeCm} is null or ${t.kneeCm} >= 0)
+    and (${t.calfCm} is null or ${t.calfCm} >= 0)
+    and (${t.ankleCm} is null or ${t.ankleCm} >= 0)
+    and (${t.backLengthCm} is null or ${t.backLengthCm} >= 0)
+    and (${t.outseamCm} is null or ${t.outseamCm} >= 0)`,
   ),
   check('performer_measurements_notes_short',
     sql`${t.notes} is null or length(${t.notes}) <= 2000`),
@@ -1299,6 +1371,17 @@ export const specificationPoms = pgTable('specification_poms', {
   anchorBx: numeric('anchor_bx', { precision: 7, scale: 6 }),
   anchorBy: numeric('anchor_by', { precision: 7, scale: 6 }),
 
+  /**
+   * WHERE THE NUMBER CAME FROM (0131): `typed`, `sketch` (two points placed on
+   * the grid or a photo), `preset`, `projection` (saved from Live Body) or
+   * `copied` (from a character's or an actor's measurements). NULL means the
+   * row was written before 0131 and prints "source not recorded".
+   */
+  valueSource: text('value_source'),
+  /** Where the tolerance came from (0131): `house`, `block`, `fabric`,
+   * `fitting` or `typed`. NULL prints "source not stated". */
+  toleranceSource: text('tolerance_source'),
+
   createdAt,
   updatedAt,
 }, (t) => [
@@ -1355,6 +1438,15 @@ export const specificationPoms = pgTable('specification_poms', {
         and (${t.anchorAy} is null or (${t.anchorAy} >= 0 and ${t.anchorAy} <= 1))
         and (${t.anchorBx} is null or (${t.anchorBx} >= 0 and ${t.anchorBx} <= 1))
         and (${t.anchorBy} is null or (${t.anchorBy} >= 0 and ${t.anchorBy} <= 1))`,
+  ),
+  /** 0131. NULLABLE — written before 0131 — so the NULL arm comes first. */
+  check(
+    'specification_poms_value_source_valid',
+    sql`${t.valueSource} is null or ${t.valueSource} in ('typed','sketch','preset','projection','copied')`,
+  ),
+  check(
+    'specification_poms_tolerance_source_valid',
+    sql`${t.toleranceSource} is null or ${t.toleranceSource} in ('house','block','fabric','fitting','typed')`,
   ),
 ]);
 
@@ -4435,6 +4527,36 @@ export const tailorRequestFiles = pgTable('tailor_request_files', {
   fileName: text('file_name').notNull(),
   createdAt,
 }, (t) => [index('tailor_request_files_message_idx').on(t.messageId)]);
+
+/**
+ * 0131. One character's measurements AS SENT to a workshop — when the request
+ * was created, or when "Send the update" was pressed. Append-only: a trigger
+ * refuses every UPDATE except the foreign key's own SET NULL when the
+ * character is removed, and a correction is a new row naming the old one in
+ * `supersedes_id`. `numbers` holds 0131's columns in centimetres, at capture.
+ */
+export const tailorRequestMeasurements = pgTable('tailor_request_measurements', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  requestId: uuid('request_id').notNull().references(() => tailorRequests.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  characterName: text('character_name').notNull(),
+  numbers: jsonb('numbers').notNull(),
+  build: text('build'),
+  measuredOn: date('measured_on'),
+  measuredBy: text('measured_by'),
+  supersedesId: uuid('supersedes_id').references((): AnyPgColumn => tailorRequestMeasurements.id),
+  capturedBy: uuid('captured_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  capturedAt: timestamp('captured_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('tailor_request_measurements_request').on(t.requestId, t.capturedAt),
+  index('tailor_request_measurements_org').on(t.orgId),
+  check('trm_numbers_object', sql`${t.numbers} is not null and jsonb_typeof(${t.numbers}) = 'object'`),
+  check('trm_build_valid', sql`${t.build} is null or ${t.build} in ('man','woman','child')`),
+  check('trm_name_usable', sql`btrim(${t.characterName}) <> '' and length(${t.characterName}) <= 200`),
+  check('trm_measured_by_usable',
+    sql`${t.measuredBy} is null or (btrim(${t.measuredBy}) <> '' and length(${t.measuredBy}) <= 120)`),
+]);
 
 /** 0112. An org's own garment types; the nine built-in ones are a constant in code. */
 export const garmentMeasureTypes = pgTable('garment_measure_types', {
