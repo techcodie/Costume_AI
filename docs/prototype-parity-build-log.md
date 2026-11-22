@@ -5143,7 +5143,7 @@ drift only). Care messages and call requests had no handled state.
 
 **Outside facts, read on 23 Nov 2026.**
 
-- Anthropic List Models — `GET https://api.anthropic.com/v1/models`, `limit` 1–1000; https://platform.claude.com/docs/en/api/models-list (moved from docs.anthropic.com). Its example authenticates with `Authorization: Bearer` and `anthropic-version: 2026-10-21`; the check sends `x-api-key` (as this repository's adapter in `@costume/llm` does) with that version. Billing for listing is not stated on the page.
+- Anthropic List Models — `GET https://api.anthropic.com/v1/models`, `limit` 1–1000; https://docs.anthropic.com/en/api/models-list (it redirects to the provider's platform documentation, read there). Its example authenticates with `Authorization: Bearer` and `anthropic-version: 2026-10-21`; the check sends `x-api-key` (as this repository's adapter in `@costume/llm` does) with that version. Billing for listing is not stated on the page.
 - OpenAI List models — `GET https://api.openai.com/v1/models`, `Authorization: Bearer`; https://developers.openai.com/api/reference/resources/models/methods/list. Cost not stated on the page.
 - Razorpay Fetch All Plans — `GET https://api.razorpay.com/v1/plans`, Basic auth with key id and secret, `count` 1–100 (default 10); https://razorpay.com/docs/api/payments/subscriptions/fetch-all-plans/.
 - ZIP format: PKWARE APPNOTE 6.3.10 (local header, central directory, end record); not looked up again — the reader in `org/zip.ts` checks every entry's CRC against zlib's.
