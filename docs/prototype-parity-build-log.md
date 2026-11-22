@@ -3840,3 +3840,174 @@ apps/web  playwright proposal-picker, designer-house-projects, chrome, class-pre
 apps/web  playwright proposal-picker, designer-house-projects
                                                  4 passed (1.5m)
 ```
+
+**Decisions and deviations (13c).**
+- The book's page labels are fixed in `ScriptBook` itself, so My Canvas's
+  reader, the costume sheet's script and the Scripts tab's viewer all say the
+  same thing (CLAUDE.md: a provenance marker everywhere the fact appears, or
+  nowhere). A page prints the label the parser read off it — where a scene
+  starts or ends on that page (`printedPageStart`/`printedPageEnd`) — and our
+  count, marked "(our count)", where none reached it, in its corner and in the
+  line under the book (`lib/page-labels.ts`). Nothing is counted on from a
+  neighbouring page: a numbering that skips (12, 12A, 13) makes that a guess.
+  `data-page` stays the parser's page, so `book-paginates-from-the-parser`
+  checks what it checked.
+- The pane is one read of every production and its scripts
+  (`GET /v1/script-shelf`), unpaged; a production with no script is a row
+  ("No script attached") with Upload. Upload switches the session's
+  production (`/api/projects/switch`) and opens `/scene`: Scene Studio is
+  Ritik's and unchanged, and its upload is where the parser reads a script.
+- The viewer reads every scene of the script, following the cursor
+  (`/api/script-book/<id>`, `loadScenes`). The HTML's Letterhead and Share
+  only showed a notice and are not drawn; "Download A4 PDF" is My Canvas's
+  reader, linked from the viewer.
+- The tab is drawn by `PageShell` (a shared surface) on Designer pages for
+  members. It is 30 px wide at the right edge; the 40 px content padding and
+  the move into "More" under 700 px are Prompt 17's layout work (08-ui 17.5).
+
+**Mutation check (13c).** With the shelf leaving out productions that have no
+script, `script-shelf.test.ts` failed —
+`× GET /v1/script-shelf > lists every production, each with its scripts newest first and the parser’s own figures`
+(`Tests  1 failed | 1 passed (2)`). Restored.
+
+**Outside facts (13d), read on 22 November 2026 (A.9 rule 4).**
+- `npm view pptxgenjs`: version 4.0.1 (published 2025-06-26), licence MIT.
+- https://gitbrent.github.io/PptxGenJS/docs/usage-saving/ — `writeFile({ fileName })`
+  returns a promise and, in a browser, downloads the file with the PowerPoint
+  type; `write({ outputType })` for a blob.
+- https://gitbrent.github.io/PptxGenJS/docs/api-text/ — `addText` takes a
+  string or `[{ text, options }]`; `bullet`, `breakLine`, `fontSize`, `bold`,
+  `color` (hex without "#"), `valign`; positions in inches.
+
+**Decisions and deviations (13d).**
+- `pptxgenjs` is added to apps/web's dependencies (D40: bundled, never from a
+  CDN; the HTML loaded 3.12.0 from cdnjs). Reason for the dependency: the
+  pack's PowerPoint export, from research and the proposal, in the browser.
+  It is imported only when a deck is asked for.
+- Its ES build reaches `node:fs` and `node:https` through `import()` calls it
+  makes only under Node, and webpack refuses the `node:` scheme in a browser
+  build before the package's `browser` map applies. `next.config.mjs` (a
+  shared surface) drops the scheme for the browser build only, so both
+  resolve to nothing there; the server build is unchanged.
+- A deck is data (`lib/pptx.ts`): research's (`researchDeck`) is a title
+  slide, the answer under "Written by … from N of your sources" with each
+  paragraph's citations, and a sources slide — or, with no answer written,
+  what was found, said to be found and not written. The proposal's
+  (`lib/proposal-deck.ts`) is a title slide and one slide per section
+  switched on, in the page's words, "(our count)" on our scene numbers, and
+  a team that could not be read said to be unread. A list longer than a slide
+  continues on the next one, "(continued)", rather than being cut. Pictures
+  stay in the printed proposal; the deck names each reference.
+- Found while testing: `writtenBy` said "from 1 of your source". It is
+  "N of your sources" for every N (Appendix D); fixed in its own commit.
+- Found by the build: `lib/proposal.ts` reads the session on the server, so
+  the page could not import its new amounts helper without pulling server
+  code into the browser; the helper moved to `lib/amounts.ts`.
+
+**Decisions and deviations (13e).**
+- One read-only aggregate, `GET /v1/projects/:id/proposal-figures`, does the
+  sums; the page adds nothing up. A look is a character's costume; its
+  garments are the ones its own list names (filled component slots and
+  accessories). Per scene: the looks made for that scene, by their derived
+  key; a look naming a scene the script no longer has is counted on the page.
+- Cost per character: the budget plan's lines on the script the proposal
+  shows, PER CURRENCY — each currency its own amount, never one total. Only
+  lines whose costume change the script still derives count (the plan's own
+  rule; its orphans are named on the budget page). A change's cue is matched
+  to the roster by the character's `normalized` cue, the link the portals
+  use; model-made aliases are not used to move money between characters. A
+  cue no roster character carries is shown with its amounts as unmatched.
+- "To review" is every look not yet approved, by its newest round, shown in
+  the Characters section with its status; the Scenes section counts scenes,
+  characters, looks, garments and looks to review. The HTML's "Est. ₹X" per
+  character is "Budget plan: ₹… · $…" from the plan's lines, or "No budget
+  lines tagged to <character>".
+- The sections stay the nine `proposals_sections_known` allows: the new
+  figures live inside Characters and Scenes, so no migration touches 0120.
+
+**Decisions and deviations (13h).**
+- `components/LookSketch.tsx` is `lookSVG`, path for path. The kind is the
+  HTML's `lookKind` rules, in its order, on the look's name and then the
+  garments its list names; nothing matching draws the coat, as `lookSVG`
+  falls back to. The colours are the look's chosen primary, secondary and
+  accent; a colour nobody chose is drawn in stone, and a look with no colour
+  at all is labelled "Sketch — this look has no colours chosen yet" instead
+  of "Sketch from the look's colours", which would not be true of it. The
+  figure's paper, skin, hair and shadow are the HTML's drawing colours, kept
+  in `lib/look-sketch.ts` as the drawing's own, not as tokens.
+- Drawn where a look has no picture: the look review (both the designer's
+  desk and the reviewers' portal, which share `Review`), the cast portal's
+  scene ("No picture yet" before), and the proposal's character cards (the
+  HTML's `pc-art`: the character's first look, its review picture where one
+  was added). The facts travel as additive `sketch` fields on the look-review
+  and cast-scene reads and the proposal figures (`apps/api/src/look-sketch.ts`).
+- The label is also the svg's accessible name ("<look>: Sketch from the
+  look's colours"), so a screen reader hears what the eye reads.
+
+**Mutation check (13h).** With `sketchOf` making up a grey for a colour nobody
+chose, `look-sketch.test.ts` failed —
+`× sketchOf > takes the chosen colours and the garment list, slots first, then accessories`
+and `× sketchOf > makes up nothing for a look with no config, or a colour that is not one`
+(`Tests  2 failed (2)`). Restored.
+
+**Outside facts (13f), looked for on 22 November 2026 (A.9 rule 4), and what
+could be read.**
+- JIS L 4005:2023, "Sizing systems for women's garments" (revised 2023-03-20,
+  replacing JIS L 4005:2001; English edition 2024-06): its free preview at
+  https://webdesk.jsa.or.jp/preview/pre_jis_l_04005_000_000_2023_e_ed10_ch.pdf
+  carries the title, contents, foreword and clauses 1–3, and stops before the
+  size tables. JIS L 4004:2023 (men's) has the same kind of preview.
+- The Bureau of Indian Standards' catalogue lists the size-designation
+  standards IS 14853:2000 (men's and boys' outerwear, now superseded by
+  IS/ISO 8559-2:2017), IS 14854:2000 (women's and girls' outerwear), IS
+  14455:1997 (infants'), and for footwear IS 1638:1969 (sizes and fitting)
+  and IS 8751 (Mondopoint); their texts were not readable in this session.
+  India's proposed "Bha" footwear sizes were found only in news reports, not
+  as a published standard.
+- No conversion table across India, the UK, the US, the EU and Japan could be
+  read from a published standard. So, by the pack's own rule ("a table
+  without a source is not shipped"), no table is shipped: `SIZE_TABLES` is
+  empty, the page says why, and `hasSource` guards every table added later.
+  To ship them, the owner obtains the standards (JIS L 4005/4004:2023 from
+  JSA; EN 13402-3; ASTM's apparel size standards; ISO/TS 19407 for
+  footwear; the BIS standards above) and each table is typed from its text.
+
+**Decisions and deviations (13f).**
+- `/size-universe` is in My Space right after Sizes & Measurements, for every
+  role (`role-nav.ts` EVERYONE), with a globe icon (the HTML's 🌐). The
+  banner "Size guides · Body types · Conversions" is the page's purpose line.
+- Body shapes read `BODY_TYPES` and the measurement kinds (`KIND_LABEL`,
+  `KIND_NOTE`) from the body simulation's modules, unchanged, with which of
+  the app's measurements is of each kind. Prompt 14 adds a drawn figure.
+- Your cast's sizes: `GET /v1/size-universe/cast`, every character of every
+  production (unpaged), in centimetres as kept, "Not measured yet" where no
+  measurements row exists, filterable by production, each linking to
+  `/characters/<id>`. A guest's token is refused, and the page says the list
+  is the costume team's.
+- The sidebar count goes from 30 to 31: `scene-studio.spec.ts`'s tripwire and
+  `navigation.spec.ts`'s group list change with the reason written beside
+  them, as Update 4 did; `reachability.spec.ts` lists the page.
+
+**Mutation check (13f).** With the cast read joining measurements instead of
+left-joining them (so an unmeasured character vanished),
+`size-universe.test.ts` failed — `× GET /v1/size-universe/cast > lists every character of every production, measured or not, with nothing filled in`,
+`× … answers one production alone` and `× … another organisation’s production is not found, and it sees none of these characters`
+(`Failed Tests 3`). Restored.
+
+**Decisions and deviations (13g).** The guide band shows the HTML's banner —
+"Section guide", title, sentence, "✦ Ask Costume AI", Hide and the three
+tiles — where its words are true: Designer House, Projects, Characters, the
+Production House Directory, the Tailor Network, Patterns, Articles &
+knowledge, the Shop, the Discussion room, Freelancers (the HTML's title for
+the Community page) and the Marketplace (`lib/section-banners.ts`). These keep
+`lib/help.ts`'s three steps, because the HTML's banner claims something the
+app does not do: My Canvas ("lookbooks, posters and social content"),
+Content Types ("Generate"), Mood boards ("Lock & send"), Budgeting ("by
+scene"), Reports ("approvals you can share"), Billing ("Send"), Courier
+Partners ("Book pickup"), Inventory ("what to reorder"), Movie Merchandise
+(the letterhead PDF is the production's merchandise plan, not this page),
+Tailor Requests (the HTML's banner is the workshop's inbox), Sizes &
+Measurements ("Share with tailors" is Prompt 14's snapshots) and Size
+Universe ("this page is reserved"). The portals carry no page guide, so the
+HTML's portal banners have no band to go in; Scene Studio still has none
+(Ritik's). Every other page with a guide keeps its steps (no SB entry).
