@@ -207,3 +207,133 @@
   border-radius: 12px; box-shadow: var(--shadow-3); font-size: 13.5px;
   animation-duration: var(--dur-2); animation-timing-function: var(--ease);
 }
+
+/* ══ THE COMPONENTS (17.6): restyled once, so every screen inherits ══ */
+
+/* ── buttons ───────────────────────────────────────────────────────────────
+ * Primary: 40px (36px compact), radius 12, navy, Inter 600 14px; hover lifts
+ * with --shadow-2. No navy hard-coded edge (the old #0f2743 border is gone). */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 12px;
+  font: 600 14px var(--font-sans); white-space: nowrap;
+  transition: background var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+}
+.button:hover:not(:disabled) { box-shadow: var(--shadow-2); }
+.button--sm, .button--small { height: 36px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+/* Ghost: the card ground, one rule, secondary ink; the edge turns navy on hover. */
+.button--ghost {
+  background: var(--surface); color: var(--ink-secondary); border: 1px solid var(--rule); box-shadow: none;
+}
+.button--ghost:hover:not(:disabled) { border-color: var(--accent); box-shadow: none; }
+.button--danger:hover:not(:disabled) { box-shadow: none; }
+/* THE one special action: the gold pill. Only "Prepare a proposal",
+   "Choose <plan>" and the sign-in's primary wear it (17.6). */
+.button--gold {
+  background: var(--pill-gold-bg); color: var(--pill-gold-ink); border: 0; border-radius: var(--radius-pill);
+  font-weight: 700; font-size: 13px; padding: 0 18px;
+  box-shadow: 0 6px 16px -8px rgba(196, 138, 44, .8);
+}
+.button--gold:hover:not(:disabled) { background: var(--pill-gold-bg); filter: brightness(1.03); box-shadow: 0 10px 24px -10px rgba(196, 138, 44, .9); }
+
+/* ── chips and pills: 28px, a pill's corners, 12.5px Inter 600 ──────────── */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 11px;
+  border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--rule-soft);
+  font: 600 12.5px var(--font-sans); color: var(--ink-secondary);
+}
+.chip:hover { border-color: var(--accent); color: var(--ink-secondary); }
+/* Selected: navy text on the panel ground with a navy edge — not a filled block. */
+.chip.is-active { background: var(--panel); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* ── tabs: text tabs, a 2px gold underline on the current one ───────────── */
+.ptabs {
+  gap: 24px; padding: 8px 0 0; margin: 0 0 18px; border: 0;
+  border-bottom: 1px solid var(--rule-soft); border-radius: 0;
+  /* The bar is sticky (parity.css), so it keeps the page's ground behind it. */
+  background: var(--ground);
+}
+.ptabs__tab {
+  padding: 0 0 11px; border-radius: 0; background: none; color: var(--ink-tertiary);
+  font: 600 13.5px var(--font-sans);
+}
+.ptabs__tab:hover { background: none; color: var(--ink-secondary); }
+.ptabs__tab.is-current { background: none; color: var(--accent); box-shadow: inset 0 -2px 0 var(--highlight); }
+.ptabs__count {
+  font-family: var(--font-sans); font-variant-numeric: tabular-nums; border-radius: var(--radius-pill);
+  background: var(--panel); border: 1px solid var(--rule-faint); color: var(--ink-secondary);
+}
+.ptabs__tab.is-current .ptabs__count { background: var(--panel); color: var(--accent); }
+.ptabs--profile { gap: 20px; padding: 0; margin-bottom: 14px; background: none; border-radius: 0; }
+.ptabs--profile .ptabs__tab { padding: 0 0 10px; border-radius: 0; color: var(--ink-tertiary); }
+.ptabs--profile .ptabs__tab.is-current { color: var(--accent); }
+.ptabs__tab:focus-visible { box-shadow: var(--focus-ring); border-radius: 6px; }
+@media (max-width: 767px) {
+  .ptabs { gap: 18px; }
+}
+
+/* ── inputs: 40px, radius 10, one rule; the label above in 12px Inter 600 ── */
+.field__label {
+  font: 600 12px var(--font-sans); letter-spacing: .01em; text-transform: none; color: var(--ink-label);
+}
+.field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]),
+.field select, .field textarea, .field__input, .phx__input {
+  min-height: 40px; border-radius: 10px; border: 1px solid var(--rule); background: var(--surface);
+  font: 400 14px var(--font-sans); color: var(--ink);
+}
+.field textarea { padding: 10px 12px; }
+.field input:focus, .field select:focus, .field textarea:focus, .field__input:focus, .phx__input:focus-visible {
+  outline: none; border-color: var(--accent); box-shadow: var(--focus-ring);
+}
+.field__error { color: var(--warn-ink); font-size: 13px; }
+
+/* ── panels and cards ──────────────────────────────────────────────────── */
+.panel { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1); }
+.panel__headline { font-size: var(--size-h3); }
+/* An empty state: a 48px colour icon, one sentence, one action. The icon is
+   the section's own (PageShell sets --area-icon from lib/area-icons.ts). */
+.panel--empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.panel--empty::before {
+  content: ''; display: block; width: 48px; height: 48px; margin-bottom: 4px;
+  background: var(--area-icon, url('/icons/fluent/file-folder.svg')) center / contain no-repeat;
+}
+
+/* ── KPI cards: a kicker, a 34px Fraunces figure, one line of context, and a
+ * 3px top border in the meaning colour (never decoration) ── */
+.dhome__tile {
+  gap: 6px; padding: 14px 16px; border: 1px solid var(--rule-soft); border-top: 3px solid var(--accent);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+}
+/* The approved design's alternation (Prussian first, ochre second — Update 2,
+   Prompt 2b, C.3), moved from the left edge to the top. No role colour here:
+   a generic tile cannot say which role a figure belongs to. */
+.dhome__tile:nth-child(2) { border-left-color: var(--rule-soft); border-top-color: var(--highlight); }
+.dhome__tile dt { font-size: 11px; letter-spacing: .12em; }
+.dhome__tile dd, .dhome__tile strong { font-size: var(--size-display-3); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.dhome__tile small { font-size: 12.5px; }
+
+/* ── production posters: the HTML's posterBG by content type, with a shade
+ * under the title so white text clears AA on the light end of each tone ── */
+.dhp__poster { background: linear-gradient(135deg, #1b3a5c, #2d5179); }
+.dhp__poster[data-type="series"], .dhp__poster[data-type="tv_series"] { background: linear-gradient(135deg, #4a5d3f, #6b7f5c); }
+.dhp__poster[data-type="ott"], .dhp__poster[data-type="ott_series"] { background: linear-gradient(135deg, #5a3a2e, #8a5a3c); }
+.dhp__poster[data-type="web_series"] { background: linear-gradient(135deg, #2e4a5a, #4b7186); }
+.dhp__poster[data-type="ad_film"], .dhp__poster[data-type="commercial"] {
+  background: linear-gradient(180deg, transparent 35%, rgba(20, 14, 4, .45)), linear-gradient(135deg, #7a5a1f, #c48a2c);
+}
+.dhp__poster--lg { border-radius: var(--radius-card); box-shadow: var(--shadow-2); }
+
+/* ── dialogs: focus-trapped (native <dialog>), --shadow-3, radius 18 ────── */
+:is(.sidebar__dialog, .tsend__dialog, .tlib__dialog, .ppk, .care-train) { border-radius: var(--radius-panel); box-shadow: var(--shadow-3); }
+
+/* ── skeletons: panel-coloured; the shimmer only without reduced motion ── */
+.sizes-skeleton__block { border-radius: 12px; }
+
+/* ── the guide band (Prompt 13g): calm, hideable ───────────────────────── */
+.sguide { border-color: var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1); }
+/* A step is clamped to two lines; its bottom padding used to show the top of a
+   third. A border in the step's own colour keeps the room without the peek. */
+.sguide__step { padding-bottom: 0; border-bottom: 6px solid var(--panel); }
+
+/* ── tables and figures: tabular numbers ──────────────────────────────── */
+table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tabular-nums; }

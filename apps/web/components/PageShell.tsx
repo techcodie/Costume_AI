@@ -108,6 +108,7 @@ import type { UsageAnswer } from '../lib/plans';
 import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
+import { areaIcon } from '../lib/area-icons';
 import type { CareState } from '../lib/care';
 import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
@@ -248,7 +249,8 @@ export async function PageShell({
   return (
     /* One read of the care details for the strip and the sidebar (Update 5, Prompt 12). Wrapped without re-indenting the shell. */
     <CareProvider value={care}>
-    <div className="shell">
+    {/* The section's colour icon, for its empty states (Update 5, Prompt 17.4; lib/area-icons.ts). */}
+    <div className="shell" style={{ '--area-icon': `url('/icons/fluent/${areaIcon(lit ?? active)}.svg')` } as React.CSSProperties}>
       <a className="pageshell__skip" href="#main">Skip to content</a>
       {students
         ? <StudentNav active={active} />
