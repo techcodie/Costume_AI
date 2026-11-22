@@ -19,113 +19,43 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
+import {
+  FACT_COLUMN, MEASUREMENT_NUMERIC_FIELDS, NUMERIC_COLUMN, SHARED_COLUMNS,
+  readFacts, readNumbers, readText, sharedFieldsOf, type SharedRow,
+} from '../body/measurement-columns.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Every linear measurement, stored in CENTIMETRES.
- *
- * One list, used for validation, for the INSERT and for the response, so a
- * field cannot be added to the table and silently skipped by the writer — the
- * failure that would produce is a form that saves nine of ten fields and
- * reports success.
- *
- * `preferred_unit` is a DISPLAY preference and is not in here: the client
- * converts for the cm/in toggle, and storage never forks into two values for
- * one fact.
+ * EVERY COLUMN OF A CHARACTER'S PROFILE, in one list, used for the SELECT, the
+ * INSERT and the response — so a field cannot be added to the table and
+ * silently skipped by the writer, which would be a form that saves nine of ten
+ * fields and reports success. The shared list lives in
+ * `body/measurement-columns.ts` because the performer routes copy every one of
+ * these columns too. `measured_on` is read as text: a `date` has no time zone,
+ * and a driver turning it into a midnight somewhere is how a day moves.
  */
-export const MEASUREMENT_NUMERIC_FIELDS = [
-  'heightCm', 'weightKg', 'chestCm', 'waistCm', 'hipsCm', 'shoulderWidthCm',
-  'sleeveLengthCm', 'inseamCm', 'neckCm', 'armLengthCm', 'thighCm',
-] as const;
+const MEASUREMENT_SELECT = [
+  'character_id',
+  ...SHARED_COLUMNS.map((c) => (c === 'measured_on' ? 'measured_on::text as measured_on' : c)),
+  'notes', 'updated_at',
+].join(', ');
 
-export type MeasurementNumericField = (typeof MEASUREMENT_NUMERIC_FIELDS)[number];
-
-interface MeasurementRow {
-  character_id: string;
-  height_cm: string | null;
-  weight_kg: string | null;
-  body_type: string | null;
-  chest_cm: string | null;
-  waist_cm: string | null;
-  hips_cm: string | null;
-  shoulder_width_cm: string | null;
-  sleeve_length_cm: string | null;
-  inseam_cm: string | null;
-  neck_cm: string | null;
-  arm_length_cm: string | null;
-  thigh_cm: string | null;
-  shoe_size: string | null;
-  preferred_unit: string;
-  notes: string | null;
-  updated_at: Date | string;
-}
+type MeasurementRow = SharedRow & { character_id: string; notes: string | null; updated_at: Date | string };
 
 /**
- * numeric comes back from postgres.js as a STRING, deliberately — it holds
- * values a float cannot represent exactly. Measurements are one decimal place
- * and safely a number, so they are converted once, here, rather than each
- * consumer guessing which it received.
+ * A profile on the wire. Numbers are converted from postgres.js's strings once,
+ * in `sharedFieldsOf`, rather than each consumer guessing which it received.
  */
-function toNumber(value: string | null): number | null {
-  if (value === null) return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-
 export function toMeasurements(row: MeasurementRow): Record<string, unknown> {
   return {
     characterId: row.character_id,
-    heightCm: toNumber(row.height_cm),
-    weightKg: toNumber(row.weight_kg),
-    bodyType: row.body_type,
-    chestCm: toNumber(row.chest_cm),
-    waistCm: toNumber(row.waist_cm),
-    hipsCm: toNumber(row.hips_cm),
-    shoulderWidthCm: toNumber(row.shoulder_width_cm),
-    sleeveLengthCm: toNumber(row.sleeve_length_cm),
-    inseamCm: toNumber(row.inseam_cm),
-    neckCm: toNumber(row.neck_cm),
-    armLengthCm: toNumber(row.arm_length_cm),
-    thighCm: toNumber(row.thigh_cm),
-    shoeSize: row.shoe_size,
-    preferredUnit: row.preferred_unit,
+    ...sharedFieldsOf(row),
     notes: row.notes,
     updatedAt: row.updated_at instanceof Date
       ? row.updated_at.toISOString()
       : String(row.updated_at),
   };
-}
-
-/**
- * One numeric field off the request body.
- *
- * Three outcomes, and the middle one is the one that matters: a field the
- * client did not send at all and a field it sent as empty both mean NOT
- * RECORDED, and both store null. Only a value that is present and unusable is
- * an error — sending `""` for a measurement nobody has taken yet is normal use,
- * not a mistake to reject.
- */
-export function readNumeric(
-  raw: unknown,
-  field: string,
-): { ok: true; value: number | null } | { ok: false; error: string } {
-  if (raw === undefined || raw === null || raw === '') return { ok: true, value: null };
-  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
-  if (!Number.isFinite(n)) {
-    return { ok: false, error: `${field} must be a number` };
-  }
-  // Negative lengths are the validation the database also refuses, checked here
-  // so the client gets a field name rather than a constraint violation.
-  if (n < 0) return { ok: false, error: `${field} cannot be negative` };
-  if (n > 999) return { ok: false, error: `${field} is out of range` };
-  return { ok: true, value: n };
-}
-
-export function readText(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  return trimmed === '' ? null : trimmed;
 }
 
 /** The roster query, shared by the project list and the single-character read. */
@@ -254,9 +184,7 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
 
     const [measurements, costumes, appearances] = await Promise.all([
       tx<MeasurementRow[]>`
-        select character_id, height_cm, weight_kg, body_type, chest_cm, waist_cm,
-               hips_cm, shoulder_width_cm, sleeve_length_cm, inseam_cm, neck_cm,
-               arm_length_cm, thigh_cm, shoe_size, preferred_unit, notes, updated_at
+        select ${tx.unsafe(MEASUREMENT_SELECT)}
         from character_measurements where character_id = ${characterId}::uuid`,
       tx<CostumeListRow[]>`
         select ${tx.unsafe(SELECT_COLUMNS)}
@@ -310,9 +238,7 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (character === null) return reply.code(404).send({ error: 'character not found' });
 
     const rows = await tx<MeasurementRow[]>`
-      select character_id, height_cm, weight_kg, body_type, chest_cm, waist_cm,
-             hips_cm, shoulder_width_cm, sleeve_length_cm, inseam_cm, neck_cm,
-             arm_length_cm, thigh_cm, shoe_size, preferred_unit, notes, updated_at
+      select ${tx.unsafe(MEASUREMENT_SELECT)}
       from character_measurements where character_id = ${characterId}::uuid`;
     const row = rows[0];
     /**
@@ -349,55 +275,38 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
     // EVERY field is validated before ANY is written. Reporting the first
     // error and stopping would make a form with two bad fields take two
     // round trips to fix.
-    const values: Record<MeasurementNumericField, number | null> = {} as Record<
-      MeasurementNumericField, number | null
-    >;
-    const errors: string[] = [];
-    for (const field of MEASUREMENT_NUMERIC_FIELDS) {
-      const parsed = readNumeric(body[field], field);
-      if (parsed.ok) values[field] = parsed.value;
-      else errors.push(parsed.error);
-    }
-    if (errors.length > 0) {
+    const numbers = readNumbers(body);
+    const facts = readFacts(body);
+    const errors = [...(numbers.ok ? [] : numbers.errors), ...(facts.ok ? [] : facts.errors)];
+    if (!numbers.ok || !facts.ok || errors.length > 0) {
       return reply.code(400).send({ error: 'invalid measurements', detail: errors });
     }
 
     const preferredUnit = body['preferredUnit'] === 'in' ? 'in' : 'cm';
 
-    const [row] = await tx<MeasurementRow[]>`
-      insert into character_measurements (
-        org_id, project_id, character_id,
-        height_cm, weight_kg, body_type, chest_cm, waist_cm, hips_cm,
-        shoulder_width_cm, sleeve_length_cm, inseam_cm, neck_cm, arm_length_cm,
-        thigh_cm, shoe_size, preferred_unit, notes
-      ) values (
-        ${membership.orgId}::uuid, ${found.project_id}::uuid, ${characterId}::uuid,
-        ${values.heightCm}, ${values.weightKg}, ${readText(body['bodyType'])},
-        ${values.chestCm}, ${values.waistCm}, ${values.hipsCm},
-        ${values.shoulderWidthCm}, ${values.sleeveLengthCm}, ${values.inseamCm},
-        ${values.neckCm}, ${values.armLengthCm}, ${values.thighCm},
-        ${readText(body['shoeSize'])}, ${preferredUnit}, ${readText(body['notes'])}
-      )
-      on conflict (character_id) do update set
-        height_cm = excluded.height_cm,
-        weight_kg = excluded.weight_kg,
-        body_type = excluded.body_type,
-        chest_cm = excluded.chest_cm,
-        waist_cm = excluded.waist_cm,
-        hips_cm = excluded.hips_cm,
-        shoulder_width_cm = excluded.shoulder_width_cm,
-        sleeve_length_cm = excluded.sleeve_length_cm,
-        inseam_cm = excluded.inseam_cm,
-        neck_cm = excluded.neck_cm,
-        arm_length_cm = excluded.arm_length_cm,
-        thigh_cm = excluded.thigh_cm,
-        shoe_size = excluded.shoe_size,
-        preferred_unit = excluded.preferred_unit,
-        notes = excluded.notes,
-        updated_at = now()
-      returning character_id, height_cm, weight_kg, body_type, chest_cm, waist_cm,
-                hips_cm, shoulder_width_cm, sleeve_length_cm, inseam_cm, neck_cm,
-                arm_length_cm, thigh_cm, shoe_size, preferred_unit, notes, updated_at`;
+    /* One row of (column, value) pairs, built from the shared column list so
+       the writer cannot skip a column the table has. Column names are
+       constants from that list; every value is a parameter. */
+    const written: [string, unknown][] = [
+      ...MEASUREMENT_NUMERIC_FIELDS.map((f): [string, unknown] => [NUMERIC_COLUMN[f], numbers.values[f]]),
+      ['body_type', readText(body['bodyType'])],
+      ['shoe_size', readText(body['shoeSize'])],
+      ['preferred_unit', preferredUnit],
+      ...(Object.entries(FACT_COLUMN) as [keyof typeof FACT_COLUMN, string][])
+        .map(([field, column]): [string, unknown] => [column, facts.values[field]]),
+      ['notes', readText(body['notes'])],
+      ['updated_by', membership.userId],
+    ];
+    const columns = ['org_id', 'project_id', 'character_id', ...written.map(([c]) => c)];
+    const values = [membership.orgId, found.project_id, characterId, ...written.map(([, v]) => v)];
+    const [row] = await tx.unsafe<MeasurementRow[]>(
+      `insert into character_measurements (${columns.join(', ')})
+       values (${values.map((_, i) => `$${i + 1}`).join(', ')})
+       on conflict (character_id) do update set
+         ${written.map(([c]) => `${c} = excluded.${c}`).join(', ')}, updated_at = now()
+       returning ${MEASUREMENT_SELECT}`,
+      values as never[],
+    );
     if (row === undefined) throw new Error('measurement upsert returned no row');
 
     return reply.code(200).send({ characterId, measurements: toMeasurements(row) });
