@@ -3728,7 +3728,7 @@ existed:
 - [x] 12a. `0129_care.sql`: the four care keys and their CHECKs, `training_videos`, the administrators' and the public functions; Drizzle; every CHECK refused by name
 - [x] 12b. The API: the care details for every page and for a signed-out visitor, the care settings for administrators, training videos measured with ffprobe
 - [x] 12c. The screens: the care strip and popover, the sidebar's care button and line, `/care` made real, the training videos pane and the Library's folder
-- [ ] 12d. `/admin/settings` (the care details) and `/admin/training`
+- [x] 12d. `/admin/settings` (the care details) and `/admin/training`
 - [ ] Tests, mutation checks and the runner's lines (below)
 
 **Decisions taken (Prompt 12).**
@@ -3868,6 +3868,14 @@ existed:
   refused `/v1/care`), not the Students workspace (it has no Menu bar), not
   signed out. "Post a lead" is shown to the roles that see Freelance gigs
   (`lib/role-nav.ts`: hidden, not forbidden).
+- 12c, for Ritik: the strip is drawn on Scene Studio's pages too, as
+  preview36 draws it on every section. It is `PageShell`'s chrome, like the
+  Menu bar above it, and changes none of Scene Studio's files; the section
+  guide band stays off those pages as before. If he would rather keep that
+  screen exactly as it was, one condition in `PageShell` (`lit !== 'scene'`)
+  takes the strip off it — the sidebar's care button then has no popover to
+  open there, so it would want the same condition. `scene-studio-in-flow.spec.ts`
+  (the layout checks around the studio) runs with the strip in the final run.
 - 12c: the phone row appears only once a phone is set, labelled "Customer
   care · <hours>" as the HTML labels it; so the popover shows the hours with
   the phone, and Customer care always shows them.
@@ -3910,6 +3918,101 @@ existed:
   ("Expected: 2 / Received: 3"; `1 failed · 4 passed (1.4m)`). Restored byte
   for byte (`cmp`); its `test-results` copied to the scratch folder before the
   next run.
+
+- 12d: `/admin/settings` is titled "Platform settings" and holds this
+  prompt's `AdminCareSettings`; Prompt 11's company and policy component joins
+  it on the same page when the lead merges (that one-file conflict is
+  expected). `/admin/training` holds `AdminTraining`. Both are reached from the
+  command palette, like Moderation and AI budgets (nav keys `admin-settings`
+  and `admin-training`, placed beside `care`, away from Prompt 11's keys);
+  Prompt 16 gathers `/admin` under one menu. Anyone who is not a platform
+  administrator reads the server's sentence and no form.
+- 12d: each care value saves on its own, keyed by its setting's key; the
+  field types key by key, and a refusal is the server's sentence. Typing a
+  value into the phone and saving an empty one clears it, which removes the
+  phone row everywhere.
+- 12d: adding a training video is the studio's own upload (presign, PUT,
+  confirm) of kind `video`, then `POST /v1/admin/training-videos`, which
+  measures it. There is no field for a length. A video the server will not
+  add — it would not measure, or it is already a training video — has the file
+  just uploaded for it removed again, so nothing is left behind unexplained.
+- 12d: moving a video sends every video's id in the new order (identity, not
+  position); removing one asks first, in the page (`ConfirmAction`), saying
+  that it leaves every member's training videos and its file is deleted. An
+  administrator can watch a video before publishing it.
+- 12d: deploy note — a training video's file counts in the storage of the
+  organisation it was uploaded from (Prompt 11's `org_usage`), so the platform
+  team's own studio needs a plan that holds its videos; and while a training
+  video's file is there, that organisation cannot be deleted (RESTRICT) —
+  Prompt 16's closing a studio must remove or move its training videos first.
+- 12d mutation check: with the settings page sending the value already saved
+  instead of what was typed (a stale-state slip), `admin-care.spec.ts` failed —
+  `✘ tests/admin-care.spec.ts:60:1 › changing an email in admin changes the popover, the sidebar and /care after a reload; the phone row appears only once set`
+  (expected "with a + and its country code", received "Saved. Every page shows
+  it from its next load." — the stale value was saved where the typed one
+  should have been refused; `1 failed · 2 passed (1.2m)`). Restored byte for
+  byte (`cmp`); its `test-results` copied first.
+
+- 12b: the HTML's helper mails "our team" at `hello@costumeai.studio`
+  (`TEAM_EMAIL`), an address D19 does not name. The app's helper and Customer
+  care use the same forms (Prompt 10b), which go to the Costume designer help
+  address — the one care inbox the platform's settings hold.
+
+**Found, not fixed (Prompt 12).**
+
+- Guests cannot reach customer care. `lib/role-nav.ts` gives every role
+  `care` (`EVERYONE`), but the guest allowlist (`apps/api/src/auth/guests.ts`,
+  D32) refuses `/v1/care/*`, so a guest's Customer care page draws forms that
+  answer 403 (since Prompt 7), and this prompt's strip is not drawn for
+  guests. Opening `GET /v1/care` and the two care forms to guests is a change
+  to D32's allowlist, so it is left for a decision; `GET /v1/care/public`
+  already serves the addresses without a session.
+- `apps/web/tests/plans-care.spec.ts`'s title still says care "says nothing
+  can reach it yet", stale since Prompt 7 made the forms send. Its plans half
+  is Prompt 11's, which rewrites that test; only its care lines changed here.
+
+**Changes to Ritik's areas and shared surfaces, for his review (Prompt 12).**
+
+- `packages/db`: migration `0129_care.sql`; `src/schema.ts` (`trainingVideos`);
+  `test/constraints.test.ts` (the 0129 block, LOAD_BEARING, AUDITED);
+  `test/rls.test.ts` (the training videos' SELECT-only policy, asserted by its
+  text, and a cross-organisation read and write block).
+- `apps/api`: new `care/settings.ts`, `care/ffprobe.ts`,
+  `routes/care-settings.ts`, `routes/training-videos.ts`; `app.ts` (two
+  registrations, the `careEmail` option replaced by `ffprobePath`);
+  `routes/messaging.ts` (the care address read from the setting on each send —
+  the routes' shapes are unchanged); `routes/auth.ts` (`GET /v1/care/public`
+  in `isPublicAuthPath`); `server.ts` (`CARE_EMAIL` retired, said at
+  start-up); `test/messaging.test.ts` (sets the setting); the regenerated
+  `help/guides.generated.ts`.
+- Shared web surfaces: `components/PageShell.tsx` (the care read, the
+  provider, the strip — no re-indent), `components/Sidebar.tsx` (the care
+  button and line in the brand area), `components/NavIcon.tsx` (four icons
+  added), `lib/nav.ts` (`admin-settings`, `admin-training` beside `care`, and
+  one comment), `lib/help.ts` (the care guide), `app/parity.css` (one block
+  after the roles' styles, all in the registered `care` and `sidebar`
+  families), `components/LibraryFolders.tsx`, `components/GigsBoard.tsx`
+  (optional `startPosting`), `components/HelpPanel.tsx` (a comment),
+  `docs/whats-new.md`. Scene Studio is not changed. No body-simulation file
+  was opened for change or run.
+
+**Deploy notes (Prompt 12).**
+
+- Apply migration `0129_care.sql` (after 0128).
+- The API server needs `ffprobe` to add a training video (Debian's `ffmpeg`
+  package installs it with ffmpeg, which transcription already needs); set
+  `FFPROBE_PATH` if it is not on the PATH. Without it, adding a video answers
+  503 and says so; everything else works.
+- `CARE_EMAIL` is no longer read: care messages and call requests go to the
+  Costume designer help address at `/admin/settings` (`care.emailDesigner`,
+  default `help@costumedesigner.live`, the old default). If a deployment set
+  `CARE_EMAIL` to another inbox, set that address at `/admin/settings`, then
+  unset the variable; the server says so at start-up while it is set.
+- Appendix F, items 1–3 and 10: the owner confirms or replaces the two help
+  addresses and the hours, adds the phone, and uploads the training videos,
+  all at `/admin/settings` and `/admin/training`. Until then the HTML's
+  addresses and hours show, no phone row shows, and the training videos say
+  "None yet".
 
 **Outside facts, read on 22 November 2026 (A.9 rule 4).**
 
@@ -3957,4 +4060,15 @@ apps/web  playwright care (the phone-row mutation, then restored)          1 fai
 apps/web  playwright care, reachability, chrome, navigation, no-page-scrolls-sideways,
           narrow-window, responsive-surfaces, ai-helper, accounts,
           students-workspace, no-hardcoded-colour                          239 passed (4.0m)
+```
+
+**12d runner output, this session:**
+
+```
+pnpm typecheck                                                              Tasks:    9 successful, 9 total
+apps/api  vitest test/ask.test.ts (reads the regenerated guides)            Test Files  1 passed (1)   Tests  8 passed (8)
+git merge --no-edit api/u5-10-ai                                            Already up to date.
+apps/web  playwright admin-care, care, reachability, class-prefixes-are-registered,
+          help-guides-current, navigation, library, plans-care              205 passed (3.0m)
+apps/web  playwright admin-care (the stale-value mutation, then restored)   1 failed · 2 passed (1.2m)
 ```

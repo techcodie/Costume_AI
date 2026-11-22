@@ -2455,6 +2455,20 @@ a.sidebar__new-project { text-decoration: none; }
 :where(html[data-nav="rail"]) .shell > .nav .sidebar__care, :where(html[data-nav="rail"]) .shell > .nav .sidebar__care-mail { display: none; }
 @media (max-width: 767px) { .shell > .nav .sidebar__care { display: inline-flex; } .shell > .nav .sidebar__care-mail { display: block; } }
 @media print { .care-strip, .sidebar__care, .sidebar__care-mail { display: none; } }
+/* /admin/settings and /admin/training (Update 5, Prompt 12), for the platform's administrators. */
+.care-admin { max-width: 860px; }
+.care-admin__field { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px dashed var(--rule-soft); }
+.care-admin__hint { margin: 0; font-size: 12px; color: var(--ink-muted); }
+.care-admin__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.care-admin__ok { font-size: 12.5px; color: var(--good-ink); }
+.care-admin__error { margin: 0; font-size: 12.5px; color: var(--warn-ink); }
+.care-admin__list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0 0 0 20px; }
+.care-admin__video { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--rule-faint); }
+.care-admin__video-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.care-admin__video-head b { color: var(--ink); overflow-wrap: anywhere; }
+.care-admin__badge { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--ink-secondary); background: var(--surface); border: 1px solid var(--rule-faint); }
+.care-admin__badge.is-published { color: var(--good-ink); background: var(--good-bg); border-color: transparent; }
+.care-admin__edit { display: flex; flex-direction: column; gap: 8px; }
 
 /* ── Update 5 · Prompt 3 — identity documents and planned scenes in the setup ── */
 .psu__h3 { margin: var(--space-md) 0 0; font-family: var(--font-serif); font-size: 18px; color: var(--accent); }

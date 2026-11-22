@@ -333,6 +333,9 @@ const TAB_PAGES: NavItem[] = [
      Customer care (from Help on every page, and from Plans' "Talk to us"). */
   { key: 'plans', icon: '₹', name: 'Plans & pricing', href: '/plans' },
   { key: 'care', icon: '☎', name: 'Customer care', href: '/care' },
+  /* Update 5, Prompt 12: the care details and the training videos, for the platform's administrators. */
+  { key: 'admin-settings', icon: '⚙', name: 'Platform settings', href: '/admin/settings' },
+  { key: 'admin-training', icon: '▶', name: 'Training videos', href: '/admin/training' },
   /* preview36 layer 18's eight roles and their homes, reached from Settings.
      Accounts per role are not built (D17). */
   { key: 'roles', icon: '◑', name: 'Who uses Costume AI', href: '/roles' },

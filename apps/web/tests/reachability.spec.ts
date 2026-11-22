@@ -386,6 +386,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/research', '/ask', '/image-workspace', '/transcription',
   // Update 4, Phase 8: Plans & pricing, Customer care, and the eight roles.
   '/plans', '/care',
+  // Update 5, Prompt 12: the care details and the training videos, for the platform's administrators.
+  '/admin/settings', '/admin/training',
   // Update 5, Prompt 6: your home and your account.
   '/home', '/account', '/account/notifications',
   // Update 5, Prompt 8: the portals and the cast's own space.
