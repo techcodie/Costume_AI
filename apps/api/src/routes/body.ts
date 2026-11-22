@@ -6,6 +6,13 @@
  * PROPOSAL: `apps/api/**` is Ritik's area; these are new routes for new
  * screens, as A.3 allows, and no existing route changes shape.
  *
+ * `GET` and `POST /v1/tailor-requests/:id/measurements` — the measurements a
+ * workshop was sent (14f). GET lists each character's newest snapshot, what it
+ * replaced, the card as it stands now and every field that differs. POST is
+ * "Send the update": a new snapshot superseding the newest, and a message in
+ * the request's thread saying what moved. Never silently, and never when
+ * nothing has.
+ *
  * `POST /v1/characters/:id/fitting-specification` — "Open the fitting
  * workspace" from a character's Body view (14d). The fitting workspace lives on
  * a measurement specification, and the one that belongs to a character is the
@@ -23,8 +30,10 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import { capture, changeLine, namedCharacters, readTeamChains } from '../body/snapshots.js';
 import { recalculatePomValues } from '../measurement-grading.js';
 import type { OrgTx } from '../org-context.js';
+import { MessageTooLong, writeMessage } from '../tailor/requests.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -128,7 +137,59 @@ async function createCharacterSpec(
   return { id: spec.id, copied };
 }
 
+const dayOf = (isoTime: string): string => isoTime.slice(0, 10);
+
 export function registerBody(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+  app.get('/v1/tailor-requests/:id/measurements', orgRoute(async ({ tx, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'request id must be a uuid' });
+    const [found] = await tx<{ id: string }[]>`select id from tailor_requests where id = ${id}::uuid`;
+    if (found === undefined) return reply.code(404).send({ error: 'request not found' });
+    return { characters: await readTeamChains(tx, id) };
+  }));
+
+  app.post('/v1/tailor-requests/:id/measurements', orgRoute(async ({ tx, membership, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'request id must be a uuid' });
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const extra = Object.keys(body).filter((k) => k !== 'characterId');
+    if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
+    const characterId = body['characterId'];
+    if (typeof characterId !== 'string' || !UUID.test(characterId)) {
+      return reply.code(400).send({ error: 'characterId must be a uuid' });
+    }
+    const [found] = await tx<{ id: string }[]>`select id from tailor_requests where id = ${id}::uuid`;
+    if (found === undefined) return reply.code(404).send({ error: 'request not found' });
+
+    const chains = await readTeamChains(tx, id);
+    const chain = chains.find((c) => c.characterId === characterId);
+    if (chain === undefined && !(await namedCharacters(tx, id)).includes(characterId)) {
+      return reply.code(404).send({ error: 'that character is not on this request' });
+    }
+    if (chain !== undefined && chain.changes.length === 0) {
+      return reply.code(409).send({ error: `Nothing has changed since these were sent on ${dayOf(chain.newest.capturedAt)}.` });
+    }
+    await capture(tx, {
+      orgId: membership.orgId, requestId: id, characterId, capturedBy: membership.userId,
+      supersedesId: chain === undefined ? null : chain.newest.id,
+    });
+    const name = chain?.current?.characterName ?? chain?.characterName
+      ?? (await readTeamChains(tx, id)).find((c) => c.characterId === characterId)?.characterName ?? 'a character';
+    try {
+      await writeMessage(tx, {
+        orgId: membership.orgId, requestId: id, author: { kind: 'member', userId: membership.userId },
+        body: chain === undefined
+          ? `Measurements sent: ${name}.`
+          : `Measurements updated: ${name} — ${changeLine(chain.changes)}.`,
+        files: [],
+      });
+    } catch (error) {
+      if (error instanceof MessageTooLong) return reply.code(400).send({ error: error.message });
+      throw error;
+    }
+    return reply.code(201).send({ characters: await readTeamChains(tx, id) });
+  }));
+
   app.post('/v1/characters/:id/fitting-specification', orgRoute(async ({ tx, membership, request, reply }) => {
     const characterId = (request.params as { id: string }).id;
     if (!UUID.test(characterId)) return reply.code(400).send({ error: 'character id must be a uuid' });
