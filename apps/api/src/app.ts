@@ -58,6 +58,7 @@ import { registerImageGenerations } from './routes/image-generations.js';
 import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
 import { registerPlans } from './routes/plans.js';
+import { registerAdminPlans } from './routes/admin-plans.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
 import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
@@ -848,6 +849,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const clock = options.now;
     registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
   }
+  // Update 5, Prompt 11: organisations' plans and the platform's settings, for its administrators; the public policies.
+  registerAdminPlans(app, orgRoute, sql);
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
