@@ -555,6 +555,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     // Update 5, Prompt 8: a production in each portal, and a scene.
     `/portal/house/${NOWHERE_ID}`, `/portal/cast/${NOWHERE_ID}`, `/portal/looks/${NOWHERE_ID}`,
     `/portal/cast/${NOWHERE_ID}/scenes/p%3Anowhere`,
+    // Update 5, Prompt 15a: a scene by its key, the way other pages link into Scene Studio.
+    '/scenes/p%3Anowhere',
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -669,6 +671,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/portal/house/[projectId]', '/portal/cast/[projectId]', '/portal/cast/[projectId]/scenes/[sceneKey]', '/portal/looks/[projectId]',
       // Update 5, Prompt 14f: a character's fit card, scanned above with a placeholder id.
       '/characters/[id]/fit-card',
+      // Update 5, Prompt 15a: a scene by its key, scanned above with a placeholder key.
+      '/scenes/[key]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,
