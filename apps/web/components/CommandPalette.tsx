@@ -39,6 +39,8 @@ import { fetchAllScenes } from '../lib/scene-listing';
 import { NAV_ITEMS } from '../lib/nav';
 import { PALETTE_SOURCES } from '../lib/palette-sources';
 import { NavIcon } from './NavIcon';
+import { hrefFor, sceneLabel } from '../lib/entities';
+import { breakdownKeyOf } from '../lib/scene-keys';
 
 interface Result {
   /** Unique across kinds: `page:…`, `scene:<id>`, `character:<id>`, `costume:<id>`. */
@@ -68,10 +70,6 @@ function newestDraft(drafts: Draft[]): Draft | undefined {
   return best;
 }
 
-/** The scene's own printed number, or its position marked as such (`#4`). */
-function sceneLabel(scene: Scene): string {
-  return scene.displayNumber ?? `#${scene.index + 1}`;
-}
 
 export function CommandPalette(): React.ReactElement | null {
   const router = useRouter();
@@ -108,7 +106,7 @@ export function CommandPalette(): React.ReactElement | null {
       for (const c of characters) {
         out.push({
           id: `character:${c.id}`, kind: 'Character', label: c.canonicalName, detail: 'Character',
-          href: `/characters/${encodeURIComponent(c.id)}`, haystack: c.canonicalName.toLowerCase(),
+          href: hrefFor('character', c.id), haystack: c.canonicalName.toLowerCase(),
         });
       }
 
@@ -120,7 +118,7 @@ export function CommandPalette(): React.ReactElement | null {
           out.push({
             id: `scene:${s.id}`, kind: 'Scene', label: `${number}  ${s.slug}`,
             detail: s.displayNumber === null ? 'Scene · number is its position' : 'Scene',
-            href: `/scene?script=${encodeURIComponent(draft.id)}&scene=${encodeURIComponent(s.id)}`,
+            href: hrefFor('scene', breakdownKeyOf(s), { parent: draft.id }),
             haystack: `${number.toLowerCase()} ${s.slug.toLowerCase()}`,
             token: number.toLowerCase(),
           });
