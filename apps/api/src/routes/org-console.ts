@@ -24,10 +24,11 @@
  * Nothing here deletes a production. A destructive action (removing a
  * member, handing the studio over) needs the studio's name typed.
  *
- * FOR THE LEAD (Prompt 15): every write here should also write an
- * `activity_events` row once 0132 is merged — archive, restore, role change,
- * member removal, invitation resend and revoke, hand-over offered and
- * accepted, branding. The names are listed in the build log.
+ * ACTIVITY (Prompt 15e): archive, restore, a role changed, a member
+ * removed, an invitation resent or revoked, and the hand-over offered,
+ * cancelled and accepted each write one `activity_events` row, in the
+ * change's own transaction (recordActivity). People are named by the
+ * registry's `member` kind; an invitation by its production.
  */
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
@@ -35,6 +36,7 @@ import type { FastifyInstance } from 'fastify';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import { budgetFor } from '../ai-budget.js';
+import { recordActivity } from '../activity.js';
 import { FEATURE_KEYS } from '../admin/features.js';
 import { SERVICE_NAMES, SERVICE_SWITCH, STATE_WORDS, serviceConfigured, type Presence, type ServiceKey } from '../admin/connections.js';
 import type { SessionCache } from '../auth/session.js';
@@ -59,6 +61,12 @@ export async function studioName(tx: OrgTx): Promise<string> {
   const [o] = await tx<{ name: string }[]>`select name from orgs`;
   if (o === undefined) throw new Error('impossible: the organisation in context has no row');
   return o.name;
+}
+
+/** What a person is called in a summary: their name, else their email (they are a member, so the users policy shows them). */
+async function personName(tx: OrgTx, userId: string): Promise<string> {
+  const [u] = await tx<{ name: string }[]>`select coalesce(display_name, email) as name from users where id = ${userId}::uuid`;
+  return u?.name ?? 'a former member';
 }
 
 /** The studio's name typed to confirm: exact, after trimming the ends. */
@@ -144,6 +152,10 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (m.role === 'owner') return refuse(reply, 400, 'The owner’s role changes only by handing the studio over.');
     if (m.role === 'guest') return refuse(reply, 400, 'A guest’s place comes from their production’s invitation.');
     await tx`update memberships set role = ${role} where user_id = ${userId}::uuid`;
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'updated',
+      entityKind: 'member', entityIdentity: userId, summary: `Changed ${await personName(tx, userId)}’s role from ${m.role} to ${role}`,
+    }, request);
     return { userId, role };
   }));
 
@@ -157,8 +169,13 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (m === undefined) return refuse(reply, 404, 'That person is not a member of this studio.');
     if (m.role === 'owner') return refuse(reply, 400, 'The owner cannot be removed. Hand the studio over first.');
     if (m.role === 'admin' && membership.role !== 'owner') return refuse(reply, 403, 'Only the owner removes an admin.');
+    const name = await personName(tx, userId);
     await tx`delete from project_members where user_id = ${userId}::uuid`;
     await tx`delete from memberships where user_id = ${userId}::uuid`;
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'deleted',
+      entityKind: 'member', entityIdentity: userId, summary: `Removed ${name} from the studio`,
+    }, request);
     // Their sessions in this studio end now (0133); the next request is also refused by membership.
     const ended = await tx<{ id: string }[]>`select app.org_end_member_sessions(${userId}::uuid) as id`;
     for (const s of ended) options.sessions.forget(s.id);
@@ -192,6 +209,13 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
       returning email, project_role, project_id, expires_at`;
     if (inv === undefined) return refuse(reply, 404, 'invitation not found');
     const [p] = inv.project_id === null ? [] : await tx<{ title: string }[]>`select title from projects where id = ${inv.project_id}::uuid`;
+    if (inv.project_id !== null) {
+      // The invitee is not a member yet, so the change is the production's; the email stays out of a log every member reads.
+      await recordActivity(tx, {
+        orgId: membership.orgId, projectId: inv.project_id, actorUserId: membership.userId, verb: 'sent',
+        entityKind: 'production', entityIdentity: inv.project_id, summary: `Sent an invitation to ${p?.title ?? 'this production'} again, with a new link`,
+      }, request);
+    }
     const [me] = await tx<{ display_name: string | null; email: string }[]>`select display_name, email from app.auth_me(${membership.userId}::uuid)`;
     const inviter = me?.display_name ?? me?.email ?? 'Your studio';
     const production = p?.title ?? 'a production';
@@ -211,8 +235,17 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (!mayControl(membership)) return refuse(reply, 403, CONTROL_REFUSED);
     const { id } = request.params as { id: string };
     if (!UUID.test(id)) return refuse(reply, 404, 'invitation not found');
-    const gone = await tx`delete from invitations where id = ${id}::uuid and accepted_at is null returning id`;
-    return gone.length === 0 ? refuse(reply, 404, 'invitation not found') : reply.code(204).send(undefined);
+    const gone = await tx<{ id: string; project_id: string | null }[]>`delete from invitations where id = ${id}::uuid and accepted_at is null returning id, project_id`;
+    const was = gone[0];
+    if (was === undefined) return refuse(reply, 404, 'invitation not found');
+    if (was.project_id !== null) {
+      const [p] = await tx<{ title: string }[]>`select title from projects where id = ${was.project_id}::uuid`;
+      await recordActivity(tx, {
+        orgId: membership.orgId, projectId: was.project_id, actorUserId: membership.userId, verb: 'deleted',
+        entityKind: 'production', entityIdentity: was.project_id, summary: `Revoked an invitation to ${p?.title ?? 'this production'}`,
+      }, request);
+    }
+    return reply.code(204).send(undefined);
   }));
 
   /* ── handing the studio to a new owner ── */
@@ -243,6 +276,10 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
       returning id, expires_at`;
     const [me] = await tx<{ display_name: string | null; email: string }[]>`select display_name, email from app.auth_me(${membership.userId}::uuid)`;
     const from = me?.display_name ?? me?.email ?? 'The owner';
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'sent',
+      entityKind: 'member', entityIdentity: b.userId, summary: `Offered the studio to ${m.display_name ?? m.email}`,
+    }, request);
     const mailId = await enqueueMail(tx, membership, {
       to: m.email, kind: 'notify',
       ...layout({
@@ -255,10 +292,16 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     return reply.code(201).send({ id: row?.id, expiresAt: row?.expires_at.toISOString(), mailId });
   }));
 
-  app.delete('/v1/org/ownership', orgRoute(async ({ tx, membership, reply }) => {
+  app.delete('/v1/org/ownership', orgRoute(async ({ tx, membership, request, reply }) => {
     if (membership.role !== 'owner') return refuse(reply, 403, OWNERS_ONLY);
-    const gone = await tx`update ownership_transfers set cancelled_at = now() where accepted_at is null and cancelled_at is null returning id`;
-    return gone.length === 0 ? refuse(reply, 404, 'No hand-over is waiting.') : reply.code(204).send(undefined);
+    const gone = await tx<{ to_user_id: string }[]>`update ownership_transfers set cancelled_at = now() where accepted_at is null and cancelled_at is null returning to_user_id`;
+    const was = gone[0];
+    if (was === undefined) return refuse(reply, 404, 'No hand-over is waiting.');
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'updated',
+      entityKind: 'member', entityIdentity: was.to_user_id, summary: `Cancelled the offer of the studio to ${await personName(tx, was.to_user_id)}`,
+    }, request);
+    return reply.code(204).send(undefined);
   }));
 
   app.post('/v1/org/ownership/accept', orgRoute(async ({ tx, membership, request, reply }) => {
@@ -275,6 +318,11 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     await tx`update memberships set role = 'admin' where user_id = ${t.from_user_id}::uuid`;
     await tx`update memberships set role = 'owner' where user_id = ${membership.userId}::uuid`;
     await tx`update ownership_transfers set accepted_at = now() where id = ${t.id}::uuid`;
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'approved',
+      entityKind: 'member', entityIdentity: membership.userId,
+      summary: `${await personName(tx, membership.userId)} accepted the studio and is its owner; ${await personName(tx, t.from_user_id)} is an admin`,
+    }, request);
     return { owner: membership.userId, previousOwner: t.from_user_id };
   }));
 
@@ -303,6 +351,11 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
       }
       const [row] = await tx<{ id: string; title: string; archived_at: Date | null }[]>`
         update projects set archived_at = ${archive ? now() : null} where id = ${id}::uuid returning id, title, archived_at`;
+      // Appendix H, Production: "archived · restored". The log is left out of the archived-production trigger (0133), so this lands.
+      await recordActivity(tx, {
+        orgId: membership.orgId, projectId: id, actorUserId: membership.userId, verb: 'updated',
+        entityKind: 'production', entityIdentity: id, summary: `${archive ? 'Archived' : 'Restored'} the production ${row?.title ?? ''}`,
+      }, request);
       // The production a session falls back to: the earliest active one.
       const [next] = await tx<{ id: string }[]>`select id from projects where archived_at is null order by created_at asc, id asc limit 1`;
       return { id: row?.id, title: row?.title, archivedAt: row?.archived_at?.toISOString() ?? null, firstActiveProjectId: next?.id ?? null };
@@ -313,27 +366,33 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
   app.get('/v1/org/storage', orgRoute(async ({ tx, membership, reply }) => {
     if (!mayControl(membership)) return refuse(reply, 403, CONTROL_REFUSED);
     // The same sources as 0128's org_usage, each stored object counted once by its key; objects stored with no size are not counted (as there).
-    const rows = await tx<{ kind: string; key: string; size: string; name: string | null; href: string | null }[]>`
-      select distinct on (x.key) x.kind, x.key, x.size::text, x.name, x.href from (
+    /*
+     * Where each file is used, as a record the registry links to (kind, identity
+     * and, where the route needs one, its parent) — never a hand-built path —
+     * or a page of the app when no single record holds it.
+     */
+    const rows = await tx<{ kind: string; key: string; size: string; name: string | null; ref_kind: string | null; ref_id: string | null; ref_parent: string | null; section: string | null }[]>`
+      select distinct on (x.key) x.kind, x.key, x.size::text, x.name, x.ref_kind, x.ref_id, x.ref_parent, x.section from (
         select 'Files — ' || f.kind as kind, f.storage_key as key, f.byte_size::bigint as size, f.original_name as name,
-               case when f.project_id is null then null else '/projects/' || f.project_id end as href from org_files f
-        union all select 'Scripts', s.storage_key, s.byte_size, s.filename, '/projects/' || s.project_id from scripts s
-        union all select 'Moodboard pictures', m.storage_key, m.byte_size, null, '/moodboards' from moodboard_images m
-        union all select 'Moodboard edits', e.storage_key, e.byte_size, null, '/moodboards' from moodboard_image_edits e
-        union all select 'Workshop documents', d.storage_key, d.byte_size, coalesce(d.title, d.filename), '/vendors/' || d.vendor_id from vendor_documents d
-        union all select 'Library', l.storage_key, l.byte_size, l.title, '/library' from library_items l
-        union all select 'Patterns', p.file_storage_key, p.file_byte_size, coalesce(p.name, p.file_name), case when p.project_id is null then null else '/projects/' || p.project_id end from patterns p
-        union all select 'Pattern previews', p.preview_storage_key, p.preview_byte_size, p.name, case when p.project_id is null then null else '/projects/' || p.project_id end from patterns p
-        union all select 'Message pictures', g.image_storage_key, g.image_byte_size, null, null from messages g
-        union all select 'Inventory pictures', i.storage_key, i.byte_size, null, null from inventory_items i
-        union all select 'Brand logos', b.storage_key, b.byte_size, null, null from brands b
-        union all select 'Character photos', c.photo_storage_key, c.photo_byte_size, null, null from character_profiles c
-        union all select 'Student submissions', a.file_storage_key, a.file_byte_size, null, null from assignment_submissions a
-        union all select 'Community pictures', cp.image_storage_key, cp.image_byte_size, null, null from community_posts cp
-        union all select 'Production covers', pr.cover_storage_key, pr.cover_byte_size, pr.title, '/projects/' || pr.id from projects pr
-        union all select 'Tailor request files', t.storage_key, t.byte_size, t.file_name, null from tailor_request_files t
-        union all select 'Measurement charts', mc.storage_key, mc.byte_size, null, null from measurement_charts mc
-        union all select 'Measurement guide pictures', mg.storage_key, mg.byte_size, null, null from measurement_guide_images mg
+               case when f.project_id is null then null else 'production' end as ref_kind, f.project_id::text as ref_id, null::text as ref_parent, null::text as section from org_files f
+        union all select 'Scripts', s.storage_key, s.byte_size, s.filename, 'script', s.id::text, null, null from scripts s
+        union all select 'Moodboard pictures', m.storage_key, m.byte_size, null, 'moodboard', m.moodboard_id::text, null, null from moodboard_images m
+        union all select 'Moodboard edits', e.storage_key, e.byte_size, null, null, null, null, '/moodboards' from moodboard_image_edits e
+        union all select 'Workshop documents', d.storage_key, d.byte_size, coalesce(d.title, d.filename), 'vendor', d.vendor_id::text, null, null from vendor_documents d
+        union all select 'Library', l.storage_key, l.byte_size, l.title, case when l.vendor_id is null then null else 'vendor' end, l.vendor_id::text, null,
+               case when l.vendor_id is null then '/library' else null end from library_items l
+        union all select 'Patterns', p.file_storage_key, p.file_byte_size, coalesce(p.name, p.file_name), 'pattern', p.id::text, p.vendor_id::text, null from patterns p
+        union all select 'Pattern previews', p.preview_storage_key, p.preview_byte_size, p.name, 'pattern', p.id::text, p.vendor_id::text, null from patterns p
+        union all select 'Message pictures', g.image_storage_key, g.image_byte_size, null, null, null, null, null from messages g
+        union all select 'Inventory pictures', i.storage_key, i.byte_size, null, null, null, null, null from inventory_items i
+        union all select 'Brand logos', b.storage_key, b.byte_size, null, null, null, null, null from brands b
+        union all select 'Character photos', c.photo_storage_key, c.photo_byte_size, null, null, null, null, null from character_profiles c
+        union all select 'Student submissions', a.file_storage_key, a.file_byte_size, null, null, null, null, null from assignment_submissions a
+        union all select 'Community pictures', cp.image_storage_key, cp.image_byte_size, null, null, null, null, null from community_posts cp
+        union all select 'Production covers', pr.cover_storage_key, pr.cover_byte_size, pr.title, 'production', pr.id::text, null, null from projects pr
+        union all select 'Tailor request files', t.storage_key, t.byte_size, t.file_name, null, null, null, null from tailor_request_files t
+        union all select 'Measurement charts', mc.storage_key, mc.byte_size, null, null, null, null, null from measurement_charts mc
+        union all select 'Measurement guide pictures', mg.storage_key, mg.byte_size, null, null, null, null, null from measurement_guide_images mg
       ) x where x.key is not null and x.size is not null
       order by x.key, x.size desc`;
     const byKind = new Map<string, { kind: string; files: number; bytes: number }>();
@@ -349,7 +408,11 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
       files: rows.length,
       byKind: [...byKind.values()].sort((a, b) => b.bytes - a.bytes || a.kind.localeCompare(b.kind)),
       // `id` names the stored object without showing its key, so a list can be keyed by identity.
-      largest: largest.map((r) => ({ id: createHash('sha256').update(r.key).digest('hex').slice(0, 16), kind: r.kind, name: r.name, bytes: Number(r.size), href: r.href })),
+      largest: largest.map((r) => ({
+        id: createHash('sha256').update(r.key).digest('hex').slice(0, 16), kind: r.kind, name: r.name, bytes: Number(r.size),
+        link: r.ref_kind === null || r.ref_id === null ? null : { kind: r.ref_kind, id: r.ref_id, parent: r.ref_parent },
+        section: r.section,
+      })),
     };
   }));
 

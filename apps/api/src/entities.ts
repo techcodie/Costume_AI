@@ -36,6 +36,8 @@ export const ENTITY_KEYS = [
   'tech-pack', 'voucher', 'sales-bill', 'purchase-order', 'shipment', 'pattern',
   'kb-article', 'glossary-term', 'discussion-group', 'transcript',
   'location', 'song', 'brand-deal', 'team-member', 'family',
+  // Update 5, Prompt 16a: a member of the studio, for the control room's people changes in the activity log.
+  'member',
 ] as const;
 
 export type EntityKey = (typeof ENTITY_KEYS)[number];
@@ -125,6 +127,8 @@ export const ENTITY_SOURCES: Readonly<Record<Exclude<EntityKey, 'scene'>, Entity
   'brand-deal': { kind: 'brand-deal', from: 'brand_deals t', label: 't.brand', project: 't.project_id', parent: 't.project_id::text', updated: 't.updated_at', search: 't.brand' },
   'team-member': { kind: 'team-member', from: 'project_team_members t', label: 't.name', project: 't.project_id', parent: 't.project_id::text', updated: 't.updated_at', search: 't.name' },
   family: { kind: 'family', from: 'performer_groups t', label: 't.name', project: null, parent: null, updated: 't.updated_at', search: 't.name' },
+  // Prompt 16a: a person who is a member of this studio (the users policy shows only members). Not searched.
+  member: { kind: 'member', from: 'users t join memberships m on m.user_id = t.id', label: 'coalesce(t.display_name, t.email)', project: null, parent: null, updated: 't.created_at', search: null },
 };
 
 /** One record as a chip, a search result or a rail item reads it. */

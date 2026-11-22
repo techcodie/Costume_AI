@@ -41,7 +41,9 @@ export type EntityKey =
   | 'merch-collection' | 'merch-product' | 'merch-bundle' | 'merch-design'
   | 'tech-pack' | 'voucher' | 'sales-bill' | 'purchase-order' | 'shipment' | 'pattern'
   | 'kb-article' | 'glossary-term' | 'discussion-group' | 'transcript'
-  | 'location' | 'song' | 'brand-deal' | 'team-member' | 'family';
+  | 'location' | 'song' | 'brand-deal' | 'team-member' | 'family'
+  /* Update 5, Prompt 16a: a member of the studio, as the control room's people changes name them. */
+  | 'member';
 
 export interface EntityKind {
   kind: EntityKey;
@@ -234,6 +236,11 @@ export const ENTITY_KINDS: Readonly<Record<EntityKey, EntityKind>> = {
   family: kind({
     kind: 'family', noun: ['Family', 'Families'], icon: 'people', identity: 'uuid',
     href: (id) => `/measurements/families?family=${e(id)}`,
+  }),
+  /* Prompt 16a: the studio's people are listed in Settings' control room. */
+  member: kind({
+    kind: 'member', noun: ['Member', 'Members'], icon: 'people', identity: 'uuid',
+    href: (id) => `/settings?tab=people&person=${e(id)}`,
   }),
 };
 
