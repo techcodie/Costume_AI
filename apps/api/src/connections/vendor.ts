@@ -13,7 +13,7 @@ import { listSection, type SectionSpec } from './section.js';
 export const VENDOR_SECTIONS: readonly SectionSpec[] = [
   listSection('productions', 'production', `
     select p.id::text as id, p.title as label, null::text as parent, null::text as detail, p.updated_at as sort_at, p.id as sort_id
-    from projects p where p.id in (
+    from projects p where p.archived_at is null and p.id in (
       select project_id from tailor_requests where vendor_id = $1
       union select project_id from purchase_orders where vendor_id = $1
       union select project_id from style_quotes where vendor_id = $1

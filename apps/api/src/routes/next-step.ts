@@ -109,6 +109,13 @@ export function registerNextStep(app: FastifyInstance, orgRoute: OrgRouteWrapper
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not found' });
     const run = kind === 'character' ? forCharacter : kind === 'costume' ? forCostume : kind === 'production' ? forProduction : null;
     if (run === null) return reply.code(400).send({ error: `no next step is computed for ${JSON.stringify(kind)}` });
+    // Prompt 16a: an archived production is read-only, so nothing in it has a next step to take until it is restored.
+    const [held] = await tx<{ archived: boolean }[]>`
+      select exists (select 1 from projects p where p.archived_at is not null and p.id = (case ${kind}::text
+        when 'production' then ${id}::uuid
+        when 'character' then (select c.project_id from characters c where c.id = ${id}::uuid)
+        else (select co.project_id from costumes co where co.id = ${id}::uuid) end)) as archived`;
+    if (held?.archived === true) return reply.send({ step: null });
     const step = await run(tx, id);
     if (step === undefined) return reply.code(404).send({ error: 'not found' });
     return reply.send({ step });

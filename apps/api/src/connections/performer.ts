@@ -20,7 +20,7 @@ export const PERFORMER_SECTIONS: readonly SectionSpec[] = [
   listSection('characters', 'character', `
     select c.id::text as id, c.canonical_name as label, null::text as parent, p.title as detail, cp.linked_at as sort_at, c.id as sort_id
     from character_performers cp join characters c on c.id = cp.character_id join projects p on p.id = c.project_id
-    where cp.performer_id = $1`, 'sort_at desc, sort_id desc'),
+    where cp.performer_id = $1 and p.archived_at is null`, 'sort_at desc, sort_id desc'),
   {
     key: 'body',
     sql: `with matched as (select m.performer_id, m.updated_at, m.measured_on from performer_measurements m where m.performer_id = $1)

@@ -69,9 +69,10 @@ function toSource(key: string, rows: Row[]): NeedSource {
 
 /** The productions this person works in: a guest's are the ones they were invited to; a member's are the studio's. */
 function myProjects(m: Membership): string {
+  // Prompt 16a: an archived production waits for nobody — it is read-only until restored.
   return m.role === 'guest' || m.role === 'viewer'
-    ? `(select pm.project_id from project_members pm where pm.user_id = $1::uuid)`
-    : '(select p.id from projects p)';
+    ? `(select pm.project_id from project_members pm join projects ap on ap.id = pm.project_id where pm.user_id = $1::uuid and ap.archived_at is null)`
+    : '(select p.id from projects p where p.archived_at is null)';
 }
 
 /** My role on a production, as routes/portals.ts `projectRole` decides it, in SQL. */
@@ -115,7 +116,8 @@ async function tailor(tx: OrgTx, m: Membership): Promise<NeedSource> {
     with latest as (
       select r.id, r.subject, r.status, r.project_id, r.updated_at,
         (select msg from tailor_request_messages msg where msg.request_id = r.id order by msg.created_at desc, msg.id desc limit 1) as last
-      from tailor_requests r where r.status <> 'done')
+      from tailor_requests r where r.status <> 'done'
+        and not exists (select 1 from projects ap where ap.id = r.project_id and ap.archived_at is not null))
     select l.id::text as key,
       case when (l.last).author_vendor_id is not null then 'The workshop wrote and is waiting for your answer'
            else 'The workshop sent a quote' end as what,
@@ -136,12 +138,15 @@ async function applications(tx: OrgTx, m: Membership): Promise<NeedSource> {
         'lead' as kind, l.id::text as id, null::text as parent, null::text as "where", a.created_at as since
       from lead_applications a join public_leads l on l.id = a.public_lead_id
       where a.poster_org_id = app.current_org() and a.status = 'new'
+        -- Prompt 16b: a disabled person's application waits for nobody.
+        and not app.user_disabled(a.applicant_user_id)
       union all
       select i.id::text, 'Your invitation is still unaccepted after 7 days', i.email,
         case when i.project_id is null then null else 'production' end, i.project_id::text, null::text,
         (select p.title from projects p where p.id = i.project_id), i.created_at
       from invitations i
-      where i.invited_by = ${m.userId}::uuid and i.accepted_at is null and i.created_at < now() - interval '7 days')
+      where i.invited_by = ${m.userId}::uuid and i.accepted_at is null and i.created_at < now() - interval '7 days'
+        and not exists (select 1 from projects ap where ap.id = i.project_id and ap.archived_at is not null))
     select w.*, count(*) over ()::int as total from waiting w order by w.since desc, w.key desc limit ${NEED_LIMIT}`;
   return toSource('applications', rows);
 }
@@ -153,6 +158,7 @@ async function unmeasured(tx: OrgTx, m: Membership): Promise<NeedSource> {
       null::text as parent, p.title as "where", c.created_at as since, count(*) over ()::int as total
     from characters c join projects p on p.id = c.project_id
     where not exists (select 1 from character_measurements cm where cm.character_id = c.id)
+      and p.archived_at is null
     order by c.created_at desc, c.id desc limit ${NEED_LIMIT}`;
   return toSource('unmeasured', rows);
 }
@@ -198,7 +204,7 @@ async function proposals(tx: OrgTx, m: Membership): Promise<NeedSource> {
     select pr.id::text as key, 'A proposal is waiting for your decision' as what, p.title as label, 'production' as kind,
       p.id::text as id, null::text as parent, p.title as "where", coalesce(pr.sent_at, pr.updated_at) as since, count(*) over ()::int as total
     from proposals pr join projects p on p.id = pr.project_id
-    where pr.status = 'sent'
+    where pr.status = 'sent' and p.archived_at is null
       and exists (select 1 from project_members pm where pm.project_id = pr.project_id and pm.user_id = ${m.userId}::uuid and pm.role = 'production_house')
     order by since desc, pr.id desc limit ${NEED_LIMIT}`;
   return toSource('proposals', rows);
@@ -209,6 +215,7 @@ async function hires(tx: OrgTx): Promise<NeedSource> {
     select h.id::text as key, h.requester_name || ' wants to hire you' as what, h.profile_name as label, null::text as kind,
       null::text as id, null::text as parent, null::text as "where", h.created_at as since, count(*) over ()::int as total
     from hire_requests h where h.poster_org_id = app.current_org() and h.status = 'new'
+      and not app.user_disabled(h.requester_user_id)
     order by h.created_at desc, h.id desc limit ${NEED_LIMIT}`;
   return toSource('hires', rows);
 }
