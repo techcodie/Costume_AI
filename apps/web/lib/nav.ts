@@ -286,10 +286,6 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
 
 export const MENU_LINKS: MenuLink[] = [
   { key: 'merchandise', name: 'Merchandise', href: '/merchandise', icon: '◫', testid: 'workspace-merchandise', prefix: '/merchandise' },
-  /* preview36 layer 31: Costume AI Research, the button at the centre of the
-     menu. The design opens a panel under the menu; here it is its own page,
-     and it searches what you keep: no AI is connected yet (D13). */
-  { key: 'ai-research', name: 'Costume AI Research', href: '/research', icon: '✦', testid: 'workspace-ai-research', prefix: '/research' },
   /* preview35 renames Freelancers "Community": portfolios, hiring and messages. */
   { key: 'graphic-designers', name: 'Community', href: '/graphic-designers', icon: '✎', testid: 'workspace-graphic-designers', prefix: '/graphic-designers' },
   { key: 'marketplace', name: 'Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },
@@ -301,6 +297,18 @@ export const MENU_LINKS: MenuLink[] = [
      design opens a picker over the page; here the picker is its own page. */
   { key: 'designer-proposal', name: 'Prepare a proposal', href: '/designer/proposal', icon: '✎', testid: 'workspace-proposal', prefix: '/designer/proposal' },
 ];
+
+/**
+ * THE MENU BAR'S CENTRE (preview36 layer 31, `crBtn`): the gradient pill
+ * "✦ Costume AI Research ▾". It opens the research panel UNDER the menu, not a
+ * page (Update 5, Prompt 13a); `/research` is the same panel at full size, for
+ * a link or a reload, so the pill keeps the page's key and address here — the
+ * palette, the breadcrumb and the filesystem check read them. Its test id is
+ * the one the link it replaced had.
+ */
+export const MENU_RESEARCH: MenuLink = {
+  key: 'ai-research', name: 'Costume AI Research', href: '/research', icon: '✦', testid: 'workspace-ai-research', prefix: '/research',
+};
 
 /**
  * Pages that are reached from a parent's tab strip, not from a navigation item
@@ -357,7 +365,7 @@ export function menuKeyFor(active: string): string | undefined {
   if (sidebarKeyFor(active) !== undefined) return undefined;
   const dropdown = MENU_DROPDOWNS.find((d) => d.entries.some((e) => e.key === active));
   if (dropdown !== undefined) return dropdown.key;
-  return MENU_LINKS.find((l) => l.key === active)?.key;
+  return [...MENU_LINKS, MENU_RESEARCH].find((l) => l.key === active)?.key;
 }
 
 /** The sidebar's items. The Menu bar is not counted here. */
@@ -367,6 +375,7 @@ export const BUILT_ITEM_KEYS = GROUPS.flatMap((g) => g.items.filter((i) => i.hre
 export const MENU_HREFS: readonly string[] = [
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => e.href)),
   ...MENU_LINKS.map((l) => l.href),
+  MENU_RESEARCH.href,
 ];
 
 /** Every destination — sidebar, Menu bar and tab pages — flat, for lookups by
@@ -379,6 +388,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   ...PORTAL_GROUP.items,
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => ({ key: e.key, icon: e.icon, name: e.name, href: e.href }))),
   ...MENU_LINKS.map((l) => ({ key: l.key, icon: l.icon, name: l.name, href: l.href })),
+  { key: MENU_RESEARCH.key, icon: MENU_RESEARCH.icon, name: MENU_RESEARCH.name, href: MENU_RESEARCH.href },
   ...TAB_PAGES,
 ].filter((item, i, all) => all.findIndex((other) => other.key === item.key) === i);
 

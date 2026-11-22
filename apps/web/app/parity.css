@@ -25,6 +25,7 @@
  * @prefix gig          shop         tex
  * @prefix rsch         ask          iws          vtr          plan
  * @prefix care         lrv          rol
+ * @prefix crp
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2471,3 +2472,59 @@ a.rsch__cite:hover { border-color: var(--accent); }
 .iws__stock-bar { display: flex; gap: 6px; }
 .iws__stock-bar .phx__input { flex: 1; min-width: 0; }
 .iws__picture small { display: block; font-size: 11px; color: var(--ink-muted); overflow-wrap: anywhere; }
+
+/* ── Update 5, Prompt 13a: Costume AI Research in the Menu bar's centre (preview36 `crBtn`, `crPanel`) ── */
+/* The items row takes the bar's free width, so the pill's auto margins can centre it between the left and right groups. */
+.menubar__items { flex: 1 1 auto; }
+.menubar__research {
+  display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-inline: auto; padding: 7px 16px; cursor: pointer;
+  border: 0; border-radius: 999px; font: 700 12.5px var(--font-sans); letter-spacing: .02em; white-space: nowrap;
+  color: var(--on-accent); background: linear-gradient(135deg, var(--accent), var(--highlight-ink));
+}
+.menubar__research:hover { filter: brightness(1.08); }
+.menubar__research:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
+.menubar__research[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--highlight); }
+.menubar__research-icon { color: var(--highlight-soft); }
+.menubar__research-caret { font-style: normal; font-size: 10px; transition: transform .2s; }
+.menubar__research.is-open .menubar__research-caret { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .menubar__research-caret { transition: none; } }
+.menubar__research-panel { margin: 0 0 var(--space-xl); }
+
+.crp { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 18px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
+.crp--page { max-width: 940px; }
+.crp__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.crp__title { margin: 0; font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink); }
+.crp__line { margin: 4px 0 0; font-size: 13px; color: var(--ink-body); }
+.crp__close { flex: 0 0 auto; padding: 6px 12px; cursor: pointer; border-radius: 999px; font: 600 12.5px var(--font-sans); color: var(--ink-secondary); background: var(--panel); border: 1px solid var(--rule-soft); }
+.crp__close:hover { border-color: var(--accent); }
+.crp__row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.crp__question { flex: 1 1 320px; min-width: 0; resize: vertical; }
+.crp__go { flex: 0 0 auto; }
+.crp__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.crp__tool, .crp__chip, .crp__tray-entry {
+  padding: 5px 12px; cursor: pointer; border-radius: 999px; font: 600 12.5px var(--font-sans);
+  color: var(--ink-secondary); background: var(--surface); border: 1px solid var(--rule-soft);
+}
+.crp__tool:hover, .crp__chip:hover, .crp__tray-entry:hover { border-color: var(--accent); }
+.crp__tool.is-on, .crp__tray-entry.is-on { color: var(--accent); background: var(--panel); border-color: var(--accent); }
+.crp__pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px; font: 600 12px var(--font-sans); color: var(--accent); background: var(--highlight-soft); }
+.crp__pill button { padding: 0 4px; cursor: pointer; border: 0; background: none; font: 700 12px var(--font-sans); color: var(--ink-secondary); }
+.crp__spacer { flex: 1 1 auto; }
+.crp__chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crp__chips-label { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-label); }
+.crp__tray { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--rule-faint); }
+.crp__tray-search { max-width: 420px; }
+.crp__tray-group { display: flex; flex-direction: column; gap: 6px; }
+.crp__tray-group > b { font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-label); }
+.crp__tray-entries { display: flex; flex-wrap: wrap; gap: 6px; }
+.crp__notice { margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 13px; color: var(--highlight-ink); background: var(--highlight-soft); }
+.crp__result { border: 0; padding: 0; background: none; }
+.crp__citations h5 { margin: 0 0 4px; font-size: 12.5px; color: var(--ink-label); }
+.crp__citations ul { margin: 0; padding-left: 20px; font-size: 13px; color: var(--ink-body); }
+.crp__out { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--rule-faint); }
+.crp__out-label { font-size: 12.5px; font-weight: 700; color: var(--ink-label); }
+.know__list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.know__list li { padding: 10px 12px; border-radius: 10px; font-size: 13.5px; background: var(--panel); border: 1px solid var(--rule-faint); overflow-wrap: anywhere; }
+.know__list small { color: var(--ink-muted); }
+.sguide__research { font-size: 12.5px; font-weight: 600; color: var(--accent); }
+@media print { .menubar__research, .menubar__research-panel { display: none; } }

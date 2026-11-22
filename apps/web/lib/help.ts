@@ -361,12 +361,12 @@ export const HELP: Record<string, PageHelp> = {
 
   /* ── preview36: Costume AI Research (Phase 7) ── */
   'ai-research': {
-    purpose: 'Search everything you keep for a question, with a link to each thing found.',
-    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board. What it finds is shown with where it lives; nothing is written for you. Writing an answer from those sources is the AI half, and it is not connected yet. Save what you found to the knowledge base, print it, or take it to a web search.',
+    purpose: 'Ask a question of everything you keep, and save what it finds where it belongs.',
+    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board, and what it finds is shown with where it lives. An answer can then be written from those sources by Claude Sonnet 5.5, citing each one, and every answer says so. Save & tag puts it in your Costume AI Research folder, tagged to the pages and productions it is about. The same panel opens from the Menu bar on every page.',
     steps: [
       'Ask a question: the words of four letters or more are what it matches.',
-      'Open what was found, or search the web for more.',
-      'Save it to a knowledge base folder with tags, or print it.',
+      'Open what was found, write an answer from it, or search the web for more.',
+      'Tag it to a page or a production, then Save & tag — or output it as a PDF, a web page or a Word file.',
     ],
     terms: [],
   },

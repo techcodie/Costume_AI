@@ -7,8 +7,16 @@
  * My Library and Design Studio are dropdowns of Designer House's own screens;
  * Merchandise, Community and Marketplace are links (preview36: layers 31, 33
  * and 35 renamed and thinned the bar, and People left it); Search ⌘K and Help
- * sit at the right end. The inventory is `MENU_DROPDOWNS` and
- * `MENU_LINKS` in lib/nav.ts, which a spec can import; this file only draws it.
+ * sit at the right end. The inventory is `MENU_DROPDOWNS`, `MENU_LINKS` and
+ * `MENU_RESEARCH` in lib/nav.ts, which a spec can import; this file only draws it.
+ *
+ * ── THE CENTRE PILL (preview36 `crBtn`; Update 5, Prompt 13a) ──
+ *
+ * "✦ Costume AI Research ▾" sits between the left group (the dropdowns and
+ * Merchandise) and the right. It opens the research panel UNDER the menu, in
+ * the page's flow, as the HTML's final `#crPanel` does — not a new page and
+ * not an overlay — and its caret turns while it is open. On `/research`, the
+ * panel's full-page form, the pill is the item marked current.
  *
  * ── CURRENT ──
  *
@@ -29,14 +37,18 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { MENU_DROPDOWNS, MENU_LINKS, menuKeyFor } from '../lib/nav';
+import { MENU_DROPDOWNS, MENU_LINKS, MENU_RESEARCH, menuKeyFor } from '../lib/nav';
 import { visibleNavKeys } from '../lib/role-nav';
 import { NotificationBell } from './NotificationBell';
 import { OPEN_PALETTE_EVENT } from './CommandPalette';
 import { HelpButton } from './HelpPanel';
 import { NavIcon } from './NavIcon';
+import { ResearchPanel } from './ResearchPanel';
 
 interface Place { top: number; left: number }
+
+/** The HTML's left group ends with Merchandise; every other link sits right of the centre pill. */
+const LEFT_LINKS = new Set(['merchandise']);
 
 export function MenuBar({ active, counts = {}, persona = null }: {
   /** The page key PageShell was given. */
@@ -50,6 +62,8 @@ export function MenuBar({ active, counts = {}, persona = null }: {
   const visible = visibleNavKeys(persona);
   const [open, setOpen] = useState<string | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
+  const [researching, setResearching] = useState(false);
+  const researchButton = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -89,7 +103,23 @@ export function MenuBar({ active, counts = {}, persona = null }: {
     };
   }, [open, close]);
 
+  const link = (l: (typeof MENU_LINKS)[number]): React.ReactElement => (
+    <Link
+      key={l.key}
+      href={l.href}
+      className={`menubar__link${current === l.key ? ' is-current' : ''}`}
+      aria-current={current === l.key ? 'page' : undefined}
+      data-testid={l.testid}
+    >
+      <NavIcon name={l.key} />
+      <span>{l.name}</span>
+    </Link>
+  );
+  const links = MENU_LINKS.filter((l) => visible === null || visible.has(l.key));
+  const showResearch = visible === null || visible.has(MENU_RESEARCH.key);
+
   return (
+    <>
     <nav className="menubar" aria-label="Menu" data-testid="menubar" ref={bar}>
       <div className="menubar__items">
         {MENU_DROPDOWNS.map((d) => ({ ...d, entries: d.entries.filter((e) => visible === null || visible.has(e.key)) })).filter((d) => d.entries.length > 0).map((d) => {
@@ -143,18 +173,25 @@ export function MenuBar({ active, counts = {}, persona = null }: {
           );
         })}
         <span className="menubar__sep" aria-hidden="true" />
-        {MENU_LINKS.filter((l) => visible === null || visible.has(l.key)).map((l) => (
-          <Link
-            key={l.key}
-            href={l.href}
-            className={`menubar__link${current === l.key ? ' is-current' : ''}`}
-            aria-current={current === l.key ? 'page' : undefined}
-            data-testid={l.testid}
+        {links.filter((l) => LEFT_LINKS.has(l.key)).map(link)}
+        {showResearch ? (
+          <button
+            ref={researchButton}
+            type="button"
+            className={`menubar__research${researching ? ' is-open' : ''}`}
+            aria-expanded={researching}
+            aria-controls="menubar-research-panel"
+            aria-current={current === MENU_RESEARCH.key ? 'page' : undefined}
+            data-current={current === MENU_RESEARCH.key ? 'true' : undefined}
+            data-testid={MENU_RESEARCH.testid}
+            onClick={() => { close(); setResearching(!researching); }}
           >
-            <NavIcon name={l.key} />
-            <span>{l.name}</span>
-          </Link>
-        ))}
+            <span className="menubar__research-icon" aria-hidden="true">✦</span>
+            <span>{MENU_RESEARCH.name}</span>
+            <i className="menubar__research-caret" aria-hidden="true">▾</i>
+          </button>
+        ) : null}
+        {links.filter((l) => !LEFT_LINKS.has(l.key)).map(link)}
       </div>
       <div className="menubar__tools">
         <button
@@ -172,5 +209,11 @@ export function MenuBar({ active, counts = {}, persona = null }: {
         <HelpButton page={active} compact />
       </div>
     </nav>
+    {researching ? (
+      <div id="menubar-research-panel" className="menubar__research-panel">
+        <ResearchPanel mode="menu" persona={persona} onClose={() => { setResearching(false); researchButton.current?.focus(); }} />
+      </div>
+    ) : null}
+    </>
   );
 }

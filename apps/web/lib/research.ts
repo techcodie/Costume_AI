@@ -56,19 +56,45 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** What the research page remembers for each person (a preference, Update 5 Prompt 4): the folder last saved to, by id. */
-export const RESEARCH_PREFERENCE = 'research.folder';
-export interface ResearchKept { folderId: string }
-/** The name a new folder is given; the folder is found again by its id, never by this. */
+/**
+ * The name a new research folder is given. Saving finds the person's folder
+ * again by the id their `research.folder` preference holds, never by this
+ * name (apps/api/src/routes/research-tags.ts).
+ */
 export const RESEARCH_FOLDER_NAME = 'Costume AI Research';
 
-/** The tags typed, each once (any case), with "research" first as the design tags it. */
-export function researchTags(typed: string): string {
-  const out: string[] = ['research'];
-  for (const t of typed.split(',').map((x) => x.trim()).filter((x) => x !== '')) {
-    if (!out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
-  }
-  return out.join(', ');
+/* ── the panel under the Menu bar (Update 5, Prompt 13a: preview36 `crRender`) ── */
+
+/** The panel's heading and line, the HTML's words. */
+export const RESEARCH_TITLE = '✦ Costume AI Research';
+export const RESEARCH_LINE = 'Period accuracy, fabric science, fashion history, cultural sensitivity — from your knowledge base and glossary. Private to you.';
+
+/**
+ * The HTML's four example questions (`crRender`'s `sugg`). D30: shown only to
+ * somebody who has asked nothing yet, and labelled "Examples"; after that the
+ * chips are the person's own recent questions.
+ */
+export const RESEARCH_EXAMPLES: readonly string[] = [
+  'Napoleonic naval insignia', '1920s Indian textile mills', 'Aging wool fabric naturally', 'Modern saree drape variations',
+];
+/** The person's own recent questions, newest first (a preference, never shared). */
+export const RESEARCH_RECENT_PREFERENCE = 'research.recent';
+export const RECENT_KEPT = 4;
+
+/** The recent questions with this one first: each once whatever its case, at most four. */
+export function rememberQuestion(recent: readonly string[], question: string): string[] {
+  const q = question.trim();
+  if (q === '') return [...recent];
+  return [q, ...recent.filter((x) => x.trim().toLowerCase() !== q.toLowerCase())].slice(0, RECENT_KEPT);
+}
+
+/** What a saved piece of research holds: the answer under its label (when one was written), what was found, and where it is tagged. */
+export function savedBody(answer: ResearchAnswer | null, found: readonly ResearchSource[], tagLabels: readonly string[]): string {
+  const list = found.map((s) => `• ${s.kind} — ${s.title}: ${s.excerpt}${/^https?:\/\//i.test(s.href) ? ` (${s.href})` : ''}`);
+  const head = answer === null
+    ? ['Found in your library by the words of the question. No AI wrote this.', ...list]
+    : [answerText(answer), 'Everything the search found in your library, by the words of the question:', ...list];
+  return [...head, `Tagged to: ${tagLabels.join(', ')}`].join('\n\n');
 }
 
 const outside = (href: string): boolean => /^https?:\/\//i.test(href);
