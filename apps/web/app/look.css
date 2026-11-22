@@ -136,9 +136,12 @@
 @media (min-width: 1700px) {
   .menubar__kbd { display: inline; }
 }
-/* Below 1024px the bar scrolls sideways inside itself; the page never does. */
+/* Below 1024px the bar scrolls sideways inside itself; the page never does.
+   Its items keep their width (they do not shrink under the tools), so the bar
+   itself is what scrolls. */
 @media (max-width: 1023px) {
   .menubar { overflow-x: auto; overscroll-behavior-x: contain; }
+  .menubar__items { flex: 1 0 auto; }
 }
 
 /* ── one compact row under the bar: the plan's line left, the care strip
@@ -335,6 +338,12 @@
 /* A step is clamped to two lines; its bottom padding used to show the top of a
    third. A border in the step's own colour keeps the room without the peek. */
 .sguide__step { padding-bottom: 0; border-bottom: 6px solid var(--panel); }
+/* The HTML's banner variant, on a narrow window: one column — the title, its
+   sentence, its three tiles, then Ask and Hide — and a title that may wrap. */
+@media (max-width: 1023px) {
+  .sguide--banner { grid-template-columns: minmax(0, 1fr); }
+  .sguide__title { white-space: normal; }
+}
 
 /* ── tables and figures: tabular numbers ──────────────────────────────── */
 table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tabular-nums; }
