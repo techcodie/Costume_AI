@@ -141,7 +141,7 @@ const VIEW_NAME: Record<DrawnView, string> = { front: 'Front', side: 'Side', bac
 /**
  * THE FIGURE'S ACCESSIBLE NAME, built from the same regions its callouts are.
  *
- * An accessible name is a second rendering of the same fact (CLAUDE.md), so it
+ * An accessible name is a second rendering of the same fact (the project's rules), so it
  * is made from the drawing's own measured regions and height, in the page's
  * unit — never restated by hand beside it.
  */
