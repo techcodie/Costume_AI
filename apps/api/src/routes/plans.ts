@@ -333,13 +333,13 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
       const entity = event.payload?.subscription?.entity;
       const rz = entity === undefined ? null : toSubscription(entity);
 
-      const [owner] = rz === null ? [] : await sql<{ org_id: string | null; owner_id: string | null }[]>`select org_id, owner_id from app.billing_org_of(${rz.id})`;
-      if (rz === null || owner?.org_id == null || owner.owner_id == null) {
+      const [owner] = rz === null ? [] : await sql<{ org: string | null; acting: string | null }[]>`select org_id as org, owner_id as acting from app.billing_org_of(${rz.id})`;
+      if (rz === null || owner?.org == null || owner.acting == null) {
         await sql`select app.billing_event_record(${eventId}, ${name}, null, ${rz?.id ?? null}, 'unmatched')`;
         return reply.code(200).send({ outcome: 'unmatched' });
       }
-      const orgId = owner.org_id;
-      const ownerId = owner.owner_id;
+      const orgId = owner.org;
+      const ownerId = owner.acting;
       try {
         const outcome = await withOrgContext(sql, ownerId, orgId, async (tx) => {
           const [fresh] = await tx<{ fresh: boolean }[]>`select app.billing_event_record(${eventId}, ${name}, ${orgId}::uuid, ${rz.id}, 'received') as fresh`;
