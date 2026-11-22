@@ -5215,7 +5215,11 @@ fact), `components/PageShell.tsx` (the next-step bar), `Sidebar.tsx` (persona to
 `lib/use-autosave.ts`, `lib/money.ts`, `lib/sizes.ts`, `lib/palette-sources.ts`, `docs/whats-new.md`,
 `tests/reachability.spec.ts`, `tests/command-palette.spec.ts`, and the 154 rewritten links.
 
-**Mutation check** (one for the prompt): RESULT_MUTATION
+**Mutation check** (one for the prompt, as the user asked): `components/ProjectFrame.tsx`'s cast card link
+swapped from `hrefFor('character', c.id)` back to a hand-built `` `/characters/${c.id}` ``, then
+`links-from-registry.spec.ts` run with a web-server-free config (the spec reads source files only):
+`1 failed · 6 passed (1.2s)`, the failure `+ "components/ProjectFrame.tsx:163  character  \`/characters/${c.id}\`"`.
+Restored (`git checkout`), the same run: `7 passed (1.2s)`.
 
 **Not run by me** (the lead's integration run covers them): the full web suite, the body suite, the full API
 suite (only my seven new API files ran), the db suite beyond `constraints`, `rls` and `schema-matches-database`,
@@ -5224,5 +5228,26 @@ the parser and llm suites, `test:no-skips`, and the existing specs of pages whos
 **Runs** — copied from the runners in this session.
 
 ```
-RESULT_RUNS
+apps/api  vitest — entities, connections, search, needs-me, activity, next-step, data-health,
+          guest-allowlist (after the last merge of web/u5-14-body-and-fit, 8fa47bde)
+ Test Files  8 passed (8)
+      Tests  53 passed (53)
+packages/db  vitest — constraints, rls, schema-matches-database
+ Test Files  3 passed (3)
+      Tests  1669 passed (1669)
+pnpm typecheck
+ Tasks:    9 successful, 9 total
+apps/web  playwright, 15a–15e specs + reachability + class-prefixes (run 1)
+  2 failed
+  213 passed (5.1m)
+          activity-feed (a tab test id) and connected-rails (its costume seeded around the API) —
+          both the specs' own mistakes, fixed in 63372bd4; evidence in scratchpad/p15/run1-test-results/
+apps/web  playwright, every spec Prompt 15 added or changed (run 2, on 25f7cb0f + the merges)
+          (a first attempt timed out building the web server — 180 s — on a loaded machine; no test ran)
+  2 failed
+  217 passed (4.0m)
+          J.1 and palette-search's actions test pressed ⌘K before hydration — fixed in 0b1faf45;
+          evidence in scratchpad/p15/final2-test-results/
+apps/web  playwright — palette-search, journeys/script-to-screen (run 3, on 0b1faf45)
+  4 passed (1.5m)
 ```
