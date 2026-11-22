@@ -27,6 +27,7 @@
  * @prefix care         lrv          rol          caih         legal
  * @prefix crp          ppk          scrt         ebk          lsk          suv
  * @prefix bodyv
+ * @prefix echip
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2825,3 +2826,14 @@ html[data-nav='rail'] .plan-chip { display: none; }
   .bodyv__sheet .print-sheet__toolbar { display: none; }
   .bodyv__card-table tr, .bodyv__card-figure { break-inside: avoid; }
 }
+
+/* ── One connected studio (Update 5, Prompt 15) ─────────────────────────── */
+/* A record as a chip: its icon and its name, linked by identity; a removed one unlinked. */
+.echip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0;
+  padding: 3px 10px; border: 1px solid var(--rule); border-radius: 999px; background: var(--surface);
+  color: var(--ink); font-size: var(--size-meta); text-decoration: none; line-height: 1.4;
+}
+a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(--accent); }
+.echip__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.echip--removed, .echip--unread, .echip--loading { color: var(--ink-muted); background: var(--inset); border-style: dashed; }
