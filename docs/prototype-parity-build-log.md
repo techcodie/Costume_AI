@@ -3370,7 +3370,7 @@ on 20 November, inside PR #50.
 - [x] 10b. The floating Costume AI helper
 - [x] 10c. Image generation from a brief
 - [x] 10d. Automatic transcription
-- [ ] 10e. Stock pictures in the Image workspace
+- [x] 10e. Stock pictures in the Image workspace
 - [ ] Tests: `no-model-claims.spec.ts`, mutation checks, the local CI-equivalent
 
 **Outside facts, read on 22 November 2026 (A.9 rule 4):**
@@ -3558,6 +3558,47 @@ on 20 November, inside PR #50.
 - 10d mutation check: without each part's start added, `transcription.test.ts`
   failed — `× transcribing an uploaded video > writes timestamped lines in order, each chunk offset by where it starts, with real progress`
   (`Tests  1 failed | 8 passed (9)`). Restored.
+
+- 10e, read on 22 November 2026: Freepik's API is now the MAGNIFIC API —
+  https://docs.magnific.com/api-reference/resources/get-all-resources (search:
+  `GET https://api.magnific.com/v1/resources`, the key in `x-magnific-api-key`,
+  filters in brackets such as `filters[content_type][photo]=1` and
+  `filters[ids]`; each result's `id`, `title`, `url`, `licenses[]`,
+  `image.source.url`, `author`) and .../download-a-resource (`data.url` on
+  `downloadscdn<N>.freepik.com`; 403 for premium, 429 at the download limit).
+  The adapter (`apps/api/src/stock/freepik.ts`) keeps the pack's name for its
+  key, `FREEPIK_API_KEY`; `FREEPIK_API_BASE` is for tests and refused under
+  production. Photos only: other resources download as zips.
+- 10e: the workspace's library has four sources — Your pictures, Pexels,
+  Freepik, and Envato shown disabled with "Not available" (D16). A source with
+  no key says "not set up". `/v1/stock/pictures/*` answers both sources in one
+  shape and leaves the moodboards' Pexels route as it was.
+- 10e: a pick is looked up by its id at the source and copied into
+  `org_files` from the source's own image host, through the link importer's
+  guarded network layer; `stock_licences` records the page, the licence's name
+  and address, and whose it is. Pexels's credit links to
+  https://www.pexels.com/license/; Freepik's to the licence document its API
+  returns. The licence name is the source's own word ("Freepik freemium
+  licence"); no terms are claimed beyond what the source says.
+- 10e: a copy picked for a brief that is then not saved is removed again
+  (replaced, removed, a new brief or another brief opened); closing the tab
+  before saving leaves it, as an upload does today.
+- 10e mutation check: without the `stock_licences` row,
+  `stock-pictures.test.ts` failed —
+  `× keeping a stock picture > copies a Pexels photo into the studio’s files with its licence, the photographer and the page`
+  and `× … removing the file removes its licence with it`
+  (`Tests  2 failed | 7 passed (9)`). Restored.
+
+**10e runner output, this session:**
+
+```
+apps/api  vitest test/stock-pictures.test.ts test/stock.test.ts   Tests  17 passed (17)
+apps/web  playwright image-workspace-stock.spec.ts                1 passed (43.2s)
+apps/web  playwright image-workspace-stock, image-workspace (before the preview fix)
+                                                                   1 failed · 1 passed — the
+          Freepik half: the fake's http preview addresses were dropped by an https-only check;
+          previews are shown by the browser only, so http(s) is accepted (pages stay https-only)
+```
 
 **10d runner output, this session:**
 

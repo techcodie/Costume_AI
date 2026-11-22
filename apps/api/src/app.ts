@@ -56,6 +56,8 @@ import { registerResearch } from './routes/research.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerTranscription } from './routes/transcription.js';
+import { registerStockPictures } from './routes/stock-pictures.js';
+import type { FreepikConfig } from './stock/freepik.js';
 import { readTranscribeConfig, type TranscribeConfig } from './transcription/config.js';
 import { createTranscriptionRunner } from './transcription/runner.js';
 import type { MailConfig } from './mail/config.js';
@@ -177,6 +179,8 @@ export interface ServerOptions {
   careEmail?: string | undefined;
   /** Automatic transcription (Update 5, Prompt 10d). Absent: read from the environment. */
   transcription?: TranscribeConfig | undefined;
+  /** Freepik stock pictures (Update 5, Prompt 10e). Null or absent means not offered. */
+  freepik?: FreepikConfig | null | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -818,6 +822,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     app.addHook('onClose', async () => { await runner.stop(); });
     registerTranscription(app, orgRoute, runner, config);
   }
+  // Update 5, Prompt 10: stock pictures from Pexels and Freepik for the Image workspace, kept with their licence.
+  registerStockPictures(app, orgRoute, storage, {
+    stock: options.stock ?? null, freepik: options.freepik ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}),
+  });
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,

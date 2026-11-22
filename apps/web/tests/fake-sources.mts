@@ -81,6 +81,17 @@ function fakeStock(id: number): Record<string, unknown> {
   };
 }
 
+/** Freepik's Magnific API (Update 5, Prompt 10e): the key in x-magnific-api-key. */
+const FREEPIK_KEY = process.env['FAKE_FREEPIK_KEY'] ?? 'fake-freepik-key';
+function fakeFreepik(id: number): Record<string, unknown> {
+  return {
+    id, title: `Silk saree drape ${id}`, url: `https://www.freepik.com/free-photo/silk-saree-drape_${id}.htm`,
+    licenses: [{ type: 'freemium', url: `https://www.freepik.com/profile/license/pdf/${id}?lang=en` }],
+    image: { type: 'photo', orientation: 'vertical', source: { url: `${ORIGIN}/display/${id}.png`, key: 'large', size: '626x417' } },
+    author: { id: 9, name: 'Fake Frames', slug: 'fake-frames' },
+  };
+}
+
 const BOARD_PINS: Record<string, string[]> = { '81001': ['8100101', '8100102'], '81002': ['8100201'] };
 export const NO_IMAGE_PIN = '9000000002';
 
@@ -181,6 +192,14 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
       if (form.get('grant_type') === 'refresh_token' && api.refresh.delete(presented)) return json(200, issueTokens());
       return json(400, { code: 1, message: 'Invalid refresh token' });
     }
+    if (path.startsWith('/v1/resources')) {
+      if (req.headers['x-magnific-api-key'] !== FREEPIK_KEY) return json(401, { message: 'unauthorized' });
+      const download = /^\/v1\/resources\/(\d+)\/download$/.exec(path);
+      if (download?.[1] !== undefined) return json(200, { data: { filename: `photo-${download[1]}.png`, url: `https://downloadscdn5.freepik.com/d/${download[1]}/photo.png` } });
+      const ids = query.get('filters[ids]');
+      if (ids !== null) return json(200, { data: [fakeFreepik(Number(ids))], meta: { current_page: 1, last_page: 1, total: 1 } });
+      return json(200, { data: [fakeFreepik(7001), fakeFreepik(7002)], meta: { current_page: 1, last_page: 1, total: 2 } });
+    }
     if (path.startsWith('/v1/')) {
       // Pexels: the key in Authorization; rate-limit headers on successes only.
       if (req.headers.authorization !== PEXELS_KEY) return json(401, { error: 'unauthorized' });
@@ -231,6 +250,10 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
     const short = /^\/url_shortener\/([A-Za-z0-9]+)\/redirect\/$/.exec(path);
     const pinId = /^P(\d+)$/.exec(short?.[1] ?? '')?.[1];
     return send(302, { location: pinId === undefined ? 'https://www.pinterest.com/' : `https://www.pinterest.com/pin/${pinId}/` });
+  }
+  if (host === 'downloadscdn5.freepik.com') {
+    const photo = /^\/d\/(\d+)\/photo\.png$/.exec(path);
+    if (photo?.[1] !== undefined) return send(200, { 'content-type': 'image/png' }, png(photo[1]));
   }
   if (host === 'images.pexels.com') {
     const stock = /^\/photos\/(\d+)\/pexels-photo-\d+\.png$/.exec(path);

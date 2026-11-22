@@ -5,6 +5,7 @@ import { readTrustedProxyHops, THROTTLE_DEGRADED_MESSAGE } from './auth/throttle
 import { MoodboardConfigError, readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { PinterestConfigError, readPinterestConfig } from './moodboards/pinterest.js';
 import { readStockConfig, StockConfigError, type StockConfig } from './moodboards/stock.js';
+import { FreepikConfigError, readFreepikConfig, type FreepikConfig } from './stock/freepik.js';
 import { MailConfigError, readMailConfig, type MailConfig } from './mail/config.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
@@ -63,13 +64,15 @@ try {
 let moodboards: MoodboardConfig;
 let pinterest: ReturnType<typeof readPinterestConfig>;
 let stock: StockConfig | null;
+let freepik: FreepikConfig | null;
 try {
   moodboards = readMoodboardConfig(process.env);
   pinterest = readPinterestConfig(process.env);
   stock = readStockConfig(process.env);
+  freepik = readFreepikConfig(process.env);
 } catch (error) {
   if (!(error instanceof MoodboardConfigError) && !(error instanceof PinterestConfigError)
-    && !(error instanceof StockConfigError)) throw error;
+    && !(error instanceof StockConfigError) && !(error instanceof FreepikConfigError)) throw error;
   process.stderr.write(`${error.message}\n`);
   process.exit(2);
 }
@@ -166,6 +169,7 @@ const app = await buildServer({
   moodboards,
   pinterest,
   stock,
+  freepik,
   storage: {
     endpoint: storageEndpoint,
     bucket: storageBucket,

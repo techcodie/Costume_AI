@@ -170,6 +170,7 @@ export default defineConfig({
         FAKE_PINTEREST_APP_ID: PINTEREST_TEST_APP.id,
         FAKE_PINTEREST_APP_SECRET: PINTEREST_TEST_APP.secret,
         FAKE_PEXELS_KEY: 'fake-pexels-key',
+        FAKE_FREEPIK_KEY: 'fake-freepik-key',
       },
     },
     {
@@ -279,6 +280,9 @@ export default defineConfig({
         // Stock search against the fake's Pexels endpoints (test key only).
         PEXELS_API_KEY: 'fake-pexels-key',
         PEXELS_API_BASE: FAKE_SOURCES_ORIGIN,
+        // And Freepik's Magnific API, the same way (Update 5, Prompt 10e).
+        FREEPIK_API_KEY: 'fake-freepik-key',
+        FREEPIK_API_BASE: FAKE_SOURCES_ORIGIN,
         PORT: String(API_PORT),
       },
     },

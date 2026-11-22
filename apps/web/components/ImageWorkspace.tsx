@@ -58,6 +58,12 @@ const SEND_MAX_SIDE = 1536;
 interface Generation { id: string; briefId: string | null; fileId: string; size: string; modelLabel: string; prompt: string; caption: string; createdAt: string }
 interface Generations { generations: Generation[]; generatedThisMonth: number; total: number }
 
+type Source = 'mine' | 'pexels' | 'freepik';
+interface SourceInfo { key: string; name: string; offered: boolean; why?: string }
+interface StockResult { source: 'pexels' | 'freepik'; id: string; title: string; author: string | null; pageUrl: string; previewUrl: string; licence: string }
+interface Licence { source: 'pexels' | 'freepik'; pageUrl: string; licenceName: string; licenceUrl: string | null; author: string | null; authorUrl: string | null }
+const SOURCE_NAMES: Record<'pexels' | 'freepik', string> = { pexels: 'Pexels', freepik: 'Freepik' };
+
 const dataUrlOf = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve(String(reader.result));
@@ -87,6 +93,15 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
   const [made, setMade] = useState<Generations | null | 'unread'>(null);
   const [generating, setGenerating] = useState(false);
   const [generateProblem, setGenerateProblem] = useState<string | null>(null);
+  const [source, setSource] = useState<Source>('mine');
+  const [sources, setSources] = useState<SourceInfo[] | null>(null);
+  const [stockQ, setStockQ] = useState('');
+  const [stock, setStock] = useState<{ results: StockResult[]; asked: string } | null>(null);
+  const [stockProblem, setStockProblem] = useState<string | null>(null);
+  const [stockBusy, setStockBusy] = useState(false);
+  const [refLicence, setRefLicence] = useState<Licence | null>(null);
+  /** A stock picture copied for a brief not yet saved: removed again if the brief never keeps it. */
+  const stockCopy = useRef<string | null>(null);
   const rec = useRef<Recognition | null>(null);
   const ready = briefs.state === 'ready';
 
@@ -102,8 +117,30 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
     void loadMade();
+    void fetch('/api/stock/pictures/sources', { cache: 'no-store' })
+      .then(async (r) => (r.ok ? (await r.json() as { sources: SourceInfo[] }).sources : []))
+      .catch(() => [])
+      .then(setSources);
     return () => { rec.current?.stop(); };
   }, []);
+
+  // A reference kept from a stock library carries its licence; read it whenever the reference is a kept file.
+  const refFileId = draft.ref?.fileId ?? null;
+  useEffect(() => {
+    if (refFileId === null) { setRefLicence(null); return undefined; }
+    let live = true;
+    void fetch(`/api/stock/licences/${encodeURIComponent(refFileId)}`, { cache: 'no-store' })
+      .then(async (r) => (r.ok ? (await r.json() as { licence: Licence | null }).licence : null))
+      .catch(() => null)
+      .then((l) => { if (live) setRefLicence(l); });
+    return () => { live = false; };
+  }, [refFileId]);
+
+  /** A copied stock picture the brief will not keep goes again: it was never this brief's. */
+  const discardStockCopy = (): void => {
+    if (stockCopy.current !== null) void removeUploadedFile(stockCopy.current);
+    stockCopy.current = null;
+  };
 
   // Keyed on the blob, not the reference record: saving gives the record a file id, and the picture must not reload.
   const refBlob = draft.ref?.blob ?? null;
@@ -130,7 +167,42 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
 
   const takeBlob = (blob: Blob, name: string): void => {
     if (!blob.type.startsWith('image/')) { toast('That is not a picture.'); return; }
+    discardStockCopy();
     setDraft((d) => ({ ...d, ref: { blob, name, fileId: null }, markers: [], highest: 0 }));
+  };
+
+  const searchStock = async (): Promise<void> => {
+    if (source === 'mine' || stockQ.trim().length < 2) return;
+    setStockBusy(true); setStockProblem(null);
+    try {
+      const r = await fetch(`/api/stock/pictures/search?source=${source}&q=${encodeURIComponent(stockQ.trim())}`, { cache: 'no-store' });
+      const body = await r.json().catch(() => null) as { results?: StockResult[]; message?: string; error?: string } | null;
+      if (!r.ok) { setStockProblem(body?.message ?? body?.error ?? 'The search did not answer. Try again.'); return; }
+      setStock({ results: body?.results ?? [], asked: stockQ.trim() });
+    } finally {
+      setStockBusy(false);
+    }
+  };
+
+  /** Copy a stock picture into the studio's files, with its licence, and make it the reference. */
+  const pickStock = async (result: StockResult): Promise<void> => {
+    setStockBusy(true); setStockProblem(null);
+    try {
+      const r = await fetch('/api/stock/pictures', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: result.source, id: result.id }),
+      });
+      const body = await r.json().catch(() => null) as { file?: { id: string }; licence?: Licence; message?: string; error?: string } | null;
+      if (!r.ok || body?.file === undefined) { setStockProblem(body?.message ?? body?.error ?? 'That picture was not kept. Try again.'); return; }
+      const at = await fileUrl(body.file.id);
+      const blob = 'url' in at ? await fetch(at.url).then((res) => (res.ok ? res.blob() : null)).catch(() => null) : null;
+      if (blob === null) { setStockProblem('The picture was kept but could not be read; try again.'); return; }
+      discardStockCopy();
+      stockCopy.current = body.file.id;
+      setDraft((d) => ({ ...d, ref: { blob, name: result.title, fileId: body.file?.id ?? null }, markers: [], highest: 0 }));
+      setRefLicence(body.licence ?? null);
+    } finally {
+      setStockBusy(false);
+    }
   };
   const takePicture = (p: Picture): void => {
     void (async () => {
@@ -200,12 +272,15 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
     }
     // The picture this brief no longer uses was its own copy, so it goes once the brief no longer names it.
     if (before !== undefined && before.referenceFileId !== '' && before.referenceFileId !== fileId) void removeUploadedFile(before.referenceFileId);
+    // A stock copy the brief now names is the brief's own.
+    if (stockCopy.current === fileId) stockCopy.current = null;
     setDraft((d) => ({ ...d, id: brief.id, ref: d.ref === null ? null : { ...d.ref, fileId: fileId === '' ? null : fileId } }));
     toast('Brief saved for your team.');
     return brief.id;
   };
 
   const open = (b: ImageBrief): void => {
+    discardStockCopy();
     const load = async (): Promise<Blob | null> => {
       if (b.referenceFileId === '') return null;
       const at = await fileUrl(b.referenceFileId);
@@ -332,41 +407,80 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
         </div>
       </div>
       <div className="iws__wrap">
-        <section className="iws__panel iws__lib" aria-label="Your pictures">
-          <h3 className="iws__title">Your pictures</h3>
-          <input className="phx__input" aria-label="Search your pictures" placeholder="Search your pictures…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="iws-search" />
-          <div className="ask__chips">
-            {KINDS.map((k) => (
-              <button key={k} type="button" className={`ask__chip${kind === k ? ' is-on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{k}</button>
-            ))}
+        <section className="iws__panel iws__lib" aria-label="Image library">
+          <h3 className="iws__title">Image library</h3>
+          <div className="ask__chips" role="group" aria-label="Where pictures come from" data-testid="iws-sources">
+            <button type="button" className={`ask__chip${source === 'mine' ? ' is-on' : ''}`} aria-pressed={source === 'mine'} onClick={() => setSource('mine')} data-testid="iws-source" data-source="mine">Your pictures</button>
+            {(sources ?? []).map((s) => {
+              const key = s.key === 'pexels' || s.key === 'freepik' ? s.key : null;
+              return (
+                <button key={s.key} type="button" className={`ask__chip${source === key ? ' is-on' : ''}`} aria-pressed={source === key}
+                  disabled={!s.offered || key === null} title={s.offered ? undefined : s.why ?? 'Not set up on this server'}
+                  onClick={() => { if (key !== null) { setSource(key); setStock(null); setStockProblem(null); } }} data-testid="iws-source" data-source={s.key}>
+                  {s.name}{s.offered ? '' : ` — ${s.why ?? 'not set up'}`}
+                </button>
+              );
+            })}
           </div>
-          <RecordNote state={glossary.state === 'unavailable' || refs.state === 'unavailable' ? 'unavailable' : 'ready'} what="Your glossary and reference pictures" />
-          {glossary.state === 'loading' || refs.state === 'loading' ? <p className="know__hint">Reading your pictures…</p>
-            : glossary.state === 'unavailable' || refs.state === 'unavailable' ? null : pictures.length === 0 ? (
-            <p className="know__hint" data-testid="iws-no-pictures">
-              {candidates.length === 0 ? 'No pictures yet: add them to glossary terms or references, or upload one here.' : 'No pictures match.'}
-            </p>
-          ) : (
-            <ul className="iws__pictures">
-              {pictures.map((p) => (
-                <li key={p.key}>
-                  <button
-                    type="button"
-                    className="iws__picture"
-                    draggable
-                    onDragStart={(e) => { e.dataTransfer.setData(PICTURE_KEY, p.key); }}
-                    onClick={() => takePicture(p)}
-                    data-testid="iws-picture"
-                    data-picture={p.key}
-                  >
-                    <ServerImage fileId={p.fileId} alt="" className="iws__thumb" quiet />
-                    <span>{p.title}</span>
-                  </button>
-                </li>
+          {source === 'mine' ? (
+            <>
+            <input className="phx__input" aria-label="Search your pictures" placeholder="Search your pictures…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="iws-search" />
+            <div className="ask__chips">
+              {KINDS.map((k) => (
+                <button key={k} type="button" className={`ask__chip${kind === k ? ' is-on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{k}</button>
               ))}
-            </ul>
+            </div>
+            <RecordNote state={glossary.state === 'unavailable' || refs.state === 'unavailable' ? 'unavailable' : 'ready'} what="Your glossary and reference pictures" />
+            {glossary.state === 'loading' || refs.state === 'loading' ? <p className="know__hint">Reading your pictures…</p>
+              : glossary.state === 'unavailable' || refs.state === 'unavailable' ? null : pictures.length === 0 ? (
+              <p className="know__hint" data-testid="iws-no-pictures">
+                {candidates.length === 0 ? 'No pictures yet: add them to glossary terms or references, or upload one here.' : 'No pictures match.'}
+              </p>
+            ) : (
+              <ul className="iws__pictures">
+                {pictures.map((p) => (
+                  <li key={p.key}>
+                    <button
+                      type="button"
+                      className="iws__picture"
+                      draggable
+                      onDragStart={(e) => { e.dataTransfer.setData(PICTURE_KEY, p.key); }}
+                      onClick={() => takePicture(p)}
+                      data-testid="iws-picture"
+                      data-picture={p.key}
+                    >
+                      <ServerImage fileId={p.fileId} alt="" className="iws__thumb" quiet />
+                      <span>{p.title}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            </>
+          ) : (
+            <div className="iws__stock" data-testid="iws-stock">
+              <form className="iws__stock-bar" onSubmit={(e) => { e.preventDefault(); void searchStock(); }}>
+                <input className="phx__input" aria-label={`Search ${SOURCE_NAMES[source]}`} placeholder={`Search ${SOURCE_NAMES[source]}…`} value={stockQ}
+                  onChange={(e) => setStockQ(e.target.value)} data-testid="iws-stock-q" />
+                <button type="submit" className="button button--ghost button--sm" disabled={stockBusy || stockQ.trim().length < 2} data-testid="iws-stock-search">Search</button>
+              </form>
+              {stockProblem === null ? null : <p className="tlib__error" role="alert" data-testid="iws-stock-problem">{stockProblem}</p>}
+              {stock === null ? <p className="know__hint">Pictures from {SOURCE_NAMES[source]}, kept for your team with their licence when you pick one.</p>
+                : stock.results.length === 0 ? <p className="know__hint" data-testid="iws-stock-none">{SOURCE_NAMES[source]} has nothing for &ldquo;{stock.asked}&rdquo;.</p> : (
+                  <ul className="iws__pictures">
+                    {stock.results.map((r) => (
+                      <li key={`${r.source}:${r.id}`}>
+                        <button type="button" className="iws__picture" disabled={stockBusy} onClick={() => { void pickStock(r); }} data-testid="iws-stock-result" data-stock={`${r.source}:${r.id}`}>
+                          <img src={r.previewUrl} alt="" className="iws__thumb" referrerPolicy="no-referrer" loading="lazy" />
+                          <span>{r.title}</span>
+                          <small>{r.author === null ? r.licence : `${r.author} · ${r.licence}`}</small>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+            </div>
           )}
-          <p className="know__hint">Stock picture libraries are not connected yet (D16).</p>
         </section>
 
         <div className="iws__mid">
@@ -412,6 +526,13 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
                 </div>
               )}
             </div>
+            {refUrl === null || refLicence === null ? null : (
+              <p className="know__hint" data-testid="iws-ref-licence">
+                {refLicence.author === null ? `From ${SOURCE_NAMES[refLicence.source]}` : <>Photo by {refLicence.authorUrl === null ? refLicence.author : <a href={refLicence.authorUrl} target="_blank" rel="noopener noreferrer">{refLicence.author}</a>} on {SOURCE_NAMES[refLicence.source]}</>}
+                {' · '}{refLicence.licenceUrl === null ? refLicence.licenceName : <a href={refLicence.licenceUrl} target="_blank" rel="noopener noreferrer">{refLicence.licenceName}</a>}
+                {' · '}<a href={refLicence.pageUrl} target="_blank" rel="noopener noreferrer">Its page ↗</a>
+              </p>
+            )}
             {refUrl === null ? null : (
               <div className="iws__tools">
                 <button type="button" className="button button--ghost button--sm" onClick={() => placeMarker(50, 50)} data-testid="iws-add-marker">Add a marker in the middle</button>
@@ -419,7 +540,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
                   Replace
                   <input type="file" accept="image/*" className="visually-hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) takeBlob(f, f.name); }} />
                 </label>
-                <button type="button" className="button button--ghost button--sm" onClick={() => setDraft((d) => ({ ...d, ref: null, markers: [], highest: 0 }))}>Remove the picture</button>
+                <button type="button" className="button button--ghost button--sm" onClick={() => { discardStockCopy(); setDraft((d) => ({ ...d, ref: null, markers: [], highest: 0 })); }}>Remove the picture</button>
               </div>
             )}
             {draft.markers.length === 0 ? (refUrl === null ? null : <p className="know__hint">Click the picture to drop a numbered marker, then say what should change there.</p>) : (
@@ -488,7 +609,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
               <button type="button" className="button button--primary button--sm" disabled={!ready} onClick={() => { void save(); }} data-testid="iws-save">{draft.id === null ? 'Save the brief' : 'Save changes'}</button>
               <button type="button" className="button button--ghost button--sm" disabled={refUrl === null} onClick={downloadMarked} data-testid="iws-download">Download the marked picture</button>
               <button type="button" className="button button--ghost button--sm" disabled={full === ''} onClick={copyPrompt}>Copy the prompt</button>
-              <button type="button" className="button button--ghost button--sm" onClick={() => setDraft(EMPTY_DRAFT)} data-testid="iws-new">Start a new brief</button>
+              <button type="button" className="button button--ghost button--sm" onClick={() => { discardStockCopy(); setDraft(EMPTY_DRAFT); }} data-testid="iws-new">Start a new brief</button>
             </div>
           </section>
         </div>

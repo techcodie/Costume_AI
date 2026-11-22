@@ -2465,3 +2465,9 @@ a.rsch__cite:hover { border-color: var(--accent); }
 .iws__gen { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .iws__g { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 10px; background: var(--panel); border: 1px solid var(--rule-faint); font-size: 12.5px; overflow-wrap: anywhere; }
 .iws__gen-img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; background: var(--surface); }
+
+/* ── Update 5, Prompt 10e: stock pictures in the Image workspace's library ── */
+.iws__stock { display: flex; flex-direction: column; gap: 8px; }
+.iws__stock-bar { display: flex; gap: 6px; }
+.iws__stock-bar .phx__input { flex: 1; min-width: 0; }
+.iws__picture small { display: block; font-size: 11px; color: var(--ink-muted); overflow-wrap: anywhere; }
