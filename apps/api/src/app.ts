@@ -71,6 +71,7 @@ import { registerEntities } from './routes/entities.js';
 import { registerConnections } from './connections/index.js';
 import { registerSearch } from './routes/search.js';
 import { registerNeedsMe } from './routes/needs-me.js';
+import { registerActivity } from './activity.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
 import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
@@ -834,6 +835,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     app.addHook('onClose', async () => { await events.close(); });
   }
   registerEvents(app, sql, events);
+  // Update 5, Prompt 15e: the activity feeds, and their live event once a change has committed.
+  registerActivity(app, orgRoute, events);
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
