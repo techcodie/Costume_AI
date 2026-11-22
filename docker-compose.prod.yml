@@ -1,0 +1,169 @@
+# PRODUCTION, ON THE VPS — Update 5, Prompt 19.3.
+#
+#   docker compose -f docker-compose.prod.yml --env-file <the production env file> up -d --build
+#
+# Built from a clean checkout of the release commit (Dockerfile, top). Every
+# secret is NAMED here and set in the env file, which lives on the server and
+# never in git. `${NAME:?…}` makes compose refuse to start, naming the
+# variable, when a required one is missing. docs/launch-checklist.md lists who
+# provides each value.
+#
+# ── THE ORDER THINGS START IN ──
+#
+#   postgres  healthy first
+#   migrate   applies every new migration, sets the app role's password, EXITS.
+#             If anything fails it exits non-zero and NOTHING AFTER IT STARTS:
+#             the API waits on `service_completed_successfully`, so a database
+#             that failed to migrate is never served by an API written against
+#             the next schema.
+#   redis     live events (Prompt 2c)
+#   api       127.0.0.1:3001 only
+#   web       127.0.0.1:3000 only, once the API answers /health
+#
+# ── NGINX ON THE HOST, IN FRONT ──
+#
+#   costumedesigner.live (TLS)   -> 127.0.0.1:3000 (the web app proxies the API itself)
+#   /v1/billing/webhooks/razorpay -> 127.0.0.1:3001 (Razorpay posts there; no session
+#                                    is involved, so it cannot go through the web app)
+#   Send X-Forwarded-For, X-Forwarded-Proto and X-Request-Id ($request_id): the
+#   web app keeps the request id and the API logs under it (Prompt 19.3), and
+#   TRUSTED_PROXY_HOPS=1 is right for nginx -> web -> api (apps/api/src/auth/throttle.ts).
+#
+# ── WHAT DOES NOT RUN HERE, ON PURPOSE ──
+#
+#   Mailpit   development only. Mail goes out through SMTP_* below.
+#   MinIO     docker-compose.yml's image is an unofficial rebuild of an archived
+#             project, for local development only. Files live in an
+#             S3-compatible service named by S3_ENDPOINT — on a domain that is
+#             NOT a subdomain of costumedesigner.live (docs/launch-checklist.md).
+#   DEMO_MODE is not set and must not be: the API and the web refuse to start
+#             when it is set at all (apps/api/src/server.ts,
+#             apps/web/instrumentation.ts). Not even `DEMO_MODE=0`.
+#   Backups and GET /healthz arrive with Prompt 16's backup_runs and health
+#             checks; they are added here when that merges.
+
+name: costume-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER, the owner role (migrations only)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (hex, e.g. openssl rand -hex 32, so it is URL-safe)}
+      POSTGRES_DB: costume
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # No ports: only the services below reach it.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d costume']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: { context: ., target: migrate }
+    restart: 'no'
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/costume
+      DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?set DATABASE_APP_PASSWORD, the costume_app role's own password (hex, 16+ characters)}
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # noeviction AND a cap, together (docker-compose.yml says why noeviction is not tuning).
+    command: ['redis-server', '--maxmemory', '256mb', '--maxmemory-policy', 'noeviction', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: { context: ., target: api }
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    ports:
+      - '127.0.0.1:3001:3001'
+    environment:
+      NODE_ENV: production
+      PORT: '3001'
+      HOST: 0.0.0.0
+      # As costume_app, never the owner: NOBYPASSRLS is what makes row-level security real.
+      DATABASE_URL_APP: postgres://costume_app:${DATABASE_APP_PASSWORD}@postgres:5432/costume
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -base64 48; 32 characters at least)}
+      REDIS_URL: redis://redis:6379
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-https://costumedesigner.live}
+      TRUSTED_PROXY_HOPS: '1'
+      # Object storage, S3-compatible. The bucket allows PUT from the site's origin (CORS).
+      S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT, the storage URL the browser can reach}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+      # Real mail. Port 465 is TLS from the first byte; 587 upgrades (apps/api/src/mail/worker.ts).
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST, the real mail server (Mailpit is development only)}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:?set SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS:?set SMTP_PASS}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM, an address on the domain SPF, DKIM and DMARC cover}
+      # The first owner's sign-in (Prompt 6): all five, or the API refuses to start.
+      AUTH_EMAIL: ${AUTH_EMAIL:?set AUTH_EMAIL}
+      AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:?set AUTH_PASSWORD_HASH (pnpm auth:hash)}
+      AUTH_USER_ID: ${AUTH_USER_ID:?set AUTH_USER_ID}
+      AUTH_ORG_ID: ${AUTH_ORG_ID:?set AUTH_ORG_ID}
+      AUTH_PROJECT_ID: ${AUTH_PROJECT_ID:?set AUTH_PROJECT_ID}
+      # Payments (Prompt 11): all six, or none — half a setup is refused at start.
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      RAZORPAY_PLAN_PLUS: ${RAZORPAY_PLAN_PLUS:-}
+      RAZORPAY_PLAN_GOLD: ${RAZORPAY_PLAN_GOLD:-}
+      RAZORPAY_PLAN_PLATINUM: ${RAZORPAY_PLAN_PLATINUM:-}
+      # Models and stock pictures: each feature says "not set up yet" while its key is empty.
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PEXELS_API_KEY: ${PEXELS_API_KEY:-}
+      FREEPIK_API_KEY: ${FREEPIK_API_KEY:-}
+      # Pinterest connect (optional): all four, or the feature stays off.
+      PINTEREST_APP_ID: ${PINTEREST_APP_ID:-}
+      PINTEREST_APP_SECRET: ${PINTEREST_APP_SECRET:-}
+      PINTEREST_REDIRECT_URI: ${PINTEREST_REDIRECT_URI:-}
+      PINTEREST_TOKEN_KEY: ${PINTEREST_TOKEN_KEY:-}
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  web:
+    build: { context: ., target: web }
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      NODE_ENV: production
+      # Every browser call goes through the web app's own routes, which reach the API here.
+      API_BASE_URL: http://api:3001
+      # The Content-Security-Policy's storage domain (apps/web/lib/csp.ts): the same value as the API's.
+      S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT}
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/sign-in').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  postgres-data:
+  redis-data:
