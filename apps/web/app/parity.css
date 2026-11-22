@@ -27,7 +27,7 @@
  * @prefix care         lrv          rol          caih         legal
  * @prefix crp          ppk          scrt         ebk          lsk          suv
  * @prefix bodyv
- * @prefix echip
+ * @prefix echip        conn         actr
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2837,3 +2837,36 @@ html[data-nav='rail'] .plan-chip { display: none; }
 a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(--accent); }
 .echip__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .echip--removed, .echip--unread, .echip--loading { color: var(--ink-muted); background: var(--inset); border-style: dashed; }
+/* The Connected rail: beside a hub page from 1280 px, sticky, 300 px; beneath it below that. */
+.conn { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.conn__main { min-width: 0; }
+.conn__rail {
+  display: flex; flex-direction: column; gap: var(--space-md); min-width: 0;
+  padding: var(--space-md); border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--surface);
+}
+@media (min-width: 1280px) {
+  .conn { grid-template-columns: minmax(0, 1fr) 300px; }
+  .conn__rail { position: sticky; top: var(--space-md); max-height: calc(100vh - 2 * var(--space-md)); overflow-y: auto; }
+}
+.conn__heading { margin: 0; font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink); }
+.conn__section { display: flex; flex-direction: column; gap: 6px; padding-top: var(--space-sm); border-top: 1px solid var(--rule-soft); }
+.conn__title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; font-size: var(--size-meta); font-weight: 600; color: var(--ink-secondary); }
+.conn__count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.conn__items { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.conn__item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.conn__detail { font-size: var(--size-micro); color: var(--ink-muted); }
+.conn__fact { font-size: var(--size-meta); color: var(--ink); overflow-wrap: anywhere; }
+.conn__none, .conn__unread, .conn__loading { margin: 0; font-size: var(--size-meta); color: var(--ink-muted); }
+.conn__unread--all { display: flex; align-items: center; gap: 8px; }
+.conn__all { align-self: flex-start; font-size: var(--size-meta); color: var(--accent); }
+.conn__totals { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.conn__total { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; font-size: var(--size-meta); }
+.conn__total dt { color: var(--ink-muted); }
+.conn__total dd { margin: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+/* An actor's own page: what they play, their body, their families. */
+.actr { display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; }
+.actr__block { display: flex; flex-direction: column; gap: var(--space-sm); }
+.actr__title { margin: 0; font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink); }
+.actr__list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.actr__detail { font-size: var(--size-meta); color: var(--ink-muted); }
+.actr__notes, .actr__hint, .actr__none { margin: 0; font-size: var(--size-meta); color: var(--ink-secondary); }
