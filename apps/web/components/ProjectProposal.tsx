@@ -98,16 +98,20 @@ function useKept(projectId: string): {
   details: ProjectDetails;
   reload: () => Promise<void>;
   sending: { mailId: string; state: string } | null;
+  /** The house's decision on a sent proposal, as the server keeps it (Prompt 8's portal); null while it has made none. */
+  decided: 'accepted' | 'declined' | null;
 } {
   const proposal = useRecord<ProposalDoc | null>(projectId, PROJECT_COLLECTIONS.proposal, null);
   const team = useRecord<TeamMember[]>(projectId, PROJECT_COLLECTIONS.team, []);
   const details = useRecord<ProjectDetails>(projectId, PROJECT_COLLECTIONS.details, {});
+  const status = (proposal.value as (ProposalDoc & { status?: string }) | null)?.status;
   return {
     doc: proposal.value ?? EMPTY_PROPOSAL,
     docState: proposal.state,
     save: proposal.save,
     reload: proposal.reload,
     sending: (proposal.value as (ProposalDoc & { sending?: { mailId: string; state: string } | null }) | null)?.sending ?? null,
+    decided: status === 'accepted' || status === 'declined' ? status : null,
     team: team.value,
     teamState: team.state,
     details: details.value,
@@ -162,8 +166,11 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
         </div>
         <div className="prop__acts">
           {ready ? (
-            <span className={`prop__status${doc.sentOn === '' ? '' : ' is-sent'}`} data-testid="proposal-status">
-              {doc.sentOn === '' ? 'Draft' : `Sent ${dayLabel(doc.sentOn)}`}
+            /* The house accepts or declines in its portal (Appendix J, J.2); its decision reads here, from the server. */
+            <span className={`prop__status${doc.sentOn === '' ? '' : ' is-sent'}`} data-testid="proposal-status" data-status={kept.decided ?? (doc.sentOn === '' ? 'draft' : 'sent')}>
+              {kept.decided === 'accepted' ? `Accepted by ${houseName ?? 'the production house'}`
+                : kept.decided === 'declined' ? `Declined by ${houseName ?? 'the production house'}`
+                  : doc.sentOn === '' ? 'Draft' : `Sent ${dayLabel(doc.sentOn)}`}
             </span>
           ) : null}
           <Link className="button button--ghost button--sm" href={printHref} data-testid="proposal-print">Print or save as PDF</Link>
