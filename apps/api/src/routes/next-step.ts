@@ -14,6 +14,10 @@
  *                a request delivered, not approved → Review the look
  *                approved, no actual cost        → Record what it cost
  *
+ * "Send to a workshop" opens the new-request form with the costume's change
+ * key, so the form starts with it chosen; "Record what it cost" opens the
+ * costume's ledger in the Costume Workspace by the same key.
+ *
  * A costume is named by a request through its change key, `c:<CUE>:<scene
  * key>` (apps/api/src/budget/costumes.ts), the same key the rails match on; a
  * costume with no scene key has no change key, so its next step is to send it.
@@ -71,15 +75,22 @@ async function forCostume(tx: OrgTx, id: string): Promise<NextStep | null | unde
     from c`;
   if (co === undefined) return undefined;
   if (co.approved && !co.paid) {
-    return { key: 'record-cost', label: 'Record what it cost', kind: 'costume', id: co.id, parent: co.character_id, view: null, query: null, href: '/budget/actuals' };
+    /* Appendix J, J.1 step 9: the invoice goes on the costume's own ledger, which
+       is the Costume Workspace's detail for that change (SpendLedger), opened by
+       the change key. Without one there is no ledger to open, so the Actuals tab. */
+    const ledger = co.change_key === null ? '/budget/actuals' : `/costume?change=${encodeURIComponent(co.change_key)}`;
+    return { key: 'record-cost', label: 'Record what it cost', kind: 'costume', id: co.id, parent: co.character_id, view: null, query: null, href: ledger };
   }
   if (co.delivered && !co.approved) {
     return { key: 'review-look', label: 'Review the look', kind: 'production', id: co.project_id, parent: null, view: 'looks', query: { character: co.character_id, look: co.id }, href: null };
   }
   if (!co.requested) {
+    /* The new-request form starts with this costume chosen: its change key is
+       the identity the form's costume chips carry (Appendix J, J.1 step 5). */
+    const change = co.change_key === null ? '' : `&change=${encodeURIComponent(co.change_key)}`;
     return {
       key: 'send-to-workshop', label: 'Send to a workshop', kind: 'costume', id: co.id, parent: co.character_id, view: null, query: null,
-      href: `/tailor-requests?new=1&character=${co.character_id}&costume=${co.id}`,
+      href: `/tailor-requests?new=1&character=${co.character_id}&costume=${co.id}${change}`,
     };
   }
   return null;

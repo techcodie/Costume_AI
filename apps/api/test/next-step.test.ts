@@ -79,7 +79,9 @@ describe('the next step follows the record', () => {
 
   it('a costume: Send to a workshop, Review the look once delivered, Record what it cost once approved', async () => {
     const send = (await next('costume', ids['costume'] ?? '')).step;
-    expect([send?.key, send?.href]).toEqual(['send-to-workshop', `/tailor-requests?new=1&character=${ids['vesna'] ?? ''}&costume=${ids['costume'] ?? ''}`]);
+    // The form opens with this costume chosen, by its change key (Appendix J, J.1 step 5).
+    expect([send?.key, send?.href]).toEqual(['send-to-workshop',
+      `/tailor-requests?new=1&character=${ids['vesna'] ?? ''}&costume=${ids['costume'] ?? ''}&change=${encodeURIComponent(`c:VESNA:${KEY}`)}`]);
     const vendor = await one(owner`insert into vendors (org_id, name, created_by) values (${ORG}, 'Next Stitch', ${u['alice'] ?? ''}) returning id`);
     const request = await one(owner`insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by)
       values (${ORG}, ${ids['project'] ?? ''}, ${vendor}, 'looks', 'Wedding', 'new', ${u['alice'] ?? ''}) returning id`);
@@ -93,7 +95,9 @@ describe('the next step follows the record', () => {
       values (${ORG}, 'picture', ${`orgs/${ORG}/n.png`}, ${'e'.repeat(64)}, 10, 'image/png', 'n.png', ${u['alice'] ?? ''}) returning id`);
     const lr = await one(owner`insert into look_reviews (org_id, costume_id, picture_file_id, created_by) values (${ORG}, ${ids['costume'] ?? ''}, ${file}, ${u['alice'] ?? ''}) returning id`);
     await owner`insert into look_review_rounds (org_id, review_id, kind, by_user, as_role) values (${ORG}, ${lr}, 'approved', ${u['alice'] ?? ''}, 'director')`;
-    expect((await next('costume', ids['costume'] ?? '')).step?.key).toBe('record-cost');
+    // Recorded on the costume's own ledger, opened by its change key (J.1 step 9).
+    const cost = (await next('costume', ids['costume'] ?? '')).step;
+    expect([cost?.key, cost?.href]).toEqual(['record-cost', `/costume?change=${encodeURIComponent(`c:VESNA:${KEY}`)}`]);
     const script = await one(owner`select id from scripts where project_id = ${ids['project'] ?? ''}`);
     await owner`insert into wardrobe_spend (org_id, script_id, change_key, amount_minor, currency, incurred_on, created_by)
       values (${ORG}, ${script}, ${`c:VESNA:${KEY}`}, 50000, 'INR', '2026-11-20', ${u['alice'] ?? ''})`;
