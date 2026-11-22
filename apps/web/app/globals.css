@@ -170,15 +170,24 @@
      figures are the same "one important number" treatment the prototype's
      ledger cells had, and a var() fallback would have hidden the omission. */
   --size-ledger: 18px;
-  --size-h3: 19px;
-  --size-h2: 24px;
-  --size-page-title: 30px;
+  /* The new look's type scale (Update 5, Prompt 17.3): h3 18px (was 19), h2
+     22px (was 24), three display sizes, the third the page title (was 30px),
+     and 15px for a page's one purpose line. */
+  --size-h3: 18px;
+  --size-h2: 22px;
+  --size-intro: 15px;
+  --size-display-1: 48px;
+  --size-display-2: 40px;
+  --size-display-3: 34px;
+  --size-page-title: var(--size-display-3);
 
   /* geometry — rounded, as the design is; the 4px spacing scale is unchanged */
   --radius: 10px;
   --radius-sharp: 6px;
   --radius-card: 16px;
   --radius-panel: 18px;
+  --radius-pill: 999px;
+  --radius-hero: 28px;
   --space-xs: 2px;
   --space-sm: 4px;
   --space-md: 8px;
@@ -186,10 +195,66 @@
   --space-xl: 16px;
   --space-2xl: 20px;
   --space-3xl: 28px;
+  /* The sign-in's gutters and the glass panel's inset (Update 5, Prompt 18). */
+  --space-4xl: 40px;
 
   --nav-width: 260px;
   --card-width: 178px;
   --card-gap: 8px;
+
+  /* ── THE NEW LOOK (Update 5, Prompt 17.3) — added; see tokens.ts ── */
+  /* the eight roles: a pastel tile and an AA ink — ROLE_COLOR */
+  --role-house-tile: #fbf0d9;
+  --role-house-ink: #80520f;
+  --role-designer-tile: #fbe4ef;
+  --role-designer-ink: #9c1f5e;
+  --role-tailor-tile: #e2f4e8;
+  --role-tailor-ink: #1f6b3e;
+  --role-freelancer-tile: #fde8dc;
+  --role-freelancer-ink: #a2431a;
+  --role-cast-tile: #e1f1fb;
+  --role-cast-ink: #155e8c;
+  --role-crew-tile: #e3edfb;
+  --role-crew-ink: #1d4f91;
+  --role-director-tile: #eee6fb;
+  --role-director-ink: #5a3aa0;
+  --role-student-tile: #e8f3dc;
+  --role-student-ink: #43661d;
+  /* the brand panel: the same in every theme — BRAND */
+  --brand-navy-deep: #0e1a2b;
+  --brand-navy: #13263f;
+  --brand-gold: #e2b45c;
+  --brand-ivory: #e9e2d2;
+  --brand-chip-ink: #f3e3bd;
+  --brand-scrim: linear-gradient(180deg, rgba(14, 26, 43, .70) 0%, rgba(14, 26, 43, .82) 55%, rgba(14, 26, 43, .92) 100%);
+  /* glass — GLASS */
+  --glass-bg: rgba(255, 253, 245, .78);
+  --glass-border: rgba(255, 255, 255, .72);
+  --glass-blur: 20px;
+  --glass-shadow: 0 30px 80px -30px rgba(14, 26, 43, .45);
+  --glass-solid: #f4eee2;
+  /* the two pills — PILL */
+  --pill-gold-bg: #f2c66d;
+  --pill-gold-ink: #1b3a5c;
+  --pill-ai-from: #1b3a5c;
+  --pill-ai-to: #8a5a12;
+  /* elevation — SHADOW */
+  --shadow-1: 0 1px 2px rgba(27, 42, 58, .06), 0 1px 1px rgba(27, 42, 58, .04);
+  --shadow-2: 0 10px 30px -12px rgba(27, 42, 58, .28);
+  --shadow-3: 0 24px 60px -20px rgba(27, 42, 58, .35);
+  /* focus — FOCUS */
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+  --focus-ring-brand: 0 0 0 2px var(--brand-navy-deep), 0 0 0 4px var(--brand-gold);
+  /* motion — MOTION; 1ms each under reduced motion, below */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+}
+
+/* Motion explains, and is off for whoever asked for less of it (17.2.6). */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 1ms; --dur-2: 1ms; --dur-3: 1ms; }
 }
 
 * { box-sizing: border-box; }
@@ -342,8 +407,9 @@ html, body {
 
 /* ── page header ────────────────────────────────────────────────────────── */
 
-/* The design's page title (preview25 `.page-title`): Fraunces 30px/600 in
-   Prussian, its emphasised half italic 500 in ochre. The state line under it
+/* The design's page title (preview25 `.page-title`): Fraunces 600 in Prussian
+   at --size-page-title (34px since Update 5, Prompt 17.3; it was 30px), its
+   emphasised half italic 500 in ochre. The state line under it
    is a plain sentence: no uppercase, no monospace, no letter-spacing. */
 .page-head { margin-bottom: var(--space-2xl); }
 .page-head__title {

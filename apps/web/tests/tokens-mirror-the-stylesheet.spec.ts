@@ -40,7 +40,9 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { COLOR, RADIUS, SIZE, SPACE } from '../lib/tokens';
+import {
+  BRAND, COLOR, FOCUS, GLASS, MOTION, PILL, RADIUS, ROLE_COLOR, SHADOW, SIZE, SPACE,
+} from '../lib/tokens';
 
 const CSS_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)), '../app/globals.css',
@@ -69,32 +71,41 @@ function rootValues(css: string): Set<string> {
  * ── TOKENS THAT ARE VOCABULARY AND NOT IN USE ──
  *
  * `tokens.ts` is the design vocabulary; `:root` declares what the product
- * actually renders. Those are allowed to differ, and these two are the whole
- * of the difference. There were four until the approved design's values came
- * in (Update 2, Prompt 2b): its 14px body and 30px page title made `SIZE.h4`
- * and `SIZE.display` real values in `:root`, and this guard's own "unused
- * allowance" check is what said so.
+ * actually renders. Those are allowed to differ, and the list below is the
+ * whole of the difference. There were four until the approved design's values
+ * came in (Update 2, Prompt 2b): its 14px body and 30px page title made
+ * `SIZE.h4` and `SIZE.display` real values in `:root`, and this guard's own
+ * "unused allowance" check is what said so.
  *
- * ENUMERATED, so a THIRD divergence fails here. That is the whole point of
+ * ENUMERATED, so a new divergence fails here. That is the whole point of
  * writing them down instead of relaxing the comparison: an allow-list of named
  * entries keeps the guard, where "ignore sizes" would have thrown it away.
  *
- * `RADIUS.pill` is drawn where a pill is drawn — counts, tags, the corner
- * button — as a literal 999px in the rule that needs it. No custom property
- * carries it, so it stays vocabulary.
+ * EMPTY SINCE UPDATE 5, PROMPT 17.3, and kept as a mechanism rather than
+ * deleted. The new look declared the last two: `--radius-pill: 999px` (the
+ * pills and chips draw from it) and `--space-4xl: 40px` (the sign-in's
+ * gutters). This guard's own "unused allowance" check is what said so.
  */
-const VOCABULARY_ONLY = new Set([
-  /* 40px. The scale tops out at --space-3xl, 28px, in use. */
-  'SPACE.4xl',
-  /* 999px. Written where a pill is drawn; see above. */
-  'RADIUS.pill',
-]);
+const VOCABULARY_ONLY = new Set<string>([]);
+
+/** ROLE_COLOR's nested pairs, flattened to the `group.key` shape the loop reads. */
+const ROLE_FLAT: Record<string, string> = Object.fromEntries(
+  Object.entries(ROLE_COLOR).flatMap(([role, c]) => [[`${role}.tile`, c.tile], [`${role}.ink`, c.ink]]),
+);
 
 const GROUPS: ReadonlyArray<readonly [string, Record<string, string>]> = [
   ['COLOR', COLOR],
   ['SIZE', SIZE],
   ['SPACE', SPACE],
   ['RADIUS', RADIUS],
+  /* The new look's groups (Update 5, Prompt 17.3): the same mirror, the same check. */
+  ['ROLE_COLOR', ROLE_FLAT],
+  ['BRAND', BRAND],
+  ['GLASS', GLASS],
+  ['PILL', PILL],
+  ['SHADOW', SHADOW],
+  ['FOCUS', FOCUS],
+  ['MOTION', MOTION],
 ];
 
 test.describe('the tokens module and the stylesheet agree', () => {
