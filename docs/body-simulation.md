@@ -14,8 +14,8 @@ seven components C.5 of that pack names are 11,796 lines (`BodySimulationPanel.t
 1,652 — the figure maths moved out to `lib/body-figure.ts` — `ActorReferenceWorkspace.tsx`
 3,462, `MeasurementSpecEditor.tsx` 3,285, `BodyPointCanvas.tsx` 1,301,
 `MeasurementCanvas.tsx` 845, `ActorBodySimulator.tsx` 903, `ReferencePersonCanvas.tsx`
-348); `components/body/` adds 9 files (1,773 lines); `lib/body-*.ts` is 16 modules
-(7,245 lines). The body suite is the explicit list behind `pnpm --filter @costume/web
+348); `components/body/` adds 10 files (1,855 lines); `lib/body-*.ts` is 17 modules
+(7,295 lines). The body suite is the explicit list behind `pnpm --filter @costume/web
 test:body` (§9.5): 40 spec files, 18,919 lines.
 
 **Read §7 as a separate document glued to the end of this one.** It describes
