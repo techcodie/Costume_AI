@@ -18,6 +18,11 @@
  * says where that mail is, and the proposal reads Sent only once the mail's
  * own row does — the server decides it, never this screen.
  *
+ * ── POWERPOINT (Update 5, Prompt 13d) ──
+ *
+ * "PowerPoint" downloads the proposal as a deck: a title slide and one slide
+ * per section switched on, in the page's words (lib/proposal-deck.ts).
+ *
  * ── IDENTITY ──
  *
  * A picked reference is its image's id; a timeline step has an id minted when
@@ -32,7 +37,9 @@ import {
   type ProjectDetails, type ProposalDoc, type ProposalSection, type TeamMember, type TimelineStep,
 } from '../lib/project-preview';
 import { newId } from '../lib/preview-store';
+import { downloadDeck } from '../lib/pptx';
 import type { Part, ProposalData } from '../lib/proposal';
+import { proposalDeck } from '../lib/proposal-deck';
 import { type PreviewState } from '../lib/use-preview-doc';
 import { useRecord } from '../lib/use-record';
 import { MailState } from './MailState';
@@ -113,6 +120,7 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
   const [sending, setSending] = useState(false);
   const [sendProblem, setSendProblem] = useState<string | null>(null);
   const [mailId, setMailId] = useState<string | null>(null);
+  const [deckProblem, setDeckProblem] = useState<string | null>(null);
   const ready = docState === 'ready';
   const shownMail = mailId ?? kept.sending?.mailId ?? null;
   const send = async (): Promise<void> => {
@@ -155,12 +163,27 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
             </span>
           ) : null}
           <Link className="button button--ghost button--sm" href={printHref} data-testid="proposal-print">Print or save as PDF</Link>
+          <button
+            type="button"
+            className="button button--ghost button--sm"
+            disabled={!ready}
+            onClick={() => {
+              setDeckProblem(null);
+              const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+              downloadDeck(proposalDeck({ data, doc, team: kept.teamState === 'ready' ? kept.team : null, details: kept.details, today }))
+                .catch(() => setDeckProblem('The PowerPoint could not be built. Try again.'));
+            }}
+            data-testid="proposal-ppt"
+          >
+            PowerPoint
+          </button>
           <button type="button" className="button button--primary button--sm" onClick={() => setSending(true)} disabled={!ready} data-testid="proposal-send">
             {houseName === null ? 'Send' : `Send to ${houseName}`}
           </button>
         </div>
       </div>
 
+      {deckProblem === null ? null : <p className="prj__note" role="alert" data-testid="proposal-ppt-problem">{deckProblem}</p>}
       {sending ? (
         <section className="prop__send" aria-label="Sending the proposal" data-testid="proposal-send-panel">
           {houseName === null ? (

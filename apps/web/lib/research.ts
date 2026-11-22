@@ -16,6 +16,7 @@
  *
  * No React here.
  */
+import type { Deck, DeckLine } from './pptx';
 
 export type ResearchKind = 'Glossary' | 'Knowledge base' | 'Saved link' | 'Research note' | 'Inspiration' | 'Production glossary';
 
@@ -131,4 +132,48 @@ ${answered}${intro}
 <ol>${found.map((s) => `<li><b>${escapeHtml(s.title)}</b> (${escapeHtml(s.kind)}): ${escapeHtml(s.excerpt)}</li>`).join('')}</ol>
 <h3>Sources</h3><ul>${found.map((s) => `<li>${escapeHtml(s.kind)} — ${escapeHtml(s.title)}${outside(s.href) ? ` (${escapeHtml(s.href)})` : ''}</li>`).join('')}</ul>
 <p><small>Prepared ${escapeHtml(at.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }))}</small></p></body></html>`;
+}
+
+/**
+ * The research as a PowerPoint deck (Update 5, Prompt 13d; preview36 `crExport('ppt')`):
+ * a title slide, the answer with its citations, and a sources slide — under
+ * the same labels as the page. With no answer written, the second slide is
+ * what was found, said to be found and not written; a question the library
+ * does not answer says so.
+ */
+export function researchDeck(question: string, found: readonly ResearchSource[], at: Date, answer: ResearchAnswer | null): Deck {
+  const day = at.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+  const sourceLine = (s: ResearchSource, label?: string): DeckLine => ({
+    text: `${label === undefined ? '' : `${label}. `}${s.kind} — ${s.title}${outside(s.href) ? ` (${s.href})` : ''}`, bullet: true,
+  });
+  const written = answer !== null && !answer.unanswerable;
+  const slides = written ? [
+    {
+      title: 'The answer',
+      lines: [
+        { text: writtenBy(answer), note: true },
+        ...answer.paragraphs.map((p): DeckLine => ({ text: `${p.text} [${p.sources.join(', ')}]`, bullet: true })),
+      ],
+    },
+    {
+      title: 'Sources',
+      lines: [
+        { text: 'What the answer was written from, all in your own library.', note: true },
+        ...answer.sources.map((s) => sourceLine(s, s.label)),
+      ],
+    },
+  ] : [
+    {
+      title: answer?.unanswerable === true ? 'Your library does not answer this' : 'What your library holds',
+      lines: [
+        { text: answer?.unanswerable === true ? 'Your library does not answer this.' : 'Found in your library by the words of the question. No AI wrote this.', note: true },
+        ...found.map((s): DeckLine => ({ text: `${s.kind} — ${s.title}: ${s.excerpt}`, bullet: true })),
+      ],
+    },
+    {
+      title: 'Sources',
+      lines: [{ text: 'Where each of these lives.', note: true }, ...found.map((s) => sourceLine(s))],
+    },
+  ];
+  return { fileName: 'costume-ai-research.pptx', title: 'Costume AI Research', subtitle: question, foot: [`Prepared in CostumeAI Studio on ${day}`], slides };
 }

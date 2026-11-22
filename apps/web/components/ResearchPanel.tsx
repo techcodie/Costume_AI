@@ -38,14 +38,17 @@
  * shows the research tagged to it.
  *
  * Output as PDF (printed from a frame of its own, so the page around the
- * panel is not printed), a web page, or a Word file.
+ * panel is not printed), a web page, a Word file, or PowerPoint (13d: a
+ * title slide, the answer with its citations and a sources slide, under the
+ * same labels, built by `pptxgenjs` from the app's own bundle).
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useState } from 'react';
 
 import { newId } from '../lib/preview-store';
+import { downloadDeck } from '../lib/pptx';
 import {
-  RESEARCH_EXAMPLES, RESEARCH_LINE, RESEARCH_RECENT_PREFERENCE, RESEARCH_TITLE, rememberQuestion, researchDocument, savedBody, writtenBy,
+  RESEARCH_EXAMPLES, RESEARCH_LINE, RESEARCH_RECENT_PREFERENCE, RESEARCH_TITLE, rememberQuestion, researchDeck, researchDocument, savedBody, writtenBy,
   type ResearchAnswer, type ResearchSource, type SearchResult,
 } from '../lib/research';
 import { PICK_A_TAG, placeKey, placeLabel, samePlace, togglePlace, trayGroups, type Place } from '../lib/research-tags';
@@ -133,6 +136,7 @@ export function ResearchPanel({ mode, persona, onClose }: {
   const [saving, setSaving] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ folderId: string; articleId: string; places: number } | null>(null);
+  const [deckProblem, setDeckProblem] = useState<string | null>(null);
 
   /* Every production, every page of the list: the tray offers them all, and a chosen one is named by its title. */
   useEffect(() => {
@@ -437,12 +441,24 @@ export function ResearchPanel({ mode, persona, onClose }: {
               <button type="button" className="button button--ghost button--sm" onClick={() => printDocument(doc())} data-testid="research-pdf">📕 PDF</button>
               <button type="button" className="button button--ghost button--sm" onClick={() => download('costume-ai-research.html', 'text/html', doc())} data-testid="research-html">🌐 HTML</button>
               <button type="button" className="button button--ghost button--sm" onClick={() => download('costume-ai-research.doc', 'application/msword', doc())} data-testid="research-doc">📘 DOC</button>
+              <button
+                type="button"
+                className="button button--ghost button--sm"
+                onClick={() => {
+                  setDeckProblem(null);
+                  downloadDeck(researchDeck(asked, found, new Date(), answer)).catch(() => setDeckProblem('The PowerPoint could not be built. Try again.'));
+                }}
+                data-testid="research-ppt"
+              >
+                📙 PPT
+              </button>
               <span className="crp__spacer" aria-hidden="true" />
               <button type="button" className="button button--primary button--sm" disabled={saving} onClick={() => { void save(); }} data-testid="research-save">
                 {saving ? 'Saving…' : `🏷 Save & tag${tags.length === 0 ? '' : ` (${tags.length})`}`}
               </button>
             </div>
           )}
+          {deckProblem === null ? null : <p className="tlib__error" role="alert" data-testid="research-ppt-problem">{deckProblem}</p>}
           {saveProblem === null ? null : <p className="tlib__error" role="alert" data-testid="research-save-problem">{saveProblem}</p>}
           {saved === null ? null : (
             <p className="know__hint" data-testid="research-saved">
