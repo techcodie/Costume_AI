@@ -223,6 +223,13 @@ export default defineConfig({
          */
         IMAGE_PROVIDER: 'fake',
         /*
+         * THE FAKE TEXT PROVIDER, PINNED (Update 5, Prompt 10). It is already
+         * the default outside production, but the API inherits this shell's
+         * environment, and an exported LLM_PROVIDER would otherwise send the
+         * research and helper specs to a paid model. Its answers say "FAKE".
+         */
+        LLM_PROVIDER: 'fake',
+        /*
          * ── A REAL CREDENTIAL, SO THE REAL SIGN-IN SCREEN CAN BE DRIVEN ──
          *
          * Before this, no test anywhere exercised signing in. `useSession` in

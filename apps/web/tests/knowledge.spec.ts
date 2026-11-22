@@ -21,7 +21,8 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { STARTER_TERMS } from '../lib/costume-glossary';
+// The one copy of the starter terms, which the page reads from the API (Update 5, Prompt 10).
+import { STARTER_TERMS } from '../../api/src/knowledge/starter-terms';
 import { KNOWLEDGE_TABS } from '../lib/designer-nav';
 import { GLOSSARY } from '../lib/glossary';
 import { seedOrg, useSession } from './fixtures';

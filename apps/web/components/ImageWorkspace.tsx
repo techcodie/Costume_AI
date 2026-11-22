@@ -19,7 +19,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-import { STARTER_TERMS } from '../lib/costume-glossary';
+import { useStarterTerms } from '../lib/use-starter-terms';
 import {
   IMAGE_BRIEFS, IMAGE_SIZES, MAX_MARKERS, briefTitle, composePrompt, nextMarkerNumber, percent,
   type ImageBrief, type Marker,
@@ -58,6 +58,7 @@ function cssToken(name: string, fallback: string): string {
 export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement {
   const briefs = useKeptCollection<ImageBrief[]>(IMAGE_BRIEFS, null, []);
   const glossary = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
+  const starter = useStarterTerms();
   const refs = useKnowledge<Reference[]>(KNOWLEDGE_COLLECTIONS.references, []);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [refUrl, setRefUrl] = useState<string | null>(null);
@@ -86,7 +87,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
   }, [refBlob]);
 
   const termName = (termKey: string): string => {
-    if (termKey.startsWith('s:')) return STARTER_TERMS.find((t) => `s:${t.key}` === termKey)?.term ?? 'Glossary picture';
+    if (termKey.startsWith('s:')) return starter.terms.find((t) => `s:${t.key}` === termKey)?.term ?? 'Glossary picture';
     return glossary.value.own.find((t) => `o:${t.id}` === termKey)?.term ?? 'Glossary picture';
   };
   const candidates: Picture[] = [

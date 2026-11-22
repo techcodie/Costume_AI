@@ -392,6 +392,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/portal/house', '/portal/cast', '/portal/reviews', '/me/gallery', '/me/measurements', '/me/moodboards',
   // Update 5, Prompt 9: moderation.
   '/admin/moderation',
+  // Update 5, Prompt 10: AI budgets, for the platform's administrators.
+  '/admin/ai-budgets',
 ];
 
 /*

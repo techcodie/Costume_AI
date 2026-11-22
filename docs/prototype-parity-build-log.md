@@ -3366,7 +3366,7 @@ on 20 November, inside PR #50.
 
 - [x] 0127. `0127_ai.sql`: `image_generations`, `org_ai_budgets`, `stock_licences`, `transcription_jobs`; Drizzle; every CHECK refused by name
 - [x] 10f. `@costume/llm`: Claude 5.5 prices, Anthropic structured output, `research.answer` and `ask.reply` (built before 10a, which calls it)
-- [ ] 10a. Research answers: the server search, an answer with citations, the monthly AI budget
+- [x] 10a. Research answers: the server search, an answer with citations, the monthly AI budget
 - [ ] 10b. The floating Costume AI helper
 - [ ] 10c. Image generation from a brief
 - [ ] 10d. Automatic transcription
@@ -3424,3 +3424,40 @@ on 20 November, inside PR #50.
   `× checkResearchAnswer > REFUSES an answer citing a source that was not given — the whole answer, not just the chip`
   and `× … an answer citing a label outside the enum is refused, and its cost still reported`
   (`Tests  2 failed | 18 passed (20)`). Restored.
+- 10a: `STARTER_TERMS` moved with `git mv` to `apps/api/src/knowledge/starter-terms.ts`
+  and is served at `GET /v1/knowledge/starter-terms`; the glossary page and
+  the Image workspace read it through `lib/use-starter-terms.ts`, and say so
+  when it cannot be read rather than showing no starter terms.
+- 10a: the search ranks by `ts_rank`, then the source's kind and its own order,
+  and shows how many of the question's words each source holds. Each word is a
+  prefix query, as the browser's containment match was for word starts.
+- 10a: a question nothing matches is answered "your library does not answer
+  this" without a model call and without spending. The answer is written from
+  the twelve closest sources (the ones the page shows first), and the label
+  counts the sources it was given: "Written by Claude Sonnet 5.5 from N of your
+  sources".
+- 10a: the budget covers `research`, `ask` and `transcription` (one list,
+  `AI_BUDGET_KINDS`). A cap of US$0 switches them off. Platform administrators
+  set caps on `/admin/ai-budgets` (reached from the command palette, like
+  Moderation). Months are UTC months.
+- 10a: every model call is recorded in `usage_events`, the fake's too (cost 0):
+  the code path in tests is the code path in production. Refused answers are
+  recorded; a call that never reached the model (network, a 4xx) is not, as
+  nothing was billed.
+- 10a: `playwright.config.ts` pins `LLM_PROVIDER=fake` for the e2e API, as it
+  already pinned `IMAGE_PROVIDER=fake`: the API inherits the shell, and an
+  exported provider would have sent specs to a paid model.
+- 10a mutation check: with `budgetFor` never reporting the cap used,
+  `research.test.ts` failed —
+  `× the monthly AI budget > a cap of nothing stops the next answer, with the date it renews`
+  (`Tests  1 failed | 14 passed (15)`). Restored.
+
+**10a runner output, this session:**
+
+```
+apps/api  vitest test/research.test.ts       Tests  15 passed (15)
+apps/api  vitest spend, guest-allowlist, api, knowledge, wardrobe-spend
+                                              Test Files  5 passed (5) / Tests  62 passed (62)
+apps/web  playwright research.spec.ts knowledge.spec.ts
+                                              7 passed (1.2m)
+```

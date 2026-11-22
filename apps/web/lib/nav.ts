@@ -338,6 +338,8 @@ const TAB_PAGES: NavItem[] = [
   { key: 'roles', icon: '◑', name: 'Who uses Costume AI', href: '/roles' },
   /* Update 5, Prompt 9: reports on published items, for the platform's administrators. */
   { key: 'moderation', icon: '⚑', name: 'Moderation', href: '/admin/moderation' },
+  /* Update 5, Prompt 10: each organisation's monthly AI cap, for the platform's administrators. */
+  { key: 'ai-budgets', icon: '₹', name: 'AI budgets', href: '/admin/ai-budgets' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */

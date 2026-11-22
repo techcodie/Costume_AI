@@ -4,8 +4,8 @@
  * Reference content the design ships with — fabrics, silhouettes, embroidery, techniques, production, period wear, prints, bridal, couture, essentials —
  * each term with what it is and what it means on screen and on set. The
  * screen calls these starter definitions, to be checked against the designer's
- * own practice; the designer's own terms, notes and pictures are kept in this
- * browser beside them.
+ * own practice; the designer's own terms, notes and pictures are kept for the
+ * team beside them.
  *
  * Extracted from design/uploads/preview36.html by evaluating its two array
  * literals, so the wording is the design's. One change: Zardozi and
@@ -13,7 +13,12 @@
  * here, as the later list has it (with its detail), and the earlier list's
  * on-set note follows the later one's, so nothing either says is lost.
  *
- * 43 terms. No React here.
+ * MOVED HERE FROM `apps/web/lib/costume-glossary.ts` (Update 5, Prompt 10), so
+ * research searches them on the server beside the team's own records. The
+ * glossary page and the Image workspace read them from
+ * `GET /v1/knowledge/starter-terms`; this file is the only copy.
+ *
+ * 43 terms.
  */
 export interface StarterTerm {
   /** Stable handle, from the term: never the position in this list. */

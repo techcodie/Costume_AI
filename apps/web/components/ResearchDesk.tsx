@@ -1,34 +1,36 @@
 'use client';
 
 /**
- * COSTUME AI RESEARCH (preview36 layer 31's research panel), as far as it can
- * go without an AI: a question searched, word by word, through everything you
- * keep — the glossary, your knowledge base, saved links, research notes and
- * the inspiration board — and every match shown with a link to where it lives.
+ * COSTUME AI RESEARCH (preview36 layer 31's research panel): a question
+ * searched through everything the team keeps — the glossary, the knowledge
+ * base, saved links, your research notes, the inspiration board and every
+ * production's glossary — each match shown with a link to where it lives.
  *
- * NO AI WROTE ANY OF IT, and the page says so where the results start. Writing
- * an answer from these sources is the AI half: its button is there, says it is
- * not connected (decision D13), and does nothing. The design's canned
- * "working approach" for a question nothing matched, and its suggested
- * questions, are not copied: a question nothing matches gets no answer.
+ * THE SEARCH RUNS ON THE SERVER (Update 5, Prompt 10a), and what it finds is
+ * labelled as found, not written: no AI chose or worded any of it.
  *
- * The results can be printed or saved as a PDF, downloaded as a web page or for
- * Word, searched on the web, or saved into a knowledge base folder (chosen by
- * id; the one last used is remembered, by id) with tags. The design's PPT
- * export loaded a library from a CDN at the moment of use, and is not built.
+ * AN ANSWER IS WRITTEN ON REQUEST. "Write an answer with Costume AI" sends the
+ * question and the twelve best sources to Claude Sonnet 5.5 (`research.answer`);
+ * the answer is shown under "Written by <model> from N of your sources", every
+ * paragraph with chips naming the sources it rests on, and those sources below.
+ * An answer that cites anything else is refused on the server and never shown.
+ * When the library does not answer the question, the page says so and offers
+ * the web searches — never a made-up approach. When the month's AI budget is
+ * used, it says when it renews.
+ *
+ * The results can be printed or saved as a PDF, downloaded as a web page or
+ * for Word, searched on the web, or saved into a knowledge base folder
+ * (chosen by id; the one last used is remembered, by id) with tags — an answer
+ * with them, under its label.
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
-import { STARTER_TERMS } from '../lib/costume-glossary';
-import {
-  EMPTY_BASE, EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS,
-  type GlossaryDoc, type InspirationItem, type KnowledgeBaseDoc,
-} from '../lib/knowledge';
+import { EMPTY_BASE, KNOWLEDGE_COLLECTIONS, type KnowledgeBaseDoc } from '../lib/knowledge';
 import { newId } from '../lib/preview-store';
 import {
-  RESEARCH_FOLDER_NAME, RESEARCH_PREFERENCE, researchDocument, researchTags, search, wordsOf,
-  type ResearchKept, type ResearchSource,
+  RESEARCH_FOLDER_NAME, RESEARCH_PREFERENCE, answerText, researchDocument, researchTags, writtenBy,
+  type ResearchAnswer, type ResearchKept, type ResearchSource, type SearchResult,
 } from '../lib/research';
 import { useKnowledge, usePreference } from '../lib/use-knowledge';
 import { toast } from './Preview';
@@ -36,6 +38,8 @@ import { RecordNote } from './RecordNote';
 
 const NEW_FOLDER = '__new';
 const SHOWN_AT_FIRST = 12;
+/** The pack's "top 12": what an answer is written from. */
+const ANSWER_SOURCES = 12;
 
 function download(name: string, type: string, text: string): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -51,29 +55,34 @@ function SourceLink({ href, title }: { href: string; title: string }): React.Rea
   return <b>{title}</b>;
 }
 
-export interface SavedLinkItem { id: string; title: string; url: string; note: string | null; publisher: string | null; tags: string[] }
-export interface ResearchNoteItem { id: string; title: string; body: string | null; tags: string[] }
+type Writing =
+  | { status: 'idle' }
+  | { status: 'writing' }
+  | { status: 'done'; answer: ResearchAnswer }
+  | { status: 'stopped'; message: string; testid: string };
 
-export function ResearchDesk({ orgId, savedLinks, notes }: {
-  orgId: string;
-  /** Null when they could not be read: said on the page, never searched as though empty. */
-  savedLinks: SavedLinkItem[] | null;
-  notes: ResearchNoteItem[] | null;
-}): React.ReactElement {
+const errorOf = (body: unknown, fallback: string): string => {
+  const b = body as { message?: unknown; error?: unknown } | null;
+  if (typeof b?.message === 'string') return b.message;
+  if (typeof b?.error === 'string') return b.error;
+  return fallback;
+};
+
+export function ResearchDesk(): React.ReactElement {
   const base = useKnowledge<KnowledgeBaseDoc>(KNOWLEDGE_COLLECTIONS.base, EMPTY_BASE);
-  const glossary = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
-  const inspiration = useKnowledge<InspirationItem[]>(KNOWLEDGE_COLLECTIONS.inspiration, []);
   const kept = usePreference<ResearchKept>(RESEARCH_PREFERENCE, { folderId: '' });
   const [question, setQuestion] = useState('');
   /** What was asked and what it found, as it stood when asked: saving it does not then find itself. */
-  const [result, setResult] = useState<{ asked: string; words: string[]; found: { source: ResearchSource; hits: number }[] } | null>(null);
+  const [result, setResult] = useState<(SearchResult & { asked: string }) | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchProblem, setSearchProblem] = useState<string | null>(null);
+  const [writing, setWriting] = useState<Writing>({ status: 'idle' });
   const [showAll, setShowAll] = useState(false);
   /** Null until chosen on this visit: then the folder last saved to, while it still exists. */
   const [folder, setFolder] = useState<string | null>(null);
   const [tags, setTags] = useState('');
   const [saved, setSaved] = useState<{ folderId: string; articleId: string } | null>(null);
-  const states = [base.state, glossary.state, inspiration.state, kept.state];
-  const ready = states.every((s) => s === 'ready');
+  const ready = base.state === 'ready' && kept.state === 'ready';
 
   useEffect(() => {
     const done = (): void => document.body.classList.remove('rsch-printing');
@@ -81,28 +90,49 @@ export function ResearchDesk({ orgId, savedLinks, notes }: {
     return () => window.removeEventListener('afterprint', done);
   }, []);
 
-  const sources: ResearchSource[] = [
-    ...STARTER_TERMS.map((t): ResearchSource => ({ key: `g:s:${t.key}`, kind: 'Glossary', title: t.term, text: `${t.definition} ${t.onSet} ${t.detail}`, href: `/designer/articles?tab=glossary&term=${encodeURIComponent(`s:${t.key}`)}` })),
-    ...glossary.value.own.map((t): ResearchSource => ({ key: `g:o:${t.id}`, kind: 'Glossary', title: t.term, text: `${t.definition} ${t.onSet}`, href: `/designer/articles?tab=glossary&term=${encodeURIComponent(`o:${t.id}`)}` })),
-    ...base.value.articles.map((a): ResearchSource => ({ key: `kb:${a.id}`, kind: 'Knowledge base', title: a.title, text: `${a.body} ${a.tags}`, href: `/designer/articles?folder=${encodeURIComponent(a.folderId)}&article=${encodeURIComponent(a.id)}` })),
-    ...(savedLinks ?? []).map((l): ResearchSource => ({ key: `link:${l.id}`, kind: 'Saved link', title: l.title, text: [l.note ?? '', l.publisher ?? '', ...l.tags].join(' '), href: l.url })),
-    ...(notes ?? []).map((n): ResearchSource => ({ key: `note:${n.id}`, kind: 'Research note', title: n.title, text: [n.body ?? '', ...n.tags].join(' '), href: '/designer/research' })),
-    ...inspiration.value.map((i): ResearchSource => ({ key: `insp:${i.id}`, kind: 'Inspiration', title: i.caption === '' ? i.url : i.caption, text: i.category, href: i.url === '' ? '/content?tab=inspiration' : i.url })),
-  ];
   const asked = result?.asked ?? null;
-  const found = result?.found ?? [];
+  const found: ResearchSource[] = result?.sources ?? [];
   const words = result?.words ?? [];
   const shown = showAll ? found : found.slice(0, SHOWN_AT_FIRST);
-  const unread = [savedLinks === null ? 'saved links' : null, notes === null ? 'research notes' : null].filter((x): x is string => x !== null);
+  const answer = writing.status === 'done' ? writing.answer : null;
 
   const rememberedFolder = base.value.folders.some((f) => f.id === kept.value.folderId) ? kept.value.folderId : NEW_FOLDER;
   const chosenFolder = folder !== null && (folder === NEW_FOLDER || base.value.folders.some((f) => f.id === folder)) ? folder : rememberedFolder;
 
-  const ask = (): void => {
+  const ask = async (): Promise<void> => {
     const q = question.trim();
-    if (!ready || q === '') return;
-    setResult({ asked: q, words: wordsOf(q), found: search(q, sources) });
-    setShowAll(false); setSaved(null);
+    if (q === '' || searching) return;
+    setSearching(true); setSearchProblem(null);
+    try {
+      const r = await fetch(`/api/research/search?q=${encodeURIComponent(q)}`);
+      const body = await r.json().catch(() => null) as unknown;
+      if (!r.ok) { setSearchProblem(errorOf(body, 'The search could not be run. Try again.')); return; }
+      setResult({ ...(body as SearchResult), asked: q });
+      setWriting({ status: 'idle' });
+      setShowAll(false); setSaved(null);
+    } catch {
+      setSearchProblem('The search could not be run. Try again.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const write = async (): Promise<void> => {
+    if (asked === null || found.length === 0 || writing.status === 'writing') return;
+    setWriting({ status: 'writing' });
+    try {
+      const r = await fetch('/api/research/answer', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ question: asked, sourceIds: found.slice(0, ANSWER_SOURCES).map((s) => s.id) }),
+      });
+      const body = await r.json().catch(() => null) as unknown;
+      if (r.ok) { setWriting({ status: 'done', answer: body as ResearchAnswer }); setSaved(null); return; }
+      const testid = r.status === 429 ? 'research-budget-used' : r.status === 503 ? 'research-unavailable' : 'research-answer-refused';
+      setWriting({ status: 'stopped', message: errorOf(body, 'The answer could not be written. Try again.'), testid });
+    } catch {
+      setWriting({ status: 'stopped', message: 'The answer could not be written. Try again.', testid: 'research-answer-refused' });
+    }
   };
 
   const saveToBase = (): void => {
@@ -113,10 +143,10 @@ export function ResearchDesk({ orgId, savedLinks, notes }: {
       ? [...base.value.folders, { id: folderId, name: RESEARCH_FOLDER_NAME, category: 'Research', updatedAt: at }]
       : base.value.folders;
     const articleId = newId();
-    const body = [
-      'Found in your library by the words of the question. No AI wrote this.',
-      ...found.map(({ source: s }) => `• ${s.kind} — ${s.title}: ${s.text.trim().slice(0, 400)}${/^https?:\/\//i.test(s.href) ? ` (${s.href})` : ''}`),
-    ].join('\n\n');
+    const list = found.map((s) => `• ${s.kind} — ${s.title}: ${s.excerpt}${/^https?:\/\//i.test(s.href) ? ` (${s.href})` : ''}`);
+    const body = answer === null
+      ? ['Found in your library by the words of the question. No AI wrote this.', ...list].join('\n\n')
+      : [answerText(answer), 'Everything the search found in your library, by the words of the question:', ...list].join('\n\n');
     void base.save({
       folders: folders.map((f) => (f.id === folderId ? { ...f, updatedAt: at } : f)),
       articles: [...base.value.articles, { id: articleId, folderId, title: asked.slice(0, 200), tags: researchTags(tags), body, updatedAt: at }],
@@ -127,19 +157,15 @@ export function ResearchDesk({ orgId, savedLinks, notes }: {
     toast('Saved to the knowledge base, for your team.');
   };
 
-  const doc = (): string => researchDocument(asked ?? '', found.map((f) => f.source), new Date());
+  const doc = (): string => researchDocument(asked ?? '', found, new Date(), answer);
+  const bySourceId = new Map((answer?.sources ?? []).map((s) => [s.label, s]));
 
   return (
     <div className="rsch" data-testid="research">
       <RecordNote
-        state={states.includes('unavailable') ? 'unavailable' : ready ? 'ready' : 'loading'}
-        what="Your knowledge base, glossary terms, inspiration board or last folder"
+        state={base.state === 'unavailable' || kept.state === 'unavailable' ? 'unavailable' : ready ? 'ready' : 'loading'}
+        what="Your knowledge base folders or last folder"
       />
-      {unread.length === 0 ? null : (
-        <p className="prj__note" role="alert" data-testid="research-unread">
-          Your {unread.join(' and ')} could not be read, so they are not searched this time.
-        </p>
-      )}
       <div className="rsch__ask">
         <textarea
           className="phx__input rsch__question"
@@ -148,36 +174,65 @@ export function ResearchDesk({ orgId, savedLinks, notes }: {
           placeholder="A period, a fabric, a technique… for example: how is khadi aged for screen?"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(); } }}
           data-testid="research-question"
         />
-        <button type="button" className="button button--primary" disabled={!ready || question.trim() === ''} onClick={ask} data-testid="research-search">
-          Search your library
+        <button type="button" className="button button--primary" disabled={searching || question.trim() === ''} onClick={() => { void ask(); }} data-testid="research-search">
+          {searching ? 'Searching…' : 'Search your library'}
         </button>
       </div>
+      {searchProblem === null ? null : <p className="tlib__error" role="alert" data-testid="research-search-problem">{searchProblem}</p>}
 
       {asked === null ? null : (
         <section className="rsch__result" aria-label="What your library holds" data-testid="research-result">
           <h3 className="rsch__asked">{asked}</h3>
+
+          {answer === null ? null : answer.unanswerable ? (
+            <p className="prj__note" data-testid="research-unanswerable"><b>Your library does not answer this.</b> Try the web searches below, or add what you find to your knowledge base.</p>
+          ) : (
+            <section className="rsch__answer" aria-label="The answer" data-testid="research-answer">
+              <p className="rsch__by" data-testid="research-answer-by">{writtenBy(answer)}</p>
+              {answer.paragraphs.map((p, i) => (
+                <p key={`${i}-${p.sources.join('')}`} className="rsch__para" data-testid="research-answer-paragraph">
+                  {p.text}{' '}
+                  {p.sources.map((label) => {
+                    const s = bySourceId.get(label);
+                    return s === undefined ? null : (
+                      <a key={label} className="rsch__cite" href={s.href} title={`${s.kind} — ${s.title}`} data-testid="research-cite" data-source={s.id}
+                        {...(/^https?:\/\//i.test(s.href) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>
+                    );
+                  })}
+                </p>
+              ))}
+              <ol className="rsch__sources" aria-label="Written from" data-testid="research-answer-sources">
+                {answer.sources.map((s) => (
+                  <li key={s.id} data-testid="research-answer-source" data-source={s.id}>
+                    <span className="rsch__cite">{s.label}</span> <span className="know__badge">{s.kind}</span> <SourceLink href={s.href} title={s.title} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
           <p className="rsch__said" data-testid="research-no-ai">
-            <b>Found in your own library</b>, by the words of your question. No AI wrote any of this.
+            <b>Found in your own library</b>, by the words of your question. No AI chose or wrote this list.
           </p>
           {words.length === 0 ? (
             <p className="know__hint" data-testid="research-no-words">Ask with words that name something, of four letters or more: those are what the search matches. Common words such as &ldquo;what&rdquo; and &ldquo;with&rdquo; are left out.</p>
           ) : found.length === 0 ? (
-            <p className="know__hint" data-testid="research-nothing">Nothing you keep matches &ldquo;{asked}&rdquo;.</p>
+            <p className="know__hint" data-testid="research-nothing">Nothing you keep matches &ldquo;{asked}&rdquo;, so your library does not answer this.</p>
           ) : (
             <>
               <p className="know__hint" data-testid="research-count">
-                {found.length === 1 ? 'One thing you keep matches' : `${found.length} things you keep match`}, most of your words first.
+                {found.length === 1 ? 'One thing you keep matches' : `${found.length} things you keep match`}, the closest first.
               </p>
               <ol className="rsch__points" data-testid="research-points">
-                {shown.map(({ source: s, hits }) => (
-                  <li key={s.key} className="rsch__point" data-testid="research-point" data-source={s.key}>
+                {shown.map((s) => (
+                  <li key={s.id} className="rsch__point" data-testid="research-point" data-source={s.id}>
                     <span className="know__badge">{s.kind}</span>
                     <SourceLink href={s.href} title={s.title} />
-                    <p>{s.text.trim().length > 260 ? `${s.text.trim().slice(0, 260)}…` : s.text.trim()}</p>
-                    <small>{hits} of your {words.length} word{words.length === 1 ? '' : 's'}</small>
+                    <p>{s.excerpt}</p>
+                    <small>{s.hits} of your {words.length} word{words.length === 1 ? '' : 's'}</small>
                   </li>
                 ))}
               </ol>
@@ -189,10 +244,19 @@ export function ResearchDesk({ orgId, savedLinks, notes }: {
             </>
           )}
 
-          <div className="rsch__ai no-print" data-testid="research-ai">
-            <button type="button" className="button button--ghost button--sm" disabled aria-describedby="research-ai-why">Write an answer with Costume AI</button>
-            <span id="research-ai-why" className="know__hint">Not connected yet: an answer written from these sources, naming the AI that wrote it, comes once a provider is chosen (D13).</span>
-          </div>
+          {found.length === 0 ? null : (
+            <div className="rsch__ai no-print" data-testid="research-ai">
+              <button type="button" className="button button--primary button--sm" disabled={writing.status === 'writing'} onClick={() => { void write(); }} data-testid="research-write">
+                {writing.status === 'writing' ? 'Writing…' : answer === null ? 'Write an answer with Costume AI' : 'Write it again'}
+              </button>
+              <span className="know__hint">
+                {writing.status === 'writing'
+                  ? `Claude Sonnet 5.5 is writing from ${Math.min(found.length, ANSWER_SOURCES)} of your sources…`
+                  : `An answer written by Claude Sonnet 5.5 from the ${Math.min(found.length, ANSWER_SOURCES)} closest of these, citing each one it uses.`}
+              </span>
+              {writing.status === 'stopped' ? <p className="tlib__error" role="alert" data-testid={writing.testid}>{writing.message}</p> : null}
+            </div>
+          )}
 
           <div className="rsch__web no-print">
             <span className="know__hint">Search the web for it:</span>
