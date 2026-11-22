@@ -8222,6 +8222,90 @@ describe('shared across studios (0126): every CHECK refuses its bad row, by name
   });
 });
 
+describe('the AI features (0127): every CHECK refuses its bad row, by name', () => {
+  const ids = { file: '', brief: '', transcript: '' };
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  let n = 0;
+  /** A fresh org_files row each time: a stock licence is one per file. */
+  const file = async (): Promise<string> => {
+    const sha = `${'a'.repeat(56)}${String((n += 1)).padStart(8, '0')}`;
+    return one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'p.png', ${userId}) returning id`);
+  };
+  beforeAll(async () => {
+    ids.file = await file();
+    ids.brief = await one(sql`insert into image_briefs (org_id, client_id, created_by) values (${ORG}, 'ai-brief', ${userId}) returning id`);
+    ids.transcript = await one(sql`insert into transcripts (org_id, client_id, title, created_by) values (${ORG}, 'ai-transcript', 'Fitting', ${userId}) returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    image_generations: () => ({ org_id: ORG, brief_id: ids.brief, file_id: ids.file, model: 'gpt-image-2', size: '1024', prompt: 'An ivory coat', created_by: userId }),
+    org_ai_budgets: () => ({ org_id: ORG, month: '2026-11-01', text_cap_usd: 10, created_by: userId }),
+    stock_licences: () => ({ org_id: ORG, file_id: 'FILE', source: 'pexels', source_id: '123', page_url: 'https://www.pexels.com/photo/123/', licence_name: 'Pexels licence', created_by: userId }),
+    transcription_jobs: () => ({ org_id: ORG, transcript_id: ids.transcript, provider: 'openai', model: 'whisper-1', status: 'failed', error: 'stopped', finished_at: new Date(), created_by: userId }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['image_generations_model_usable', 'image_generations', { model: ' ' }],
+    ['image_generations_size_valid', 'image_generations', { size: '4096' }],
+    ['image_generations_prompt_usable', 'image_generations', { prompt: ' ' }],
+    ['image_generations_tokens_non_negative', 'image_generations', { output_tokens: -1 }],
+    ['image_generations_cost_non_negative', 'image_generations', { cost_usd: -0.01 }],
+    ['org_ai_budgets_month_first_day', 'org_ai_budgets', { month: '2026-11-02' }],
+    ['org_ai_budgets_cap_range', 'org_ai_budgets', { text_cap_usd: -1 }],
+    ['stock_licences_source_valid', 'stock_licences', { source: 'envato' }],
+    ['stock_licences_source_id_usable', 'stock_licences', { source_id: ' ' }],
+    ['stock_licences_page_url_https', 'stock_licences', { page_url: 'http://www.pexels.com/photo/123/' }],
+    ['stock_licences_licence_name_usable', 'stock_licences', { licence_name: '' }],
+    ['stock_licences_licence_url_https', 'stock_licences', { licence_url: 'ftp://licence.example' }],
+    ['stock_licences_author_usable', 'stock_licences', { author: ' ' }],
+    ['stock_licences_author_url_https', 'stock_licences', { author_url: 'not a link' }],
+    ['transcription_jobs_provider_valid', 'transcription_jobs', { provider: 'youtube' }],
+    ['transcription_jobs_model_usable', 'transcription_jobs', { model: ' ' }],
+    ['transcription_jobs_status_valid', 'transcription_jobs', { status: 'paused', finished_at: null, error: null }],
+    ['transcription_jobs_chunks_valid', 'transcription_jobs', { chunks_total: 2, chunks_done: 3 }],
+    ['transcription_jobs_counts_non_negative', 'transcription_jobs', { audio_seconds: -1 }],
+    ['transcription_jobs_cost_non_negative', 'transcription_jobs', { cost_usd: -0.5 }],
+    ['transcription_jobs_error_usable', 'transcription_jobs', { error: ' ' }],
+    // A running job that claims a finish time: the iff is FALSE, not UNKNOWN.
+    ['transcription_jobs_finished_iff', 'transcription_jobs', { status: 'running', error: null }],
+    ['transcription_jobs_failure_says_why', 'transcription_jobs', { error: null }],
+    // Done with a chunk still outstanding.
+    ['transcription_jobs_done_is_whole', 'transcription_jobs', { status: 'done', error: null, chunks_total: 3, chunks_done: 2, lines_written: 10, segments_skipped: 0 }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    const row = { ...make(), ...over };
+    if (row['file_id'] === 'FILE') row['file_id'] = await file();
+    await expectCheckViolation(name, insert(table, row));
+  });
+
+  it('done with NO chunk count is refused too — FALSE AND UNKNOWN is FALSE', async () => {
+    await expectCheckViolation('transcription_jobs_done_is_whole', insert('transcription_jobs', {
+      ...base['transcription_jobs']?.(), status: 'done', error: null, chunks_total: null, lines_written: 0, segments_skipped: 0,
+    }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      const row = make();
+      if (row['file_id'] === 'FILE') row['file_id'] = await file();
+      await expect(insert(table, row)()).resolves.toBeDefined();
+    }
+  });
+
+  it('one job at a time per transcript: a second active job is refused by the partial unique index', async () => {
+    const active = { org_id: ORG, transcript_id: ids.transcript, provider: 'fake', model: 'fake-transcriber', created_by: userId };
+    await insert('transcription_jobs', { ...active, status: 'queued' })();
+    let caught: unknown;
+    try { await insert('transcription_jobs', { ...active, status: 'running' })(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second active job was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('transcription_jobs_one_active');
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8773,6 +8857,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['moderation_reports', 'target_kind', 'moderation_reports_kind_valid'],
     ['moderation_reports', 'reason', 'moderation_reports_reason_valid'],
     ['moderation_reports', 'status', 'moderation_reports_status_valid'],
+    // 0127: bare expressions over these columns, sound only while each is NOT NULL.
+    ['image_generations', 'model', 'image_generations_model_usable'],
+    ['image_generations', 'size', 'image_generations_size_valid'],
+    ['image_generations', 'prompt', 'image_generations_prompt_usable'],
+    ['org_ai_budgets', 'month', 'org_ai_budgets_month_first_day'],
+    ['org_ai_budgets', 'text_cap_usd', 'org_ai_budgets_cap_range'],
+    ['stock_licences', 'source', 'stock_licences_source_valid'],
+    ['stock_licences', 'source_id', 'stock_licences_source_id_usable'],
+    ['stock_licences', 'page_url', 'stock_licences_page_url_https'],
+    ['stock_licences', 'licence_name', 'stock_licences_licence_name_usable'],
+    ['transcription_jobs', 'provider', 'transcription_jobs_provider_valid'],
+    ['transcription_jobs', 'model', 'transcription_jobs_model_usable'],
+    ['transcription_jobs', 'status', 'transcription_jobs_status_valid'],
+    ['transcription_jobs', 'status', 'transcription_jobs_finished_iff'],
+    ['transcription_jobs', 'status', 'transcription_jobs_failure_says_why'],
+    ['transcription_jobs', 'status', 'transcription_jobs_done_is_whole'],
+    ['transcription_jobs', 'chunks_done', 'transcription_jobs_chunks_valid'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -10463,6 +10564,40 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'moderation_reports_note_usable',
       'moderation_reports_status_valid',
       'moderation_reports_resolved_iff',
+      /*
+       * 0127 · the AI features. Optional columns say `IS NULL OR` first
+       * (tokens, cost, licence and author links, counts, error); chunks_valid
+       * is `chunks_done` (NOT NULL) AND an `IS NULL OR` arm; finished_iff is an
+       * equality of IN over a NOT NULL status and IS NOT NULL (total);
+       * failure_says_why is `<>` over the NOT NULL status OR IS NOT NULL;
+       * done_is_whole opens with IS NOT NULL, so a missing count makes the arm
+       * FALSE rather than UNKNOWN (its own test). The rest are over NOT NULL
+       * columns, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'image_generations_model_usable',
+      'image_generations_size_valid',
+      'image_generations_prompt_usable',
+      'image_generations_tokens_non_negative',
+      'image_generations_cost_non_negative',
+      'org_ai_budgets_month_first_day',
+      'org_ai_budgets_cap_range',
+      'stock_licences_source_valid',
+      'stock_licences_source_id_usable',
+      'stock_licences_page_url_https',
+      'stock_licences_licence_name_usable',
+      'stock_licences_licence_url_https',
+      'stock_licences_author_usable',
+      'stock_licences_author_url_https',
+      'transcription_jobs_provider_valid',
+      'transcription_jobs_model_usable',
+      'transcription_jobs_status_valid',
+      'transcription_jobs_chunks_valid',
+      'transcription_jobs_counts_non_negative',
+      'transcription_jobs_cost_non_negative',
+      'transcription_jobs_error_usable',
+      'transcription_jobs_finished_iff',
+      'transcription_jobs_failure_says_why',
+      'transcription_jobs_done_is_whole',
       /*
        * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
        * equality of IS NOT NULL over a NOT NULL kind (total); approver is

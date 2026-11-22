@@ -5747,3 +5747,70 @@ export const moderationReports = pgTable('moderation_reports', {
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* 0127 · Update 5, Prompt 10 — the AI features (see the migration). */
+
+export const imageGenerations = pgTable('image_generations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  /** NULL once the brief is removed: the picture and the count it made are kept. */
+  briefId: uuid('brief_id'),
+  fileId: uuid('file_id').notNull(),
+  model: text('model').notNull(),
+  size: text('size').notNull(),
+  prompt: text('prompt').notNull(),
+  inputTokens: integer('input_tokens'),
+  outputTokens: integer('output_tokens'),
+  /** NULL is UNKNOWN, never zero. Eight places, matching usage_events. */
+  costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The month's cap; the month's spend is read from usage_events. */
+export const orgAiBudgets = pgTable('org_ai_budgets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  month: date('month').notNull(),
+  textCapUsd: numeric('text_cap_usd', { precision: 10, scale: 2 }).notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const stockLicences = pgTable('stock_licences', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  fileId: uuid('file_id').notNull(),
+  source: text('source').notNull(),
+  sourceId: text('source_id').notNull(),
+  pageUrl: text('page_url').notNull(),
+  licenceName: text('licence_name').notNull(),
+  licenceUrl: text('licence_url'),
+  author: text('author'),
+  authorUrl: text('author_url'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const transcriptionJobs = pgTable('transcription_jobs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  transcriptId: uuid('transcript_id').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  status: text('status').notNull().default('queued'),
+  chunksTotal: integer('chunks_total'),
+  chunksDone: integer('chunks_done').notNull().default(0),
+  audioSeconds: numeric('audio_seconds', { precision: 10, scale: 2 }),
+  linesWritten: integer('lines_written'),
+  segmentsSkipped: integer('segments_skipped'),
+  costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
+  error: text('error'),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  heartbeatAt: timestamp('heartbeat_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

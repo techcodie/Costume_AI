@@ -3341,3 +3341,59 @@ apps/web playwright (every spec outside the body-simulation area, 136 files)
 - Deploying: migration 0126; make a platform admin with
   `update users set is_platform_admin = true where email = '<you>'`.
 - Nothing pushed; CI has not run.
+
+## Prompt 10 (Update 5) — the AI features, for real
+
+Branch `api/u5-10-ai`, from `origin/main` at `82628fe` (PR #50, Prompts 1–9).
+
+**Step 0, this session (22 November):** `git fetch origin` — `origin/main` is
+`82628fe`, the branch was cut from it, and the tree was clean. Own stack:
+`COMPOSE_PROJECT_NAME=u5`, Postgres 5533, Redis 6479, MinIO 9100, web 3330,
+API 3331; `pnpm dev` applied 128 migrations.
+
+**Baseline before any change**, runner lines from this session:
+
+```
+pnpm typecheck                          Tasks:    9 successful, 9 total
+packages/db               vitest        Tests  1524 passed (1524)
+apps/api                  vitest        Test Files  94 passed (94) / Tests  1661 passed (1661)
+packages/llm              vitest        Tests  216 passed (216)
+packages/screenplay-parser vitest       Tests  296 passed (296)
+```
+
+The llm price-date guard (C.4 (4)) is green: Ritik re-verified the OpenAI table
+on 20 November, inside PR #50.
+
+- [x] 0127. `0127_ai.sql`: `image_generations`, `org_ai_budgets`, `stock_licences`, `transcription_jobs`; Drizzle; every CHECK refused by name
+- [ ] 10f. `@costume/llm`: Claude 5.5 prices, Anthropic structured output, `research.answer` and `ask.reply` (built before 10a, which calls it)
+- [ ] 10a. Research answers: the server search, an answer with citations, the monthly AI budget
+- [ ] 10b. The floating Costume AI helper
+- [ ] 10c. Image generation from a brief
+- [ ] 10d. Automatic transcription
+- [ ] 10e. Stock pictures in the Image workspace
+- [ ] Tests: `no-model-claims.spec.ts`, mutation checks, the local CI-equivalent
+
+**Outside facts, read on 22 November 2026 (A.9 rule 4):**
+
+- Anthropic prices, https://platform.claude.com/docs/en/about-claude/pricing:
+  Claude Sonnet 5.5 $2 input and $10 output per million tokens; Claude Haiku
+  5.5 $0.10 and $0.50 for a prompt of up to 100,000 tokens and $0.50 and $2.50
+  above (a request's prompt length counts all its input tokens). Sonnet 5,
+  Opus 5 and Haiku 4.5 unchanged (2/10, 5/25, 1/5).
+- Anthropic structured output,
+  https://platform.claude.com/docs/en/build-with-claude/structured-outputs:
+  `output_config.format = {type: "json_schema", schema}`; the JSON arrives in
+  the text content block; no `minLength`/`maxLength`/`minimum`/`maximum`/`oneOf`;
+  objects need `additionalProperties: false`; `stop_reason: "refusal"` is a 200
+  that is billed; the examples send `anthropic-version: 2026-10-21`.
+- Anthropic effort, https://platform.claude.com/docs/en/build-with-claude/effort:
+  `output_config.effort`; Sonnet 5.5 defaults to `high` and the page suggests
+  `medium` or `low` for chat; Haiku 5.5 defaults to `medium` and suggests `low`
+  for chat; thinking counts toward `max_tokens` and is billed as output.
+- OpenAI images, https://developers.openai.com/api/docs/guides/image-generation
+  and https://developers.openai.com/api/reference/resources/images/methods/edit:
+  `gpt-image-2` takes any `WIDTHxHEIGHT` in multiples of 16 up to `3840x2160`
+  and at least 655,360 pixels, and lists `2048x2048` among its sizes; the
+  `markup` layer is for GPT Image 2.5 only; an edit's `usage` splits input into
+  `image_tokens` and `text_tokens`; image input is $8 per million tokens, text
+  input $5, image output $30.
