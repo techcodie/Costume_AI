@@ -54,7 +54,17 @@ export function CharacterBody({ characterId, initial, gender, copiedFrom, action
           }}
           sizes={live.sizes}
           onChooseBuild={live.chooseBuild}
-          actions={<><OpenFitting characterId={characterId} />{actions}</>}
+          actions={(
+            <>
+              <OpenFitting characterId={characterId} />
+              {/* The card a workshop receives, on paper (14f). Saved numbers
+                  only: the sheet reads the record, not this form's typing. */}
+              <a className="button button--ghost button--sm" href={`/characters/${characterId}/fit-card`} data-testid="body-fit-card">
+                Print the fit card
+              </a>
+              {actions}
+            </>
+          )}
         />
       )}
     />

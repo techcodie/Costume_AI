@@ -94,9 +94,15 @@ const iso = (v: Date | string): string => (v instanceof Date ? v.toISOString() :
 export async function readCard(tx: OrgTx, characterId: string): Promise<CardBody | null> {
   const numeric = MEASUREMENT_NUMERIC_FIELDS.map((f) => `m.${NUMERIC_COLUMN[f]}`);
   const text = SNAPSHOT_TEXT_FIELDS.map((f) => `m.${TEXT_COLUMN[f]}`);
+  /* The build the figure is drawn on (D48): the one chosen for the character,
+     else the recorded gender's, else none — what the team saw when it sent. */
   const [row] = await tx.unsafe<Record<string, string | Date | null>[]>(
-    `select c.canonical_name, ${[...numeric, ...text].join(', ')}, m.build, m.measured_on, m.measured_by
-     from characters c left join character_measurements m on m.character_id = c.id
+    `select c.canonical_name, ${[...numeric, ...text].join(', ')},
+            coalesce(m.build, case p.gender when 'male' then 'man' when 'female' then 'woman' end) as build,
+            m.measured_on, m.measured_by
+     from characters c
+     left join character_measurements m on m.character_id = c.id
+     left join character_profiles p on p.character_id = c.id
      where c.id = $1::uuid`, [characterId]);
   if (row === undefined) return null;
   const numbers = {} as SnapshotNumbers;

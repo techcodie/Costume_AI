@@ -431,6 +431,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/projects/${NOWHERE_ID}/proposal/print`,
   // Update 4, Phase 7: a transcript on letterhead.
   `/transcription/print?transcript=${NOWHERE_ID}`,
+  // Update 5, Prompt 14f: a character's fit card.
+  `/characters/${NOWHERE_ID}/fit-card`,
 ];
 
 /*

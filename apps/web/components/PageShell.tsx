@@ -26,9 +26,10 @@
  *
  * ── WHAT IT DELIBERATELY DOES NOT OWN ──
  *
- *   THE FOUR PRINT SURFACES. `/breakdown/print`,
- *   `/breakdown/print/character`, `/measurements/specs/[id]/print` and the
- *   costume sheet are designed to go on paper. They must never acquire a
+ *   THE PRINT SURFACES. `/breakdown/print`,
+ *   `/breakdown/print/character`, `/measurements/specs/[id]/print`, the
+ *   costume sheet and the fit card (`/characters/[id]/fit-card`, Update 5,
+ *   Prompt 14f) are designed to go on paper. They must never acquire a
  *   sidebar, so they do not use this and must not be moved onto it. They share
  *   `NoSessionPrint` instead, which refuses WITHOUT rendering a password field
  *   — a sheet meant for printing must not put one on paper.

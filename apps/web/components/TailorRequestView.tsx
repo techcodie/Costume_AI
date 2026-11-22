@@ -33,6 +33,7 @@ import {
 import { DESK, uploadToDesk } from '../lib/desk';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { Monogram } from './Monogram';
+import { MeasurementsSent } from './body/MeasurementsSent';
 
 type Phase = 'loading' | 'ready' | 'failed' | 'missing';
 const FILE_TYPES = [...IMAGE_TYPES, 'application/pdf'] as const;
@@ -42,8 +43,9 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024;
  * The sentences each side writes most, a tap away. A tap puts the words in the
  * reply box — it never sends — so each can be finished or changed first.
  */
+const SEND_MEASUREMENTS = 'Please send the measurements.';
 const QUICK_REPLIES: Record<'member' | 'workshop', readonly string[]> = {
-  workshop: ['Received — we start this week.', 'The quote is on its way.', 'Ready for the fitting.', 'Ready for pickup.', 'Please send the measurements.'],
+  workshop: ['Received — we start this week.', 'The quote is on its way.', 'Ready for the fitting.', 'Ready for pickup.', SEND_MEASUREMENTS],
   member: ['Approved — please go ahead.', 'Could you send a photo?', 'The fitting is confirmed.', 'Please send the quote.'],
 };
 
@@ -296,7 +298,12 @@ export function TailorRequestView({ id, side = 'member' }: {
           </section>
           <form className="trq__reply" onSubmit={(e) => { void reply(e); }} data-testid="reply-form">
             <div className="trq__quick" role="group" aria-label="Quick replies" data-testid="quick-replies">
-              {QUICK_REPLIES[side].map((words) => (
+              {/* "Please send the measurements." stays for a request that
+                  names nobody; one that names a character already carries
+                  their card (Update 5, Prompt 14f). */}
+              {QUICK_REPLIES[side]
+                .filter((words) => !(desk && words === SEND_MEASUREMENTS && (detail.measurements?.length ?? 0) > 0))
+                .map((words) => (
                 <button key={words} type="button" className="tsend__chip" disabled={!hydrated} data-testid="quick-reply" onClick={() => quick(words)}>
                   {words}
                 </button>
@@ -344,6 +351,13 @@ export function TailorRequestView({ id, side = 'member' }: {
               <ul className="trq__items">{detail.items.map((it) => <Item key={it.id} item={it} />)}</ul>
             </>
           )}
+          {/* The measurements a workshop cuts from, as they were sent (14f). */}
+          <MeasurementsSent
+            requestId={r.id}
+            side={side}
+            {...(detail.measurements === undefined ? {} : { deskChains: detail.measurements })}
+            onUpdated={() => { void load(); }}
+          />
         </section>
       </div>
     </div>

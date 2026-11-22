@@ -2529,3 +2529,38 @@ a.rsch__cite:hover { border-color: var(--accent); }
 .actorws__tabline { margin: 4px 0 0; font-size: var(--size-meta); color: var(--ink-muted); }
 .actorws__empty-body { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .actorws__link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* ── THE FIT CARD (Update 5, Prompt 14f) ── one person's body as a workshop
+   receives it: on paper at /characters/[id]/fit-card, on the team's request
+   and on the workshop's desk. Every figure in mono, like every number a cutter
+   reads. A4 portrait through a NAMED page, so the landscape default the
+   breakdown sets for every printed page is left alone. */
+.bodyv__sheet { page: fitcard; max-width: 210mm; }
+@page fitcard { size: A4 portrait; margin: 12mm; }
+.bodyv__card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.bodyv__card-head { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 0; font-size: var(--size-meta); }
+.bodyv__card-head dt { color: var(--ink-muted); }
+.bodyv__card-head dd { margin: 0; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.bodyv__card-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.bodyv__card-figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--size-micro); color: var(--ink-muted); }
+.bodyv__card-figure .bodyv__figure--full { max-width: 160px; }
+.bodyv__card-table { width: 100%; border-collapse: collapse; font-size: var(--size-meta); }
+.bodyv__card-table th, .bodyv__card-table td { padding: 2px 6px; border-bottom: 1px solid var(--rule-soft); text-align: left; }
+.bodyv__card-table thead th { font-weight: 600; color: var(--ink-muted); }
+.bodyv__card-table tbody th { font-weight: 400; color: var(--ink-secondary); }
+.bodyv__card-figure-text { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; }
+.bodyv__card-unmeasured { color: var(--ink-tertiary); }
+.bodyv__card-notes { margin: 0; font-size: var(--size-meta); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.bodyv__card-foot { display: flex; flex-direction: column; gap: 2px; font-size: var(--size-micro); color: var(--ink-muted); }
+.bodyv__card-foot p { margin: 0; }
+/* The card on a request: what was sent, what changed since, and the one write. */
+.bodyv__sent { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--surface); }
+.bodyv__sent-title { margin: 0; font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink); }
+.bodyv__sent-meta { margin: 0; font-size: var(--size-meta); color: var(--ink-muted); }
+.bodyv__sent-changed { margin: 0; padding: 6px 8px; border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--size-meta); }
+.bodyv__sent-removed { margin: 0; font-size: var(--size-meta); color: var(--ink-secondary); font-style: italic; }
+.bodyv__sent-previous { margin: 0; padding-left: 16px; font-size: var(--size-micro); color: var(--ink-muted); }
+@media print {
+  .bodyv__sheet .print-sheet__toolbar { display: none; }
+  .bodyv__card-table tr, .bodyv__card-figure { break-inside: avoid; }
+}
