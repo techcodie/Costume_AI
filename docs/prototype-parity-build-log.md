@@ -5182,6 +5182,10 @@ cancelled and accepted, branding, export requested, closure requested and cancel
 plain strings as the code around them writes them (`/projects/<id>`, `/vendors/<id>`, `/moodboards`,
 `/library`) — `hrefFor` converts them. If 0132's `activity_events` has a `project_id`, 0133's trigger
 loop leaves it out by name, as it must (archiving writes an event about an archived production).
+If `activity_events` is append-only by a trigger, that trigger must let a closing studio's rows go
+(`app.closing(OLD.org_id)`, as 0133 does for `audit_events`), or closure completion stops on it —
+`org-closure.test.ts` would show it. Any list or picker of productions Prompt 15 adds (search, the
+palette, Needs you, connections) filters `archived_at is null`, as every list here does.
 
 **Found, not fixed.**
 
