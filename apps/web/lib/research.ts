@@ -46,10 +46,13 @@ export interface ResearchAnswer {
   provider: string | null;
 }
 
-/** "Written by Claude Sonnet 5.5 from 4 of your sources": the line every answer carries. */
+/**
+ * "Written by Claude Sonnet 5.5 from 4 of your sources": the line every answer
+ * carries (Appendix D). "1 of your sources", not "1 of your source": it counts
+ * how many of your sources it used.
+ */
 export function writtenBy(answer: Pick<ResearchAnswer, 'modelLabel' | 'sources'>): string {
-  const n = answer.sources.length;
-  return `Written by ${answer.modelLabel ?? 'no model'} from ${n} of your source${n === 1 ? '' : 's'}`;
+  return `Written by ${answer.modelLabel ?? 'no model'} from ${answer.sources.length} of your sources`;
 }
 
 /** Plain-text escaping for a document written out by hand. */
