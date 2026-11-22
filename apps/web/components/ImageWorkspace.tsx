@@ -5,12 +5,15 @@
  * numbered markers dropped on it with a note each, the words of the image
  * wanted (typed or said), and a size — a brief (lib/image-briefs.ts).
  *
- * GENERATE IS NOT CONNECTED (D13): its button is there, disabled, and says so.
- * The design drew a stand-in picture on a canvas and filed it as generated,
- * and counted "generations left" on a plan; neither is copied. What is real:
- * the brief is saved for the team (Update 5, Prompt 5), the marked-up picture can be
- * downloaded and the whole prompt copied, for an illustrator or for whichever
- * image service is chosen.
+ * GENERATE DRAWS THE BRIEF (Update 5, Prompt 10c): the brief is saved, the
+ * marked picture is drawn here — the same drawing "Download the marked
+ * picture" makes — and the server sends it with the brief's own words to the
+ * image service. The picture is kept for the team, shown under "Generated"
+ * with the name of what drew it, and filed in the Library's "Generated images".
+ * The header counts this month's pictures; the plan's monthly limit is not set
+ * yet, so it is not shown as a number left. 4096 · 4K is shown and disabled:
+ * the service draws nothing that large. The brief can still be downloaded and
+ * its prompt copied, for an illustrator.
  *
  * The design's library was sample stock pictures from two named stock sites.
  * Here the library is your own pictures, saved for the team — the glossary's
@@ -21,7 +24,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useStarterTerms } from '../lib/use-starter-terms';
 import {
-  IMAGE_BRIEFS, IMAGE_SIZES, MAX_MARKERS, briefTitle, composePrompt, nextMarkerNumber, percent,
+  IMAGE_BRIEFS, IMAGE_SIZES, MAX_MARKERS, NOT_OFFERED, briefTitle, composePrompt, nextMarkerNumber, percent,
   type ImageBrief, type Marker,
 } from '../lib/image-briefs';
 import { EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS, type GlossaryDoc, type Reference } from '../lib/knowledge';
@@ -49,6 +52,18 @@ interface Draft {
 const EMPTY_DRAFT: Draft = { id: null, ref: null, markers: [], highest: 0, prompt: '', size: '1024' };
 const KINDS = ['All', 'Glossary', 'References'] as const;
 const PICTURE_KEY = 'application/x-costume-picture';
+/** The marked picture sent to be drawn from is at most this many pixels on its long side. */
+const SEND_MAX_SIDE = 1536;
+
+interface Generation { id: string; briefId: string | null; fileId: string; size: string; modelLabel: string; prompt: string; caption: string; createdAt: string }
+interface Generations { generations: Generation[]; generatedThisMonth: number; total: number }
+
+const dataUrlOf = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result));
+  reader.onerror = () => reject(new Error('the picture could not be read'));
+  reader.readAsDataURL(blob);
+});
 
 function cssToken(name: string, fallback: string): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -69,11 +84,24 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
   const [canListen, setCanListen] = useState(false);
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [made, setMade] = useState<Generations | null | 'unread'>(null);
+  const [generating, setGenerating] = useState(false);
+  const [generateProblem, setGenerateProblem] = useState<string | null>(null);
   const rec = useRef<Recognition | null>(null);
   const ready = briefs.state === 'ready';
 
+  const loadMade = async (): Promise<void> => {
+    try {
+      const r = await fetch('/api/image-generations', { cache: 'no-store' });
+      setMade(r.ok ? await r.json() as Generations : 'unread');
+    } catch {
+      setMade('unread');
+    }
+  };
+
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
+    void loadMade();
     return () => { rec.current?.stop(); };
   }, []);
 
@@ -140,9 +168,10 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
 
   const full = composePrompt(draft.prompt, draft.markers);
 
-  const save = async (): Promise<void> => {
-    if (!ready) return;
-    if (draft.ref === null && draft.prompt.trim() === '') { setProblem('Add a reference picture or describe the image.'); return; }
+  /** Save the brief; the id it is saved under, or null when it was not saved (the reason is on the page). */
+  const save = async (): Promise<string | null> => {
+    if (!ready) return null;
+    if (draft.ref === null && draft.prompt.trim() === '') { setProblem('Add a reference picture or describe the image.'); return null; }
     setProblem(null);
     const before = draft.id === null ? undefined : briefs.value.find((b) => b.id === draft.id);
     let fileId = '';
@@ -151,7 +180,7 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
       else {
         const blob = draft.ref.blob;
         const up = await uploadFile(new File([blob], draft.ref.name || 'reference', { type: blob.type }), { kind: 'picture' });
-        if (!up.ok) { setProblem(`The picture was not uploaded: ${up.error}`); return; }
+        if (!up.ok) { setProblem(`The picture was not uploaded: ${up.error}`); return null; }
         fileId = up.file.id;
       }
     }
@@ -167,12 +196,13 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
     };
     if (!(await briefs.save(before === undefined ? [brief, ...briefs.value] : briefs.value.map((b) => (b.id === brief.id ? brief : b))))) {
       setProblem('The brief was not saved; the reason is above.');
-      return;
+      return null;
     }
     // The picture this brief no longer uses was its own copy, so it goes once the brief no longer names it.
     if (before !== undefined && before.referenceFileId !== '' && before.referenceFileId !== fileId) void removeUploadedFile(before.referenceFileId);
     setDraft((d) => ({ ...d, id: brief.id, ref: d.ref === null ? null : { ...d.ref, fileId: fileId === '' ? null : fileId } }));
     toast('Brief saved for your team.');
+    return brief.id;
   };
 
   const open = (b: ImageBrief): void => {
@@ -197,16 +227,23 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
     if (draft.id === b.id) setDraft(EMPTY_DRAFT);
   };
 
-  const downloadMarked = (): void => {
-    if (refUrl === null) return;
+  /**
+   * The reference with its numbered markers drawn on it, as a PNG — what
+   * "Download the marked picture" saves and what Generate sends. `maxSide`
+   * scales a large picture down for sending; the download keeps its own size.
+   */
+  const markedPicture = (maxSide: number | null): Promise<Blob | null> => new Promise((resolve) => {
+    if (refUrl === null) { resolve(null); return; }
     const img = new Image();
+    img.onerror = () => resolve(null);
     img.onload = () => {
+      const scale = maxSide === null ? 1 : Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       const g = canvas.getContext('2d');
-      if (g === null) { toast('This browser could not draw the picture.'); return; }
-      g.drawImage(img, 0, 0);
+      if (g === null) { resolve(null); return; }
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
       const r = Math.max(12, Math.round(Math.min(canvas.width, canvas.height) * 0.03));
       for (const m of draft.markers) {
         const cx = (m.x / 100) * canvas.width;
@@ -218,15 +255,62 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(String(m.n), cx, cy);
       }
-      canvas.toBlob((blob) => {
-        if (blob === null) { toast('This browser could not make the picture.'); return; }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = 'image-brief-marked.png'; a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-      }, 'image/png');
+      canvas.toBlob((blob) => resolve(blob), 'image/png');
     };
     img.src = refUrl;
+  });
+
+  const downloadMarked = (): void => {
+    void markedPicture(null).then((blob) => {
+      if (blob === null) { toast('This browser could not make the picture.'); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'image-brief-marked.png'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    });
+  };
+
+  const sizeOffered = IMAGE_SIZES.find((s) => s.value === draft.size)?.offered ?? false;
+
+  /** Save, draw the marked picture, and ask the server to draw the brief. */
+  const generate = async (): Promise<void> => {
+    if (generating) return;
+    setGenerateProblem(null);
+    if (!sizeOffered) { setGenerateProblem(`That size is ${NOT_OFFERED.toLowerCase()}. Choose 2048 px or smaller.`); return; }
+    if (full === '') { setGenerateProblem('Describe the image, or write what should change at a marker, before generating.'); return; }
+    setGenerating(true);
+    try {
+      const id = await save();
+      if (id === null) return;
+      let marked: string | undefined;
+      if (refUrl !== null) {
+        const blob = await markedPicture(SEND_MAX_SIDE);
+        if (blob === null) { setGenerateProblem('This browser could not draw the marked picture.'); return; }
+        marked = await dataUrlOf(blob);
+      }
+      const r = await fetch(`/api/image-briefs/${encodeURIComponent(id)}/generate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(marked === undefined ? {} : { marked }),
+      });
+      const body = await r.json().catch(() => null) as { message?: string; error?: string; notice?: string | null } | null;
+      if (!r.ok) { setGenerateProblem(body?.message ?? body?.error ?? 'The picture was not made. Try again.'); return; }
+      await loadMade();
+      toast(body?.notice ?? 'Image generated and saved to your Library.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const downloadMade = async (g: Generation): Promise<void> => {
+    const at = await fileUrl(g.fileId);
+    if (!('url' in at)) { toast('That picture could not be read; try again.'); return; }
+    const blob = await fetch(at.url).then((res) => (res.ok ? res.blob() : null)).catch(() => null);
+    if (blob === null) { toast('That picture could not be read; try again.'); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `costume-image-${g.size}px-${g.createdAt.slice(0, 10)}.png`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
 
   const copyPrompt = (): void => {
@@ -239,6 +323,14 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
       <RecordNote state={briefs.state} what="Image briefs" />
       {briefs.error === null ? null : <p className="prj__note" role="alert" data-testid="iws-save-error">Not saved: {briefs.error}</p>}
       <KeptImports orgId={orgId} collection={IMAGE_BRIEFS} onMoved={briefs.reload} />
+      <div className="iws__head">
+        <p className="know__hint">Pick or upload a reference, drop markers, describe what you want — or just dictate it — and generate.</p>
+        <div className="iws__cred" data-testid="iws-credits">
+          {made === null ? <small>Reading…</small>
+            : made === 'unread' ? <small>This month&rsquo;s count could not be read</small>
+              : <><b data-testid="iws-credits-count">{made.generatedThisMonth}</b><small>generated this month</small></>}
+        </div>
+      </div>
       <div className="iws__wrap">
         <section className="iws__panel iws__lib" aria-label="Your pictures">
           <h3 className="iws__title">Your pictures</h3>
@@ -370,11 +462,23 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
               </button>
               <label className="iws__size"><span>Size</span>
                 <select className="phx__input" value={draft.size} onChange={(e) => setDraft((d) => ({ ...d, size: e.target.value }))} data-testid="iws-size">
-                  {IMAGE_SIZES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  {IMAGE_SIZES.map((s) => (
+                    <option key={s.value} value={s.value} disabled={!s.offered} data-testid="iws-size-option" data-size={s.value}>
+                      {s.label}{s.offered ? '' : ` — ${NOT_OFFERED}`}
+                    </option>
+                  ))}
                 </select></label>
-              <button type="button" className="button button--primary button--sm" disabled aria-describedby="iws-generate-why" data-testid="iws-generate">Generate</button>
+              <button type="button" className="button button--primary button--sm" disabled={!ready || generating || !sizeOffered || full === ''}
+                onClick={() => { void generate(); }} data-testid="iws-generate">
+                {generating ? 'Generating…' : 'Generate ✦'}
+              </button>
             </div>
-            <p id="iws-generate-why" className="know__hint">Not connected yet: no image service is chosen (D13). Save the brief, or download the marked picture and copy the prompt for an illustrator.</p>
+            {sizeOffered ? null : (
+              <p className="know__hint" data-testid="iws-size-not-offered">
+                {IMAGE_SIZES.find((s) => s.value === draft.size)?.label ?? `${draft.size} px`}: {NOT_OFFERED}. A brief can keep it as the size wanted; choose 2048 px or smaller to generate.
+              </p>
+            )}
+            {generateProblem === null ? null : <p className="tlib__error" role="alert" data-testid="iws-generate-problem">{generateProblem}</p>}
             <p className="know__hint">
               {canListen ? VOICE_NOTE : 'Voice typing is not available in this browser.'}
               {voiceProblem === null ? null : <> <span role="alert">{voiceProblem}</span></>}
@@ -408,6 +512,23 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
               ))}
             </ul>
           )}
+        </section>
+        <section className="iws__panel iws__out" aria-label="Generated" id="generated" data-testid="iws-generated">
+          <h3 className="iws__title">Generated</h3>
+          {made === null ? <p className="know__hint">Reading…</p>
+            : made === 'unread' ? <p className="prj__note" role="alert" data-testid="iws-generated-unread">Generated pictures could not be read. Refresh to try again.</p>
+              : made.generations.length === 0 ? <p className="know__hint" data-testid="iws-generated-empty">Your generated images appear here and in Library › Generated images.</p> : (
+                <ul className="iws__gen">
+                  {made.generations.map((g) => (
+                    <li key={g.id} className="iws__g" data-testid="iws-generation" data-generation={g.id}>
+                      <ServerImage fileId={g.fileId} alt={`Generated from: ${g.caption.slice(0, 80)}`} className="iws__gen-img" />
+                      <small>{g.caption.slice(0, 46) || 'Untitled'} · {g.size} px</small>
+                      <small className="know__hint" data-testid="iws-generation-by">Drawn by {g.modelLabel}</small>
+                      <button type="button" className="button button--ghost button--sm" onClick={() => { void downloadMade(g); }} data-testid="iws-generation-download">Download ⬇</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
         </section>
       </div>
     </div>

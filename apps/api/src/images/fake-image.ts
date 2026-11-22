@@ -41,7 +41,7 @@
 import { createHash } from 'node:crypto';
 import process from 'node:process';
 
-import { imageCostUsd } from './garment-image.js';
+import { imageCostUsd, imageSplitCostUsd } from './garment-image.js';
 import { swatchPng } from './swatch.js';
 import type { GeneratedImage } from './provider.js';
 
@@ -95,5 +95,29 @@ export function fakeGarmentImage(prompt: string): GeneratedImage {
     inputTokens,
     outputTokens,
     costUsd: imageCostUsd(inputTokens, outputTokens),
+  };
+}
+
+/**
+ * A brief's picture at the size asked for (Update 5, Prompt 10c), so the 512
+ * path's halving and the 2048 path are driven for real. Same rules as above:
+ * the caller's shape, real PNG bytes, a cost through the same function the
+ * real call uses — an edit's reference counted as image input — and a throw on
+ * an empty prompt or an empty reference.
+ */
+export function fakeBriefImage(prompt: string, px: number, reference: Uint8Array | null): GeneratedImage {
+  if (typeof prompt !== 'string' || prompt.trim() === '') throw new FakeImageRefused('the prompt was empty');
+  if (reference !== null && reference.length === 0) throw new FakeImageRefused('an edit was asked for with no reference image');
+  const digest = createHash('sha256').update(`${prompt}:${px}`).digest('hex');
+  const bytes = swatchPng(`#${digest.slice(0, 6)}`, px);
+  if (bytes === null) throw new FakeImageRefused(`could not render ${px} px`);
+  const textTokens = Math.max(1, Math.round(prompt.length / 4));
+  const imageTokens = reference === null ? 0 : 323;
+  const outputTokens = px >= 2048 ? 784 : 196;
+  return {
+    bytes: new Uint8Array(bytes),
+    inputTokens: textTokens + imageTokens,
+    outputTokens,
+    costUsd: imageSplitCostUsd({ inputTokens: textTokens + imageTokens, textTokens, imageTokens, outputTokens }),
   };
 }

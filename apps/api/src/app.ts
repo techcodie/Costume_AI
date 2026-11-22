@@ -54,6 +54,7 @@ import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
 import { registerAsk } from './routes/ask.js';
+import { registerImageGenerations } from './routes/image-generations.js';
 import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
@@ -802,6 +803,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerResearch(app, orgRoute);
   // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
   registerAsk(app, orgRoute);
+  // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
+  registerImageGenerations(app, orgRoute, storage);
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,

@@ -3368,7 +3368,7 @@ on 20 November, inside PR #50.
 - [x] 10f. `@costume/llm`: Claude 5.5 prices, Anthropic structured output, `research.answer` and `ask.reply` (built before 10a, which calls it)
 - [x] 10a. Research answers: the server search, an answer with citations, the monthly AI budget
 - [x] 10b. The floating Costume AI helper
-- [ ] 10c. Image generation from a brief
+- [x] 10c. Image generation from a brief
 - [ ] 10d. Automatic transcription
 - [ ] 10e. Stock pictures in the Image workspace
 - [ ] Tests: `no-model-claims.spec.ts`, mutation checks, the local CI-equivalent
@@ -3478,6 +3478,56 @@ on 20 November, inside PR #50.
   `ask.test.ts` failed —
   `× the helper answers from the guides > does not answer what the guides do not cover — and checks that they do not`
   (`Tests  1 failed | 7 passed (8)`). Restored.
+
+- 10c: the pack had the SERVER composite the reference with its markers. The
+  browser already draws exactly that picture for "Download the marked
+  picture", so Generate sends that drawing (a PNG, long side at most 1536 px);
+  the server checks it is a PNG of 16–4,096 px a side and up to 8 MB, and
+  takes the words from the SAVED brief, never from the request. Decoding every
+  uploaded format and drawing numbers on the server would have been a second,
+  different drawing.
+- 10c: the words sent are one sentence saying the numbered circles are marks
+  (not to be drawn), then `composePrompt`'s text. The stored prompt is what was
+  sent; the page shows the brief's own words as the caption.
+- 10c: 2048 is ENABLED, where the pack had it disabled: gpt-image-2 draws
+  `2048x2048` natively (read 2026-11-22). 4096 stays disabled with "Not offered
+  by the image service yet" — its largest picture is 3840 × 2160 — and is
+  refused by the route and by `image_generations_size_valid`. 512 is drawn at
+  1024 and halved by `images/png.ts` (zero dependencies), so the kept file is
+  512 × 512.
+- 10c: an edit's picture is priced as image input ($8 per million tokens)
+  from `usage.input_tokens_details` (`imageSplitCostUsd`); a missing split is
+  priced all as image input. A picture of the wrong size is refused rather
+  than kept under a size it is not, and its cost is still recorded.
+- 10c: the header counts this month's pictures ("<N> generated this month").
+  "<N> generations left on <plan>" waits for the plan's limit (Prompt 11).
+- 10c: the Library gains "Generated images" (a thirteenth folder). A generated
+  picture cannot yet be removed: the files route answers "still used by a
+  record", and removing one while keeping it counted is Prompt 16's storage
+  work.
+- 10c, found while writing the spec: Playwright's `toBeDisabled` reads a native
+  `<option disabled>` as enabled, so the spec asserts the option's `disabled`
+  property. The caption is cut at 46 characters, as the HTML cuts it.
+- 10c mutation check: without the 4096 refusal, `image-generations.test.ts`
+  failed — `× drawing a brief > REFUSES 4096, with its sentence, and spends nothing`
+  (`Tests  1 failed | 6 passed (7)`). Restored.
+
+**Found, not fixed (Prompt 10).**
+- `apps/api/src/images/provider.ts:149` — `editGarmentImage` prices its whole
+  input with `imageCostUsd`, at the TEXT input rate ($5 per million tokens).
+  An edit's input is mostly the picture, billed at $8, so the moodboard edits
+  and the swatch render path record less than was charged. The brief path
+  (`drawBriefImage`) prices the split correctly; the existing path is left for
+  Ritik, as it changes recorded costs on features outside this prompt.
+
+**10c runner output, this session:**
+
+```
+apps/api  vitest test/png.test.ts               Tests  6 passed (6)
+apps/api  vitest test/image-generations.test.ts Tests  7 passed (7)
+apps/web  playwright image-workspace, library, help-guides-current
+                                                 4 passed (47.8s)
+```
 
 **10b runner output, this session:**
 

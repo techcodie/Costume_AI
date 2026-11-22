@@ -2454,3 +2454,14 @@ a.rsch__cite:hover { border-color: var(--accent); }
 .ask__answer { display: flex; flex-direction: column; gap: 6px; }
 .ask__answer p { margin: 0; }
 @media print { .caih { display: none; } }
+
+/* ── Update 5, Prompt 10c: this month's count, and the Generated panel ── */
+.iws__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.iws__head .know__hint { margin: 0; }
+.iws__cred { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--rule-soft); }
+.iws__cred b { font: 700 18px var(--font-sans); color: var(--accent); }
+.iws__cred small { font-size: 12px; color: var(--ink-secondary); }
+.iws__out { grid-column: 1 / -1; }
+.iws__gen { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.iws__g { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 10px; background: var(--panel); border: 1px solid var(--rule-faint); font-size: 12.5px; overflow-wrap: anywhere; }
+.iws__gen-img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; background: var(--surface); }

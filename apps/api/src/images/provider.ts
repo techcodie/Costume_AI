@@ -30,8 +30,8 @@
  */
 import process from 'node:process';
 
-import { imageCostUsd, IMAGE_MODEL, IMAGE_QUALITY, IMAGE_SIZE } from './garment-image.js';
-import { fakeGarmentImage, fakeImagesInstalled, FakeImageRefused } from './fake-image.js';
+import { imageCostUsd, imageSplitCostUsd, IMAGE_MODEL, IMAGE_QUALITY, IMAGE_SIZE } from './garment-image.js';
+import { fakeBriefImage, fakeGarmentImage, fakeImagesInstalled, FakeImageRefused } from './fake-image.js';
 
 export interface GeneratedImage {
   bytes: Uint8Array;
@@ -188,5 +188,69 @@ export async function generateGarmentImage(prompt: string): Promise<GeneratedIma
      * every image. The bill is what the provider says it is.
      */
     costUsd: imageCostUsd(inputTokens, outputTokens),
+  };
+}
+
+/**
+ * A BRIEF'S PICTURE (Update 5, Prompt 10c): the Image workspace's prompt, with
+ * the marked reference when the brief has one, at the size asked for.
+ *
+ * Its own function rather than a size argument on the two above: those draw
+ * one garment at the measured 1024 and their callers rely on it. This one
+ * sends `size` (1024x1024 or 2048x2048 — gpt-image-2 draws both natively,
+ * read 2026-11-22), and prices an edit's picture as IMAGE input
+ * (`imageSplitCostUsd`), which the edit path above does not.
+ *
+ * Returns null when the service returns no picture; throws ImageRefused when
+ * its safety system declines, and ImageProviderUnavailable with no key.
+ */
+export async function drawBriefImage(input: {
+  prompt: string;
+  size: '1024x1024' | '2048x2048';
+  reference: { bytes: Uint8Array; filename: string; contentType: string } | null;
+}): Promise<(GeneratedImage & { model: string }) | null> {
+  const px = input.size === '2048x2048' ? 2048 : 1024;
+  if (fakeImagesInstalled()) return { ...fakeBriefImage(input.prompt, px, input.reference?.bytes ?? null), model: 'fake-image' };
+  const key = apiKey();
+  let response: Response;
+  if (input.reference === null) {
+    response = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model: IMAGE_MODEL, prompt: input.prompt, size: input.size, quality: IMAGE_QUALITY, n: 1 }),
+    });
+  } else {
+    const form = new FormData();
+    form.append('model', IMAGE_MODEL);
+    form.append('prompt', input.prompt);
+    form.append('size', input.size);
+    form.append('quality', IMAGE_QUALITY);
+    form.append('n', '1');
+    form.append('image', new Blob([input.reference.bytes], { type: input.reference.contentType }), input.reference.filename);
+    response = await fetch('https://api.openai.com/v1/images/edits', {
+      method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form,
+    });
+  }
+  const body = await response.json().catch(() => ({})) as {
+    data?: { b64_json?: string }[];
+    usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { text_tokens?: number; image_tokens?: number } };
+    error?: { code?: string };
+  };
+  if (body.error?.code === 'moderation_blocked') throw new ImageRefused();
+  const encoded = body.data?.[0]?.b64_json;
+  if (!response.ok || encoded === undefined) return null;
+  const inputTokens = body.usage?.input_tokens ?? 0;
+  const outputTokens = body.usage?.output_tokens ?? 0;
+  return {
+    bytes: new Uint8Array(Buffer.from(encoded, 'base64')),
+    inputTokens,
+    outputTokens,
+    costUsd: imageSplitCostUsd({
+      inputTokens,
+      textTokens: body.usage?.input_tokens_details?.text_tokens ?? null,
+      imageTokens: body.usage?.input_tokens_details?.image_tokens ?? null,
+      outputTokens,
+    }),
+    model: IMAGE_MODEL,
   };
 }

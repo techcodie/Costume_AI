@@ -36,9 +36,10 @@ test('each folder counts what it holds, read from the API, and none says Preview
   await page.reload();
 
   const folder = (key: string) => page.locator(`[data-testid="library-folder"][data-folder="${key}"]`);
-  // Twelve since Phase 7: Image briefs and Transcripts, what the Image workspace and Video transcription keep.
-  await expect(page.getByTestId('library-folder')).toHaveCount(12);
+  // Thirteen since Update 5, Prompt 10: Generated images joins Image briefs and Transcripts.
+  await expect(page.getByTestId('library-folder')).toHaveCount(13);
   await expect(folder('image-briefs').getByTestId('library-folder-count')).toHaveText('0 briefs');
+  await expect(folder('generated-images').getByTestId('library-folder-count')).toHaveText('0 pictures');
   await expect(folder('transcripts').getByTestId('library-folder-count')).toHaveText('0 transcripts');
   await expect(folder('saved-links').getByTestId('library-folder-count')).toHaveText('2 links');
   await expect(folder('shops').getByTestId('library-folder-count')).toHaveText('1 bookmark');

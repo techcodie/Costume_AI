@@ -8,12 +8,14 @@
  * Update 5, Prompt 4; image briefs and transcripts since Prompt 5): each shows
  * the count the API read, or says it could not be read. The design's "Training videos"
  * folder is not here: its videos and their lengths were placeholders, and the
- * real ones are the business's to supply (D19). The design's "Generated
- * images" is "Image briefs": generating is not connected (D13), and the
- * briefs are what the Image workspace keeps. Transcripts are one folder here
- * however many folders they are filed in; their page shows those.
+ * real ones are the business's to supply (D19). "Image briefs" are what the
+ * Image workspace keeps, and the design's "Generated images" are the pictures
+ * drawn from them (Update 5, Prompt 10c), counted by the server. Transcripts
+ * are one folder here however many folders they are filed in; their page
+ * shows those.
  */
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 
 import { IMAGE_BRIEFS, type ImageBrief } from '../lib/image-briefs';
 import { EMPTY_TRANSCRIPTION, TRANSCRIPTION, type TranscriptionDoc } from '../lib/transcripts';
@@ -38,6 +40,15 @@ export function LibraryFolders({ orgId, counts }: { orgId: string; counts: Saved
   const inspiration = useKnowledge<InspirationItem[]>(KNOWLEDGE_COLLECTIONS.inspiration, []);
   const briefs = useKeptCollection<ImageBrief[]>(IMAGE_BRIEFS, null, []);
   const transcription = useKeptCollection<TranscriptionDoc>(TRANSCRIPTION, null, EMPTY_TRANSCRIPTION);
+  const [generated, setGenerated] = useState<{ state: PreviewState; count: number | null }>({ state: 'loading', count: null });
+  useEffect(() => {
+    let live = true;
+    void fetch('/api/image-generations', { cache: 'no-store' })
+      .then(async (r) => (r.ok ? (await r.json() as { total: number }).total : null))
+      .catch(() => null)
+      .then((total) => { if (live) setGenerated(total === null ? { state: 'unavailable', count: null } : { state: 'ready', count: total }); });
+    return () => { live = false; };
+  }, []);
 
   const folders: Folder[] = [
     { key: 'knowledge-base', name: 'Knowledge base', href: '/designer/articles', what: ['article', 'articles'], count: base.value.articles.length, state: base.state },
@@ -47,6 +58,7 @@ export function LibraryFolders({ orgId, counts }: { orgId: string; counts: Saved
     { key: 'references', name: 'References', href: '/designer/articles?tab=refs', what: ['picture', 'pictures'], count: refs.value.length, state: refs.state },
     { key: 'glossary', name: 'Your glossary terms', href: '/designer/articles?tab=glossary', what: ['term', 'terms'], count: glossary.value.own.length, state: glossary.state },
     { key: 'image-briefs', name: 'Image briefs', href: '/image-workspace', what: ['brief', 'briefs'], count: briefs.value.length, state: briefs.state },
+    { key: 'generated-images', name: 'Generated images', href: '/image-workspace#generated', what: ['picture', 'pictures'], count: generated.count, state: generated.state },
     { key: 'transcripts', name: 'Transcripts', href: '/transcription?tab=transcripts', what: ['transcript', 'transcripts'], count: transcription.value.transcripts.length, state: transcription.state },
     { key: 'research-notes', name: 'Research notes', href: '/designer/research', what: ['note', 'notes'], count: counts.notes },
     { key: 'shops', name: 'E-commerce bookmarks', href: '/designer/shops', what: ['bookmark', 'bookmarks'], count: counts.shops },
