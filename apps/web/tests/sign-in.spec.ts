@@ -42,7 +42,17 @@ const COOKIES = ['costume_token', 'costume_org', 'costume_project'];
  * form opens for a chosen role; signing in still takes only the email and the
  * password, and the account decides where it lands.
  */
+/**
+ * The role cards, once React has hydrated them. The page streams in behind the
+ * root loading skeleton (Prompt 15j); a click or a key before hydration does
+ * nothing, which a test reads as a broken card.
+ */
+async function rolesHydrated(page: Page): Promise<void> {
+  await expect(page.locator('[data-testid="account-form"][data-state="roles"][data-hydrated="true"]')).toBeVisible({ timeout: 30_000 });
+}
+
 async function chooseRole(page: Page, role = 'designer'): Promise<void> {
+  await rolesHydrated(page);
   await page.locator(`[data-testid="account-role"][data-role="${role}"]`).click();
 }
 
@@ -172,6 +182,7 @@ const VIDEO = `${FAKE_SOURCES_ORIGIN}/brand/hero-e2e.webm`;
 /** A short WebM, recorded in the browser from a canvas: a test makes its own video and commits none. */
 async function putTestVideo(page: Page): Promise<void> {
   await page.goto('/sign-in');
+  await rolesHydrated(page);
   const bytes = await page.evaluate(async () => {
     const c = document.createElement('canvas');
     c.width = 160; c.height = 90;
@@ -207,6 +218,7 @@ test.describe('the sign-in (Prompt 18)', () => {
     expect(roles.map((r) => r.key)).toEqual(ROLE_ORDER);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/sign-in');
+    await rolesHydrated(page);
     const cards = page.getByTestId('account-role');
     await expect(cards).toHaveCount(8);
     const ids = await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-role') ?? ''));
@@ -226,6 +238,7 @@ test.describe('the sign-in (Prompt 18)', () => {
   test('the roles are one tab stop; the arrow keys move between them and Enter opens the form', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/sign-in');
+    await rolesHydrated(page);
     await expect(page.getByTestId('account-role')).toHaveCount(8);
     await expect(page.locator('[data-testid="account-role"][tabindex="0"]')).toHaveCount(1);
     await page.locator('[data-testid="account-role"][data-role="production"]').focus();
@@ -257,6 +270,7 @@ test.describe('the sign-in (Prompt 18)', () => {
     await putTestVideo(page);
     try {
       await page.goto('/sign-in');
+      await rolesHydrated(page);
       const video = page.getByTestId('hero-video');
       await expect(video).toBeAttached();
       const attrs = await video.evaluate((v: HTMLVideoElement) => ({ muted: v.muted, loop: v.loop, inline: v.playsInline, hidden: v.getAttribute('aria-hidden') }));
@@ -281,6 +295,7 @@ test.describe('the sign-in (Prompt 18)', () => {
     try {
       await putTestVideo(page);
       await page.goto('/sign-in');
+      await rolesHydrated(page);
       const video = page.getByTestId('hero-video');
       await expect(video).toBeAttached();
       await expect(page.getByTestId('hero-motion')).toHaveAccessibleName('Play motion');
@@ -289,6 +304,7 @@ test.describe('the sign-in (Prompt 18)', () => {
       // No video at the address: the canvas reel, drawn once, as a still.
       await page.request.delete(VIDEO);
       await page.goto('/sign-in');
+      await rolesHydrated(page);
       const reel = page.locator('.gate__brand [data-testid="hero-reel"]');
       await expect(reel).toHaveAttribute('data-state', 'still');
       await page.waitForTimeout(1000);
@@ -302,6 +318,7 @@ test.describe('the sign-in (Prompt 18)', () => {
   test('the canvas reel moves, and the control holds it', async ({ page }) => {
     await page.request.delete(VIDEO);
     await page.goto('/sign-in');
+    await rolesHydrated(page);
     const reel = page.locator('.gate__brand [data-testid="hero-reel"]');
     await expect(reel).toHaveAttribute('data-state', 'playing');
     const before = Number(await reel.getAttribute('data-frames'));
@@ -315,6 +332,7 @@ test.describe('the sign-in (Prompt 18)', () => {
 
   test('no "239", no flags: film industries and four true lines instead', async ({ page }) => {
     await page.goto('/sign-in');
+    await rolesHydrated(page);
     await expect(page.getByTestId('account-role')).toHaveCount(8);
     const text = await page.locator('body').innerText();
     expect(text).not.toContain('239');
@@ -328,6 +346,7 @@ test.describe('the sign-in (Prompt 18)', () => {
     for (const width of [390, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/sign-in?tab=signup');
+      await rolesHydrated(page);
       await expect(page.getByTestId('account-role')).toHaveCount(8);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `roles @${width}`).toBeLessThanOrEqual(0);
       await chooseRole(page, 'director');

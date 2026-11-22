@@ -27,7 +27,7 @@
  * it is a boot failure (lib/dev-login.ts).
  */
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { CareContacts } from '../lib/care';
 import { isOff, useFeatures } from '../lib/features';
@@ -48,10 +48,12 @@ function tones(key: string): React.CSSProperties {
 }
 
 /** The roles, before one is chosen: Figure 7's glass panel. */
-function RolePicker({ roles, onPick, care }: {
+function RolePicker({ roles, onPick, care, hydrated }: {
   roles: readonly RoleDef[];
   onPick: (key: string) => void;
   care: CareContacts | null | undefined;
+  /** Whether React has hydrated the form; a click before that does nothing. */
+  hydrated: boolean;
 }): React.ReactElement {
   const [area, setArea] = useState<string | null>(null);
   const [focus, setFocus] = useState(0);
@@ -75,7 +77,7 @@ function RolePicker({ roles, onPick, care }: {
   };
 
   return (
-    <div className="signin" data-testid="account-form" data-state="roles">
+    <div className="signin" data-testid="account-form" data-state="roles" data-hydrated={hydrated ? 'true' : 'false'}>
       <ul className="signin__studio" aria-label="Inside the studio" data-testid="signin-studio">
         {STUDIO_AREAS.map((a) => (
           <li key={a.key} className="signin__studio-item">
@@ -193,6 +195,10 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
 }): React.ReactElement {
   const [tab, setTab] = useState<'signin' | 'signup'>(invitation === null ? initialTab : 'signup');
   const features = useFeatures();
+  /* Marked on the form, as other forms here mark theirs, so a test waits for React before its first click or key:
+     every page streams in behind the root loading skeleton (Prompt 15j). */
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
   const [persona, setPersona] = useState<string | null>(invitation?.persona ?? initialPersona);
   const [name, setName] = useState('');
   const [email, setEmail] = useState(invitation?.email ?? '');
@@ -231,7 +237,7 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
 
   const setAnswer = (key: string, value: string | string[]): void => setAnswers((a) => ({ ...a, [key]: value }));
 
-  if (role === null) return <RolePicker roles={roles} care={care} onPick={(key) => { setPersona(key); setProblem(null); }} />;
+  if (role === null) return <RolePicker roles={roles} care={care} hydrated={hydrated} onPick={(key) => { setPersona(key); setProblem(null); }} />;
 
   const look = ROLE_LOOK[role.key];
   /* On an invitation the page's own title is the h1; the role's name is then a level below it. */
@@ -239,7 +245,7 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
   const signup = tab === 'signup';
 
   return (
-    <div className="signin signin--form" data-testid="account-form" data-state="form" data-tab={tab}>
+    <div className="signin signin--form" data-testid="account-form" data-state="form" data-tab={tab} data-hydrated={hydrated ? 'true' : 'false'}>
       {invitation === null ? (
         <button type="button" className="signin__back" onClick={() => { setPersona(null); setProblem(null); }} data-testid="account-change-role">
           <span aria-hidden="true">←</span> Change role
