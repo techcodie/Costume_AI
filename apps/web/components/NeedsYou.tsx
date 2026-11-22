@@ -29,6 +29,7 @@ type Read = { state: 'loading' } | { state: 'unreadable' } | { state: 'ok'; sour
 export const NEED_SOURCES: readonly { key: string; title: string }[] = [
   { key: 'looks', title: 'Looks' },
   { key: 'tailor', title: 'Tailor requests' },
+  { key: 'delivered', title: 'Delivered by workshops' },
   { key: 'proposals', title: 'Proposals' },
   { key: 'applications', title: 'Applications and invitations' },
   { key: 'hires', title: 'Hire requests' },

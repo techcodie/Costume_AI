@@ -50,6 +50,15 @@ function Editor({ me, existing, productions, clients, gallery, onSaved, onBack }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(existing?.requestId ?? null);
+  /*
+   * WHERE IT WENT, READ FROM THE PROPOSAL AS WELL AS FROM THE SEND. The first
+   * save of a new proposal changes this editor's key ('new' → its id), so the
+   * editor that pressed Send is unmounted before the send answers and its
+   * `setSentTo` is lost; the editor that replaces it started from the draft,
+   * which had no request. The proposal the send returns names its request, so
+   * the link reads it from there too (Appendix J, J.4 step 2).
+   */
+  const wentTo = sentTo ?? existing?.requestId ?? null;
   const sent = existing?.status === 'sent';
   const set = (patch: Partial<Draft>): void => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (id: string, patch: Partial<LineDraft>): void =>
@@ -209,8 +218,8 @@ function Editor({ me, existing, productions, clients, gallery, onSaved, onBack }
               </>
             )}
           </div>
-          {sentTo === null ? null : (
-            <p className="tsend__done" role="status" data-testid="desk-proposal-sent">Sent. <Link href={`/tailor/requests/${sentTo}`}>Open the request it went to</Link></p>
+          {wentTo === null ? null : (
+            <p className="tsend__done" role="status" data-testid="desk-proposal-sent">Sent. <Link href={`/tailor/requests/${wentTo}`}>Open the request it went to</Link></p>
           )}
         </section>
       </div>

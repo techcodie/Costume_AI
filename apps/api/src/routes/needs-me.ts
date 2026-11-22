@@ -20,6 +20,8 @@
  *                 round; and notes addressed to your role that you did not write
  *   tailor        open tailor requests where the workshop wrote last, or quoted,
  *                 and your team has not answered since
+ *   delivered     costumes a workshop delivered (their request is done) whose
+ *                 look is not up for review yet (Appendix J, J.1 step 7)
  *   applications  new applications to your studio's leads, and invitations you
  *                 sent that are still unaccepted after 7 days
  *   unmeasured    characters in your productions with no measurements
@@ -131,6 +133,37 @@ async function tailor(tx: OrgTx, m: Membership): Promise<NeedSource> {
   return toSource('tailor', rows);
 }
 
+/**
+ * A costume the workshop has delivered — a request naming its change key is
+ * marked done — whose look nobody has put up for review yet (Appendix J, J.1
+ * step 7). The `tailor` source stops at a done request, deliberately: there is
+ * nothing left to answer the workshop. What is left is the costume, so that is
+ * what this lists, and its chip opens the costume, whose next step is "Review
+ * the look". Once the look's picture is up it waits for an approver instead
+ * (the `looks` source), so the two never list one costume at once.
+ */
+async function delivered(tx: OrgTx, m: Membership): Promise<NeedSource> {
+  if (m.role === 'guest' || m.role === 'viewer') return { key: 'delivered', count: 0, items: [] };
+  const rows = await tx<Row[]>`
+    with keyed as (
+      select co.id, co.name, co.character_id, co.project_id, 'c:' || ch.normalized || ':' || co.scene_key as change_key
+      from costumes co join characters ch on ch.id = co.character_id join projects p on p.id = co.project_id
+      where co.scene_key is not null and p.archived_at is null),
+    waiting as (
+      select k.id, k.name, k.character_id, k.project_id, max(t.updated_at) as since
+      from keyed k
+      join tailor_request_items i on i.item_kind = 'costume' and i.change_key = k.change_key
+      join tailor_requests t on t.id = i.request_id and t.status = 'done' and t.project_id = k.project_id
+      where not exists (select 1 from look_reviews lr where lr.costume_id = k.id and lr.picture_file_id is not null)
+      group by k.id, k.name, k.character_id, k.project_id)
+    select w.id::text as key, 'Delivered by the workshop — review the look' as what, w.name as label, 'costume' as kind,
+      w.id::text as id, w.character_id::text as parent, (select p.title from projects p where p.id = w.project_id) as "where",
+      w.since, count(*) over ()::int as total
+    from waiting w
+    order by w.since desc, w.id desc limit ${NEED_LIMIT}`;
+  return toSource('delivered', rows);
+}
+
 async function applications(tx: OrgTx, m: Membership): Promise<NeedSource> {
   const rows = await tx<Row[]>`
     with waiting as (
@@ -225,6 +258,7 @@ export function registerNeedsMe(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const runs: [string, (sp: OrgTx) => Promise<NeedSource>][] = [
       ['looks', (sp) => looks(sp, membership)],
       ['tailor', (sp) => tailor(sp, membership)],
+      ['delivered', (sp) => delivered(sp, membership)],
       ['applications', (sp) => applications(sp, membership)],
       ['unmeasured', (sp) => unmeasured(sp, membership)],
       ['mail', (sp) => mail(sp, membership)],
