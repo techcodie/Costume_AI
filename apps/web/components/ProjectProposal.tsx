@@ -38,7 +38,7 @@ import {
 } from '../lib/project-preview';
 import { newId } from '../lib/preview-store';
 import { downloadDeck } from '../lib/pptx';
-import type { Part, ProposalData } from '../lib/proposal';
+import { amounts, type Part, type ProposalData, type ProposalFigures } from '../lib/proposal';
 import { proposalDeck } from '../lib/proposal-deck';
 import { type PreviewState } from '../lib/use-preview-doc';
 import { useRecord } from '../lib/use-record';
@@ -305,18 +305,29 @@ function ProposalDocument({ data, kept, edit }: {
           <PartView part={data.cast}>
             {(cast) => (
               <ul className="prop__grid">
-                {cast.map((c) => (
-                  <li key={c.id} className="prop__card" data-testid="proposal-character" data-character={c.id}>
-                    <b>{c.name}</b>
-                    <small>{c.actor ?? 'Cast to be confirmed'}</small>
-                    <span className="prop__meta">
-                      {c.scenes} scene{c.scenes === 1 ? '' : 's'} · {c.costumes} costume{c.costumes === 1 ? '' : 's'}
-                    </span>
-                  </li>
-                ))}
+                {cast.map((c) => {
+                  const f = data.figures.state === 'ok' ? data.figures.value.characters[c.id] : undefined;
+                  return (
+                    <li key={c.id} className="prop__card" data-testid="proposal-character" data-character={c.id}>
+                      <b>{c.name}</b>
+                      <small>{c.actor ?? 'Cast to be confirmed'}</small>
+                      <span className="prop__meta" data-testid="proposal-character-counts">
+                        {c.scenes} scene{c.scenes === 1 ? '' : 's'} · {f?.looks ?? c.costumes} look{(f?.looks ?? c.costumes) === 1 ? '' : 's'}
+                        {f === undefined ? '' : ` · ${f.garments} garment${f.garments === 1 ? '' : 's'}`}
+                      </span>
+                      {/* 13e: the budget plan's lines tagged to this character, each currency its own amount. */}
+                      <span className="prop__cost" data-testid="proposal-character-cost">
+                        {data.figures.state === 'unread' ? 'Its garments and cost could not be read'
+                          : f === undefined ? 'Its garments and cost are not known yet'
+                            : f.cost.length === 0 ? `No budget lines tagged to ${c.name}` : `Budget plan: ${amounts(f.cost)}`}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </PartView>
+          <FiguresExtras figures={data.figures} />
         </Section>
       ) : null}
 
@@ -366,25 +377,59 @@ function ProposalDocument({ data, kept, edit }: {
       {isOn('scenes') ? (
         <Section k="scenes" title="Scenes & script">
           <PartView part={data.scenes}>
-            {({ scriptName, scenes }) => (
-              <>
-                <p className="prop__meta">
-                  {scenes.length} scene{scenes.length === 1 ? '' : 's'} in {scriptName}, as the parser found them
-                  {data.cast.state === 'ok' ? ` · ${data.cast.value.length} character${data.cast.value.length === 1 ? '' : 's'}` : ''}
-                </p>
-                <ol className="prop__scenes">
-                  {scenes.map((s) => (
-                    <li key={s.key} data-testid="proposal-scene" data-scene={s.key}>
-                      <span className={`prop__scene-n${s.ours ? ' prj__ours' : ''}`}>
-                        {s.label}{s.ours ? <span className="visually-hidden"> (our count; the script prints no number)</span> : null}
-                      </span>
-                      <b>{s.slug}</b>
-                      {s.speaking.length === 0 ? null : <small>Speaking: {s.speaking.join(', ')}</small>}
-                    </li>
-                  ))}
-                </ol>
-              </>
-            )}
+            {({ scriptName, scenes }) => {
+              const figures = data.figures.state === 'ok' ? data.figures.value : null;
+              const names = new Map(data.cast.state === 'ok' ? data.cast.value.map((c) => [c.id, c.name]) : []);
+              const known = new Set(scenes.map((s) => s.key));
+              /* Looks made for a scene this script no longer has: said, not dropped. */
+              const elsewhere = figures === null ? 0 : Object.entries(figures.scenes).filter(([key]) => !known.has(key)).reduce((n, [, v]) => n + v.looks.length, 0);
+              return (
+                <>
+                  <p className="prop__meta">
+                    {scenes.length} scene{scenes.length === 1 ? '' : 's'} in {scriptName}, as the parser found them
+                    {data.cast.state === 'ok' ? ` · ${data.cast.value.length} character${data.cast.value.length === 1 ? '' : 's'}` : ''}
+                  </p>
+                  {figures === null ? (
+                    <p className="prop__note" role={data.figures.state === 'unread' ? 'alert' : undefined} data-testid="proposal-figures-unread">
+                      The looks and garments could not be read. Nothing here is guessed.
+                    </p>
+                  ) : (
+                    <dl className="prop__kpis" data-testid="proposal-scene-kpis">
+                      <div><dt>Scenes</dt><dd>{scenes.length}</dd></div>
+                      <div><dt>Characters</dt><dd>{data.cast.state === 'ok' ? data.cast.value.length : 'Not read'}</dd></div>
+                      <div><dt>Looks</dt><dd data-testid="proposal-kpi-looks">{figures.looks}</dd></div>
+                      <div><dt>Garments</dt><dd data-testid="proposal-kpi-garments">{figures.garments}</dd></div>
+                      <div><dt>To review</dt><dd data-testid="proposal-kpi-review">{figures.toReview.length}</dd></div>
+                    </dl>
+                  )}
+                  <ol className="prop__scenes">
+                    {scenes.map((s) => {
+                      const here = figures?.scenes[s.key];
+                      return (
+                        <li key={s.key} data-testid="proposal-scene" data-scene={s.key}>
+                          <span className={`prop__scene-n${s.ours ? ' prj__ours' : ''}`}>
+                            {s.label}{s.ours ? <span className="visually-hidden"> (our count; the script prints no number)</span> : null}
+                          </span>
+                          <b>{s.slug}</b>
+                          {s.speaking.length === 0 ? null : <small>Speaking: {s.speaking.join(', ')}</small>}
+                          {figures === null ? null : (
+                            <small data-testid="proposal-scene-looks" data-looks={here?.looks.length ?? 0}>
+                              {here === undefined || here.looks.length === 0 ? 'No look made for this scene yet'
+                                : `Looks: ${here.looks.map((l) => `${l.name} (${names.get(l.characterId) ?? 'a character'})`).join(', ')} · ${here.garments} garment${here.garments === 1 ? '' : 's'}`}
+                            </small>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {elsewhere === 0 ? null : (
+                    <p className="prop__note" data-testid="proposal-looks-elsewhere">
+                      {elsewhere === 1 ? 'One look names a scene' : `${elsewhere} looks name scenes`} this script no longer has.
+                    </p>
+                  )}
+                </>
+              );
+            }}
           </PartView>
         </Section>
       ) : null}
@@ -417,6 +462,40 @@ function ProposalDocument({ data, kept, edit }: {
         </Section>
       ) : null}
     </article>
+  );
+}
+
+/**
+ * Under the characters (13e): budget lines whose costume change carries a cue
+ * no character on the roster has — counted and shown, never dropped — and the
+ * looks still to review, by their newest round.
+ */
+function FiguresExtras({ figures }: { figures: Part<ProposalFigures> }): React.ReactElement | null {
+  if (figures.state !== 'ok') return null;
+  const f = figures.value;
+  return (
+    <>
+      {f.unmatchedCost.length === 0 ? null : (
+        <p className="prop__note" data-testid="proposal-cost-unmatched">
+          Budget lines on costume changes no character on the roster carries:{' '}
+          {f.unmatchedCost.map((u) => `${u.character} — ${amounts(u.cost)}`).join('; ')}.
+        </p>
+      )}
+      <div className="prop__review" data-testid="proposal-to-review" data-count={f.toReview.length}>
+        <h4 className="prop__kicker">To review</h4>
+        {f.looks === 0 ? <p className="prop__note">No looks yet.</p>
+          : f.toReview.length === 0 ? <p className="prop__note">Every look is approved.</p> : (
+            <ul className="prop__lines">
+              {f.toReview.map((r) => (
+                <li key={r.costumeId} data-testid="proposal-review-look" data-costume={r.costumeId}>
+                  <span>{r.name}{r.characterName === null ? '' : ` — ${r.characterName}`}</span>
+                  <b>{r.status === 'changes' ? 'Changes requested' : 'Waiting for notes'}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+      </div>
+    </>
   );
 }
 

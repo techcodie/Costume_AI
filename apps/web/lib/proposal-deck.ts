@@ -16,7 +16,7 @@ import type { Deck, DeckLine, DeckSlide } from './pptx';
 import {
   PROPOSAL_SECTIONS, dayLabel, feeWithGst, type ProjectDetails, type ProposalDoc, type ProposalSection, type TeamMember,
 } from './project-preview';
-import type { Part, ProposalData } from './proposal';
+import { amounts, type Part, type ProposalData } from './proposal';
 
 const UNREAD: DeckLine[] = [{ text: 'This could not be read. Nothing here is guessed.', note: true }];
 
@@ -43,14 +43,26 @@ function sectionSlide(key: Exclude<ProposalSection, 'cover'>, { data, doc, team,
   switch (key) {
     case 'house':
       return { title, lines: partLines(data.house, (h) => [{ text: h.name }, { text: h.place, note: true }]) };
-    case 'characters':
-      return {
-        title,
-        lines: partLines(data.cast, (cast) => cast.map((c) => ({
-          text: `${c.name} — ${c.actor ?? 'Cast to be confirmed'} · ${c.scenes} scene${c.scenes === 1 ? '' : 's'} · ${c.costumes} costume${c.costumes === 1 ? '' : 's'}`,
+    case 'characters': {
+      const figures = data.figures.state === 'ok' ? data.figures.value : null;
+      const people = partLines(data.cast, (cast) => cast.map((c): DeckLine => {
+        const f = figures?.characters[c.id];
+        const counts = `${c.scenes} scene${c.scenes === 1 ? '' : 's'} · ${f?.looks ?? c.costumes} look${(f?.looks ?? c.costumes) === 1 ? '' : 's'}${f === undefined ? '' : ` · ${f.garments} garment${f.garments === 1 ? '' : 's'}`}`;
+        const cost = data.figures.state === 'unread' ? 'its garments and cost could not be read'
+          : f === undefined ? 'its garments and cost are not known yet'
+            : f.cost.length === 0 ? `no budget lines tagged to ${c.name}` : `budget plan ${amounts(f.cost)}`;
+        return { text: `${c.name} — ${c.actor ?? 'Cast to be confirmed'} · ${counts} · ${cost}`, bullet: true };
+      }));
+      const extra: DeckLine[] = figures === null ? [] : [
+        ...figures.unmatchedCost.map((u): DeckLine => ({ text: `Budget lines on ${u.character}, a cue no character on the roster carries: ${amounts(u.cost)}`, note: true })),
+        { text: figures.looks === 0 ? 'To review: no looks yet.' : figures.toReview.length === 0 ? 'To review: every look is approved.' : `To review: ${figures.toReview.length}` },
+        ...figures.toReview.map((r): DeckLine => ({
+          text: `${r.name}${r.characterName === null ? '' : ` — ${r.characterName}`} · ${r.status === 'changes' ? 'Changes requested' : 'Waiting for notes'}`,
           bullet: true,
-        }))),
-      };
+        })),
+      ];
+      return { title, lines: [...people, ...extra] };
+    }
     case 'team':
       return {
         title,
@@ -80,10 +92,15 @@ function sectionSlide(key: Exclude<ProposalSection, 'cover'>, { data, doc, team,
         title,
         lines: partLines(data.scenes, ({ scriptName, scenes }) => [
           { text: `${scenes.length} scene${scenes.length === 1 ? '' : 's'} in ${scriptName}, as the parser found them`, note: true },
-          ...scenes.map((s): DeckLine => ({
-            text: `${s.label}${s.ours ? ' (our count)' : ''} · ${s.slug}${s.speaking.length === 0 ? '' : ` · Speaking: ${s.speaking.join(', ')}`}`,
-            bullet: true,
-          })),
+          ...scenes.map((s): DeckLine => {
+            const here = data.figures.state === 'ok' ? data.figures.value.scenes[s.key] : undefined;
+            const looks = data.figures.state !== 'ok' ? '' : here === undefined || here.looks.length === 0 ? ' · no look made for it yet'
+              : ` · Looks: ${here.looks.map((l) => l.name).join(', ')} · ${here.garments} garment${here.garments === 1 ? '' : 's'}`;
+            return {
+              text: `${s.label}${s.ours ? ' (our count)' : ''} · ${s.slug}${s.speaking.length === 0 ? '' : ` · Speaking: ${s.speaking.join(', ')}`}${looks}`,
+              bullet: true,
+            };
+          }),
         ]),
       };
     case 'budget': {
