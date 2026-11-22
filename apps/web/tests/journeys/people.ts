@@ -40,9 +40,30 @@ export async function guestOf(
   });
 }
 
+/** A member of `org`'s studio (not a guest), signed up as `persona`, with their own session. */
+export async function memberOf(org: Seeded, who: { name: string; persona: string; role: 'designer' | 'viewer' }): Promise<Seeded> {
+  return withOwner(async (sql) => {
+    const email = `${who.name.toLowerCase().replace(/[^a-z]+/g, '-')}-${randomBytes(4).toString('hex')}@journeys.e2e`;
+    const [u] = await sql<{ id: string }[]>`
+      insert into users (email, display_name, persona, email_verified_at)
+      values (${email}, ${who.name}, ${who.persona}, now()) returning id`;
+    const userId = u?.id ?? '';
+    await sql`insert into memberships (org_id, user_id, role) values (${org.orgId}::uuid, ${userId}::uuid, ${who.role})`;
+    const [s] = await sql<{ id: string }[]>`
+      insert into sessions (user_id, org_id, secret_hash, expires_at)
+      values (${userId}::uuid, ${org.orgId}::uuid, ${randomBytes(32).toString('hex')}, now() + interval '30 days') returning id`;
+    return { ...org, userId, token: signToken(userId, s?.id ?? '') };
+  });
+}
+
 /** A browser of `who`'s own, signed in; or, with no one, a fresh browser with nothing in it. */
-export async function browserFor(browser: Browser, who: Seeded | null): Promise<{ page: Page; close: () => Promise<void> }> {
-  const context = await browser.newContext(who === null ? { storageState: { cookies: [], origins: [] } } : {});
+export async function browserFor(
+  browser: Browser, who: Seeded | null, viewport?: { width: number; height: number },
+): Promise<{ page: Page; close: () => Promise<void> }> {
+  const context = await browser.newContext({
+    ...(who === null ? { storageState: { cookies: [], origins: [] } } : {}),
+    ...(viewport === undefined ? {} : { viewport }),
+  });
   if (who !== null) await useSession(context, who);
   return { page: await context.newPage(), close: () => context.close() };
 }
