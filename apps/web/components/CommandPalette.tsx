@@ -8,8 +8,8 @@
  * (`GET /v1/search`: one query per kind, trigram or prefix, inside your
  * organisation by row-level security); the verbs of `lib/actions.ts`, each
  * shown only to the roles that may use it; and, before anything is typed,
- * your Recent items and the Actions. Kinds the server does not search yet come
- * from `lib/palette-sources.ts`, one GET each, as before. Nothing is cached
+ * your Recent items and the Actions. Every kind comes from the server; the
+ * browser fetches no lists of its own any more. Nothing is cached
  * between openings: a palette that remembered last hour's scenes would offer
  * a scene a re-parse has since merged away.
  *
@@ -42,7 +42,6 @@ import { useRouter } from 'next/navigation';
 import { HELPER_ASK_EVENT, actionsFor, characterActions, nextTheme, type PaletteAction } from '../lib/actions';
 import { ENTITY_KINDS, hrefFor, isEntityKey, nounFor, type EntityKey } from '../lib/entities';
 import { NAV_ITEMS } from '../lib/nav';
-import { PALETTE_SOURCES, type PaletteRow } from '../lib/palette-sources';
 import { NavIcon } from './NavIcon';
 
 interface Result {
@@ -101,7 +100,6 @@ export function CommandPalette({ persona = null }: { persona?: string | null }):
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Result[]>([]);
   const [recent, setRecent] = useState<Result[]>([]);
-  const [browserRows, setBrowserRows] = useState<PaletteRow[]>([]);
   const [failedKinds, setFailedKinds] = useState<string[]>([]);
   const [state, setState] = useState<LoadState>('idle');
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -119,21 +117,17 @@ export function CommandPalette({ persona = null }: { persona?: string | null }):
       href: i.href as string, haystack: i.name.toLowerCase(),
     })), []);
 
-  /** On opening: Recent from the server, and the kinds the server does not search yet. */
+  /** On opening: Recent from the server. */
   const loadOpening = useCallback(async () => {
     setState('loading');
     try {
-      const [recentBody, extra] = await Promise.all([
-        fetch('/api/search?q=').then((r) => (r.ok ? r.json() as Promise<SearchBody> : Promise.reject(new Error('recent')))),
-        Promise.all(PALETTE_SOURCES.map((src) => fetch(src.url)
-          .then((r) => (r.ok ? r.json() : null)).then((b) => (b === null ? [] : src.rows(b))).catch(() => []))),
-      ]);
+      const recentBody = await fetch('/api/search?q=')
+        .then((r) => (r.ok ? r.json() as Promise<SearchBody> : Promise.reject(new Error('recent'))));
       setRecent((recentBody.recent ?? []).flatMap((r) => {
         if (r.removed || r.label === null) return [];
         const row = rowOf({ kind: r.kind, id: r.id, label: r.label, parent: r.parent, detail: 'Recent' }, 'recent:');
         return row === null ? [] : [row];
       }));
-      setBrowserRows(extra.flat());
       setState('loaded');
     } catch {
       setState('failed');
@@ -182,7 +176,6 @@ export function CommandPalette({ persona = null }: { persona?: string | null }):
     setQuery('');
     setFound([]);
     setRecent([]);
-    setBrowserRows([]);
     setFailedKinds([]);
     setActiveId(null);
     setOpen(true);
@@ -217,11 +210,8 @@ export function CommandPalette({ persona = null }: { persona?: string | null }):
     const actionRows = actions.map(actionRow);
     if (q === '') return [...recent, ...actionRows];
     const local = (rows: Result[]): Result[] => rows.filter((r) => r.haystack.includes(q));
-    const browser = browserRows
-      .filter((r) => r.haystack.includes(q))
-      .map((r) => ({ id: r.id, kind: r.kind, label: r.label, detail: r.detail, href: r.href, haystack: r.haystack }));
-    return [...found, ...local(actionRows), ...local(pages), ...browser].slice(0, 60);
-  }, [query, recent, found, actions, pages, browserRows]);
+    return [...found, ...local(actionRows), ...local(pages)].slice(0, 60);
+  }, [query, recent, found, actions, pages]);
 
   // Keep the highlight on the same RESULT when the list changes; fall back to the first.
   const active = results.find((r) => r.id === activeId) ?? results[0];
