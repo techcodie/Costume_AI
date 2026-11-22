@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@costume/screenplay-parser": "workspace:*",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/pdfkit": "^0.17.6",
