@@ -651,5 +651,8 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
    parity.css patches per form), and the Size select's longest option pushed
    the page 24px sideways at 390px. One line high, and never wider than its box. */
 .iws__panel > .phx__input, .iws__size > .phx__input { flex: 0 0 auto; }
+/* And everywhere: a one-line field is never taller than one line, whatever
+   column it sits in (Settings' Students form showed the same 16rem fields). */
+input.phx__input, select.phx__input { max-height: 48px; }
 .iws__size { min-width: 0; max-width: 100%; }
 .iws__size > select { width: 100%; max-width: 100%; }
