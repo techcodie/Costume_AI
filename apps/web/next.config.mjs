@@ -13,4 +13,24 @@ export default {
    * directory is what lets both run at once. See tests/ports.ts.
    */
   distDir: process.env['NEXT_DIST_DIR'] ?? '.next',
+  /**
+   * POWERPOINT IN THE BROWSER (Update 5, Prompt 13d; D40 bundles pptxgenjs).
+   *
+   * pptxgenjs 4.0.1's ES build reaches `node:fs` and `node:https` through
+   * `import()` calls it makes only when it runs under Node (it tests
+   * `process.release.name`). Webpack refuses the `node:` scheme in a browser
+   * build before the package's own `browser` map (`fs: false`, `https: false`)
+   * is consulted, so the client build failed. For the browser build only, the
+   * scheme is dropped and both resolve to nothing; the server build is left as
+   * it was. Nothing in the browser calls them.
+   */
+  webpack: (config, { isServer, webpack }) => {
+    if (!isServer) {
+      config.plugins.push(new webpack.NormalModuleReplacementPlugin(/^node:(fs|https)$/, (resource) => {
+        resource.request = resource.request.replace(/^node:/, '');
+      }));
+      config.resolve.fallback = { ...config.resolve.fallback, fs: false, https: false };
+    }
+    return config;
+  },
 };
