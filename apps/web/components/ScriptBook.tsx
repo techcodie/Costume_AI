@@ -35,6 +35,16 @@
  * and it would make the leaf a SECOND renderer of the same page that could
  * disagree with the first. The faces are React, rendered from the same
  * component the resting pages use.
+ *
+ * ── THE NUMBER ON A PAGE SAYS WHOSE IT IS (Update 5, Prompt 13c) ──
+ *
+ * The page a leaf shows is still the parser's page; only its LABEL changed. A
+ * page prints the script's own printed number where the parser read one off
+ * it, and our count, marked "(our count)", where it did not — in its corner
+ * and in the line under the book alike (`lib/page-labels.ts`). It used to
+ * print our count everywhere, unmarked, so an extract that starts on printed
+ * page 22 read "1." on its first leaf. The same book is My Canvas's reader,
+ * the costume sheet's script and the Scripts tab's viewer, so all three say it.
  */
 'use client';
 
@@ -42,6 +52,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { MOOD, type MoodTag } from '../lib/tokens';
 import type { BodyElement, Scene } from '../lib/api';
+import { folio, indicator, labelOf, printedLabels, type PageLabel } from '../lib/page-labels';
 import { paginate, spreads, type BookPage, type PageBlock } from '../lib/paginate';
 
 /** How long the leaf takes to turn. Matches the CSS transition exactly. */
@@ -126,13 +137,14 @@ function Heading({ block }: { block: PageBlock }): React.ReactElement {
  * parser's is an invented one.
  */
 function Face(
-  { page, marked }: { page: BookPage | null; marked: ReadonlySet<string> },
+  { page, marked, printed }: { page: BookPage | null; marked: ReadonlySet<string>; printed: ReadonlyMap<number, string> },
 ): React.ReactElement {
   if (page === null) {
     return <div className="book__face book__face--blank" aria-hidden="true" />;
   }
+  const corner = folio(labelOf(page.page, printed));
   return (
-    <div className="book__face" data-testid="book-face" data-page={page.page}>
+    <div className="book__face" data-testid="book-face" data-page={page.page} data-printed={printed.get(page.page) ?? undefined}>
       <div className="book__column">
         {page.blocks.map((block) => (
           <div
@@ -160,8 +172,11 @@ function Face(
           </div>
         ))}
       </div>
-      {/* The parser's number, printed as a page number is printed: top right. */}
-      <span className="book__folio" data-testid="book-folio">{page.page}.</span>
+      {/* The page's number, printed as a page number is printed: top right —
+          the script's own where the parser read one, ours, marked, where not. */}
+      <span className="book__folio" data-testid="book-folio" data-folio={corner.ours ? 'ours' : 'printed'}>
+        {corner.number}{corner.ours ? <small className="book__folio-ours"> (our count)</small> : null}
+      </span>
     </div>
   );
 }
@@ -216,6 +231,8 @@ export function ScriptBook(
   }, []);
 
   const pagination = useMemo(() => paginate(scenes), [scenes]);
+  /** Physical page → the label the script prints on it, where the parser read one. */
+  const printed = useMemo(() => printedLabels(scenes), [scenes]);
   const pages = useMemo(
     () => (pagination.kind === 'paginated' ? spreads(pagination.pages, leaves) : []),
     [pagination, leaves],
@@ -395,8 +412,8 @@ export function ScriptBook(
     ? (pages[base + leaves] ?? null)
     : (pages[base - (leaves === 2 ? 1 : leaves)] ?? null);
 
-  const first = pages[base]?.page ?? null;
-  const second = leaves === 2 ? (pages[base + 1]?.page ?? null) : null;
+  const shownLabels: PageLabel[] = [pages[base], leaves === 2 ? pages[base + 1] : undefined]
+    .flatMap((p) => (p === undefined || p === null ? [] : [labelOf(p.page, printed)]));
 
   return (
     <div className={leaves === 1 ? 'book book--single' : 'book'} data-testid="book" ref={bookRef}>
@@ -424,12 +441,13 @@ export function ScriptBook(
               ? (turning === -1 ? under : L)
               : (turning === null ? L : under)}
             marked={marked}
+            printed={printed}
           />
         </div>
         {leaves === 2 ? (
           <>
             <div className="book__leaf book__leaf--right">
-              <Face page={turning === 1 ? under : R} marked={marked} />
+              <Face page={turning === 1 ? under : R} marked={marked} printed={printed} />
             </div>
             <div className="book__gutter" aria-hidden="true" />
           </>
@@ -446,8 +464,8 @@ export function ScriptBook(
                 : 'rotateY(0deg)',
             }}
           >
-            <div className="book__turning-front"><Face page={leafFront} marked={marked} /></div>
-            <div className="book__turning-back"><Face page={leafBack} marked={marked} /></div>
+            <div className="book__turning-front"><Face page={leafFront} marked={marked} printed={printed} /></div>
+            <div className="book__turning-back"><Face page={leafBack} marked={marked} printed={printed} /></div>
           </div>
         )}
       </div>
@@ -460,12 +478,10 @@ export function ScriptBook(
           ‹ Back
         </button>
         <span className="book__indicator" data-testid="book-indicator">
-          {/* The PARSER'S page numbers, not "spread 3 of 9". A costume director
-              saying "page 41" means the script's page 41. */}
-          {first === null ? '—'
-            : second === null ? `Page ${first}`
-              : `Pages ${first}–${second}`}
-          {' '}of {pagination.pages.length}
+          {/* The SCRIPT'S page numbers, not "spread 3 of 9": a costume director
+              saying "page 41" means the script's page 41. Where the script
+              prints none, our count, said to be ours (lib/page-labels.ts). */}
+          {indicator(shownLabels, pagination.pages.length)}
         </span>
         <button
           type="button" className="book__nav" data-testid="book-next"
