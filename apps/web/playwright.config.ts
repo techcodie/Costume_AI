@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 import {
-  API_PORT, DIST_DIR, FAKE_SOURCES_ORIGIN, FAKE_SOURCES_PORT, WEB_ORIGIN, WEB_PORT,
+  API_LOG_FILE, API_PORT, DIST_DIR, FAKE_SOURCES_ORIGIN, FAKE_SOURCES_PORT, WEB_ORIGIN, WEB_PORT,
 } from './tests/ports';
 
 /**
@@ -184,10 +184,16 @@ export default defineConfig({
        * without the first half the API boots on the previous run's schema —
        * see tests/prepare-db.mts. The `&&` matters: a failed migration must
        * stop the server starting, not be a line above one that started anyway.
+       *
+       * THE API'S LOG GOES TO A FILE (Update 5, Prompt 19.2). Playwright
+       * discards a web server's stdout, so nothing was lost by keeping it:
+       * tests/global-teardown.ts sweeps it for anything key-shaped once the
+       * last test has run. Only stdout moves; a boot failure on stderr still
+       * reaches this console.
        */
       command:
         'pnpm --filter @costume/web exec tsx tests/prepare-db.mts'
-        + ' && pnpm --filter @costume/api exec tsx src/server.ts',
+        + ` && pnpm --filter @costume/api exec tsx src/server.ts > ${JSON.stringify(API_LOG_FILE)}`,
       port: API_PORT,
       reuseExistingServer: false,
       timeout: 60_000,
@@ -336,4 +342,6 @@ export default defineConfig({
     },
   ],
   globalSetup: './tests/global-setup.ts',
+  // After the last test, while the servers are still up: the API's log, swept for secrets.
+  globalTeardown: './tests/global-teardown.ts',
 });

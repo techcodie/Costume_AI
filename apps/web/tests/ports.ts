@@ -22,6 +22,8 @@
  * a test that talks to a different database engine than the one you develop
  * against proves less, not more.
  */
+import os from 'node:os';
+import path from 'node:path';
 
 /** 31xx rather than 30xx, so a stray process is obvious in `lsof`. */
 export const WEB_PORT = Number(process.env['E2E_WEB_PORT'] ?? 3100);
@@ -37,6 +39,15 @@ export const FAKE_SOURCES_ORIGIN = `http://127.0.0.1:${FAKE_SOURCES_PORT}`;
 
 export const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
 export const API_ORIGIN = `http://localhost:${API_PORT}`;
+
+/**
+ * Where this suite's API writes its log (playwright.config.ts), so the log can
+ * be read after the run (global-teardown.ts sweeps it for secrets) and by a
+ * spec (security-pass.spec.ts finds a request id in it). Named by the API's
+ * port, so two checkouts running at once never share one file; truncated at
+ * the start of every run, so it holds that run and nothing else.
+ */
+export const API_LOG_FILE = path.join(os.tmpdir(), `costume-e2e-api-${API_PORT}.log`);
 
 /**
  * A build directory of its own.

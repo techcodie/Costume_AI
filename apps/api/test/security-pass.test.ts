@@ -26,7 +26,7 @@ import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
 import { FREE_ATTEMPTS } from '../src/auth/throttle.js';
-import { urlForLog } from '../src/log-redact.js';
+import { KEY_SHAPES, urlForLog } from '../src/log-redact.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -192,19 +192,22 @@ describe('nothing key-shaped reaches the log', () => {
   });
 
   it('holds nothing shaped like a key, a token, a password or a hash', () => {
-    const SHAPES: readonly [string, RegExp][] = [
-      ['a JWT', /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/],
-      ['a bearer header', /bearer\s+[A-Za-z0-9._-]{16,}/i],
-      ['a refresh token (<session>.<secret>)', /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{32,}/],
-      ['an argon2 hash', /\$argon2(id|i|d)\$/],
-      ['a password field', /"(password|current|next|refreshToken|token)"\s*:/],
-      ['an invitation token in a URL', /\/v1\/invitations\/(?!\[redacted\])[A-Za-z0-9_%-]{16,}/],
-      ['a provider key', /\b(sk-[A-Za-z0-9_-]{16,}|rzp_(live|test)_[A-Za-z0-9]{8,}|AKIA[0-9A-Z]{16})\b/],
-      ['a signed storage URL', /X-Amz-Signature=[0-9a-f]{16,}/],
-    ];
     const text = logged.join('');
-    const found = SHAPES.filter(([, shape]) => shape.test(text)).map(([name]) => name);
+    const found = KEY_SHAPES.filter(([, shape]) => shape.test(text)).map(([name]) => name);
     expect(found, 'key-shaped strings in the log (named, never printed)').toEqual([]);
+  });
+
+  it('the shapes match what they are for — a sweep that matches nothing proves nothing', () => {
+    const named = (sample: string) => KEY_SHAPES.filter(([, shape]) => shape.test(sample)).map(([name]) => name);
+    // Made-up samples of each shape; none is a real credential.
+    expect(named('"authorization":"Bearer abcdefghijklmnopqrstu"')).toEqual(['a bearer header', 'a secret-named field']);
+    expect(named('{"password":"x"}')).toEqual(['a secret-named field']);
+    expect(named('"url":"/v1/invitations/abcdefghijklmnopqrstuv"')).toEqual(['an invitation token in a URL']);
+    expect(named('"url":"/v1/invitations/[redacted]"')).toEqual([]);
+    expect(named('$argon2id$v=19$m=19456')).toEqual(['an argon2 hash']);
+    expect(named('X-Amz-Signature=0123456789abcdef0123')).toEqual(['a signed storage URL']);
+    // An ordinary request line matches nothing.
+    expect(named('{"level":30,"reqId":"f2b8c3d4-1a2b-4c3d-8e9f-0a1b2c3d4e5f","req":{"method":"GET","url":"/v1/me"},"msg":"incoming request"}')).toEqual([]);
   });
 
   it('redacts only the invitation\'s token, and leaves every other URL as it is', () => {

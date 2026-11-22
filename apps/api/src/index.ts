@@ -13,6 +13,7 @@ export {
   type Storage, type StorageConfig, type PresignedUpload,
 } from './storage.js';
 export { mapParseError, isParseError, MAPPED_CODES, type MappedParseError } from './parse-errors.js';
+export { KEY_SHAPES, urlForLog } from './log-redact.js';
 export { parseAndPersist, insertScenes, ORDER_KEY_SPACING, type PersistedScript } from './persist.js';
 export { registerScripts, ParseFailure } from './routes/scripts.js';
 export { reparseScript, matchScenes, isStale, PARSER_VERSION, type ReparseOutcome } from './reparse.js';
