@@ -3365,7 +3365,7 @@ The llm price-date guard (C.4 (4)) is green: Ritik re-verified the OpenAI table
 on 20 November, inside PR #50.
 
 - [x] 0127. `0127_ai.sql`: `image_generations`, `org_ai_budgets`, `stock_licences`, `transcription_jobs`; Drizzle; every CHECK refused by name
-- [ ] 10f. `@costume/llm`: Claude 5.5 prices, Anthropic structured output, `research.answer` and `ask.reply` (built before 10a, which calls it)
+- [x] 10f. `@costume/llm`: Claude 5.5 prices, Anthropic structured output, `research.answer` and `ask.reply` (built before 10a, which calls it)
 - [ ] 10a. Research answers: the server search, an answer with citations, the monthly AI budget
 - [ ] 10b. The floating Costume AI helper
 - [ ] 10c. Image generation from a brief
@@ -3397,3 +3397,30 @@ on 20 November, inside PR #50.
   `markup` layer is for GPT Image 2.5 only; an edit's `usage` splits input into
   `image_tokens` and `text_tokens`; image input is $8 per million tokens, text
   input $5, image output $30.
+
+**Decisions and deviations.**
+- 0127: the pack drew three tables; `transcription_jobs` is a fourth, because a
+  transcription runs outside its request and needs its progress, cost, failure
+  and finish date kept somewhere. `org_ai_budgets` holds the cap only: the
+  month's spend is read from `usage_events`, which survives a rolled-back
+  request, where a running total inside the request would not.
+  `image_generations.cost_usd` is numeric(12,8), not (10,4), to match
+  `usage_events` on the spend page's comparison.
+- 10f: the capabilities call Anthropic with structured output
+  (`output_config.format`) and `anthropic-version: 2026-10-21`, as the
+  documentation reads today. `extract()` keeps its forced tool use and
+  `2023-06-01`: it is the breakdown path and this prompt does not touch it.
+- 10f: the capability calls are not paced. `pace('anthropic')` spaces calls a
+  second apart across the whole process, which would queue every helper reply
+  behind a research answer; a 429 backs off on the shared ladder instead.
+- 10f: the fake answers from what it is given — a research answer cites the
+  labels in the message, a helper reply quotes the guide — so both branches of
+  each route can be driven without a model. Every fake sentence starts with
+  "FAKE".
+- 10f: the OpenAI table was re-verified by Ritik on 20 November inside PR #50
+  (`PRICES_VERIFIED_AT = 2026-11-20`); not repeated two days later.
+- 10f mutation check: with `checkResearchAnswer` keeping an invented label,
+  `capabilities.test.ts` failed —
+  `× checkResearchAnswer > REFUSES an answer citing a source that was not given — the whole answer, not just the chip`
+  and `× … an answer citing a label outside the enum is refused, and its cost still reported`
+  (`Tests  2 failed | 18 passed (20)`). Restored.

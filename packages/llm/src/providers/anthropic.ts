@@ -20,13 +20,15 @@ import { systemPrompt, renderBatch, renderRepair, type PromptVersion } from '../
 import { anthropicInputSchema } from '../schema.js';
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
-import { backoffFor, pace, sleep } from '../pacing.js';
+import { backoffFor, pace, recordThrottle, sleep } from '../pacing.js';
 import { recordUsage } from '../spend.js';
 import {
   runBatched, priceFor, type CallTier, type RawCall, type TokenPrice,
 } from './batch-runner.js';
+import { fakeCompleteJson } from './fake-json.js';
 import type { EvalSceneInput } from '../eval-types.js';
 import {
+  defaultProviderName,
   ProviderUnavailableError,
   type ExtractOptions,
   type ExtractionOutcome,
@@ -158,6 +160,18 @@ function modelForTier(primary: string, tier: CallTier): string {
  * confirms `claude-haiku-4-5-20251001` is the pinned snapshot id and
  * `claude-haiku-4-5` the alias, and both bill identically.
  *
+ * ── THE 5.5 ROWS (2026-11-22) ──
+ *
+ * Added for Update 5's capabilities (D13): research answers on Sonnet 5.5 and
+ * the helper on Haiku 5.5, read off the same page on 2026-11-22, when every
+ * older row above was re-read and found unchanged. Haiku 5.5 is the first
+ * model here PRICED BY PROMPT LENGTH: "a request whose prompt is over 100,000
+ * tokens pays higher prices", counting all of its input tokens. Its short
+ * prompt rate is the row below; the long one is
+ * {@link ANTHROPIC_LONG_PROMPT_PRICES}, and {@link anthropicCostUsd} is the
+ * function that chooses. `extract()` still prices through this flat table,
+ * which is exact for it: its batches are a few thousand tokens.
+ *
  * A model id ABSENT from this table yields a null price and therefore a null
  * cost, which the report prints as "cost unknown". It used to fall back to
  * `{ input: 0, output: 0 }` and report $0.0000 — a typo'd model id producing a
@@ -170,7 +184,31 @@ export const ANTHROPIC_PRICES: Record<string, TokenPrice> = {
   'claude-opus-5': { input: 5, output: 25 },
   'claude-haiku-4-5': { input: 1, output: 5 },
   'claude-haiku-4-5-20251001': { input: 1, output: 5 },
+  'claude-sonnet-5-5': { input: 2, output: 10 },
+  // Prompts of up to 100,000 tokens. Longer ones: ANTHROPIC_LONG_PROMPT_PRICES.
+  'claude-haiku-5-5': { input: 0.10, output: 0.50 },
 };
+
+/**
+ * Prices that apply when a request's prompt is LONGER than `aboveInputTokens`.
+ * Only Haiku 5.5 has such a tier on the published page (2026-11-22).
+ */
+export const ANTHROPIC_LONG_PROMPT_PRICES: Record<string, TokenPrice & { aboveInputTokens: number }> = {
+  'claude-haiku-5-5': { aboveInputTokens: 100_000, input: 0.50, output: 2.50 },
+};
+
+/**
+ * What one call cost, in USD, or NULL when the model has no price on file.
+ *
+ * Chooses the long-prompt tier by the request's own input tokens, which is how
+ * the page says each request is priced ("on its own").
+ */
+export function anthropicCostUsd(model: string, inputTokens: number, outputTokens: number): number | null {
+  const long = ANTHROPIC_LONG_PROMPT_PRICES[model];
+  const price = long !== undefined && inputTokens > long.aboveInputTokens ? long : priceFor(ANTHROPIC_PRICES, model);
+  if (price === null) return null;
+  return (inputTokens / 1e6) * price.input + (outputTokens / 1e6) * price.output;
+}
 
 /**
  * ISO date {@link ANTHROPIC_PRICES} was last checked against the published
@@ -182,7 +220,7 @@ export const ANTHROPIC_PRICES: Record<string, TokenPrice> = {
  * announces itself, and a freshened date on an unchecked table announces the
  * opposite of the truth.
  */
-export const ANTHROPIC_PRICES_VERIFIED_AT = '2026-10-05';
+export const ANTHROPIC_PRICES_VERIFIED_AT = '2026-11-22';
 
 /**
  * How long this table may go unverified before the build fails.
@@ -356,3 +394,141 @@ export const anthropicProvider: LlmProvider = {
     });
   },
 };
+
+/* ── ONE STRUCTURED CALL, FOR THE CAPABILITIES (Update 5, Prompt 10) ───── */
+
+/**
+ * The API version the structured-output documentation sends (read 2026-11-22,
+ * https://platform.claude.com/docs/en/build-with-claude/structured-outputs).
+ *
+ * A SECOND VERSION ON PURPOSE. `extract()` above keeps `API_VERSION` and its
+ * forced tool use: it has never run against the real API, and moving it is a
+ * change to the breakdown path that this prompt has no reason to make. These
+ * calls are new, so they are written against today's documentation.
+ */
+export const STRUCTURED_API_VERSION = '2026-10-21';
+
+/** `output_config.effort`. The levels this code uses; the API has more. */
+export type Effort = 'low' | 'medium' | 'high';
+
+export interface StructuredCallResult {
+  /** The parsed answer, or null when there is none to read (see providerError). */
+  json: unknown | null;
+  inputTokens: number;
+  outputTokens: number;
+  /** USD; NULL is UNKNOWN (no price on file), never zero. The fake reports 0. */
+  costUsd: number | null;
+  /** The model that answered, as the response names it; `fake` for the fake. */
+  model: string;
+  provider: 'anthropic' | 'fake';
+  /** Set when there is no usable answer. `refusal` and `max_tokens` were billed. */
+  providerError?: string;
+}
+
+/**
+ * One request with a JSON schema the answer must follow
+ * (`output_config.format`), at a stated effort.
+ *
+ * ── NOT PACED, AND THAT IS DELIBERATE ──
+ *
+ * `pace('anthropic')` spaces calls a second apart across the whole process,
+ * which is right for the eval's loop and wrong for a person waiting on a
+ * reply: one research answer would hold every helper reply in the studio
+ * behind it. A 429 or a 5xx backs off on the shared ladder instead, and is
+ * counted (`recordThrottle`).
+ *
+ * ── THE FAKE, DISPATCHED BEFORE THE KEY IS READ ──
+ *
+ * The same switch as `completeJson`: `defaultProviderName() === 'fake'`, which
+ * is the default outside production, so a forgotten LLM_PROVIDER never bills.
+ * The fake answers as `model: 'fake'`, so a label built from this result says
+ * no model ran.
+ *
+ * A refusal (`stop_reason: "refusal"`) and a cut-off (`max_tokens`) are billed
+ * answers with nothing usable in them: both return their cost and a
+ * `providerError`, so the caller records the spend and shows the remedy.
+ */
+export async function completeJsonAnthropic(input: {
+  model: string;
+  system: string;
+  user: string;
+  schemaName: string;
+  schema: Record<string, unknown>;
+  maxOutputTokens: number;
+  effort: Effort;
+  signal?: AbortSignal;
+}): Promise<StructuredCallResult> {
+  if (defaultProviderName() === 'fake') {
+    const fake = fakeCompleteJson({ schemaName: input.schemaName, system: input.system, user: input.user });
+    return { ...fake, model: 'fake', provider: 'fake' };
+  }
+  const key = apiKey();
+  const body = {
+    model: input.model,
+    max_tokens: input.maxOutputTokens,
+    system: input.system,
+    messages: [{ role: 'user', content: input.user }],
+    output_config: { format: { type: 'json_schema', schema: input.schema }, effort: input.effort },
+  };
+  const failed = (providerError: string): StructuredCallResult => ({
+    json: null, inputTokens: 0, outputTokens: 0, costUsd: null, model: input.model, provider: 'anthropic', providerError,
+  });
+  for (let throttled = 0; throttled <= 4; throttled += 1) {
+    let response: Response;
+    try {
+      response = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': STRUCTURED_API_VERSION,
+        },
+        body: JSON.stringify(body),
+        ...(input.signal ? { signal: input.signal } : {}),
+      });
+    } catch (error) {
+      return failed(redactSecrets(`network: ${error instanceof Error ? error.message : String(error)}`, [key]));
+    }
+    if (response.status === 429 || response.status >= 500) {
+      if (response.status === 429) recordThrottle('anthropic');
+      await sleep(backoffFor(throttled, response.headers.get('retry-after')));
+      continue;
+    }
+    const text = await response.text();
+    if (!response.ok) return failed(redactSecrets(`${response.status}: ${text.slice(0, 400)}`, [key]));
+    let payload: {
+      model?: string;
+      content?: { type: string; text?: string }[];
+      usage?: {
+        input_tokens?: number; output_tokens?: number;
+        cache_creation_input_tokens?: number; cache_read_input_tokens?: number;
+      };
+      stop_reason?: string;
+    };
+    try {
+      payload = JSON.parse(text) as typeof payload;
+    } catch {
+      return failed('response was not JSON');
+    }
+    /*
+     * Nothing here asks for prompt caching, so the cache counts should be zero.
+     * If either ever is not, it is billed as full-rate input: an over-count is
+     * visible and safe, an under-count is the error this file keeps catching.
+     */
+    const inputTokens = (payload.usage?.input_tokens ?? 0)
+      + (payload.usage?.cache_creation_input_tokens ?? 0) + (payload.usage?.cache_read_input_tokens ?? 0);
+    const outputTokens = payload.usage?.output_tokens ?? 0;
+    const model = typeof payload.model === 'string' && payload.model !== '' ? payload.model : input.model;
+    const billed = {
+      inputTokens, outputTokens, costUsd: anthropicCostUsd(input.model, inputTokens, outputTokens),
+      model, provider: 'anthropic' as const,
+    };
+    if (payload.stop_reason === 'refusal') return { json: null, ...billed, providerError: 'refusal' };
+    if (payload.stop_reason === 'max_tokens') return { json: null, ...billed, providerError: 'max_tokens' };
+    const answer = payload.content?.find((c) => c.type === 'text')?.text ?? '';
+    let json: unknown = null;
+    try { json = JSON.parse(answer); } catch { /* an unreadable answer is the caller's to refuse */ }
+    return { json, ...billed };
+  }
+  return failed('throttled: gave up after 5 attempts');
+}

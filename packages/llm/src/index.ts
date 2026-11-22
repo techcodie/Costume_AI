@@ -21,3 +21,9 @@ export * from './span-split.js';
 export * from './spend.js';
 
 export { throttlesSoFar } from './pacing.js';
+
+/* Update 5, Prompt 10: research answers and the helper (D13). */
+export * from './capabilities.js';
+export {
+  completeJsonAnthropic, anthropicCostUsd, STRUCTURED_API_VERSION, type Effort, type StructuredCallResult,
+} from './providers/anthropic.js';

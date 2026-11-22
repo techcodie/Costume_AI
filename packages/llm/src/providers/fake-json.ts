@@ -59,6 +59,12 @@ export interface FakeDraw {
   chosen?: Record<string, string>[];
   /** What the model says when it chose nothing. Enum — see DECLINE_REASONS. */
   declineReason?: string;
+  /** For `research_answer`: say the sources do not answer it. */
+  unanswerable?: boolean;
+  /** For `research_answer`: cite this label instead — a test of the refusal of an invented one. */
+  citeLabel?: string;
+  /** For `ask_reply`: the whole answer, in place of the one drawn from the guide. */
+  reply?: { answer: string; covered: boolean; goTo: string };
 }
 
 export interface FakeJsonPlan {
@@ -154,6 +160,71 @@ function splitAnswer(draw: FakeDraw): Record<string, unknown> {
   };
 }
 
+/**
+ * A `research_answer` answer, built from the sources the message actually
+ * carries: one paragraph citing the first, and one citing the second where
+ * there is one. With no sources it says so, as a real answer must.
+ *
+ * Every sentence says it is the fake. A test reading this text must never be
+ * able to mistake it for a model's research.
+ */
+function researchAnswer(draw: FakeDraw, user: string): Record<string, unknown> {
+  const sources = [...user.matchAll(/^\[(S\d+)\] ([^\n]+)$/gm)].map((m) => ({ label: m[1] ?? '', header: (m[2] ?? '').trim() }));
+  if (draw.unanswerable === true || sources.length === 0) return { paragraphs: [], unanswerable: true };
+  const cite = (i: number): string => draw.citeLabel ?? sources[i]?.label ?? 'S1';
+  return {
+    paragraphs: sources.slice(0, 2).map((s, i) => ({
+      text: `FAKE ANSWER, no model ran: source ${s.label} is ${s.header}.`,
+      sources: [cite(i)],
+    })),
+    unanswerable: false,
+  };
+}
+
+const ASK_COMMON = new Set(['what', 'which', 'when', 'where', 'with', 'from', 'that', 'this', 'there', 'they', 'them', 'then', 'have', 'does', 'about', 'into', 'would', 'could', 'should', 'will', 'your', 'some', 'just', 'like', 'want', 'need', 'know', 'tell', 'show', 'please', 'here', 'page', 'make', 'using']);
+
+/**
+ * An `ask_reply` answer, drawn ONLY from the guide text in the system prompt —
+ * which is the rule the real model is given, so the server's handling of both
+ * branches (answered, and the email-or-call fallback) can be driven without a
+ * model.
+ *
+ * "This page" questions answer from the CURRENT PAGE section; "what is new"
+ * from WHAT IS NEW; anything else from the first line of THE APP'S PAGES that
+ * names one of the question's words (whole words, four letters or more). A
+ * question none of it names is not covered.
+ */
+function askReply(draw: FakeDraw, system: string, user: string): Record<string, unknown> {
+  if (draw.reply !== undefined) return draw.reply;
+  const question = (user.split('Their question now:').pop() ?? user).toLowerCase();
+  const section = (name: string): string => {
+    const at = system.indexOf(`${name}:`);
+    if (at < 0) return '';
+    const rest = system.slice(at + name.length + 1);
+    const end = rest.search(/\n[A-Z][A-Z' ]+:\n/);
+    return (end < 0 ? rest : rest.slice(0, end)).trim();
+  };
+  if (/\bthis page\b/.test(question)) {
+    const page = section('THE PAGE THEY ARE ON');
+    const first = page.split('\n').find((l) => l.trim() !== '') ?? '';
+    const path = /\((\/[^)\s]*)\)/.exec(first)?.[1] ?? '';
+    return { answer: `FAKE REPLY, no model ran. From this page's guide: ${page.replace(/\s+/g, ' ').slice(0, 400)}`, covered: page !== '', goTo: path };
+  }
+  if (/\bnew\b/.test(question)) {
+    const news = section('WHAT IS NEW');
+    const line = news.split('\n').find((l) => l.trim().startsWith('-')) ?? '';
+    return { answer: `FAKE REPLY, no model ran. From what is new: ${line.replace(/^-\s*/, '').slice(0, 400)}`, covered: line !== '', goTo: '' };
+  }
+  const words = question.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !ASK_COMMON.has(w));
+  const pages = section("THE APP'S PAGES").split('\n').filter((l) => l.trim().startsWith('-'));
+  const hit = pages.find((l) => words.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(l)));
+  if (hit === undefined) {
+    return { answer: 'FAKE REPLY, no model ran. The app’s guides do not cover that.', covered: false, goTo: '' };
+  }
+  const path = /—\s*(\/\S*)\s*—/.exec(hit)?.[1] ?? '';
+  return { answer: `FAKE REPLY, no model ran. From the guide: ${hit.replace(/^-\s*/, '').slice(0, 400)}`, covered: true, goTo: path };
+}
+
 export interface FakeJsonResult {
   json: unknown;
   inputTokens: number;
@@ -170,7 +241,7 @@ export interface FakeJsonResult {
  * look like a failing provider, and the test would report the wrong finding —
  * the same shape as a skipped test reporting success.
  */
-export function fakeCompleteJson(input: { schemaName: string }): FakeJsonResult {
+export function fakeCompleteJson(input: { schemaName: string; system?: string; user?: string }): FakeJsonResult {
   const active = plan ?? DEFAULT;
   const draw = nextDraw();
   const shared = {
@@ -190,6 +261,10 @@ export function fakeCompleteJson(input: { schemaName: string }): FakeJsonResult 
       return { json: splitAnswer(draw), ...shared };
     case 'garment_choices':
       return { json: chooseAnswer(draw), ...shared };
+    case 'research_answer':
+      return { json: researchAnswer(draw, input.user ?? ''), ...shared };
+    case 'ask_reply':
+      return { json: askReply(draw, input.system ?? '', input.user ?? ''), ...shared };
     default:
       throw new Error(
         `fakeCompleteJson has no answer for schema "${input.schemaName}". `
