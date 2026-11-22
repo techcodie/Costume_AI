@@ -5402,6 +5402,46 @@ apps/web  playwright (on 2978f23): control-room admin-console
   3 passed (1.1m)
 ```
 
+**Connected to Prompt 15 (after the lead merged it as `df31ff9`).**
+
+- Record links in the control room go through `hrefFor`: productions, the largest files (the API now
+  returns each file's place as a registry reference — kind, identity, parent — never a path) and data
+  health's findings. `links-from-registry.spec.ts` is green.
+- `recordActivity`, in each change's own transaction: archive and restore (the production), a role
+  changed, a member removed, the hand-over offered, cancelled and accepted (a new registry kind,
+  `member`, in both registries, linking to Settings' People), an invitation resent or revoked (its
+  production; the invitee's email stays out of a log every member reads). Branding, export and
+  closure have no kind to name and write no row.
+- The control room gained an Activity tab (Prompt 15's feed, now also for the whole studio when given
+  no production) and Data health on the Data tab and in Overview's Needs attention.
+- Archived productions leave Prompt 15's lists: search drops the production and every record inside
+  it; Needs you, the workshop's productions rail and the actor's characters rail leave them out; nothing
+  in an archived production has a next step. A record's own production section on its rail still shows
+  its production — that is its parent, not a list. Needs you leaves out an application or a hire
+  request from a disabled person (`app.user_disabled`, a definer read, since the users policy does not
+  show other studios' people).
+- 0132 makes `activity_events` append-only by trigger (a delete only inside a cascade); 0133 now lets
+  a closing studio's rows go (`app.closing`), and the closure test runs with activity rows present and
+  counts them among what was removed.
+
+```
+pnpm typecheck
+ Tasks:    9 successful, 9 total
+packages/db  vitest, every file
+ Test Files  9 passed (9)
+      Tests  1800 passed (1800)
+apps/api  vitest archived-in-lists control-room org-closure
+ Test Files  1 failed | 2 passed (3)      (archived-in-lists: a seeded tailor request lacked its status; fixed, then:)
+apps/api  vitest archived-in-lists
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+apps/api  vitest activity connections next-step needs-me search guest-allowlist ways-in
+ Test Files  7 passed (7)
+      Tests  52 passed (52)
+apps/web  playwright: links-from-registry control-room activity-feed
+  9 passed (1.3m)
+```
+
 **Not run on this branch** (the user's instruction of 23 November): the full API suite, the full db
 suite after the last migration change (constraints and RLS were run), the full web suite, the body
 suite, Prompts 1–14's specs other than the four changed ones, `test:no-skips`, the corpus, the parser
