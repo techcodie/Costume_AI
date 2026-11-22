@@ -1,21 +1,31 @@
 /**
  * SEARCH OR JUMP TO — the command palette. ⌘K / Ctrl+K, or the button at the
- * top of the sidebar.
+ * top of the sidebar. Made whole in Update 5, Prompt 15c (D54).
  *
  * ── WHAT IT SEARCHES, AND FROM WHERE ──
  *
- * Pages from `lib/nav.ts`; scenes, characters and costumes from the same API
- * routes the pages themselves read, fetched when the palette opens. Nothing is
- * cached between openings: a palette that remembered last hour's scenes would
- * offer a scene a re-parse has since merged away.
+ * Pages from `lib/nav.ts`; every kind of record from the server
+ * (`GET /v1/search`: one query per kind, trigram or prefix, inside your
+ * organisation by row-level security); the verbs of `lib/actions.ts`, each
+ * shown only to the roles that may use it; and, before anything is typed,
+ * your Recent items and the Actions. Kinds the server does not search yet come
+ * from `lib/palette-sources.ts`, one GET each, as before. Nothing is cached
+ * between openings: a palette that remembered last hour's scenes would offer
+ * a scene a re-parse has since merged away.
  *
  * ── IT NAVIGATES BY IDENTITY, NEVER BY POSITION ──
  *
- * Every result carries the href it opens, built from the thing's own id at the
- * moment the result was made — a scene id, a character id, a costume id. The
- * highlighted row is tracked by that result's `id`, not by its index, so a
- * list that re-filters under the cursor cannot make Enter open a different row
- * from the one highlighted.
+ * Every result carries the href it opens, built by the registry from the
+ * record's own identity at the moment the result was made — a scene by its
+ * key, never its row id. The highlighted row is tracked by that result's `id`,
+ * not by its index, so a list that re-filters under the cursor cannot make
+ * Enter open a different row from the one highlighted.
+ *
+ * ── SCENES BY NUMBER ──
+ *
+ * By the number the script prints, or `#N` on a script that prints none —
+ * never both, so typing 4 on a numbered script cannot land on whatever scene
+ * happens to sit fourth. A query that looks like a number puts scenes first.
  *
  * ── KEYBOARD ──
  *
@@ -23,65 +33,84 @@
  * `aria-expanded`, `aria-controls` and `aria-activedescendant`; the results are
  * a `listbox` of `option`s. Up/Down move, Enter opens, Escape closes and
  * returns focus to whatever opened it.
- *
- * Which draft: the `?script=` in the URL if there is one, otherwise the most
- * recently uploaded — chosen by its upload time, not by where it sits in the
- * response.
  */
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 
-import type { Draft } from './DraftPicker';
-import type { Scene } from '../lib/api';
-import { fetchAllScenes } from '../lib/scene-listing';
+import { HELPER_ASK_EVENT, actionsFor, characterActions, nextTheme, type PaletteAction } from '../lib/actions';
+import { ENTITY_KINDS, hrefFor, isEntityKey, nounFor, type EntityKey } from '../lib/entities';
 import { NAV_ITEMS } from '../lib/nav';
-import { PALETTE_SOURCES } from '../lib/palette-sources';
+import { PALETTE_SOURCES, type PaletteRow } from '../lib/palette-sources';
 import { NavIcon } from './NavIcon';
-import { hrefFor, sceneLabel } from '../lib/entities';
-import { breakdownKeyOf } from '../lib/scene-keys';
 
 interface Result {
-  /** Unique across kinds: `page:…`, `scene:<id>`, `character:<id>`, `costume:<id>`. */
+  /** Unique across kinds: `page:…`, `action:…`, `<kind>:<identity>`, `recent:<kind>:<identity>`. */
   id: string;
-  /** Page, Scene, Character, Costume — and every kind lib/palette-sources.ts adds. */
   kind: string;
   label: string;
   detail: string;
-  href: string;
-  /** Lower-cased text the query is matched against. */
+  /** Where Enter goes; an action may run instead. */
+  href: string | null;
+  action?: PaletteAction;
+  /** Lower-cased text a client-side match reads (pages, actions, browser-side sources). */
   haystack: string;
-  /** Scenes only: the number a person would type — the printed one, or `#N`
-   *  on a script that prints none. Never both, so typing 4 on a numbered
-   *  script cannot land on whatever scene happens to sit fourth. */
-  token?: string;
+}
+
+interface SearchItem { kind: string; id: string; label: string; parent: string | null; detail: string | null }
+interface SearchBody {
+  groups?: { kind: string; items: SearchItem[] }[];
+  failed?: string[];
+  recent?: { kind: string; id: string; at: string; label: string | null; parent: string | null; removed: boolean }[];
 }
 
 type LoadState = 'idle' | 'loading' | 'loaded' | 'failed';
 
 export const OPEN_PALETTE_EVENT = 'cmdk:open';
 
-function newestDraft(drafts: Draft[]): Draft | undefined {
-  let best: Draft | undefined;
-  for (const d of drafts) {
-    if (best === undefined || Date.parse(d.uploadedAt) > Date.parse(best.uploadedAt)) best = d;
+/** Typing this many characters asks the server; fewer shows Recent and Actions. */
+const MIN_QUERY = 2;
+const NUMBER_LIKE = /^#?\d+[a-z]?$/i;
+
+/** One server result as a palette row, its link built by the registry. Null when the registry refuses it. */
+function rowOf(item: SearchItem, prefix = ''): Result | null {
+  if (!isEntityKey(item.kind)) return null;
+  const kind = item.kind as EntityKey;
+  try {
+    const href = hrefFor(kind, item.id, item.parent === null || ENTITY_KINDS[kind].parent === undefined ? {} : { parent: item.parent });
+    return {
+      id: `${prefix}${kind}:${item.id}`, kind: nounFor(kind), label: item.label,
+      detail: item.detail ?? '', href, haystack: item.label.toLowerCase(),
+    };
+  } catch {
+    return null;
   }
-  return best;
 }
 
+function actionRow(a: PaletteAction): Result {
+  return {
+    id: `action:${a.key}`, kind: 'Action', label: a.label, detail: '', action: a,
+    href: a.run.kind === 'go' ? a.run.href : null, haystack: `${a.label} ${a.words}`.toLowerCase(),
+  };
+}
 
-export function CommandPalette(): React.ReactElement | null {
+export function CommandPalette({ persona = null }: { persona?: string | null }): React.ReactElement | null {
   const router = useRouter();
-  const params = useSearchParams();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [data, setData] = useState<Result[]>([]);
+  const [found, setFound] = useState<Result[]>([]);
+  const [recent, setRecent] = useState<Result[]>([]);
+  const [browserRows, setBrowserRows] = useState<PaletteRow[]>([]);
+  const [failedKinds, setFailedKinds] = useState<string[]>([]);
   const [state, setState] = useState<LoadState>('idle');
   const [activeId, setActiveId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const asked = useRef(0);
   const listId = useId();
+
+  const actions = useMemo(() => actionsFor(persona), [persona]);
 
   const pages = useMemo<Result[]>(() => NAV_ITEMS
     .filter((i) => i.href !== undefined)
@@ -90,72 +119,75 @@ export function CommandPalette(): React.ReactElement | null {
       href: i.href as string, haystack: i.name.toLowerCase(),
     })), []);
 
-  const load = useCallback(async () => {
+  /** On opening: Recent from the server, and the kinds the server does not search yet. */
+  const loadOpening = useCallback(async () => {
     setState('loading');
     try {
-      const [draftsBody, rosterBody] = await Promise.all([
-        fetch('/api/drafts').then((r) => (r.ok ? r.json() : Promise.reject(new Error('drafts')))),
-        fetch('/api/characters').then((r) => (r.ok ? r.json() : Promise.reject(new Error('characters')))),
+      const [recentBody, extra] = await Promise.all([
+        fetch('/api/search?q=').then((r) => (r.ok ? r.json() as Promise<SearchBody> : Promise.reject(new Error('recent')))),
+        Promise.all(PALETTE_SOURCES.map((src) => fetch(src.url)
+          .then((r) => (r.ok ? r.json() : null)).then((b) => (b === null ? [] : src.rows(b))).catch(() => []))),
       ]);
-      const drafts: Draft[] = draftsBody.scripts ?? [];
-      const wanted = params.get('script');
-      const draft = drafts.find((d) => d.id === wanted) ?? newestDraft(drafts);
-      const out: Result[] = [];
-
-      const characters: { id: string; canonicalName: string }[] = rosterBody.characters ?? [];
-      for (const c of characters) {
-        out.push({
-          id: `character:${c.id}`, kind: 'Character', label: c.canonicalName, detail: 'Character',
-          href: hrefFor('character', c.id), haystack: c.canonicalName.toLowerCase(),
-        });
-      }
-
-      if (draft !== undefined) {
-        const scenes = await fetchAllScenes(draft.id);
-        const byId = new Map(scenes.map((s) => [s.id, s]));
-        for (const s of scenes) {
-          const number = sceneLabel(s);
-          out.push({
-            id: `scene:${s.id}`, kind: 'Scene', label: `${number}  ${s.slug}`,
-            detail: s.displayNumber === null ? 'Scene · number is its position' : 'Scene',
-            href: hrefFor('scene', breakdownKeyOf(s), { parent: draft.id }),
-            haystack: `${number.toLowerCase()} ${s.slug.toLowerCase()}`,
-            token: number.toLowerCase(),
-          });
-        }
-        // Costumes come from the same budget read the costume page makes.
-        const budget = await fetch(`/api/scripts/${draft.id}/budget`)
-          .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-        const costumes: { id: string; character: string; sceneRowIds: string[] }[] = budget?.costumes ?? [];
-        for (const c of costumes) {
-          const first = c.sceneRowIds.map((id) => byId.get(id)).find((s) => s !== undefined);
-          const from = first === undefined ? '' : ` · from ${sceneLabel(first)}`;
-          out.push({
-            id: `costume:${c.id}`, kind: 'Costume', label: c.character,
-            detail: `Costume · ${c.sceneRowIds.length} scene${c.sceneRowIds.length === 1 ? '' : 's'}${from}`,
-            href: `/costume?script=${encodeURIComponent(draft.id)}&costume=${encodeURIComponent(c.id)}`,
-            haystack: `${c.character.toLowerCase()} costume`,
-          });
-        }
-      }
-      // The prototype parity build's records: workshops, orders, and later kinds.
-      const extra = await Promise.all(PALETTE_SOURCES.map((src) => fetch(src.url)
-        .then((r) => (r.ok ? r.json() : null)).then((b) => (b === null ? [] : src.rows(b))).catch(() => [])));
-      for (const rows of extra) out.push(...rows);
-      setData(out);
+      setRecent((recentBody.recent ?? []).flatMap((r) => {
+        if (r.removed || r.label === null) return [];
+        const row = rowOf({ kind: r.kind, id: r.id, label: r.label, parent: r.parent, detail: 'Recent' }, 'recent:');
+        return row === null ? [] : [row];
+      }));
+      setBrowserRows(extra.flat());
       setState('loaded');
     } catch {
       setState('failed');
     }
-  }, [params]);
+  }, []);
+
+  /** On typing: the server's answer, every kind at once; a stale answer is dropped by its ticket. */
+  useEffect(() => {
+    if (!open) return;
+    const q = query.trim();
+    if (q.length < MIN_QUERY) { setFound([]); setFailedKinds([]); return; }
+    const ticket = asked.current + 1;
+    asked.current = ticket;
+    const timer = window.setTimeout(() => {
+      setState('loading');
+      fetch(`/api/search?q=${encodeURIComponent(q)}`)
+        .then((r) => (r.ok ? r.json() as Promise<SearchBody> : Promise.reject(new Error('search'))))
+        .then((body) => {
+          if (asked.current !== ticket) return;
+          const groups = body.groups ?? [];
+          // A number-like query puts scenes first; otherwise the server's kind order stands.
+          const ordered = NUMBER_LIKE.test(q)
+            ? [...groups.filter((g) => g.kind === 'scene'), ...groups.filter((g) => g.kind !== 'scene')]
+            : groups;
+          const rows: Result[] = [];
+          for (const g of ordered) {
+            for (const item of g.items) {
+              const row = rowOf(item);
+              if (row !== null) rows.push(row);
+              if (item.kind === 'character') {
+                for (const a of actionsFor(persona, characterActions({ id: item.id, label: item.label }))) rows.push(actionRow(a));
+              }
+            }
+          }
+          setFound(rows);
+          setFailedKinds((body.failed ?? []).filter(isEntityKey).map((k) => nounFor(k as EntityKey, 2)));
+          setState('loaded');
+        })
+        .catch(() => { if (asked.current === ticket) setState('failed'); });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [query, open, persona]);
 
   const show = useCallback(() => {
     returnFocus.current = document.activeElement as HTMLElement | null;
     setQuery('');
+    setFound([]);
+    setRecent([]);
+    setBrowserRows([]);
+    setFailedKinds([]);
     setActiveId(null);
     setOpen(true);
-    void load();
-  }, [load]);
+    void loadOpening();
+  }, [loadOpening]);
 
   const hide = useCallback(() => {
     setOpen(false);
@@ -182,15 +214,14 @@ export function CommandPalette(): React.ReactElement | null {
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const all = [...pages, ...data];
-    if (q === '') return pages;
-    // A bare number (or "#4") matches scene numbers exactly first, then anything containing it.
-    const number = q.replace(/^#/, '');
-    const exact = all.filter((r) => r.token !== undefined
-      && (r.token === number || r.token === `#${number}`));
-    const rest = all.filter((r) => !exact.includes(r) && r.haystack.includes(q));
-    return [...exact, ...rest].slice(0, 50);
-  }, [query, pages, data]);
+    const actionRows = actions.map(actionRow);
+    if (q === '') return [...recent, ...actionRows];
+    const local = (rows: Result[]): Result[] => rows.filter((r) => r.haystack.includes(q));
+    const browser = browserRows
+      .filter((r) => r.haystack.includes(q))
+      .map((r) => ({ id: r.id, kind: r.kind, label: r.label, detail: r.detail, href: r.href, haystack: r.haystack }));
+    return [...found, ...local(actionRows), ...local(pages), ...browser].slice(0, 60);
+  }, [query, recent, found, actions, pages, browserRows]);
 
   // Keep the highlight on the same RESULT when the list changes; fall back to the first.
   const active = results.find((r) => r.id === activeId) ?? results[0];
@@ -198,7 +229,10 @@ export function CommandPalette(): React.ReactElement | null {
   const go = (r: Result | undefined): void => {
     if (r === undefined) return;
     setOpen(false);
-    router.push(r.href);
+    const run = r.action?.run;
+    if (run?.kind === 'theme') { nextTheme(); return; }
+    if (run?.kind === 'helper') { window.dispatchEvent(new CustomEvent(HELPER_ASK_EVENT, { detail: { question: run.question } })); return; }
+    if (r.href !== null) router.push(r.href);
   };
 
   const onInputKey = (e: React.KeyboardEvent): void => {
@@ -220,6 +254,7 @@ export function CommandPalette(): React.ReactElement | null {
   }, [active, listId]);
 
   if (!open) return null;
+  const typed = query.trim().length >= MIN_QUERY;
 
   return (
     <div className="cmdk" data-testid="cmdk">
@@ -236,8 +271,8 @@ export function CommandPalette(): React.ReactElement | null {
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={active === undefined ? undefined : `${listId}-${active.id}`}
-            aria-label="Search pages, scenes, characters and costumes"
-            placeholder="Search pages, scenes by number or heading, characters, costumes…"
+            aria-label="Search everything: productions, characters, actors, scenes, costumes and more"
+            placeholder="Search everything, or type a scene number…"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setActiveId(null); }}
             onKeyDown={onInputKey}
@@ -264,11 +299,10 @@ export function CommandPalette(): React.ReactElement | null {
           ))}
         </ul>
         <div className="cmdk__status" role="status" data-testid="cmdk-status">
-          {state === 'loading' ? 'Loading scenes, characters and costumes…' : null}
-          {state === 'failed'
-            ? 'Scenes, characters and costumes could not be loaded — only pages are listed. Close and reopen to try again.'
-            : null}
-          {state === 'loaded' && results.length === 0 ? `Nothing matches “${query}”.` : null}
+          {state === 'loading' ? 'Searching…' : null}
+          {state === 'failed' ? 'The search could not be reached — only pages and actions are listed. Close and reopen to try again.' : null}
+          {state === 'loaded' && failedKinds.length > 0 ? `${failedKinds.join(', ')} could not be searched just now.` : null}
+          {state === 'loaded' && typed && results.length === 0 ? `Nothing matches “${query}”.` : null}
         </div>
       </div>
     </div>
