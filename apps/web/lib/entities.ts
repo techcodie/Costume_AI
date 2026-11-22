@@ -41,7 +41,11 @@ export type EntityKey =
   | 'merch-collection' | 'merch-product' | 'merch-bundle' | 'merch-design'
   | 'tech-pack' | 'voucher' | 'sales-bill' | 'purchase-order' | 'shipment' | 'pattern'
   | 'kb-article' | 'glossary-term' | 'discussion-group' | 'transcript'
-  | 'location' | 'song' | 'brand-deal' | 'team-member' | 'family';
+  | 'location' | 'song' | 'brand-deal' | 'team-member' | 'family'
+  /* Update 5, Prompt 16a: a member of the studio, as the control room's people changes name them. */
+  | 'member'
+  | 'material-request' | 'inventory-item' | 'quote' | 'styling' | 'law' | 'research-note' | 'client' | 'closet-item'
+  | 'brand' | 'shop-bookmark' | 'saved-article';
 
 export interface EntityKind {
   kind: EntityKey;
@@ -235,6 +239,35 @@ export const ENTITY_KINDS: Readonly<Record<EntityKey, EntityKind>> = {
     kind: 'family', noun: ['Family', 'Families'], icon: 'people', identity: 'uuid',
     href: (id) => `/measurements/families?family=${e(id)}`,
   }),
+  /* Prompt 16a: the studio's people are listed in Settings' control room. */
+  member: kind({
+    kind: 'member', noun: ['Member', 'Members'], icon: 'people', identity: 'uuid',
+    href: (id) => `/settings?tab=people&person=${e(id)}`,
+  }),
+  /* Update 5, Prompt 15c: the kinds ⌘K used to fetch as whole lists, each opening the page that holds it. */
+  'material-request': kind({
+    kind: 'material-request', noun: ['Material request', 'Material requests'], icon: 'inventory', identity: 'uuid',
+    parent: { kind: 'vendor', required: true },
+    href: (id, vendor) => `/vendors/${e(vendor ?? '')}/raw-material?request=${e(id)}`,
+  }),
+  'inventory-item': kind({
+    kind: 'inventory-item', noun: ['Inventory item', 'Inventory'], icon: 'inventory', identity: 'uuid',
+    parent: { kind: 'vendor', required: false },
+    href: (id, vendor) => (vendor === undefined ? `/designer/inventory?item=${e(id)}` : `/vendors/${e(vendor)}/inventory?item=${e(id)}`),
+  }),
+  quote: kind({
+    kind: 'quote', noun: ['Quote', 'Quotes'], icon: 'budget', identity: 'uuid',
+    parent: { kind: 'vendor', required: true },
+    href: (id, vendor) => `/vendors/${e(vendor ?? '')}/budgeting?quote=${e(id)}`,
+  }),
+  styling: kind({ kind: 'styling', noun: ['Styling save', 'Styling saves'], icon: 'dh-styling', identity: 'uuid', href: (id) => `/designer/styling?item=${e(id)}` }),
+  law: kind({ kind: 'law', noun: ['Fashion law', 'Fashion laws'], icon: 'student-laws', identity: 'uuid', href: (id) => `/students/laws?law=${e(id)}` }),
+  'research-note': kind({ kind: 'research-note', noun: ['Research note', 'Research notes'], icon: 'dh-articles', identity: 'uuid', href: (id) => `/designer/research?note=${e(id)}` }),
+  client: kind({ kind: 'client', noun: ['Personal client', 'Personal clients'], icon: 'dh-clients', identity: 'uuid', href: (id) => `/designer/clients?client=${e(id)}` }),
+  'closet-item': kind({ kind: 'closet-item', noun: ['Closet piece', 'Closet'], icon: 'dh-closet', identity: 'uuid', href: (id) => `/designer/closet?item=${e(id)}` }),
+  brand: kind({ kind: 'brand', noun: ['Brand', 'Brands'], icon: 'dh-brands', identity: 'uuid', href: (id) => `/designer/brands?brand=${e(id)}` }),
+  'shop-bookmark': kind({ kind: 'shop-bookmark', noun: ['Shop bookmark', 'Shop bookmarks'], icon: 'dh-shops', identity: 'uuid', href: (id) => `/designer/shops?shop=${e(id)}` }),
+  'saved-article': kind({ kind: 'saved-article', noun: ['Saved article', 'Saved articles'], icon: 'dh-articles', identity: 'uuid', href: (id) => `/designer/articles?saved=${e(id)}` }),
 };
 
 export class EntityIdentityError extends Error {

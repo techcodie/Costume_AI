@@ -144,6 +144,21 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 
+-- 0132's activity log (Prompt 15) is append-only too, and lets a delete
+-- through only inside a cascade from the organisation. A closing studio's
+-- rows go by a direct delete (app.closure_complete), so they are let through
+-- here as well — for that studio, during its closure, and for nothing else.
+CREATE OR REPLACE FUNCTION app.activity_events_append_only() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' AND (pg_trigger_depth() > 1 OR app.closing(OLD.org_id)) THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION 'activity_events is append-only: % refused — what happened stays written', TG_OP
+    USING ERRCODE = 'check_violation', CONSTRAINT = 'activity_events_append_only';
+END;
+$$;--> statement-breakpoint
+
 -- ── 3. read-only imposed by the platform team; the studio's printed name and logo ──
 ALTER TABLE "subscriptions" ADD COLUMN "read_only_imposed_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "orgs" ADD COLUMN "printed_name" text;--> statement-breakpoint
@@ -1042,6 +1057,14 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 
+-- Whether a person is disabled (16b), for reads that name people of other
+-- studios (Needs you leaves out a disabled applicant or requester), whom the
+-- users policy does not show. One boolean, nothing else about them.
+CREATE OR REPLACE FUNCTION app.user_disabled(p_user uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT coalesce((SELECT u.disabled_at IS NOT NULL FROM public.users u WHERE u.id = p_user), false)
+$$;--> statement-breakpoint
+
 -- ── 14. grants ──
 -- The reasonless forms are the reasoned forms' to call, and nobody else's.
 REVOKE EXECUTE ON FUNCTION app.admin_set_plan(uuid, text, jsonb), app.admin_extend_trial(uuid, integer), app.admin_set_custom_limits(uuid, jsonb),
@@ -1068,7 +1091,7 @@ BEGIN
     'app.health_latest_backup()', 'app.health_latest()',
     'app.orgs_with_queued_exports()', 'app.orgs_with_expired_exports(timestamptz)', 'app.closures_due(timestamptz)', 'app.closures_purgeable(timestamptz)',
     'app.org_storage_keys(uuid)', 'app.org_owned_columns()', 'app.feature_on(text)', 'app.features()',
-    'app.org_end_member_sessions(uuid)'
+    'app.org_end_member_sessions(uuid)', 'app.user_disabled(uuid)'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO costume_app', f);

@@ -70,12 +70,21 @@ interface Row { id: string; label: string; parent: string | null; project_id: st
 async function searchKind(tx: OrgTx, source: EntitySource, q: string): Promise<SearchItem[]> {
   const col = source.search ?? '';
   const detail = source.project === null ? 'null::text' : `(select pr.title from projects pr where pr.id = ${source.project})`;
+  /*
+   * Prompt 16a: an archived production is out of every list and picker but the
+   * control room's "Archived" — here, it and the records inside it. They stay
+   * readable by their links; search does not offer them.
+   */
+  const live = source.kind === 'production' ? 'and t.archived_at is null'
+    : source.project === null ? ''
+      : `and not exists (select 1 from projects ap where ap.id = ${source.project} and ap.archived_at is not null)`;
   const rows = await tx.unsafe<Row[]>(
     `select ${refColumns(source)}, ${detail} as detail
      from ${source.from}
      where ${col} is not null
        and ((${col} % $1 and similarity(${col}, $1) >= ${SIMILARITY}) or ${col} ilike $2)
        ${source.where === undefined ? '' : `and ${source.where}`}
+       ${live}
      order by (${col} ilike $2) desc, similarity(${col}, $1) desc, ${source.updated} desc, t.id desc
      limit ${SEARCH_LIMIT}`,
     [q, likePrefix(q)],

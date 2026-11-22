@@ -36,6 +36,11 @@ export const ENTITY_KEYS = [
   'tech-pack', 'voucher', 'sales-bill', 'purchase-order', 'shipment', 'pattern',
   'kb-article', 'glossary-term', 'discussion-group', 'transcript',
   'location', 'song', 'brand-deal', 'team-member', 'family',
+  // Update 5, Prompt 16a: a member of the studio, for the control room's people changes in the activity log.
+  'member',
+  // Update 5, Prompt 15c: the kinds ⌘K used to fetch as whole lists in the browser.
+  'material-request', 'inventory-item', 'quote', 'styling', 'law', 'research-note', 'client', 'closet-item', 'brand',
+  'shop-bookmark', 'saved-article',
 ] as const;
 
 export type EntityKey = (typeof ENTITY_KEYS)[number];
@@ -112,7 +117,12 @@ export const ENTITY_SOURCES: Readonly<Record<Exclude<EntityKey, 'scene'>, Entity
     kind: 'voucher', from: 'wardrobe_spend t join scripts s on s.id = t.script_id',
     label: "coalesce(t.reference, t.payee, 'Invoice')", project: 's.project_id', parent: 't.script_id::text', updated: 't.created_at', search: null,
   },
-  'sales-bill': { kind: 'sales-bill', from: 'sales_bills t', label: "'Sales bill · ' || to_char(t.issued_on, 'DD Mon YYYY')", project: 't.project_id', parent: null, updated: 't.updated_at', search: null },
+  'sales-bill': {
+    kind: 'sales-bill',
+    from: 'sales_bills t left join personal_clients pc on pc.id = t.personal_client_id left join production_houses ph on ph.id = t.production_house_id',
+    label: "'Sales bill · ' || coalesce(pc.name, ph.name, 'no client') || ' · ' || to_char(t.issued_on, 'DD Mon YYYY')",
+    project: 't.project_id', parent: null, updated: 't.updated_at', search: 'coalesce(pc.name, ph.name)',
+  },
   'purchase-order': { kind: 'purchase-order', from: 'purchase_orders t', label: 't.title', project: 't.project_id', parent: null, updated: 't.updated_at', search: 't.title' },
   shipment: { kind: 'shipment', from: 'shipments t', label: 't.title', project: 't.project_id', parent: 't.vendor_id::text', updated: 't.updated_at', search: 't.title' },
   pattern: { kind: 'pattern', from: 'patterns t', label: 't.name', project: 't.project_id', parent: 't.vendor_id::text', updated: 't.updated_at', search: 't.name' },
@@ -125,6 +135,25 @@ export const ENTITY_SOURCES: Readonly<Record<Exclude<EntityKey, 'scene'>, Entity
   'brand-deal': { kind: 'brand-deal', from: 'brand_deals t', label: 't.brand', project: 't.project_id', parent: 't.project_id::text', updated: 't.updated_at', search: 't.brand' },
   'team-member': { kind: 'team-member', from: 'project_team_members t', label: 't.name', project: 't.project_id', parent: 't.project_id::text', updated: 't.updated_at', search: 't.name' },
   family: { kind: 'family', from: 'performer_groups t', label: 't.name', project: null, parent: null, updated: 't.updated_at', search: 't.name' },
+  // Prompt 16a: a person who is a member of this studio (the users policy shows only members). Not searched.
+  member: { kind: 'member', from: 'users t join memberships m on m.user_id = t.id', label: 'coalesce(t.display_name, t.email)', project: null, parent: null, updated: 't.created_at', search: null },
+  /*
+   * The kinds ⌘K fetched as whole lists in the browser until Update 5, Prompt
+   * 15c. Searched without trigram indexes: their tables are small, and 0132 is
+   * already applied on other branches' databases, so an index for them is a new
+   * migration's work, not an edit to that one.
+   */
+  'material-request': { kind: 'material-request', from: 'material_requests t', label: 't.title', project: 't.project_id', parent: 't.vendor_id::text', updated: 't.updated_at', search: 't.title' },
+  'inventory-item': { kind: 'inventory-item', from: 'inventory_items t', label: 't.name', project: null, parent: 't.vendor_id::text', updated: 't.updated_at', search: 't.name' },
+  quote: { kind: 'quote', from: 'style_quotes t', label: 't.title', project: 't.project_id', parent: 't.vendor_id::text', updated: 't.updated_at', search: 't.title' },
+  styling: { kind: 'styling', from: 'library_items t', label: 't.title', project: null, parent: null, updated: 't.updated_at', search: 't.title', where: "t.library = 'styling'" },
+  law: { kind: 'law', from: 'law_articles t', label: 't.title', project: null, parent: null, updated: 't.updated_at', search: 't.title' },
+  'research-note': { kind: 'research-note', from: 'research_notes t', label: 't.title', project: 't.project_id', parent: null, updated: 't.updated_at', search: 't.title' },
+  client: { kind: 'client', from: 'personal_clients t', label: 't.name', project: null, parent: null, updated: 't.updated_at', search: 't.name' },
+  'closet-item': { kind: 'closet-item', from: 'library_items t', label: 't.title', project: null, parent: null, updated: 't.updated_at', search: 't.title', where: "t.library = 'closet'" },
+  brand: { kind: 'brand', from: 'brands t', label: 't.name', project: null, parent: null, updated: 't.updated_at', search: 't.name' },
+  'shop-bookmark': { kind: 'shop-bookmark', from: 'shop_bookmarks t', label: 't.name', project: null, parent: null, updated: 't.updated_at', search: 't.name' },
+  'saved-article': { kind: 'saved-article', from: 'saved_articles t', label: 't.title', project: 't.project_id', parent: null, updated: 't.updated_at', search: 't.title' },
 };
 
 /** One record as a chip, a search result or a rail item reads it. */

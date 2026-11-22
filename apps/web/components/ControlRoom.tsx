@@ -6,15 +6,18 @@
  * Connections, Branding and Close the studio. Every figure is read from the
  * server (/api/org/…), and an unread one says so rather than showing a zero.
  *
- * The Activity tab (15e) belongs to Prompt 15's feed and is added when that
- * branch is merged. Destructive actions ask for the studio's name, typed.
- * Services are named, never keyed.
+ * The Activity tab is Prompt 15's feed for the whole studio, and the Data
+ * tab shows Prompt 15's data health; every record link is built by the
+ * registry (lib/entities.ts). Destructive actions ask for the studio's name,
+ * typed. Services are named, never keyed.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
+import { EntityIdentityError, hrefFor, isEntityKey } from '../lib/entities';
 import { dayWords, gbUsed, meterPercent, sizeLine } from '../lib/plans';
 import { keptCounts } from '../lib/preview-store';
+import { ActivityFeed } from './ActivityFeed';
 
 const TABS = [
   { key: 'overview', name: 'Overview' },
@@ -23,6 +26,7 @@ const TABS = [
   { key: 'data', name: 'Data' },
   { key: 'connections', name: 'Connections' },
   { key: 'branding', name: 'Branding' },
+  { key: 'activity', name: 'Activity' },
   { key: 'close', name: 'Close the studio' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
@@ -71,9 +75,21 @@ export function ControlRoom({ studio, role, initialTab }: { studio: string; role
       {tab === 'data' ? <Data /> : null}
       {tab === 'connections' ? <Connections /> : null}
       {tab === 'branding' ? <Branding studio={studio} /> : null}
+      {tab === 'activity' ? <div data-testid="ops-activity"><ActivityFeed /></div> : null}
       {tab === 'close' && role === 'owner' ? <Close studio={studio} /> : null}
     </section>
   );
+}
+
+/** A record link from the server's reference, through the registry; null when the reference is not one it can link. */
+function linkFor(ref: { kind: string; id: string; parent: string | null } | null): string | null {
+  if (ref === null || !isEntityKey(ref.kind)) return null;
+  try {
+    return hrefFor(ref.kind, ref.id, ref.parent === null ? {} : { parent: ref.parent });
+  } catch (error) {
+    if (error instanceof EntityIdentityError) return null;
+    throw error;
+  }
 }
 
 /* ── Overview ── */
@@ -88,9 +104,19 @@ interface OverviewAnswer {
 
 function Overview(): React.ReactElement {
   const [load, setLoad] = useState<Load<OverviewAnswer>>({ state: 'loading' });
-  useEffect(() => { void getJson<OverviewAnswer>('/api/org/overview').then(setLoad); }, []);
+  const [health, setHealth] = useState<Load<{ checks: HealthCheck[] }>>({ state: 'loading' });
+  useEffect(() => {
+    void getJson<OverviewAnswer>('/api/org/overview').then(setLoad);
+    void getJson<{ checks: HealthCheck[] }>('/api/org/data-health').then(setHealth);
+  }, []);
   if (load.state !== 'ok') return <Unread load={load} />;
   const o = load.value;
+  // Data health's findings need attention too (15i); a check that could not run says so rather than reading as fine.
+  const findings = health.state === 'ok'
+    ? health.value.checks.flatMap((c) => (c.state === 'ok' && c.count > 0
+      ? [{ key: c.key, text: `${healthName(c.key)}: ${c.count}` }]
+      : c.state === 'failed' ? [{ key: c.key, text: `${healthName(c.key)}: could not be read` }] : []))
+    : [];
   return (
     <div data-testid="ops-overview">
       <div className="ops__grid">
@@ -108,13 +134,17 @@ function Overview(): React.ReactElement {
           <p className="ops__muted">{o.plan.readOnly ? 'Read-only' : o.plan.trialDaysLeft !== null ? `Trial, ${o.plan.trialDaysLeft} ${o.plan.trialDaysLeft === 1 ? 'day' : 'days'} left` : 'Active'} · <Link href="/plans">Plans &amp; pricing</Link></p></div>
       </div>
       <h3 className="iws__title">Needs attention</h3>
-      {o.needsAttention.length === 0
-        ? <p className="know__hint" data-testid="ops-attention-none">Nothing needs attention: no failed mail, storage and AI spend are within the plan, and the studio is open.</p>
+      {o.needsAttention.length === 0 && findings.length === 0 && health.state === 'ok'
+        ? <p className="know__hint" data-testid="ops-attention-none">Nothing needs attention: no failed mail, storage and AI spend are within the plan, the records point at nothing missing, and the studio is open.</p>
         : (
           <ul className="ops__list" data-testid="ops-attention">
             {o.needsAttention.map((n) => (
               <li key={n.kind} data-kind={n.kind}><span className="ops__grow">{n.text}</span>{n.href === null ? null : <Link href={n.href}>Open</Link>}</li>
             ))}
+            {findings.map((f) => (
+              <li key={`health-${f.key}`} data-kind="data-health" data-check={f.key}><span className="ops__grow">{f.text}</span><Link href="/settings?tab=data">Open</Link></li>
+            ))}
+            {health.state === 'refused' ? <li data-kind="data-health"><span className="ops__grow">Data health could not be read.</span></li> : null}
           </ul>
         )}
       {o.failedMail.length === 0 ? null : (
@@ -251,7 +281,7 @@ function Productions(): React.ReactElement {
       <ul className="ops__list">
         {active.map((p) => (
           <li key={p.id} data-testid="ops-production" data-project={p.id}>
-            <span className="ops__grow"><Link href={`/projects/${p.id}`}>{p.title}</Link><span className="ops__muted"> · since {dayWords(p.createdAt)}</span></span>
+            <span className="ops__grow"><Link href={hrefFor('production', p.id)}>{p.title}</Link><span className="ops__muted"> · since {dayWords(p.createdAt)}</span></span>
             <button type="button" className="button button--ghost button--sm" data-testid="ops-archive" onClick={() => { void flip(p, 'archive'); }}>Archive</button>
           </li>
         ))}
@@ -261,7 +291,7 @@ function Productions(): React.ReactElement {
         <ul className="ops__list">
           {archived.map((p) => (
             <li key={p.id} data-testid="ops-archived" data-project={p.id}>
-              <span className="ops__grow"><Link href={`/projects/${p.id}`}>{p.title}</Link><span className="ops__muted"> · archived {dayWords(p.archivedAt ?? p.createdAt)}</span></span>
+              <span className="ops__grow"><Link href={hrefFor('production', p.id)}>{p.title}</Link><span className="ops__muted"> · archived {dayWords(p.archivedAt ?? p.createdAt)}</span></span>
               <button type="button" className="button button--ghost button--sm" data-testid="ops-restore" onClick={() => { void flip(p, 'restore'); }}>Restore</button>
             </li>
           ))}
@@ -272,7 +302,10 @@ function Productions(): React.ReactElement {
 }
 
 /* ── Data ── */
-interface Storage { totalBytes: number; files: number; byKind: { kind: string; files: number; bytes: number }[]; largest: { id: string; kind: string; name: string | null; bytes: number; href: string | null }[] }
+interface Storage {
+  totalBytes: number; files: number; byKind: { kind: string; files: number; bytes: number }[];
+  largest: { id: string; kind: string; name: string | null; bytes: number; link: { kind: string; id: string; parent: string | null } | null; section: string | null }[];
+}
 interface ExportRow { id: string; status: string; byteSize: number | null; expiresAt: string | null; linkWorks: boolean; counts: Record<string, number> | null; error: string | null; requestedAt: string }
 
 function Data(): React.ReactElement {
@@ -308,15 +341,19 @@ function Data(): React.ReactElement {
           </ul>
           <h3 className="iws__title">The ten largest files</h3>
           <ul className="ops__list" data-testid="ops-storage-largest">
-            {storage.value.largest.map((f) => (
+            {storage.value.largest.map((f) => {
+              const href = linkFor(f.link) ?? f.section;
+              return (
               <li key={f.id} data-file={f.id}>
-                <span className="ops__grow">{f.href === null ? (f.name ?? f.kind) : <Link href={f.href}>{f.name ?? f.kind}</Link>}<span className="ops__muted"> · {f.kind}</span></span>
+                <span className="ops__grow">{href === null ? (f.name ?? f.kind) : <Link href={href} data-testid="ops-file-link">{f.name ?? f.kind}</Link>}<span className="ops__muted"> · {f.kind}</span></span>
                 <span className="ops__muted">{sizeLine(f.bytes)}</span>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </>
       )}
+      <DataHealth />
       <h3 className="iws__title">Export everything</h3>
       <p className="know__hint">One zip of every record and every file the studio keeps, with a manifest. The link is mailed to you and works for 24 hours. It works when the studio is read-only too.</p>
       <button type="button" className="button button--primary button--sm" data-testid="ops-export" disabled={busy} onClick={() => {
@@ -460,6 +497,54 @@ export function HandOverAccept({ token }: { token: string }): React.ReactElement
           }}>Accept and become the owner</button>
         </>
       ) : <p className={said.ok ? 'know__hint' : 'tlib__error'} role={said.ok ? 'status' : 'alert'} data-testid="ops-accept-said">{said.text}</p>}
+    </section>
+  );
+}
+
+/* ── Data health (Prompt 15i): what in the studio's records points at something no longer there ── */
+interface HealthItem { kind: string; id: string; label: string; parent: string | null }
+type HealthCheck =
+  | { key: string; state: 'ok'; count: number; items: HealthItem[] }
+  | { key: string; state: 'failed' }
+  | { key: string; state: 'not-checked'; why: string };
+
+const HEALTH_NAMES: Readonly<Record<string, string>> = {
+  'scene-keys-unresolved': 'Costumes and specifications whose scene no longer exists',
+  'request-character-removed': 'Fit cards sent to a workshop for a character removed afterwards',
+  'costume-character-missing': 'Costumes whose character no longer exists',
+  'specification-character-removed': 'Specifications whose character was removed',
+  'file-rows-without-files': 'File records whose stored file is missing',
+  'files-without-rows': 'Stored files no record names',
+};
+
+export function healthName(key: string): string { return HEALTH_NAMES[key] ?? key; }
+
+function DataHealth(): React.ReactElement {
+  const [load, setLoad] = useState<Load<{ checks: HealthCheck[] }>>({ state: 'loading' });
+  useEffect(() => { void getJson<{ checks: HealthCheck[] }>('/api/org/data-health').then(setLoad); }, []);
+  return (
+    <section aria-label="Data health" data-testid="ops-data-health">
+      <h3 className="iws__title">Data health</h3>
+      {load.state !== 'ok' ? <Unread load={load} /> : (
+        <ul className="ops__list">
+          {load.value.checks.map((c) => (
+            <li key={c.key} data-testid="ops-health-check" data-check={c.key} data-state={c.state}>
+              <span className="ops__grow">{healthName(c.key)}
+                {c.state === 'ok' && c.items.length > 0 ? (
+                  <span className="ops__muted"> · {c.items.map((i, n) => {
+                    const href = linkFor({ kind: i.kind, id: i.id, parent: i.parent });
+                    return <span key={`${i.kind}:${i.id}`}>{n === 0 ? '' : ', '}{href === null ? i.label : <Link href={href}>{i.label}</Link>}</span>;
+                  })}</span>
+                ) : null}
+                {c.state === 'not-checked' ? <span className="ops__muted"> · not checked: {c.why}</span> : null}
+              </span>
+              <span className={`ops__state ops__state--${c.state === 'ok' ? (c.count === 0 ? 'ok' : 'failing') : c.state === 'failed' ? 'failing' : 'none'}`} data-testid="ops-health-count">
+                {c.state === 'ok' ? String(c.count) : c.state === 'failed' ? 'Could not be read' : 'Not checked'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

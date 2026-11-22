@@ -103,3 +103,18 @@ test('Recent items are ordered by time, newest first', async ({ page, context })
   await expect(recent.nth(0)).toHaveAttribute('data-result', `recent:vendor:${vendor}`);
   await expect(recent.nth(1)).toHaveAttribute('data-result', `recent:production:${org.projectId}`);
 });
+
+test('⌘K finds what the browser lists used to: a brand and a material request, from the server', async ({ page, context }) => {
+  const org = await seedOrg('palette-moved');
+  const brand = await insert((sql) => sql`insert into brands (org_id, name, created_by) values (${org.orgId}, 'Quillon Weaves', ${org.userId}) returning id`);
+  const vendor = await insert((sql) => sql`insert into vendors (org_id, name, created_by) values (${org.orgId}, 'Quillon Stitch', ${org.userId}) returning id`);
+  const request = await insert((sql) => sql`insert into material_requests (org_id, project_id, vendor_id, title, quantity, direction, created_by)
+    values (${org.orgId}, ${org.projectId}, ${vendor}, 'Quillon thread', 4, 'send', ${org.userId}) returning id`);
+  await useSession(context, org);
+  await page.goto('/characters');
+  await openPalette(page);
+  await page.getByTestId('cmdk-input').pressSequentially('Quillon', { delay: 20 });
+  await expect(page.locator(`[data-result="brand:${brand}"]`)).toBeVisible();
+  await expect(page.locator(`[data-result="material-request:${request}"]`)).toBeVisible();
+  await expect(page.locator(`[data-result="vendor:${vendor}"]`)).toBeVisible();
+});

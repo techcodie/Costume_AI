@@ -10,7 +10,10 @@
  *     under Archived, keeping it readable; Restore brings it back;
  *   - removing a member needs the studio's name typed, key by key;
  *   - Connections name each service and never a key;
- *   - Export everything makes a zip whose link is offered on the Data tab.
+ *   - Export everything makes a zip whose link is offered on the Data tab,
+ *     beside Prompt 15's data health;
+ *   - the Activity tab is the studio's feed: the archive and the restore are
+ *     in it, against the production, by identity.
  */
 import { expect, test } from '@playwright/test';
 
@@ -49,6 +52,13 @@ test('an owner runs the studio from Settings; a designer sees only their own pre
   await page.locator(`[data-testid="ops-archived"][data-project="${second}"]`).getByTestId('ops-restore').click();
   await expect(page.locator(`[data-testid="ops-production"][data-project="${second}"]`)).toHaveCount(1);
 
+  // Activity: the studio's feed holds the archive and the restore, against that production.
+  await page.getByTestId('ops-tab-activity').click();
+  const rows = page.getByTestId('ops-activity').locator(`[data-testid="activity-row"][data-kind="production"][data-identity="${second}"]`);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: 'Archived the production Second film' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Restored the production Second film' })).toHaveCount(1);
+
   // People: removing a member needs the studio's name, typed.
   await page.getByTestId('ops-tab-people').click();
   const person = page.locator(`[data-testid="ops-person"][data-person="${member}"]`);
@@ -75,6 +85,9 @@ test('an owner runs the studio from Settings; a designer sees only their own pre
   await expect(exportRow).toHaveCount(1);
   await expect(exportRow).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
   await expect(exportRow.getByTestId('ops-export-download')).toBeVisible();
+  // Prompt 15's data health sits on the same tab, each check with its count or why it was not checked.
+  await expect(page.getByTestId('ops-data-health').getByTestId('ops-health-check')).not.toHaveCount(0);
+  await expect(page.locator('[data-testid="ops-health-check"][data-check="costume-character-missing"]').getByTestId('ops-health-count')).toHaveText('0');
 
   // A designer of the same studio: their own preferences, and no control room.
   const designer = await browser.newContext();

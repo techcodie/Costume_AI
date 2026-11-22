@@ -131,3 +131,21 @@ test('a character of another production offers the switch, never "not found"', a
   await expect(page.getByTestId('character-name')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/characters/${character}$`));
 });
+
+test('a costume stored with the default empty config still opens its sheet', async ({ page, context }) => {
+  const org = await seedOrg('rails-empty-config');
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  let character = '';
+  let costume = '';
+  try {
+    character = (await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${org.orgId}, ${org.projectId}, 'VESNA', 'Vesna') returning id`)[0]?.id ?? '';
+    costume = (await sql<{ id: string }[]>`insert into costumes (org_id, project_id, character_id, name)
+      values (${org.orgId}, ${org.projectId}, ${character}, 'Bare') returning id`)[0]?.id ?? '';
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await useSession(context, org);
+  await page.goto(`/characters/${character}/costumes/${costume}/sheet`);
+  await expect(page.getByTestId('costume-sheet')).toBeVisible();
+});

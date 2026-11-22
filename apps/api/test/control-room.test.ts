@@ -194,11 +194,12 @@ describe('data, connections and branding', () => {
     const sha = 'a'.repeat(64);
     await owner`insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
       values (${STUDIO}, ${projectA}, 'picture', ${`orgs/${STUDIO}/projects/${projectA}/${sha}`}, ${sha}, 4096, 'image/png', 'swatch.png', ${who.owner})`;
-    const r = (await as('admin', 'GET', '/v1/org/storage')).json() as { files: number; totalBytes: number; byKind: { kind: string; bytes: number }[]; largest: { name: string; href: string | null }[] };
+    const r = (await as('admin', 'GET', '/v1/org/storage')).json() as { files: number; totalBytes: number; byKind: { kind: string; bytes: number }[]; largest: { name: string; link: unknown; section: string | null }[] };
     expect(r.files).toBe(1);
     expect(r.totalBytes).toBe(4096);
     expect(r.byKind).toEqual([{ kind: 'Files — picture', files: 1, bytes: 4096 }]);
-    expect(r.largest[0]).toMatchObject({ name: 'swatch.png', href: `/projects/${projectA}` });
+    // Where it is used, as a record for the registry to link — never a hand-built path.
+    expect(r.largest[0]).toMatchObject({ name: 'swatch.png', link: { kind: 'production', id: projectA, parent: null }, section: null });
   });
 
   it('connections are named, never keyed: not set up without a key, turned off by a switch', async () => {
@@ -245,5 +246,35 @@ describe('data, connections and branding', () => {
     expect(o.productions).toEqual({ active: 2, archived: 0 });
     expect(o.needsAttention.map((n) => n.kind)).toContain('failed_mail');
     expect(o.failedMail.map((m) => m.to)).toEqual(['gone@room.test']);
+  });
+});
+
+describe('the control room writes the activity log (Prompt 15e), in each change’s own transaction', () => {
+  it('has a row for archiving and restoring, a role changed, a member removed, an invitation resent and revoked, and the hand-over', async () => {
+    const rows = await owner<{ verb: string; entity_kind: string; entity_identity: string; summary: string; project_id: string | null }[]>`
+      select verb, entity_kind, entity_identity, summary, project_id from activity_events where org_id = ${STUDIO} order by created_at, id`;
+    const has = (kind: string, identity: string, verb: string, summary: RegExp): boolean =>
+      rows.some((r) => r.entity_kind === kind && r.entity_identity === identity && r.verb === verb && summary.test(r.summary));
+    expect(has('production', projectB, 'updated', /^Archived the production Second film$/)).toBe(true);
+    expect(has('production', projectB, 'updated', /^Restored the production Second film$/)).toBe(true);
+    expect(has('member', who.designer, 'updated', /^Changed Person designer’s role from designer to viewer$/)).toBe(true);
+    expect(has('member', who.leaving, 'deleted', /^Removed Person leaving from the studio$/)).toBe(true);
+    expect(has('production', projectA, 'sent', /^Sent an invitation to First film again/)).toBe(true);
+    expect(has('production', projectA, 'deleted', /^Revoked an invitation to First film$/)).toBe(true);
+    expect(has('member', who.admin, 'sent', /^Offered the studio to Person admin$/)).toBe(true);
+    expect(has('member', who.admin, 'approved', /^Person admin accepted the studio and is its owner; Person owner is an admin$/)).toBe(true);
+    // An invitee's email never enters a log every member reads.
+    expect(rows.some((r) => r.summary.includes('@'))).toBe(false);
+    // The archive's row is the production's, though the production was archived when it was written.
+    expect(rows.filter((r) => r.entity_identity === projectB).every((r) => r.project_id === projectB)).toBe(true);
+  });
+
+  it('the studio’s feed reads them back, and a removed member reads as removed', async () => {
+    const r = await as('admin', 'GET', '/v1/activity-log?kind=member');
+    expect(r.statusCode, r.body).toBe(200);
+    const events = (r.json() as { events: { identity: string; removed: boolean; label: string | null }[] }).events;
+    expect(events.length).toBeGreaterThanOrEqual(4);
+    expect(events.find((e) => e.identity === who.leaving)?.removed).toBe(true);
+    expect(events.find((e) => e.identity === who.admin)).toMatchObject({ removed: false, label: 'Person admin' });
   });
 });
