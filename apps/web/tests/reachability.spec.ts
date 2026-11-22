@@ -658,6 +658,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/sign-in', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
       // Update 5, Prompt 8: scanned above with a placeholder id.
       '/portal/house/[projectId]', '/portal/cast/[projectId]', '/portal/cast/[projectId]/scenes/[sceneKey]', '/portal/looks/[projectId]',
+      // Update 5, Prompt 14f: a character's fit card, scanned above with a placeholder id.
+      '/characters/[id]/fit-card',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,
