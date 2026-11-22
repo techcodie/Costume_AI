@@ -17,12 +17,14 @@ import { COSTUME_SECTIONS } from './costume.js';
 import { PERFORMER_SECTIONS } from './performer.js';
 import { PRODUCTION_SECTIONS } from './production.js';
 import { runSections, type SectionSpec } from './section.js';
+import { VENDOR_SECTIONS } from './vendor.js';
 
 export const HUBS: Readonly<Partial<Record<EntityKey, readonly SectionSpec[]>>> = {
   production: PRODUCTION_SECTIONS,
   character: CHARACTER_SECTIONS,
   performer: PERFORMER_SECTIONS,
   costume: COSTUME_SECTIONS,
+  vendor: VENDOR_SECTIONS,
 };
 
 export function registerConnections(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
