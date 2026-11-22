@@ -68,6 +68,7 @@ import { registerPlans } from './routes/plans.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
 // Update 5, Prompt 15: one connected studio — a record by identity.
 import { registerEntities } from './routes/entities.js';
+import { registerConnections } from './connections/index.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
 import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
@@ -880,6 +881,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAdminPlans(app, orgRoute, sql);
   // Update 5, Prompt 15a: one read for any record, by kind and identity.
   registerEntities(app, orgRoute);
+  // Update 5, Prompt 15b: the Connected rails of the eight hub pages.
+  registerConnections(app, orgRoute);
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
