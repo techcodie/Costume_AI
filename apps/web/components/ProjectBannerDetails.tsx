@@ -17,6 +17,7 @@ import { useRecord } from '../lib/use-record';
 import { initials } from './Monogram';
 import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 export function ProjectBannerDetails({ projectId, title, cover, typeLabel, houseName, children }: {
   projectId: string;
@@ -125,7 +126,7 @@ export function KeptFees({ projectId }: { projectId: string }): React.ReactEleme
       <h3 className="prj__card-title">Fees and the movie's budget</h3>
       <RecordNote state={state} />
       {state !== 'ready' ? null : designer === null && team === null && movie === null ? (
-        <p className="prj__muted">None entered. Add them on the Budget tab of <Link href={`/projects/${projectId}/edit?tab=budget`}>Edit project details</Link>.</p>
+        <p className="prj__muted">None entered. Add them on the Budget tab of <Link href={hrefFor('production', projectId, { view: 'edit', query: { tab: 'budget' } })}>Edit project details</Link>.</p>
       ) : (
         <dl className="prj__mini">
           {movie === null ? null : <div><dt>Movie budget</dt><dd>{movie}</dd></div>}

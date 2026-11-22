@@ -11,6 +11,7 @@ import { NoSession } from '../../components/StatePanels';
 import { readRoles } from '../../lib/account-roles';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { LOOKS, ROLES } from '../../lib/roles';
+import { hrefFor } from '../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,7 @@ export default async function Home(): Promise<React.ReactElement> {
   }
   const def = ROLES.find((r) => r.key === (me.body.persona ?? 'designer')) ?? ROLES.find((r) => r.key === 'designer');
   const first = (me.body.displayName ?? me.body.email).split(/\s+/)[0] ?? '';
-  const looks = `/projects/${encodeURIComponent(session.projectId)}/looks`;
+  const looks = hrefFor('production', session.projectId, { view: 'looks' });
   // The questions are the API's (GET /v1/roles); unread, the profile says so rather than showing none.
   const questions = roles?.find((r) => r.key === def?.key)?.questions ?? null;
   const answered = (questions ?? []).filter((q) => me.body.answers[q.key] !== undefined);

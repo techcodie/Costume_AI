@@ -33,6 +33,7 @@ import {
   BrandsTab, BudgetTab, CastTab, LocationsTab, MerchTab, NEW_HOUSE, OverviewTab, ScenesTab, ScriptTab, SongsTab, TeamTab,
   type CharacterOption, type RealFields, type SceneOption, type SetupDraft,
 } from './ProjectSetupParts';
+import { hrefFor } from '../lib/entities';
 
 export interface SetupProject {
   id: string;
@@ -208,7 +209,7 @@ export function ProjectSetup({ mode, project, houses, contentTypes, characters, 
       } else {
         toast('Saved');
       }
-      window.location.assign(`/projects/${id}`);
+      window.location.assign(hrefFor('production', id));
     } catch {
       stop('The connection dropped before everything was saved.');
     }
@@ -258,7 +259,7 @@ export function ProjectSetup({ mode, project, houses, contentTypes, characters, 
         )}
         {error === null ? null : <p className="psu__error" role="alert" data-testid="setup-error">{error}</p>}
         <div className="psu__foot">
-          <a className="button button--ghost" href={project === null ? '/projects' : `/projects/${project.id}`}>Cancel</a>
+          <a className="button button--ghost" href={project === null ? '/projects' : hrefFor('production', project.id)}>Cancel</a>
           <span className="psu__spacer" />
           {next === undefined ? null : (
             <button type="button" className="button button--ghost" onClick={() => setTab(next.key)} data-testid="setup-next">Next: {next.label}</button>

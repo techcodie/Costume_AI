@@ -34,6 +34,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Scene } from '../lib/api';
 import { ScriptBook } from './ScriptBook';
+import { hrefFor } from '../lib/entities';
 
 export interface ShelfScript {
   id: string;
@@ -77,7 +78,7 @@ function Viewer({ production, script, onClose }: { production: ShelfProduction; 
         <h3 className="ebk__title" id="script-viewer-title">Script: <em>{script.filename ?? 'Untitled file'}</em></h3>
         <span className="ebk__tag">{production.typeLabel ?? 'Type not set'} · {production.title}</span>
         <span className="ebk__spacer" aria-hidden="true" />
-        <Link className="button button--ghost button--sm" href={`/content-studio/${script.id}`} data-testid="script-viewer-canvas">Open in My Canvas · Download A4 PDF</Link>
+        <Link className="button button--ghost button--sm" href={hrefFor('script', script.id)} data-testid="script-viewer-canvas">Open in My Canvas · Download A4 PDF</Link>
         <button type="button" className="ebk__close" aria-label="Close the script" onClick={onClose} data-testid="script-viewer-close">×</button>
       </div>
       <div className="ebk__body">

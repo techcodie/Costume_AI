@@ -19,6 +19,7 @@ import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { loadHouseProfile, type HouseProduction } from '../../../lib/house-profile';
 import { PROJECT_STATUS_LABEL, scenesLine } from '../../../lib/project-profile';
 import { readSession } from '../../../lib/proxy';
+import { hrefFor } from '../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,7 +51,7 @@ export default async function HouseProfilePage({ params, searchParams }: {
 
   const active: Tab = isTab(tab) ? tab : 'about';
   const h = data.house;
-  const base = `/houses/${h.id}`;
+  const base = hrefFor('house', h.id);
   const tabs = [
     { key: 'about', label: 'About', href: base },
     { key: 'projects', label: 'Projects', href: `${base}?tab=projects`, count: data.productions === null ? null : data.productions.length },
@@ -96,7 +97,7 @@ function Projects({ houseId, houseName, retired, productions }: {
     <ul className="dhp__cards" data-testid="house-projects">
       {productions.map(({ project: p }) => (
         <li key={p.id}>
-          <Link className="dhp__card" href={`/projects/${p.id}`} data-testid="house-project" data-project={p.id}>
+          <Link className="dhp__card" href={hrefFor('production', p.id)} data-testid="house-project" data-project={p.id}>
             <ProjectPoster title={p.title} cover={p.coverUrl} size="lg" />
             <span className="dhp__card-body">
               <span className="dhp__tags">
@@ -148,7 +149,7 @@ function Stats({ productions }: { productions: HouseProduction[] | null }): Reac
           <tbody>
             {productions.map((p) => (
               <tr key={p.project.id} data-testid="house-stats-row" data-project={p.project.id}>
-                <td><Link href={`/projects/${p.project.id}/budget`}>{p.project.title}</Link></td>
+                <td><Link href={hrefFor('production', p.project.id, { view: 'budget' })}>{p.project.title}</Link></td>
                 <td>{p.characters === null ? 'Not read' : p.characters}</td>
                 <td>{p.scenes.state === 'ok' ? p.scenes.count : p.scenes.state === 'none' ? 'No script read yet' : 'Not read'}</td>
                 <td>{p.budget.state === 'ok' ? p.budget.planned : p.budget.state === 'none' ? p.budget.why : 'Not read'}</td>

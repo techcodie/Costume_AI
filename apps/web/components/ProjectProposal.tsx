@@ -47,6 +47,7 @@ import { LookSketch } from './LookSketch';
 import { MailState } from './MailState';
 import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 /* ── dates: read on the client after it mounts, so the server's clock and
       time zone never disagree with the reader's ── */
@@ -136,7 +137,7 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
   const change = (next: Partial<ProposalDoc>): void => { void kept.save({ ...doc, ...next }); };
   const isOn = (k: ProposalSection): boolean => !doc.off.includes(k);
   const houseName = data.house.state === 'ok' ? data.house.value.name : null;
-  const printHref = `/projects/${data.project.id}/proposal/print`;
+  const printHref = hrefFor('production', data.project.id, { view: 'proposal/print' });
 
   return (
     <div className="prop" data-testid="proposal">
@@ -192,7 +193,7 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
           {houseName === null ? (
             <p>
               This production has no production house to send it to.{' '}
-              <Link href={`/projects/${data.project.id}/edit`}>Choose one in Edit project details</Link>.
+              <Link href={hrefFor('production', data.project.id, { view: 'edit' })}>Choose one in Edit project details</Link>.
             </p>
           ) : doc.sentOn !== '' ? (
             <p data-testid="proposal-sent-note">Sent to {houseName} {dayLabel(doc.sentOn)}.</p>
@@ -231,7 +232,7 @@ export function ProposalSheet({ data }: { data: ProposalData }): React.ReactElem
     <main className="print-sheet pvw__sheet prop__sheet" data-testid="proposal-sheet">
       <div className="pvw__sheet-bar no-print">
         <button type="button" className="button button--primary" onClick={() => window.print()}>Print or save as PDF</button>
-        <a className="button button--ghost" href={`/projects/${data.project.id}/proposal`}>Back to the proposal</a>
+        <a className="button button--ghost" href={hrefFor('production', data.project.id, { view: 'proposal' })}>Back to the proposal</a>
       </div>
       <ProposalDocument data={data} kept={kept} edit={null} />
       <p className="pvw__sheet-foot">
@@ -343,7 +344,7 @@ function ProposalDocument({ data, kept, edit }: {
           <KeptWaiting state={kept.teamState} />
           {kept.teamState !== 'ready' ? null : kept.team.length === 0 ? (
             <p className="prop__note" data-testid="proposal-no-team">
-              No team yet.{edit === null ? null : <> <Link href={`/projects/${p.id}/edit?tab=team`}>Add the team</Link>.</>}
+              No team yet.{edit === null ? null : <> <Link href={hrefFor('production', p.id, { view: 'edit', query: { tab: 'team' } })}>Add the team</Link>.</>}
             </p>
           ) : (
             <ul className="prop__grid prop__grid--people">

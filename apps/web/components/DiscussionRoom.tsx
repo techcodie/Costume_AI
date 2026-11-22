@@ -24,6 +24,7 @@ import { KeptRoomsImport } from './KeptRoomsImport';
 import { initials } from './Monogram';
 import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -131,7 +132,7 @@ export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = nul
           )}
         </section>
       </div>
-      <p className="room__hint">The team here is the one kept on <Link href={`/projects/${projectId}`}>the production&rsquo;s profile</Link>, with its emails.</p>
+      <p className="room__hint">The team here is the one kept on <Link href={hrefFor('production', projectId)}>the production&rsquo;s profile</Link>, with its emails.</p>
     </div>
   );
 }

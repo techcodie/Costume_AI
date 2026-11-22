@@ -7,6 +7,8 @@
  * No React here, so a spec can import the lists.
  */
 
+import { hrefFor, viewOptions } from './entities';
+
 export interface ProjectTab { key: string; label: string; path: string }
 
 export const PROJECT_TABS: readonly ProjectTab[] = [
@@ -29,7 +31,7 @@ export const PROJECT_TABS: readonly ProjectTab[] = [
 ];
 
 export function projectTabs(projectId: string): { key: string; label: string; href: string }[] {
-  return PROJECT_TABS.map((t) => ({ key: t.key, label: t.label, href: `/projects/${projectId}${t.path}` }));
+  return PROJECT_TABS.map((t) => ({ key: t.key, label: t.label, href: hrefFor('production', projectId, viewOptions(t.path)) }));
 }
 
 export const SETUP_TABS = [

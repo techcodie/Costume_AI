@@ -23,6 +23,7 @@ import { KeptTeamTree } from './DesignerHouseKept';
 import { initials } from './Monogram';
 import { ProposalPickerButton } from './ProposalPicker';
 import { SectionTabs } from './SectionTabs';
+import { hrefFor } from '../lib/entities';
 
 function typeAndHouse(p: ProjectSummary): string {
   return [p.contentLabel, p.houseName].filter((x): x is string => x !== null && x !== '').join(' · ') || 'No type or production house set';
@@ -72,7 +73,7 @@ function ProjectsStrip({ read }: { read: Loaded<ProjectSummary[]> }): React.Reac
         <ul className="dhp__strip-list">
           {read.value.map((p) => (
             <li key={p.id}>
-              <Link className="dhp__strip-card" href={`/projects/${p.id}`} data-testid="designer-strip-project" data-project={p.id}>
+              <Link className="dhp__strip-card" href={hrefFor('production', p.id)} data-testid="designer-strip-project" data-project={p.id}>
                 <ProjectPoster title={p.title} cover={p.coverUrl} size="sm" />
                 <span className="dhp__strip-text"><b>{p.title}</b><small>{typeAndHouse(p)}</small></span>
               </Link>
@@ -97,7 +98,7 @@ export async function HouseProjectCards(): Promise<React.ReactElement> {
     <ul className="dhp__cards" data-testid="designer-projects">
       {read.value.map((p) => (
         <li key={p.id}>
-          <Link className="dhp__card" href={`/projects/${p.id}`} data-testid="designer-project-card" data-project={p.id}>
+          <Link className="dhp__card" href={hrefFor('production', p.id)} data-testid="designer-project-card" data-project={p.id}>
             <ProjectPoster title={p.title} cover={p.coverUrl} size="lg" />
             <span className="dhp__card-body">
               <span className="dhp__tags">
@@ -149,7 +150,7 @@ export async function HierarchyCards(): Promise<React.ReactElement> {
                 <div><dt>Scenes</dt><dd>{p.scenes ?? '—'}</dd></div>
                 <div><dt>Characters</dt><dd data-testid="designer-hierarchy-characters">{cast?.ok === true ? cast.value.length : 'Not read'}</dd></div>
               </dl>
-              <Link className="dhp__more" href={`/projects/${p.id}`} data-testid="designer-hierarchy-open">Open the team</Link>
+              <Link className="dhp__more" href={hrefFor('production', p.id)} data-testid="designer-hierarchy-open">Open the team</Link>
             </li>
           );
         })}
