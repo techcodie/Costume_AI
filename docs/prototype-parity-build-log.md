@@ -3736,7 +3736,7 @@ Migration `0130_research_tags.sql` (Appendix B). Own stack:
   cast portal and has no drawing in the look-review lists.
 
 - [x] 13a. Costume AI Research in the Menu bar's centre: the panel, the tag tray, Save & tag, `research_tags` (0130), "Research · N"
-- [ ] 13b. Prepare a proposal, as a picker dialog
+- [x] 13b. Prepare a proposal, as a picker dialog
 - [ ] 13c. The Scripts tab and the e-book viewer
 - [ ] 13d. PowerPoint export (research and the proposal)
 - [ ] 13e. The proposal, completed
@@ -3799,4 +3799,44 @@ apps/api     vitest test/research-tags.test.ts     Tests  12 passed (12)
 apps/web     playwright research, class-prefixes-are-registered, help-guides-current,
              no-model-claims, chrome, project-profile, knowledge, navigation
                                                    39 passed (2.8m)
+```
+
+**Decisions and deviations (13b).**
+- The picker reads every production at once from a new aggregate,
+  `GET /v1/proposals/picker` (type, house and the proposal's own row), not a
+  page of them and not one request per card as the old page did. A production
+  with no proposal row reads "Not started"; sent, accepted and declined carry
+  their dates, in the words the proposal tab uses.
+- Designer House's tab-row button opens the same dialog, as the HTML's does
+  (`dhTabs` calls `openProposalPicker` too). `/designer/proposal` renders the
+  same grid as a page, so it stays a deep link; the server-side picker and the
+  per-card `ProposalStanding` read it used are removed.
+- A native `<dialog>` opened with `showModal()`: the page behind is inert,
+  Escape closes it and focus goes back to the button that opened it (08-ui
+  17.6). The grid is read each time the dialog opens.
+- The pill is styled from the existing tokens (`--highlight-soft` ground,
+  `--accent` text: AA); the exact gold pill tokens are Prompt 17's.
+
+**Mutation check (13b).** With the picker's query stopped at 200 rows,
+`proposal-reads.test.ts` failed —
+`× GET /v1/proposals/picker > answers 205 productions with 205 — it is not paged`
+(`Tests  1 failed | 2 passed (3)`). Restored.
+
+**Shared-machine slip (13b), recorded.** The re-run of the two 13b specs below
+started without the e2e lock: the lock was Prompt 14's (taken 21:42:40) and my
+command chained the run after a failed `mkdir` with `;` rather than `&&`. It
+overlapped Prompt 14's run; their lock was left as it was. Every later run
+goes through a script that runs Playwright only when the lock is taken and
+releases it on exit.
+
+**13b runner output, this session:**
+
+```
+apps/api  vitest test/proposal-reads.test.ts     Tests  3 passed (3)
+apps/web  playwright proposal-picker, designer-house-projects, chrome, class-prefixes-are-registered
+                                                 2 failed · 16 passed (1.5m) — both a strict-mode
+          violation in the specs: /designer has two pickers (the Menu bar's and the tab row's), so
+          the specs now address the open one ([open]); evidence copied before the re-run
+apps/web  playwright proposal-picker, designer-house-projects
+                                                 4 passed (1.5m)
 ```
