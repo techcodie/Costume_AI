@@ -20,7 +20,7 @@ import {
   BILL_CATEGORIES, BILLING_COLLECTIONS, PAY_MODES, previewKind, type BankStatement, type KeptFile, type PaperBill,
 } from '../lib/billing-preview';
 import { uploadFile } from '../lib/files';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { rupees } from '../lib/project-preview';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { KeptImports } from './KeptImports';

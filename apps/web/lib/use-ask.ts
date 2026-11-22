@@ -13,7 +13,7 @@
 import { useCallback, useRef, useState } from 'react';
 
 import { intentOf } from './ask';
-import { newId } from './preview-store';
+import { newId } from './new-id';
 
 export interface AskAnswer {
   answer: string;

@@ -2,9 +2,10 @@
 
 /**
  * ARTICLES & KNOWLEDGE'S VIDEOS AND REFERENCES (preview36 layer 29 `knVid`
- * and the References tab), and the two players the Inspiration board shares:
- * a YouTube video played in place, and a video file kept in this browser
- * (still used by the transcription desk until Prompt 5 moves it).
+ * and the References tab), and the YouTube player the Inspiration board
+ * shares: a video played in place. An uploaded video plays through
+ * `ServerMedia`; the player for a file kept in this browser went with the
+ * browser store (Update 5, Prompt 19.1).
  *
  * Videos sit in folders; each is a link or an uploaded video. References are
  * pictures with a title and a note. All of it is saved for the team
@@ -15,11 +16,11 @@
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { EMPTY_VIDEOS, KNOWLEDGE_COLLECTIONS, asLink, youTubeId, type Reference, type VideosDoc } from '../lib/knowledge';
 import { uploadFile } from '../lib/files';
-import { newId, readFile } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { useKnowledge } from '../lib/use-knowledge';
 import { KnowledgeImports } from './KnowledgeImports';
 import { RecordNote } from './RecordNote';
@@ -50,26 +51,6 @@ export function YouTubeCard({ id, title }: { id: string; title: string }): React
       <span className="know__thumb-play" aria-hidden="true">▶</span>
     </button>
   );
-}
-
-/** A video file kept in this browser, or a line saying it is not here. */
-export function KeptVideo({ fileId, title }: { fileId: string; title: string }): React.ReactElement {
-  const [url, setUrl] = useState<string | null>(null);
-  const [missing, setMissing] = useState(false);
-  useEffect(() => {
-    let made: string | null = null;
-    let live = true;
-    void readFile(fileId).then((blob) => {
-      if (!live) return;
-      if (blob === null) { setMissing(true); return; }
-      made = URL.createObjectURL(blob);
-      setUrl(made);
-    });
-    return () => { live = false; if (made !== null) URL.revokeObjectURL(made); };
-  }, [fileId]);
-  if (missing) return <p className="know__hint" data-testid="kept-video-missing">This video is not kept in this browser any more.</p>;
-  if (url === null) return <p className="know__hint" aria-live="polite">Reading the video…</p>;
-  return <video className="know__player" controls src={url} title={title} data-testid="kept-video" />;
 }
 
 export function KnowledgeVideos({ orgId, folderId }: { orgId: string; folderId: string | null }): React.ReactElement {

@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { EntityIdentityError, hrefFor, isEntityKey } from '../lib/entities';
 import { dayWords, gbUsed, meterPercent, sizeLine } from '../lib/plans';
-import { keptCounts } from '../lib/preview-store';
+import { keptCounts } from '../lib/import-bridge';
 import { ActivityFeed } from './ActivityFeed';
 
 const TABS = [

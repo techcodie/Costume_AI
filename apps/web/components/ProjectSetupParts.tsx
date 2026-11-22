@@ -18,8 +18,8 @@ import {
   type BrandDeal, type MerchPlanItem, type PinnedLocation, type ProjectDetails, type Song, type TeamMember,
 } from '../lib/project-preview';
 import { uploadFile } from '../lib/files';
-import { newId } from '../lib/preview-store';
-import { toast } from './Preview';
+import { newId } from '../lib/new-id';
+import { toast } from './Toast';
 import { PlannedScenes, TeamKyc } from './ProjectSetupServer';
 import { ServerImage } from './ServerMedia';
 import { hrefFor } from '../lib/entities';

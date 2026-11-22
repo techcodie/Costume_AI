@@ -26,13 +26,13 @@ import {
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { useKnowledge } from '../lib/use-knowledge';
 import { openTraining } from '../lib/care';
-import type { PreviewState } from '../lib/use-preview-doc';
+import type { ReadState } from '../lib/read-state';
 
 /** What the server read for the folders the team's tables hold: a count, or null when it could not be read. */
 export interface SavedCounts { links: number | null; shops: number | null; brands: number | null; closet: number | null; notes: number | null }
 
 interface Folder {
-  key: string; name: string; href: string; what: [one: string, many: string]; count: number | null; state?: PreviewState;
+  key: string; name: string; href: string; what: [one: string, many: string]; count: number | null; state?: ReadState;
   /** Opens in place instead of going to a page: the training videos (Update 5, Prompt 12). */
   onOpen?: () => void;
 }
@@ -45,8 +45,8 @@ export function LibraryFolders({ orgId, counts }: { orgId: string; counts: Saved
   const inspiration = useKnowledge<InspirationItem[]>(KNOWLEDGE_COLLECTIONS.inspiration, []);
   const briefs = useKeptCollection<ImageBrief[]>(IMAGE_BRIEFS, null, []);
   const transcription = useKeptCollection<TranscriptionDoc>(TRANSCRIPTION, null, EMPTY_TRANSCRIPTION);
-  const [generated, setGenerated] = useState<{ state: PreviewState; count: number | null }>({ state: 'loading', count: null });
-  const [training, setTraining] = useState<{ state: PreviewState; count: number | null }>({ state: 'loading', count: null });
+  const [generated, setGenerated] = useState<{ state: ReadState; count: number | null }>({ state: 'loading', count: null });
+  const [training, setTraining] = useState<{ state: ReadState; count: number | null }>({ state: 'loading', count: null });
   useEffect(() => {
     let live = true;
     void fetch('/api/care/training-videos', { cache: 'no-store' })

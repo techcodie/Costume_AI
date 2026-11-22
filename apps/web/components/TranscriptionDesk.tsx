@@ -22,17 +22,17 @@ import { useEffect, useRef, useState } from 'react';
 
 import { asLink, youTubeId } from '../lib/knowledge';
 import { fileUrl, uploadFile } from '../lib/files';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import {
   DEFAULT_FOLDER, EMPTY_TRANSCRIPTION, TRANSCRIPTION, foldersOf, formatTime, parseTranscript,
   type Transcript, type TranscriptionDoc, type TranscriptVideo,
 } from '../lib/transcripts';
 import { useKeptCollection } from '../lib/use-kept-collection';
-import type { PreviewState } from '../lib/use-preview-doc';
+import type { ReadState } from '../lib/read-state';
 import { active, progressText, provenanceLine, useTranscription } from '../lib/use-transcription';
 import { KeptImports } from './KeptImports';
 import { YouTubeCard } from './KnowledgeMedia';
-import { toast } from './Preview';
+import { toast } from './Toast';
 import { RecordNote } from './RecordNote';
 import { ServerVideo } from './ServerMedia';
 import { SectionTabs } from './SectionTabs';
@@ -195,7 +195,7 @@ function TranscriptEditor({ doc, transcript: t, write, state, reload }: {
   doc: TranscriptionDoc;
   transcript: Transcript;
   write: (next: TranscriptionDoc) => void;
-  state: PreviewState;
+  state: ReadState;
   reload: () => Promise<void>;
 }): React.ReactElement {
   const video = doc.videos.find((v) => v.id === t.videoId);

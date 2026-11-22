@@ -30,10 +30,10 @@ function planCategory(label: string): MerchPlanItem['category'] {
   const l = label.toLowerCase();
   return MERCH_CATEGORIES.find((c) => c.toLowerCase() === l) ?? (l === 'bag' ? 'Tote bag' : 'Other');
 }
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { KeptImports } from './KeptImports';
-import { toast } from './Preview';
+import { toast } from './Toast';
 import { RecordNote } from './RecordNote';
 
 const PRINT_TYPES = ['Screen print', 'DTG', 'Puff print'] as const;

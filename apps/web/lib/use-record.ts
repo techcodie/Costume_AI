@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // Writing the server's (trimmed) text back into a field being typed in would eat a trailing space
 // and the next key would land in the wrong place, so a successful save updates the confirmed copy only.
 
-import type { PreviewState } from './use-preview-doc';
+import type { ReadState } from './read-state';
 
 export const DOC_COLLECTIONS = new Set(['details', 'proposal']);
 
@@ -73,14 +73,14 @@ export async function saveKept<T>(url: string, body: unknown, decode: (b: unknow
 }
 
 export function useKept<T>(transport: KeptTransport<T>, empty: T): {
-  state: PreviewState;
+  state: ReadState;
   value: T;
   save: (next: T) => Promise<boolean>;
   error: string | null;
   reload: () => Promise<void>;
 } {
   const { url } = transport;
-  const [state, setState] = useState<PreviewState>(url === null ? 'ready' : 'loading');
+  const [state, setState] = useState<ReadState>(url === null ? 'ready' : 'loading');
   const [value, setValue] = useState<T>(empty);
   const [error, setError] = useState<string | null>(null);
   const emptyRef = useRef(empty);

@@ -28,13 +28,13 @@ import {
   type ImageBrief, type Marker,
 } from '../lib/image-briefs';
 import { EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS, type GlossaryDoc, type Reference } from '../lib/knowledge';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
 import type { UsageAnswer } from '../lib/plans';
 import { fileUrl, removeUploadedFile, uploadFile } from '../lib/files';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { useKnowledge } from '../lib/use-knowledge';
-import { toast } from './Preview';
+import { toast } from './Toast';
 import { KeptImports } from './KeptImports';
 import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';

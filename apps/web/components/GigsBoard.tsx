@@ -18,8 +18,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { GIG_CATEGORIES, GIGS_COLLECTION, linesOf, postedAgo } from '../lib/gigs';
-import type { BridgeSpec } from '../lib/import-bridge';
-import { orgKey } from '../lib/preview-store';
+import { orgKey, type BridgeSpec } from '../lib/import-bridge';
 import { mailtoLink } from '../lib/project-preview';
 import { ImportBanner } from './ImportBanner';
 import { ReportPublic } from './ReportPublic';

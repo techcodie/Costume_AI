@@ -26,7 +26,7 @@ import { PROJECT_COLLECTIONS, type BrandDeal, type MerchPlanItem, type PinnedLoc
 import { SETUP_TABS, type SetupTab } from '../lib/project-tabs';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { saveRecord, useRecord } from '../lib/use-record';
-import { toast } from './Preview';
+import { toast } from './Toast';
 import { SwitchAndOpen } from './ProjectBannerDetails';
 import { ProjectImportBanners } from './ProjectSetupServer';
 import {

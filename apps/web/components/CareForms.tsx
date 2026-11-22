@@ -15,7 +15,7 @@ import { useState } from 'react';
 
 import { CALL_LENGTHS, CALL_SLOTS, CALL_TOPICS, callText, emailText, todayInput } from '../lib/ask';
 import { MailState } from './MailState';
-import { toast } from './Preview';
+import { toast } from './Toast';
 
 function copy(text: string): void {
   if (navigator.clipboard === undefined) { toast('This browser would not copy it: select the text instead.'); return; }

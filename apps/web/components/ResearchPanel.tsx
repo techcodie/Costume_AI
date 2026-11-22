@@ -45,7 +45,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useState } from 'react';
 
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { downloadDeck } from '../lib/pptx';
 import {
   RESEARCH_EXAMPLES, RESEARCH_LINE, RESEARCH_RECENT_PREFERENCE, RESEARCH_TITLE, rememberQuestion, researchDeck, researchDocument, savedBody, writtenBy,
@@ -53,7 +53,7 @@ import {
 } from '../lib/research';
 import { PICK_A_TAG, placeKey, placeLabel, samePlace, togglePlace, trayGroups, type Place } from '../lib/research-tags';
 import { usePreference } from '../lib/use-knowledge';
-import { toast } from './Preview';
+import { toast } from './Toast';
 
 const SHOWN_AT_FIRST = 12;
 /** The pack's "top 12": what an answer is written from. */

@@ -19,7 +19,7 @@ import { useEffect, useState } from 'react';
 
 import { recordUrl } from '../lib/use-record';
 import { PROJECT_COLLECTIONS, mailtoLink, telLink, type ProjectDetails, type TeamMember } from '../lib/project-preview';
-import { orgKey } from '../lib/preview-store';
+import { orgKey } from '../lib/import-bridge';
 import { asLink } from '../lib/knowledge';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { KeptImports } from './KeptImports';

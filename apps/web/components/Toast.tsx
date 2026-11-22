@@ -29,6 +29,15 @@ import { useEffect, useRef, useState } from 'react';
 
 export const TOAST_EVENT = 'toast:show';
 
+/**
+ * A toast in a component's own words, for a save the host cannot see as a
+ * request, or one whose generic "Saved" would say too little. It lived in
+ * `Preview.tsx` until the browser store was retired (Update 5, Prompt 19.1).
+ */
+export function toast(detail: string): void {
+  window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail }));
+}
+
 const NOT_A_SAVE = [
   /^\/api\/(login|dev-login|demo-org|uploads)$/,
   /^\/api\/projects\/switch$/,

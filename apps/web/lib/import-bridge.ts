@@ -12,9 +12,16 @@
  *
  * Removed 90 days after Prompt 16 ships (D37); `tests/import-bridge-expiry`
  * (Prompt 19) is the reminder.
+ *
+ * Since Prompt 19.1 this is the ONLY way into the browser store: the screens
+ * that offer a move name their kept collection by its key, the control room
+ * counts what is left, and the look review desk reads how many reviews stayed
+ * behind. Deleting the bridge and the store together removes every one.
  */
 import { readDoc, readFile, writeDoc } from './preview-store';
 import { uploadFile, type FileKind } from './files';
+
+export { keptCounts, orgKey, projectKey, readDoc as readKept } from './preview-store';
 
 export interface ImportOutcome { imported: number; alreadyThere: number; refused: { clientId: string; reason: string }[] }
 

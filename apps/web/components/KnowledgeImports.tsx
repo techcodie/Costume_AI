@@ -9,9 +9,8 @@
  */
 import { useMemo } from 'react';
 
-import type { BridgeSpec } from '../lib/import-bridge';
+import { orgKey, type BridgeSpec } from '../lib/import-bridge';
 import { KNOWLEDGE_COLLECTIONS, type GlossaryDoc, type KnowledgeBaseDoc, type VideosDoc } from '../lib/knowledge';
-import { orgKey } from '../lib/preview-store';
 import { ImportBanner } from './ImportBanner';
 
 type Items = Record<string, unknown>[];

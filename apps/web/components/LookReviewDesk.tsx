@@ -23,7 +23,8 @@ import { uploadFile } from '../lib/files';
 import { nextMarkerNumber, percent, type Marker } from '../lib/image-briefs';
 import type { LookSketchFacts } from '../lib/look-sketch';
 import { LOOK_REVIEWS, REVIEW_ROLES, STATUS_LABEL, type LookStatus, type LookReviewsDoc, type ReviewRole } from '../lib/look-reviews';
-import { newId, projectKey, readDoc } from '../lib/preview-store';
+import { projectKey, readKept } from '../lib/import-bridge';
+import { newId } from '../lib/new-id';
 import type { LookSummary } from '../lib/project-profile';
 import { LookSketch } from './LookSketch';
 import { useFileUrl } from './ServerMedia';
@@ -73,7 +74,7 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
   const { read, error, reload } = useLookReviews(projectId);
   const [leftBehind, setLeftBehind] = useState(0);
   useEffect(() => {
-    void readDoc<LookReviewsDoc>(projectKey(projectId, LOOK_REVIEWS)).then((r) => setLeftBehind(r.ok ? (r.value?.reviews.filter((x) => x.rounds.length > 0).length ?? 0) : 0));
+    void readKept<LookReviewsDoc>(projectKey(projectId, LOOK_REVIEWS)).then((r) => setLeftBehind(r.ok ? (r.value?.reviews.filter((x) => x.rounds.length > 0).length ?? 0) : 0));
   }, [projectId]);
   const base = hrefFor('production', projectId, { view: 'looks' });
   const character = characterId === null || characters === null ? undefined : characters.find((c) => c.id === characterId);

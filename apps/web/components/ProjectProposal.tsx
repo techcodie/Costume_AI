@@ -36,12 +36,12 @@ import {
   EMPTY_PROPOSAL, PROJECT_COLLECTIONS, PROPOSAL_SECTIONS, USUAL_PHASES, dayLabel, feeWithGst,
   type ProjectDetails, type ProposalDoc, type ProposalSection, type TeamMember, type TimelineStep,
 } from '../lib/project-preview';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { downloadDeck } from '../lib/pptx';
 import { amounts } from '../lib/amounts';
 import type { Part, ProposalData, ProposalFigures } from '../lib/proposal';
 import { proposalDeck } from '../lib/proposal-deck';
-import { type PreviewState } from '../lib/use-preview-doc';
+import type { ReadState } from '../lib/read-state';
 import { useRecord } from '../lib/use-record';
 import { LookSketch } from './LookSketch';
 import { MailState } from './MailState';
@@ -82,7 +82,7 @@ function Section({ k, title, children }: { k: ProposalSection; title: string; ch
   );
 }
 
-function KeptWaiting({ state }: { state: PreviewState }): React.ReactElement | null {
+function KeptWaiting({ state }: { state: ReadState }): React.ReactElement | null {
   if (state === 'loading') return <p className="prop__note" aria-live="polite">Reading the proposal…</p>;
   if (state === 'unavailable') return <p className="prop__note" role="alert" data-testid="preview-refused">The proposal could not be read — refresh to try again.</p>;
   return null;
@@ -91,10 +91,10 @@ function KeptWaiting({ state }: { state: PreviewState }): React.ReactElement | n
 /** The proposal's own record, and the team and details it shows. */
 function useKept(projectId: string): {
   doc: ProposalDoc;
-  docState: PreviewState;
+  docState: ReadState;
   save: (next: ProposalDoc) => Promise<boolean>;
   team: TeamMember[];
-  teamState: PreviewState;
+  teamState: ReadState;
   details: ProjectDetails;
   reload: () => Promise<void>;
   sending: { mailId: string; state: string } | null;

@@ -20,7 +20,7 @@ import { useState } from 'react';
 
 import { EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS, letterOf, type GlossaryDoc } from '../lib/knowledge';
 import { uploadFile } from '../lib/files';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { useKnowledge } from '../lib/use-knowledge';
 import { useStarterTerms, type StarterGlossary } from '../lib/use-starter-terms';
 import { KnowledgeImports } from './KnowledgeImports';

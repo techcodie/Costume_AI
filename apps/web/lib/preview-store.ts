@@ -1,11 +1,18 @@
 /**
- * THE PREVIEW STORE — where a screen built before its tables keeps its data:
+ * THE PREVIEW STORE — where a screen built before its tables kept its data:
  * in this browser, never on the server, seen by nobody else.
  *
  * Update 4's first rule ("frontend first", docs/prototype-parity-build-log.md):
- * a screen that keeps anything here says so in one line, and its menu item, if
- * it has one, carries a Preview tag. When the feature's tables land, the screen
- * swaps this module for the API, with the same shapes, and the tag goes.
+ * a screen that kept anything here said so in one line, and its menu item
+ * carried a Preview tag. Every screen reads the server now, and the line, the
+ * tag and the screens' hook were retired (Update 5, Prompt 19.1).
+ *
+ * ── WHO MAY IMPORT THIS ──
+ *
+ * Only `import-bridge.ts`, which moves what a browser still holds to the
+ * team, and the bridge's own test helpers. Everything else goes through the
+ * bridge, so deleting the two together (D37; `tests/import-bridge-expiry`
+ * says when) leaves nothing pointing here.
  *
  * ── WHY IndexedDB, NOT localStorage ──
  *
@@ -27,6 +34,7 @@
  * member's manager is the manager's id, never their name, so renaming one
  * person cannot re-point anyone else. No React here.
  */
+import { newId } from './new-id';
 
 const DB_NAME = 'costume-preview';
 const DB_VERSION = 1;
@@ -69,13 +77,6 @@ function run<R>(store: string, mode: IDBTransactionMode, act: (s: IDBObjectStore
     tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
     tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
   }));
-}
-
-/** A fresh identity for a row, minted once. */
-export function newId(): string {
-  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /** The key a project's collection is kept under: `project:<projectId>:<collection>`. */

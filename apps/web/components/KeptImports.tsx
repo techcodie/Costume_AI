@@ -10,9 +10,8 @@
  */
 import { useMemo } from 'react';
 
-import type { BridgeSpec } from '../lib/import-bridge';
+import { orgKey, type BridgeSpec } from '../lib/import-bridge';
 import type { ImageBrief } from '../lib/image-briefs';
-import { orgKey } from '../lib/preview-store';
 import type { ShopKept } from '../lib/shop';
 import type { TranscriptionDoc } from '../lib/transcripts';
 import type { TalentKept } from '../lib/use-kept-collection';

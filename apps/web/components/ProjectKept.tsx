@@ -23,9 +23,9 @@ import {
   MERCH_REVIEW, MERCH_SIZES, PROJECT_COLLECTIONS, mailtoLink, mapsLink, merchPieces, merchTotal, teamTree, telLink, whatsappLink,
   type BrandDeal, type MerchPlanItem, type PinnedLocation, type ProjectTerm, type Song, type TeamBranch, type TeamMember,
 } from '../lib/project-preview';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { useRecord } from '../lib/use-record';
-import { toast } from './Preview';
+import { toast } from './Toast';
 import { RecordNote } from './RecordNote';
 import { ServerAudio, ServerImage } from './ServerMedia';
 import { hrefFor } from '../lib/entities';
