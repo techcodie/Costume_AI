@@ -49,6 +49,8 @@ import { registerKnowledge } from './routes/knowledge.js';
 import { registerInvitations } from './routes/invitations.js';
 import { registerDiscussion } from './routes/discussion.js';
 import { registerMessaging } from './routes/messaging.js';
+import { registerCareSettings } from './routes/care-settings.js';
+import { registerTrainingVideos } from './routes/training-videos.js';
 import { registerPortals } from './routes/portals.js';
 import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
@@ -175,8 +177,12 @@ export interface ServerOptions {
   publicUrl?: string | undefined;
   /** POST /v1/auth/demo exists only when true (DEMO_MODE=1). */
   demoMode?: boolean | undefined;
-  /** Where care messages and call requests go (D19's default until Prompt 12 makes it a setting). */
-  careEmail?: string | undefined;
+  /**
+   * ffprobe, which measures a training video's length (Update 5, Prompt 12).
+   * Absent: FFPROBE_PATH, or `ffprobe` on the PATH. Care messages and call
+   * requests go to the `care.emailDesigner` setting, which replaced CARE_EMAIL.
+   */
+  ffprobePath?: string | undefined;
   /** Automatic transcription (Update 5, Prompt 10d). Absent: read from the environment. */
   transcription?: TranscribeConfig | undefined;
   /** Freepik stock pictures (Update 5, Prompt 10e). Null or absent means not offered. */
@@ -800,7 +806,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerEvents(app, sql, events);
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
-  registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000', careEmail: options.careEmail ?? 'help@costumedesigner.live' });
+  registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // Update 5, Prompt 12: the care details (for every page, signed out, and for administrators) and the platform's training videos.
+  registerCareSettings(app, orgRoute, sql);
+  registerTrainingVideos(app, orgRoute, storage, { ffprobePath: options.ffprobePath ?? ((process.env['FFPROBE_PATH'] ?? '').trim() || 'ffprobe') });
   registerPortals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   registerPublicBoards(app, orgRoute);
   registerImports(app, orgRoute);

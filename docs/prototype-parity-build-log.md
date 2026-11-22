@@ -3726,7 +3726,7 @@ existed:
   (`routes/messaging.ts`, `app.ts`).
 
 - [x] 12a. `0129_care.sql`: the four care keys and their CHECKs, `training_videos`, the administrators' and the public functions; Drizzle; every CHECK refused by name
-- [ ] 12b. The API: the care details for every page and for a signed-out visitor, the care settings for administrators, training videos measured with ffprobe
+- [x] 12b. The API: the care details for every page and for a signed-out visitor, the care settings for administrators, training videos measured with ffprobe
 - [ ] 12c. The screens: the care strip and popover, the sidebar's care button and line, `/care` made real, the training videos pane and the Library's folder
 - [ ] 12d. `/admin/settings` (the care details) and `/admin/training`
 - [ ] Tests, mutation checks and the runner's lines (below)
@@ -3787,8 +3787,96 @@ existed:
   reject it"; `Tests  1 failed | 12 passed | 1580 skipped (1593)`, a run
   filtered to the 0129 block). Restored byte for byte (`cmp`).
 
+- 12b: two route files of this prompt's own — `routes/care-settings.ts`
+  (`GET /v1/care`, `GET /v1/care/public`, `GET /v1/admin/care`,
+  `PUT /v1/admin/care/:key`) and `routes/training-videos.ts` — so Prompt 11's
+  `admin-plans.ts` (company and policies, on the same table) merges beside
+  them. `:key` is the setting's full key (`care.phone`): the page saves the
+  key the server listed.
+- 12b: on every admin route the platform-administrator check comes first
+  (`app.require_care_admin`), so a member who is not one gets 403 with the
+  sentence whatever the body says; the writes go through 0128's
+  `app.set_platform_setting`, which checks again.
+- 12b: each value is checked in the API with a sentence a person can act on
+  (`care/settings.ts`), and 0129's CHECKs refuse it again by name. A phone's
+  runs of spaces become single spaces; an empty or null phone clears it to
+  SQL NULL.
+- 12b, found by the test: the first version passed `JSON.stringify(value)` to
+  a `::jsonb` parameter. postgres.js serialises a jsonb parameter itself, so
+  the stored value carried its own quotes (`"\"a@b.c\""`) and the phone CHECK
+  refused every number — the double encoding `constraints.test.ts`'s header
+  describes. The value now goes through `json()` once, and a cleared phone is
+  a literal NULL.
+- 12b: `GET /v1/care/public` is the one unauthenticated read added
+  (`isPublicAuthPath`, a GET, so `ways-in.test.ts`'s list of unauthenticated
+  writes is unchanged). It reads only through `app.public_care`, which names
+  the four keys; a `care.` key added later, and the company's details, stay
+  private — asserted with both present.
+- 12b: care messages and call requests now go to `care.emailDesigner`, read
+  on each send. Prompt 7 described "the care address (D19 setting)" and the
+  code said "until Prompt 12 makes it a setting"; an address changed at
+  /admin/settings must be where the next message goes, or the page would
+  show one address and mail another. Its default is the old `CARE_EMAIL`
+  default, so nothing moves on deploy. The `careEmail` option is gone;
+  `server.ts` says at start-up, by name only, when `CARE_EMAIL` is still set.
+  `messaging.test.ts` sets the setting where it passed the option.
+- 12b: a training video is measured with ffprobe inside the request that adds
+  it: an administrator's occasional act, and the measure must exist before the
+  row does. ffprobe reads the stored file over a 300-second download address
+  (never into the API's memory), with a 30-second ceiling. `FFPROBE_PATH`,
+  default `ffprobe` (Debian's ffmpeg package installs both). Without it the
+  route answers 503 and says to install ffmpeg; a file it cannot measure is
+  refused with ffprobe's reason. That reason is scrubbed of the address it
+  read, which is signed and carries the storage access key's id (CLAUDE.md:
+  never print a key) — asserted on a refusal.
+- 12b: a duration in the request is refused by name (`durationSeconds`,
+  `duration`, `duration_seconds`, `length`, `seconds`) rather than ignored.
+- 12b: playing a video takes the training video's id; the key comes from
+  `app.training_video_file` (published, or any for an administrator, who can
+  watch before publishing). An `org_files` id — even this video's own file's —
+  opens nothing (the storage tier, asserted). The address lives 60 seconds,
+  as every download address here; the player asks once more when it expires.
+- 12b: removing a video removes its row and its file in one transaction, and
+  the stored object only when no row still names its key, inside the
+  transaction, so a storage failure rolls the rows back (as `files.ts` does).
+- 12b mutation checks: (1) with the measure rounded to whole seconds,
+  `training-videos.test.ts` failed —
+  `× adding a training video > its duration EQUALS ffprobe’s measure of the same file, to the microsecond, and it starts unpublished`
+  ("expected 4 to be 3.5"), and two more (`Tests  3 failed | 9 passed (12)`);
+  (2) with the administrator check taken out of `GET /v1/admin/care`,
+  `care.test.ts` failed —
+  `× the platform’s administrators set them > a member who is not a platform administrator is refused every admin route, with the sentence, and changes nothing`
+  ("designer GET: expected 200 to be 403"; `Tests  1 failed | 9 passed (10)`).
+  Both restored byte for byte (`cmp`).
+
+**Outside facts, read on 22 November 2026 (A.9 rule 4).**
+
+- ffprobe, https://ffmpeg.org/ffprobe.html: `-show_entries` takes
+  `section=entry` lists ("Set list of entries to show"); the default writer
+  prints `[SECTION] key=val [/SECTION]`, with `noprint_wrappers`/`nw` ("not to
+  print the section header and footer") and `nokey`/`nk` ("not to print the
+  key of each field"); `-v` sets the log level; `-unit` "Show the unit of the
+  displayed values"; `-sexagesimal` uses "HH:MM:SS.MICROSECONDS for time
+  values". The page does not state the default unit. Measured with the
+  installed ffprobe 9.0.1 (Homebrew) on a 3.5-second clip:
+  `-show_entries format=duration -of default=nw=1:nk=1` prints `3.500000`,
+  `-unit` prints `3.500000 s`, `-sexagesimal` prints `0:00:03.500000`, and a
+  file that is not a video exits 1 with "Invalid data found when processing
+  input". So the measure is seconds to the microsecond, kept as printed.
+- The trac.ffmpeg.org wiki (FFprobeTips) refused automated reading (an access
+  check page), so it is not relied on.
+
 **12a runner output, this session:**
 
 ```
 packages/db  vitest (all files)   Test Files  9 passed (9)   Tests  1671 passed (1671)
+```
+
+**12b runner output, this session:**
+
+```
+apps/api  vitest test/care.test.ts test/training-videos.test.ts      Test Files  2 passed (2)   Tests  22 passed (22)
+apps/api  vitest messaging, guest-allowlist, ways-in, api, storage-key-is-not-an-input,
+          storage-isolation, files, care, training-videos             Test Files  9 passed (9)   Tests  85 passed (85)
+apps/api  vitest (all files)                                          Test Files  103 passed (103)   Tests  1740 passed (1740)
 ```

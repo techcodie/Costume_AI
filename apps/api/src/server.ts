@@ -152,6 +152,11 @@ try {
   process.exit(2);
 }
 if (mail === null) process.stderr.write('SMTP_HOST is not set — mail is not set up; mails stay queued and say so.\n');
+// Update 5, Prompt 12: care mail goes to a platform setting now. Said once, by name, so a
+// deployment that set CARE_EMAIL does not believe its care mail still goes there.
+if ((process.env['CARE_EMAIL'] ?? '').trim() !== '') {
+  process.stderr.write('CARE_EMAIL is set and is no longer read: care messages and call requests go to the "Costume designer help" address set at /admin/settings (the care.emailDesigner setting). Set it there, then unset CARE_EMAIL.\n');
+}
 
 const app = await buildServer({
   mail,
@@ -161,7 +166,6 @@ const app = await buildServer({
   publicUrl: process.env['PUBLIC_WEB_URL'] ?? 'http://localhost:3000',
   // POST /v1/auth/demo exists only with DEMO_MODE=1 (Update 5, Prompt 6).
   demoMode: process.env['DEMO_MODE'] === '1',
-  careEmail: process.env['CARE_EMAIL'] ?? 'help@costumedesigner.live',
   throttle: { trustedProxyHops: proxy.hops },
   databaseUrl,
   jwtSecret,

@@ -379,6 +379,8 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
 
 /** The paths a request may reach with no token. Everything else is 401 without one. */
 export function isPublicAuthPath(method: string, path: string): boolean {
+  // Update 5, Prompt 12: the care addresses and hours, for someone who cannot sign in (read through app.public_care).
+  if (method === 'GET' && path === '/v1/care/public') return true;
   if (method === 'GET' && (path === '/v1/roles' || /^\/v1\/invitations\/[A-Za-z0-9_-]+$/.test(path))) return true;
   if (method !== 'POST') return false;
   return ['/v1/auth/login', '/v1/auth/signup', '/v1/auth/refresh', '/v1/auth/verify', '/v1/auth/forgot', '/v1/auth/reset', '/v1/auth/demo'].includes(path);
