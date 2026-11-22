@@ -23,10 +23,33 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { deskFor, withSql } from '../desk-session';
 import { seedOrg, useSession } from '../fixtures';
+
+/**
+ * A DESK LINK CLICKED THE MOMENT IT RENDERS: ONCE MORE IF THE ROUTE DID NOT MOVE,
+ * AND SAID OUT LOUD.
+ *
+ * Twice in this journey a desk link clicked within milliseconds of rendering —
+ * "Open the request it went to" just after the send, and an inbox card just
+ * after the Inbox link — sent its page request, got 200, and the router never
+ * committed the navigation (Next 15.5 discards a pending navigation silently;
+ * no later request explains it — the traces are in the build log). Clicked
+ * 1.5 s later, the same link moves at once. A person does not click that fast;
+ * a test does. So a click that has not moved the route in 5 s is made once
+ * more, and that is PRINTED, never silent: a second click every run is a
+ * regression somebody should see. The second click must move it, or this fails.
+ */
+async function clickToRoute(page: Page, link: Locator, url: RegExp, what: string): Promise<void> {
+  await link.click();
+  const moved = await expect(page).toHaveURL(url, { timeout: 5_000 }).then(() => true, () => false);
+  if (moved) return;
+  console.log(`[J.4] ${what}: the first click did not move the route in 5 s; clicked once more`);
+  await link.click();
+  await expect(page).toHaveURL(url);
+}
 
 test('J.4 a workshop’s job: the fit card, a quote, a changed chest sent again, delivered — by clicking', async ({ page, context, browser }) => {
   test.setTimeout(240_000);
@@ -98,14 +121,18 @@ test('J.4 a workshop’s job: the fit card, a quote, a changed chest sent again,
     const line = desk.shop.getByTestId('desk-proposal-line');
     await expect(line).toHaveCount(1);
     await line.getByTestId('desk-proposal-style').pressSequentially('Tunic, lined');
-    await line.getByTestId('desk-proposal-qty').pressSequentially('2');
+    // A new line starts at a quantity of 1: cleared, then typed.
+    await line.getByTestId('desk-proposal-qty').fill('');
+    await line.getByTestId('desk-proposal-qty').pressSequentially('12');
     await line.getByTestId('desk-proposal-rate').pressSequentially('9500');
-    await expect(desk.shop.getByTestId('desk-proposal-total')).toHaveText('₹19,000');
+    await expect(desk.shop.getByTestId('desk-proposal-total')).toHaveText('₹1,14,000');
     await desk.shop.getByTestId('desk-proposal-send').click();
     const sent = desk.shop.getByTestId('desk-proposal-sent');
     await expect(sent).toBeVisible();
-    await sent.getByRole('link', { name: 'Open the request it went to' }).click();
-    await expect(desk.shop).toHaveURL(new RegExp(`/tailor/requests/${request}$`));
+    // The quote went to THIS request: the link names it by id.
+    const wentTo = sent.getByRole('link', { name: 'Open the request it went to' });
+    await expect(wentTo).toHaveAttribute('href', `/tailor/requests/${request}`);
+    await clickToRoute(desk.shop, wentTo, new RegExp(`/tailor/requests/${request}$`), 'Open the request it went to');
     await expect(desk.shop.locator('[data-testid="request-message"][data-author="workshop"]')).toHaveCount(1);
     await expect(desk.shop.getByTestId('request-view-status')).toBeEnabled();
     await desk.shop.getByTestId('request-view-status').selectOption('quoted');
@@ -149,7 +176,8 @@ test('J.4 a workshop’s job: the fit card, a quote, a changed chest sent again,
     // 4 · As the workshop: the new value and "Updated <date>". The job is delivered.
     await desk.shop.getByTestId('request-view').getByRole('link', { name: 'Inbox' }).click();
     await expect(desk.shop).toHaveURL(/\/tailor$/);
-    await card.click();
+    await expect(card).toHaveCount(1);
+    await clickToRoute(desk.shop, card, new RegExp(`/tailor/requests/${request}$`), 'the inbox card');
     await expect(desk.shop.getByTestId('request-view')).toHaveAttribute('data-request', request);
     const updated = desk.shop.locator(`[data-testid="measurements-sent"][data-character="${vesna}"]`);
     await expect(updated.getByTestId('fit-card-row-chestCm')).toHaveAttribute('data-cm', '98.0');
