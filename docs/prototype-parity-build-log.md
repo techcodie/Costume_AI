@@ -3699,3 +3699,47 @@ apps/api  vitest spend, guest-allowlist, api, knowledge, wardrobe-spend
 apps/web  playwright research.spec.ts knowledge.spec.ts
                                               7 passed (1.2m)
 ```
+
+## Prompt 13 (Update 5) — the rest of preview36, exactly
+
+Branch `web/u5-13-parity`, cut from `api/u5-10-ai` at `4dfffa1` (Prompts 1–10),
+built beside Prompts 11–12 and 14 on the same machine, and merged with
+`api/u5-10-ai` again at `54e65cc` (its `caih` registry fix and build log).
+Migration `0130_research_tags.sql` (Appendix B). Own stack:
+`COMPOSE_PROJECT_NAME=u5p13`, Postgres 5543, Redis 6489, MinIO 9110; e2e web
+3342, API 3343, fake sources 3344.
+
+**Step 0, this session (22 November): what each item had, read in the code.**
+
+- 13a. The Menu bar's centre was a plain link (`MENU_LINKS` `ai-research`) to
+  `/research`, whose `ResearchDesk` (Prompt 10) searched on the server and
+  wrote an answer, but saved into a folder chosen from a dropdown with typed
+  tags, in the browser's copy of the knowledge base. No panel, no tag tray, no
+  `research_tags`, no "Research · N" anywhere.
+- 13b. `/designer/proposal` (Update 4) is a page of production cards with a
+  per-card proposal read in the browser (one request per production); the
+  Menu bar's "Prepare a proposal" is a link to it. No dialog.
+- 13c. My Canvas reads a script as a book (`ScriptBook`, the parser's own
+  pages, `lib/paginate.ts`) at `/content-studio/[scriptId]`. No Scripts tab,
+  no overlay viewer. The book prints the parser's physical page number with
+  no marker on every page (its folio and its "Page N of M").
+- 13d. `pptxgenjs` is not a dependency; nothing exports PowerPoint.
+- 13e. The proposal (`ProjectProposal.tsx`, `lib/proposal.ts`) has the nine
+  sections; Update 4 Phase 2 left out cost per character, garments per scene
+  and per character, and "To review". Look reviews are on the server since
+  Prompt 8 (`GET /v1/look-reviews/projects/:id`, status from the newest round).
+- 13f. No `/size-universe`; the sidebar has no item for it (Update 4 Phase 4:
+  "done, except Size Universe").
+- 13g. `SectionGuide` shows `lib/help.ts`'s three steps under the page's nav
+  name; the HTML's `SB` text is not used anywhere.
+- 13h. No `LookSketch`; a look without a picture reads "No picture yet" in the
+  cast portal and has no drawing in the look-review lists.
+
+- [ ] 13a. Costume AI Research in the Menu bar's centre: the panel, the tag tray, Save & tag, `research_tags` (0130), "Research · N"
+- [ ] 13b. Prepare a proposal, as a picker dialog
+- [ ] 13c. The Scripts tab and the e-book viewer
+- [ ] 13d. PowerPoint export (research and the proposal)
+- [ ] 13e. The proposal, completed
+- [ ] 13f. Size Universe
+- [ ] 13g. The HTML's banner text
+- [ ] 13h. The look sketch
