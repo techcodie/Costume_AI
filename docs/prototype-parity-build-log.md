@@ -3371,7 +3371,7 @@ on 20 November, inside PR #50.
 - [x] 10c. Image generation from a brief
 - [x] 10d. Automatic transcription
 - [x] 10e. Stock pictures in the Image workspace
-- [ ] Tests: `no-model-claims.spec.ts`, mutation checks, the local CI-equivalent
+- [x] Tests: `no-model-claims.spec.ts`, mutation checks, the local CI-equivalent (below)
 
 **Outside facts, read on 22 November 2026 (A.9 rule 4):**
 
@@ -3588,6 +3588,70 @@ on 20 November, inside PR #50.
   `× keeping a stock picture > copies a Pexels photo into the studio’s files with its licence, the photographer and the page`
   and `× … removing the file removes its licence with it`
   (`Tests  2 failed | 7 passed (9)`). Restored.
+
+**The local CI-equivalent, run on 22 November 2026 at `4dfffa1`** (CI is disabled on
+GitHub, so CI did not run). Every line is the runner's own:
+
+```
+pnpm typecheck                            Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test            Test Files  9 passed (9)    Tests  1567 passed (1567)
+pnpm --filter @costume/api test           Test Files  101 passed (101) Tests  1718 passed (1718)
+pnpm --filter @costume/screenplay-parser test
+                                          Test Files  22 passed (22)  Tests  296 passed (296)
+pnpm --filter @costume/llm test           Test Files  9 passed (9)    Tests  240 passed (240)
+pnpm test:no-skips                        every test file produced a result, and nothing skipped
+pnpm corpus                               CORPUS GREEN — boundaries, characters, hard assertions and per-scene fields
+pnpm corpus:lint                          CORPUS LINT CLEAN
+apps/web playwright, 138 spec files       1 failed · 1049 passed (19.6m)
+apps/web playwright, the 32 body-area files (run apart: the helper floats over every page)
+                                          3 failed · 492 passed (20.1m)
+```
+
+- The one web failure was this prompt's: `class-prefixes-are-registered.spec.ts`
+  — `globals.css defines a class family the registry does not name … "caih"`.
+  The helper's styles (10b) were added to `app/parity.css` without registering
+  the family. Fixed in the next commit (`caih` added to the `@prefix` block)
+  and the spec re-run, below.
+- The three body-area failures are not this prompt's. Each pins a value that
+  moved before Update 5, exactly the three C.4 (5) lists and Prompt 14.1
+  repairs in its first commit:
+  `body-simulation.spec.ts:1187` expects the focus outline in the old red
+  accent `rgb(185, 60, 38)` and reads `rgb(27, 58, 92)`;
+  `photo-body-simulation.spec.ts:583` expects red tape on the guide canvas
+  (`maxRedness > 90`, read 3); `actor-anchors.spec.ts:645` expects 120 cm ± 0.5
+  and reads 120.5. `--accent` has been `#1b3a5c` since `a6969b0` (PR #48,
+  16 November), and Prompt 10 changed neither `globals.css` nor
+  `lib/tokens.ts`. Left for Prompt 14 (techcodie's surface), which is being
+  built now.
+
+**Deploy notes (Prompt 10).**
+- Apply migration `0127_ai.sql`.
+- Install `ffmpeg` on the API server: automatic transcription answers 503 with
+  "ffmpeg is not installed on this server" without it (README notes this).
+- Set by name, never in a file that is committed: `ANTHROPIC_API_KEY`
+  (research answers and the helper), `OPENAI_API_KEY` or `IMAGE_API_KEY`
+  (image generation) and `TRANSCRIBE_API_KEY` or `OPENAI_API_KEY`
+  (transcription), `FREEPIK_API_KEY` and `PEXELS_API_KEY` (stock pictures).
+  Without a key each feature says it is not set up.
+- Platform administrators set each organisation's monthly AI cap at
+  `/admin/ai-budgets` (default US$10).
+
+**Changes to Ritik's areas and shared surfaces, for his review (Prompt 10).**
+- `packages/db`: migration `0127_ai.sql`, `src/schema.ts`, `test/constraints.test.ts`.
+- `packages/llm`: `src/providers/anthropic.ts` (5.5 prices, structured output),
+  `src/providers/fake-json.ts`, new `src/capabilities.ts`, `src/index.ts`, tests.
+- `apps/api`: new routes (research, ask, image generations, transcription,
+  stock pictures) and `src/app.ts` registrations; `src/spend/usage.ts` gains
+  three kinds and two homes. No existing route changed shape.
+- Shared web surfaces: `components/PageShell.tsx` (draws the helper),
+  `components/AccountSettings.tsx` (tips switch), `components/CustomerCare.tsx`
+  (imports the moved forms), `lib/nav.ts` (`ai-budgets`), `app/parity.css`.
+
+**After the fix (`caih` registered), this session:**
+
+```
+apps/web  playwright class-prefixes-are-registered.spec.ts   2 passed (43.7s)
+```
 
 **10e runner output, this session:**
 
