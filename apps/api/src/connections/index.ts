@@ -18,6 +18,7 @@ import { MOODBOARD_SECTIONS } from './moodboard.js';
 import { PERFORMER_SECTIONS } from './performer.js';
 import { PRODUCTION_SECTIONS } from './production.js';
 import { runSections, type SectionSpec } from './section.js';
+import { SPECIFICATION_SECTIONS } from './specification.js';
 import { TAILOR_REQUEST_SECTIONS } from './tailor-request.js';
 import { VENDOR_SECTIONS } from './vendor.js';
 
@@ -29,6 +30,7 @@ export const HUBS: Readonly<Partial<Record<EntityKey, readonly SectionSpec[]>>> 
   vendor: VENDOR_SECTIONS,
   'tailor-request': TAILOR_REQUEST_SECTIONS,
   moodboard: MOODBOARD_SECTIONS,
+  specification: SPECIFICATION_SECTIONS,
 };
 
 export function registerConnections(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
