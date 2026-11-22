@@ -41,7 +41,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { OrgRouteWrapper } from './app.js';
 import type { EventBus } from './events.js';
 import type { OrgTx } from './org-context.js';
-import { ENTITY_SOURCES, UUID, isEntityKey, type EntityKey } from './entities.js';
+import { ENTITY_SOURCES, UUID, isEntityKey, refColumns, type EntityKey } from './entities.js';
 
 export const VERBS = ['created', 'updated', 'deleted', 'approved', 'sent', 'measured', 'uploaded', 'commented'] as const;
 export type Verb = (typeof VERBS)[number];
@@ -91,9 +91,9 @@ function parseCursor(raw: unknown): { at: string; id: string } | null {
   return { at, id };
 }
 
-/** Which of these records still exist: one read per kind, by identity. */
-async function existing(tx: OrgTx, rows: Row[]): Promise<Set<string>> {
-  const out = new Set<string>();
+/** Which of these records still exist, with their names today and the parent their links need: one read per kind. */
+async function existing(tx: OrgTx, rows: Row[]): Promise<Map<string, { label: string; parent: string | null }>> {
+  const out = new Map<string, { label: string; parent: string | null }>();
   const byKind = new Map<string, string[]>();
   for (const r of rows) {
     if (!isEntityKey(r.entity_kind) || r.entity_kind === 'scene' || !UUID.test(r.entity_identity)) continue;
@@ -101,8 +101,9 @@ async function existing(tx: OrgTx, rows: Row[]): Promise<Set<string>> {
   }
   for (const [kind, ids] of byKind) {
     const source = ENTITY_SOURCES[kind as Exclude<EntityKey, 'scene'>];
-    const found = await tx.unsafe<{ id: string }[]>(`select t.id::text as id from ${source.from} where t.id = any($1::uuid[])`, [ids]);
-    for (const f of found) out.add(`${kind}:${f.id}`);
+    const found = await tx.unsafe<{ id: string; label: string; parent: string | null }[]>(
+      `select ${refColumns(source)} from ${source.from} where t.id = any($1::uuid[])`, [ids]);
+    for (const f of found) out.set(`${kind}:${f.id}`, { label: f.label, parent: f.parent });
   }
   return out;
 }
@@ -131,11 +132,15 @@ async function readFeed(tx: OrgTx, query: Record<string, unknown>, projectId: st
     where (${projectId}::uuid is null or a.project_id = ${projectId}::uuid)
     order by name`;
   return {
-    events: page.map((r) => ({
-      id: r.id, projectId: r.project_id, actor: { id: r.actor_user_id, name: r.actor_name }, verb: r.verb,
-      kind: r.entity_kind, identity: r.entity_identity, summary: r.summary, at: r.created_at.toISOString(),
-      removed: r.entity_kind !== 'scene' && !alive.has(`${r.entity_kind}:${r.entity_identity}`),
-    })),
+    events: page.map((r) => {
+      const now = alive.get(`${r.entity_kind}:${r.entity_identity}`);
+      return {
+        id: r.id, projectId: r.project_id, actor: { id: r.actor_user_id, name: r.actor_name }, verb: r.verb,
+        kind: r.entity_kind, identity: r.entity_identity, summary: r.summary, at: r.created_at.toISOString(),
+        removed: r.entity_kind !== 'scene' && now === undefined,
+        label: now?.label ?? null, parent: now?.parent ?? null,
+      };
+    }),
     next: rows.length > PAGE && page.length > 0 ? cursorOf(page[page.length - 1] as Row) : null,
     people,
   };
