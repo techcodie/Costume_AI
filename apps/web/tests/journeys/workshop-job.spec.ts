@@ -52,7 +52,7 @@ async function clickToRoute(page: Page, link: Locator, url: RegExp, what: string
 }
 
 test('J.4 a workshop’s job: the fit card, a quote, a changed chest sent again, delivered — by clicking', async ({ page, context, browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(120_000);
   const org = await seedOrg('j4-workshop-job');
   await useSession(context, org);
   const vendorId = randomUUID();

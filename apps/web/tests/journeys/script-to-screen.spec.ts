@@ -61,7 +61,7 @@ async function as(browser: Browser, who: Seeded): Promise<{ page: Page; close: (
 }
 
 test('J.1 script to screen: from a new production to the actual cost, by clicking', async ({ page, context, browser }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(240_000);
   const org = await seedOrg('j1-script-to-screen');
   await useSession(context, org);
   // The workshop the studio works with, in its directory (Tailor Network).
