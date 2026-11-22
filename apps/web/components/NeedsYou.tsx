@@ -16,10 +16,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
-import { isEntityKey, type EntityKey } from '../lib/entities';
+import { ENTITY_KINDS, isEntityKey, type EntityKey } from '../lib/entities';
 import { formatDateTime } from '../lib/sizes';
 import { useEvents } from '../lib/use-events';
 import { EntityChip } from './EntityChip';
+import { NavIcon } from './NavIcon';
 
 interface NeedItem { key: string; what: string; label: string; kind: string | null; id: string | null; parent: string | null; where: string | null; since: string | null }
 interface NeedSource { key: string; count: number; items: NeedItem[] }
@@ -40,12 +41,33 @@ export const NEED_SOURCES: readonly { key: string; title: string }[] = [
 /** The live events that can change what is waiting. */
 const EVENTS = ['notification', 'look-review', 'tailor-request', 'proposal', 'activity'];
 
-function Item({ item }: { item: NeedItem }): React.ReactElement {
+/**
+ * WHERE A SOURCE'S ITEM OPENS, when that is not the record's own page.
+ *
+ * A production house is a guest of the studio (D32): the production's own
+ * pages are closed to it, so a chip to `/projects/<id>` would open a refusal.
+ * The proposals source lists only productions you are the house of
+ * (routes/needs-me.ts), and the house decides a proposal in its portal, so
+ * the item opens the portal's production (Appendix J, J.2).
+ */
+const OPENS_IN_PORTAL: Partial<Record<string, (id: string) => string>> = {
+  proposals: (id) => `/portal/house/${encodeURIComponent(id)}`,
+};
+
+function Item({ item, source }: { item: NeedItem; source: string }): React.ReactElement {
   const kind = item.kind !== null && isEntityKey(item.kind) ? item.kind as EntityKey : null;
+  const portal = OPENS_IN_PORTAL[source];
   return (
     <li className="needs__item" data-testid="needs-item" data-item={item.key}>
       <span className="needs__what">{item.what}</span>
-      {kind !== null && item.id !== null
+      {kind !== null && item.id !== null && portal !== undefined
+        ? (
+          <Link className="echip" href={portal(item.id)} data-state="linked" data-kind={kind} data-identity={item.id} data-testid="needs-chip">
+            <NavIcon name={ENTITY_KINDS[kind].icon} />
+            <span className="echip__label">{item.label}</span>
+          </Link>
+        )
+        : kind !== null && item.id !== null
         ? <EntityChip kind={kind} identity={item.id} label={item.label} parent={item.parent} testid="needs-chip" />
         : item.key.startsWith('limit:') || item.key === 'trial'
           ? <Link className="needs__link" href="/plans">{item.label}</Link>
@@ -101,7 +123,7 @@ export function NeedsYou({ compact = false }: { compact?: boolean }): React.Reac
             </h3>
             {failed.has(s.key)
               ? <p className="needs__unread" role="status">Could not be read</p>
-              : <ul className="needs__items">{items.map((item) => <Item key={item.key} item={item} />)}</ul>}
+              : <ul className="needs__items">{items.map((item) => <Item key={item.key} item={item} source={s.key} />)}</ul>}
           </div>
         );
       })}
