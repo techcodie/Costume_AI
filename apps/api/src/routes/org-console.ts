@@ -29,6 +29,7 @@
  * member removal, invitation resend and revoke, hand-over offered and
  * accepted, branding. The names are listed in the build log.
  */
+import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
@@ -347,7 +348,8 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
       totalBytes: rows.reduce((n, r) => n + Number(r.size), 0),
       files: rows.length,
       byKind: [...byKind.values()].sort((a, b) => b.bytes - a.bytes || a.kind.localeCompare(b.kind)),
-      largest: largest.map((r) => ({ kind: r.kind, name: r.name, bytes: Number(r.size), href: r.href })),
+      // `id` names the stored object without showing its key, so a list can be keyed by identity.
+      largest: largest.map((r) => ({ id: createHash('sha256').update(r.key).digest('hex').slice(0, 16), kind: r.kind, name: r.name, bytes: Number(r.size), href: r.href })),
     };
   }));
 

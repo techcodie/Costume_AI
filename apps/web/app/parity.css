@@ -27,6 +27,7 @@
  * @prefix care         lrv          rol          caih         legal
  * @prefix crp          ppk          scrt         ebk          lsk          suv
  * @prefix bodyv
+ * @prefix ops
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2824,4 +2825,46 @@ html[data-nav='rail'] .plan-chip { display: none; }
 @media print {
   .bodyv__sheet .print-sheet__toolbar { display: none; }
   .bodyv__card-table tr, .bodyv__card-figure { break-inside: avoid; }
+}
+
+/* ── Update 5, Prompt 16: the studio's control room and the platform console (ops) ── */
+.ops__tabs { display: flex; flex-wrap: wrap; gap: var(--space-xs); border-bottom: 1px solid var(--rule-soft); margin: 0 0 var(--space-md); }
+.ops__tab { appearance: none; border: 0; background: none; padding: var(--space-sm) var(--space-md); font: inherit; color: var(--ink-secondary);
+  border-bottom: 2px solid transparent; cursor: pointer; }
+.ops__tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.ops__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md); margin: 0 0 var(--space-lg); }
+.ops__card { background: var(--panel); border: 1px solid var(--rule-soft); border-radius: var(--radius-card); padding: var(--space-md); }
+.ops__card h4 { margin: 0 0 var(--space-xs); font-size: var(--size-meta); color: var(--ink-label); font-weight: 600; }
+.ops__figure { font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink); }
+.ops__meter { height: 6px; border-radius: 3px; background: var(--rule-faint); overflow: hidden; margin-top: var(--space-xs); }
+.ops__meter > span { display: block; height: 100%; background: var(--accent); }
+.ops__list { list-style: none; margin: 0; padding: 0; }
+.ops__list > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--rule-faint); }
+.ops__list > li > .ops__grow { flex: 1 1 240px; min-width: 0; }
+.ops__muted { color: var(--ink-muted); font-size: var(--size-meta); }
+.ops__state { font-size: var(--size-meta); padding: 2px var(--space-sm); border-radius: var(--radius); background: var(--surface); color: var(--ink-secondary); }
+.ops__state--ok, .ops__state--ready { color: var(--good-ink); }
+.ops__state--failing, .ops__state--off { color: var(--warn-ink); }
+.ops__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-sm); margin: var(--space-sm) 0; }
+.ops__form label { display: flex; flex-direction: column; gap: var(--space-xs); font-size: var(--size-meta); color: var(--ink-label); }
+.ops__reason { display: flex; flex-direction: column; gap: var(--space-xs); font-size: var(--size-meta); color: var(--ink-label); margin: var(--space-sm) 0; max-width: 520px; }
+.ops__danger { border-color: var(--warn-ink); }
+.ops__off { margin: var(--space-sm) 0; padding: var(--space-sm) var(--space-md); border-radius: var(--radius); background: var(--highlight); color: var(--highlight-ink); }
+.ops__announce { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm);
+  margin: 0 0 var(--space-sm); padding: var(--space-sm) var(--space-md); border-radius: var(--radius); background: var(--panel); border: 1px solid var(--rule-soft); color: var(--ink-body); }
+.ops__announce--warning { background: var(--highlight); color: var(--highlight-ink); }
+.ops__console { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.ops__menu { display: flex; flex-direction: column; gap: 2px; position: sticky; top: var(--space-md); }
+.ops__menu-item { display: block; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius); color: var(--ink-secondary); text-decoration: none; }
+.ops__menu-item:hover { background: var(--surface); color: var(--ink); }
+.ops__menu-item--on { background: var(--surface); color: var(--ink); font-weight: 600; }
+.ops__body { min-width: 0; }
+.ops__strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; max-width: 160px; }
+.ops__strip > span { height: 14px; border-radius: 2px; background: var(--rule-faint); }
+.ops__strip > .ops__day--ok { background: var(--good-ink); }
+.ops__strip > .ops__day--failing { background: var(--warn-ink); }
+.ops__strip > .ops__day--not_set_up { background: var(--ink-tertiary); }
+@media (max-width: 1023px) {
+  .ops__console { grid-template-columns: minmax(0, 1fr); }
+  .ops__menu { position: static; flex-direction: row; flex-wrap: wrap; }
 }

@@ -188,3 +188,18 @@ export function watchDoc(key: string, onChange: () => void, self = ''): () => vo
   };
   return () => ch.close();
 }
+
+/**
+ * How much this browser still keeps (Update 5, Prompt 16a: the control room's
+ * Data tab shows the import bridge's state). Null when the store cannot be
+ * read — unread is not "nothing kept".
+ */
+export async function keptCounts(): Promise<{ docs: number; files: number } | null> {
+  try {
+    const docs = await run(DOCS, 'readonly', (s) => s.count());
+    const files = await run(FILES, 'readonly', (s) => s.count());
+    return { docs, files };
+  } catch {
+    return null;
+  }
+}
