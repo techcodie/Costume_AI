@@ -2,14 +2,16 @@
 
 /**
  * A PAGE'S GUIDE (preview36 layer 30: "section banners"). A band under the
- * page title with the page's three steps, which the viewer can hide.
+ * page title, which the viewer can hide.
  *
- * ── THE WORDS ARE lib/help.ts's ──
+ * ── THE HTML'S WORDS WHERE THEY ARE TRUE (D42; Update 5, Prompt 13g) ──
  *
- * The design wrote its own banner text for each section, and several of those
- * sentences describe things this app does not do ("Generate", "lookbooks and
- * posters"). The steps shown here are the Help panel's, written for what each
- * page does today, so the banner and the panel cannot disagree.
+ * Where the HTML's banner (`SB`) is true of the page, the band shows it as
+ * the HTML draws it: "Section guide", the title, its sentence, "✦ Ask Costume
+ * AI" and Hide, and its three tiles (lib/section-banners.ts). Where a sentence
+ * still claims something this app does not do ("Generate", "lookbooks and
+ * posters"), the band keeps the Help panel's three steps (`lib/help.ts`),
+ * written for what the page does today, so it cannot claim more than the page.
  *
  * ── HIDING ──
  *
@@ -29,6 +31,7 @@ import { useEffect, useState } from 'react';
 
 import { navItem } from '../lib/nav';
 import { researchHref } from '../lib/research-tags';
+import { SECTION_BANNERS } from '../lib/section-banners';
 import { setGuideHidden } from '../lib/themes';
 
 type Tagged = { state: 'loading' } | { state: 'none' } | { state: 'unread' } | { state: 'ok'; count: number };
@@ -72,23 +75,40 @@ export function SectionGuide({ page, title, steps, member = true }: {
   useEffect(() => { setHydrated(true); }, []);
   const at = navItem(page);
   const tagged = useTagged(page, member && at !== undefined && at.href !== undefined && !at.href.startsWith('/admin'));
+  const banner = SECTION_BANNERS[page];
+  const shownTitle = banner?.title ?? title;
   return (
     <section
-      className="sguide"
+      className={banner === undefined ? 'sguide' : 'sguide sguide--banner'}
       data-sguide={page}
-      aria-label={`Guide: ${title}`}
+      aria-label={`Guide: ${shownTitle}`}
       data-testid="section-guide"
+      data-words={banner === undefined ? 'help' : 'banner'}
       /* Whether the band has asked about tagged research yet, so a test waits for the answer instead of reading an absence too early. */
       data-research={tagged.state === 'ok' ? (tagged.count > 0 ? 'tagged' : 'none') : tagged.state}
     >
       <style>{`html[data-guides-hidden~="${page}"] .sguide[data-sguide="${page}"]{display:none}`}</style>
       <div className="sguide__head">
-        <span className="sguide__kicker">Guide</span>
-        <b className="sguide__title">{title}</b>
+        <span className="sguide__kicker">{banner === undefined ? 'Guide' : 'Section guide'}</span>
+        <b className="sguide__title">{shownTitle}</b>
       </div>
-      <ol className="sguide__steps">
-        {steps.map((step) => <li key={step} className="sguide__step">{step}</li>)}
-      </ol>
+      {banner === undefined ? (
+        <ol className="sguide__steps">
+          {steps.map((step) => <li key={step} className="sguide__step">{step}</li>)}
+        </ol>
+      ) : (
+        <>
+          <p className="sguide__line" data-testid="section-guide-line">{banner.line}</p>
+          <ul className="sguide__tiles" aria-label={`${shownTitle}, in three parts`}>
+            {banner.tiles.map(([icon, caption]) => (
+              <li key={caption} className="sguide__tile" data-testid="section-guide-tile">
+                <span className="sguide__tile-icon" aria-hidden="true">{icon}</span>
+                <small>{caption}</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <div className="sguide__acts">
         {tagged.state === 'ok' && tagged.count > 0 ? (
           <a className="sguide__research" href={researchHref({ kind: 'menu', ref: page })} data-testid="section-guide-research" data-count={tagged.count}>
@@ -99,7 +119,7 @@ export function SectionGuide({ page, title, steps, member = true }: {
         ) : null}
         {/* preview36's banner carried "Ask Costume AI": the helper, as a page, from here. */}
         {page === 'ask' ? null : (
-          <a className="sguide__hide sguide__ask" href={`/ask?from=${encodeURIComponent(page)}`} data-testid="section-guide-ask">Ask</a>
+          <a className="sguide__hide sguide__ask" href={`/ask?from=${encodeURIComponent(page)}`} data-testid="section-guide-ask">{banner === undefined ? 'Ask' : '✦ Ask Costume AI'}</a>
         )}
         <button
           type="button"

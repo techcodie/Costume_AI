@@ -2622,3 +2622,10 @@ a.rsch__cite:hover { border-color: var(--accent); }
 .suv__size-table { margin: 0; }
 .suv__table-title { font-weight: 700; color: var(--ink-secondary); }
 .suv__source { margin: 6px 0 0; font-size: 12px; color: var(--ink-muted); }
+
+/* ── Update 5, Prompt 13g: the HTML's section banner in the guide band, where its words are true ── */
+.sguide__line { flex: 1 1 260px; margin: 0; font-size: 13.5px; color: var(--ink-body); }
+.sguide__tiles { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sguide__tile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 84px; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--rule-faint); }
+.sguide__tile-icon { font-size: 18px; line-height: 1; }
+.sguide__tile small { font-size: 11.5px; color: var(--ink-secondary); text-align: center; }
