@@ -4,6 +4,10 @@
  * The scene is chosen by IDENTITY from the API — a printed number and its id
  * — never by its position in a list, and the assertion is that the panel
  * opened on that id.
+ *
+ * Since Update 5, Prompt 15c the palette's results come from the server and a
+ * scene result carries its KEY (`p:<fingerprint>`), opened through
+ * `/scenes/<key>`, which lands Scene Studio on the row the key names today.
  */
 import { expect, test } from '@playwright/test';
 
@@ -26,7 +30,7 @@ test.describe('the command palette', () => {
     expect(drafts.scripts).toHaveLength(1);
     const scriptId = drafts.scripts.find(() => true)?.id ?? '';
     const scenes = await (await page.request.get(`/api/scripts/${scriptId}/scenes?limit=200`)).json() as {
-      scenes: { id: string; displayNumber: string | null }[];
+      scenes: { id: string; fingerprint: string; displayNumber: string | null }[];
     };
     const panel = page.getByTestId('scene-panel');
     const opened = (await panel.count()) > 0 ? await panel.getAttribute('data-scene-id') : null;
@@ -40,7 +44,7 @@ test.describe('the command palette', () => {
     await expect(page.getByTestId('cmdk-status')).toBeEmpty({ timeout: 15_000 });
     await input.pressSequentially(target?.displayNumber ?? '', { delay: 20 });
 
-    const option = page.locator(`[data-result="scene:${target?.id ?? ''}"]`);
+    const option = page.locator(`[data-result="scene:p:${target?.fingerprint ?? ''}"]`);
     await expect(option).toBeVisible();
     await expect(option).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Enter');
