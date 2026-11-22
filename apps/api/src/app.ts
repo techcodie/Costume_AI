@@ -8,7 +8,9 @@
  */
 import process from 'node:process';
 
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, {
+  type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions,
+} from 'fastify';
 import fastifyJwt from '@fastify/jwt';
 import postgres from 'postgres';
 
@@ -24,6 +26,8 @@ import {
   type OrgTx,
 } from './org-context.js';
 import { recordUsage, type UsageRecord } from './spend/usage.js';
+import { requestForLog } from './log-redact.js';
+import { REQUEST_ID_HEADER, requestIdFor } from './request-id.js';
 import type { AuthConfig } from './auth/boot.js';
 import { LoginThrottle, type ThrottleConfig } from './auth/throttle.js';
 import { GUEST_REFUSED, guestMayReach, MembershipRoles } from './auth/guests.js';
@@ -393,8 +397,27 @@ export interface OrgRouteOptions {
   };
 }
 
+/**
+ * The logger, with the request serializer that keeps URL-borne secrets out of
+ * the log (log-redact.ts) — Update 5, Prompt 19.2. `true` and a test's stream
+ * get the same serializers, so what a test reads is what production writes.
+ */
+function loggerOptions(logger: ServerOptions['logger']): FastifyServerOptions['logger'] {
+  if (logger === undefined || logger === false) return false;
+  const serializers = { req: requestForLog };
+  return logger === true ? { serializers } : { stream: logger.stream, serializers };
+}
+
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({
+    logger: loggerOptions(options.logger),
+    // The web app's id for this request when it sent a usable one (request-id.ts), so one id names it in both logs.
+    genReqId: (raw) => requestIdFor(raw.headers[REQUEST_ID_HEADER]),
+  });
+  // First of the onRequest hooks, so a refusal (the 401 below) carries the id too.
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header(REQUEST_ID_HEADER, request.id);
+  });
 
   // max defaults to 10. The tests drive this to 1 to force reuse.
   const sql = postgres(options.databaseUrl, {
