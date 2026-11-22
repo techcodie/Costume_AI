@@ -15,8 +15,8 @@
  * `lib/body-girth.ts` stays the one girth model, and this module reads it.
  */
 import type { BodyRegion, SimulationBodyKind, SpecificationPom } from './api';
-import { bodyByRegion, regionForPom } from './fit';
-import { GIRTH_SPLIT, SECTION_DEPTH, girthFactors, type GirthKey } from './body-girth';
+import { bodyByRegion, regionForPom, type RegionBody } from './fit';
+import { GIRTH_SPLIT, SECTION_DEPTH, frontWidthCm, girthFactors, type GirthKey } from './body-girth';
 
 export const BODY_KINDS: readonly SimulationBodyKind[] = ['man', 'woman', 'kid'];
 
@@ -273,7 +273,18 @@ export function computeScales(
 ): ScaleResult {
   /* ONE aggregation rule, in lib/fit.ts, so the figure and the measurement
      table can never average the same measurements differently. */
-  const sums = bodyByRegion(poms, baseSizeLabel);
+  return scalesFromBody(bodyByRegion(poms, baseSizeLabel), baseline);
+}
+
+/**
+ * The same arithmetic, from a body already aggregated per region — a
+ * specification's POMs through `bodyByRegion` (above), or a person's own
+ * numbers through `drawBody` (below). One body of code for both, so the croquis
+ * and the Body view cannot scale the same centimetres differently.
+ */
+export function scalesFromBody(
+  sums: Partial<Record<BodyRegion, RegionBody>>, baseline: Record<SimulationRegion, number>,
+): ScaleResult {
   const scales = {} as Record<SimulationRegion, AxisScale>;
   const actualCm: Partial<Record<SimulationRegion, number>> = {};
   const driven = new Set<SimulationRegion>();
@@ -1318,5 +1329,298 @@ export function bodyOutline(
         rx: f.headRX * 0.34, ry: f.headRY * 0.28,
       },
     },
+  };
+}
+
+/* ══ DRAWBODY — A PERSON'S BODY, FROM THEIR OWN NUMBERS (Update 5, Prompt 14a) ══
+ *
+ * The one entry point the Body view draws through. It takes the numbers a team
+ * keeps for a person (0131's columns, in centimetres), a build and a view, and
+ * returns the croquis's own figure for them: the same baselines, the same girth
+ * split, the same leg falloff, the same paths. Nothing here is a second model of
+ * a body; it is the croquis asked about a person instead of a specification.
+ *
+ * ── WHICH NUMBER DRIVES WHICH REGION (Appendix I of the pack) ──
+ *
+ *   neck, shoulder width, chest, waist, hips, thigh, knee, ankle, inseam
+ *                         drive the croquis region of the same name;
+ *   sleeve length         drives `sleeve`; arm length drives it only when no
+ *                         sleeve length was recorded;
+ *   knee, ankle           follow the thigh when missing (`LEG_FALLOFF`), and say so;
+ *   height                is the figure's SCALE: a rule from crown to floor,
+ *                         labelled with the height. The croquis's builds carry no
+ *                         stature of their own, so stretching the drawing against
+ *                         a height nobody sourced would be inventing one;
+ *   back length           is printed, never drawn (`length` stays the build's);
+ *   the rest              (head, the bust bands, bicep, wrist, calf, outseam,
+ *                         weight) are printed beside the figure, not drawn.
+ *
+ * Making a printed number a drawn one is a change to this module and its tests,
+ * never to a screen.
+ *
+ * ── WHAT IT REFUSES ──
+ *
+ * A number that is not a positive, finite length throws, naming the field: the
+ * Body view catches that and lists the saved numbers instead of drawing a body
+ * nobody measured. A drawn body is never guessed: choosing the build is the
+ * caller's job (D48), and an unmeasured person is not drawn at all.
+ */
+
+/** 0131's columns and the older eleven, in centimetres (weight in kilograms). */
+export interface BodyNumbers {
+  heightCm?: number | null;
+  weightKg?: number | null;
+  headCm?: number | null;
+  neckCm?: number | null;
+  shoulderWidthCm?: number | null;
+  chestCm?: number | null;
+  upperBustCm?: number | null;
+  underBustCm?: number | null;
+  waistCm?: number | null;
+  hipsCm?: number | null;
+  sleeveLengthCm?: number | null;
+  armLengthCm?: number | null;
+  bicepCm?: number | null;
+  wristCm?: number | null;
+  backLengthCm?: number | null;
+  thighCm?: number | null;
+  kneeCm?: number | null;
+  calfCm?: number | null;
+  ankleCm?: number | null;
+  inseamCm?: number | null;
+  outseamCm?: number | null;
+}
+
+export type BodyNumberField = keyof BodyNumbers;
+
+/** The build a person is drawn on. The croquis calls a child's build `kid`. */
+export type FigureBuild = 'man' | 'woman' | 'child';
+
+export type DrawnView = 'front' | 'side' | 'back';
+
+/** Where a region's drawn centimetres came from. */
+export type RegionSource = 'measured' | 'build' | 'follows-thigh';
+
+export const BUILD_KIND: Record<FigureBuild, SimulationBodyKind> = { man: 'man', woman: 'woman', child: 'kid' };
+
+/** Which of a person's numbers drives each croquis region, in authority order. */
+export const REGION_FIELDS: Readonly<Record<SimulationRegion, readonly BodyNumberField[]>> = {
+  neck: ['neckCm'],
+  shoulder: ['shoulderWidthCm'],
+  chest: ['chestCm'],
+  waist: ['waistCm'],
+  hip: ['hipsCm'],
+  sleeve: ['sleeveLengthCm', 'armLengthCm'],
+  inseam: ['inseamCm'],
+  thigh: ['thighCm'],
+  knee: ['kneeCm'],
+  ankle: ['ankleCm'],
+  /* A garment's length, not a person's: back length is printed, not drawn. */
+  length: [],
+};
+
+export interface DrawnRegion {
+  region: SimulationRegion;
+  /** The centimetres the drawing used — the measurement itself, the build's
+   * figure, or what the thigh gives a knee or an ankle. Never clamped. */
+  drawnCm: number;
+  source: RegionSource;
+  /** The drawing is at its limit here; `drawnCm` is unaffected. */
+  clamped: boolean;
+  /** The number this region was drawn from, when it was measured. */
+  from: BodyNumberField | null;
+  /** For a girth, the front width that loop draws at, in centimetres
+   * (`lib/body-girth.ts`); null for a length or a span. */
+  widthCm: number | null;
+}
+
+export interface DrawnCallout {
+  region: SimulationRegion;
+  side: 'left' | 'right';
+  /** Where the region is on the drawn body, in the figure's own coordinates. */
+  anchor: { x: number; y: number };
+}
+
+/** One path of a drawn body, named by what it is. */
+export interface DrawnPath { key: string; d: string; part: 'body' | 'detail' | 'back' }
+
+export interface DrawnBody {
+  view: DrawnView;
+  build: FigureBuild;
+  viewBox: string;
+  figure: Figure;
+  /** The body, then its marks, in paint order. */
+  paths: DrawnPath[];
+  ellipses: BodyOutline['ellipses'];
+  /** Every croquis region, head to toe. */
+  regions: DrawnRegion[];
+  callouts: DrawnCallout[];
+  /** The figure's scale, when a height was measured: a rule from the crown to
+   * the floor, labelled with the height. */
+  height: { cm: number; x: number; top: number; bottom: number } | null;
+  /** The torso's right edge, shoulder to pelvis — the points its path is drawn
+   * through — so a claim about a height on the body is checkable as numbers. */
+  torso: { x: number; y: number }[];
+  /** Named levels on the drawn body: the lower ribs, where the under-bust is,
+   * and the waist. */
+  levels: { underBust: number; waist: number };
+}
+
+/** The figure's coordinate space — the croquis's own. */
+export const BODY_VIEWBOX = '0 0 200 250';
+
+function usableNumber(field: BodyNumberField, value: number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`drawBody: ${field} must be a positive length, got ${String(value)}`);
+  }
+  return value;
+}
+
+/**
+ * The back's own details, drawn over the FRONT's outline: one body, two sides,
+ * as `lib/body-views.ts` does for the engine. Placed from the shoulder width
+ * and the torso's own levels, never measured — nothing here measures a back.
+ *
+ *   spine  the centre line from the nape to the small of the back
+ *   blades one each side, their inner edge at half the shoulder's half-width
+ *          (`BLADE_SPREAD` in lib/body-views.ts), from just under the shoulder
+ *          line to just below the chest line
+ *   seat   the fold where the seat meets the thigh, at the top of the legs
+ */
+export function backDetails(f: Figure): { spine: string; blades: SidePaths<string>; seat: string } {
+  const { cx } = f;
+  const nape = f.neckTop + f.neckH * 0.55;
+  const bladeTop = f.shoulderY + (f.chestY - f.shoulderY) * 0.2;
+  const bladeBottom = f.chestY + (f.waistY - f.chestY) * 0.25;
+  const inner = (f.shoulderW / 2) * 0.5;
+  const blade = (side: 1 | -1): string => {
+    const x = cx + side * inner;
+    const out = cx + side * (inner + f.shoulderW * 0.14);
+    return `M ${x} ${bladeTop} Q ${out} ${(bladeTop + bladeBottom) / 2}, ${x + side * 1.5} ${bladeBottom}`;
+  };
+  return {
+    spine: `M ${cx} ${nape} L ${cx} ${f.hipY - 4}`,
+    blades: { right: blade(1), left: blade(-1) },
+    seat: `M ${cx - f.hipW * 0.34} ${f.legTopY + 1} Q ${cx} ${f.legTopY + 6}, ${cx + f.hipW * 0.34} ${f.legTopY + 1}`,
+  };
+}
+
+/**
+ * A PERSON'S BODY, DRAWN.
+ *
+ * Pure: no React, no DOM, no clock, no randomness — the same input gives the
+ * same paths, byte for byte. Throws on a number that is not a positive length.
+ */
+export function drawBody(input: { numbers: BodyNumbers; build: FigureBuild; view: DrawnView }): DrawnBody {
+  const { numbers, build, view } = input;
+  const kind = BUILD_KIND[build];
+  const baseline = BASELINES[kind];
+  const ratios = {} as Record<SimulationRegion, number>;
+  for (const region of Object.keys(baseline) as SimulationRegion[]) ratios[region] = regionRatio(baseline, region);
+
+  /* Every number is checked, drawn or printed: a malformed weight is as much a
+     sign of a broken record as a malformed chest. */
+  for (const field of Object.keys(numbers) as BodyNumberField[]) usableNumber(field, numbers[field]);
+
+  /* The person's numbers as the croquis's per-region aggregate — one value
+     each, so `bodyByRegion`'s mean is that value exactly. */
+  const sums: Partial<Record<BodyRegion, RegionBody>> = {};
+  const fromField: Partial<Record<SimulationRegion, BodyNumberField>> = {};
+  for (const region of REGIONS_TOP_TO_BOTTOM) {
+    for (const field of REGION_FIELDS[region]) {
+      const value = usableNumber(field, numbers[field]);
+      if (value === null) continue;
+      sums[region] = { cm: value, count: 1, firstPomId: field };
+      fromField[region] = field;
+      break;
+    }
+  }
+  const { scales, driven, clamped, effectiveCm } = scalesFromBody(sums, baseline);
+
+  /* The back is the front's outline: the same widths, the same scales. */
+  const drawnAs: 'front' | 'side' = view === 'side' ? 'side' : 'front';
+  const figure = buildFigure(scales, ratios, drawnAs, kind);
+  const outline = bodyOutline(figure, drawnAs, kind, ratios);
+  const p = outline.paths;
+
+  const paths: DrawnPath[] = [];
+  const add = (key: string, d: string, part: DrawnPath['part']): void => { paths.push({ key, d, part }); };
+  /* Paint order is the silhouette's: far limbs, the neck, the near leg, the
+     torso, the profile's near arm, the head, then the marks. */
+  if (drawnAs === 'front') {
+    add('arm-left', p.arms.left.limb, 'body');
+    add('hand-left', p.arms.left.hand, 'body');
+    add('thumb-left', p.arms.left.thumb, 'body');
+    add('arm-right', p.arms.right.limb, 'body');
+    add('hand-right', p.arms.right.hand, 'body');
+    add('thumb-right', p.arms.right.thumb, 'body');
+    add('leg-left', p.legs.left.limb, 'body');
+    add('foot-left', p.legs.left.foot, 'body');
+  }
+  add('neck', p.neck, 'body');
+  add('leg-right', p.legs.right.limb, 'body');
+  add('foot-right', p.legs.right.foot, 'body');
+  add('torso', p.torso, 'body');
+  if (drawnAs === 'side') {
+    add('arm-right', p.arms.right.limb, 'body');
+    add('hand-right', p.arms.right.hand, 'body');
+    add('thumb-right', p.arms.right.thumb, 'body');
+  }
+  add('head', p.head, 'body');
+  if (view === 'front') {
+    add('brow-left', p.face.browLeft, 'detail');
+    add('brow-right', p.face.browRight, 'detail');
+    add('nose', p.face.nose, 'detail');
+    add('mouth', p.face.mouth, 'detail');
+  }
+  if (view !== 'back') {
+    add('hairline', p.hairline, 'detail');
+    add('collar', p.anatomy.shoulder, 'detail');
+    add('waistline', p.anatomy.waist, 'detail');
+    add('hipline', p.anatomy.hip, 'detail');
+  }
+  add('knee-right', p.anatomy.knees.right, 'detail');
+  if (drawnAs === 'front') add('knee-left', p.anatomy.knees.left, 'detail');
+  if (view === 'back') {
+    const back = backDetails(figure);
+    add('spine', back.spine, 'back');
+    add('blade-left', back.blades.left, 'back');
+    add('blade-right', back.blades.right, 'back');
+    add('seat', back.seat, 'back');
+  }
+
+  const regions: DrawnRegion[] = REGIONS_TOP_TO_BOTTOM.map((region) => {
+    const drawnCm = effectiveCm[region];
+    const girth = GIRTH_OF[region];
+    return {
+      region,
+      drawnCm,
+      source: driven.has(region) ? 'measured' : followedFrom(region, driven) !== null ? 'follows-thigh' : 'build',
+      clamped: clamped.has(region),
+      from: fromField[region] ?? null,
+      widthCm: girth === undefined || !CIRCUMFERENCE_REGIONS.has(region) ? null : frontWidthCm(girth, drawnCm),
+    };
+  });
+
+  const callouts: DrawnCallout[] = REGIONS_TOP_TO_BOTTOM.map((region) => {
+    const side = CALLOUT_SIDE[region];
+    const a = figure.anchor[region];
+    return { region, side, anchor: side === 'left' ? { x: figure.cx - (a.x - figure.cx), y: a.y } : { x: a.x, y: a.y } };
+  });
+
+  const heightCm = usableNumber('heightCm', numbers.heightCm);
+  return {
+    view,
+    build,
+    viewBox: BODY_VIEWBOX,
+    figure,
+    paths,
+    ellipses: outline.ellipses,
+    regions,
+    callouts,
+    height: heightCm === null ? null : { cm: heightCm, x: 188, top: figure.headCy - figure.headRY, bottom: figure.footY },
+    torso: outline.torso.right.map((pt) => ({ x: pt.x, y: pt.y })),
+    levels: { underBust: outline.torso.lowerRibY, waist: figure.waistY },
   };
 }
