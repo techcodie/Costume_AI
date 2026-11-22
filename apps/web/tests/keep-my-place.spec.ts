@@ -122,6 +122,8 @@ test('the roster keeps its search in the URL, through opening a character and Ba
   }
   await useSession(context, org);
   await page.goto('/characters');
+  // Typed once React has hydrated (the sidebar's menu button is enabled at that moment).
+  await expect(page.getByTestId('sidebar-menu')).toBeEnabled();
   // More than one key: a field that lost focus per keystroke would keep only the first.
   await page.getByTestId('characters-search').pressSequentially('Ves', { delay: 20 });
   await expect(page).toHaveURL(/\?q=Ves$/);
