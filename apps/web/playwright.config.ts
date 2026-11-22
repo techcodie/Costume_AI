@@ -323,6 +323,15 @@ export default defineConfig({
       env: {
         NEXT_DIST_DIR: DIST_DIR,
         API_BASE_URL: `http://localhost:${API_PORT}`,
+        /*
+         * THE PAGE POLICY'S TWO CONFIGURED ORIGINS (Update 5, Prompt 19.2;
+         * lib/csp.ts). The storage domain is the API's S3_ENDPOINT, the same
+         * expression as the API's above, because the API signs every file URL
+         * against it. The test origin is the stand-in that serves Razorpay's
+         * checkout script and the stock and pin pictures in this suite.
+         */
+        S3_ENDPOINT: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
+        CSP_TEST_ORIGIN: FAKE_SOURCES_ORIGIN,
       },
     },
   ],
