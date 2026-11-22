@@ -5190,17 +5190,53 @@ queries × 10 rounds): `records in the org: 5000; searches timed: 120; p50 48.7 
 id on screen: every rail, chip, search result, Needs you item and activity chip (names come from the record).
 Not yet labelled "at the time" on screen: the published copies and applications.
 
-**Not done** (in order of the prompt): 15c the remaining browser lists; 15f journeys J.1 steps 4–9 and
-J.2–J.7; 15g URL state on the other lists; 15i the 409 `{dependents}` answer and the dialogs; 15j a
-`loading.tsx` per segment beyond the root, and `tests/link-integrity.spec.ts`.
+**Not done:** 15f journeys J.1 steps 4–9 and J.2–J.7 (no specs). Everything else listed as missing in
+the first round was built in the continuation below.
+
+**Continuation (23 November, after `dbd5bbd4`).**
+
+- 15i: `apps/api/src/dependents.ts` counts what depends on a record. A workshop's delete now refuses with
+  409 `{ dependents: [{ kind, noun, count }] }` for EVERY table whose foreign key RESTRICTs it — before, only
+  costume assignments were counted, and a request, an order or a quote reached the delete and failed as a 500.
+  The directory's refusal shows the counted sentence. `GET /v1/entities/:kind/:id/dependents` answers
+  blocking / cascading / kept; the actor's confirm already listed what goes with it from the directory read.
+- 15j: skeletons for the eight hub segments and Home (`PageSkeleton`). `tests/link-integrity.spec.ts` walks
+  196 route patterns with seeded records and follows every content link (221 distinct): no link answered 404
+  or rendered a not-found panel. Its allowlist of routes no other page's content links to is the audit's
+  finding, one reason per entry: shell-only areas (C.6's 23), other people's own shells (desk, portals,
+  console, Students), kinds with no seeded record, links built in the browser after load, and two old
+  redirecting addresses. Decision: the check reads rendered not-found panels only — Next puts its not-found
+  text into every page's payload, so a text match reported every page.
+- 15c: the last browser lists moved to the server — material requests, inventory, quotes, sales bills (by the
+  client's name), styling saves, fashion laws, research notes, personal clients, closet pieces, brands, shop
+  bookmarks and saved articles. All have server tables; none was invented. `palette-sources.ts` is deleted.
+  Decision: these are searched without trigram indexes — 0132 is already applied on other branches'
+  databases, so an index for them is a later migration's job, not an edit to 0132.
+- 15g: the roster keeps its search and gender filter in the URL; tests for asking before leaving and for a
+  sign-in opening on the remembered production.
+- The costume sheet reads a default `{}` config as an empty costume instead of throwing (was "found, not fixed").
+
+```
+apps/api  vitest — dependents, vendors
+ Test Files  2 passed (2)
+      Tests  20 passed (20)
+apps/api  vitest — search, entities (after the moved kinds)
+ Test Files  2 passed (2)
+      Tests  14 passed (14)
+apps/web  playwright — link-integrity, palette-search, command-palette, links-from-registry, keep-my-place,
+          connected-rails (two earlier attempts timed out building the web server on a loaded machine)
+  1 failed
+  22 passed (2.6m)
+          the roster URL test typed before hydration — fixed in 1aa235d2
+apps/web  playwright — keep-my-place (on 1aa235d2)
+  5 passed (1.0m)
+```
 
 **Left for Prompt 16 to connect.** Settings' organisation feed reads `GET /v1/activity-log`; production
 archived/restored should call `recordActivity` (Appendix H); Needs you does not yet know an archived
 production or a disabled person; data health is shown by 16's Data tab.
 
-**Found, not fixed.** The costume sheet throws on a costume whose `config` is the column default `{}`
-(`TypeError … reading 'garment'`): the API always normalises, but a row written around it breaks the page.
-Scene Studio selects only parsed scenes from `?scene=`, so a merged or added scene opens on its script.
+**Found, not fixed.** Scene Studio selects only parsed scenes from `?scene=`, so a merged or added scene opens on its script.
 
 **Changes to Ritik's areas** (`packages/**`, `apps/api/**`), for his review: `packages/db/migrations/0132_connections.sql`,
 `src/schema.ts`, `test/constraints.test.ts`; new `apps/api/src/entities.ts`, `activity.ts`, `connections/*`,

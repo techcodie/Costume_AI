@@ -62,3 +62,77 @@ test('switching production is remembered for the person, not only the browser', 
     await sql.end({ timeout: 5 });
   }
 });
+
+test('leaving with an unsent edit asks first', async ({ page, context }) => {
+  const org = await seedOrg('keep-place-unsent');
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  let vendor = '';
+  try {
+    vendor = (await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${org.orgId}, 'Unsent Stitch', ${org.userId}) returning id`)[0]?.id ?? '';
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await useSession(context, org);
+  await page.goto(`/vendors/${vendor}?details=open`);
+  await expect(page.getByTestId('workshop-details')).toBeVisible();
+  const asked: string[] = [];
+  page.on('dialog', (d) => { asked.push(d.type()); void d.dismiss(); });
+  // Typed key by key, and the reload is asked for at once — before the save's debounce has sent it.
+  await page.getByTestId('workshop-tagline').pressSequentially('Hand-finished', { delay: 10 });
+  await page.reload({ timeout: 3_000 }).catch(() => null);
+  await expect.poll(() => asked).toContain('beforeunload');
+});
+
+test('a sign-in opens on the production last switched to, on any device', async ({ page }) => {
+  // The bootstrap account (playwright.config.ts AUTH_*), signed in through the real form.
+  const ORG = 'a11ce000-0000-4000-8000-000000000002';
+  const USER = 'a11ce000-0000-4000-8000-000000000001';
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  let second = '';
+  try {
+    second = (await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Remembered Feature') returning id`)[0]?.id ?? '';
+    await sql`insert into user_preferences (org_id, user_id, key, value, created_by)
+      values (${ORG}, ${USER}, 'context.project', ${sql.json({ projectId: second })}, ${USER})
+      on conflict (org_id, user_id, key) do update set value = excluded.value`;
+    await page.goto('/sign-in?next=%2Fprojects');
+    await page.getByTestId('sign-in-email').fill('e2e@costume.test');
+    await page.getByTestId('sign-in-password').fill('e2e-sign-in-password');
+    await page.getByTestId('sign-in-submit').click();
+    await expect(page).toHaveURL(/\/projects$/, { timeout: 20_000 });
+    const cookie = (await page.context().cookies()).find((c) => c.name === 'costume_project');
+    expect(cookie?.value).toBe(second);
+  } finally {
+    // The bootstrap account is shared by other specs: leave it as it was found.
+    await sql`delete from user_preferences where org_id = ${ORG} and user_id = ${USER} and key = 'context.project'`;
+    if (second !== '') await sql`delete from projects where id = ${second}`;
+    await sql.end({ timeout: 5 });
+  }
+});
+
+test('the roster keeps its search in the URL, through opening a character and Back', async ({ page, context }) => {
+  const org = await seedOrg('keep-place-roster');
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  let vesna = '';
+  try {
+    vesna = (await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${org.orgId}, ${org.projectId}, 'VESNA', 'Vesna') returning id`)[0]?.id ?? '';
+    await sql`insert into characters (org_id, project_id, normalized, canonical_name) values (${org.orgId}, ${org.projectId}, 'ALEXEI', 'Alexei')`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await useSession(context, org);
+  await page.goto('/characters');
+  // Typed once React has hydrated (the sidebar's menu button is enabled at that moment).
+  await expect(page.getByTestId('sidebar-menu')).toBeEnabled();
+  // More than one key: a field that lost focus per keystroke would keep only the first.
+  await page.getByTestId('characters-search').pressSequentially('Ves', { delay: 20 });
+  await expect(page).toHaveURL(/\?q=Ves$/);
+  const card = page.locator(`[data-testid="character-card"][data-character="${vesna}"]`);
+  await expect(card).toBeVisible();
+  await card.click();
+  await expect(page).toHaveURL(new RegExp(`/characters/${vesna}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(/\/characters\?q=Ves$/);
+  await expect(page.getByTestId('characters-search')).toHaveValue('Ves');
+  await expect(card).toBeVisible();
+});

@@ -13,7 +13,7 @@
  * measurement record exists, and the parser's counts are shown as they are.
  */
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Character } from '../lib/api';
@@ -37,8 +37,27 @@ const VIEW_KEY = 'characters-view';
 
 export function CharacterLibrary({ characters, profiles }: { characters: Character[]; profiles: Profile[] }): React.ReactElement {
   const byId = useMemo(() => new Map(profiles.map((p) => [p.characterId, p])), [profiles]);
-  const [query, setQuery] = useState('');
-  const [gender, setGender] = useState<Gender | 'none' | 'all'>('all');
+  /* Update 5, Prompt 15g: the search and the gender filter live in the URL
+     (`?q=&gender=`), so Back returns to the same list and a filtered roster can
+     be shared as a link. The field keeps its own state while typing; the URL
+     follows it (replace, never push: a filter refines this place). */
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const listRouter = useRouter();
+  const startGender = params.get('gender');
+  const [query, setQueryState] = useState(params.get('q') ?? '');
+  const [gender, setGenderState] = useState<Gender | 'none' | 'all'>(
+    startGender === 'none' || (startGender !== null && Object.prototype.hasOwnProperty.call(GENDER_LABEL, startGender))
+      ? startGender as Gender | 'none' : 'all');
+  const writeUrl = (q: string, g: Gender | 'none' | 'all'): void => {
+    const next = new URLSearchParams(window.location.search);
+    if (q === '') next.delete('q'); else next.set('q', q);
+    if (g === 'all') next.delete('gender'); else next.set('gender', g);
+    const qs = next.toString();
+    listRouter.replace(qs === '' ? pathname : `${pathname}?${qs}`, { scroll: false });
+  };
+  const setQuery = (v: string): void => { setQueryState(v); writeUrl(v, gender); };
+  const setGender = (g: Gender | 'none' | 'all'): void => { setGenderState(g); writeUrl(query, g); };
   const [view, setView] = useState<'cards' | 'roster'>('cards');
   const [dialog, setDialog] = useState(false);
   useEffect(() => {

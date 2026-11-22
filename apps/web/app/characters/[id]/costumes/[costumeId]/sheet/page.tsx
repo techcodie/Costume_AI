@@ -16,6 +16,7 @@ import {
 } from '../../../../../../lib/units';
 import type {
   CharacterDetail, CharacterMeasurements, Costume, CostumeEmbroidery, MeasurementSpecificationDetail,
+  CostumeConfig,
 } from '../../../../../../lib/api';
 import { FitChecks } from '../../../../../../components/body/BodySizes';
 import { hasGarment, type SpecFit } from '../../../../../../lib/body-sizes';
@@ -233,7 +234,10 @@ export default async function CostumeSheetPage(
 
   const who = character.body;
   const look = costume.body;
-  const config = look.config;
+  /* Update 5, Prompt 15: a costume whose stored config is the column's default
+     `{}` (a row written around the API, which normalises) reads as an empty
+     costume rather than throwing — every part the sheet reads has its empty value. */
+  const config = sheetConfig(look.config);
   const design = config.embroidery;
   const house = projectHouse ?? orgName;
   const scene = look.sceneId === null ? null : who.appearances.find((a) => a.sceneId === look.sceneId) ?? null;
@@ -695,4 +699,19 @@ export default async function CostumeSheetPage(
     </main>
     </ConnectedLayout>
   );
+}
+
+/** The config as the sheet reads it, every part present (CostumeConfig in lib/api.ts). */
+function sheetConfig(raw: Partial<CostumeConfig> | null | undefined): CostumeConfig {
+  const c = raw ?? {};
+  return {
+    colors: { primary: c.colors?.primary ?? null, secondary: c.colors?.secondary ?? null, accent: c.colors?.accent ?? null },
+    fabric: { material: c.fabric?.material ?? null, custom: c.fabric?.custom ?? null },
+    components: {
+      top: c.components?.top ?? null, bottom: c.components?.bottom ?? null,
+      outerwear: c.components?.outerwear ?? null, footwear: c.components?.footwear ?? null,
+    },
+    accessories: Array.isArray(c.accessories) ? c.accessories : [],
+    embroidery: c.embroidery ?? null,
+  };
 }
