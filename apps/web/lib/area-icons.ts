@@ -50,3 +50,21 @@ export const AREA_ICON_FALLBACK: FluentName = 'light-bulb';
 export function areaIcon(key: string | undefined): FluentName {
   return (key === undefined ? undefined : AREA_ICON[key]) ?? AREA_ICON_FALLBACK;
 }
+
+/**
+ * A role-home tile's colour icon (17.4: "role-home tiles"), by where the tile
+ * leads — the same icon the area carries everywhere else. A tile to a look
+ * review (`looks`, filled in per production) takes the performing arts.
+ */
+const TILE_ICON: Readonly<Record<string, FluentName>> = {
+  houses: 'office-building', projects: 'film-frames', looks: 'performing-arts', budget: 'money-bag',
+  reports: 'chart-increasing', designer: 'clapper-board', scene: 'scroll', characters: 'performing-arts',
+  vendors: 'thread', 'tailor-requests': 'inbox-tray', measurements: 'straight-ruler',
+  marketplace: 'convenience-store', gigs: 'megaphone', 'graphic-designers': 'busts-in-silhouette',
+  merchandise: 'shopping-bags', moodboards: 'pushpin', students: 'graduation-cap', 'content-studio': 'books',
+};
+
+export function tileIcon(href: string): FluentName {
+  const first = href.replace(/^\//, '').split(/[/?#]/)[0] ?? '';
+  return TILE_ICON[first] ?? AREA_ICON_FALLBACK;
+}
