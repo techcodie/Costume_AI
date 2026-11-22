@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { addedBy } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
+import { AssignmentBoard } from './AssignmentBoard';
 import { LibraryGrid, type GridField } from './LibraryGrid';
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
@@ -211,6 +212,8 @@ export function AssignmentDetail({ id, projects }: { id: string; projects: reado
             </div>
           ) : (
             <>
+              {/* Appendix J, J.6: a study board started from this assignment. */}
+              <AssignmentBoard title={a.title} instructions={a.instructions} />
               <label className="dcreate__field"><span>Submit a production</span>
                 <select className="pid__select" value={projectId} data-testid="assignment-project" onChange={(e) => setProjectId(e.target.value)}>
                   <option value="">None</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
