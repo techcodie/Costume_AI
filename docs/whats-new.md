@@ -9,6 +9,8 @@ lines.
 
 ## November 2026
 
+- A new look across the studio: navy and gold, colour icons in the Menu bar and beside empty pages, larger page titles, and tabs with a gold underline. The Menu bar stays on one row from a 1024px window up; on a narrower window its right-hand links move into More.
+- The sign-in shows the eight roles on a glass panel beside a navy panel with a moving film-light reel, with a button to pause it; if your device asks for less motion, it stays still. Choose your role, then sign in, or create your account with its five questions.
 - Every character has a body you can see. On a character's Measurements & body tab the figure is drawn from their numbers as you type, on the build you choose (or their recorded gender's), and each number says whether it was measured. The Sizes & Measurements roster shows a small figure for every measured person, and a dashed outline for anyone not measured yet.
 - "Open the fitting workspace" on a character's body opens their own specification with their numbers in it, and each tab of the workspace says what it is for. With no photograph, the body stands on a neutral mannequin, labelled as the engine's standard body.
 - The fit card: print a character's measurements in centimetres and inches, three views of their body and where the numbers came from, with no phone or email on it. A request to a workshop that names a character sends their card; when the numbers change, the request lists what changed and "Send the update" sends a new card and says so in the conversation.
