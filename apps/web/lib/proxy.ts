@@ -5,9 +5,24 @@
  * therefore goes through a Next route handler that reads the cookie and adds
  * the Authorization and X-Org-Id headers. The token never reaches client JS.
  */
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 import { API_BASE, SESSION_COOKIE, type Session } from './api';
+import { logLine } from './log';
+import { REQUEST_ID_HEADER } from './request-id';
+
+/**
+ * This request's id (middleware.ts sets it on every request), or null outside
+ * a request — Update 5, Prompt 19.3. Sent to the API so both tiers log the
+ * same id.
+ */
+async function currentRequestId(): Promise<string | null> {
+  try {
+    return (await headers()).get(REQUEST_ID_HEADER);
+  } catch {
+    return null;
+  }
+}
 
 export async function readSession(): Promise<Session | null> {
   const jar = await cookies();
@@ -29,16 +44,28 @@ export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<ProxyResult<T>> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      ...(init.headers ?? {}),
-      authorization: `Bearer ${session.token}`,
-      'x-org-id': session.orgId,
-      ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
-    },
-    cache: 'no-store',
-  });
+  const requestId = await currentRequestId();
+  const started = Date.now();
+  // The path without its query: a query can carry what somebody typed, and a log line never does.
+  const logged = { reqId: requestId, method: init.method ?? 'GET', path: path.split('?')[0] ?? path };
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: {
+        ...(init.headers ?? {}),
+        authorization: `Bearer ${session.token}`,
+        'x-org-id': session.orgId,
+        ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(requestId === null ? {} : { [REQUEST_ID_HEADER]: requestId }),
+      },
+      cache: 'no-store',
+    });
+  } catch (error) {
+    logLine('error', 'the API did not answer', { ...logged, status: null, ms: Date.now() - started });
+    throw error;
+  }
+  if (response.status >= 500) logLine('error', 'the API answered with an error', { ...logged, status: response.status, ms: Date.now() - started });
   const text = await response.text();
   let body: unknown = null;
   try {

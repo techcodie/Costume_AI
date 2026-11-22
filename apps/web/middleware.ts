@@ -16,10 +16,16 @@
  * theme script. Routes under /api/ answer JSON and files, never pages, and the
  * two file routes set their own sandboxing policy, so the page policy is not
  * put on them.
+ *
+ * ── AND EVERY REQUEST'S ID — Update 5, Prompt 19.3 ──
+ *
+ * Every request, pages and /api/ alike, gets an id (lib/request-id.ts) on the
+ * request and on the response; the API logs under the same id.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { contentSecurityPolicy, cspConfigOrNarrowest, newNonce } from './lib/csp';
+import { REQUEST_ID_HEADER, requestIdFor } from './lib/request-id';
 
 const API_BASE = process.env['API_BASE_URL'] ?? 'http://localhost:3001';
 const TOKEN = 'costume_token';
@@ -29,11 +35,12 @@ const SESSION_ROUTES = /^\/api\/(account|login)(\/|$)/;
 
 type Refreshed = { kind: 'token'; token: string; maxAge: number } | { kind: 'refused' } | null;
 
-async function refreshSession(request: NextRequest): Promise<Refreshed> {
+async function refreshSession(request: NextRequest, requestId: string): Promise<Refreshed> {
   const refresh = request.cookies.get(REFRESH)?.value;
   if (request.cookies.get(TOKEN)?.value || refresh === undefined || refresh === '') return null;
   const upstream = await fetch(`${API_BASE}/v1/auth/refresh`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: refresh }), cache: 'no-store',
+    method: 'POST', headers: { 'content-type': 'application/json', [REQUEST_ID_HEADER]: requestId },
+    body: JSON.stringify({ refreshToken: refresh }), cache: 'no-store',
   }).catch(() => null);
   if (upstream === null) return null;
   if (!upstream.ok) return { kind: 'refused' };
@@ -44,10 +51,12 @@ async function refreshSession(request: NextRequest): Promise<Refreshed> {
 }
 
 export async function middleware(request: NextRequest): Promise<NextResponse> {
-  const refreshed = SESSION_ROUTES.test(request.nextUrl.pathname) ? null : await refreshSession(request);
+  const requestId = requestIdFor(request.headers.get(REQUEST_ID_HEADER));
+  const refreshed = SESSION_ROUTES.test(request.nextUrl.pathname) ? null : await refreshSession(request, requestId);
 
   // Copied AFTER the refresh, so a refreshed token's cookie is in the copy.
   const headers = new Headers(request.headers);
+  headers.set(REQUEST_ID_HEADER, requestId);
   let policy: string | null = null;
   if (!request.nextUrl.pathname.startsWith('/api/')) {
     const nonce = newNonce();
@@ -57,6 +66,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   }
 
   const out = NextResponse.next({ request: { headers } });
+  out.headers.set(REQUEST_ID_HEADER, requestId);
   if (policy !== null) {
     out.headers.set('content-security-policy', policy);
     out.headers.set('x-content-type-options', 'nosniff');
