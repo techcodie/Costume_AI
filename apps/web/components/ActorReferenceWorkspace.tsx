@@ -74,7 +74,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS, proposedTypeFor,
   type BodyRegion, type MeasurementSpecificationDetail, type MeasurementType,
-  type SketchView, type SpecificationPom,
+  type SketchView, type SpecificationPom, type ValueSource,
 } from '../lib/api';
 import {
   MEASUREMENT_SECTIONS, cmToIn, toDisplay, type MeasurementSection, type MeasurementUnit,
@@ -394,9 +394,11 @@ export function ActorReferenceWorkspace({
    * two cannot disagree.
    */
   bodyPoms?: readonly SpecificationPom[];
-  /** Writes a measurement the way the table does: live first, autosave after.
+  /** Writes a measurement the way the table does: live first, autosave after,
+   * saying where the number came from (0131) — typed into the panel, a
+   * body-type preset, or a reference's estimate read off marked points.
    * Absent means the numeric panel is read-only. */
-  onSetBodyValue?: (pomId: string, valueCm: number) => void;
+  onSetBodyValue?: (pomId: string, valueCm: number, source: ValueSource) => void;
   /** What each region measured on the body the photograph shows — the same
    * before-picture Live Body compares against, owned by the editor. The
    * photograph under the body model is projected against it. */
@@ -1546,11 +1548,11 @@ export function ActorReferenceWorkspace({
    * reference person's estimates, so neither has a route to the body the other
    * lacks — or that a typed value lacks.
    */
-  const writePlan = (plan: readonly PresetWrite[]): void => {
+  const writePlan = (plan: readonly PresetWrite[], source: ValueSource): void => {
     const session: BodyMeasurements = {};
     for (const w of plan) {
       if (!differs(w.from, w.to)) continue;
-      if (w.via === 'stored') onSetBodyValue?.(w.pomId, w.to);
+      if (w.via === 'stored') onSetBodyValue?.(w.pomId, w.to, source);
       else if (w.via === 'session') session[w.id] = w.to;
     }
     setLocalBody((c) => ({ ...c, ...session }));
@@ -1558,7 +1560,7 @@ export function ActorReferenceWorkspace({
     setInvalid(null);
   };
   const applyPreset = (preset: BodyTypePreset): void => {
-    writePlan(planPreset(preset, bound, onSetBodyValue !== undefined));
+    writePlan(planPreset(preset, bound, onSetBodyValue !== undefined), 'preset');
     setBodyType(preset.id);
     setPendingType(null);
   };
@@ -1582,7 +1584,9 @@ export function ActorReferenceWorkspace({
     ?? (refAspect === null ? null : defaultFaceRegion(refMarks.crownY, refMarks.points['neck'], refAspect));
 
   const applyReference = (): void => {
-    writePlan(refPlan);
+    /* Proportions read off points marked on a picture: a sketch, by 0131's
+       vocabulary — two points placed on a photo, times this body's height. */
+    writePlan(refPlan, 'sketch');
     setRefApplied(refPlan);
     setRefPending(false);
   };
@@ -1684,7 +1688,7 @@ export function ActorReferenceWorkspace({
               const read = readMeasurement(raw, gridUnit, def);
               if (read.validity === 'ok' && read.value !== null) {
                 setInvalid(null);
-                if (binding.state === 'bound') onSetBodyValue?.(binding.pomId, read.value);
+                if (binding.state === 'bound') onSetBodyValue?.(binding.pomId, read.value, 'typed');
                 else setLocalBody((c) => ({ ...c, [def.id]: read.value }));
               } else if (read.validity === 'empty' || read.validity === 'ok') {
                 setInvalid(null);

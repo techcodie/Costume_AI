@@ -16,13 +16,18 @@
  * comparison control is not a convenience — it is what keeps a projection from
  * being mistaken for a photograph.
  *
- * ── ONE MEASUREMENT STATE, NOT TWO ──
+ * ── A PROJECTION IS NOT A MEASUREMENT (Update 5, Prompt 14g) ──
  *
- * The sliders write through `onSetValue` to the SAME POM the measurement table
- * edits, by the same live-edit-then-autosave path. There is no local copy of a
- * measurement anywhere in this file: the number under a slider, the number on a
- * callout and the number driving the deformation are all read from `poms` on
- * the same render. That is why they cannot disagree.
+ * The sliders used to write through to the specification's measurements, so
+ * dragging one to see a larger actor quietly changed the actor on the printed
+ * sheet. They now move a PROJECTION, held by the caller, and nothing else: the
+ * stored measurement under a slider is untouched until a person presses "Save
+ * these as the measurements", and that write is recorded as a projection, which
+ * the printed sheet says ("From a projection, not measured").
+ *
+ * The number under a slider, the number on a callout and the number driving the
+ * deformation are still one value on one render — `projection[region]` where
+ * the sliders have moved, the stored measurement where they have not.
  *
  * ── TWO CANVASES, AND THE SECOND ONE IS LOAD-BEARING ──
  *
@@ -100,9 +105,17 @@ export interface BodySimulatorProps {
   sizeLabel: string;
   unit: MeasurementUnit;
   readOnly?: boolean;
-  /** Writes a measurement the way the table does: live first, autosave after.
-   * Absent means the surface is read-only. */
-  onSetValue?: (pomId: string, valueCm: number) => void;
+  /**
+   * WHAT THE SLIDERS SAY (14g), held by the caller so it survives this surface
+   * unmounting on a tab switch. A region present here is drawn at this value
+   * instead of its stored measurement; nothing in it is saved.
+   */
+  projection: Partial<Record<WarpRegion, number>>;
+  onProjection: (next: Partial<Record<WarpRegion, number>>) => void;
+  /** "Save these as the measurements": the projected values that differ from
+   * the stored ones, written by the caller as a projection. Absent means the
+   * projection can be looked at and not saved. */
+  onSaveProjection?: (writes: { pomId: string; valueCm: number }[]) => void;
   /**
    * ── THE COMPARISON THIS PROJECTION IS AGAINST, OWNED BY THE CALLER ──
    *
@@ -146,7 +159,10 @@ const PRESETS: { key: string; label: string; factor: number | null }[] = [
 interface RegionState {
   region: WarpRegion;
   pomId: string;
+  /** What is drawn: the projection where a slider has moved, else `storedCm`. */
   cm: number;
+  /** The specification's own measurement, which the sliders never change. */
+  storedCm: number;
   y: number;
   halfWidth: number;
   /** True when the position came from points the user placed on the photograph
@@ -165,8 +181,8 @@ function token(name: string, fallback: string): string {
 }
 
 export function ActorBodySimulator({
-  imageUrl, onImageFailed, isPhotograph, view = 'front', poms, sizeLabel, unit, readOnly, onSetValue, saveIndicator,
-  reference, onCaptureReference,
+  imageUrl, onImageFailed, isPhotograph, view = 'front', poms, sizeLabel, unit, readOnly, saveIndicator,
+  reference, onCaptureReference, projection, onProjection, onSaveProjection,
 }: BodySimulatorProps): React.ReactElement {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -213,10 +229,13 @@ export function ActorBodySimulator({
           placed = true;
         }
       }
-      out.push({ region, pomId: entry.firstPomId, cm: entry.cm, y, halfWidth, placed });
+      out.push({
+        region, pomId: entry.firstPomId, cm: projection[region] ?? entry.cm, storedCm: entry.cm,
+        y, halfWidth, placed,
+      });
     }
     return out;
-  }, [body, pomById, view]);
+  }, [body, pomById, view, projection]);
 
   /**
    * Captured ONCE, from the measurements as they stood the first time this
@@ -229,7 +248,7 @@ export function ActorBodySimulator({
   useEffect(() => {
     if (reference !== null || regions.length === 0 || onCaptureReference === undefined) return;
     const snapshot: Partial<Record<WarpRegion, number>> = {};
-    for (const r of regions) snapshot[r.region] = r.cm;
+    for (const r of regions) snapshot[r.region] = r.storedCm;
     onCaptureReference(snapshot);
   }, [regions, reference, onCaptureReference]);
 
@@ -526,28 +545,57 @@ export function ActorBodySimulator({
     drawGuides();
   }, [img, fit, draw, drawGuides]);
 
+  /**
+   * THE ONE WAY A SLIDER OR A PRESET CHANGES ANYTHING: the projection, as a
+   * whole new map. A region projected back onto its stored value leaves the
+   * map, so "something is waiting to be saved" never counts a slider that was
+   * moved and put back.
+   */
+  const project = useCallback((values: Partial<Record<WarpRegion, number>>) => {
+    const next: Partial<Record<WarpRegion, number>> = { ...projection };
+    for (const r of regions) {
+      const value = values[r.region];
+      if (value === undefined) continue;
+      const rounded = Math.round(value * 10) / 10;
+      if (Math.abs(rounded - r.storedCm) <= 0.05) delete next[r.region];
+      else next[r.region] = rounded;
+    }
+    onProjection(next);
+  }, [projection, regions, onProjection]);
+
   const setRegionValue = useCallback((r: RegionState, cm: number) => {
-    if (onSetValue === undefined) return;
-    onSetValue(r.pomId, Math.round(cm * 10) / 10);
-  }, [onSetValue]);
+    project({ [r.region]: cm });
+  }, [project]);
 
   /**
-   * EVERY PRESET IS THE SAME WRITE THE SLIDER MAKES, once per region.
-   * Reset is `applyFactor(1)` and nothing else — there is no second path to
-   * the measurement, no stored "preset" and nothing that could hold a value
-   * the table disagrees with.
+   * A PRESET IS THE SLIDERS MOVED TOGETHER, against the REFERENCE — so pressing
+   * one twice lands where pressing it once did — and it moves the projection
+   * only, as the sliders do.
    */
   const applyFactor = useCallback((factor: number) => {
     if (reference === null) return;
+    const values: Partial<Record<WarpRegion, number>> = {};
     for (const r of regions) {
       const original = reference[r.region];
-      if (original === undefined) continue;
-      const target = Math.round(original * factor * 10) / 10;
-      if (Math.abs(target - r.cm) > 1e-6) setRegionValue(r, target);
+      if (original !== undefined) values[r.region] = original * factor;
     }
-  }, [regions, reference, setRegionValue]);
+    project(values);
+  }, [regions, reference, project]);
 
-  const resetAll = useCallback(() => { applyFactor(1); }, [applyFactor]);
+  /** Reset puts the stored measurements back on screen: the unsaved projection
+   * is discarded, and nothing is written. */
+  const resetAll = useCallback(() => { onProjection({}); }, [onProjection]);
+
+  /** What "Save these as the measurements" would write: every region the
+   * sliders have moved off its stored value, on this render. */
+  const pending = regions.filter((r) => Math.abs(r.cm - r.storedCm) > 0.05);
+  const saveProjection = (): void => {
+    if (onSaveProjection === undefined || pending.length === 0) return;
+    onSaveProjection(pending.map((r) => ({ pomId: r.pomId, valueCm: r.cm })));
+    /* The written values are the stored ones from this render on, so the
+       picture does not move when the projection is cleared. */
+    onProjection({});
+  };
 
   /** What has moved, and by how much — derived on the render that draws it, so
    * the summary cannot describe a state the picture is not in. */
@@ -556,7 +604,9 @@ export function ActorBodySimulator({
     .filter((c): c is { region: WarpRegion; from: number; to: number } =>
       c.from !== undefined && Math.abs(c.to - c.from) > 0.05);
   const changed = changes.length > 0;
-  const editable = readOnly !== true && onSetValue !== undefined;
+  const editable = readOnly !== true;
+  const canSave = editable && onSaveProjection !== undefined;
+  const projected = Object.keys(projection).length > 0;
 
   /** What a test — and a reader — can check the drawing against without
    * reading pixels: the model itself, plus the head and background samples
@@ -702,7 +752,7 @@ export function ActorBodySimulator({
                 type="button"
                 className="bodyphoto__reset"
                 data-testid="body-sim-reset"
-                disabled={!editable || !changed}
+                disabled={!editable || !projected}
                 onClick={resetAll}
               >
                 Reset
@@ -817,6 +867,27 @@ export function ActorBodySimulator({
                   </table>
                 </div>
               ) : null}
+
+              {/* ── THE ONLY WRITE ON THIS SURFACE (14g) ──
+                  Enabled once a slider has moved a value off the stored one.
+                  What it writes is recorded as a projection, and the printed
+                  sheet says so on every row it wrote. */}
+              <div className="bodyphoto__save" data-testid="body-sim-save-row">
+                <button
+                  type="button"
+                  className="bodyphoto__save-button"
+                  data-testid="body-sim-save"
+                  disabled={!canSave || pending.length === 0}
+                  onClick={saveProjection}
+                >
+                  Save these as the measurements
+                </button>
+                <p className="bodyphoto__save-note" data-testid="body-sim-save-note">
+                  {pending.length === 0
+                    ? 'Nothing here is saved until you save.'
+                    : 'Not saved yet. Saving records these values as a projection, not measured.'}
+                </p>
+              </div>
             </>
           )}
 

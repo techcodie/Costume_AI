@@ -324,42 +324,102 @@ test.describe('the actor photo, projected to a measurement', () => {
   });
 
   /**
-   * THE SLIDER AND THE MEASUREMENT TABLE ARE ONE STATE.
+   * ── LIVE BODY NEVER WRITES (Update 5, Prompt 14g) ──
    *
-   * This is the failure that started all of this: a control showing one number
-   * while the picture is built from another. Moving the slider has to move the
-   * TABLE, the croquis callout and the projection together — and survive a
-   * reload, which is what says it reached the database rather than a variable.
+   * This test used to assert the opposite: that moving a slider moved the
+   * table, the croquis and — after a reload — the database. That write-through
+   * is gone, because a slider dragged to preview a larger actor was quietly
+   * changing the actor on the printed sheet. So this is verified by what became
+   * IMPOSSIBLE, not by timing: the measurement's own live state (the table row,
+   * which the old path updated in the same render as the slider) does not move,
+   * no PATCH is sent, and the stored value comes back from a reload unchanged.
+   *
+   * Body-simulation work requested by techcodie (Update 5, Prompt 14).
    */
-  test('the slider, the table and the croquis are the same measurement', async ({ page, context }) => {
-    const org = await seedOrg('bodyphoto-truth');
+  test('moving a slider moves the projection only: no PATCH, and the stored value survives a reload', async ({ page, context }) => {
+    const org = await seedOrg('bodyphoto-no-write');
     await useSession(context, org);
     await actorRig(page, org);
     await openBody(page);
+    const id = new URL(page.url()).pathname.split('/').pop() ?? '';
 
-    const saved = page.waitForResponse((r) => r.url().includes('/poms/')
-      && r.request().method() === 'PATCH' && r.status() === 200);
+    const patches: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().includes('/poms/')) patches.push(r.url()); });
+
     await setRegion(page, 'chest', 108);
     await expect(page.getByTestId('body-sim-value-chest')).toHaveAttribute('data-cm', '108.00');
-    /* The slider is live before it is saved, deliberately. This waits for the
-       save so the reload below is a question about the database rather than a
-       race against a debounce. */
-    await saved;
-    await expect(page.locator('[data-row-key="AB"]')).toHaveAttribute('data-body-cm', '108.00');
-
+    expect((await warp(page)).bands.find((b) => b.region === 'chest')?.ratio)
+      .toBeCloseTo(girthFactors('chest', 90, 108).width, 2);
+    /* The measurement did not move: the old path changed this row in the same
+       render as the slider. */
+    await expect(page.locator('[data-row-key="AB"]')).toHaveAttribute('data-body-cm', '90.00');
+    await expect(page.getByTestId('body-sim-save')).toBeEnabled();
     await page.getByTestId('actor-mode-simulation').click();
-    await expect(page.getByTestId('bodysim-callout-chest')).toHaveAttribute('data-region-value', '108');
+    await expect(page.getByTestId('bodysim-callout-chest')).toHaveAttribute('data-region-value', '90');
 
-    /* And it was saved, not merely shown. The autosave is debounced, so this
-       waits for the value to come back from a reload rather than for a timer. */
-    await expect.poll(async () => {
-      await page.reload();
-      await page.getByTestId('actor-mode-simulation').click();
-      return page.locator('[data-row-key="AB"]').getAttribute('data-body-cm');
-    }, { timeout: 20_000 }).toBe('108.00');
+    await page.reload();
+    await page.getByTestId('actor-mode-simulation').click();
+    await expect(page.locator('[data-row-key="AB"]')).toHaveAttribute('data-body-cm', '90.00');
+    expect(patches, 'a slider sent a PATCH').toEqual([]);
 
+    const read = await page.request.get(`/api/measurement-specs/${id}`);
+    expect(read.ok()).toBe(true);
+    const chest = ((await read.json()) as { poms: { bodyRegion: string | null; baseValueCm: number; valueSource: string | null }[] })
+      .poms.filter((p) => p.bodyRegion === 'chest');
+    expect(chest).toHaveLength(1);
+    expect(chest[0]).toMatchObject({ baseValueCm: 90, valueSource: 'typed' });
+  });
+
+  /**
+   * ── "SAVE THESE AS THE MEASUREMENTS" IS THE ONE WRITE, AND IT SAYS WHAT IT IS ──
+   *
+   * Exactly one PATCH for one moved slider, carrying `valueSource:
+   * 'projection'`; the stored row says so; and the printed sheet marks that
+   * row "From a projection, not measured" while the untouched rows keep their
+   * own source. Rows are found by their id, never by position.
+   */
+  test('Save writes exactly one PATCH, recorded as a projection, and the sheet says so', async ({ page, context }) => {
+    const org = await seedOrg('bodyphoto-save');
+    await useSession(context, org);
+    await actorRig(page, org);
     await openBody(page);
-    await expect(page.getByTestId('body-sim-value-chest')).toHaveAttribute('data-cm', '108.00');
+    const id = new URL(page.url()).pathname.split('/').pop() ?? '';
+
+    await expect(page.getByTestId('body-sim-save')).toBeDisabled();
+    await setRegion(page, 'chest', 104);
+    await expect(page.getByTestId('body-sim-save')).toBeEnabled();
+
+    const patches: { url: string; body: string }[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH' && r.url().includes('/poms/')) patches.push({ url: r.url(), body: r.postData() ?? '' });
+    });
+    /* Every write of one Save leaves in one batch, so by the time its response
+       is back, every request it was going to make has been made. */
+    const saved = page.waitForResponse((r) => r.url().includes('/poms/')
+      && r.request().method() === 'PATCH' && r.status() === 200);
+    await page.getByTestId('body-sim-save').click();
+    await saved;
+    await expect(page.locator('[data-row-key="AB"]')).toHaveAttribute('data-body-cm', '104.00');
+    await expect(page.getByTestId('body-sim-value-chest')).toHaveAttribute('data-cm', '104.00');
+    await expect(page.getByTestId('body-sim-save')).toBeDisabled();
+    await page.reload();
+    expect(patches).toHaveLength(1);
+    expect(JSON.parse(patches[0]?.body ?? '{}')).toEqual({ baseValueCm: 104, valueSource: 'projection' });
+
+    const read = await page.request.get(`/api/measurement-specs/${id}`);
+    const poms = ((await read.json()) as { poms: { id: string; bodyRegion: string | null; baseValueCm: number; valueSource: string | null }[] }).poms;
+    const chest = poms.find((p) => p.bodyRegion === 'chest');
+    const waist = poms.find((p) => p.bodyRegion === 'waist');
+    expect(chest).toMatchObject({ baseValueCm: 104, valueSource: 'projection' });
+    expect(waist).toMatchObject({ baseValueCm: 72, valueSource: 'typed' });
+
+    await page.goto(`/measurements/specs/${id}/print`);
+    const printedRows = page.locator('[data-testid="print-table"] tbody tr[data-pom-id]');
+    await expect(printedRows).toHaveCount(poms.length);
+    const sourceOf = (pomId: string) => page.locator(`tr[data-pom-id="${pomId}"] [data-testid^="print-value-source-"]`);
+    await expect(sourceOf(chest?.id ?? '')).toHaveText('From a projection, not measured');
+    await expect(sourceOf(chest?.id ?? '')).toHaveAttribute('data-source', 'projection');
+    await expect(sourceOf(waist?.id ?? '')).toHaveText('Typed');
   });
 
   /**
@@ -694,23 +754,25 @@ test.describe('the actor photo, projected to a measurement', () => {
     }
   });
   /**
-   * ── A PRESET IS THE SLIDER'S OWN WRITE, NOT A SECOND MEASUREMENT SYSTEM ──
+   * ── A PRESET IS THE SLIDERS MOVED TOGETHER, AND WRITES NOTHING (14g) ──
    *
-   * The danger with a preset is that it becomes a place a value can live that
-   * the table does not know about. So this asserts the only thing that makes it
-   * safe: pressing one moves the MEASUREMENT — the same row, in the same table,
-   * that a slider drag moves — and the projection follows.
+   * It used to write the measurement itself. Like the sliders, it now moves
+   * the projection only: the picture follows, the table does not, and no PATCH
+   * is sent. The projection is held by the editor, so a trip to the Fitting tab
+   * and back keeps it.
    *
-   * And it asserts the property the implementation was designed around:
-   * a preset scales the REFERENCE, never the current value, so pressing it
-   * twice lands in the same place. A compounding preset is a control that does
+   * And the property the implementation was designed around still holds: a
+   * preset scales the REFERENCE, never the current value, so pressing it twice
+   * lands in the same place. A compounding preset is a control that does
    * something different every time you use it, which is not a preset.
    */
-  test('a preset moves the measurement itself, and does not compound', async ({ page, context }) => {
+  test('a preset moves the projection, not the measurement, and does not compound', async ({ page, context }) => {
     const org = await seedOrg('bodyphoto-presets');
     await useSession(context, org);
     await actorRig(page, org);
     await openBody(page);
+    const patches: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().includes('/poms/')) patches.push(r.url()); });
 
     const chestV = (await warp(page)).bands.find((b) => b.region === 'chest')?.y ?? 0.285;
     const reference = await drawnHalfWidth(page, 'chest', chestV);
@@ -723,11 +785,11 @@ test.describe('the actor photo, projected to a measurement', () => {
     expect(drawnOnce, 'the preset changed a number without changing the picture')
       .toBeGreaterThan(reference);
 
-    /* IT REACHED THE MEASUREMENT, not just this panel: the table is the other
-       rendering of the same row, and it has to agree. */
+    /* NOT the measurement: the table is the stored row, and it has not moved. */
     await page.getByTestId('actor-mode-simulation').click();
-    await expect(page.locator('[data-row-key="AB"]')).toHaveAttribute('data-body-cm', once ?? '');
+    await expect(page.locator('[data-row-key="AB"]')).toHaveAttribute('data-body-cm', '90.00');
     await openBody(page);
+    await expect(page.getByTestId('body-sim-value-chest')).toHaveAttribute('data-cm', once ?? '');
 
     await page.getByTestId('body-sim-preset-larger').click();
     await page.waitForTimeout(300);
@@ -740,6 +802,8 @@ test.describe('the actor photo, projected to a measurement', () => {
     await expect.poll(async () => page.getByTestId('body-sim-value-chest').getAttribute('data-cm'))
       .toBe('90.00');
     expect(await drawnHalfWidth(page, 'chest', chestV)).toBe(reference);
+    await expect(page.getByTestId('body-sim-save')).toBeDisabled();
+    expect(patches, 'a preset sent a PATCH').toEqual([]);
   });
 
   /**
