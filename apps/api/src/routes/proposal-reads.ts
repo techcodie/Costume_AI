@@ -60,6 +60,7 @@ export function registerProposalReads(app: FastifyInstance, orgRoute: OrgRouteWr
       left join content_types ct on ct.key = p.content_type
       left join production_houses h on h.id = p.production_house_id
       left join proposals pr on pr.project_id = p.id
+      where p.archived_at is null -- Prompt 16: an archived production is in no picker
       order by p.created_at asc, p.id asc`;
     return {
       productions: rows.map((r) => ({

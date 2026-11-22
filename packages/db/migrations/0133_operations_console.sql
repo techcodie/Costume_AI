@@ -1021,6 +1021,27 @@ CREATE OR REPLACE FUNCTION app.features() RETURNS TABLE (key text, value boolean
   SELECT substring(s.key FROM 9), (s.value)::text = 'true' FROM public.platform_settings s WHERE s.key LIKE 'feature.%' ORDER BY s.key
 $$;--> statement-breakpoint
 
+-- ── 13b. the control room (16a): ending a removed member's sessions ──
+-- Sessions are an authentication table the application role cannot write
+-- (0123). Removing a member ends their sessions in THIS organisation at
+-- once; only an owner or admin of it may, and only for a person who is no
+-- longer its member. Returns the sessions ended, so the API stops
+-- honouring them in this process too.
+CREATE OR REPLACE FUNCTION app.org_end_member_sessions(p_user uuid) RETURNS SETOF uuid
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE v_org uuid := app.current_org(); v_actor uuid := app.actor();
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.org_id = v_org AND m.user_id = v_actor AND m.role IN ('owner', 'admin')) THEN
+    RAISE EXCEPTION 'Only the studio''s owners and admins remove people.' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.memberships m WHERE m.org_id = v_org AND m.user_id = p_user) THEN
+    RAISE EXCEPTION 'Remove the person from the studio first.' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY UPDATE public.sessions s SET revoked_at = now()
+    WHERE s.user_id = p_user AND s.org_id = v_org AND s.revoked_at IS NULL RETURNING s.id;
+END;
+$$;--> statement-breakpoint
+
 -- ── 14. grants ──
 -- The reasonless forms are the reasoned forms' to call, and nobody else's.
 REVOKE EXECUTE ON FUNCTION app.admin_set_plan(uuid, text, jsonb), app.admin_extend_trial(uuid, integer), app.admin_set_custom_limits(uuid, jsonb),
@@ -1046,7 +1067,8 @@ BEGIN
     'app.health_record(text, text, integer, text, timestamptz)', 'app.health_mail_outbox(timestamptz)', 'app.health_jobs(timestamptz)',
     'app.health_latest_backup()', 'app.health_latest()',
     'app.orgs_with_queued_exports()', 'app.orgs_with_expired_exports(timestamptz)', 'app.closures_due(timestamptz)', 'app.closures_purgeable(timestamptz)',
-    'app.org_storage_keys(uuid)', 'app.org_owned_columns()', 'app.feature_on(text)', 'app.features()'
+    'app.org_storage_keys(uuid)', 'app.org_owned_columns()', 'app.feature_on(text)', 'app.features()',
+    'app.org_end_member_sessions(uuid)'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO costume_app', f);

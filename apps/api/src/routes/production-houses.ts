@@ -112,7 +112,7 @@ function toHouse(row: HouseRow): ProductionHouse {
 async function readHouses(tx: OrgTx): Promise<HouseRow[]> {
   return tx<HouseRow[]>`
     select h.id, h.name, h.retired_at, h.created_by, h.created_at,
-           (select count(*) from projects p where p.production_house_id = h.id)::text
+           (select count(*) from projects p where p.production_house_id = h.id and p.archived_at is null)::text
              as project_count
     from production_houses h
     order by lower(btrim(h.name)) asc, h.id asc`;

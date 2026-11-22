@@ -152,7 +152,7 @@ export function registerDesignerHome(app: FastifyInstance, orgRoute: OrgRouteWra
            and due_on between current_date and current_date + 7)::text as orders_due_this_week,
         (select count(*) from material_requests where status = 'open')::text as open_requests,
         (select count(*) from shipments where status = 'in_transit')::text as shipments_in_transit,
-        (select count(*) from projects)::text as productions,
+        (select count(*) from projects where archived_at is null)::text as productions,
         (select count(*) from characters)::text as characters,
         (select count(*) from purchase_orders where status in ('sent','accepted','in_progress','ready'))::text as open_orders,
         (select count(*) from purchase_orders where status in ('sent','accepted','in_progress','ready')

@@ -86,7 +86,7 @@ export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): vo
 
     const [row] = await tx<{ [K in keyof NavCounts]: string }[]>`
       select
-        (select count(*) from projects) as projects,
+        (select count(*) from projects where archived_at is null) as projects,
         (select count(*) from scripts where project_id = ${projectId}::uuid) as scripts,
         (select count(*) from characters where project_id = ${projectId}::uuid) as characters,
         (select count(*) from production_houses where retired_at is null) as houses,

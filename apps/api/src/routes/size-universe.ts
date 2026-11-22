@@ -30,7 +30,7 @@ export function registerSizeUniverse(app: FastifyInstance, orgRoute: OrgRouteWra
     const q = request.query as { production?: unknown };
     const only = typeof q.production === 'string' && q.production !== '' ? q.production : null;
     if (only !== null && !UUID.test(only)) return reply.code(404).send({ error: 'production not found' });
-    const productions = await tx<{ id: string; title: string }[]>`select id, title from projects order by created_at asc, id asc`;
+    const productions = await tx<{ id: string; title: string }[]>`select id, title from projects where archived_at is null order by created_at asc, id asc`;
     if (only !== null && !productions.some((p) => p.id === only)) return reply.code(404).send({ error: 'production not found' });
     const rows = await tx<{
       id: string; name: string; project_id: string; measured: boolean;

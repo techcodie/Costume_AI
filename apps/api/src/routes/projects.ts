@@ -662,6 +662,11 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       if (cursor === null) return reply.code(400).send({ error: 'malformed cursor' });
     }
 
+    // ARCHIVED PRODUCTIONS ARE NOT LISTED (Update 5, Prompt 16): the switcher and
+    // every picker read this list, and an archived production appears only under
+    // the control room's "Archived" (GET /v1/org/productions). It stays readable
+    // by its id.
+    //
     // NO org_id PREDICATE ANYWHERE IN THIS QUERY, deliberately. Filtering is the
     // POLICY's job. Writing it here as well would create a second place that has
     // to be right, and a false sense that the first one is optional — and the
@@ -675,6 +680,7 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
                  p.production_house_id, h.name as production_house_name, p.genre, p.director, p.created_at
           from projects p
           left join production_houses h on h.id = p.production_house_id
+          where p.archived_at is null
           order by p.created_at asc, p.id asc
           limit ${limit + 1}`
       : await tx<ProjectRow[]>`
@@ -684,7 +690,7 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
           left join production_houses h on h.id = p.production_house_id
           where (p.created_at, p.id) > (
             select created_at, id from projects where id = ${cursor.id}::uuid
-          )
+          ) and p.archived_at is null
           order by p.created_at asc, p.id asc
           limit ${limit + 1}`;
 

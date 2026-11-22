@@ -75,6 +75,7 @@ export const FEATURE_ROUTES: Readonly<Record<FeatureKey, readonly (readonly [str
   ],
   emailSending: [
     ['POST', '/v1/auth/verify/resend'],
+    ['POST', '/v1/org/invitations/:id/resend'],
   ],
 };
 

@@ -107,7 +107,7 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
     const [role] = await sql<{ project_id: string }[]>`select project_id from app.auth_project_roles(${userId}::uuid, ${orgId}::uuid) limit 1`;
     if (role !== undefined) return role.project_id;
     return withOrgContext(sql, userId, orgId, async (tx) => {
-      const [p] = await tx<{ id: string }[]>`select id from projects order by created_at, id limit 1`;
+      const [p] = await tx<{ id: string }[]>`select id from projects where archived_at is null order by created_at, id limit 1`;
       return p?.id ?? '';
     });
   }

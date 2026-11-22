@@ -67,6 +67,8 @@ import { registerStockPictures } from './routes/stock-pictures.js';
 import { registerPlans } from './routes/plans.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
 import { registerAdminConsole } from './routes/admin-console.js';
+import { registerOrgConsole } from './routes/org-console.js';
+import { presenceFrom } from './admin/connections.js';
 import { CONSOLE_REFUSED, isConsolePath } from './admin/reason.js';
 import { FEATURE_OFF, featureForRoute } from './admin/features.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
@@ -201,6 +203,11 @@ export interface ServerOptions {
   freepik?: FreepikConfig | null | undefined;
   /** Razorpay Subscriptions (Update 5, Prompt 11). Null or absent: payments are not set up. */
   razorpay?: RazorpayConfig | null | undefined;
+  /**
+   * Where provider keys are looked for, BY NAME ONLY (Update 5, Prompt 16: the
+   * control room's Connections and the health checks). Absent: process.env.
+   */
+  environment?: Record<string, string | undefined> | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -919,6 +926,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAdminPlans(app, orgRoute, sql);
   // Update 5, Prompt 16: the platform console, the feature switches and the announcement.
   registerAdminConsole(app, orgRoute, sql, { sessions, ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }) });
+  // Update 5, Prompt 16a: the studio's control room.
+  const presence = presenceFrom(options.environment ?? process.env, {
+    mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
+    freepik: (options.freepik ?? null) !== null, redis: options.redisUrl !== undefined && options.redisUrl !== '',
+  });
+  registerOrgConsole(app, orgRoute, {
+    sessions, publicUrl: options.publicUrl ?? 'http://localhost:3000', presence,
+    ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }),
+  });
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,

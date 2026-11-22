@@ -63,7 +63,7 @@ export function registerSections(app: FastifyInstance, orgRoute: OrgRouteWrapper
 
   app.get('/v1/reports/counts', orgRoute(async ({ tx }) => {
     const [c] = await tx<Record<string, number>[]>`
-      select (select count(*)::int from projects) as productions,
+      select (select count(*)::int from projects where archived_at is null) as productions, -- Prompt 16: archived are listed only under Archived
              (select count(*)::int from scripts) as scripts,
              (select count(*)::int from characters) as characters,
              (select count(*)::int from scenes) as scenes,
@@ -87,6 +87,7 @@ export function registerSections(app: FastifyInstance, orgRoute: OrgRouteWrapper
              (select count(*)::int from scripts s where s.project_id = p.id) as scripts,
              (select array_agg(s.id::text order by s.id) from scripts s where s.project_id = p.id) as script_ids
       from projects p left join production_houses h on h.id = p.production_house_id left join content_types ct on ct.key = p.content_type
+      where p.archived_at is null
       order by lower(p.title), p.id`;
     return {
       projects: rows.map((r) => ({
@@ -122,11 +123,11 @@ export function registerSections(app: FastifyInstance, orgRoute: OrgRouteWrapper
   app.get('/v1/production-houses/overview', orgRoute(async ({ tx }) => {
     const houses = await tx<Record<string, unknown>[]>`
       select h.id, h.name, h.city, h.founded_year,
-             (select count(*)::int from projects p where p.production_house_id = h.id) as productions,
-             (select count(*)::int from projects p where p.production_house_id = h.id and p.status = 'wrapped') as wrapped
+             (select count(*)::int from projects p where p.production_house_id = h.id and p.archived_at is null) as productions,
+             (select count(*)::int from projects p where p.production_house_id = h.id and p.status = 'wrapped' and p.archived_at is null) as wrapped
       from production_houses h order by lower(h.name), h.id`;
     const projects = await tx<{ id: string; title: string; production_house_id: string; status: string }[]>`
-      select id, title, production_house_id, status from projects where production_house_id is not null order by lower(title), id`;
+      select id, title, production_house_id, status from projects where production_house_id is not null and archived_at is null order by lower(title), id`;
     return {
       houses: houses.map((h) => ({
         id: h['id'], name: h['name'], city: h['city'], foundedYear: h['founded_year'], productions: h['productions'], wrapped: h['wrapped'],
@@ -157,13 +158,13 @@ export function registerSections(app: FastifyInstance, orgRoute: OrgRouteWrapper
 
   app.get('/v1/content-types/counts', orgRoute(async ({ tx }) => {
     const rows = await tx<{ content_type: string; n: number }[]>`
-      select content_type, count(*)::int as n from projects where content_type is not null group by content_type order by content_type`;
+      select content_type, count(*)::int as n from projects where content_type is not null and archived_at is null group by content_type order by content_type`;
     return { counts: Object.fromEntries(rows.map((r) => [r.content_type, r.n])) };
   }));
 
   app.get('/v1/dashboard/tiles', orgRoute(async ({ tx }) => {
     const [t] = await tx<{ active: number; scenes: number; vendors: number }[]>`
-      select (select count(*)::int from projects where status <> 'wrapped') as active,
+      select (select count(*)::int from projects where status <> 'wrapped' and archived_at is null) as active,
              (select coalesce(sum(m), 0)::int from (select max(scene_count) as m from scripts group by project_id) x) as scenes,
              (select count(*)::int from vendors where retired_at is null) as vendors`;
     const spend = await tx<{ currency: string; total: string }[]>`

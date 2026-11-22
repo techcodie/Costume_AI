@@ -211,6 +211,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const projects = await tx<{ id: string; title: string; content_type: string | null; house: string | null }[]>`
       select p.id, p.title, p.format as content_type, p.production_house as house from projects p
       where p.id in (select project_id from project_members where user_id = ${membership.userId}::uuid and role = 'production_house')
+        and p.archived_at is null
       order by p.created_at, p.id`;
     const ids = projects.map((p) => p.id);
     const costumes = ids.length === 0 ? [] : await tx<{ id: string; project_id: string }[]>`select id, project_id from costumes where project_id = any(${ids}::uuid[])`;
