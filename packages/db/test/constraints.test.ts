@@ -8306,6 +8306,54 @@ describe('the AI features (0127): every CHECK refuses its bad row, by name', () 
   });
 });
 
+describe('research tags (0130): every CHECK refuses its bad row, by name', () => {
+  let articleId = '';
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  const insert = (row: Record<string, unknown>) => () => sql`insert into research_tags ${sql(row as Record<string, string>)}`;
+  const page = (): Record<string, unknown> => ({ org_id: ORG, article_id: articleId, tag_kind: 'menu', tag_ref: 'projects', created_by: userId });
+  const production = (): Record<string, unknown> => ({ org_id: ORG, article_id: articleId, tag_kind: 'project', tag_ref: projectId, project_id: projectId, created_by: userId });
+  beforeAll(async () => {
+    const folder = await one(sql`insert into kb_folders (org_id, client_id, name, created_by) values (${ORG}, 'rt-folder', 'Costume AI Research', ${userId}) returning id`);
+    articleId = await one(sql`insert into kb_articles (org_id, folder_id, client_id, title, created_by) values (${ORG}, ${folder}, 'rt-article', 'Khadi on screen', ${userId}) returning id`);
+  });
+
+  it('research_tags_kind_valid refuses a kind that is neither a page nor a production', async () => {
+    await expectCheckViolation('research_tags_kind_valid', insert({ ...page(), tag_kind: 'person' }));
+  });
+
+  it.each([
+    // NULL first: a production tag with no production id is FALSE AND UNKNOWN = FALSE.
+    ['a production tag with no production id', { project_id: null }],
+    ['a production tag whose ref is not its production', { tag_ref: 'not-the-id' }],
+    ['a page tag that names a production', { tag_kind: 'menu', tag_ref: 'projects' }],
+    ['a page tag whose key is not a nav key', { tag_kind: 'menu', tag_ref: 'Projects page', project_id: null }],
+    ['a page tag with an empty key', { tag_kind: 'menu', tag_ref: '', project_id: null }],
+  ] as const)('research_tags_ref_matches_kind refuses %s', async (_what, over) => {
+    await expectCheckViolation('research_tags_ref_matches_kind', insert({ ...production(), ...over }));
+  });
+
+  it('a page tag and a production tag are accepted, so each refusal above is the CHECK and not the base', async () => {
+    await expect(insert(page())()).resolves.toBeDefined();
+    await expect(insert(production())()).resolves.toBeDefined();
+  });
+
+  it('a tag once per article: the same place twice is refused by the unique index', async () => {
+    let caught: unknown;
+    try { await insert(page())(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'the same tag was ACCEPTED twice').toBe('23505');
+    expect(e?.constraint_name).toBe('research_tags_once_per_article');
+  });
+
+  it('removing the article removes its tags with it', async () => {
+    const before = await sql<{ n: number }[]>`select count(*)::int as n from research_tags where article_id = ${articleId}`;
+    expect(before[0]?.n).toBe(2);
+    await sql`delete from kb_articles where id = ${articleId}`;
+    const after = await sql<{ n: number }[]>`select count(*)::int as n from research_tags where article_id = ${articleId}`;
+    expect(after[0]?.n).toBe(0);
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8874,6 +8922,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['transcription_jobs', 'status', 'transcription_jobs_failure_says_why'],
     ['transcription_jobs', 'status', 'transcription_jobs_done_is_whole'],
     ['transcription_jobs', 'chunks_done', 'transcription_jobs_chunks_valid'],
+    // 0130: bare comparisons over these columns, sound only while each is NOT NULL.
+    ['research_tags', 'tag_kind', 'research_tags_kind_valid'],
+    ['research_tags', 'tag_kind', 'research_tags_ref_matches_kind'],
+    ['research_tags', 'tag_ref', 'research_tags_ref_matches_kind'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -10598,6 +10650,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'transcription_jobs_finished_iff',
       'transcription_jobs_failure_says_why',
       'transcription_jobs_done_is_whole',
+      /*
+       * 0130 · research tags. kind_valid is a bare IN over the NOT NULL kind;
+       * ref_matches_kind compares the NOT NULL kind and ref, and decides the
+       * nullable project_id with IS NOT NULL / IS NULL (total) in each arm, so
+       * a production tag with no project is FALSE, not UNKNOWN (its own test).
+       * kind and ref are pinned in LOAD_BEARING.
+       */
+      'research_tags_kind_valid',
+      'research_tags_ref_matches_kind',
       /*
        * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
        * equality of IS NOT NULL over a NOT NULL kind (total); approver is

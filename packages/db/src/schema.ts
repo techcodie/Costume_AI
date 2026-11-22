@@ -5814,3 +5814,19 @@ export const transcriptionJobs = pgTable('transcription_jobs', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* 0130 · Update 5, Prompt 13a — where a piece of research is tagged (see the migration). */
+
+export const researchTags = pgTable('research_tags', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  /** The saved knowledge-base article; its tags go with it. */
+  articleId: uuid('article_id').notNull(),
+  /** `menu` (a page of the app, by its nav key) or `project` (a production, by its id). */
+  tagKind: text('tag_kind').notNull(),
+  tagRef: text('tag_ref').notNull(),
+  /** A production tag's foreign key; NULL on a page tag. Agrees with `tagRef` by CHECK. */
+  projectId: uuid('project_id'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
