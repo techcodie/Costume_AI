@@ -29,6 +29,7 @@ import { money } from '../lib/money';
 import { apiFetch, readSession } from '../lib/proxy';
 import { EntityChip } from './EntityChip';
 import { PanelRetry } from './PanelRetry';
+import { RecordVisit } from './RecordVisit';
 
 type Read = { state: 'ok'; rail: Rail } | { state: 'unreadable' } | { state: 'gone' };
 
@@ -163,6 +164,8 @@ export function ConnectedLayout({ kind, id, children }: { kind: EntityKey; id: s
     <div className="conn" data-testid="connected-layout">
       <div className="conn__main">{children}</div>
       <ConnectedPanel kind={kind} id={id} />
+      {/* Opening a hub records it in your Recent items (15c). */}
+      <RecordVisit kind={kind} id={id} />
     </div>
   );
 }
