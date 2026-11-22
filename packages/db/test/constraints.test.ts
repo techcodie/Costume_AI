@@ -1519,9 +1519,13 @@ describe('org scoping is not a CHECK, and that is why it has no hole', () => {
   });
 
   it('every org_id column is NOT NULL, so no policy predicate can go unknown', async () => {
+    // Tables only. A view (0128's org_usage) has no policy of its own — its rows
+    // come through its tables' policies — and Postgres reports every view
+    // column as nullable whatever it holds.
     const nullable = await sql<{ table_name: string }[]>`
-      select table_name from information_schema.columns
-      where table_schema = 'public' and column_name = 'org_id' and is_nullable = 'YES'`;
+      select c.table_name from information_schema.columns c
+      join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+      where c.table_schema = 'public' and c.column_name = 'org_id' and c.is_nullable = 'YES' and t.table_type = 'BASE TABLE'`;
     expect(nullable.map((r) => r.table_name)).toEqual([]);
   });
 });
@@ -8306,6 +8310,134 @@ describe('the AI features (0127): every CHECK refuses its bad row, by name', () 
   });
 });
 
+describe('plans, payments and limits (0128): every CHECK refuses its bad row, by name', () => {
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const setting = (key: string, value: unknown) => () => sql`update platform_settings set value = ${sql.json(value as string)} where key = ${key}`;
+  const subscription = (over: Record<string, unknown>) => () => sql`update subscriptions set ${sql(over as Record<string, string>)} where org_id = ${ORG}`;
+  const GSTIN = '27AAACC1234F1Z5';
+  const base: Record<string, () => Record<string, unknown>> = {
+    billing_profiles: () => ({ org_id: ORG, legal_name: 'Paying Co LLP', address_line1: '7 Linking Road', city: 'Mumbai', state: '27', pin: '400050', updated_by: userId }),
+    invoice_sequences: () => ({ financial_year: '2031-32', last_number: 1 }),
+    invoices: () => ({
+      org_id: ORG, number: 'CAI/2026-27/0001', plan: 'plus', period_start: new Date('2026-11-01T00:00:00Z'), period_end: new Date('2026-12-01T00:00:00Z'),
+      subtotal_minor: 99900, cgst_minor: 8991, sgst_minor: 8991, igst_minor: 0, total_minor: 117882,
+      bill_to_name: 'Paying Co LLP', place_of_supply: '27', supplier_name: 'Costume AI Studio Pvt Ltd', supplier_gstin: GSTIN, supplier_state: '27',
+    }),
+    billing_events: () => ({ event_id: 'evt_constraints', event: 'subscription.charged', matched_org_id: ORG, outcome: 'applied' }),
+  };
+  const ROWS: [string, string, Record<string, unknown>][] = [
+    ['billing_profiles_legal_name_usable', 'billing_profiles', { legal_name: ' ' }],
+    ['billing_profiles_gstin_shape', 'billing_profiles', { gstin: '27-not-a-gstin' }],
+    // A real-shaped GSTIN from Karnataka (29) on a Maharashtra (27) address.
+    ['billing_profiles_gstin_in_state', 'billing_profiles', { gstin: '29AAACC1234F1Z5' }],
+    ['billing_profiles_address_usable', 'billing_profiles', { address_line2: ' ' }],
+    ['billing_profiles_city_usable', 'billing_profiles', { city: '' }],
+    ['billing_profiles_state_valid', 'billing_profiles', { state: '25' }],
+    ['billing_profiles_pin_shape', 'billing_profiles', { pin: '040005' }],
+    ['invoice_sequences_year_shape', 'invoice_sequences', { financial_year: '2026-2027' }],
+    ['invoice_sequences_number_range', 'invoice_sequences', { last_number: 10000 }],
+    // 17 characters: GST allows 16.
+    ['invoices_number_shape', 'invoices', { number: 'CAI/2026-27/10000' }],
+    ['invoices_plan_valid', 'invoices', { plan: 'student' }],
+    ['invoices_period_ordered', 'invoices', { period_end: new Date('2026-11-01T00:00:00Z') }],
+    ['invoices_amounts_non_negative', 'invoices', { subtotal_minor: -1, total_minor: 17981 }],
+    ['invoices_total_adds_up', 'invoices', { total_minor: 117881 }],
+    // Both kinds of GST on one invoice: CGST + SGST and IGST.
+    ['invoices_one_kind_of_gst', 'invoices', { igst_minor: 17982, total_minor: 135864 }],
+    // Outside the company's state: IGST, never CGST + SGST.
+    ['invoices_gst_follows_place', 'invoices', { place_of_supply: '29' }],
+    ['invoices_currency_inr', 'invoices', { currency: 'USD' }],
+    ['invoices_parties_usable', 'invoices', { bill_to_name: ' ' }],
+    ['invoices_gstins_shape', 'invoices', { bill_to_gstin: 'not-a-gstin' }],
+    ['invoices_states_shape', 'invoices', { place_of_supply: 'MH', supplier_state: 'MH' }],
+    ['invoices_payment_shape', 'invoices', { razorpay_payment_id: 'payment-1' }],
+    ['billing_events_event_id_usable', 'billing_events', { event_id: ' ' }],
+    ['billing_events_event_usable', 'billing_events', { event: 'charged' }],
+    ['billing_events_outcome_valid', 'billing_events', { outcome: 'done' }],
+    // A delivery for an organisation is never "unmatched".
+    ['billing_events_unmatched_iff_no_org', 'billing_events', { outcome: 'unmatched' }],
+  ];
+
+  it.each(ROWS)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  // Lazy: `sql` exists only once beforeAll has run, and a JSON value needs it.
+  const SUBSCRIPTION: [string, () => Record<string, unknown>][] = [
+    ['subscriptions_plan_valid', () => ({ plan: 'free' })],
+    ['subscriptions_status_valid', () => ({ status: 'paused' })],
+    ['subscriptions_trial_has_end', () => ({ status: 'trialing', trial_ends_at: null })],
+    ['subscriptions_period_whole', () => ({ current_period_start: new Date('2026-11-01T00:00:00Z'), current_period_end: null })],
+    ['subscriptions_enterprise_iff_limits', () => ({ plan: 'enterprise', custom_limits: null })],
+    ['subscriptions_custom_limits_valid', () => ({ plan: 'enterprise', status: 'active', custom_limits: sql.json({ storageGb: 'lots', generations: 1, scripts: 1, productions: 1 } as never) })],
+    ['subscriptions_scheduled_plan_valid', () => ({ scheduled_plan: 'plus' })],
+    ['subscriptions_razorpay_ids_shape', () => ({ razorpay_subscription_id: 'subscription-1' })],
+    ['subscriptions_student_free', () => ({ plan: 'student', status: 'trialing' })],
+  ];
+
+  it.each(SUBSCRIPTION)('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, subscription(over()));
+  });
+
+  it('a period with an end before its start is refused too — the second arm, not only the pairing', async () => {
+    await expectCheckViolation('subscriptions_period_whole', subscription({
+      current_period_start: new Date('2026-12-01T00:00:00Z'), current_period_end: new Date('2026-11-01T00:00:00Z'),
+    }));
+  });
+
+  it('Enterprise limits with a key missing, or a fifth key, are refused — the function decides, never NULL', async () => {
+    for (const limits of [{ storageGb: 1, generations: 1, scripts: 1 }, { storageGb: 1, generations: 1, scripts: 1, productions: 1, seats: 9 }, { storageGb: 1.5, generations: 1, scripts: 1, productions: 1 }]) {
+      await expectCheckViolation('subscriptions_custom_limits_valid', subscription({ plan: 'enterprise', status: 'active', custom_limits: sql.json(limits as never) }));
+    }
+    const [answer] = await sql<{ v: boolean | null }[]>`select app.plan_limits_valid('{"storageGb": null, "generations": 1, "scripts": 1, "productions": 1}'::jsonb) as v`;
+    expect(answer?.v, 'a JSON null limit must be FALSE, not NULL').toBe(false);
+  });
+
+  const SETTINGS: [string, () => () => Promise<unknown>][] = [
+    ['platform_settings_key_shape', () => () => sql`insert into platform_settings (key, value) values ('Not A Key', null)`],
+    ['platform_settings_company_name', () => setting('company.legalName', ' ')],
+    ['platform_settings_company_gstin', () => setting('company.gstin', '27AAACC1234F1Z')],
+    ['platform_settings_company_state', () => setting('company.state', '28')],
+    ['platform_settings_company_address', () => setting('company.address', '')],
+    ['platform_settings_legal_text', () => setting('legal.terms', ' ')],
+  ];
+
+  it.each(SETTINGS)('%s refuses its bad value', async (name, make) => {
+    await expectCheckViolation(name, make());
+  });
+
+  it('a setting of the wrong JSON kind is refused: a number is not a GSTIN', async () => {
+    await expectCheckViolation('platform_settings_company_gstin', () => sql`update platform_settings set value = '27'::jsonb where key = 'company.gstin'`);
+  });
+
+  it('orgs.plan names a plan', async () => {
+    await expectCheckViolation('orgs_plan_valid', () => sql`update orgs set plan = 'free' where id = ${ORG}`);
+  });
+
+  it('a valid base row is accepted for every table, and a valid subscription and setting too, so each refusal above is the CHECK', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+    await expect(subscription({ plan: 'enterprise', status: 'active', trial_ends_at: null, custom_limits: sql.json({ storageGb: 200, generations: 5000, scripts: 500, productions: 50 } as never) })()).resolves.toBeDefined();
+    await expect(setting('company.gstin', GSTIN)()).resolves.toBeDefined();
+    await expect(setting('company.state', '27')()).resolves.toBeDefined();
+    // Put the organisation back as every other block found it.
+    await subscription({ plan: 'plus', status: 'trialing', trial_ends_at: new Date(Date.now() + 14 * 86_400_000), custom_limits: null })();
+  });
+
+  it('one invoice per payment and one number per series: the unique indexes refuse a second', async () => {
+    const row = { ...base['invoices']?.(), number: 'CAI/2026-27/0002', razorpay_payment_id: 'pay_Constraints01' };
+    await insert('invoices', row)();
+    for (const [over, index] of [[{ number: 'CAI/2026-27/0003' }, 'invoices_payment_once'], [{ razorpay_payment_id: 'pay_Constraints02' }, 'invoices_number_once']] as const) {
+      let caught: unknown;
+      try { await insert('invoices', { ...row, ...over })(); } catch (error) { caught = error; }
+      const e = caught as { code?: string; constraint_name?: string } | undefined;
+      expect(e?.code, `a second invoice was ACCEPTED past ${index}`).toBe('23505');
+      expect(e?.constraint_name).toBe(index);
+    }
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8873,6 +9005,42 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['transcription_jobs', 'status', 'transcription_jobs_finished_iff'],
     ['transcription_jobs', 'status', 'transcription_jobs_failure_says_why'],
     ['transcription_jobs', 'status', 'transcription_jobs_done_is_whole'],
+    // 0128: bare expressions over these columns, sound only while each is NOT NULL.
+    ['subscriptions', 'plan', 'subscriptions_plan_valid'],
+    ['subscriptions', 'status', 'subscriptions_status_valid'],
+    ['subscriptions', 'status', 'subscriptions_trial_has_end'],
+    ['subscriptions', 'plan', 'subscriptions_enterprise_iff_limits'],
+    ['subscriptions', 'plan', 'subscriptions_scheduled_plan_valid'],
+    ['subscriptions', 'plan', 'subscriptions_student_free'],
+    ['subscriptions', 'status', 'subscriptions_student_free'],
+    ['platform_settings', 'key', 'platform_settings_company_gstin'],
+    ['billing_profiles', 'legal_name', 'billing_profiles_legal_name_usable'],
+    ['billing_profiles', 'address_line1', 'billing_profiles_address_usable'],
+    ['billing_profiles', 'city', 'billing_profiles_city_usable'],
+    ['billing_profiles', 'state', 'billing_profiles_state_valid'],
+    ['billing_profiles', 'state', 'billing_profiles_gstin_in_state'],
+    ['billing_profiles', 'pin', 'billing_profiles_pin_shape'],
+    ['invoice_sequences', 'last_number', 'invoice_sequences_number_range'],
+    ['invoices', 'number', 'invoices_number_shape'],
+    ['invoices', 'plan', 'invoices_plan_valid'],
+    ['invoices', 'period_start', 'invoices_period_ordered'],
+    ['invoices', 'period_end', 'invoices_period_ordered'],
+    ['invoices', 'subtotal_minor', 'invoices_total_adds_up'],
+    ['invoices', 'cgst_minor', 'invoices_total_adds_up'],
+    ['invoices', 'sgst_minor', 'invoices_total_adds_up'],
+    ['invoices', 'igst_minor', 'invoices_total_adds_up'],
+    ['invoices', 'total_minor', 'invoices_total_adds_up'],
+    ['invoices', 'igst_minor', 'invoices_one_kind_of_gst'],
+    ['invoices', 'place_of_supply', 'invoices_gst_follows_place'],
+    ['invoices', 'supplier_state', 'invoices_gst_follows_place'],
+    ['invoices', 'currency', 'invoices_currency_inr'],
+    ['invoices', 'bill_to_name', 'invoices_parties_usable'],
+    ['invoices', 'supplier_name', 'invoices_parties_usable'],
+    ['invoices', 'supplier_gstin', 'invoices_gstins_shape'],
+    ['billing_events', 'event', 'billing_events_event_usable'],
+    ['billing_events', 'outcome', 'billing_events_outcome_valid'],
+    ['billing_events', 'outcome', 'billing_events_unmatched_iff_no_org'],
+    ['orgs', 'plan', 'orgs_plan_valid'],
     ['transcription_jobs', 'chunks_done', 'transcription_jobs_chunks_valid'],
   ];
 
@@ -10598,6 +10766,65 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'transcription_jobs_finished_iff',
       'transcription_jobs_failure_says_why',
       'transcription_jobs_done_is_whole',
+      /*
+       * 0128 · plans, payments and limits. Settings checks open with `key <>`
+       * (key is the primary key) and an explicit `value IS NULL OR` arm;
+       * inside it the value is not NULL, so jsonb_typeof and #>> are total.
+       * subscriptions: trial_has_end and student_free are `<>` over NOT NULL
+       * columns OR IS NOT NULL / IS NULL; period_whole is an equality of two
+       * IS NULLs (total) AND an `IS NULL OR` arm whose comparison only runs
+       * when both ends exist; enterprise_iff_limits is an equality of a NOT
+       * NULL comparison and IS NOT NULL; custom_limits_valid is `IS NULL OR`
+       * a function that returns TRUE or FALSE and never NULL (its own test);
+       * the optional columns (gstin, address_line2, bill_to_gstin, payment
+       * and Razorpay ids, scheduled_plan) say `IS NULL OR` first;
+       * unmatched_iff_no_org is an equality of a NOT NULL comparison and IS
+       * NULL; gst_follows_place begins where one_kind_of_gst stops (both kinds
+       * at once is that one's), so each has a row only it refuses. The rest
+       * are over NOT NULL columns, pinned in LOAD_BEARING.
+       * One refusal test each.
+       */
+      'platform_settings_key_shape',
+      'platform_settings_company_name',
+      'platform_settings_company_gstin',
+      'platform_settings_company_state',
+      'platform_settings_company_address',
+      'platform_settings_legal_text',
+      'subscriptions_plan_valid',
+      'subscriptions_status_valid',
+      'subscriptions_trial_has_end',
+      'subscriptions_period_whole',
+      'subscriptions_enterprise_iff_limits',
+      'subscriptions_custom_limits_valid',
+      'subscriptions_scheduled_plan_valid',
+      'subscriptions_razorpay_ids_shape',
+      'subscriptions_student_free',
+      'billing_profiles_legal_name_usable',
+      'billing_profiles_gstin_shape',
+      'billing_profiles_gstin_in_state',
+      'billing_profiles_address_usable',
+      'billing_profiles_city_usable',
+      'billing_profiles_state_valid',
+      'billing_profiles_pin_shape',
+      'invoice_sequences_year_shape',
+      'invoice_sequences_number_range',
+      'invoices_number_shape',
+      'invoices_plan_valid',
+      'invoices_period_ordered',
+      'invoices_amounts_non_negative',
+      'invoices_total_adds_up',
+      'invoices_one_kind_of_gst',
+      'invoices_gst_follows_place',
+      'invoices_currency_inr',
+      'invoices_parties_usable',
+      'invoices_gstins_shape',
+      'invoices_states_shape',
+      'invoices_payment_shape',
+      'billing_events_event_id_usable',
+      'billing_events_event_usable',
+      'billing_events_outcome_valid',
+      'billing_events_unmatched_iff_no_org',
+      'orgs_plan_valid',
       /*
        * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
        * equality of IS NOT NULL over a NOT NULL kind (total); approver is
