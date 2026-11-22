@@ -187,6 +187,12 @@ export function MoodboardsWorkspace(
    * reopens it. Derived from the URL on every render, like `?category=`.
    */
   const studioImageId = searchParams.get('studio');
+  /* Update 5, Prompt 15b: `?board=<id>`, the board a chip or a rail opened — scrolled to once it is on the page. */
+  const openBoard = searchParams.get('board');
+  useEffect(() => {
+    if (openBoard === null) return;
+    document.getElementById(`board-${openBoard}`)?.scrollIntoView({ block: 'start' });
+  }, [openBoard]);
   // THE PAGE'S SECTIONS, in the URL like everything else here. Coming back from
   // Pinterest (`?pinterest=connected|failed`) opens the Pinterest tab.
   const pinterestOutcome = searchParams.get('pinterest');
@@ -561,8 +567,12 @@ export function MoodboardsWorkspace(
               return (
                 <article
                   key={board.id}
-                  className="moodboards__board"
+                  id={`board-${board.id}`}
+                  className={`moodboards__board${openBoard === board.id ? ' is-open' : ''}`}
                   data-testid="moodboards-board"
+                  /* Update 5, Prompt 15b: the board a link opened (`?board=`), by its id. */
+                  data-board={board.id}
+                  data-open={openBoard === board.id ? 'true' : undefined}
                   /*
                    * THE STORED NAME, AS AN ATTRIBUTE, BECAUSE THE VISIBLE ONE
                    * IS AN INPUT VALUE.

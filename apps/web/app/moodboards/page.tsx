@@ -22,6 +22,10 @@ import { MoodboardsWorkspace } from '../../components/MoodboardsWorkspace';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { loadProjectTitles } from '../../lib/project-profile';
 import type { MoodboardListResponse } from '../../lib/api';
+import { ConnectedLayout } from '../../components/ConnectedPanel';
+import { RecordElsewhere } from '../../components/RecordElsewhere';
+import { findElsewhere, type Elsewhere } from '../../lib/elsewhere';
+import { hrefFor, isUuid } from '../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,11 +55,21 @@ async function loadProjectTitle(session: Awaited<ReturnType<typeof readSession>>
   return result.value.find((p) => p.id === session.projectId)?.title ?? session.projectId;
 }
 
-export default async function MoodboardsPage(): Promise<React.ReactElement> {
+export default async function MoodboardsPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.ReactElement> {
   const session = await readSession();
   const [{ data, unreachable }, projectTitle] = await Promise.all([
     loadInitial(), loadProjectTitle(session),
   ]);
+  /* Update 5, Prompt 15b: `?board=<id>` opens one board, with its Connected
+     rail beside the workspace — or, for a board of another production, the
+     way to it. Matched by id against this production's own list. */
+  const raw = (await searchParams)['board'];
+  const boardId = typeof raw === 'string' && isUuid(raw) ? raw : null;
+  const openHere = boardId !== null && (data?.moodboards ?? []).some((b) => b.id === boardId);
+  const elsewhere: Elsewhere | null = session === null || boardId === null || openHere || data === null
+    ? null : await findElsewhere(session, 'moodboard', boardId);
 
   return (
     <PageShell
@@ -72,8 +86,14 @@ export default async function MoodboardsPage(): Promise<React.ReactElement> {
         <NoSession />
       ) : unreachable ? (
         <ApiUnreachable what="an empty board list looks exactly like a project with no boards yet." />
+      ) : openHere && boardId !== null ? (
+        <ConnectedLayout kind="moodboard" id={boardId}><MoodboardsWorkspace initial={data} /></ConnectedLayout>
       ) : (
-        <MoodboardsWorkspace initial={data} />
+        <>
+          {elsewhere === null || boardId === null ? null
+            : <RecordElsewhere where={elsewhere} noun="Moodboard" href={hrefFor('moodboard', boardId)} />}
+          <MoodboardsWorkspace initial={data} />
+        </>
       )}
     </PageShell>
   );
