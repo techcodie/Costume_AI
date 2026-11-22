@@ -3121,28 +3121,32 @@ function PomRow({
         />
         {/* WHERE THE TOLERANCE CAME FROM (14g). One autosave with the number,
             and every save carries both, so a choice made here and a number
-            typed straight after cannot replace one another. Nothing to choose
-            until there is a tolerance; an unstated one says so. */}
-        <select
-          className="field__input spec-table__tolerance-source"
-          data-testid={`tolerance-source-${testId}`}
-          aria-label={`Where the tolerance of ${pom.pomName ?? 'this measurement'} came from`}
-          value={toleranceSource}
-          disabled={locked || toleranceText.trim() === ''}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => {
-            const next = e.target.value as ToleranceSource;
-            setToleranceSource(next);
-            const patch = tolerancePatch(toleranceText, next);
-            if (patch === null) return;
-            tolerance.triggerNow(() => patchPom(patch), onChanged);
-          }}
-        >
-          <option value="" disabled>{TOLERANCE_SOURCE_UNSTATED}</option>
-          {TOLERANCE_SOURCES.map((source) => (
-            <option key={source} value={source}>{TOLERANCE_SOURCE_LABELS[source]}</option>
-          ))}
-        </select>
+            typed straight after cannot replace one another. Only beside a
+            tolerance: with none there is no source to state, and a select
+            reading "source not stated" beside an empty field would suggest a
+            tolerance that does not exist. An unstated one says so. */}
+        {toleranceText.trim() === '' ? null : (
+          <select
+            className="field__input spec-table__tolerance-source"
+            data-testid={`tolerance-source-${testId}`}
+            aria-label={`Where the tolerance of ${pom.pomName ?? 'this measurement'} came from`}
+            value={toleranceSource}
+            disabled={locked}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              const next = e.target.value as ToleranceSource;
+              setToleranceSource(next);
+              const patch = tolerancePatch(toleranceText, next);
+              if (patch === null) return;
+              tolerance.triggerNow(() => patchPom(patch), onChanged);
+            }}
+          >
+            <option value="" disabled>{TOLERANCE_SOURCE_UNSTATED}</option>
+            {TOLERANCE_SOURCES.map((source) => (
+              <option key={source} value={source}>{TOLERANCE_SOURCE_LABELS[source]}</option>
+            ))}
+          </select>
+        )}
         <SaveDot state={tolerance.state} />
       </td>
       {!characterTable ? sizeLabels.map((label) => (

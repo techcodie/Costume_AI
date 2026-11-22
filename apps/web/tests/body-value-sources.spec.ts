@@ -11,7 +11,7 @@
  *     the number and its source travel in one save;
  *   - a row written before 0131 says "source not stated" in the table and on
  *     the sheet, and "source not recorded" for its value — never a guess;
- *   - a row with no tolerance has nothing to choose and prints a dash.
+ *   - a row with no tolerance offers no source to choose and prints a dash.
  *
  * Rows are addressed by their own ids and marker labels, never by position.
  */
@@ -58,7 +58,8 @@ test('a tolerance says where it came from: chosen in the table, printed on the s
   await page.goto(`/measurements/specs/${specId}`);
   const tolerance = page.getByTestId(`tolerance-${typed.key}`);
   const source = page.getByTestId(`tolerance-source-${typed.key}`);
-  await expect(source).toBeDisabled();
+  /* No tolerance, nothing to choose: the select is not offered at all. */
+  await expect(source).toHaveCount(0);
   await Promise.all([page.waitForResponse(pomPatch), tolerance.fill('1')]);
   await expect(source).toHaveValue('typed');
   await Promise.all([page.waitForResponse(pomPatch), source.selectOption('house')]);
@@ -78,7 +79,7 @@ test('a tolerance says where it came from: chosen in the table, printed on the s
   await expect(page.getByTestId(`tolerance-${typed.key}`)).toHaveValue('1.5');
   await expect(page.getByTestId(`tolerance-source-${typed.key}`)).toHaveValue('house');
   await expect(page.getByTestId(`tolerance-source-${older.key}`)).toHaveValue('');
-  await expect(page.getByTestId(`tolerance-source-${bare.key}`)).toBeDisabled();
+  await expect(page.getByTestId(`tolerance-source-${bare.key}`)).toHaveCount(0);
 
   const read = await page.request.get(`/api/measurement-specs/${specId}`);
   const poms = (await read.json() as {
