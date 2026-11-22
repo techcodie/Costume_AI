@@ -33,7 +33,7 @@
  *                                   so a test never reaches the real Pinterest
  */
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 
 const PORT = Number(process.env['FAKE_SOURCES_PORT'] ?? 3102);
@@ -154,6 +154,85 @@ function pinPage(pinId: string): string {
     + '</head><body></body></html>';
 }
 
+/* ── Razorpay (Update 5, Prompt 11): Subscriptions, Checkout and the webhook, faked ──
+ *
+ * The API reaches this as RAZORPAY_API_BASE and the page loads
+ * `/v1/checkout.js` from here as RAZORPAY_CHECKOUT_URL. The fake checkout
+ * "pays" by asking this server to activate the subscription; the server signs
+ * the payment for the handler with the key secret, and delivers a signed
+ * `subscription.charged` to the API's webhook, as Razorpay would.
+ */
+const RZP_KEY_ID = process.env['FAKE_RAZORPAY_KEY_ID'] ?? 'rzp_test_e2e';
+const RZP_KEY_SECRET = process.env['FAKE_RAZORPAY_KEY_SECRET'] ?? 'e2e-razorpay-key-secret';
+const RZP_WEBHOOK_SECRET = process.env['FAKE_RAZORPAY_WEBHOOK_SECRET'] ?? 'e2e-razorpay-webhook-secret';
+const RZP_WEBHOOK_URL = process.env['FAKE_RAZORPAY_WEBHOOK_URL'] ?? '';
+const rzpSubs = new Map<string, { id: string; plan_id: string; status: string; customer_id: string | null; current_start: number | null; current_end: number | null }>();
+let rzpPayments = 0;
+const rzpSign = (secret: string, message: string): string => createHmac('sha256', secret).update(message).digest('hex');
+
+const CHECKOUT_JS = `window.Razorpay = function (options) {
+  var handlers = {};
+  this.on = function (event, fn) { handlers[event] = fn; };
+  this.open = function () {
+    fetch(${JSON.stringify(ORIGIN)} + '/__fake/razorpay/pay', { method: 'POST', body: options.subscription_id })
+      .then(function (r) { return r.json(); })
+      .then(function (paid) {
+        if (paid.error) { if (handlers['payment.failed']) handlers['payment.failed']({ error: { description: paid.error } }); return; }
+        options.handler({ razorpay_payment_id: paid.payment_id, razorpay_subscription_id: options.subscription_id, razorpay_signature: paid.signature });
+      });
+  };
+};`;
+
+async function razorpay(req: import('node:http').IncomingMessage, path: string, json: (status: number, body: unknown, headers?: Record<string, string>) => void, send: (status: number, headers: Record<string, string>, body?: string | Buffer) => void): Promise<boolean> {
+  if (path === '/v1/checkout.js') { send(200, { 'content-type': 'text/javascript' }, CHECKOUT_JS); return true; }
+  const chunks: Buffer[] = [];
+  if (path === '/__fake/razorpay/pay' && req.method === 'POST') {
+    for await (const c of req) chunks.push(c as Buffer);
+    const sub = rzpSubs.get(Buffer.concat(chunks).toString('utf8'));
+    const cors = { 'access-control-allow-origin': '*' };
+    if (sub === undefined) { json(404, { error: 'no such subscription' }, cors); return true; }
+    const now = Math.floor(Date.now() / 1000);
+    Object.assign(sub, { status: 'active', customer_id: 'cust_E2e0001', current_start: now, current_end: now + 30 * 86400 });
+    rzpPayments += 1;
+    const paymentId = `pay_E2e${String(rzpPayments).padStart(5, '0')}`;
+    const amounts: Record<string, number> = { plan_E2ePlus: 117882, plan_E2eGold: 353882, plan_E2ePlatinum: 707882 };
+    if (RZP_WEBHOOK_URL !== '') {
+      const body = JSON.stringify({
+        entity: 'event', account_id: 'acc_E2e', event: 'subscription.charged', contains: ['subscription', 'payment'],
+        payload: { subscription: { entity: { entity: 'subscription', ...sub } }, payment: { entity: { entity: 'payment', id: paymentId, amount: amounts[sub.plan_id] ?? 0, currency: 'INR', status: 'captured' } } },
+        created_at: now,
+      });
+      await fetch(RZP_WEBHOOK_URL, {
+        method: 'POST', body,
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': rzpSign(RZP_WEBHOOK_SECRET, body), 'x-razorpay-event-id': `evt_e2e_${paymentId}` },
+      }).catch(() => null);
+    }
+    json(200, { payment_id: paymentId, signature: rzpSign(RZP_KEY_SECRET, `${paymentId}|${sub.id}`) }, cors);
+    return true;
+  }
+  if (!path.startsWith('/v1/subscriptions')) return false;
+  if (req.headers.authorization !== `Basic ${Buffer.from(`${RZP_KEY_ID}:${RZP_KEY_SECRET}`).toString('base64')}`) {
+    json(401, { error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed' } });
+    return true;
+  }
+  for await (const c of req) chunks.push(c as Buffer);
+  const text = Buffer.concat(chunks).toString('utf8');
+  const body = (text === '' ? {} : JSON.parse(text)) as Record<string, unknown>;
+  if (req.method === 'POST' && path === '/v1/subscriptions') {
+    const id = `sub_E2e${String(rzpSubs.size + 1).padStart(5, '0')}`;
+    const sub = { id, plan_id: String(body['plan_id']), status: 'created', customer_id: null, current_start: null, current_end: null };
+    rzpSubs.set(id, sub);
+    json(200, { entity: 'subscription', ...sub });
+    return true;
+  }
+  const m = /^\/v1\/subscriptions\/(sub_[A-Za-z0-9]+)(\/cancel)?$/.exec(path);
+  const sub = m?.[1] === undefined ? undefined : rzpSubs.get(m[1]);
+  if (sub === undefined) { json(400, { error: { code: 'BAD_REQUEST_ERROR', description: 'The id provided does not exist' } }); return true; }
+  if (req.method === 'PATCH' && body['schedule_change_at'] === 'now') sub.plan_id = String(body['plan_id']);
+  json(200, { entity: 'subscription', ...sub });
+  return true;
+}
+
 const server = createServer((req, res) => { void handle(req, res); });
 
 async function handle(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): Promise<void> {
@@ -168,6 +247,7 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
     send(status, { 'content-type': 'application/json', ...headers }, JSON.stringify(body));
 
   if (host === '') {
+    if (await razorpay(req, path, json, send)) return;
     if (path === '/oauth/') {
       const back = new URL(query.get('redirect_uri') ?? `${ORIGIN}/`);
       back.searchParams.set('code', 'fake-code');
