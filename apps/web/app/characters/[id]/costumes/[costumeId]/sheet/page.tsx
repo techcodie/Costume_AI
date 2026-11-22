@@ -24,6 +24,7 @@ import { GARMENT_ASSETS } from '../../../../../../lib/garment-assets';
 import { CostumeDesignPreview } from '../../../../../../components/CostumeDesignPreview';
 import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
 import { NoSessionPrint } from '../../../../../../components/StatePanels';
+import { hrefFor } from '../../../../../../lib/entities';
 
 /**
  * ══ THE COSTUME SHEET — "THIS IS THE COSTUME", ON ONE PAGE ══
@@ -241,7 +242,7 @@ export default async function CostumeSheetPage(
   /* The editor, opened on THIS costume; the specification list, opened on
      THIS character. Links that keep their identity, so a step can be made
      and the sheet come back to. */
-  const editorHref = `/characters/${who.id}?costume=${look.id}`;
+  const editorHref = hrefFor('character', who.id, { query: { costume: look.id } });
   const newSpecHref = `/measurements/specs?character=${who.id}`;
   const described = COMPONENT_SLOTS.some((slot) => config.components[slot.key] !== null) || fabric !== null;
   const measuredCount = measurements === null ? 0
@@ -291,7 +292,7 @@ export default async function CostumeSheetPage(
       says: linked === null ? 'The specification list could not be read'
         : none ? `No garment specification for ${who.canonicalName} yet`
           : linked.map((spec) => `${spec.name} · ${spec.status} · ${String(spec.pomCount)} measurement${spec.pomCount === 1 ? '' : 's'}`).join('; '),
-      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : `/measurements/specs/${only.id}`,
+      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : hrefFor('specification', only.id),
       action: linked === null ? 'Open the specification list'
         : none ? `Make one for ${who.canonicalName}`
           : only === null ? 'Open the specification list' : 'Open the specification',
@@ -306,7 +307,7 @@ export default async function CostumeSheetPage(
             : only === null
               ? `Reference picture stored on ${withReference.map((f) => `${specNamed(f.id)}: ${f.referenceSides.join(' and ')}`).join('; ')}`
               : `Reference picture stored: ${withReference.map((f) => f.referenceSides.join(' and ')).join('; ')}`,
-      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : `/measurements/specs/${only.id}`,
+      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : hrefFor('specification', only.id),
       action: linked === null ? 'Open the specification list'
         : none ? `Make a specification for ${who.canonicalName}`
           : only === null ? 'Open the specification list'
@@ -323,7 +324,7 @@ export default async function CostumeSheetPage(
   return (
     <main className="print-sheet" data-testid="costume-sheet" data-status={look.status}>
       <PrintButtonClient
-        backHref={`/characters/${who.id}`}
+        backHref={hrefFor('character', who.id)}
         backLabel="Back to the character"
         /* The design frame is a canvas, which a browser will not wait for.
            While it reads `loading` this selector matches and the print holds. */
@@ -587,7 +588,7 @@ export default async function CostumeSheetPage(
         {measurements === null ? (
           <p className="print-sheet__note" data-testid="sheet-measurements-none">
             No measurements taken for {who.canonicalName} yet. They are entered on{' '}
-            <Link className="link" href={`/characters/${who.id}`}>the character&rsquo;s page</Link>.
+            <Link className="link" href={hrefFor('character', who.id)}>the character&rsquo;s page</Link>.
           </p>
         ) : (
           <>
@@ -647,7 +648,7 @@ export default async function CostumeSheetPage(
                   <td>{spec.name}</td>
                   <td>{spec.status}</td>
                   <td className="print-sheet__value">{String(spec.pomCount)}</td>
-                  <td><Link className="link" href={`/measurements/specs/${spec.id}/print`}>Production sheet</Link></td>
+                  <td><Link className="link" href={hrefFor('specification', spec.id, { view: 'print' })}>Production sheet</Link></td>
                 </tr>
               ))}
             </tbody>

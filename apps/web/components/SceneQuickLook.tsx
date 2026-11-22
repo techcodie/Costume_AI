@@ -24,6 +24,7 @@
 import { MOOD, type MoodTag } from '../lib/tokens';
 import type { Scene } from '../lib/api';
 import { splitCast } from '../lib/format';
+import { sceneLabel } from '../lib/entities';
 
 /** One line of the scene, classified by the parser. */
 function BodyLine({ element }: { element: { type: string; text: string } }): React.ReactElement {
@@ -53,7 +54,7 @@ export function SceneQuickLook({ scene }: { scene: Scene }): React.ReactElement 
     <div className="ql" data-testid="quick-look" role="tooltip">
       <header className="ql__head">
         <span className="ql__number">
-          {scene.displayNumber ?? `#${scene.index + 1}`}
+          {sceneLabel(scene)}
         </span>
         <span className="ql__slug">{scene.slug}</span>
         {scene.origin === 'added' ? (

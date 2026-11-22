@@ -15,6 +15,7 @@ import type { CharacterDetail } from '../lib/api';
 import { toDisplay } from '../lib/units';
 import { HeroActions, HeroPhoto } from './CharacterProfile';
 import { Monogram } from './Monogram';
+import { hrefFor, viewOptions } from '../lib/entities';
 
 export const CHARACTER_TABS = [
   { key: 'overview', label: 'Overview', path: '' },
@@ -52,7 +53,7 @@ export function CharacterProfileFrame({ character, profile, tab, children }: {
             <ul className="cprof__looks" aria-label="Looks" data-testid="profile-looks">
               {character.costumes.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/characters/${character.id}?costume=${c.id}`} title={c.name}><Monogram name={c.name} size="sm" /></Link>
+                  <Link href={hrefFor('character', character.id, { query: { costume: c.id } })} title={c.name}><Monogram name={c.name} size="sm" /></Link>
                 </li>
               ))}
             </ul>
@@ -62,7 +63,7 @@ export function CharacterProfileFrame({ character, profile, tab, children }: {
       </section>
       <nav className="cprof__tabs" aria-label="Character profile" data-testid="profile-tabs">
         {CHARACTER_TABS.map((t) => (
-          <Link key={t.key} href={`/characters/${character.id}${t.path}`} className={`dhome__tab${t.key === tab ? ' is-current' : ''}`}
+          <Link key={t.key} href={hrefFor('character', character.id, viewOptions(t.path))} className={`dhome__tab${t.key === tab ? ' is-current' : ''}`}
             aria-current={t.key === tab ? 'page' : undefined} data-testid={`profile-tab-${t.key}`}>{t.label}</Link>
         ))}
       </nav>

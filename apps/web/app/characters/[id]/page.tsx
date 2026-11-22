@@ -20,6 +20,7 @@ import { CharacterProfileFrame } from '../../../components/CharacterProfileFrame
 import type { Profile } from '../../../lib/character-page';
 import type { BreakdownExport } from '../../../lib/breakdown-export';
 import type { CharacterDetail } from '../../../lib/api';
+import { sceneLabel } from '../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -180,7 +181,7 @@ export default async function CharacterPage(
           {character.appearances.map((a) => (
             <li key={a.sceneId} className="appearances__item">
               <span className="appearances__number">
-                {a.displayNumber ?? `#${a.index + 1}`}
+                {sceneLabel(a)}
               </span>
               <span className="appearances__slug">{a.slug}</span>
               {!a.physicallyPresent ? (
