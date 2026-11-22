@@ -29,6 +29,9 @@ async function everySketchLabelled(page: Page, scope: string, expected: number):
 test('a look with no picture is drawn as the sketch, labelled, wherever it appears', async ({ page, context, browser }) => {
   const org = await seedOrg('look-sketch');
   await useSession(context, org);
+  // A parsed scene's fingerprint is 32 hex characters (costumes_scene_key_shape), so the look's scene key is a real one.
+  const fp = randomBytes(16).toString('hex');
+  const sceneKey = `p:${fp}`;
   const w = await withOwner(async (sql) => {
     const one = async (q: Promise<{ id: string }[]>) => (await q)[0]?.id ?? '';
     const script = await one(sql<{ id: string }[]>`insert into scripts (org_id, project_id, sha256, source_format, parser_version, status)
@@ -36,16 +39,16 @@ test('a look with no picture is drawn as the sketch, labelled, wherever it appea
     const vesna = await one(sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${org.orgId}::uuid, ${org.projectId}::uuid, 'VESNA', 'Vesna') returning id`);
     const dragutin = await one(sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${org.orgId}::uuid, ${org.projectId}::uuid, 'DRAGUTIN', 'Dragutin') returning id`);
     const scene = await one(sql<{ id: string }[]>`insert into scenes (org_id, project_id, script_id, scene_index, order_key, fingerprint, slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id)
-      values (${org.orgId}::uuid, ${org.projectId}::uuid, ${script}::uuid, 0, 1000, 'look-sketch-fp-0', 'look-sketch-sfp-0', 0, 'INT. WAR ROOM - NIGHT', ${sql.array(['WAR ROOM'])}, 'VESNA studies the map.', 'slug.intext.v1') returning id`);
+      values (${org.orgId}::uuid, ${org.projectId}::uuid, ${script}::uuid, 0, 1000, ${fp}, 'look-sketch-sfp-0', 0, 'INT. WAR ROOM - NIGHT', ${sql.array(['WAR ROOM'])}, 'VESNA studies the map.', 'slug.intext.v1') returning id`);
     for (const [cue, id] of [['VESNA', vesna], ['DRAGUTIN', dragutin]] as const) {
       await sql`insert into scene_characters (org_id, scene_id, character_id, cue, speaking, physically_present, line_count)
         values (${org.orgId}::uuid, ${scene}::uuid, ${id}::uuid, ${cue}, true, true, 2)`;
     }
     const gown = await one(sql<{ id: string }[]>`insert into costumes (org_id, project_id, character_id, scene_key, name, config)
-      values (${org.orgId}::uuid, ${org.projectId}::uuid, ${vesna}::uuid, 'p:look-sketch-fp-0', 'Ball gown',
+      values (${org.orgId}::uuid, ${org.projectId}::uuid, ${vesna}::uuid, ${sceneKey}, 'Ball gown',
               ${JSON.stringify({ colors: { primary: '#5a2a32', secondary: '#c9a35a', accent: '#efe1c4' }, components: { top: 'Bodice' }, accessories: [] })}::text::jsonb) returning id`);
     const coat = await one(sql<{ id: string }[]>`insert into costumes (org_id, project_id, character_id, scene_key, name)
-      values (${org.orgId}::uuid, ${org.projectId}::uuid, ${dragutin}::uuid, 'p:look-sketch-fp-0', 'Greatcoat') returning id`);
+      values (${org.orgId}::uuid, ${org.projectId}::uuid, ${dragutin}::uuid, ${sceneKey}, 'Greatcoat') returning id`);
     return { vesna, dragutin, gown, coat };
   });
 
@@ -84,7 +87,7 @@ test('a look with no picture is drawn as the sketch, labelled, wherever it appea
   try {
     await useSession(castContext, cast);
     const castPage = await castContext.newPage();
-    await castPage.goto(`/portal/cast/${org.projectId}/scenes/${encodeURIComponent('p:look-sketch-fp-0')}`);
+    await castPage.goto(`/portal/cast/${org.projectId}/scenes/${encodeURIComponent(sceneKey)}`);
     await expect(castPage.getByTestId('portal-scene-look')).toHaveCount(2);
     await everySketchLabelled(castPage, '[data-testid="portal-cast-scene"]', 2);
     await expect(castPage.locator(`[data-testid="portal-scene-look"][data-look="${w.gown}"] [data-testid="look-sketch-label"]`)).toHaveText(LABEL);
