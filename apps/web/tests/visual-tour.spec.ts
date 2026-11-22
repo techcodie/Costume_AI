@@ -40,8 +40,17 @@ async function tour(page: Page, width: number): Promise<string[]> {
   const problems: string[] = [];
   let current = '';
   page.on('pageerror', (e) => problems.push(`${current} @${width}: threw ${e.message}`));
+  /*
+   * A failed load is reported by its address, not by the browser's console
+   * line, which names no address ("Failed to load resource: … 404") and so
+   * says nothing anybody could fix. Every other console error is reported as
+   * it was logged.
+   */
+  page.on('response', (r) => {
+    if (r.status() >= 400) problems.push(`${current} @${width}: ${r.status()} ${new URL(r.url()).pathname}`);
+  });
   page.on('console', (m) => {
-    if (m.type() !== 'error') return;
+    if (m.type() !== 'error' || m.text().startsWith('Failed to load resource')) return;
     problems.push(`${current} @${width}: console error ${m.text().slice(0, 200)}`);
   });
   mkdirSync(path.join(OUT, String(width)), { recursive: true });
