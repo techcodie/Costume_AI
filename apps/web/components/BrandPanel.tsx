@@ -31,16 +31,16 @@ import { HeroReel } from './HeroReel';
 export function BrandPanel({ hero }: { hero: HeroVideo }): React.ReactElement {
   const hasVideo = hero.webm !== null || hero.mp4 !== null;
   const [failed, setFailed] = useState(false);
-  const [paused, setPaused] = useState(false);
+  /* null until the page knows whether the visitor asked for reduced motion: nothing starts before then. */
+  const [paused, setPaused] = useState<boolean | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const panel = useRef<HTMLElement>(null);
   const [onScreen, setOnScreen] = useState(true);
   const [tabVisible, setTabVisible] = useState(true);
 
   useEffect(() => {
-    const q = window.matchMedia('(prefers-reduced-motion: reduce)');
     // Reduced motion: nothing starts; the control offers Play.
-    if (q.matches) setPaused(true);
+    setPaused(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const onVis = (): void => setTabVisible(document.visibilityState === 'visible');
     document.addEventListener('visibilitychange', onVis);
     const io = new IntersectionObserver((entries) => setOnScreen(entries.some((e) => e.isIntersecting)));
@@ -54,11 +54,28 @@ export function BrandPanel({ hero }: { hero: HeroVideo }): React.ReactElement {
     if (!showVideo || v === null) return;
     v.muted = true;
     v.defaultMuted = true;
-    if (!paused && onScreen && tabVisible) void v.play().catch(() => { /* a refused play leaves the poster showing */ });
+    if (paused === false && onScreen && tabVisible) void v.play().catch(() => { /* a refused play leaves the poster showing */ });
     else v.pause();
   }, [showVideo, paused, onScreen, tabVisible]);
 
-  const userToggle = (): void => setPaused((p) => !p);
+  /*
+   * A video that will not load gives way to the reel. Its sources may have
+   * failed before this page could listen — the server rendered the element,
+   * the browser fetched it, and a 404 came back before hydration — and the
+   * element then says so itself: no source is left to try.
+   */
+  useEffect(() => {
+    const v = video.current;
+    if (!showVideo || v === null) return undefined;
+    if (v.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) { setFailed(true); return undefined; }
+    const sources = v.querySelectorAll('source');
+    const last = sources[sources.length - 1];
+    const fail = (): void => setFailed(true);
+    last?.addEventListener('error', fail);
+    return () => last?.removeEventListener('error', fail);
+  }, [showVideo]);
+
+  const userToggle = (): void => setPaused((p) => p !== true);
 
   return (
     <section ref={panel} className="gate__brand" aria-label="CostumeAI Studio" data-testid="gate-brand">
@@ -75,11 +92,11 @@ export function BrandPanel({ hero }: { hero: HeroVideo }): React.ReactElement {
           tabIndex={-1}
           data-testid="hero-video"
         >
-          {hero.webm === null ? null : <source src={hero.webm} type="video/webm" onError={hero.mp4 === null ? () => setFailed(true) : undefined} />}
-          {hero.mp4 === null ? null : <source src={hero.mp4} type="video/mp4" onError={() => setFailed(true)} />}
+          {hero.webm === null ? null : <source src={hero.webm} type="video/webm" />}
+          {hero.mp4 === null ? null : <source src={hero.mp4} type="video/mp4" />}
         </video>
       ) : (
-        <HeroReel paused={paused} className="gate__reel" />
+        <HeroReel paused={paused === true} className="gate__reel" />
       )}
       <div className="gate__scrim" aria-hidden="true" />
       <div className="gate__content">
@@ -102,8 +119,8 @@ export function BrandPanel({ hero }: { hero: HeroVideo }): React.ReactElement {
           ))}
         </ul>
         <div className="gate__motion">
-          <button type="button" className="gate__motion-button" onClick={userToggle} data-testid="hero-motion" data-paused={paused ? 'true' : 'false'}>
-            <span aria-hidden="true">{paused ? '▶' : '❚❚'}</span> {paused ? 'Play motion' : 'Pause motion'}
+          <button type="button" className="gate__motion-button" onClick={userToggle} data-testid="hero-motion" data-paused={paused === true ? 'true' : 'false'}>
+            <span aria-hidden="true">{paused === true ? '▶' : '❚❚'}</span> {paused === true ? 'Play motion' : 'Pause motion'}
           </button>
           {showVideo && hero.credit !== null ? <span className="gate__credit" data-testid="hero-credit">Video: {hero.credit}</span> : null}
         </div>
