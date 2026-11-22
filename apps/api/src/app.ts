@@ -35,6 +35,7 @@ import { registerCostumes } from './routes/costumes.js';
 import { registerVendors } from './routes/vendors.js';
 // PROPOSAL — actors and families. Migration 0091.
 import { registerPerformers } from './routes/performers.js';
+import { registerBody } from './routes/body.js';
 // PROPOSAL — the budget plan, line items per costume. Migration 0092.
 import { registerBudgetPlan } from './routes/budget-plan.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
@@ -763,6 +764,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerVendors(app, orgRoute);
   // PROPOSAL — actors and families: sizes that outlive one production. Migration 0091.
   registerPerformers(app, orgRoute);
+  // PROPOSAL — the body, reached from a person: Update 5, Prompt 14, migration 0131.
+  registerBody(app, orgRoute);
   // PROPOSAL — the budget plan: line items per costume, buffers, a lock. Migration 0092.
   registerBudgetPlan(app, orgRoute);
   registerCostumes(app, orgRoute, storage);

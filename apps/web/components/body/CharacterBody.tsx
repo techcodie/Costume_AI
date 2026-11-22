@@ -14,6 +14,7 @@ import type { CharacterMeasurements } from '../../lib/api';
 import type { RecordedGender } from '../../lib/body-view';
 import { MeasurementsForm } from '../MeasurementsForm';
 import { BodyView } from './BodyView';
+import { OpenFitting } from './OpenFitting';
 
 export interface CopiedFrom {
   performerName: string | null;
@@ -53,7 +54,7 @@ export function CharacterBody({ characterId, initial, gender, copiedFrom, action
           }}
           sizes={live.sizes}
           onChooseBuild={live.chooseBuild}
-          {...(actions === undefined ? {} : { actions })}
+          actions={<><OpenFitting characterId={characterId} />{actions}</>}
         />
       )}
     />
