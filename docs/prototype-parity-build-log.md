@@ -3735,7 +3735,7 @@ Migration `0130_research_tags.sql` (Appendix B). Own stack:
 - 13h. No `LookSketch`; a look without a picture reads "No picture yet" in the
   cast portal and has no drawing in the look-review lists.
 
-- [ ] 13a. Costume AI Research in the Menu bar's centre: the panel, the tag tray, Save & tag, `research_tags` (0130), "Research · N"
+- [x] 13a. Costume AI Research in the Menu bar's centre: the panel, the tag tray, Save & tag, `research_tags` (0130), "Research · N"
 - [ ] 13b. Prepare a proposal, as a picker dialog
 - [ ] 13c. The Scripts tab and the e-book viewer
 - [ ] 13d. PowerPoint export (research and the proposal)
@@ -3743,3 +3743,60 @@ Migration `0130_research_tags.sql` (Appendix B). Own stack:
 - [ ] 13f. Size Universe
 - [ ] 13g. The HTML's banner text
 - [ ] 13h. The look sketch
+
+**Decisions and deviations (13a).**
+- The pill opens the panel in the page's flow, directly under the Menu bar, as
+  the HTML's final `#crPanel` rule places it (`position: static`, it pushes the
+  page down); not a new page and not an overlay. `/research` renders the same
+  component at full size (`components/ResearchPanel.tsx`, renamed from
+  `ResearchDesk.tsx`). On `/research` the pill is the item marked current.
+- Saving moved to the server: `POST /v1/research/saved` writes the article,
+  its `research, <tags>` text list and one `research_tags` row per place in one
+  transaction, so an article is never saved untagged. The folder is found by
+  the id in the person's `research.folder` preference (the key Prompt 4 made),
+  and made again with the design's name when it has gone. The preference is a
+  person's, so each person has their own "Costume AI Research" folder.
+- A tag is an identity: a page by its nav key, checked against `PAGES` (the
+  list `pnpm guides:export` generates from `lib/nav.ts`), a production by its
+  id with a foreign key. The article's text tags are the names the server
+  looks up — so a dropdown entry is "Closet" there, while the tray, the pills
+  and the article's "Tagged to:" line spell it "My Library › Closet", as the
+  HTML's tray does.
+- The tray's "Top menus" are the dropdowns' entries only, as `crMenus` reads
+  `.tn-dd`; the plain links (Merchandise, Community, …) are not in it. "Left
+  menu" is the sidebar's built items this role can see.
+- 📚 Citations starts on and 🌐 Web sources off, as the HTML's `CR` starts
+  them; the web searches always show when the library does not answer (10a).
+- D30: recent questions are a per-person preference, `research.recent`, four,
+  newest first. A failed read of it says so rather than showing the examples
+  (which would mean "you have asked nothing").
+- Saving the same result twice writes it once (the page mints the article's
+  id per result, and a new one when an answer is written, so a save before and
+  one after an answer are two articles, as before).
+- PDF prints the research from a frame of its own, so the page around the
+  panel is not printed. PowerPoint is 13d's.
+- A production's profile shows "Research · N" with N = 0 too (a real count),
+  leading to `/designer/articles?research=project:<id>`; a page's guide band
+  shows "🏷 Research · N" only when something is tagged, and asks only for a
+  page `PAGES` holds and only for a member, so nothing asked must fail.
+- The Menu bar's items row now takes the bar's free width so the pill's auto
+  margins centre it; the measured folding is Prompt 17's (D41).
+- `lib/help.ts`'s `ai-research` entry still said writing an answer "is not
+  connected yet"; rewritten for what the page does, and `pnpm guides:export` run.
+
+**Mutation check (13a).** With the research folder looked up by its NAME
+instead of the remembered id, `research-tags.test.ts` failed —
+`× Save & tag > finds the folder again by its id — renamed, or beside another of the same name, it is still the one`
+and `× Save & tag > a person whose folder was deleted gets a new one, remembered`
+(`Tests  2 failed | 10 passed (12)`). Restored.
+
+**13a runner output, this session:**
+
+```
+pnpm typecheck                                     Tasks:    9 successful, 9 total
+packages/db  vitest (the whole suite)              Test Files  9 passed (9) / Tests  1579 passed (1579)
+apps/api     vitest test/research-tags.test.ts     Tests  12 passed (12)
+apps/web     playwright research, class-prefixes-are-registered, help-guides-current,
+             no-model-claims, chrome, project-profile, knowledge, navigation
+                                                   39 passed (2.8m)
+```
