@@ -5667,6 +5667,9 @@ opened for change or run, and Scene Studio is unchanged.
   origin by configuration), and measure the sign-in again with `perf:budget --url` — the poster should
   become the LCP element.
 - The restore drill, once, by whoever deploys; and the first full image build, on the VPS.
+- `accounts.spec.ts` (Prompt 6's) is red on any branch carrying Prompt 15j's root `app/loading.tsx`:
+  its `pressSequentially` types into the still-hidden streamed form. Waiting for each field to be visible
+  first (or `fill`) fixes it; see "accounts.spec.ts on the merged branch" below.
 
 **Runs** — every line copied from its runner in this session. Playwright one run at a time under the
 shared lock; each run's `test-results/` copied to `scratchpad/p19/e2e-<n>-test-results/` before
@@ -5696,22 +5699,30 @@ apps/web  playwright, run 2 (on 134ce93, merged, upgraded): security-pass sign-i
   171 passed (7.7m)
           security-pass 142 of 142, sign-in 4 of 4, plans-billing 5, themes 7, knowledge 5, stock 1,
           pinterest 7; the teardown's sweep (6,130 lines, 3,134 requests) found nothing. The six: every
-          test in accounts.spec.ts — see below
+          test in accounts.spec.ts, Prompt 15j's loading skeleton meeting its typing — see below
+apps/web  playwright, run 3: accounts.spec.ts alone, Prompt 16's useFeatures() stubbed (an experiment, restored)
+  6 failed
 pnpm audit --prod, before   58 vulnerabilities found / Severity: 4 low | 20 moderate | 28 high | 6 critical
 pnpm audit --prod, after    11 vulnerabilities found / Severity: 2 moderate | 9 high
 perf:budget                 JavaScript per route … — 194 routes … over budget: 0
                             Sign-in LCP on throttled 4G, budget 2500 ms — 3 loads: 1816 ms, 1696 ms, 1700 ms
 ```
 
-**accounts.spec.ts on the merged branch.** All six tests stop at the same step: a form is filled
-(`pressSequentially` straight after `goto`, no wait for the page to hydrate) and submitted, and nothing is
-sent — run 2's trace has no `POST /api/login` after the click, the fields are empty in the snapshot, and
-the submit button went "not visible" for ~270 ms just before the click. The same tests passed that step in
-run 1. The change on that path since run 1 is Prompt 16's `66e4c42`: `AccountForm` now re-renders when
-`/api/features` answers, and a controlled input typed into before hydration is reset to its empty state by
-the next render, after which `required` stops the submit in the browser. `sign-in.spec.ts`, which waits
-for the form before filling it, passed 4 of 4 on the same build. Not fixed here: it is Prompt 6's spec and
-Prompt 16's change; the spec wants to wait until the form is interactive before typing.
+**accounts.spec.ts on the merged branch — red, and not this prompt's.** All six tests stop at the same
+step: a form is typed into (`pressSequentially` straight after `goto`) and submitted, and nothing is sent.
+Run 2's trace has no `POST /api/login` after the click; the DOM snapshot taken just after the email was
+typed shows the field EMPTY; the screencast at that moment shows "Reading this page…"; the submit button
+was "not visible" for ~270 ms before the click. The cause is Prompt 15j's `25f7cb0f` ("a loading skeleton
+for every route segment", techcodie, from `web/u5-15-connected`, arriving with the merge): a root
+`app/loading.tsx` streams every page behind a fallback, so the form is in the DOM but hidden when the test
+starts typing, and `pressSequentially` checks no visibility — the keystrokes go nowhere, the form appears,
+and the click meets empty `required` fields. `sign-in.spec.ts` uses `fill`, which waits until a field is
+visible and editable, and passed 4 of 4 on the same build. Checked, not assumed: accounts.spec.ts alone with
+Prompt 16's new `useFeatures()` re-render stubbed out still failed 6 of 6 (`scratchpad/p19/e2e-3-stub.log`,
+the file restored byte for byte), and next 15.5.23 and 15.5.29 bundle the same React DOM
+(`19.2.0-canary-0bdb9206-20250818`) and differ in their client code only by the version string. The fix
+is the spec's (Prompt 6): wait for each field to be visible before typing (or `fill`); a person cannot type
+into the hidden form, so nothing is broken for users.
 
 **Not run on this branch** (the user's build-first instruction of 23 November): the full API and db
 suites (Prompt 6's and Prompt 16's tests cited above included), the full web suite, the body suite, every
