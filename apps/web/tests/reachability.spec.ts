@@ -386,6 +386,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/research', '/ask', '/image-workspace', '/transcription',
   // Update 4, Phase 8: Plans & pricing, Customer care, and the eight roles.
   '/plans', '/care',
+  // Update 5, Prompt 12: the care details and the training videos, for the platform's administrators.
+  '/admin/settings', '/admin/training',
   // Update 5, Prompt 6: your home and your account.
   '/home', '/account', '/account/notifications',
   // Update 5, Prompt 8: the portals and the cast's own space.
@@ -394,8 +396,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/moderation',
   // Update 5, Prompt 10: AI budgets, for the platform's administrators.
   '/admin/ai-budgets',
-  // Update 5, Prompt 11: the studio's billing; organisations and platform settings.
-  '/account/billing', '/admin/orgs', '/admin/settings',
+  // Update 5, Prompt 11: the studio's billing; organisations (platform settings are Prompt 12's, above).
+  '/account/billing', '/admin/orgs',
   // Update 5, Prompt 13f: Size Universe.
   '/size-universe',
 ];

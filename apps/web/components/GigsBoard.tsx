@@ -55,11 +55,16 @@ function useLeads(): { board: BoardLead[] | null; mine: MyLead[] | null; error: 
   return { board, mine, error, reload };
 }
 
-export function GigsBoard({ orgId, me }: { orgId: string; me: { name: string; email: string } }): React.ReactElement {
+export function GigsBoard({ orgId, me, startPosting = false }: {
+  orgId: string; me: { name: string; email: string };
+  /** Arrived from the care strip's "Post a lead" (Update 5, Prompt 12): the form is open. */
+  startPosting?: boolean;
+}): React.ReactElement {
   const { board, mine, error, reload } = useLeads();
   const [category, setCategory] = useState('All');
   const [q, setQ] = useState('');
-  const [posting, setPosting] = useState(false);
+  const [posting, setPosting] = useState(startPosting);
+  useEffect(() => { if (startPosting) setPosting(true); }, [startPosting]);
   const needle = q.trim().toLowerCase();
   const shown = (board ?? [])
     .filter((g) => category === 'All' || g.category === category)

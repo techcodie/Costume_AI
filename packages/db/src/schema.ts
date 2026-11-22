@@ -5904,6 +5904,30 @@ export const billingEvents = pgTable('billing_events', {
   receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/* 0129 · Update 5, Prompt 12 — customer care, help and training (see the migration). */
+
+/**
+ * The platform's training videos: no organisation. Members read published
+ * ones through the policy; administrators read and write every one through
+ * the app.*training_video* functions. The length is ffprobe's, never typed.
+ */
+export const trainingVideos = pgTable('training_videos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** An org_files video of the organisation it was uploaded from (RESTRICT). */
+  fileId: uuid('file_id').notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  /** Seconds, as ffprobe reports them for the stored file. */
+  durationSeconds: numeric('duration_seconds', { precision: 12, scale: 6 }).notNull(),
+  /** `p` and six digits; rewritten by app.admin_order_training_videos. */
+  positionKey: text('position_key').notNull(),
+  published: boolean('published').notNull().default(false),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /* 0130 · Update 5, Prompt 13a — where a piece of research is tagged (see the migration). */
 
 export const researchTags = pgTable('research_tags', {

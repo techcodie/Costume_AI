@@ -1,36 +1,62 @@
 'use client';
 
 /**
- * CUSTOMER CARE (preview36's utility bar: "Customer care" and "Training
- * videos"). The design printed two help addresses, a phone number and hours;
- * none of them is confirmed (decision D19), so each is said to be not set,
- * and nothing on this page can reach the team yet. Writing to the team and
- * booking a call are the Ask page's own drafts, written out in full and not
- * sent. Training videos are the team's to make, and there are none yet.
+ * CUSTOMER CARE (preview36's care strip and popover, as a page) — the team's
+ * addresses, hours and phone, writing to the team, booking a call, and the
+ * training videos.
+ *
+ * The details are platform settings (D19; Update 5, Prompt 12), set by the
+ * platform's administrators: Software help and Costume designer help always,
+ * the hours always, and the phone only once it is set — the design's
+ * +91 98200 00000 was a placeholder, so no phone row is drawn until then. A
+ * read that failed says so; the forms below still reach the team, by email
+ * to the Costume designer help address.
  */
 import Link from 'next/link';
 
+import { telHref, type CareContacts } from '../lib/care';
 import { CallForm, EmailForm } from './CareForms';
+import { TrainingVideos } from './TrainingVideos';
 
-const CONTACTS = ['Software help', 'Costume designer help', 'Phone and hours'] as const;
+/** The team's details, signed in or not (a signed-out /care shows these above the sign-in panel). */
+export function ReachUs({ contacts }: { contacts: CareContacts | null }): React.ReactElement {
+  return (
+    <section className="care__panel" aria-label="Reach us" data-testid="care-reach">
+      <h3 className="iws__title">Reach us</h3>
+      {contacts === null ? (
+        <p className="prj__note" role="alert" data-testid="care-unread">
+          The team&rsquo;s addresses could not be read. Refresh to try again.
+        </p>
+      ) : (
+        <dl className="plan__facts">
+          <div className="care__row" data-testid="care-contact" data-contact="software">
+            <dt>Software help</dt>
+            <dd><a href={`mailto:${contacts.emailSoftware}`}>{contacts.emailSoftware}</a></dd>
+          </div>
+          <div className="care__row" data-testid="care-contact" data-contact="designer">
+            <dt>Costume designer help</dt>
+            <dd><a href={`mailto:${contacts.emailDesigner}`}>{contacts.emailDesigner}</a></dd>
+          </div>
+          <div className="care__row" data-testid="care-contact" data-contact="hours">
+            <dt>Customer care</dt>
+            <dd>{contacts.hours}</dd>
+          </div>
+          {contacts.phone === null ? null : (
+            <div className="care__row" data-testid="care-contact" data-contact="phone">
+              <dt>Phone</dt>
+              <dd><a href={telHref(contacts.phone)}>{contacts.phone}</a></dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </section>
+  );
+}
 
-export function CustomerCare({ me }: { me: { name: string; email: string } }): React.ReactElement {
+export function CustomerCare({ me, contacts }: { me: { name: string; email: string }; contacts: CareContacts | null }): React.ReactElement {
   return (
     <div className="care" data-testid="care">
-      <section className="care__panel" aria-label="Reach us">
-        <h3 className="iws__title">Reach us</h3>
-        <dl className="plan__facts">
-          {CONTACTS.map((c) => (
-            <div key={c} className="care__row" data-testid="care-contact">
-              <dt>{c}</dt>
-              <dd>Not set yet</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="prj__note" data-testid="care-not-set">
-          The team&rsquo;s phone and hours are still to be set (D19). A message or a call request below does reach them, by email.
-        </p>
-      </section>
+      <ReachUs contacts={contacts} />
 
       <section className="care__panel" aria-label="Write to the team">
         <h3 className="iws__title">Write to the team</h3>
@@ -42,9 +68,9 @@ export function CustomerCare({ me }: { me: { name: string; email: string } }): R
         <CallForm me={me} page={null} />
       </section>
 
-      <section className="care__panel" aria-label="Training videos">
+      <section className="care__panel" aria-label="Training videos" data-testid="care-training">
         <h3 className="iws__title">Training videos</h3>
-        <p className="know__hint" data-testid="care-training">None yet: the training videos are the team&rsquo;s to make (D19).</p>
+        <TrainingVideos />
       </section>
 
       <p className="know__hint"><Link href="/ask" data-testid="care-ask">Ask a question about the app</Link>: the answers come from each page&rsquo;s own guide.</p>

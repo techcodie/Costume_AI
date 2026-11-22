@@ -5,16 +5,17 @@
  * priced them; tests/plans-billing.spec.ts pins the rest); your use is real —
  * the productions and scripts seeded here, counted by the database in this
  * test, against the plan's limits; "Talk to us" reaches Customer care, whose
- * three contacts all say they are not set and which prints none of the
- * design's addresses or numbers; writing to the team gives the whole draft
- * and says where it went; and Help and Settings reach both pages.
+ * addresses and hours are the platform's settings (Update 5, Prompt 12) and
+ * which prints no phone until one is set — never the design's placeholder
+ * number; writing to the team gives the whole draft and says where it went;
+ * and Help and Settings reach both pages.
  */
 import { expect, test } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
-test('plans are priced beside your real use; care drafts to the team and says nothing can reach it yet', async ({ page, context }) => {
+test('plans are priced beside your real use; care shows the platform’s details and drafts to the team', async ({ page, context }) => {
   const org = await seedOrg('plans');
   await useSession(context, org);
   const counted = await withOwner(async (sql) => {
@@ -44,13 +45,14 @@ test('plans are priced beside your real use; care drafts to the team and says no
   }
   await expect(page.getByTestId('plans')).not.toContainText('Price not decided');
 
-  // Talk to us: Customer care, whose contacts are not set.
+  // Talk to us: Customer care, with the team's addresses and hours as the platform sets them (Update 5, Prompt 12).
   await page.getByTestId('plans-talk').click();
   await expect(page).toHaveURL(/\/care$/);
   await expect(page.getByTestId('care-contact')).toHaveCount(3);
-  await expect(page.getByTestId('care-contact').filter({ hasText: 'Not set yet' })).toHaveCount(3);
-  await expect(page.getByTestId('care-not-set')).toContainText('does reach them, by email');
-  for (const designs of ['@costume', '98200']) await expect(page.getByTestId('care')).not.toContainText(designs);
+  for (const key of ['software', 'designer']) await expect(page.locator(`[data-testid="care-contact"][data-contact="${key}"] a`)).toHaveAttribute('href', /^mailto:[^@\s]+@[^@\s]+$/);
+  // The design's phone was a placeholder (D19): no phone row until one is set, and never its zeros.
+  await expect(page.locator('[data-testid="care-contact"][data-contact="phone"]')).toHaveCount(0);
+  await expect(page.getByTestId('care')).not.toContainText('98200');
 
   // Writing to the team: the whole message, sent, with where its mail is (Update 5, Prompt 7).
   await page.getByTestId('ask-email-subject').pressSequentially('Invoices in two currencies');

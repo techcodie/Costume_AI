@@ -9,7 +9,9 @@
  *   - a picture decision is a record: who and when, newest last; a decision on
  *     words alone is refused;
  *   - a guest sees and writes only in their own groups and cannot make one;
- *   - a care message goes to the care address, Reply-To the person;
+ *   - a care message goes to the care address — the `care.emailDesigner`
+ *     setting since Prompt 12, set here as an administrator would — Reply-To
+ *     the person;
  *   - a call request mails the care address and the requester an .ics with
  *     DTSTART;TZID=<zone> and the duration;
  *   - a freelancer message goes to their email; none recorded is said, not sent;
@@ -51,7 +53,9 @@ beforeAll(async () => {
     await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${users[who] ?? ''}::uuid, ${role})`;
   }
   project = await one(owner<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Monsoon Letters') returning id`);
-  app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, publicUrl: 'https://studio.example', careEmail: 'care@studio.example' });
+  // The care address is a platform setting (Update 5, Prompt 12, 0129); CARE_EMAIL is retired.
+  await owner`update platform_settings set value = '"care@studio.example"'::jsonb where key = 'care.emailDesigner'`;
+  app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, publicUrl: 'https://studio.example' });
   await app.ready();
 }, 120_000);
 

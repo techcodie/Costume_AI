@@ -4011,6 +4011,403 @@ apps/api  vitest (all)                             Test Files  2 failed | 103 pa
 apps/api  vitest api, ways-in (after the fixes)    Tests  26 passed (26)
 ```
 
+## Prompt 12 (Update 5) — customer care, help and training
+
+Branch `web/u5-12-care`, from `24a720f` on `api/u5-11-plans` (Prompts 1–10 and
+Prompt 11's migration 0128), built beside Prompts 11, 13 and 14 on one machine;
+the lead merges the four in pack order. Own stack: `COMPOSE_PROJECT_NAME=u5p12`,
+Postgres 5563, Redis 6509, MinIO 9130/9131, Mailpit 1155/8155; e2e 3362–3364.
+
+**Step 0, this session (22 November).** The branch was at `24a720f` with a clean
+tree; `design/uploads/preview36.html` is blob `4ade80c` (the final design). What
+existed:
+
+- the care strip (`#utilBar`), the care popover (`#carePop`) and the sidebar's
+  care button and email line (`.sb-care`, `.sb-mail`): none of them;
+- `/care` (Update 4, Phase 8; Prompt 7 made its email and call forms send;
+  Prompt 10 moved them to `CareForms.tsx`): its three contacts read "Not set
+  yet" and its Training videos "None yet: … (D19)";
+- the Library: thirteen folders and no Training videos (its header called the
+  design's videos placeholders, D19);
+- `platform_settings` from 0128 (company and policy keys, the read policy,
+  `app.set_platform_setting`, `app.public_policy`), with no care keys, and no
+  `training_videos`;
+- care messages and call requests mailed to `CARE_EMAIL` (default
+  `help@costumedesigner.live`) "until Prompt 12 makes it a setting"
+  (`routes/messaging.ts`, `app.ts`).
+
+- [x] 12a. `0129_care.sql`: the four care keys and their CHECKs, `training_videos`, the administrators' and the public functions; Drizzle; every CHECK refused by name
+- [x] 12b. The API: the care details for every page and for a signed-out visitor, the care settings for administrators, training videos measured with ffprobe
+- [x] 12c. The screens: the care strip and popover, the sidebar's care button and line, `/care` made real, the training videos pane and the Library's folder
+- [x] 12d. `/admin/settings` (the care details) and `/admin/training`
+- [x] Tests, mutation checks and the runner's lines (below)
+
+**Decisions taken (Prompt 12).**
+
+- 12a: the pack had 0129 create `platform_settings`; Prompt 11 needed it first
+  and 0128 made it. 0129 adds the four care keys with the HTML's values
+  (`care.emailSoftware` help@costumeai.studio, `care.emailDesigner`
+  help@costumedesigner.live, `care.phone` NULL, `care.hours` Mon–Sat · 10 am –
+  7 pm IST), one CHECK per key written NULL-first like 0128's, and reuses
+  0128's `app.set_platform_setting` rather than a second setter.
+- 12a: the two addresses and the hours always hold a value (`value IS NOT NULL
+  AND …`): every page shows them, and Appendix F asks the owner to confirm or
+  replace them, never to remove them. Only the phone may be NULL, as its own
+  arm. A JSON `null` is refused everywhere, so "absent" is spelled one way.
+- 12a: the phone is stored in international form — a `+`, the country code,
+  8 to 15 digits, single spaces or hyphens between groups — so its `tel:` link
+  dials from anywhere. Fifteen is the usual statement of ITU-T E.164's
+  maximum; the ITU page read on 22 November
+  (https://www.itu.int/ITU-T/recommendations/rec.aspx?rec=10688, "ITU-T E.164
+  (11/2010)", approved 2010-11-18) does not state it in its summary, so the
+  bound is this build's choice, and one CHECK to widen.
+- 12a: training videos are the platform's, not an organisation's: a platform
+  administrator uploads them (D19, D39) and every member watches them, on
+  Customer care and in their Library. The table has no `org_id`; its one
+  policy is SELECT-only, to PUBLISHED videos, with any organisation context.
+  Unpublished videos, the files behind them, and every write go through
+  SECURITY DEFINER functions that require a platform administrator
+  (`app.require_care_admin`, with its own sentence). `rls.test.ts` asserts the
+  policy's text and that a member of another organisation reads the published
+  video and only it, and cannot write one.
+- 12a, found while testing: a bare `app.current_org() IS NOT NULL` policy is a
+  per-row filter (EXPLAIN: `Filter:`), so a contextless read of an EMPTY table
+  answered nothing instead of raising, and `rls.test.ts` went red on it.
+  `platform_settings` and `content_types` pass only because they always hold
+  rows. The policy therefore adds an always-true comparison with a column
+  (`position_key <> app.current_org()::text`; a position key is `p` and six
+  digits, never an organisation's id), which the planner evaluates to estimate
+  — the mechanism 0128's `invoice_sequences` policy relies on. Probed on four
+  policy shapes against the test database before choosing.
+- 12a: `duration_seconds` is numeric(12,6), because ffprobe prints seconds to
+  the microsecond; no route accepts a duration, and only
+  `app.admin_add_training_video` writes it.
+- 12a: a training video's file is an `org_files` video of the organisation the
+  administrator uploaded it from (RESTRICT, one video per file), so it counts
+  in that organisation's storage (Prompt 11's `org_usage`). Removing a
+  training video removes its file in the same transaction, unless another
+  record still uses the file; the API removes the stored object only when no
+  row names its key.
+- 12a: order is by identity: `app.admin_order_training_videos` takes every
+  video's id once, in the order wanted, and refuses a list that leaves one out
+  or names one twice, so a stale screen cannot reorder what it has not seen.
+- 12a mutation check: with the email CHECK's `value IS NOT NULL AND` removed,
+  `constraints.test.ts` failed —
+  `× customer care and training videos (0129): every CHECK refuses its bad row, by name > platform_settings_care_email_software refuses its bad value`
+  ("the row was ACCEPTED — platform_settings_care_email_software did not
+  reject it"; `Tests  1 failed | 12 passed | 1580 skipped (1593)`, a run
+  filtered to the 0129 block). Restored byte for byte (`cmp`).
+
+- 12b: two route files of this prompt's own — `routes/care-settings.ts`
+  (`GET /v1/care`, `GET /v1/care/public`, `GET /v1/admin/care`,
+  `PUT /v1/admin/care/:key`) and `routes/training-videos.ts` — so Prompt 11's
+  `admin-plans.ts` (company and policies, on the same table) merges beside
+  them. `:key` is the setting's full key (`care.phone`): the page saves the
+  key the server listed.
+- 12b: on every admin route the platform-administrator check comes first
+  (`app.require_care_admin`), so a member who is not one gets 403 with the
+  sentence whatever the body says; the writes go through 0128's
+  `app.set_platform_setting`, which checks again.
+- 12b: each value is checked in the API with a sentence a person can act on
+  (`care/settings.ts`), and 0129's CHECKs refuse it again by name. A phone's
+  runs of spaces become single spaces; an empty or null phone clears it to
+  SQL NULL.
+- 12b, found by the test: the first version passed `JSON.stringify(value)` to
+  a `::jsonb` parameter. postgres.js serialises a jsonb parameter itself, so
+  the stored value carried its own quotes (`"\"a@b.c\""`) and the phone CHECK
+  refused every number — the double encoding `constraints.test.ts`'s header
+  describes. The value now goes through `json()` once, and a cleared phone is
+  a literal NULL.
+- 12b: `GET /v1/care/public` is the one unauthenticated read added
+  (`isPublicAuthPath`, a GET, so `ways-in.test.ts`'s list of unauthenticated
+  writes is unchanged). It reads only through `app.public_care`, which names
+  the four keys; a `care.` key added later, and the company's details, stay
+  private — asserted with both present.
+- 12b: care messages and call requests now go to `care.emailDesigner`, read
+  on each send. Prompt 7 described "the care address (D19 setting)" and the
+  code said "until Prompt 12 makes it a setting"; an address changed at
+  /admin/settings must be where the next message goes, or the page would
+  show one address and mail another. Its default is the old `CARE_EMAIL`
+  default, so nothing moves on deploy. The `careEmail` option is gone;
+  `server.ts` says at start-up, by name only, when `CARE_EMAIL` is still set.
+  `messaging.test.ts` sets the setting where it passed the option.
+- 12b: a training video is measured with ffprobe inside the request that adds
+  it: an administrator's occasional act, and the measure must exist before the
+  row does. ffprobe reads the stored file over a 300-second download address
+  (never into the API's memory), with a 30-second ceiling. `FFPROBE_PATH`,
+  default `ffprobe` (Debian's ffmpeg package installs both). Without it the
+  route answers 503 and says to install ffmpeg; a file it cannot measure is
+  refused with ffprobe's reason. That reason is scrubbed of the address it
+  read, which is signed and carries the storage access key's id (CLAUDE.md:
+  never print a key) — asserted on a refusal.
+- 12b: a duration in the request is refused by name (`durationSeconds`,
+  `duration`, `duration_seconds`, `length`, `seconds`) rather than ignored.
+- 12b: playing a video takes the training video's id; the key comes from
+  `app.training_video_file` (published, or any for an administrator, who can
+  watch before publishing). An `org_files` id — even this video's own file's —
+  opens nothing (the storage tier, asserted). The address lives 60 seconds,
+  as every download address here; the player asks once more when it expires.
+- 12b: removing a video removes its row and its file in one transaction, and
+  the stored object only when no row still names its key, inside the
+  transaction, so a storage failure rolls the rows back (as `files.ts` does).
+- 12b mutation checks: (1) with the measure rounded to whole seconds,
+  `training-videos.test.ts` failed —
+  `× adding a training video > its duration EQUALS ffprobe’s measure of the same file, to the microsecond, and it starts unpublished`
+  ("expected 4 to be 3.5"), and two more (`Tests  3 failed | 9 passed (12)`);
+  (2) with the administrator check taken out of `GET /v1/admin/care`,
+  `care.test.ts` failed —
+  `× the platform’s administrators set them > a member who is not a platform administrator is refused every admin route, with the sentence, and changes nothing`
+  ("designer GET: expected 200 to be 403"; `Tests  1 failed | 9 passed (10)`).
+  Both restored byte for byte (`cmp`).
+
+- 12c: the strip is preview36's FINAL layer: the round care button, "Post a
+  lead" and "Library". The pack lists "▶ Training videos" on the strip, but
+  the HTML's last pass (`ensure36`) turns that button into "📁 Library", and
+  the HTML is final (A.2). Training videos open from the popover's button and
+  the Library's folder, as the design has them.
+- 12c: drawn in the theme's tokens and the product's line icons, as the rest
+  of the shell is: the care button is a round accent-coloured button with the
+  design's own headset (from `ensure36`'s SVG) rather than its purple-to-amber
+  gradient, and `NavIcon` gains `care`, `mail`, `phone` and `play` (additive).
+  The new look is Prompt 17's.
+- 12c: one read per page. PageShell reads `GET /v1/care` beside its other
+  reads and provides it through `CareContext`; the strip, the popover and the
+  sidebar read that one answer, so two places can never show two addresses.
+  PageShell is wrapped without re-indenting the shell, so Prompt 11's edits to
+  the same file merge.
+- 12c: for the studio's members only — not a guest (D32: a guest's token is
+  refused `/v1/care`), not the Students workspace (it has no Menu bar), not
+  signed out. "Post a lead" is shown to the roles that see Freelance gigs
+  (`lib/role-nav.ts`: hidden, not forbidden).
+- 12c, for Ritik: the strip is drawn on Scene Studio's pages too, as
+  preview36 draws it on every section. It is `PageShell`'s chrome, like the
+  Menu bar above it, and changes none of Scene Studio's files; the section
+  guide band stays off those pages as before. If he would rather keep that
+  screen exactly as it was, one condition in `PageShell` (`lit !== 'scene'`)
+  takes the strip off it — the sidebar's care button then has no popover to
+  open there, so it would want the same condition. `scene-studio-in-flow.spec.ts`
+  (the layout checks around the studio) runs with the strip in the final run.
+- 12c: the phone row appears only once a phone is set, labelled "Customer
+  care · <hours>" as the HTML labels it; so the popover shows the hours with
+  the phone, and Customer care always shows them.
+- 12c: a failed read is said: the popover says the addresses could not be
+  read, the sidebar draws its button and no line, and Customer care says so
+  while its forms still work.
+- 12c: the sidebar's button opens the strip's popover by window event, brings
+  it into view (the strip is not sticky, and the page may be scrolled) and,
+  on Escape, gives focus back to whichever button opened it.
+- 12c: the training pane is a native `<dialog>` (as `NewProjectDialog`),
+  placed on the right like the HTML's `openPane`, with the HTML's line "Short
+  walkthroughs for the whole platform." Lengths print as the HTML prints them
+  ("4:20 min"), rounded for reading from ffprobe's measure. A video plays in
+  place; its 60-second address is asked for once more when it expires, and
+  playing resumes where it was (as `ServerVideo` does).
+- 12c: the Library's "Training videos" folder comes first, as in the HTML's
+  `libFolders`, counted by the server, and opens the pane in place (a button,
+  not a link). `library.spec.ts` now counts fourteen folders and reads the
+  published count in the test, because training videos are the platform's,
+  not the org's.
+- 12c: signed out, Customer care reads `GET /v1/care/public` and shows the
+  addresses and hours above the sign-in panel, so someone who cannot sign in
+  can still reach the team; `reachability.spec.ts`'s signed-out check (the
+  panel and its sign-in link) is unchanged and still holds.
+- 12c: "Post a lead" links to `/gigs?post=1`, which opens Prompt 9's form
+  (`GigsBoard` gains an optional `startPosting`).
+- 12c: retired in the commit that reads the settings: Customer care's three
+  "Not set yet", "The team's phone and hours are still to be set (D19)", and
+  "None yet: the training videos are the team's to make (D19)"; the care
+  guide's "not set yet … Send it yourself, until this page can" (`lib/help.ts`,
+  guides re-exported); the D19 notes in `LibraryFolders` and `HelpPanel`.
+  `plans-care.spec.ts`'s care lines changed in the same commit; its plans
+  half is Prompt 11's.
+- 12c: every phone number in this prompt's tests is from the range Ofcom
+  recommends for drama, so none reaches a person (see the outside facts).
+- 12c mutation check: with the popover's phone row drawn whenever the hours
+  exist, and "Not set yet" in place of a missing phone (the retired
+  placeholder's shape), `care.spec.ts` failed —
+  `✘ tests/care.spec.ts:40:1 › the strip, the popover and the sidebar give the care details, with no phone row until one is set`
+  ("Expected: 2 / Received: 3"; `1 failed · 4 passed (1.4m)`). Restored byte
+  for byte (`cmp`); its `test-results` copied to the scratch folder before the
+  next run.
+
+- 12d: `/admin/settings` is titled "Platform settings" and holds this
+  prompt's `AdminCareSettings`; Prompt 11's company and policy component joins
+  it on the same page when the lead merges (that one-file conflict is
+  expected). `/admin/training` holds `AdminTraining`. Both are reached from the
+  command palette, like Moderation and AI budgets (nav keys `admin-settings`
+  and `admin-training`, placed beside `care`, away from Prompt 11's keys);
+  Prompt 16 gathers `/admin` under one menu. Anyone who is not a platform
+  administrator reads the server's sentence and no form.
+- 12d: each care value saves on its own, keyed by its setting's key; the
+  field types key by key, and a refusal is the server's sentence. Typing a
+  value into the phone and saving an empty one clears it, which removes the
+  phone row everywhere.
+- 12d: adding a training video is the studio's own upload (presign, PUT,
+  confirm) of kind `video`, then `POST /v1/admin/training-videos`, which
+  measures it. There is no field for a length. A video the server will not
+  add — it would not measure, or it is already a training video — has the file
+  just uploaded for it removed again, so nothing is left behind unexplained.
+- 12d: moving a video sends every video's id in the new order (identity, not
+  position); removing one asks first, in the page (`ConfirmAction`), saying
+  that it leaves every member's training videos and its file is deleted. An
+  administrator can watch a video before publishing it.
+- 12d: deploy note — a training video's file counts in the storage of the
+  organisation it was uploaded from (Prompt 11's `org_usage`), so the platform
+  team's own studio needs a plan that holds its videos; and while a training
+  video's file is there, that organisation cannot be deleted (RESTRICT) —
+  Prompt 16's closing a studio must remove or move its training videos first.
+- 12d mutation check: with the settings page sending the value already saved
+  instead of what was typed (a stale-state slip), `admin-care.spec.ts` failed —
+  `✘ tests/admin-care.spec.ts:60:1 › changing an email in admin changes the popover, the sidebar and /care after a reload; the phone row appears only once set`
+  (expected "with a + and its country code", received "Saved. Every page shows
+  it from its next load." — the stale value was saved where the typed one
+  should have been refused; `1 failed · 2 passed (1.2m)`). Restored byte for
+  byte (`cmp`); its `test-results` copied first.
+
+- 12b: the HTML's helper mails "our team" at `hello@costumeai.studio`
+  (`TEAM_EMAIL`), an address D19 does not name. The app's helper and Customer
+  care use the same forms (Prompt 10b), which go to the Costume designer help
+  address — the one care inbox the platform's settings hold.
+
+**Found, not fixed (Prompt 12).**
+
+- Guests cannot reach customer care. `lib/role-nav.ts` gives every role
+  `care` (`EVERYONE`), but the guest allowlist (`apps/api/src/auth/guests.ts`,
+  D32) refuses `/v1/care/*`, so a guest's Customer care page draws forms that
+  answer 403 (since Prompt 7), and this prompt's strip is not drawn for
+  guests. Opening `GET /v1/care` and the two care forms to guests is a change
+  to D32's allowlist, so it is left for a decision; `GET /v1/care/public`
+  already serves the addresses without a session.
+- `apps/web/tests/plans-care.spec.ts`'s title still says care "says nothing
+  can reach it yet", stale since Prompt 7 made the forms send. Its plans half
+  is Prompt 11's, which rewrites that test; only its care lines changed here.
+
+**Changes to Ritik's areas and shared surfaces, for his review (Prompt 12).**
+
+- `packages/db`: migration `0129_care.sql`; `src/schema.ts` (`trainingVideos`);
+  `test/constraints.test.ts` (the 0129 block, LOAD_BEARING, AUDITED);
+  `test/rls.test.ts` (the training videos' SELECT-only policy, asserted by its
+  text, and a cross-organisation read and write block).
+- `apps/api`: new `care/settings.ts`, `care/ffprobe.ts`,
+  `routes/care-settings.ts`, `routes/training-videos.ts`; `app.ts` (two
+  registrations, the `careEmail` option replaced by `ffprobePath`);
+  `routes/messaging.ts` (the care address read from the setting on each send —
+  the routes' shapes are unchanged); `routes/auth.ts` (`GET /v1/care/public`
+  in `isPublicAuthPath`); `server.ts` (`CARE_EMAIL` retired, said at
+  start-up); `test/messaging.test.ts` (sets the setting); the regenerated
+  `help/guides.generated.ts`.
+- Shared web surfaces: `components/PageShell.tsx` (the care read, the
+  provider, the strip — no re-indent), `components/Sidebar.tsx` (the care
+  button and line in the brand area), `components/NavIcon.tsx` (four icons
+  added), `lib/nav.ts` (`admin-settings`, `admin-training` beside `care`, and
+  one comment), `lib/help.ts` (the care guide), `app/parity.css` (one block
+  after the roles' styles, all in the registered `care` and `sidebar`
+  families), `components/LibraryFolders.tsx`, `components/GigsBoard.tsx`
+  (optional `startPosting`), `components/HelpPanel.tsx` (a comment),
+  `docs/whats-new.md`. Scene Studio is not changed. No body-simulation file
+  was opened for change or run.
+
+**Deploy notes (Prompt 12).**
+
+- Apply migration `0129_care.sql` (after 0128).
+- The API server needs `ffprobe` to add a training video (Debian's `ffmpeg`
+  package installs it with ffmpeg, which transcription already needs); set
+  `FFPROBE_PATH` if it is not on the PATH. Without it, adding a video answers
+  503 and says so; everything else works.
+- `CARE_EMAIL` is no longer read: care messages and call requests go to the
+  Costume designer help address at `/admin/settings` (`care.emailDesigner`,
+  default `help@costumedesigner.live`, the old default). If a deployment set
+  `CARE_EMAIL` to another inbox, set that address at `/admin/settings`, then
+  unset the variable; the server says so at start-up while it is set.
+- Appendix F, items 1–3 and 10: the owner confirms or replaces the two help
+  addresses and the hours, adds the phone, and uploads the training videos,
+  all at `/admin/settings` and `/admin/training`. Until then the HTML's
+  addresses and hours show, no phone row shows, and the training videos say
+  "None yet".
+
+**Outside facts, read on 22 November 2026 (A.9 rule 4).**
+
+- Ofcom, "Telephone numbers for use in TV and radio drama programmes",
+  https://www.ofcom.org.uk/phones-and-broadband/phone-numbers/numbers-for-drama:
+  London's range is 020 7946 0000 to 020 7946 0999, "recommended for TV and
+  radio drama purposes". The tests use +44 20 7946 0018 and 0042.
+
+- ffprobe, https://ffmpeg.org/ffprobe.html: `-show_entries` takes
+  `section=entry` lists ("Set list of entries to show"); the default writer
+  prints `[SECTION] key=val [/SECTION]`, with `noprint_wrappers`/`nw` ("not to
+  print the section header and footer") and `nokey`/`nk` ("not to print the
+  key of each field"); `-v` sets the log level; `-unit` "Show the unit of the
+  displayed values"; `-sexagesimal` uses "HH:MM:SS.MICROSECONDS for time
+  values". The page does not state the default unit. Measured with the
+  installed ffprobe 9.0.1 (Homebrew) on a 3.5-second clip:
+  `-show_entries format=duration -of default=nw=1:nk=1` prints `3.500000`,
+  `-unit` prints `3.500000 s`, `-sexagesimal` prints `0:00:03.500000`, and a
+  file that is not a video exits 1 with "Invalid data found when processing
+  input". So the measure is seconds to the microsecond, kept as printed.
+- The trac.ffmpeg.org wiki (FFprobeTips) refused automated reading (an access
+  check page), so it is not relied on.
+
+**12a runner output, this session:**
+
+```
+packages/db  vitest (all files)   Test Files  9 passed (9)   Tests  1671 passed (1671)
+```
+
+**12b runner output, this session:**
+
+```
+apps/api  vitest test/care.test.ts test/training-videos.test.ts      Test Files  2 passed (2)   Tests  22 passed (22)
+apps/api  vitest messaging, guest-allowlist, ways-in, api, storage-key-is-not-an-input,
+          storage-isolation, files, care, training-videos             Test Files  9 passed (9)   Tests  85 passed (85)
+apps/api  vitest (all files)                                          Test Files  103 passed (103)   Tests  1740 passed (1740)
+```
+
+**12c runner output, this session:**
+
+```
+apps/web  playwright care, plans-care, library, gigs, help-guides-current,
+          class-prefixes-are-registered                                    13 passed (1.3m)
+apps/web  playwright care (the phone-row mutation, then restored)          1 failed · 4 passed (1.4m)
+apps/web  playwright care, reachability, chrome, navigation, no-page-scrolls-sideways,
+          narrow-window, responsive-surfaces, ai-helper, accounts,
+          students-workspace, no-hardcoded-colour                          239 passed (4.0m)
+```
+
+**12d runner output, this session:**
+
+```
+pnpm typecheck                                                              Tasks:    9 successful, 9 total
+apps/api  vitest test/ask.test.ts (reads the regenerated guides)            Test Files  1 passed (1)   Tests  8 passed (8)
+git merge --no-edit api/u5-10-ai                                            Already up to date.
+apps/web  playwright admin-care, care, reachability, class-prefixes-are-registered,
+          help-guides-current, navigation, library, plans-care              205 passed (3.0m)
+apps/web  playwright admin-care (the stale-value mutation, then restored)   1 failed · 2 passed (1.2m)
+```
+
+**The final runs, this session, at `e1b64b0`** (CI is disabled on GitHub, so CI
+did not run). Every line is the runner's own:
+
+```
+git merge --no-edit api/u5-10-ai          Already up to date.   (api/u5-10-ai at 54e65cc)
+pnpm typecheck                            Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test            Test Files  9 passed (9)   Tests  1671 passed (1671)
+apps/api  vitest care, training-videos, messaging, guest-allowlist, ways-in, api, files,
+          ask, storage-key-is-not-an-input
+                                          Test Files  9 passed (9)   Tests  87 passed (87)
+apps/web  playwright, 18 files: admin-care, care, plans-care, library, gigs, reachability,
+          class-prefixes-are-registered, help-guides-current, navigation, chrome,
+          no-page-scrolls-sideways, narrow-window, responsive-surfaces, ai-helper, accounts,
+          students-workspace, no-hardcoded-colour, scene-studio-in-flow
+                                          258 passed (4.4m)
+```
+
+- The whole API suite ran at `893c2b9` (12b, above: `Test Files  103 passed
+  (103)`, `Tests  1740 passed (1740)`); the API's code is unchanged since,
+  except the regenerated guides, whose reader (`ask.test.ts`) ran again.
+- Not run here, and left for the lead's integrated run: the whole web suite,
+  `pnpm test:no-skips`, the parser and llm suites (unchanged) and the corpus.
+  No body-simulation spec was run or opened for change (CLAUDE.md).
+
 ## Prompt 13 (Update 5) — the rest of preview36, exactly
 
 Branch `web/u5-13-parity`, cut from `api/u5-10-ai` at `4dfffa1` (Prompts 1–10),

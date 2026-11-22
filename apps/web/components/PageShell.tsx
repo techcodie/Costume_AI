@@ -87,6 +87,8 @@
  * session's project BY ID. A failed read leaves the name off rather than
  * guessing one — the crumb then starts at the section.
  */
+import { CareProvider } from './CareContext';
+import { CareStrip } from './CareStrip';
 import { ContextBar, type ContextBarFacts } from './ContextBar';
 import { CornerSwitch } from './CornerSwitch';
 import { CostumeAiHelper } from './CostumeAiHelper';
@@ -105,6 +107,8 @@ import type { UsageAnswer } from '../lib/plans';
 import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
+import type { CareState } from '../lib/care';
+import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { studentItemName } from '../lib/student-nav';
@@ -196,6 +200,8 @@ export async function PageShell({
   /** Counts beside the Menu bar's entries (Designer House's screens). */
   menuCounts?: Record<string, number | null>;
 }): Promise<React.ReactElement> {
+  /* Update 5, Prompt 12: the care details, read beside the chrome's own reads (never a failed read shown as none). */
+  const careRead: Promise<CareState> = workspace === 'students' ? Promise.resolve({ status: 'off' }) : readCareState();
   const students = workspace === 'students';
   /* The context bar is Scene Studio's, as in the design; nowhere else. */
   const withContext = !students && active === 'scene';
@@ -235,7 +241,12 @@ export async function PageShell({
     ? { title: own?.name ?? litItem?.name ?? '', steps: help.steps }
     : null;
 
+  /* The care strip, its popover and the sidebar's care line are for the studio's members: a guest's token reaches only the guest allowlist (D32). */
+  const care: CareState = me === null || me.role === 'guest' ? { status: 'off' } : await careRead;
+
   return (
+    /* One read of the care details for the strip and the sidebar (Update 5, Prompt 12). Wrapped without re-indenting the shell. */
+    <CareProvider value={care}>
     <div className="shell">
       <a className="pageshell__skip" href="#main">Skip to content</a>
       {students
@@ -252,6 +263,7 @@ export async function PageShell({
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
         {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} />}
+        <CareStrip persona={me?.persona ?? null} />
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
         {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
         {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
@@ -309,5 +321,6 @@ export async function PageShell({
         />
       )}
     </div>
+    </CareProvider>
   );
 }

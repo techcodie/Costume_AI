@@ -106,6 +106,11 @@ const PATHS: Record<string, string> = {
   'me-measurements': 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
   'me-moodboards': 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
   'portal-reviews': 'M20 6L9 17l-5-5',
+  /* Update 5, Prompt 12: customer care — the design's own headset (ensure36), an envelope, a phone, play. */
+  care: 'M4 14v-2a8 8 0 0116 0v2M3 14.5A1.5 1.5 0 014.5 13h1A1.5 1.5 0 017 14.5v3A1.5 1.5 0 015.5 19h-1A1.5 1.5 0 013 17.5zM17 14.5a1.5 1.5 0 011.5-1.5h1a1.5 1.5 0 011.5 1.5v3a1.5 1.5 0 01-1.5 1.5h-1a1.5 1.5 0 01-1.5-1.5zM19 19c0 2-2 3-5 3',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
+  play: 'M8 5v14l11-7z',
 };
 
 export function NavIcon({ name, size = 16 }: {

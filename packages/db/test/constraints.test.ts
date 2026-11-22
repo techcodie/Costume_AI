@@ -8438,6 +8438,95 @@ describe('plans, payments and limits (0128): every CHECK refuses its bad row, by
   });
 });
 
+describe('customer care and training videos (0129): every CHECK refuses its bad row, by name', () => {
+  const setting = (key: string, value: unknown) => () => sql`update platform_settings set value = ${sql.json(value as string)} where key = ${key}`;
+  const cleared = (key: string) => () => sql`update platform_settings set value = null where key = ${key}`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  let n = 0;
+  /** A fresh video in org_files each time: one training video per file. */
+  const video = async (): Promise<string> => {
+    const sha = `${'c'.repeat(56)}${String((n += 1)).padStart(8, '0')}`;
+    return one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'video', ${`orgs/${ORG}/projects/org/${sha}`}, ${sha}, 1000, 'video/mp4', 'walkthrough.mp4', ${userId}) returning id`);
+  };
+  const training = (over: Record<string, unknown>) => async () => sql`insert into training_videos ${sql({
+    file_id: await video(), title: 'Getting started', duration_seconds: '260.040000', position_key: 'p000000', created_by: userId, updated_by: userId, ...over,
+  } as Record<string, string>)}`;
+
+  it('seeds the four care keys with the design’s values, and the phone as SQL NULL — not a JSON null', async () => {
+    const rows = await sql<{ key: string; value: unknown; is_sql_null: boolean }[]>`
+      select key, value, value is null as is_sql_null from platform_settings where key like 'care.%' order by key`;
+    expect(rows.map((r) => [r.key, r.value, r.is_sql_null])).toEqual([
+      ['care.emailDesigner', 'help@costumedesigner.live', false],
+      ['care.emailSoftware', 'help@costumeai.studio', false],
+      ['care.hours', 'Mon–Sat · 10 am – 7 pm IST', false],
+      ['care.phone', null, true],
+    ]);
+  });
+
+  const SETTINGS: [string, () => () => Promise<unknown>][] = [
+    // An address has a value always (Appendix F asks to confirm or replace it, never to remove it).
+    ['platform_settings_care_email_software', () => cleared('care.emailSoftware')],
+    ['platform_settings_care_email_designer', () => setting('care.emailDesigner', 'help at costumedesigner.live')],
+    // A local number with no country code: a tel: link from abroad would not dial it.
+    ['platform_settings_care_phone', () => setting('care.phone', '022 4000 1234')],
+    ['platform_settings_care_hours', () => cleared('care.hours')],
+  ];
+
+  it.each(SETTINGS)('%s refuses its bad value', async (name, make) => {
+    await expectCheckViolation(name, make());
+  });
+
+  it('a JSON null is not "absent": it is refused for the phone too, where SQL NULL is allowed', async () => {
+    await expectCheckViolation('platform_settings_care_phone', () => sql`update platform_settings set value = 'null'::jsonb where key = 'care.phone'`);
+    await expectCheckViolation('platform_settings_care_email_designer', () => sql`update platform_settings set value = 'null'::jsonb where key = 'care.emailDesigner'`);
+  });
+
+  it('each care CHECK refuses the other arms too: the wrong JSON kind, too many digits, untrimmed hours', async () => {
+    await expectCheckViolation('platform_settings_care_email_software', () => sql`update platform_settings set value = '42'::jsonb where key = 'care.emailSoftware'`);
+    await expectCheckViolation('platform_settings_care_phone', setting('care.phone', '+91 98200 0000000000'));
+    await expectCheckViolation('platform_settings_care_phone', setting('care.phone', '+91  98200 00000'));
+    await expectCheckViolation('platform_settings_care_hours', setting('care.hours', ' Mon–Fri '));
+  });
+
+  it('valid values are accepted, so each refusal above is the CHECK — then the design’s values are put back', async () => {
+    await expect(setting('care.phone', '+91 22 4000 1234')()).resolves.toBeDefined();
+    await expect(cleared('care.phone')()).resolves.toBeDefined();
+    await expect(setting('care.emailDesigner', 'care@studio.example')()).resolves.toBeDefined();
+    await expect(setting('care.hours', 'Mon–Fri · 9 am – 6 pm IST')()).resolves.toBeDefined();
+    await setting('care.emailDesigner', 'help@costumedesigner.live')();
+    await setting('care.hours', 'Mon–Sat · 10 am – 7 pm IST')();
+  });
+
+  const VIDEOS: [string, Record<string, unknown>][] = [
+    ['training_videos_title_usable', { title: '  ' }],
+    ['training_videos_description_usable', { description: ' ' }],
+    // Measured, so never zero — a length nobody measured is not stored as one.
+    ['training_videos_duration_measured', { duration_seconds: '0' }],
+    ['training_videos_position_key_shape', { position_key: '7' }],
+  ];
+
+  it.each(VIDEOS)('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, training(over));
+  });
+
+  it('a valid training video is accepted, so each refusal above is the CHECK; and one file is one video', async () => {
+    const file = await video();
+    const row = { file_id: file, title: 'Getting started', duration_seconds: '260.04', position_key: 'p000001', created_by: userId, updated_by: userId };
+    await expect(sql`insert into training_videos ${sql(row as Record<string, string>)}`).resolves.toBeDefined();
+    let caught: unknown;
+    try { await sql`insert into training_videos ${sql({ ...row, position_key: 'p000002' } as Record<string, string>)}`; } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second training video for one file was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('training_videos_file_once');
+    // A file in use cannot vanish under its video.
+    let restricted: unknown;
+    try { await sql`delete from org_files where id = ${file}`; } catch (error) { restricted = error; }
+    expect((restricted as { code?: string } | undefined)?.code, 'the video’s file was DELETED from under it').toBe('23503');
+    await sql`delete from training_videos where file_id = ${file}`;
+  });
+});
+
 describe('research tags (0130): every CHECK refuses its bad row, by name', () => {
   let articleId = '';
   const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
@@ -9090,6 +9179,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['billing_events', 'outcome', 'billing_events_unmatched_iff_no_org'],
     ['orgs', 'plan', 'orgs_plan_valid'],
     ['transcription_jobs', 'chunks_done', 'transcription_jobs_chunks_valid'],
+    // 0129: each care CHECK opens with `key <>`, sound only while key (the primary key) cannot be NULL;
+    // the training video CHECKs are bare expressions over NOT NULL columns.
+    ['platform_settings', 'key', 'platform_settings_care_email_software'],
+    ['platform_settings', 'key', 'platform_settings_care_email_designer'],
+    ['platform_settings', 'key', 'platform_settings_care_phone'],
+    ['platform_settings', 'key', 'platform_settings_care_hours'],
+    ['training_videos', 'title', 'training_videos_title_usable'],
+    ['training_videos', 'duration_seconds', 'training_videos_duration_measured'],
+    ['training_videos', 'position_key', 'training_videos_position_key_shape'],
     // 0130: bare comparisons over these columns, sound only while each is NOT NULL.
     ['research_tags', 'tag_kind', 'research_tags_kind_valid'],
     ['research_tags', 'tag_kind', 'research_tags_ref_matches_kind'],
@@ -10877,6 +10975,24 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'billing_events_outcome_valid',
       'billing_events_unmatched_iff_no_org',
       'orgs_plan_valid',
+      /*
+       * 0129 · customer care and training videos. The care checks open with
+       * `key <>` (the primary key); an address and the hours then say
+       * `value IS NOT NULL AND …` (total: NULL is FALSE AND …, refused), and
+       * the phone says `value IS NULL OR …` (absent is allowed, as its own
+       * arm); inside, the value is not NULL, so jsonb_typeof, #>> and
+       * regexp_replace are total. Training videos: the optional description
+       * says `IS NULL OR` first; title, duration and position are NOT NULL,
+       * pinned in LOAD_BEARING. One refusal test each.
+       */
+      'platform_settings_care_email_software',
+      'platform_settings_care_email_designer',
+      'platform_settings_care_phone',
+      'platform_settings_care_hours',
+      'training_videos_title_usable',
+      'training_videos_description_usable',
+      'training_videos_duration_measured',
+      'training_videos_position_key_shape',
       /*
        * 0130 · research tags. kind_valid is a bare IN over the NOT NULL kind;
        * ref_matches_kind compares the NOT NULL kind and ref, and decides the

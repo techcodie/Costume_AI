@@ -379,6 +379,8 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
 
 /** The paths a request may reach with no token. Everything else is 401 without one. */
 export function isPublicAuthPath(method: string, path: string): boolean {
+  // Update 5, Prompt 12: the care addresses and hours, for someone who cannot sign in (read through app.public_care).
+  if (method === 'GET' && path === '/v1/care/public') return true;
   if (method === 'GET' && (path === '/v1/roles' || /^\/v1\/invitations\/[A-Za-z0-9_-]+$/.test(path))) return true;
   // Update 5, Prompt 11: Razorpay's webhook has no session — its signature over the raw body is its credential —
   // and the policies are for anyone (Razorpay asks for them to be public). `:?` lets the route walk match `:doc`.

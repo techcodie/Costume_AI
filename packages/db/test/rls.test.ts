@@ -225,6 +225,21 @@ describe('the enforcement flags themselves', () => {
         if (row.tablename === 'platform_settings') expect(qualOf(row.tablename)).toBe('(app.current_org() IS NOT NULL)');
         continue;
       }
+      /*
+       * 0129 · THE PLATFORM'S TRAINING VIDEOS. No org_id: a platform
+       * administrator uploads them and every member watches them. Any member
+       * reads a PUBLISHED one, only with a context; an unpublished one and
+       * every write go through the SECURITY DEFINER functions in 0129, which
+       * require a platform administrator. The comparison with position_key is
+       * always true and makes a contextless read raise on an empty table (see
+       * the migration). A write policy, or a read that drops `published`,
+       * fails HERE.
+       */
+      if (row.tablename === 'training_videos') {
+        expect(row.cmd, 'training_videos has a policy that is not SELECT-only').toBe('SELECT');
+        expect(qualOf(row.tablename)).toBe('(published AND (position_key <> (app.current_org())::text))');
+        continue;
+      }
       if (PUBLISHED.includes(row.tablename)) {
         expect(row.cmd, `${row.tablename} (published) has a policy that is not SELECT-only`).toBe('SELECT');
         expect(qualOf(row.tablename), `${row.tablename} must read hidden_at IS NULL`).toContain('hidden_at IS NULL');
@@ -576,5 +591,61 @@ describe('the authentication tables are not the application role’s to read or 
       caught = error;
     }
     expect(caught, 'the INSERT was ALLOWED').toBeDefined();
+  });
+});
+
+describe('the platform’s training videos: every member reads a published one, nobody writes one directly (0129)', () => {
+  const ids = { published: '', draft: '' };
+
+  beforeAll(async () => {
+    // Seeded as the OWNER: the app role writes training videos only through 0129's functions.
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [u] = await owner<{ id: string }[]>`insert into users (email) values ('trainer@alpha.test') returning id`;
+      const by = u?.id ?? '';
+      for (const [n, title, published] of [[1, 'Getting started', true], [2, 'Not ready yet', false]] as const) {
+        const sha = `${'e'.repeat(63)}${n}`;
+        const [f] = await owner<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+          values (${ORG_A}, 'video', ${`orgs/${ORG_A}/projects/org/${sha}`}, ${sha}, 1000, 'video/mp4', 'walkthrough.mp4', ${by}) returning id`;
+        const [t] = await owner<{ id: string }[]>`insert into training_videos (file_id, title, duration_seconds, position_key, published, created_by, updated_by)
+          values (${f?.id ?? ''}, ${title}, 260.04, ${`p00000${n}`}, ${published}, ${by}, ${by}) returning id`;
+        if (published) ids.published = t?.id ?? ''; else ids.draft = t?.id ?? '';
+      }
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  });
+
+  it('a member of ANOTHER organisation reads the published video — and only that one', async () => {
+    for (const org of [ORG_A, ORG_B]) {
+      const rows = await withOrg(app.db, org, async (tx) => tx.execute<{ id: string; title: string }>(sql`select id, title from training_videos order by position_key`));
+      expect(rows.map((r) => r.id), `as ${org}`).toEqual([ids.published]);
+    }
+  });
+
+  it('nobody inserts, updates or deletes one directly — the role has no write grant', async () => {
+    for (const statement of [
+      sql`update training_videos set title = 'Renamed' where id = ${ids.published}::uuid`,
+      sql`delete from training_videos where id = ${ids.published}::uuid`,
+      sql`insert into training_videos (file_id, title, duration_seconds, position_key, created_by, updated_by)
+          select file_id, 'Copy', 1, 'p000009', created_by, updated_by from training_videos limit 1`,
+    ]) {
+      let caught: unknown;
+      try {
+        await withOrg(app.db, ORG_B, async (tx) => { await tx.execute(statement); });
+      } catch (error) {
+        caught = error;
+      }
+      const chain: string[] = [];
+      for (let e: unknown = caught; e instanceof Error; e = (e as { cause?: unknown }).cause) chain.push(e.message);
+      expect(caught, 'the write was ALLOWED').toBeDefined();
+      expect(chain.some((m) => /permission denied/i.test(m)), chain.join(' <- ')).toBe(true);
+    }
+  });
+
+  it('the file behind it stays its own organisation’s: a member of another one cannot read the org_files row', async () => {
+    const rows = await withOrg(app.db, ORG_B, async (tx) => tx.execute<{ n: string }>(sql`
+      select count(*)::text as n from org_files f join training_videos t on t.file_id = f.id`));
+    expect(rows[0]?.n).toBe('0');
   });
 });

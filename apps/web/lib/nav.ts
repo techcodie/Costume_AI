@@ -262,8 +262,8 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
     key: 'library', name: 'My Library', icon: '▥',
     entries: [
       /* preview36 layer 36's Library: every folder of what you save, on one page.
-         The design puts it in a strip under the menu; that strip arrives with
-         Customer care and Post a lead (Phases 8 and 6). */
+         The design also puts it in the care strip under the menu (Update 5,
+         Prompt 12), beside Customer care and Post a lead. */
       { key: 'my-library', name: 'All folders', href: '/library', icon: '▥', testid: 'menu-entry-all-folders' },
       { key: 'dh-closet', name: 'Closet', href: '/designer/closet', icon: '◫', testid: 'designer-entry-closet' },
       { key: 'dh-brands', name: 'Brands', href: '/designer/brands', icon: '◇', testid: 'designer-entry-brands' },
@@ -350,6 +350,9 @@ const TAB_PAGES: NavItem[] = [
      Customer care (from Help on every page, and from Plans' "Talk to us"). */
   { key: 'plans', icon: '₹', name: 'Plans & pricing', href: '/plans' },
   { key: 'care', icon: '☎', name: 'Customer care', href: '/care' },
+  /* Update 5, Prompt 12: the care details and the training videos, for the platform's administrators. */
+  { key: 'admin-settings', icon: '⚙', name: 'Platform settings', href: '/admin/settings' },
+  { key: 'admin-training', icon: '▶', name: 'Training videos', href: '/admin/training' },
   /* preview36 layer 18's eight roles and their homes, reached from Settings.
      Accounts per role are not built (D17). */
   { key: 'roles', icon: '◑', name: 'Who uses Costume AI', href: '/roles' },
@@ -360,9 +363,9 @@ const TAB_PAGES: NavItem[] = [
   /* Update 5, Prompt 11: the studio's plan billing — its details and its GST
      invoices. Not the designer's Billing (`billing`, the productions' bills). */
   { key: 'account-billing', icon: '₹', name: 'Plan billing and invoices', href: '/account/billing' },
-  /* Update 5, Prompt 11: organisations' plans and the platform's settings, for its administrators. */
+  /* Update 5, Prompt 11: organisations' plans, for the platform's administrators.
+     Platform settings (Prompt 12's key, above) hold Prompt 11's company and policies too. */
   { key: 'admin-orgs', icon: '▦', name: 'Organisations', href: '/admin/orgs' },
-  { key: 'admin-settings', icon: '⚙', name: 'Platform settings', href: '/admin/settings' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */
