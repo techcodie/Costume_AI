@@ -89,8 +89,35 @@ interface SpecPlan {
   sizes: readonly string[];
 }
 
+/**
+ * A GARMENT'S ROW ID IS NOT PART OF THE DRAWING.
+ *
+ * `data-metrics` reports each garment layer with its `specification_garments`
+ * id, and that id is minted fresh for every seeded org — the first comparison
+ * after the move differed in nothing else. So each garment is named by what it
+ * is, its name, which is unique within a specification (asserted, because a
+ * label that two garments share would let one stand in for the other). Applied
+ * to every read before it is compared or written.
+ */
+function withGarmentsByName(metrics: unknown): unknown {
+  if (typeof metrics !== 'object' || metrics === null) return metrics;
+  const m = metrics as Record<string, unknown> & {
+    garment?: Record<string, unknown> | null; garments?: Record<string, unknown>[];
+  };
+  const relabel = (g: Record<string, unknown>): Record<string, unknown> => ({ ...g, id: `garment: ${String(g['name'])}` });
+  if (Array.isArray(m.garments)) {
+    const names = m.garments.map((g) => String(g['name']));
+    if (new Set(names).size !== names.length) throw new Error(`two garments share a name: ${names.join(', ')}`);
+  }
+  return {
+    ...m,
+    ...(m.garment === undefined || m.garment === null ? {} : { garment: relabel(m.garment) }),
+    ...(Array.isArray(m.garments) ? { garments: m.garments.map(relabel) } : {}),
+  };
+}
+
 /** The geometry attributes a shape can carry. Nothing else is read. */
-const GEOMETRY = ['d', 'cx', 'cy', 'rx', 'ry', 'r', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'points'];
+const GEOMETRY =['d', 'cx', 'cy', 'rx', 'ry', 'r', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'points'];
 
 /**
  * The two demo specifications, in a fresh org. Every value below is copied
@@ -235,7 +262,7 @@ async function readState(page: Page, view: View): Promise<State> {
     rows.map((row) => [row.getAttribute('data-region') ?? '', row.getAttribute('data-drawn-cm') ?? '']),
   ));
   return {
-    metrics: JSON.parse(metricsText) as unknown,
+    metrics: withGarmentsByName(JSON.parse(metricsText) as unknown),
     figure: await shapesOf(figure),
     callouts: await shapesOf(callouts),
     legend,
