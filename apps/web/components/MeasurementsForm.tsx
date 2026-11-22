@@ -17,6 +17,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import type { CharacterMeasurements } from '../lib/api';
+import type { BodyNumbers, FigureBuild } from '../lib/body-figure';
 import { utcDateTime } from '../lib/format';
 import {
   MEASUREMENT_FIELDS, MEASUREMENT_SECTIONS, fieldProblem, fromInput, toDisplay, unitLabel,
@@ -50,11 +51,38 @@ function draftFrom(
   return draft;
 }
 
+/**
+ * WHAT THE FORM HOLDS RIGHT NOW, for whatever is drawn beside it (the Body
+ * view, Update 5 Prompt 14c): every number as typed, in centimetres, the
+ * build, whether any of it is unsaved, and the one write the Body view may
+ * make — choosing the build.
+ */
+export interface LiveMeasurements {
+  numbers: BodyNumbers;
+  build: FigureBuild | null;
+  measuredOn: string | null;
+  measuredBy: string | null;
+  sizes: { shirt: string | null; trouser: string | null; shoe: string | null };
+  unit: MeasurementUnit;
+  dirty: boolean;
+  saved: CharacterMeasurements | null;
+  /**
+   * Choose the build. With nothing else unsaved it is saved at once — a choice
+   * survives a reload the moment it is made; otherwise it joins the unsaved
+   * changes, and Save stores it with them.
+   */
+  chooseBuild: (build: FigureBuild) => void;
+}
+
+const BUILD_VALUES: readonly string[] = ['man', 'woman', 'child'];
+
 export function MeasurementsForm({
-  characterId, initial,
+  characterId, initial, aside,
 }: {
   characterId: string;
   initial: CharacterMeasurements | null;
+  /** Drawn beside the form from 1280px, below it on narrower screens. */
+  aside?: (live: LiveMeasurements) => React.ReactNode;
 }): React.ReactElement {
   const [unit, setUnit] = useState<MeasurementUnit>(initial?.preferredUnit ?? 'cm');
   /* Opens on Current: the record as it was saved. */
@@ -122,18 +150,18 @@ export function MeasurementsForm({
     setState('idle');
   }, []);
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (from: Draft = draft) => {
     setState('saving');
     setError(null);
     const payload: Record<string, unknown> = {
-      bodyType: draft['bodyType'] ?? '',
-      shoeSize: draft['shoeSize'] ?? '',
-      notes: draft['notes'] ?? '',
+      bodyType: from['bodyType'] ?? '',
+      shoeSize: from['shoeSize'] ?? '',
+      notes: from['notes'] ?? '',
       preferredUnit: unit,
     };
-    for (const key of FACT_KEYS) payload[key] = draft[key] ?? '';
+    for (const key of FACT_KEYS) payload[key] = from[key] ?? '';
     for (const field of MEASUREMENT_FIELDS) {
-      const cm = fromInput(draft[field.key] ?? '', unit, field.kind);
+      const cm = fromInput(from[field.key] ?? '', unit, field.kind);
       // NaN never reaches the wire: the button is disabled while any field is
       // unparseable, and this is the second line of that defence.
       payload[field.key] = cm === null || Number.isNaN(cm) ? null : cm;
@@ -165,6 +193,40 @@ export function MeasurementsForm({
     }
   }, [characterId, draft, unit]);
 
+  /* What the Body view draws: the numbers as typed this moment, never the last
+     save — the figure moves with the keystroke, and says "Unsaved" meanwhile. */
+  const live = useMemo((): Omit<LiveMeasurements, 'chooseBuild'> => {
+    const numbers: BodyNumbers = {};
+    for (const field of MEASUREMENT_FIELDS) {
+      const cm = fromInput(draft[field.key] ?? '', unit, field.kind);
+      if (cm !== null && !Number.isNaN(cm) && cm > 0 && problems[field.key] === undefined) {
+        numbers[field.key as keyof BodyNumbers] = cm;
+      }
+    }
+    const build = draft['build'] ?? '';
+    const text = (key: string): string | null => {
+      const v = (draft[key] ?? '').trim();
+      return v === '' ? null : v;
+    };
+    return {
+      numbers,
+      build: BUILD_VALUES.includes(build) ? build as FigureBuild : null,
+      measuredOn: text('measuredOn'),
+      measuredBy: text('measuredBy'),
+      sizes: { shirt: text('shirtSize'), trouser: text('trouserSize'), shoe: text('shoeSize') },
+      unit,
+      dirty,
+      saved,
+    };
+  }, [draft, unit, dirty, saved, problems]);
+
+  const chooseBuild = useCallback((build: FigureBuild) => {
+    const next = { ...draft, build };
+    if (!dirty && !hasProblems) { void save(next); return; }
+    setDraft(next);
+    setState('idle');
+  }, [draft, dirty, hasProblems, save]);
+
   const reset = useCallback(() => {
     setDraft(draftFrom(saved, unit));
     setState('idle');
@@ -187,7 +249,7 @@ export function MeasurementsForm({
     />
   );
 
-  return (
+  const form = (
     <section className="measure" data-testid="measurements-form">
       <header className="measure__head">
         <div>
@@ -306,7 +368,7 @@ export function MeasurementsForm({
         <button
           type="button"
           className="button button--primary"
-          onClick={() => void save()}
+          onClick={() => void save(draft)}
           disabled={!dirty || hasProblems || state === 'saving'}
           data-testid="save-measurements"
         >
@@ -334,6 +396,13 @@ export function MeasurementsForm({
         ) : null}
       </footer>
     </section>
+  );
+  if (aside === undefined) return form;
+  return (
+    <div className="bodyv__pair" data-testid="measurements-and-body">
+      {form}
+      {aside({ ...live, chooseBuild })}
+    </div>
   );
 }
 

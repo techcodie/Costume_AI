@@ -23,6 +23,7 @@ import { MeasurementGlossary } from '../../components/MeasurementGlossary';
 import { SizesCharacters, type SizesRow } from '../../components/SizesCharacters';
 import { SizesHeader } from '../../components/SizesTabs';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
+import type { RecordedGender } from '../../lib/body-view';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Character, CharacterMeasurements } from '../../lib/api';
 import { readHeightBand, type Directory } from '../../lib/sizes';
@@ -63,13 +64,23 @@ async function load(): Promise<{
     }
 
     const measured = result.body.characters.filter((c) => c.hasMeasurements);
-    const [sizes, directory] = await Promise.all([
+    const [sizes, directory, profiles] = await Promise.all([
       Promise.all(measured.map((c) =>
         apiFetch<{ measurements: CharacterMeasurements | null }>(
           session, `/v1/characters/${c.id}/measurements?projectId=${session.projectId}`,
         ))),
       apiFetch<Directory>(session, '/v1/performers'),
+      /* The recorded genders, which pick each card's build until one is chosen
+         (Update 5, Prompt 14c). A failed read costs the figures their gender,
+         and a card with no stored build then says the build is not chosen —
+         never a guessed body. */
+      apiFetch<{ profiles?: { characterId: string; gender: RecordedGender | null }[] }>(
+        session, `/v1/projects/${session.projectId}/character-profiles`,
+      ),
     ]);
+    const genderBy = new Map<string, RecordedGender | null>(
+      profiles.ok ? (profiles.body.profiles ?? []).map((p) => [p.characterId, p.gender]) : [],
+    );
 
     const byCharacter = new Map<string, CharacterMeasurements>();
     for (const [index, row] of sizes.entries()) {
@@ -94,6 +105,7 @@ async function load(): Promise<{
         sceneCount: c.sceneCount,
         measurements: byCharacter.get(c.id) ?? null,
         actor: actorBy.get(c.id) ?? null,
+        gender: genderBy.get(c.id) ?? null,
       })),
       castingKnown: directory.ok,
       unreachable: false,

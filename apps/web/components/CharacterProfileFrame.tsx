@@ -19,7 +19,7 @@ import { Monogram } from './Monogram';
 export const CHARACTER_TABS = [
   { key: 'overview', label: 'Overview', path: '' },
   { key: 'identity', label: 'Identity & Contact', path: '/identity' },
-  { key: 'measurements', label: 'Measurements', path: '/measurements' },
+  { key: 'measurements', label: 'Measurements & body', path: '/measurements' },
   { key: 'moodboard', label: 'Moodboard', path: '/moodboard' },
   { key: 'hair-makeup', label: 'Hair & Makeup', path: '/hair-makeup' },
   { key: 'palettes', label: 'Colour Palettes', path: '/palettes' },
