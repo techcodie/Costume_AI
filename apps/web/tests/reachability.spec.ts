@@ -547,7 +547,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/requests`,
     // Update 4, Phase 2: a production's profile, every tab, and its setup.
-    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit']
+    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit', '/activity']
       .map((tab) => `/projects/${NOWHERE_ID}${tab}`),
     // Update 4, Phase 6: a production house's profile, and one gig.
     `/houses/${NOWHERE_ID}`,
@@ -677,6 +677,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/scenes/[key]',
       // Update 5, Prompt 15b: an actor's own page, scanned above with a placeholder id.
       '/actors/[id]',
+      // Update 5, Prompt 15e: a production's Activity tab, scanned above with the other tabs.
+      '/projects/[id]/activity',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

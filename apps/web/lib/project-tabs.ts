@@ -28,6 +28,8 @@ export const PROJECT_TABS: readonly ProjectTab[] = [
   { key: 'merch', label: 'Merchandise', path: '/merch' },
   { key: 'glossary', label: 'Glossary', path: '/glossary' },
   { key: 'house', label: 'Production house', path: '/house' },
+  /* Update 5, Prompt 15e: what changed in this production, and who changed it. */
+  { key: 'activity', label: 'Activity', path: '/activity' },
 ];
 
 export function projectTabs(projectId: string): { key: string; label: string; href: string }[] {
