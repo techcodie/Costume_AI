@@ -35,6 +35,8 @@ async function secondMember(browser: Browser, org: Seeded): Promise<{ page: Page
 
 test('both workspace items are enabled and lead to their pages', async ({ page, context }) => {
   await signedIn(page, context, 'tm-bar');
+  // The Menu bar shows its right four links from 1600px; narrower, they fold into More (Update 5, Prompt 17.5).
+  await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/scene');
   await expect(page.getByTestId('workspace-graphic-designers')).toHaveAttribute('href', '/graphic-designers');
   await page.getByTestId('workspace-marketplace').click();
