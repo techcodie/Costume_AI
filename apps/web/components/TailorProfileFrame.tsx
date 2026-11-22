@@ -37,6 +37,7 @@ import { PageShell } from './PageShell';
 import { TailorHeroActions } from './TailorHeroActions';
 import { TailorWorkingOn } from './TailorWorkingOn';
 import { hrefFor, viewOptions } from '../lib/entities';
+import { ConnectedLayout } from './ConnectedPanel';
 
 export async function TailorProfileFrame({ id, tab, children }: {
   id: string;
@@ -113,6 +114,8 @@ export async function TailorProfileFrame({ id, tab, children }: {
       crumb={`${KIND_LABEL[vendor.kind] ?? vendor.kind}${vendor.city === null ? '' : ` · ${vendor.city}`}`}
     >
       <Link href="/vendors" className="tprof__back" data-testid="tprof-back">‹ Back to Tailor Network</Link>
+      {/* Update 5, Prompt 15b: the workshop's Connected rail, beside every tab. */}
+      <ConnectedLayout kind="vendor" id={vendor.id}>
       <section className="tprof__hero" data-testid="tprof-hero" data-vendor={vendor.id}>
         <div className="tprof__media">
           <div className="tprof__cover">
@@ -196,6 +199,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
       <div className="tprof__screen" data-testid={`tprof-screen-${tab}`}>
         {children(vendor, session.projectId, projects.find((p) => p.id === session.projectId)?.title ?? null)}
       </div>
+      </ConnectedLayout>
     </PageShell>
   );
 }
