@@ -37,6 +37,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { withOwner } from './moodboard-helpers';
 
 /**
  * A CLAIM IS (MODEL) + (BUILD VERB) + (SOMETHING THE PARSER OWNS), in either
@@ -193,6 +194,46 @@ test.describe('no screen claims the model builds the breakdown', () => {
      * the scan happened.
      */
     expect(scanned, 'no route was scanned').toBe(ROUTES.length);
+  });
+
+  test('the AI features’ own words — an answered research page and the helper panel — claim nothing of the breakdown', async ({ page, context }) => {
+    /*
+     * Update 5, Prompt 10. These are the screens where a model DOES write
+     * words, so they are where the claim would creep in: an answer, its
+     * label, the helper's greeting, chips and reply. Scanned as rendered, with
+     * the answer and the reply on screen (the FAKE text model, pinned by
+     * playwright.config). The helper is opened on Scene Studio, the page the
+     * claim matters most on.
+     */
+    const org = await seedOrg('no-model-claims-ai');
+    await useSession(context, org);
+    await withOwner(async (sql) => {
+      await sql`insert into saved_articles (org_id, title, url, note, created_by)
+        values (${org.orgId}, 'Oilcloth capes for a harbour', 'https://notes.example/oilcloth', 'Oilcloth weathers fast', ${org.userId}::uuid)`;
+    });
+    const scan = (where: string, text: string): void => {
+      for (const { pattern, why } of FORBIDDEN) {
+        const hit = pattern.exec(text);
+        expect(hit, `${where} claims a model builds the breakdown — ${why}. Matched: ${JSON.stringify(hit?.[0] ?? '')}.`).toBeNull();
+      }
+    };
+
+    await page.goto('/research');
+    await page.getByTestId('research-question').pressSequentially('oilcloth capes');
+    await page.getByTestId('research-search').click();
+    await expect(page.getByTestId('research-point')).toHaveCount(1);
+    await page.getByTestId('research-write').click();
+    await expect(page.getByTestId('research-answer-by')).toBeVisible();
+    await expect(page.getByTestId('research-answer-paragraph')).toHaveCount(1);
+    scan('/research with an answer', await page.locator('body').innerText());
+
+    await page.goto('/scene');
+    await page.getByTestId('ai-helper-toggle').click();
+    await page.getByTestId('ai-helper-chip').filter({ hasText: 'How do I use this page?' }).click();
+    await expect(page.getByTestId('ai-helper').getByTestId('ask-answer')).toBeVisible();
+    const panel = await page.getByTestId('ai-helper').innerText();
+    expect(panel.trim().length, 'the helper panel rendered no text — nothing was scanned').toBeGreaterThan(120);
+    scan('the helper panel on /scene', panel);
   });
 
   test('/scene states the provenance positively, not just by omission', async ({ page, context }) => {
