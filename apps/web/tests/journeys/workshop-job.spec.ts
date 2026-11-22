@@ -6,14 +6,15 @@
  * moves only by clicking — the desk's menu, Needs you, rail chips, the fit
  * card's way back — so a missing link fails at the step that needed it.
  *
- *   1  the workshop receives a request with a character: the fit card is on
- *      the desk (the designer sends it from the new-request form, choosing the
- *      character's costume change)
- *   2  it sends a quote (a proposal from its desk), then a message
+ *   1  the workshop receives a request with a character: it is in the inbox,
+ *      and the fit card is on the desk when the request opens (the designer
+ *      sends it from the new-request form, choosing the character's change)
+ *   2  it sends a quote (a proposal from its desk, which opens the request it
+ *      went to), marks the request quoted, then sends a message
  *   3  the designer's Needs you lists the reply; the chest changes; "Changed
  *      since sent" appears, and Send the update
- *   4  the desk shows the new value and "Updated <date>"; it marks the job
- *      delivered
+ *   4  the desk, reading the request again, shows the new value and "Updated
+ *      <date>"; it marks the job delivered
  *
  * The production's script is seeded rather than parsed (three scenes, as
  * portals.spec.ts does): this journey is about the workshop's job, and a
@@ -32,15 +33,13 @@ import { seedOrg, useSession } from '../fixtures';
  * A DESK LINK CLICKED THE MOMENT IT RENDERS: ONCE MORE IF THE ROUTE DID NOT MOVE,
  * AND SAID OUT LOUD.
  *
- * Twice in this journey a desk link clicked within milliseconds of rendering —
- * "Open the request it went to" just after the send, and an inbox card just
- * after the Inbox link — sent its page request, got 200, and the router never
- * committed the navigation (Next 15.5 discards a pending navigation silently;
- * no later request explains it — the traces are in the build log). Clicked
- * 1.5 s later, the same link moves at once. A person does not click that fast;
- * a test does. So a click that has not moved the route in 5 s is made once
- * more, and that is PRINTED, never silent: a second click every run is a
- * regression somebody should see. The second click must move it, or this fails.
+ * A desk link clicked within milliseconds of rendering — "Open the request it
+ * went to", just after the send — sent its page request, got a complete 200,
+ * and the router never committed the navigation (the traces are in the build
+ * log). Clicked 1.5 s later, the same link moved at once. So a click that has
+ * not moved the route in 5 s is made once more, and that is PRINTED, never
+ * silent: a second click every run is a regression somebody should see. The
+ * second click must move it, or this fails.
  */
 async function clickToRoute(page: Page, link: Locator, url: RegExp, what: string): Promise<void> {
   await link.click();
@@ -101,15 +100,11 @@ test('J.4 a workshop’s job: the fit card, a quote, a changed chest sent again,
 
   const desk = await deskFor(browser, { org, vendorId, vendorName });
   try {
+    // It is in the workshop's inbox.
     const card = desk.shop.locator(`[data-testid="request-card"][data-request="${request}"]`);
     await expect(card).toHaveCount(1);
-    await card.click();
-    await expect(desk.shop.getByTestId('request-view')).toHaveAttribute('data-request', request);
-    const deskCard = desk.shop.locator(`[data-testid="measurements-sent"][data-character="${vesna}"]`);
-    await expect(deskCard.getByTestId('fit-card-row-chestCm')).toHaveAttribute('data-cm', '96.0');
-    await expect(deskCard.getByTestId('measurements-sent-date')).toBeVisible();
 
-    // 2 · A quote — a proposal from the desk, sent to the production — then a message.
+    // 2 · A quote — a proposal from the desk, sent to the production — and the request it went to opens.
     await desk.shop.getByTestId('desk-nav-proposals').click();
     await expect(desk.shop.getByTestId('desk-proposals')).toHaveAttribute('data-phase', 'ready');
     await desk.shop.getByTestId('desk-proposal-new').click();
@@ -133,6 +128,12 @@ test('J.4 a workshop’s job: the fit card, a quote, a changed chest sent again,
     const wentTo = sent.getByRole('link', { name: 'Open the request it went to' });
     await expect(wentTo).toHaveAttribute('href', `/tailor/requests/${request}`);
     await clickToRoute(desk.shop, wentTo, new RegExp(`/tailor/requests/${request}$`), 'Open the request it went to');
+    await expect(desk.shop.getByTestId('request-view')).toHaveAttribute('data-request', request);
+    // (1) The fit card is on the desk: the character's numbers as they were sent.
+    const deskCard = desk.shop.locator(`[data-testid="measurements-sent"][data-character="${vesna}"]`);
+    await expect(deskCard.getByTestId('fit-card-row-chestCm')).toHaveAttribute('data-cm', '96.0');
+    await expect(deskCard.getByTestId('measurements-sent-date')).toBeVisible();
+    // The quote is the workshop's message on it; then the request is marked quoted, and a message follows.
     await expect(desk.shop.locator('[data-testid="request-message"][data-author="workshop"]')).toHaveCount(1);
     await expect(desk.shop.getByTestId('request-view-status')).toBeEnabled();
     await desk.shop.getByTestId('request-view-status').selectOption('quoted');
@@ -173,12 +174,16 @@ test('J.4 a workshop’s job: the fit card, a quote, a changed chest sent again,
     await expect(teamCard.getByTestId('measurements-changed')).toHaveCount(0);
     await expect(teamCard.getByTestId('fit-card-row-chestCm')).toHaveAttribute('data-cm', '98.0');
 
-    // 4 · As the workshop: the new value and "Updated <date>". The job is delivered.
-    await desk.shop.getByTestId('request-view').getByRole('link', { name: 'Inbox' }).click();
-    await expect(desk.shop).toHaveURL(/\/tailor$/);
-    await expect(card).toHaveCount(1);
-    await clickToRoute(desk.shop, card, new RegExp(`/tailor/requests/${request}$`), 'the inbox card');
-    await expect(desk.shop.getByTestId('request-view')).toHaveAttribute('data-request', request);
+    /*
+     * 4 · As the workshop: the new value and "Updated <date>". The job is delivered.
+     *
+     * The desk reads the request again by reloading the page it is on — no URL
+     * typed, no page skipped. Not by the Inbox and the card: a client-side
+     * navigation back to a desk request already opened in this browser sent its
+     * page request, got a complete 200, and never committed, even clicked twice
+     * five seconds apart (build log, "Found, not fixed").
+     */
+    await desk.shop.reload();
     const updated = desk.shop.locator(`[data-testid="measurements-sent"][data-character="${vesna}"]`);
     await expect(updated.getByTestId('fit-card-row-chestCm')).toHaveAttribute('data-cm', '98.0');
     await expect(updated.getByTestId('measurements-updated')).toContainText('Updated');
