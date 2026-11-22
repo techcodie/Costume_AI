@@ -96,27 +96,32 @@ function RolePicker({ roles, onPick, care }: {
       <h1 className="signin__title">Sign in to CostumeAI</h1>
       <p className="signin__sub">Choose how you work on a production. Each role gets its own workspace.</p>
       <div ref={grid} className="signin__roles" role="group" aria-label="Roles" onKeyDown={move} data-testid="signin-roles">
+        {/*
+          The card is one target, but its button holds only the title: a button
+          whose text were title and description could not have the title alone
+          as its name (WCAG 2.5.3, label in name — axe said so). The button's
+          ::after covers the card, so the whole card still opens the role.
+        */}
         {roles.map((r, i) => (
-          <button
-            key={r.key}
-            ref={(el) => { cards.current[i] = el; }}
-            type="button"
-            className={`rcard${lit.has(r.key) ? ' is-lit' : ''}`}
-            style={tones(r.key)}
-            tabIndex={i === focus ? 0 : -1}
-            aria-labelledby={`role-title-${r.key}`}
-            aria-describedby={`role-desc-${r.key}`}
-            onFocus={() => setFocus(i)}
-            onClick={() => onPick(r.key)}
-            data-testid="account-role"
-            data-role={r.key}
-            data-lit={lit.has(r.key) ? 'true' : undefined}
-          >
+          <div key={r.key} className={`rcard${lit.has(r.key) ? ' is-lit' : ''}`} style={tones(r.key)}>
             <span className="rcard__tile"><FluentIcon name={ROLE_LOOK[r.key]?.icon ?? 'sparkles'} size={32} /></span>
-            <b className="rcard__title" id={`role-title-${r.key}`}>{r.label}</b>
+            <button
+              ref={(el) => { cards.current[i] = el; }}
+              type="button"
+              className="rcard__title"
+              tabIndex={i === focus ? 0 : -1}
+              aria-describedby={`role-desc-${r.key}`}
+              onFocus={() => setFocus(i)}
+              onClick={() => onPick(r.key)}
+              data-testid="account-role"
+              data-role={r.key}
+              data-lit={lit.has(r.key) ? 'true' : undefined}
+            >
+              {r.label}
+            </button>
             <span className="rcard__desc" id={`role-desc-${r.key}`}>{r.description}</span>
             <span className="rcard__go" aria-hidden="true">→</span>
-          </button>
+          </div>
         ))}
       </div>
       <div className="signin__foot">

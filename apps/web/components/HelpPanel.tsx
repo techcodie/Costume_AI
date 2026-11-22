@@ -67,7 +67,8 @@ export function HelpButton({ page, compact = false }: {
         data-testid="help-button"
         aria-expanded={open}
         aria-controls="help-panel"
-        aria-label={compact ? 'Help' : undefined}
+        /* Icon-only in the Menu bar: its name is its tooltip, word for word (Update 5, Prompt 17.8). */
+        aria-label={compact ? 'Help on this page' : undefined}
         title={compact ? 'Help on this page' : undefined}
         onClick={() => setOpen((v) => !v)}
       >

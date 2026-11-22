@@ -62,7 +62,7 @@ export default async function Plans(): Promise<React.ReactElement> {
           ) : (
             <>
               <h3 className="plan__use-title">
-                Your plan: <span className="plan__cur" style={{ background: usage.plan.colour }} data-testid="plans-current" data-plan={usage.plan.key}>{usage.plan.name}</span>
+                Your plan: <span className="plan__cur" style={{ '--pc': usage.plan.colour } as React.CSSProperties} data-testid="plans-current" data-plan={usage.plan.key}>{usage.plan.name}</span>
                 {usage.status === 'trialing' && usage.trialDaysLeft !== null ? <small className="plan__state" data-testid="plans-state">Trial · {usage.trialDaysLeft} {usage.trialDaysLeft === 1 ? 'day' : 'days'} left</small> : null}
                 {usage.readOnly ? <small className="plan__state plan__state--stop" data-testid="plans-state">Read-only</small> : null}
                 {usage.paying && usage.currentPeriodEnd !== null ? (
