@@ -75,6 +75,10 @@ export const orgs = pgTable('orgs', {
    */
   source: text('source').notNull().default('user'),
   createdAt,
+  /** 0133. The studio's name as printed on sheets, fit cards, proposals and invoices; NULL prints `name`. */
+  printedName: text('printed_name'),
+  /** 0133. The studio's logo, an org_files picture (SET NULL when the file goes). */
+  logoFileId: uuid('logo_file_id'),
 }, (t) => [
   check('orgs_org_id_is_self', sql`${t.orgId} = ${t.id}`),
   // NOT NULL column, so a single `in` predicate is total — no `is null or` arm,
@@ -98,6 +102,9 @@ export const users = pgTable('users', {
   persona: text('persona'),
   isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
   emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+  /** 0133. Set by a platform administrator, with the reason; both or neither. A disabled person cannot sign in. */
+  disabledAt: timestamp('disabled_at', { withTimezone: true }),
+  disabledReason: text('disabled_reason'),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);
@@ -210,6 +217,8 @@ export const projects = pgTable('projects', {
   songsCount: integer('songs_count'),
   /** 0093. The director as the team writes it. Null when nobody said. */
   director: text('director'),
+  /** 0133. Archived: read-only, and out of every list and picker but "Archived". Restore clears it. */
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt,
   updatedAt,
@@ -5618,6 +5627,9 @@ export const callRequests = pgTable('call_requests', {
   page: text('page'),
   mailId: uuid('mail_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0133. Marked handled in the platform console; both or neither. */
+  handledAt: timestamp('handled_at', { withTimezone: true }),
+  handledBy: uuid('handled_by'),
 });
 
 export const careMessages = pgTable('care_messages', {
@@ -5630,6 +5642,9 @@ export const careMessages = pgTable('care_messages', {
   page: text('page'),
   mailId: uuid('mail_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0133. Marked handled in the platform console; both or neither. */
+  handledAt: timestamp('handled_at', { withTimezone: true }),
+  handledBy: uuid('handled_by'),
 });
 
 /* 0125 · Update 5, Prompt 8 — the portals and look reviews (see the migration). */
@@ -5964,6 +5979,8 @@ export const subscriptions = pgTable('subscriptions', {
   razorpaySubscriptionId: text('razorpay_subscription_id'),
   /** Enterprise only, and Enterprise always: storageGb, generations, scripts, productions. */
   customLimits: jsonb('custom_limits'),
+  /** 0133. Read-only imposed by the platform team (its reason is in admin_audit); independent of the plan's own state. */
+  readOnlyImposedAt: timestamp('read_only_imposed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -6064,4 +6081,103 @@ export const researchTags = pgTable('research_tags', {
   projectId: uuid('project_id'),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0133 · Update 5, Prompt 16 — the control room, the platform console, and health (see the migration). */
+
+/** Every platform action, with its reason. Append-only; platform data, reached only through the app.admin_* functions. */
+export const adminAudit = pgTable('admin_audit', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  actorUserId: uuid('actor_user_id').notNull(),
+  /** `org.plan.set`, `user.disable`, `lead.hide`, `setting.set`, `feature.set`, … */
+  action: text('action').notNull(),
+  targetKind: text('target_kind').notNull(),
+  targetId: text('target_id').notNull(),
+  /** At least three characters after trimming (admin_audit_reason_given). */
+  reason: text('reason').notNull(),
+  before: jsonb('before'),
+  after: jsonb('after'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One row per check per run, kept for 14 days. `state` says what `ok` cannot: not set up. */
+export const healthChecks = pgTable('health_checks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  checkKey: text('check_key').notNull(),
+  ok: boolean('ok').notNull(),
+  state: text('state').notNull(),
+  latencyMs: integer('latency_ms'),
+  detail: text('detail'),
+  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** At most one open per check (a partial unique index). */
+export const healthIncidents = pgTable('health_incidents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  checkKey: text('check_key').notNull(),
+  openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
+  closedAt: timestamp('closed_at', { withTimezone: true }),
+  lastDetail: text('last_detail'),
+  openedMailedAt: timestamp('opened_mailed_at', { withTimezone: true }),
+  closedMailedAt: timestamp('closed_mailed_at', { withTimezone: true }),
+});
+
+/** Written by Prompt 19's nightly backup; read here. */
+export const backupRuns = pgTable('backup_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  ok: boolean('ok'),
+  byteSize: bigint('byte_size', { mode: 'number' }),
+  storageKey: text('storage_key'),
+  detail: text('detail'),
+});
+
+/** "Export everything": a zip of every table and file the studio owns, with a 24-hour link. */
+export const orgExports = pgTable('org_exports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  requestedBy: uuid('requested_by').notNull(),
+  status: text('status').notNull().default('queued'),
+  storageKey: text('storage_key'),
+  byteSize: bigint('byte_size', { mode: 'number' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  error: text('error'),
+  manifest: jsonb('manifest'),
+  mailId: uuid('mail_id'),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One per studio; kept after the studio is gone (no foreign key to orgs). */
+export const orgClosures = pgTable('org_closures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  orgName: text('org_name').notNull(),
+  requestedBy: uuid('requested_by').notNull(),
+  reason: text('reason').notNull(),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+  /** The request plus 14 days, exactly (CHECK). */
+  scheduledFor: timestamp('scheduled_for', { withTimezone: true }).notNull(),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  cancelledBy: uuid('cancelled_by'),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  removed: jsonb('removed'),
+  completionMailId: uuid('completion_mail_id'),
+  purgedAt: timestamp('purged_at', { withTimezone: true }),
+});
+
+/** An owner hands the studio to a member, who accepts from the mail. */
+export const ownershipTransfers = pgTable('ownership_transfers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  fromUserId: uuid('from_user_id').notNull(),
+  toUserId: uuid('to_user_id').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
 });
