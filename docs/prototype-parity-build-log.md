@@ -3699,3 +3699,270 @@ apps/api  vitest spend, guest-allowlist, api, knowledge, wardrobe-spend
 apps/web  playwright research.spec.ts knowledge.spec.ts
                                               7 passed (1.2m)
 ```
+
+## Prompt 14 (Update 5) — the body, where people look: a figure for every person, and the fitting workspace made easy
+
+Body-simulation work requested by techcodie (Update 5, Prompt 14)
+
+Branch `web/u5-14-body-and-fit`, cut from `api/u5-10-ai` at `4dfffa1` (Prompts 1–10), built on
+22 November in parallel with Prompts 11–12 (the lead) and 13 (another worker), one Playwright run
+at a time across the three. `api/u5-10-ai` was merged in again at `efb3e05`/`54e65cc` before the
+first Playwright run after the restart. Migration number: `0131` only (Appendix B).
+
+**Whose code this is.** The project's rules reserve the body-simulation surface to techcodie. This prompt is
+techcodie's own request (14.0), so this session changes that surface and runs its specs exactly as
+14.0 and 14.1 describe, and nothing on it beyond 14a–14h.
+
+**Step 0 — what exists today, on `4dfffa1`.**
+
+- The surface C.5 describes is all here: `lib/body-*.ts` 14 files, 5,383 lines; the seven
+  components 13,714 lines, the croquis (`BodySimulationPanel.tsx`) 3,763 (`wc -l`). 31 spec files:
+  C.5's total is right, but its breakdown says 22 `body-*` files — there are 21 (`body-*` 21,
+  `measurement-*` 5, plus actor-anchors, garment-fit, photo-body-simulation, production-sheet,
+  sizes-tabs).
+- 14a: no figure library; the figure maths and `Silhouette` lived inside the croquis.
+- 14b: `character_measurements` / `performer_measurements` had the eleven 0047 numbers; no build,
+  no provenance. `character_profiles.gender` (0107) exists and is what D48 defaults from.
+  `specification_poms` had no source columns. No snapshot table.
+- 14c: no Body view anywhere. The character's Measurements tab was the form alone; the roster drew
+  one stick figure for everybody.
+- 14d: the fitting workspace is reached only through a specification and opens on Photo; the
+  stand-in for every character is `public/actor-references/reference-front.svg` (a drawn woman).
+- 14e: `lib/fit.ts` has `fitForPom` (garment = body + ease). No Size Universe tables on this branch
+  (`lib/size-systems.ts` is Prompt 13f's).
+- 14f: no fit card; `tailor_request_items.character_id` exists; the workshop's only measurement
+  path is the quick reply "Please send the measurements.".
+- 14g: Live Body's sliders write through `onSetValue` to the POM (`ActorBodySimulator.tsx`).
+- 14h: no `test:body` script.
+
+**14.1 — the body suite first.** On the untouched base (my work stashed), the 31 files plus the
+golden capture ran under the lock at 19:06; the run was cut off at test 199 of 450 when the machine's
+sessions restarted, with one failure, the known pin `actor-anchors.spec.ts:645`. The rest of the base
+is the lead's full run of the same base on the same day: `3 failed · 492 passed (20.1m)`, the three
+failures being exactly C.4 (5)'s pins (evidence: the lead's `scratchpad/ci10/body-test-results/`).
+Mine was copied before anything re-ran: `scratchpad/p14/baseline-interrupted-test-results/` (the
+second entry there is the test the interruption killed: `Error: Channel closed`).
+
+The three pins, repaired in the first commit (`099206c`), each keeping its claim:
+
+| spec | what it pinned | what moved | where the value comes from now |
+|---|---|---|---|
+| `body-simulation.spec.ts:1187` | focus ring `rgb(185, 60, 38)` | Update 3's Prompt 2b moved `--accent` to Prussian `#1b3a5c` (a6969b0, PR #48); read `rgb(27, 58, 92)` | the page's own `--accent` at the focused element |
+| `photo-body-simulation.spec.ts:583` | tape found by redness > 90 | same accent change; read redness 3 | pixels within RGB distance 12 of the page's `--accent`; the stand-in's darkest grey `#333941` is 36 away |
+| `actor-anchors.spec.ts:645` | label 120 ± 0.5 | the pointer lands on whole pixels; at the frame's current width half a pixel is half a centimetre (read 120.5) | the stored calibration applied to the stored anchors, to the label's precision (≤ 0.06) |
+
+**Checklist**
+
+- [x] 14.1 Body suite run first; the three stale pins repaired in the first commit
+- [x] 14a One figure model in `lib/body-figure.ts`; `Silhouette` in `components/body/`; the golden before and after; `drawBody`; the impossibilities
+- [x] 14b 0131: fifteen columns on both tables, `updated_by`, POM sources, snapshots; both routes and both copies; ranges refused
+- [x] 14c The Body view: character page and roster (the other placements wait — see "Waiting")
+- [x] 14d The fitting workspace: open from the Body view, the Photo box, one line per tab, the neutral stand-in
+- [x] 14e Size match against the production's own size charts; fit check on the Body view and the costume sheet (ready-made sizes wait for 13f's Size Universe)
+- [x] 14f The fit card (print), snapshots at request creation and on "Send the update", the team's card, the workshop desk's card
+- [x] 14g Live Body never writes; every POM write records its source; tolerance sources in the table and on the sheet
+- [x] 14h `test:body`, `body-suite-list.spec.ts`, docs/body-simulation.md §9 and re-measured counts
+
+**Decisions taken during Update 5 (Prompt 14).**
+
+- 14.1: the base's suite was cut off by an outside restart at test 199 of 450; rather than spend
+  another twenty minutes of a shared lock re-running an unchanged base, its result for the files my
+  run did not reach is the lead's full run of the same commit on the same day, named as such above.
+- 14a: the golden captures, per state, `data-metrics`, every shape in the figure and the callout
+  layer by geometry (never `style`/`fill`, which carry React's generated ids), the legend's drawn
+  centimetres and the status line. Path `d` strings compare with whitespace runs collapsed:
+  re-indenting a template literal changes whitespace and draws nothing. The first comparison after
+  the move differed only in each garment's `specification_garments` id, which is minted per seeded
+  org; garments are now compared by name (unique per specification, asserted), and the captured
+  file was rewritten by that same function — 108 values changed, all of them ids (`d922010`).
+- 14a: both demo specifications are seeded as drafts (the demo's uniform is final, and a final
+  specification refuses the body-kind change the golden walks through), and without a character or
+  scene, which a fresh org has none of. Neither reaches the geometry.
+- 14a: the move is three commits: the move itself (every moved line identical apart from an added
+  `export`, checked mechanically), then the body's own outline paths into the library
+  (`bodyOutline`, so the Body view draws the croquis's paths rather than a second body), then
+  `drawBody`. `computeScales` now delegates to `scalesFromBody`, which `drawBody` calls too.
+- 14a: "a chest moves no point below the waist" holds for the torso and the legs as an equality;
+  the croquis hangs the arm clear of the torso's widest part (`ARM_GAP`), and in profile from the
+  chest's depth, so the arm is the stated exception, pinned as a biconditional (from the front an
+  arm moves exactly when the widest half-extent does).
+- 14a: height is the figure's SCALE as a rule from crown to floor, labelled with the height. The
+  croquis's builds carry no stature, and stretching the drawing against a baseline height nobody
+  sourced would invent one. Back length is printed, never drawn (Appendix I).
+- 14b: ranges for the ten new numbers: upper and under bust take the body engine's own bounds
+  (`lib/body-measurements.ts`, 50–180 and 45–180 cm); the other eight have no sourced range in the
+  repository, so they are at least 1 cm and at most the person's height (or 260 cm, the height
+  field's own bound, when no height is given). The eleven older numbers keep the API's old rule
+  (not negative, at most 999); tightening an existing route is out of scope.
+- 14b: on the two whole-profile PUTs, a 0131 field ABSENT from the request keeps its stored value,
+  and one sent empty clears it. The designer's measurement sheet and the families editor send whole
+  profiles that predate 0131; reading their silence as "clear it" would erase a build or a size on
+  every save from those screens. The designer sheet's read now includes the ten numbers, because it
+  sends back every field the form lists.
+- 14b: the snapshot trigger refuses every UPDATE except the foreign key's own `SET NULL` when a
+  character is removed (compared as whole rows less `character_id`); otherwise deleting a character
+  would fail on its snapshots.
+- 14c: the build is chosen on the Body view and stored through the same PUT as the numbers: with
+  nothing else unsaved it is saved at once; otherwise it joins the unsaved changes. No build-only
+  row is ever written, so "measured" still means a person's numbers exist.
+- 14c: the form's save is a button, not an autosave; the figure's "Unsaved" tag clears when that
+  save lands.
+- 14d: "Open the fitting workspace" finds the character's own specification — tagged to the
+  character, one size — rather than any specification naming them. None: "<Character> — body" is
+  created and the character's numbers copied in, each POM `value_source = 'copied'`, back length
+  excepted (on a specification `length` is a garment's). Several: both listed by name and last
+  change, and neither opened — which of two a fitting belongs to is a person's call.
+- 14d: the stand-in is a drawn neutral mannequin (`stand-in-mannequin.svg`, no hair, no face, no
+  gender), labelled "Stand-in mannequin — the engine's standard body, not this person." on Body and
+  Live Body. The three drawn women it replaces are deleted, not left beside it.
+- 14e: a size chart is a specification tagged to nobody with more than one size. Its answer is
+  per measurement: the size whose graded value equals the person's (within 0.05 cm), "between S
+  and M", or "outside this chart"; sizes are ordered by value, never by list position. No overall
+  size is printed for any of these charts: none publishes a rule for choosing one. A specification
+  "has a garment" when it has garment rows or its own garment type.
+- 14e: the fit check compares only where the garment's region and the measurement's axis agree
+  (`fitForPom`'s own `applied` status), and lists a covered region the person was never measured on
+  as "not checked" rather than as a fit or a misfit.
+- 14f: "a character item" is read as any item naming a character — a character item, or a costume
+  item, which carries its character — because the desk's quick reply "Please send the
+  measurements." is for a request that names nobody. A workshop-authored request naming a character
+  throws: no workshop path names one today, and a snapshot needs a member to capture it.
+- 14f: snapshots are grouped by their supersedes chain, never by character id, because removing a
+  character empties `character_id` on every card it was sent on. A snapshot records the build the
+  figure is drawn on (the chosen build, else the recorded gender's), so the desk draws what the team
+  saw.
+- 14f: the workshop has no stored unit preference in this repository, so every card shows
+  centimetres with inches beside them on every row, and hides neither.
+- 14f: "Send the update" with nothing changed is refused (409, "Nothing has changed since these were
+  sent on …"); the button only shows when the team's card lists a change.
+- 14g: the projection is held by the editor, beside the reference, because switching tabs unmounts
+  Live Body and a projection that vanished on a glance at Photo would be a preview that silently
+  stops previewing. Reset discards the projection; the Reference preset projects back to the
+  measured body. A slider moved back onto the stored value leaves the projection, so Save never
+  counts it.
+- 14g: the printed sheet gives EVERY row its value source, not only projections (a preset is not
+  measured either, and marking one but not the other would teach a reader that unmarked means
+  measured), in a new "Value source" column, a "Body from" column in each garment block, and after
+  each body-model reference. A reference picture's estimate is recorded as `sketch` (points marked
+  on a picture). The tolerance select travels in one save with the number, so a source chosen and a
+  number typed straight after cannot replace one another; "source not stated" is shown, never
+  chosen.
+- 14g: the save row made Live Body taller than the photo stage's 78vh cap, and a centred flex child
+  taller than its scroller overflows above the scrollable area — Reset was visible, enabled and
+  unclickable under the tab line (`photo-body-simulation.spec.ts:429`, timed out on the first run).
+  Live Body now gets the croquis's rule: no cap, aligned to the top.
+
+- 14c: the costume sheet draws the character's front figure in its measurements section, from the
+  same `drawBody`, so the body is visible from the character page, the roster, the costume sheet and
+  the workshop's desk (the fit card).
+
+**Waiting — placements this branch cannot make yet, or did not make, and why.**
+
+| placement | why it waits |
+|---|---|
+| Ready-made sizes in the size match (Size Universe tables of the person's build) | the tables are Prompt 13f's (`lib/size-systems.ts`), not on this branch |
+| The body in Size Universe | the same: Size Universe is Prompt 13f's page |
+| The body on the cast portal (`/me/measurements`) | the portal's charts are free text (inches typed as words) with no build; drawing there needs a build field on Prompt 8's chart model, which is outside this prompt |
+| Virtual try-on (`/designer/styling`) | a garment-on-body view belongs with the styling page's own rework |
+| `/actors/[id]` | the actor page is Prompt 15's |
+
+**Found, not fixed.**
+
+- Deleting a character named by a `character` item on a tailor request is refused:
+  `tailor_request_items_kind_has_its_reference` (0111) requires `character_id` on a character item,
+  while the foreign key is `ON DELETE SET NULL`, so the delete fails on the CHECK. Ritik's area
+  (`packages/db`). The snapshot test names a removed character through a costume item instead.
+- Live Body writes a region's value to the region's first measurement (`firstPomId`); where two
+  measurements share a region the figure draws their mean, so saving a projection moves the mean
+  only half way. Unchanged from the write-through it replaces.
+- A specification's CSV export carries no value or tolerance source while the printed sheet now
+  does; the export says it matches what was seen. Left: changing a CSV's columns changes a file
+  other tools read.
+
+**Changes to Ritik's areas** (`packages/**`, `apps/api/**`), for his review:
+
+- `packages/db/migrations/0131_body.sql` (the only migration), `packages/db/src/schema.ts`,
+  `packages/db/test/constraints.test.ts` — every new CHECK decides NULL first and has its refused
+  INSERT naming the constraint; `trm_name_usable` is load-bearing; the append-only trigger is
+  refused by name.
+- New routes, no existing route changing shape: `POST /v1/characters/:id/fitting-specification`,
+  `GET` and `POST /v1/tailor-requests/:id/measurements` (`apps/api/src/routes/body.ts`, registered
+  in `app.ts`).
+- Additive changes: `routes/characters.ts` and `routes/performers.ts` (0131's fields; absent keeps
+  on a PUT), `routes/designer-create.ts` (the sheet reads the ten numbers), `routes/measurement-specs.ts`
+  (`valueSource`/`toleranceSource` on POM writes and reads), `routes/tailor-desk.ts` (the desk's
+  request read gains `measurements`), `tailor/requests.ts` (`writeRequest` snapshots every named
+  character), new `body/measurement-columns.ts` and `body/snapshots.ts`, and
+  `help/guides.generated.ts` regenerated by `pnpm guides:export` for the what's-new lines.
+- API tests: `body-columns`, `body-fitting`, `pom-sources`, `tailor-measurements`.
+
+**Shared surfaces touched** (small, additive): `app/globals.css` (Live Body's save row, the
+tolerance select, the printed source cell, Live Body's stage rule), `app/parity.css` (the Body view
+and the fit card under `bodyv`), `components/PageShell.tsx` (the print-surface comment names the fit
+card), `lib/api.ts` (0131's fields and the source vocabularies), `docs/whats-new.md`. Other people's
+pages and tests changed: `components/TailorRequestView.tsx` (the sent card, and the quick reply hidden
+when a card was sent), the costume sheet and the specification print sheet, `tests/characters.spec.ts`,
+`tests/measurement-specs.spec.ts`, `tests/production-sheet.spec.ts`, `tests/reachability.spec.ts`.
+
+**Mutation checks** — each code change broken on purpose, the test watched going red, the change
+restored (`git status` clean afterwards). 14a and 14c–14h were broken together in one Playwright run
+of the specs that guard them (`scratchpad/p14/m14.log`, `8 failed · 7 passed (3.0m)`), each mutation
+in a different file and each failure naming its own cause; 14b and 14f also on the API.
+
+| part | broken on purpose | what went red, quoted |
+|---|---|---|
+| 14a | `SECTION_ASPECT.shoulder` 0.46 → 0.52 in `lib/body-figure.ts` | `body-figure-golden.spec.ts:300` — `uniform/man/side/S: data-metrics … - "shoulderW": 25.46, + "shoulderW": 28.546086956521737` |
+| 14b | `profileColumns` writes every 0131 fact whether or not the request named it | `body-columns.test.ts` — `build was erased by a screen that never showed it: expected null to deeply equal 'man'` (3 tests) |
+| 14c | `chosenBuild` draws a woman's build with no build and no gender | `body-view.spec.ts:109` — `Expected: "no-build" Received: "drawn"`; the roster test `:158` likewise |
+| 14d | the fitting route opens the first of several specifications | `body-fitting-workspace.spec.ts:76` — `getByTestId('body-fitting-choices').locator('li') Expected: 2 Received: 0` |
+| 14e | `verdictOf` loses its "ease left below zero" rule | `body-fit-check.spec.ts:30` — `Expected: "too-small" Received: "less"` (`garment 84 − body 99 = -15 cm`) |
+| 14f | the change detector compares only the chest | `body-snapshots.spec.ts:20` — `Expected: "Changed since sent: chest 102 → 104 cm, waist 86 → 88 cm" Received: "Changed since sent: chest 102 → 104 cm"`; and `tailor-measurements.test.ts` — `expected [ 'chest 102 → 104 cm' ] to deeply equal [ 'chest 102 → 104 cm', …(1) ]` |
+| 14g | Live Body's slider writes through again (`onSaveProjection` on every move) | `photo-body-simulation.spec.ts:339` — `locator('[data-row-key="AB"]') Expected: "90.00" Received: "108.00"` |
+| 14h | `tests/body-view.spec.ts` dropped from `test:body` | `body-suite-list.spec.ts:44` — `body specs on disk that test:body does not run … + "body-view.spec.ts"` |
+
+**Runs** — every line copied from its runner in this session; e2e runs one at a time under the
+shared lock, each run's `test-results/` copied to `scratchpad/p14/<run>-test-results/` before
+anything else ran.
+
+```
+apps/web  playwright (dg14): body-fitting-workspace body-view actor-anchors body-reference-ui
+          body-photo-follows-measurements photo-body-simulation body-back-photo body-points
+          body-value-sources body-fit-card body-snapshots class-prefixes-are-registered
+          no-hardcoded-colour no-model-claims help-guides-current
+  1 failed
+  104 passed (8.7m)
+          the failure: photo-body-simulation.spec.ts:429, Reset unreachable — fixed in 4043187
+apps/web  playwright (v14): photo-body-simulation body-fit-check body-suite-list body-view characters
+          reachability tailor-sends tailor-desk tailor-job-card costume-sheet costume-sheet-composition
+          costume-sheet-hub help-guides-current
+  1 failed
+  280 passed (8.0m)
+          the failure: reachability.spec.ts:570, the fit card's bracket route not accounted — fixed in 72518ee
+apps/web  playwright (m14, the mutations applied — see the table above)
+  8 failed
+  7 passed (3.0m)
+apps/web  pnpm --filter @costume/web test:body   (40 files, on fe3b60c)
+Running 477 tests using 1 worker
+  477 passed (14.4m)
+apps/api  vitest tailor-measurements tailor-requests tailor-desk tailor-network-2 body-fitting
+      Tests  74 passed (74)
+apps/api  vitest body-columns body-fitting pom-sources tailor-measurements
+      Tests  28 passed (28)
+apps/api  vitest tailor-network
+      Tests  27 passed (27)
+packages/db  vitest constraints
+      Tests  1513 passed (1513)
+apps/api  vitest, every file (on fe3b60c)
+ Test Files  1 failed | 104 passed (105)
+      Tests  2 failed | 1744 passed (1746)
+          both failures: mail.test.ts's outbox tests, `connect ECONNREFUSED 127.0.0.1:8025` — this
+          stack's Mailpit answers on 8145, and the run was not given MAILPIT_UI_PORT; the log is
+          kept at scratchpad/p14/api-full.log. Re-run with this stack's Mailpit ports:
+apps/api  vitest mail (MAILPIT_SMTP_PORT=1145 MAILPIT_UI_PORT=8145)
+      Tests  3 passed (3)
+```
+
+The full web suite was
+not run on this branch — the body suite alone held the shared lock for 14.4 minutes, and Prompts 12
+and 13 were queued behind it; the lead's integration run covers it. CI did not run (the workflow is
+disabled).
