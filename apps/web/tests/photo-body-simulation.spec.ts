@@ -202,30 +202,55 @@ async function drawnHalfWidth(page: Page, region: string, v: number): Promise<nu
   }, { atV: v, forRegion: region, limit: TORSO_LIMIT });
 }
 
-/** How red a pixel is, at its reddest, on one row of one canvas — and how much
- * of that row is transparent. The accent is a strong red (#b93c26, 125 of red
- * over the other two channels); the reddest thing in the picture is skin, at
- * 48. They are not close, which is what makes this separable at all. */
+/** A pixel is the TAPE's colour when it is within this RGB distance of the
+ * accent the tape is painted in, at an alpha where the colour is legible. */
+const TAPE_TOLERANCE = 12;
+
+/**
+ * How many pixels on one row of one canvas are the tape's colour, how close the
+ * nearest pixel comes to it, and how much of the row is transparent.
+ *
+ * The tape is drawn in the page's own `--accent` (ActorBodySimulator reads it
+ * from the page), so the colour is read from the page here too, never pinned.
+ * This used to measure REDNESS, against an accent that was a strong red
+ * (#b93c26). Update 3's Prompt 2b moved the accent to Prussian #1b3a5c
+ * (a6969b0, PR #48), and the test went red on a correct picture — redness 3
+ * against a floor of 90 — because it measured a colour rather than THE colour.
+ * Nothing in the stand-in picture is near the accent: its darkest grey,
+ * #333941, is 36 away, three times the tolerance.
+ */
 async function rowColour(
   page: Page, testId: string, v: number,
-): Promise<{ maxRedness: number; transparent: number }> {
-  return page.evaluate(({ id, atV }) => {
+): Promise<{ tape: number; nearest: number; transparent: number }> {
+  return page.evaluate(({ id, atV, tolerance }) => {
     const canvas = document.querySelector(`[data-testid="${id}"]`);
-    if (!(canvas instanceof HTMLCanvasElement)) return { maxRedness: -1, transparent: -1 };
+    if (!(canvas instanceof HTMLCanvasElement)) return { tape: -1, nearest: -1, transparent: -1 };
     const ctx = canvas.getContext('2d');
-    if (ctx === null) return { maxRedness: -1, transparent: -1 };
+    if (ctx === null) return { tape: -1, nearest: -1, transparent: -1 };
+    const raw = getComputedStyle(canvas).getPropertyValue('--accent').trim();
+    const hex = /^#([0-9a-f]{6})$/i.exec(raw)?.[1];
+    if (hex === undefined) return { tape: -1, nearest: -1, transparent: -1 };
+    const accent = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const y = Math.round(atV * canvas.height);
     const data = ctx.getImageData(0, y, canvas.width, 1).data;
-    let maxRedness = -1;
+    let tape = 0;
+    let nearest = Number.POSITIVE_INFINITY;
     let transparent = 0;
     for (let x = 0; x < canvas.width; x += 1) {
-      if ((data[x * 4 + 3] ?? 0) === 0) { transparent += 1; continue; }
-      const redness = (data[x * 4] ?? 0)
-        - Math.max(data[x * 4 + 1] ?? 0, data[x * 4 + 2] ?? 0);
-      if (redness > maxRedness) maxRedness = redness;
+      const alpha = data[x * 4 + 3] ?? 0;
+      if (alpha === 0) { transparent += 1; continue; }
+      // Below half opacity an un-premultiplied colour is too rounded to read.
+      if (alpha < 128) continue;
+      const d = Math.hypot(
+        (data[x * 4] ?? 0) - (accent[0] ?? 0),
+        (data[x * 4 + 1] ?? 0) - (accent[1] ?? 0),
+        (data[x * 4 + 2] ?? 0) - (accent[2] ?? 0),
+      );
+      if (d < nearest) nearest = d;
+      if (d <= tolerance) tape += 1;
     }
-    return { maxRedness, transparent };
-  }, { id: testId, atV: v });
+    return { tape, nearest, transparent };
+  }, { id: testId, atV: v, tolerance: TAPE_TOLERANCE });
 }
 
 test.describe('the actor photo, projected to a measurement', () => {
@@ -577,8 +602,8 @@ test.describe('the actor photo, projected to a measurement', () => {
    *
    * The guides therefore live on a second canvas over the top. This is what
    * stops that being quietly undone, and it is stated in colour because colour
-   * is what separates the two: the accent is a strong red, the reddest thing in
-   * the picture itself is skin, and they are far apart.
+   * is what separates the two: the tape is painted in the accent, read from the
+   * page, and nothing in the picture itself comes near it.
    */
   test('the guides are drawn over the picture and never onto it', async ({ page, context }) => {
     const org = await seedOrg('bodyphoto-guides');
@@ -591,12 +616,12 @@ test.describe('the actor photo, projected to a measurement', () => {
     const picture = await rowColour(page, 'body-sim-canvas', chestV);
     const guides = await rowColour(page, 'body-sim-guides', chestV);
 
-    expect(guides.maxRedness, 'no tape was drawn on the guide canvas at all')
-      .toBeGreaterThan(90);
+    expect(guides.tape, 'no tape was drawn on the guide canvas at all — or the accent could not be read')
+      .toBeGreaterThan(0);
     expect(guides.transparent, 'the guide canvas is painting over the picture rather than annotating it')
       .toBeGreaterThan(0);
-    expect(picture.maxRedness, 'a guide was drawn onto the canvas the assertions measure')
-      .toBeLessThan(90);
+    expect(picture.tape, `a guide was drawn onto the canvas the assertions measure (nearest ${picture.nearest.toFixed(1)} to the accent)`)
+      .toBe(0);
     expect(picture.transparent, 'the picture canvas has holes in it').toBe(0);
   });
 
