@@ -25,6 +25,7 @@ import { sceneLabel, type TailorBreakdown } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { TeamThread } from './TailorTeamThread';
+import { hrefFor } from '../lib/entities';
 
 interface Row {
   id: string; title: string; quantity: string | null; unit: string | null; supplierName: string | null; spec: string | null;
@@ -275,7 +276,7 @@ export function TailorRawMaterial({ vendorId, vendorName }: { vendorId: string; 
         </div>
         {done === null ? null : (
           <p className="tsend__done" role="status" data-testid="raw-shared">
-            {done.text}{done.requestId === null ? null : <> <Link href={`/tailor-requests/${done.requestId}`}>Open the request</Link></>}
+            {done.text}{done.requestId === null ? null : <> <Link href={hrefFor('tailor-request', done.requestId)}>Open the request</Link></>}
           </p>
         )}
         {shares.length === 0 ? null : (

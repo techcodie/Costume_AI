@@ -14,6 +14,7 @@ import { isDemoOrg, type CurrentOrg } from '../../../../../components/SamplePrin
 import { ApiUnreachable, NoSessionPrint } from '../../../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../../../lib/proxy';
 import type { Catalogue } from '../../../../../lib/tailors';
+import { hrefFor } from '../../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Catalogue — print' };
@@ -38,7 +39,7 @@ export default async function CataloguePrint({ params }: { params: Promise<{ id:
   }
   return (
     <main className="print-sheet" data-testid="catalogue-print">
-      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={`/vendors/${id}`} backLabel="Back to the catalogue" /></div>
+      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={hrefFor('vendor', id)} backLabel="Back to the catalogue" /></div>
       <CataloguePrintSheet data={data} demo={demo} />
     </main>
   );

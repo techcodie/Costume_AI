@@ -29,6 +29,7 @@ import { money } from '../lib/money';
 import { dayText } from '../lib/tailor-requests';
 import { sceneLabel, type TailorBreakdown } from '../lib/tailors';
 import { useEditAutosave } from '../lib/use-edit-autosave';
+import { hrefFor } from '../lib/entities';
 
 interface SavedLine { sceneKey: string; characterId: string; changeKey: string | null; garments: number; perGarmentMinor: number; currency: string }
 interface Sent { requestId: string; sentAt: string; totalMinor: number | null; currency: string | null; garments: number | null }
@@ -246,12 +247,12 @@ export function TailorBudgetLines({ vendorId, vendorName, projectTitle }: {
           {busy ? 'Sending…' : `Send budget to ${vendorName} →`}
         </button>
       </div>
-      {done === null ? null : <p className="tsend__done" role="status" data-testid="budget-sent">Sent. <Link href={`/tailor-requests/${done}`}>Open the request</Link></p>}
+      {done === null ? null : <p className="tsend__done" role="status" data-testid="budget-sent">Sent. <Link href={hrefFor('tailor-request', done)}>Open the request</Link></p>}
       {sent.length === 0 ? null : (
         <ul className="tsend__log" data-testid="budget-sent-list">
           {sent.map((s) => (
             <li key={s.requestId} data-testid="budget-sent-line">
-              <Link href={`/tailor-requests/${s.requestId}`}>{dayText(s.sentAt)}</Link>
+              <Link href={hrefFor('tailor-request', s.requestId)}>{dayText(s.sentAt)}</Link>
               {' · sent '}{s.totalMinor === null || s.currency === null ? 'a budget' : money(s.totalMinor, s.currency)}
               {s.garments === null ? '' : ` for ${s.garments} garment${s.garments === 1 ? '' : 's'}`}
             </li>

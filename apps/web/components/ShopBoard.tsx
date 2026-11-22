@@ -21,6 +21,7 @@ import { EMPTY_SHOP, KIND_LABEL, SHOP_COLLECTION, todayIso, type ShopKept, type 
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { KeptImports } from './KeptImports';
 import { RecordNote } from './RecordNote';
+import { hrefFor } from '../lib/entities';
 
 type Result = { vendorId: string; currency: string; ok: true; orderId: string; reference: string } | { vendorId: string; currency: string; ok: false; error: string };
 
@@ -143,14 +144,14 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
                     {p.imageUrl === null ? <span className="shop__img shop__img--none" aria-hidden="true">{KIND_LABEL[p.vendor.kind] ?? p.vendor.kind}</span> : <img className="shop__img" src={p.imageUrl} alt={p.title} />}
                     <b className="shop__title">{p.title}</b>
                     {p.category === null ? null : <small>{p.category}</small>}
-                    <small><Link href={`/vendors/${p.vendor.id}`}>{p.vendor.name}</Link>{p.vendor.city === null ? '' : ` · ${p.vendor.city}`}</small>
+                    <small><Link href={hrefFor('vendor', p.vendor.id)}>{p.vendor.name}</Link>{p.vendor.city === null ? '' : ` · ${p.vendor.city}`}</small>
                     <span className="shop__price" data-testid="shop-price">{p.priceMinor === null || p.currency === null ? 'Price on request' : money(p.priceMinor, p.currency)}</span>
                     <div className="know__acts">
                       <button type="button" className={`know__chip${saved ? ' is-on' : ''}`} aria-pressed={saved} disabled={!ready} onClick={() => toggleSaved(p.id)} data-testid="shop-save">
                         {saved ? 'Saved' : 'Save'}
                       </button>
                       {p.priceMinor === null || p.currency === null ? (
-                        <Link className="button button--ghost button--sm" href={`/vendors/${p.vendor.id}`}>Ask the workshop</Link>
+                        <Link className="button button--ghost button--sm" href={hrefFor('vendor', p.vendor.id)}>Ask the workshop</Link>
                       ) : n === 0 ? (
                         <button type="button" className="button button--primary button--sm" disabled={!ready} onClick={() => setQty(p.id, 1)} data-testid="shop-add">Add to cart</button>
                       ) : (
@@ -220,7 +221,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
               {results.map((r) => (
                 <li key={`${r.vendorId}:${r.currency}`} data-testid="shop-result" data-ok={r.ok ? 'true' : 'false'} data-vendor={r.vendorId}>
                   {r.ok
-                    ? <>Purchase order <b>{r.reference}</b> raised as a draft. <Link href={`/designer/billing/orders/${r.orderId}/print`}>Open it</Link></>
+                    ? <>Purchase order <b>{r.reference}</b> raised as a draft. <Link href={hrefFor('purchase-order', r.orderId)}>Open it</Link></>
                     : <>Not raised for {pieces.find((p) => p.vendor.id === r.vendorId)?.vendor.name ?? 'a vendor'}: {r.error}</>}
                 </li>
               ))}

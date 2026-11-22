@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dayText } from '../lib/tailor-requests';
 import { sceneLabel, type TailorBreakdown } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
+import { hrefFor } from '../lib/entities';
 
 interface GarmentType { id: string | null; name: string; points: string[]; builtin: boolean }
 interface Prefill { characterId: string; performer: string | null; unit: 'cm' | 'in' | null; values: Record<string, string> }
@@ -298,7 +299,7 @@ export function TailorMeasurementGuide({ vendorId, vendorName, projectTitle }: {
         {error === null ? null : <p className="tsend__error" role="alert" data-testid="guide-error">{error}</p>}
         {done === null ? null : (
           <p className="tsend__done" role="status" data-testid="guide-sent">
-            Sent {done.count} measurement guide{done.count === 1 ? '' : 's'}. <Link href={`/tailor-requests/${done.requestId}`}>Open the request</Link>
+            Sent {done.count} measurement guide{done.count === 1 ? '' : 's'}. <Link href={hrefFor('tailor-request', done.requestId)}>Open the request</Link>
           </p>
         )}
         {chosen.length === 0 ? null : (
@@ -318,7 +319,7 @@ export function TailorMeasurementGuide({ vendorId, vendorName, projectTitle }: {
               const where = g.sceneKey === null ? 'All scenes' : s === undefined ? 'A scene no longer in the breakdown' : sceneLabel(s);
               return (
                 <li key={g.id} data-testid="guide-sent-row">
-                  <Link href={`/tailor-requests/${g.requestId}`}><b>{where}{g.shot === null ? '' : ` · ${g.shot}`}</b></Link>
+                  <Link href={hrefFor('tailor-request', g.requestId)}><b>{where}{g.shot === null ? '' : ` · ${g.shot}`}</b></Link>
                   <span>{g.characters.join(', ')}</span>
                   <span className="tsend__hint">{dayText(g.sentAt)}</span>
                 </li>

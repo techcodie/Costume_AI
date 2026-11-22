@@ -36,6 +36,7 @@ import { NavIcon } from './NavIcon';
 import { PageShell } from './PageShell';
 import { TailorHeroActions } from './TailorHeroActions';
 import { TailorWorkingOn } from './TailorWorkingOn';
+import { hrefFor, viewOptions } from '../lib/entities';
 
 export async function TailorProfileFrame({ id, tab, children }: {
   id: string;
@@ -172,14 +173,14 @@ export async function TailorProfileFrame({ id, tab, children }: {
         </div>
 
         <TailorHeroActions vendorId={vendor.id} vendorName={vendor.name} standing={vendor.standing}
-          messageHref={latestOpenId === null ? `/tailor-requests?vendorId=${vendor.id}&new=1` : `/tailor-requests/${latestOpenId}`} />
+          messageHref={latestOpenId === null ? `/tailor-requests?vendorId=${vendor.id}&new=1` : hrefFor('tailor-request', latestOpenId)} />
       </section>
 
       <nav className="tprof__tabs" id="tprof-tabs" aria-label="Workshop sections" data-testid="tprof-tabs">
         {TAILOR_TABS.map((t) => {
           const n = counts[t.key] ?? null;
           return (
-            <Link key={t.key} href={`/vendors/${vendor.id}${t.path}`} className={`tprof__tab${tab === t.key ? ' is-current' : ''}`}
+            <Link key={t.key} href={hrefFor('vendor', vendor.id, viewOptions(t.path))} className={`tprof__tab${tab === t.key ? ' is-current' : ''}`}
               aria-current={tab === t.key ? 'page' : undefined} data-testid={`tprof-tab-${t.key}`}>
               <NavIcon name={t.icon} />
               {t.label}

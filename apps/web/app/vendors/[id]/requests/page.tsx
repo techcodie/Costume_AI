@@ -5,6 +5,8 @@
  */
 import { redirect } from 'next/navigation';
 
+import { hrefFor } from '../../../../lib/entities';
+
 export const dynamic = 'force-dynamic';
 
 export default async function TailorRequestsMoved({ params, searchParams }: {
@@ -13,5 +15,5 @@ export default async function TailorRequestsMoved({ params, searchParams }: {
 }): Promise<never> {
   const { id } = await params;
   const { restock } = await searchParams;
-  redirect(`/vendors/${encodeURIComponent(id)}/raw-material${restock === undefined ? '' : `?restock=${encodeURIComponent(restock)}`}`);
+  redirect(hrefFor('vendor', id, { view: 'raw-material', ...(restock === undefined ? {} : { query: { restock } }) }));
 }

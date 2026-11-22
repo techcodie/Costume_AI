@@ -27,6 +27,7 @@ import { RequestFilterBar } from './RequestFilterBar';
 import { RequestsComingUp } from './RequestsComingUp';
 import { TailorCatalogue } from './TailorCatalogue';
 import { TailorRequestCard } from './TailorRequestCard';
+import { hrefFor } from '../lib/entities';
 
 type Phase = 'loading' | 'ready' | 'failed';
 type Tab = 'requests' | 'gallery' | 'board';
@@ -101,7 +102,7 @@ function NewRequest({ vendorId, vendors, productionTitle, likePieceId, onClose }
       });
       const body = await r.json().catch(() => ({})) as { request?: { id: string }; error?: string };
       if (!r.ok || body.request === undefined) { setError(body.error ?? `Not sent (${r.status}).`); return; }
-      router.push(`/tailor-requests/${body.request.id}`);
+      router.push(hrefFor('tailor-request', body.request.id));
     } finally {
       setBusy(false);
     }
@@ -286,7 +287,7 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
         })}
       </dl>
       {data === null || tab === 'gallery' ? null : (
-        <RequestsComingUp requests={requests} hrefOf={(c) => `/tailor-requests/${c.id}`} showVendor={vendorId === null}
+        <RequestsComingUp requests={requests} hrefOf={(c) => hrefFor('tailor-request', c.id)} showVendor={vendorId === null}
           partialOf={data.count > requests.length ? requests.length : null} />
       )}
       <div className="tsend__subtabs" role="tablist" aria-label="Views">
@@ -321,12 +322,12 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
           </div>
         ) : (
           <div className="trq__grid">
-            {shown.map((c) => <TailorRequestCard key={c.id} card={c} href={`/tailor-requests/${c.id}`} />)}
+            {shown.map((c) => <TailorRequestCard key={c.id} card={c} href={hrefFor('tailor-request', c.id)} />)}
           </div>
         )
       ) : null}
       {tab === 'board' ? (
-        <RequestBoard requests={requests} ready={phase === 'ready'} prefix="trq" hrefOf={(c) => `/tailor-requests/${c.id}`}
+        <RequestBoard requests={requests} ready={phase === 'ready'} prefix="trq" hrefOf={(c) => hrefFor('tailor-request', c.id)}
           showVendor move={move} />
       ) : null}
     </div>

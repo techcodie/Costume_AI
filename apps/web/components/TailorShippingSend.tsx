@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { money } from '../lib/money';
 import { dayText } from '../lib/tailor-requests';
+import { hrefFor } from '../lib/entities';
 
 interface Courier { id: string; name: string; service: string | null; usualDays: string | null; usualCostMinor: number | null; currency: string | null }
 interface Shipment {
@@ -61,7 +62,7 @@ export function ShipmentLabelCard({ s, vendorName, vendorId }: { s: Shipment; ve
       </div>
       <div className="tshp__label-acts">
         <span className={`tsend__badge${s.status === 'delivered' ? ' is-ok' : ' is-ochre'}`}>{STATUS_LABEL[s.status] ?? s.status}</span>
-        <Link className="button button--ghost button--sm" href={`/vendors/${vendorId}/shipping/${s.id}/label`} data-testid="shipment-print">Print label</Link>
+        <Link className="button button--ghost button--sm" href={hrefFor('shipment', s.id, { parent: vendorId })} data-testid="shipment-print">Print label</Link>
       </div>
     </article>
   );
@@ -141,7 +142,7 @@ export function TailorShippingSend({ vendorId, vendorName, vendorAddress, vendor
             <span className="tsend__label">Pickup from</span>
             <b>{vendorName}</b>
             {vendorAddress === null
-              ? <p data-testid="ship-no-address">Address not on profile — add it under <Link href={`/vendors/${vendorId}?details=open#workshop-details`}>Workshop details</Link>.</p>
+              ? <p data-testid="ship-no-address">Address not on profile — add it under <Link href={hrefFor('vendor', vendorId, { query: { details: 'open' }, hash: 'workshop-details' })}>Workshop details</Link>.</p>
               : <p data-testid="ship-pickup-address">{vendorAddress}</p>}
             {vendorPhone === null ? null : <small>{vendorPhone}</small>}
           </div>
@@ -192,7 +193,7 @@ export function TailorShippingSend({ vendorId, vendorName, vendorAddress, vendor
             {busy ? 'Scheduling…' : 'Assign & generate shipping label'}
           </button>
         </div>
-        {done === null ? null : <p className="tsend__done" role="status" data-testid="ship-sent">Scheduled. <Link href={`/tailor-requests/${done}`}>Open the request</Link></p>}
+        {done === null ? null : <p className="tsend__done" role="status" data-testid="ship-sent">Scheduled. <Link href={hrefFor('tailor-request', done)}>Open the request</Link></p>}
       </section>
       <section className="tsend" data-testid="ship-list">
         <h3 className="tsend__title">Shipments</h3>

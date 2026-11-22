@@ -22,6 +22,7 @@ import { useState } from 'react';
 
 import { ConfirmAction } from './ConfirmAction';
 import { WorkshopAccess } from './WorkshopAccess';
+import { hrefFor } from '../lib/entities';
 
 export function TailorHeroActions({ vendorId, vendorName, standing, messageHref }: {
   vendorId: string;
@@ -64,7 +65,7 @@ export function TailorHeroActions({ vendorId, vendorName, standing, messageHref 
           Shortlist
         </button>
       )}
-      <Link href={`/vendors/${vendorId}?order=new#orders`} className="button button--sm" data-testid="tprof-new-order">
+      <Link href={hrefFor('vendor', vendorId, { query: { order: 'new' }, hash: 'orders' })} className="button button--sm" data-testid="tprof-new-order">
         New Order
       </Link>
       <WorkshopAccess vendorId={vendorId} vendorName={vendorName} />
