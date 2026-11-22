@@ -22,6 +22,7 @@ import { Monogram } from './Monogram';
 import { NavIcon } from './NavIcon';
 import { OnboardTailor } from './OnboardTailor';
 import { VendorDirectory } from './VendorDirectory';
+import { hrefFor } from '../lib/entities';
 
 type Phase = 'loading' | 'ready' | 'failed';
 const VIEW_KEY = 'tailor-network:view';
@@ -201,7 +202,7 @@ export function TailorLibrary({ assigned }: {
                     onClick={() => toggleCompare(v.id)}>
                     {picked ? '✓ Comparing' : '+ Compare'}<span className="visually-hidden"> {v.name}</span>
                   </button>
-                  <Link href={`/vendors/${v.id}`} className="tlib__tile" data-testid="tlib-tile" data-vendor={v.id}>
+                  <Link href={hrefFor('vendor', v.id)} className="tlib__tile" data-testid="tlib-tile" data-vendor={v.id}>
                     <div className="tlib__hero">
                       {cover === null ? <Monogram name={v.name} size="fill" /> : (
                         <img src={cover} alt="" className="tlib__cover" />

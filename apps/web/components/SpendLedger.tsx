@@ -29,6 +29,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { hrefFor } from '../lib/entities';
 
 /** Mirrors the API's entry DTO. Amounts are PAISE — integers, never floats. */
 export interface SpendEntry {
@@ -309,7 +310,7 @@ export function SpendLedger({ scriptId, changeKey, character }: {
                         {/* A printable payment voucher for this entry, found by
                             its id. A corrected or withdrawn one prints with
                             that status across it. */}
-                        <a className="link" href={`/budget/voucher/${e.id}?script=${encodeURIComponent(scriptId)}`}
+                        <a className="link" href={hrefFor('voucher', e.id, { parent: scriptId })}
                           data-testid="wardrobe-voucher">
                           Print
                         </a>

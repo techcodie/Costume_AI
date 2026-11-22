@@ -74,6 +74,14 @@ import { createHealthRunner, healthz, type HealthRunner } from './health/checks.
 import { presenceFrom } from './admin/connections.js';
 import { CONSOLE_REFUSED, isConsolePath } from './admin/reason.js';
 import { FEATURE_OFF, featureForRoute } from './admin/features.js';
+// Update 5, Prompt 15: one connected studio — a record by identity.
+import { registerEntities } from './routes/entities.js';
+import { registerConnections } from './connections/index.js';
+import { registerSearch } from './routes/search.js';
+import { registerNeedsMe } from './routes/needs-me.js';
+import { registerActivity } from './activity.js';
+import { registerNextStep } from './routes/next-step.js';
+import { registerDataHealth } from './routes/data-health.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
 import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
@@ -892,6 +900,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     app.addHook('onClose', async () => { await events.close(); });
   }
   registerEvents(app, sql, events);
+  // Update 5, Prompt 15e: the activity feeds, and their live event once a change has committed.
+  registerActivity(app, orgRoute, events);
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
@@ -977,6 +987,19 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       return reply.code(answer.status).header('cache-control', 'no-store').send(answer.body);
     });
   }
+  // Update 5, Prompt 15a: one read for any record, by kind and identity.
+  registerEntities(app, orgRoute);
+  // Update 5, Prompt 15b: the Connected rails of the eight hub pages.
+  registerConnections(app, orgRoute);
+  // Update 5, Prompt 15c: search everything, and recent items.
+  registerSearch(app, orgRoute);
+  // Update 5, Prompt 15d: what is waiting for you, computed on every read.
+  // Update 5, Prompt 15f: the next step, computed from the record.
+  registerNextStep(app, orgRoute);
+  // Update 5, Prompt 15i: what points at something no longer there.
+  registerDataHealth(app, orgRoute);
+  const needsClock = options.now;
+  registerNeedsMe(app, orgRoute, needsClock === undefined ? undefined : () => new Date(needsClock()));
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,

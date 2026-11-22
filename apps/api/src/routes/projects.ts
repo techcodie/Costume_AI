@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { currentRateCard } from '../budget/service.js';
 import { limitRefusal } from '../billing/state.js';
+import { recordActivity } from '../activity.js';
 
 /**
  * CURSOR, never OFFSET (architecture.md §5.3). An OFFSET scan re-reads every
@@ -643,6 +644,11 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
     if (created === undefined) {
       throw new Error('impossible: the project was inserted and is not readable');
     }
+    // Update 5, Prompt 15e: in this transaction, so the production and its record land together.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: row.id, actorUserId: membership.userId, verb: 'created',
+      entityKind: 'production', entityIdentity: row.id, summary: `Created the production ${title}`,
+    }, request);
     return reply.code(201).send({ project: toProject(created) });
   }));
 

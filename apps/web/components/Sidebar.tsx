@@ -107,9 +107,11 @@ export interface SidebarMe {
  * the command palette. Each workspace supplies its own head and groups as
  * children.
  */
-export function NavFrame({ label, children }: {
+export function NavFrame({ label, children, persona = null }: {
   label: string;
   children: React.ReactNode;
+  /** The account's role, so ⌘K offers only the actions it may start (Update 5, Prompt 15c). */
+  persona?: string | null;
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -159,7 +161,7 @@ export function NavFrame({ label, children }: {
       >
         {children}
       </aside>
-      <CommandPalette />
+      <CommandPalette persona={persona} />
     </>
   );
 }
@@ -268,7 +270,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
   );
 
   return (
-    <NavFrame label="Sections">
+    <NavFrame label="Sections" persona={me?.persona ?? null}>
       <style>{FOLD_CSS}</style>
       <div className="nav__head">
         <div className="sidebar__brand-row">

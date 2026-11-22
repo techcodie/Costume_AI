@@ -17,6 +17,7 @@ import { useCallback, useState } from 'react';
 import Link from 'next/link';
 
 import type { MerchandiseCollectionListResponse } from '../lib/api';
+import { hrefFor } from '../lib/entities';
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }
@@ -156,7 +157,7 @@ export function MerchandiseWorkspace({ initial, printImageId, printLabel }: {
             {collections.map((collection) => (
               <Link
                 key={collection.id}
-                href={withPrintContext(`/merchandise/${collection.id}`, printImageId, printLabel)}
+                href={withPrintContext(hrefFor('merch-collection', collection.id), printImageId, printLabel)}
                 className="merchandise__card"
                 data-testid="merchandise-collection-card"
               >

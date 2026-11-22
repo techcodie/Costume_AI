@@ -34,6 +34,7 @@ import {
   charactersOf, cueScript, runsOf, sceneLabel, scenesFor,
   type CharacterScene, type CostumeFacts, type ScriptCharacter, type ScriptLine,
 } from '../lib/character-script';
+import { hrefFor } from '../lib/entities';
 
 /** The scene panel's type treatments, so a line reads the same on both screens. */
 const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
@@ -501,7 +502,7 @@ export function CharacterScript({
                   Their scenes in Scene Studio →
                 </a>
                 {profileId !== null ? (
-                  <a className="link" data-testid="sides-profile" href={`/characters/${profileId}`}>
+                  <a className="link" data-testid="sides-profile" href={hrefFor('character', profileId)}>
                     Character profile →
                   </a>
                 ) : null}

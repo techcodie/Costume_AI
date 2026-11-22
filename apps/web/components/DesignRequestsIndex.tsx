@@ -21,6 +21,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 
 import type { DesignRequest, DesignRequestConcept, DesignRequestTargetKind } from '../lib/api';
+import { hrefFor } from '../lib/entities';
 
 const TARGET_FILTERS: { key: 'all' | DesignRequestTargetKind; label: string }[] = [
   { key: 'all', label: 'All targets' },
@@ -146,7 +147,7 @@ export function DesignRequestsIndex({
             return (
             <Link
               key={r.id}
-              href={`/design-requests/${r.id}`}
+              href={hrefFor('design-request', r.id)}
               className="design-requests__card"
               data-testid="design-request-card"
             >

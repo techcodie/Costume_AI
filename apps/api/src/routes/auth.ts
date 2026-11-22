@@ -102,11 +102,22 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
   const { sql } = options;
   let bootstrapSaid = false;
 
-  /** The production a session opens on: the person's first production role, else the organisation's first production. */
+  /**
+   * The production a session opens on: the person's first production role;
+   * else the production they last switched to, remembered per person in
+   * `user_preferences` (`context.project`, Update 5, Prompt 15g) so every
+   * device opens where they left off — when it is still one of this
+   * organisation's; else the organisation's first production.
+   */
   async function firstProject(userId: string, orgId: string): Promise<string> {
     const [role] = await sql<{ project_id: string }[]>`select project_id from app.auth_project_roles(${userId}::uuid, ${orgId}::uuid) limit 1`;
     if (role !== undefined) return role.project_id;
     return withOrgContext(sql, userId, orgId, async (tx) => {
+      // Prompt 15g: the production this person last worked in — unless it has since been archived (Prompt 16).
+      const [remembered] = await tx<{ id: string }[]>`
+        select p.id from user_preferences up join projects p on p.id::text = up.value->>'projectId'
+        where up.user_id = ${userId}::uuid and up.key = 'context.project' and p.archived_at is null`;
+      if (remembered !== undefined) return remembered.id;
       const [p] = await tx<{ id: string }[]>`select id from projects where archived_at is null order by created_at, id limit 1`;
       return p?.id ?? '';
     });

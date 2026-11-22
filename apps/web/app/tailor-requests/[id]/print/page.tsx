@@ -13,6 +13,7 @@ import { isDemoOrg, type CurrentOrg } from '../../../../components/SamplePrintNo
 import { ApiUnreachable, NoSessionPrint } from '../../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../../lib/proxy';
 import type { RequestDetail } from '../../../../lib/tailor-requests';
+import { hrefFor } from '../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Job card — print' };
@@ -39,7 +40,7 @@ export default async function RequestJobCard({ params }: { params: Promise<{ id:
   }
   return (
     <main className="print-sheet" data-testid="job-card">
-      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={`/tailor-requests/${id}`} backLabel="Back to the request" /></div>
+      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={hrefFor('tailor-request', id)} backLabel="Back to the request" /></div>
       <JobCardSheet detail={detail} demo={demo} />
     </main>
   );

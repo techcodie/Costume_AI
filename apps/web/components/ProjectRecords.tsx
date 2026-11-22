@@ -22,6 +22,7 @@ import { apiFetch, readSession } from '../lib/proxy';
 import type { PlanView } from '../lib/budget-plan';
 import type { RequestCard } from '../lib/tailor-requests';
 import { KeptFees, SwitchAndOpen } from './ProjectBannerDetails';
+import { hrefFor } from '../lib/entities';
 
 function Unreadable({ what }: { what: string }): React.ReactElement {
   return <p className="prj__note" role="alert" data-testid="project-unreadable">{what} could not be read. Nothing here is guessed; reload to try again.</p>;
@@ -88,7 +89,7 @@ export async function ProjectCast({ projectId }: { projectId: string }): Promise
               {tel === null ? null : <a className="button button--ghost button--sm" href={tel}>Call</a>}
               {wa === null ? null : <a className="button button--ghost button--sm" href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
               {mail === null ? null : <a className="button button--ghost button--sm" href={mail}>Email</a>}
-              <Link className="button button--ghost button--sm" href={`/characters/${c.id}`}>Character page</Link>
+              <Link className="button button--ghost button--sm" href={hrefFor('character', c.id)}>Character page</Link>
             </div>
           </article>
         );
@@ -269,7 +270,7 @@ export async function ProjectVendors({ projectId }: { projectId: string }): Prom
         const open = v.orders.filter((o) => OPEN_PO.has(o.status)).length;
         return (
           <li key={id} className="prj__card" data-testid="project-vendor" data-vendor={id}>
-            <h3 className="prj__card-title"><Link href={`/vendors/${id}`}>{v.name}</Link></h3>
+            <h3 className="prj__card-title"><Link href={hrefFor('vendor', id)}>{v.name}</Link></h3>
             <p className="prj__card-sub">{v.orders.length} order{v.orders.length === 1 ? '' : 's'} · {open} open</p>
             <p className="prj__muted">{[...totals.entries()].map(([c, m]) => money(m, c)).join(' · ')}</p>
           </li>
@@ -307,11 +308,11 @@ export async function ProjectTailors({ projectId }: { projectId: string }): Prom
     <ul className="prj__grid" data-testid="project-tailors">
       {[...byWorkshop.entries()].map(([id, w]) => (
         <li key={id} className="prj__card" data-testid="project-tailor" data-vendor={id}>
-          <h3 className="prj__card-title"><Link href={`/vendors/${id}`}>{w.name}</Link></h3>
+          <h3 className="prj__card-title"><Link href={hrefFor('vendor', id)}>{w.name}</Link></h3>
           <p className="prj__card-sub">{w.requests.length} request{w.requests.length === 1 ? '' : 's'}</p>
           <ul className="prj__list">
             {w.requests.slice(0, 5).map((q) => (
-              <li key={q.id}><Link href={`/tailor-requests/${q.id}`}>{q.subject}</Link> <span className="prj__muted">· {REQUEST_STATUS[q.status] ?? q.status}</span></li>
+              <li key={q.id}><Link href={hrefFor('tailor-request', q.id)}>{q.subject}</Link> <span className="prj__muted">· {REQUEST_STATUS[q.status] ?? q.status}</span></li>
             ))}
           </ul>
           {w.requests.length > 5 ? <Link className="prj__more" href="/tailor-requests">And {w.requests.length - 5} more in Tailor Requests</Link> : null}
@@ -325,7 +326,7 @@ export async function ProjectTailors({ projectId }: { projectId: string }): Prom
 
 export async function ProjectHouse({ projectId, houseId }: { projectId: string; houseId: string | null }): Promise<React.ReactElement> {
   if (houseId === null) {
-    return <Empty><b>No production house set.</b> Choose one in <Link href={`/projects/${projectId}/edit`}>Edit project details</Link>.</Empty>;
+    return <Empty><b>No production house set.</b> Choose one in <Link href={hrefFor('production', projectId, { view: 'edit' })}>Edit project details</Link>.</Empty>;
   }
   const session = await readSession();
   if (session === null) return <Unreadable what="The production house" />;
@@ -344,11 +345,11 @@ export async function ProjectHouse({ projectId, houseId }: { projectId: string; 
       <h4 className="prj__h">Their productions here</h4>
       {theirs === null ? <p className="prj__muted">The productions could not be read.</p> : (
         <ul className="prj__list">
-          {theirs.map((p) => <li key={p.id}>{p.id === projectId ? <b>{p.title}</b> : <Link href={`/projects/${p.id}`}>{p.title}</Link>}</li>)}
+          {theirs.map((p) => <li key={p.id}>{p.id === projectId ? <b>{p.title}</b> : <Link href={hrefFor('production', p.id)}>{p.title}</Link>}</li>)}
         </ul>
       )}
       <p className="prj__card-acts">
-        <Link className="button button--ghost button--sm" href={`/houses/${house.id}`} data-testid="project-house-profile">The house&rsquo;s profile</Link>
+        <Link className="button button--ghost button--sm" href={hrefFor('house', house.id)} data-testid="project-house-profile">The house&rsquo;s profile</Link>
         <Link className="prj__more" href="/houses">Every production house</Link>
       </p>
     </section>

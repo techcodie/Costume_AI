@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { dayText } from '../lib/tailor-requests';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
+import { hrefFor } from '../lib/entities';
 
 interface Item {
   id: string; name: string; category: string; unit: string; onHand: number; note: string | null; imageUrl: string | null;
@@ -166,7 +167,7 @@ export function TailorInventorySend({ vendorId, vendorName }: { vendorId: string
         ))}
       </div>
       {error === null ? null : <p className="tsend__error" role="alert" data-testid="inv-error">{error}</p>}
-      {done === null ? null : <p className="tsend__done" role="status" data-testid="inv-sent">Sent. <Link href={`/tailor-requests/${done}`}>Open the request</Link></p>}
+      {done === null ? null : <p className="tsend__done" role="status" data-testid="inv-sent">Sent. <Link href={hrefFor('tailor-request', done)}>Open the request</Link></p>}
       {phase === 'ready' && list.length === 0 ? (
         <p className="tsend__empty" data-testid="inv-empty">Nothing here yet — use &ldquo;Add inventory&rdquo;.</p>
       ) : (

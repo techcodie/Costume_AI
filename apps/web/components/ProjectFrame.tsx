@@ -24,6 +24,9 @@ import { ProjectBannerDetails, SwitchAndOpen } from './ProjectBannerDetails';
 import { PageShell } from './PageShell';
 import { SectionTabs } from './SectionTabs';
 import { ApiUnreachable, NoSession } from './StatePanels';
+import { ConnectedLayout } from './ConnectedPanel';
+import { NextStep } from './NextStep';
+import { hrefFor } from '../lib/entities';
 
 /** The design's title: the last word emphasised, as every page title here is. */
 export function emphasisedTitle(title: string): React.ReactNode {
@@ -74,12 +77,17 @@ export async function ProjectFrame({ projectId, tab, render }: {
       title={emphasisedTitle(p.title)}
       crumb={[p.contentLabel, p.houseName].filter((x) => x !== null).join(' · ') || 'No type or production house set'}
       item={p.title}
-      action={<Link className="button button--primary" href={`/projects/${p.id}/edit`} data-testid="project-edit">Edit project details</Link>}
+      action={<Link className="button button--primary" href={hrefFor('production', p.id, { view: 'edit' })} data-testid="project-edit">Edit project details</Link>}
     >
-      <ProjectBanner project={p} script={script} scripts={scripts} current={current} research={research} />
-      <CastStrip projectId={p.id} characters={characters} actors={actors} />
-      <SectionTabs tabs={projectTabs(p.id)} active={tab} label={`${p.title}: parts`} testid="project-tab" variant="profile" />
-      <div className="prj__body" data-testid={`project-body-${tab}`}>{body}</div>
+      {/* Update 5, Prompt 15b: the production's Connected rail, beside every tab. */}
+      <ConnectedLayout kind="production" id={p.id}>
+        <ProjectBanner project={p} script={script} scripts={scripts} current={current} research={research} />
+        <CastStrip projectId={p.id} characters={characters} actors={actors} />
+        <SectionTabs tabs={projectTabs(p.id)} active={tab} label={`${p.title}: parts`} testid="project-tab" variant="profile" />
+        <div className="prj__body" data-testid={`project-body-${tab}`}>{body}</div>
+        {/* Update 5, Prompt 15f: the production's next step, from the record. */}
+        <NextStep kind="production" id={p.id} />
+      </ConnectedLayout>
     </PageShell>
   );
 }
@@ -112,7 +120,7 @@ function ProjectBanner({ project: p, script, scripts, current, research }: {
               {!scripts.ok ? 'Its scripts could not be read.' : scripts.value.length === 0 ? 'No script yet.' : 'Its script is still being read.'}
             </span>
           ) : (
-            <Link className="button button--ghost button--sm" href={`/content-studio/${script.id}`} data-testid="project-view-script">View script</Link>
+            <Link className="button button--ghost button--sm" href={hrefFor('script', script.id)} data-testid="project-view-script">View script</Link>
           )}
           <SwitchAndOpen projectId={p.id} current={current} href="/scene" label="Open in Scene Studio" testid="project-open-studio" />
           {/* Update 5, Prompt 13a: the research saved and tagged to this production, in the knowledge base. */}
@@ -147,12 +155,12 @@ function CastStrip({ projectId, characters, actors }: {
     <section className="prj__cast" aria-label="Cast" data-testid="project-cast-strip">
       <div className="prj__strip-head">
         <span className="prj__kicker">Cast · {characters.value.length}</span>
-        <Link className="prj__more" href={`/projects/${projectId}/cast`}>All cast</Link>
+        <Link className="prj__more" href={hrefFor('production', projectId, { view: 'cast' })}>All cast</Link>
       </div>
       <ul className="prj__carousel">
         {characters.value.map((c) => (
           <li key={c.id}>
-            <Link className="prj__cast-card" href={`/characters/${c.id}`} data-testid="project-cast-card" data-character={c.id}>
+            <Link className="prj__cast-card" href={hrefFor('character', c.id)} data-testid="project-cast-card" data-character={c.id}>
               <b>{actorOf.get(c.id) ?? (actors.ok ? 'No actor yet' : 'Actor not read')}</b>
               <small>as {c.canonicalName}</small>
             </Link>

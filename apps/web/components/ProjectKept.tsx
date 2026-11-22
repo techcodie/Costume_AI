@@ -28,9 +28,10 @@ import { useRecord } from '../lib/use-record';
 import { toast } from './Preview';
 import { RecordNote } from './RecordNote';
 import { ServerAudio, ServerImage } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 function EditLink({ projectId, tab, children }: { projectId: string; tab: string; children: React.ReactNode }): React.ReactElement {
-  return <Link className="button button--ghost button--sm" href={`/projects/${projectId}/edit?tab=${tab}`}>{children}</Link>;
+  return <Link className="button button--ghost button--sm" href={hrefFor('production', projectId, { view: 'edit', query: { tab: tab } })}>{children}</Link>;
 }
 
 function Waiting(): React.ReactElement {
@@ -267,7 +268,7 @@ export function ProjectMerch({ projectId }: { projectId: string }): React.ReactE
         <RecordNote state={state} what="The merchandise plan" />
         <div className="prj__card-acts">
           <EditLink projectId={projectId} tab="merch">Edit the plan</EditLink>
-          {items.length === 0 ? null : <Link className="button button--ghost button--sm" href={`/projects/${projectId}/merch/print`} data-testid="merch-print">Print on letterhead</Link>}
+          {items.length === 0 ? null : <Link className="button button--ghost button--sm" href={hrefFor('production', projectId, { view: 'merch/print' })} data-testid="merch-print">Print on letterhead</Link>}
           <Link className="button button--ghost button--sm" href="/merchandise">Movie Merchandise</Link>
         </div>
       </div>

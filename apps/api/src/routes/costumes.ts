@@ -31,6 +31,7 @@ import type { OrgTx } from '../org-context.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
 import { toCostumeSummary, SELECT_COLUMNS, type CostumeListRow } from './characters.js';
+import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -541,7 +542,14 @@ export function registerCostumes(
       ) returning ${tx.unsafe(SELECT_COLUMNS)}`;
     if (row === undefined) throw new Error('costume insert returned no row');
 
-    return reply.code(201).send(toCostumeSummary(row));
+    // Update 5, Prompt 15e: "costume added", in this transaction.
+    const created = toCostumeSummary(row);
+    const [who] = await tx<{ canonical_name: string }[]>`select canonical_name from characters where id = ${characterId}::uuid`;
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: found.project_id, actorUserId: membership.userId, verb: 'created',
+      entityKind: 'costume', entityIdentity: created.id, summary: `Added the costume ${name} for ${who?.canonical_name ?? 'a character'}`,
+    }, request);
+    return reply.code(201).send(created);
   }));
 
   /** GET /v1/costumes/:id */

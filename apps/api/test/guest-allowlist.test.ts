@@ -44,6 +44,8 @@ const GUEST_ROUTES = [
   'GET /v1/invitations/:token',
   'GET /v1/look-reviews/projects/:projectId',
   'GET /v1/me',
+  // Update 5, Prompt 15d: what is waiting for a guest — a house's proposal (J.2); their own productions only.
+  'GET /v1/needs-me',
   'GET /v1/notifications',
   'GET /v1/notifications/prefs',
   'GET /v1/notifications/unread',

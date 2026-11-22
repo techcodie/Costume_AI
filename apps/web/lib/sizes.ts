@@ -157,6 +157,20 @@ export function formatDay(iso: string): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/**
+ * A moment as a person reads it: "18 Nov 2026, 14:05 IST" (Update 5, Prompt
+ * 15h). Pinned to India Standard Time — the studio's clock, the clock D19's
+ * hours are written in — so the server and the browser print the same words
+ * whatever zone either runs in.
+ */
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+  return `${day}, ${time} IST`;
+}
+
 /** RFC 4180: quote every cell, double any quote inside it. */
 export function toCsv(rows: readonly (readonly string[])[]): string {
   return rows

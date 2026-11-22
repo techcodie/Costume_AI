@@ -21,6 +21,7 @@ import { money } from '../lib/money';
 import { categoryTone, pieceAuthor, type Catalogue, type CataloguePiece } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { Monogram } from './Monogram';
+import { hrefFor } from '../lib/entities';
 
 type Phase = 'loading' | 'ready' | 'failed';
 
@@ -298,7 +299,7 @@ export function TailorCatalogue({ vendorId, vendorName, side = 'member' }: {
           </p>
         </div>
         <div className="tsend__actions">
-          <Link href={desk ? '/tailor/gallery/print' : `/vendors/${vendorId}/catalogue/print`} className="button button--ghost" data-testid="catalogue-print">
+          <Link href={desk ? '/tailor/gallery/print' : hrefFor('vendor', vendorId, { view: 'catalogue/print' })} className="button button--ghost" data-testid="catalogue-print">
             Download {desk ? 'PDF catalogue' : 'catalogue PDF'}
           </Link>
           <button type="button" className="button" disabled={!hydrated} data-testid="piece-add"

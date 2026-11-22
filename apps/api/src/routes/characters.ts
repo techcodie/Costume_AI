@@ -22,6 +22,7 @@ import type { OrgTx } from '../org-context.js';
 import {
   SHARED_COLUMNS, profileColumns, readFacts, readNumbers, readText, sharedFieldsOf, type SharedRow,
 } from '../body/measurement-columns.js';
+import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -305,7 +306,18 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
     );
     if (row === undefined) throw new Error('measurement upsert returned no row');
 
-    return reply.code(200).send({ characterId, measurements: toMeasurements(row) });
+    // Update 5, Prompt 15e: what was measured, written now, in this transaction.
+    const saved = toMeasurements(row);
+    const [named] = await tx<{ canonical_name: string }[]>`select canonical_name from characters where id = ${characterId}::uuid`;
+    const shown = ([['chest', 'chestCm'], ['waist', 'waistCm'], ['hips', 'hipsCm']] as const)
+      .flatMap(([label, key]) => (typeof saved[key] === 'number' ? [`${label} ${String(saved[key])} cm`] : []));
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: found.project_id, actorUserId: membership.userId, verb: 'measured',
+      entityKind: 'character', entityIdentity: characterId,
+      summary: `Measured ${named?.canonical_name ?? 'a character'}${shown.length === 0 ? '' : `: ${shown.join(', ')}`}`,
+    }, request);
+
+    return reply.code(200).send({ characterId, measurements: saved });
   }));
 }
 

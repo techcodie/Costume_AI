@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { dayText, type RequestCard } from '../lib/tailor-requests';
 import { sceneLabel, type TailorBreakdown } from '../lib/tailors';
+import { hrefFor } from '../lib/entities';
 
 interface Pick { source: 'moodboard' | 'look'; id: string; url: string; title: string }
 interface Caption { sceneKey: string; characterId: string; caption: string }
@@ -164,7 +165,7 @@ export function TailorMoodboardSend({ vendorId, vendorName }: { vendorId: string
         ))}
       </div>
       {done === null ? null : (
-        <p className="tsend__done" role="status" data-testid="mood-sent">Sent. <Link href={`/tailor-requests/${done}`}>Open the request</Link></p>
+        <p className="tsend__done" role="status" data-testid="mood-sent">Sent. <Link href={hrefFor('tailor-request', done)}>Open the request</Link></p>
       )}
       {phase === 'ready' && picks.length === 0 ? (
         <p className="tsend__empty" data-testid="mood-empty">

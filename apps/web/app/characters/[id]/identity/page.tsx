@@ -7,6 +7,7 @@ import { ApiUnreachable, NoSession } from '../../../../components/StatePanels';
 import { loadCharacterPage } from '../../../../lib/character-page';
 import { ActorContact, ProfileForm } from '../../../../components/CharacterProfile';
 import Link from 'next/link';
+import { hrefFor, sceneLabel } from '../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,7 +53,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   <ul data-testid="identity-scene-list">
                     {mine.map((s) => (
                       <li key={s.key} data-scene={s.key}>
-                        <Link href={`/scene?scene=${encodeURIComponent(s.key)}`}>{s.identifierFrom === 'printed' ? s.identifier : `#${s.identifier}`}</Link> {s.slug}
+                        <Link href={hrefFor('scene', s.key)}>{sceneLabel(s)}</Link> {s.slug}
                       </li>
                     ))}
                   </ul>

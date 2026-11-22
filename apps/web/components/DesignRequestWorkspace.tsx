@@ -13,6 +13,7 @@ import Link from 'next/link';
 import type {
   AnnotationType, DesignRequest, DesignRequestTargetKind, MerchandiseCollectionListResponse, MerchandiseProduct,
 } from '../lib/api';
+import { hrefFor } from '../lib/entities';
 
 const ANNOTATION_TYPE_LABEL: Record<AnnotationType, string> = {
   garment: 'Garment', silhouette: 'Silhouette', neckline: 'Neckline', sleeve: 'Sleeve', fabric: 'Fabric',
@@ -306,7 +307,7 @@ export function DesignRequestWorkspace({ initial }: { initial: DesignRequest }):
                         className="button button--ghost design-request__use-as-print"
                         data-testid="design-request-use-as-print"
                         href={
-                          `/merchandise/${request.targetMerchandiseCollectionId}`
+                          hrefFor('merch-collection', request.targetMerchandiseCollectionId)
                           + `/products/${request.targetMerchandiseProductId}?printConcept=${c.id}`
                         }
                       >

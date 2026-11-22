@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { SESSION_COOKIE } from '../../../../lib/api';
 import { loadProjectTitles } from '../../../../lib/project-profile';
-import { readSession } from '../../../../lib/proxy';
+import { apiFetch, readSession } from '../../../../lib/proxy';
 
 /**
  * SWITCHING PRODUCTION — the one place the selection changes.
@@ -75,6 +75,16 @@ export async function POST(request: Request): Promise<Response> {
     /* Not yours and does not exist read alike, as everywhere else in this API. */
     return NextResponse.json({ error: 'production not found' }, { status: 404 });
   }
+
+  /*
+   * REMEMBERED PER PERSON, NOT PER BROWSER (Update 5, Prompt 15g): the next
+   * sign-in, on any device, opens on this production. The cookie below is what
+   * this browser shows now; a failed write leaves the switch made here and the
+   * previous choice remembered, and says nothing — it is a convenience.
+   */
+  await apiFetch(session, '/v1/me/preferences/context.project', {
+    method: 'PUT', body: JSON.stringify({ value: { projectId: wanted } }),
+  }).catch(() => null);
 
   const response = NextResponse.json({ projectId: wanted });
   /*

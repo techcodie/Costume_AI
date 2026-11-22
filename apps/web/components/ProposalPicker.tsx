@@ -23,6 +23,7 @@
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hrefFor } from '../lib/entities';
 
 export interface PickerRow {
   id: string;
@@ -84,7 +85,7 @@ export function ProposalPickerGrid({ active = true, onPick }: { active?: boolean
     <ul className="ppk__grid" data-testid="proposal-picker" data-count={read.rows.length}>
       {read.rows.map((p) => (
         <li key={p.id}>
-          <Link className="ppk__card" href={`/projects/${p.id}/proposal`} onClick={onPick} data-testid="proposal-pick" data-project={p.id}>
+          <Link className="ppk__card" href={hrefFor('production', p.id, { view: 'proposal' })} onClick={onPick} data-testid="proposal-pick" data-project={p.id}>
             <span className="prj__tag ppk__type">{p.typeLabel ?? 'Type not set'}</span>
             <b className="ppk__title">{p.title}</b>
             <small className="ppk__meta">

@@ -23,6 +23,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
+import { HELPER_ASK_EVENT } from '../lib/actions';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
 import { useAskTurns } from '../lib/use-ask';
 import { usePreference } from '../lib/use-knowledge';
@@ -102,6 +103,19 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
 
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [turns]);
+
+  /* Update 5, Prompt 15c: ⌘K's "Book a call" and "Email our team" open this
+     panel on that question — the same two chips, started from the palette. */
+  useEffect(() => {
+    const onAsk = (e: Event): void => {
+      const question = (e as CustomEvent<{ question?: unknown }>).detail?.question;
+      if (typeof question !== 'string' || question.trim() === '') return;
+      setOpen(true);
+      ask(question);
+    };
+    window.addEventListener(HELPER_ASK_EVENT, onAsk);
+    return () => window.removeEventListener(HELPER_ASK_EVENT, onAsk);
+  }, [ask]);
 
   const send = (said: string): void => { ask(said); setQuestion(''); };
 

@@ -38,6 +38,7 @@ import { costumeErrorMessage } from '../lib/costume-errors';
 import { CostumeReferences } from './CostumeReferences';
 import { COLOR } from '../lib/tokens';
 import { ConfirmAction } from './ConfirmAction';
+import { hrefFor, sceneLabel } from '../lib/entities';
 
 interface Draft {
   name: string;
@@ -410,7 +411,7 @@ export function CostumeEditor({
                 <a
                   className="preview__sheet-link"
                   data-testid="preview-sheet-link"
-                  href={`/characters/${characterId}/costumes/${selectedId}/sheet`}
+                  href={hrefFor('costume', selectedId, { parent: characterId })}
                 >
                   Open the costume sheet →
                 </a>
@@ -492,7 +493,7 @@ export function CostumeEditor({
                     <option value="">No specific scene</option>
                     {appearances.map((a) => (
                       <option key={a.sceneId} value={a.sceneId}>
-                        {a.displayNumber ?? `#${a.index + 1}`} · {a.slug}
+                        {sceneLabel(a)} · {a.slug}
                         {a.physicallyPresent ? '' : ' (voice only)'}
                       </option>
                     ))}

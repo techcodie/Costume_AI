@@ -16,7 +16,7 @@
  */
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
@@ -93,6 +93,35 @@ export function useAutosave<R>(delayMs: number = DEFAULT_DELAY_MS): {
     pendingRef.current = null;
     run(task, onSuccess);
   }, [run]);
+
+  /*
+   * LEAVING WITH UNSENT EDITS ASKS FIRST (Update 5, Prompt 15g).
+   *
+   * While an edit is unsent (`dirty`) or on the wire (`saving`), closing or
+   * reloading the page asks first — the browser's own question — and the
+   * pending edit is sent at once. A link inside the app sends the pending edit
+   * before the router moves: a fetch already on the wire completes across an
+   * in-app navigation, so the edit arrives and nothing is asked that would only
+   * interrupt a save that is going to land.
+   */
+  useEffect(() => {
+    if (state !== 'dirty' && state !== 'saving') return undefined;
+    const onUnload = (e: BeforeUnloadEvent): void => {
+      flush();
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    const onClick = (e: MouseEvent): void => {
+      const target = e.target instanceof Element ? e.target.closest('a[href]') : null;
+      if (target !== null) flush();
+    };
+    window.addEventListener('beforeunload', onUnload);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      window.removeEventListener('beforeunload', onUnload);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [state, flush]);
 
   return { state, trigger, flush, triggerNow };
 }

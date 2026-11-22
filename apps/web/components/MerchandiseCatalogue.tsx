@@ -14,6 +14,7 @@ import { MERCH_PRODUCT_TYPES, PRODUCT_TYPE_ICON, PRODUCT_TYPE_LABEL, type MerchP
 import { COLOR_SWATCHES } from '../lib/costume-options';
 import { COLOR } from '../lib/tokens';
 import { GarmentThumbnail } from './GarmentThumbnail';
+import { hrefFor } from '../lib/entities';
 
 /** No design has been saved on a product yet — a product is just a type and
  * a name until someone customises it — so the card shows the real garment
@@ -167,7 +168,7 @@ export function MerchandiseCatalogue({ collection, initialProducts, printImageId
                 </p>
                 <Link
                   href={withPrintContext(
-                    `/merchandise/${collection.id}/products/${product.id}`, printImageId, printLabel,
+                    hrefFor('merch-product', product.id, { parent: collection.id }), printImageId, printLabel,
                   )}
                   className="button button--ghost"
                   data-testid="merchandise-product-customize-link"

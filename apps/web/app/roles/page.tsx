@@ -9,6 +9,7 @@ import { PageShell } from '../../components/PageShell';
 import { SectionTabs } from '../../components/SectionTabs';
 import { readSession } from '../../lib/proxy';
 import { LOOKS, ROLES, isRoleKey, roleOf } from '../../lib/roles';
+import { hrefFor } from '../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ export default async function Roles({ searchParams }: { searchParams: Promise<{ 
   const title = <>Who uses <em>Costume AI</em></>;
   const key = isRoleKey(role) ? role : 'designer';
   const def = roleOf(key);
-  const looks = session === null ? '/sign-in' : `/projects/${encodeURIComponent(session.projectId)}/looks`;
+  const looks = session === null ? '/sign-in' : hrefFor('production', session.projectId, { view: 'looks' });
   return (
     <PageShell active="roles" title={title} crumb="Eight roles, and where each starts">
       <div className="rol" data-testid="roles">

@@ -27,6 +27,7 @@ import { newId, projectKey, readDoc } from '../lib/preview-store';
 import type { LookSummary } from '../lib/project-profile';
 import { LookSketch } from './LookSketch';
 import { useFileUrl } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 export interface DeskCharacter { id: string; name: string; looks: number; actor: string | null }
 
@@ -74,7 +75,7 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
   useEffect(() => {
     void readDoc<LookReviewsDoc>(projectKey(projectId, LOOK_REVIEWS)).then((r) => setLeftBehind(r.ok ? (r.value?.reviews.filter((x) => x.rounds.length > 0).length ?? 0) : 0));
   }, [projectId]);
-  const base = `/projects/${encodeURIComponent(projectId)}/looks`;
+  const base = hrefFor('production', projectId, { view: 'looks' });
   const character = characterId === null || characters === null ? undefined : characters.find((c) => c.id === characterId);
   const look = Array.isArray(looks) ? looks.find((l) => l.id === lookId) : undefined;
   const reviewOf = (costumeId: string): ServerReview | undefined => read?.reviews.find((r) => r.costumeId === costumeId);
@@ -120,7 +121,7 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
             : looks === 'unread' ? <p className="prj__note" role="alert" data-testid="lrv-looks-unread">{character.name}&rsquo;s looks could not be read.</p>
               : looks === null || looks.length === 0 ? (
                 <p className="know__hint" data-testid="lrv-no-looks">
-                  No looks yet. <Link href={`/characters/${encodeURIComponent(character.id)}`}>Design one on {character.name}&rsquo;s page</Link>.
+                  No looks yet. <Link href={hrefFor('character', character.id)}>Design one on {character.name}&rsquo;s page</Link>.
                 </p>
               ) : (
                 <ul className="lrv__list">

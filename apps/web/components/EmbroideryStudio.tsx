@@ -59,6 +59,7 @@ import {
   sha256,
   type Character, type Costume, type CostumeConfig, type CostumeEmbroidery,
 } from '../lib/api';
+import { hrefFor } from '../lib/entities';
 
 const ACCEPT = 'image/png,image/jpeg,image/svg+xml,image/webp';
 /** Big enough for any logo anybody hands a costume department, small enough
@@ -1514,7 +1515,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               <span className="emb__field-note" data-testid="emb-no-costumes">
                 This character has no costume to attach a design to yet. Costumes are made
                 on the character&rsquo;s own page —{' '}
-                <a href={`/characters/${characterId}`}>
+                <a href={hrefFor('character', characterId)}>
                   open {characters.find((c) => c.id === characterId)?.canonicalName
                     ?? 'the character'}
                 </a>{' '}
@@ -1559,7 +1560,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               <a
                 className="emb__sheet-link"
                 data-testid="emb-sheet-link"
-                href={`/characters/${characterId}/costumes/${costumeId}/sheet`}
+                href={hrefFor('costume', costumeId, { parent: characterId })}
               >
                 Open this costume’s sheet →
               </a>

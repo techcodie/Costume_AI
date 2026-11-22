@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { TailorBreakdown } from '../lib/tailors';
 import { uploadByExtension } from '../lib/upload';
+import { hrefFor } from '../lib/entities';
 
 interface LinkedPattern {
   id: string; code: string; name: string; garment: string; sizes: string | null; projectTitle: string | null;
@@ -145,7 +146,7 @@ export function TailorPatternsSend({ vendorId, vendorName, projectTitle }: {
                     <td className="tsend__row-actions">
                       <a className="button button--ghost button--sm" href={`/api/pattern-file/${p.id}`} download data-testid="pattern-download">Download</a>
                       {p.requestId === null ? null : (
-                        <Link className="button button--ghost button--sm" href={`/tailor-requests/${p.requestId}`} data-testid="pattern-message">Message</Link>
+                        <Link className="button button--ghost button--sm" href={hrefFor('tailor-request', p.requestId)} data-testid="pattern-message">Message</Link>
                       )}
                     </td>
                   </tr>
