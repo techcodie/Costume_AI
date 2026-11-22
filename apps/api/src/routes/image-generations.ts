@@ -31,6 +31,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { monthBounds } from '../ai-budget.js';
+import { limitRefusal } from '../billing/state.js';
 import { halve, pngSize, readPng, UnsupportedPng, writePng } from '../images/png.js';
 import { FakeImageRefused } from '../images/fake-image.js';
 import { drawBriefImage, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
@@ -107,6 +108,10 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
     if (prompt.length > MAX_PROMPT) {
       return reply.code(400).send({ error: 'prompt_too_long', message: `The brief's words and notes come to ${prompt.length} characters; at most ${MAX_PROMPT} can be sent. Shorten them.` });
     }
+
+    // Update 5, Prompt 11: the plan's generations this month (D14), before the image service is asked.
+    const overLimit = await limitRefusal(tx, 'generations', 1);
+    if (overLimit !== null) return reply.code(402).send(overLimit);
 
     const drawnAt = brief.size === '2048' ? 2048 : 1024;
     let image;

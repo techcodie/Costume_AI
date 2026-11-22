@@ -60,6 +60,7 @@ import {
 import {
   estimateImageUsd, estimateProposalUsd, IMAGE_PRICE, PROPOSAL_COST_FIT, quoteFor, TOKEN_MODEL,
 } from '../images/estimate.js';
+import { limitRefusal } from '../billing/state.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -387,6 +388,11 @@ export function registerScripts(
           'over different bytes. Re-hash the file and upload again.',
       });
     }
+
+    // Update 5, Prompt 11: a new script counts against the plan's scripts and its storage (D14).
+    // A replay and a duplicate answered above; only a new script reaches here, and nothing is parsed.
+    const overLimit = await limitRefusal(tx, 'scripts', 1) ?? await limitRefusal(tx, 'storage', bytes.length);
+    if (overLimit !== null) return reply.code(402).send(overLimit);
 
     try {
       const { result, persisted } = await parseAndPersist(tx, {

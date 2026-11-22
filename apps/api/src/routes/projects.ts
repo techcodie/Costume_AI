@@ -11,6 +11,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { currentRateCard } from '../budget/service.js';
+import { limitRefusal } from '../billing/state.js';
 
 /**
  * CURSOR, never OFFSET (architecture.md §5.3). An OFFSET scan re-reads every
@@ -617,6 +618,10 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       }
       contentType = rawType;
     }
+
+    // Update 5, Prompt 11: the plan's productions (D14). The limit itself is allowed; the next is refused.
+    const overLimit = await limitRefusal(tx, 'productions', 1);
+    if (overLimit !== null) return reply.code(402).send(overLimit);
 
     const [row] = await tx<{ id: string }[]>`
       insert into projects (org_id, title, production_house_id, content_type, created_by)
