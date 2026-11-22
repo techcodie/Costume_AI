@@ -518,7 +518,8 @@ test.describe('the actor photo, projected to a measurement', () => {
    * stand-in figure is drawn to pass through exactly those half-widths. Two
    * files, in two languages, describing one silhouette.
    *
-   * They did not. `reference-front.svg` carried the half-widths as a COMMENT
+   * They did not. The first stand-in, `reference-front.svg` (since replaced by
+   * the neutral `stand-in-mannequin.svg`, which keeps its outlines), carried the half-widths as a COMMENT
    * and its torso, written as a chain of relative curves, actually ran
    * 103 → 109 → 110 where the comment said 97 → 81 → 99: a figure with no
    * waist, six pixels wider at the waist than at the chest. Every test in this

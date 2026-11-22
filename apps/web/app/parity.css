@@ -2521,3 +2521,11 @@ a.rsch__cite:hover { border-color: var(--accent); }
 .bodyv__actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .bodyv__mini { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
 .bodyv__mini-label { font-size: var(--size-micro); color: var(--ink-muted); }
+.bodyv__fitting { display: flex; flex-direction: column; gap: 6px; }
+.bodyv__choices { display: flex; flex-direction: column; gap: 4px; }
+.bodyv__choice-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.bodyv__choice { color: var(--accent); font-size: var(--size-meta); }
+/* The fitting workspace's line per tab and its empty Photo box's figure (Update 5, Prompt 14d). */
+.actorws__tabline { margin: 4px 0 0; font-size: var(--size-meta); color: var(--ink-muted); }
+.actorws__empty-body { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.actorws__link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

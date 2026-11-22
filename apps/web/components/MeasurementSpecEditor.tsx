@@ -150,7 +150,7 @@ function defaultScaleForCategory(categoryName: string | null): number {
  * is a stand-in for the actor's own reference, and the caption on that surface
  * says which of the two is on screen.
  */
-const FALLBACK_ACTOR_IMAGE = '/actor-references/reference-front.svg';
+const FALLBACK_ACTOR_IMAGE = '/actor-references/stand-in-mannequin.svg';
 
 /** Stable, human-readable, and safe as a DOM key even for a POM with no
  * marker labels yet — falls back to its id rather than the nullable code

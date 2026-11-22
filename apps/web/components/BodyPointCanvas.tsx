@@ -746,7 +746,7 @@ export function BodyPointCanvas({
             ? backPhoto !== null
               ? ''
               : 'Back view: the body model drawn from the measurements; there is no back reference photograph'
-            : `${isPhotograph ? 'Actor reference' : 'Stand-in figure'}, ${viewLabel.toLowerCase()} view`}
+            : `${isPhotograph ? 'Actor reference' : 'Stand-in mannequin'}, ${viewLabel.toLowerCase()} view`}
           draggable={false}
           onLoad={(e) => {
             const img = e.currentTarget;
@@ -778,7 +778,7 @@ export function BodyPointCanvas({
             fit={view === 'back' ? 'contain' : 'fill'}
             model={projection}
             label={`${view === 'back' ? 'Actor reference, back view'
-              : `${isPhotograph ? 'Actor reference' : 'Stand-in figure'}, ${viewLabel.toLowerCase()} view`
+              : `${isPhotograph ? 'Actor reference' : 'Stand-in mannequin'}, ${viewLabel.toLowerCase()} view`
             }, projected to the current measurements`}
             testId="body-photo-projection"
             onDrawn={setProjectionDrawn}
@@ -1257,13 +1257,22 @@ export function BodyPointCanvas({
         }) : null}
       </div>
 
+      {/* WHOSE BODY THIS IS NOT (Update 5, Prompt 14d): with no photograph, the
+          picture is the neutral stand-in mannequin, and it says so — the old
+          stand-in, a drawn woman, stood in for every character. */}
+      {backPhoto === null && !isPhotograph ? (
+        <p className="bodypt__aspect" data-testid="body-standin-label">
+          Stand-in mannequin — the engine’s standard body, not this person.
+        </p>
+      ) : null}
+
       {/* Said whenever the picture is the projection: a photograph redrawn to
           other measurements must never be mistaken for the photograph. */}
       {photoShown ? (
         <p className="bodypt__aspect" data-testid="body-photo-projected-note">
           {backPhoto !== null || (view !== 'back' && isPhotograph)
             ? 'The photograph is redrawn'
-            : 'The stand-in figure is redrawn'} to the current measurements — widened
+            : 'The stand-in mannequin is redrawn'} to the current measurements — widened
           or narrowed at the shoulder, chest, waist, hip and thigh against the first
           value this page had for each. The untouched picture is on the Photo tab,
           and Split on Live Body compares the two.

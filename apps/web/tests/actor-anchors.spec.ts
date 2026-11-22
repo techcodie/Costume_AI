@@ -186,7 +186,8 @@ test.beforeEach(async ({ context }) => { await useSession(context, org); });
 test.describe('actor anchors persist and project', () => {
   test('says plainly that there is no reference yet, rather than showing an empty frame', async ({ page }) => {
     await newSpec(page, 'No reference');
-    await expect(page.getByTestId('actor-empty')).toContainText('No front reference yet');
+    // Update 5, Prompt 14d: the empty box's sentence is the pack's own.
+    await expect(page.getByTestId('actor-empty')).toContainText('No front photo yet — upload one to mark measurements on it.');
     // Nothing to mark on, so the tools that need a photograph are unavailable
     // rather than clickable and inert.
     await expect(page.getByTestId('actor-tool-measure')).toBeDisabled();
@@ -343,7 +344,7 @@ test.describe('actor anchors persist and project', () => {
     await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
 
     await page.getByTestId('actor-view-side').click();
-    await expect(page.getByTestId('actor-empty')).toContainText('No side reference yet');
+    await expect(page.getByTestId('actor-empty')).toContainText('No side photo yet');
     await uploadReference(page, 'side');
     // The front mark is NOT on the side photograph.
     await expect(page.getByTestId('actor-point-AB-a')).toHaveCount(0);

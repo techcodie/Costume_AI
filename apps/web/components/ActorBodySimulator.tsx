@@ -587,9 +587,9 @@ export function ActorBodySimulator({
             <h4 className="bodyphoto__eyebrow">Actor photo</h4>
             {stand ? (
               <p className="bodyphoto__note" data-testid="body-sim-standin">
-                <strong>{STAND_IN_TITLE[view]}</strong> Showing a stand-in figure at default
-                proportions — upload a full-body {FACING[view]} actor reference on the Photo tab to
-                begin.
+                <strong>{STAND_IN_TITLE[view]}</strong> Showing the stand-in mannequin — the
+                engine&rsquo;s standard body, not this person — at default proportions. Upload a
+                full-body {FACING[view]} actor reference on the Photo tab to begin.
               </p>
             ) : null}
           </div>

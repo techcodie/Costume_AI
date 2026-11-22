@@ -128,6 +128,9 @@ import { defaultFaceRegion, type FaceRegion } from '../lib/reference-face';
 import { ReferencePersonCanvas, type ReferenceTool } from './ReferencePersonCanvas';
 import type { SpecificationReference } from '../lib/api';
 import type { PresetWrite } from '../lib/body-types';
+import { bodyByRegion } from '../lib/fit';
+import type { BodyNumbers, FigureBuild } from '../lib/body-figure';
+import { BodyMini } from './body/BodyMini';
 
 /** Every view a photograph is stored for. Back is the same actor from behind:
  * uploaded, marked and shown as the front is, and the photograph the body
@@ -216,6 +219,30 @@ const MODE_LABEL: Record<ActorMode, string> = {
   photo: 'Photo', points: 'Body', body: 'Live Body', reference: 'Reference',
   simulation: 'Fitting',
 };
+
+/**
+ * WHAT EACH TAB IS FOR, in one calm line under the tabs (Update 5, Prompt
+ * 14d). Nothing on the bar said so, which is half of why the workspace was
+ * found and then left. A `Record`, so a tab added to the type cannot appear
+ * without its line.
+ */
+const MODE_LINE: Record<ActorMode, string> = {
+  photo: 'Mark measurements on the actor’s photograph.',
+  points: 'Place the body’s landmarks.',
+  body: 'Preview other numbers; nothing is saved until you save.',
+  reference: 'Read proportions from any picture.',
+  simulation: 'The croquis, garments and ease.',
+};
+
+/** A specification's region, as the person's number it is in the Body view. */
+const REGION_NUMBER: Partial<Record<string, keyof BodyNumbers>> = {
+  height: 'heightCm', neck: 'neckCm', shoulder: 'shoulderWidthCm', chest: 'chestCm',
+  'upper-bust': 'upperBustCm', 'under-bust': 'underBustCm', waist: 'waistCm', hip: 'hipsCm',
+  sleeve: 'sleeveLengthCm', inseam: 'inseamCm', thigh: 'thighCm', knee: 'kneeCm', ankle: 'ankleCm',
+};
+
+/** The croquis calls a child's build `kid`. */
+const KIND_BUILD: Record<string, FigureBuild> = { man: 'man', woman: 'woman', kid: 'child' };
 
 /* WHERE A MEASUREMENT LIVES, in a word or two. The full sentence
    (`BINDING_NOTE`) stays on the element — as its title and as what a screen
@@ -1413,6 +1440,19 @@ export function ActorReferenceWorkspace({
   /* Resolved every render from the specification's live measurements, so a
      value typed in the table and a value shown here are one number. */
   const bound = bindMeasurements(bodyPoms ?? [], spec.baseSizeLabel, localBody);
+  /* The small figure on the empty Photo box: this specification's own numbers
+     at its base size — the same per-region aggregate the croquis draws — on
+     the build chosen for it, or none. `length` is a garment's, not a person's,
+     and is left out. */
+  const specBodyNumbers = useMemo((): BodyNumbers => {
+    const out: BodyNumbers = {};
+    for (const [region, body] of Object.entries(bodyByRegion(bodyPoms ?? spec.poms, spec.baseSizeLabel))) {
+      const field = REGION_NUMBER[region];
+      if (field !== undefined && body !== undefined && body.cm > 0) out[field] = body.cm;
+    }
+    return out;
+  }, [bodyPoms, spec.poms, spec.baseSizeLabel]);
+  const specBuild: FigureBuild | null = spec.simulationBodyKind === null ? null : KIND_BUILD[spec.simulationBodyKind] ?? null;
   /* WHAT THE BODY IS DRIVEN BY: every measurement that has a value, from
      wherever it lives. A region carried by several measurements contributes
      their mean — the same number the croquis and the photo already draw. */
@@ -1858,6 +1898,7 @@ export function ActorReferenceWorkspace({
           </div>
         ) : null}
       </div>
+      <p className="actorws__tabline" data-testid="actor-tab-line" data-mode={mode}>{MODE_LINE[mode]}</p>
 
       {/*
         The MEASURE bar carries the Phase 1 semantics — a mark made here is
@@ -2960,11 +3001,10 @@ export function ActorReferenceWorkspace({
           </div>
         ) : imageUrl === null ? (
           <div className="actorws__empty" data-testid="actor-empty">
-            <strong>No {VIEW_LABEL[view]?.toLowerCase()} reference yet</strong>
-            <p>
-              Upload a photograph of the actor to mark measurements on it. Nothing
-              is marked on a reference that is not there.
-            </p>
+            {/* The upload stays the primary action: this is a screen for
+                measuring an actor, and opening it on the croquis made it read
+                as a drawing tool (the lesson §6 records). */}
+            <strong>No {VIEW_LABEL[view]?.toLowerCase()} photo yet — upload one to mark measurements on it.</strong>
             <button
               type="button" className="actorws__seg is-primary"
               data-testid="actor-empty-upload"
@@ -2973,10 +3013,21 @@ export function ActorReferenceWorkspace({
             >
               Upload {VIEW_LABEL[view]?.toLowerCase()} photo
             </button>
-            <p className="actorws__empty-alt">
-              Or switch to <strong>Fitting</strong> to work against the fitting
-              croquis, which needs no reference.
-            </p>
+            {/* AND THE BODY THESE NUMBERS DESCRIBE, small, beside it (Update 5,
+                Prompt 14d): drawn by lib/body-figure.ts from this
+                specification's own measurements on its chosen build — the
+                dashed outline while there are none, and no body guessed
+                while no build is chosen. */}
+            <div className="actorws__empty-body" data-testid="actor-empty-body">
+              <BodyMini numbers={specBodyNumbers} storedBuild={specBuild} gender={null} unit={unit} />
+              <p className="actorws__empty-alt">
+                The body these measurements describe — open{' '}
+                <button type="button" className="actorws__link" data-testid="actor-empty-open-fitting" onClick={() => chooseMode('simulation')}>
+                  Fitting
+                </button>
+                {' '}to work on it.
+              </p>
+            </div>
           </div>
         ) : (
           <div

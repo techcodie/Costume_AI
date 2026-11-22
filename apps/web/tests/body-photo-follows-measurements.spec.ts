@@ -601,10 +601,14 @@ test.describe('the photograph follows the measurements', () => {
     await setCm(page, 'bust', 110);
     await expect.poll(() => bodyRatio(page, 'chest')).toBeCloseTo(wf('chest', 92, 110), 3);
     await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-projected', 'true');
+    /* The stand-in is the neutral mannequin since Update 5, Prompt 14d, and is
+       named as one on screen and aloud. */
     await expect(page.getByTestId('body-photo-projection'))
-      .toHaveAttribute('aria-label', /Stand-in figure, front view, projected/);
+      .toHaveAttribute('aria-label', /Stand-in mannequin, front view, projected/);
     /* A drawing is not called a photograph, on screen or aloud. */
     await expect(page.getByTestId('body-photo-projected-note'))
-      .toContainText('The stand-in figure is redrawn');
+      .toContainText('The stand-in mannequin is redrawn');
+    await expect(page.getByTestId('body-standin-label'))
+      .toHaveText('Stand-in mannequin — the engine’s standard body, not this person.');
   });
 });
