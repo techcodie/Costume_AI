@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react';
 import Link from 'next/link';
 
 import type { MerchandiseBundleListResponse } from '../lib/api';
+import { hrefFor } from '../lib/entities';
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }
@@ -131,7 +132,7 @@ export function MerchandiseBundles({ collectionId, initialBundles, unreachable }
               {bundles.map((bundle) => (
                 <Link
                   key={bundle.id}
-                  href={`/merchandise/${collectionId}/bundles/${bundle.id}`}
+                  href={hrefFor('merch-bundle', bundle.id, { parent: collectionId })}
                   className="merch-bundles__card"
                   data-testid="merchandise-bundle-card"
                 >

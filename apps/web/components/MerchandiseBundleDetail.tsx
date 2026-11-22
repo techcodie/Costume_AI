@@ -24,6 +24,7 @@ import { useRouter } from 'next/navigation';
 
 import type { MerchandiseBundleDetail as BundleDetail, MerchandiseBundleItem, MerchandiseProduct } from '../lib/api';
 import { PRODUCT_TYPE_ICON, PRODUCT_TYPE_LABEL, type MerchProductType } from '../lib/merch-garments';
+import { hrefFor } from '../lib/entities';
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }
@@ -191,7 +192,7 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
         setDeleteError(typeof body['error'] === 'string' ? body['error'] : 'Could not delete this bundle.');
         return;
       }
-      router.push(`/merchandise/${collectionId}`);
+      router.push(hrefFor('merch-collection', collectionId));
     } finally {
       setDeleting(false);
     }
@@ -254,7 +255,7 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
         <ul className="merch-bundle-detail__members" data-testid="merchandise-bundle-member-list">
           {items.map((item, index) => {
             const icon = PRODUCT_TYPE_ICON[item.productType as MerchProductType] ?? '👕';
-            const productHref = `/merchandise/${collectionId}/products/${item.productId}`
+            const productHref = hrefFor('merch-product', item.productId, { parent: collectionId })
               + (item.design !== null ? `?design=${item.design.id}` : '');
             return (
               <li key={item.productId} className="merch-bundle-detail__member" data-testid="merchandise-bundle-member-row">
@@ -344,7 +345,7 @@ export function MerchandiseBundleDetail({ collectionId, initialBundle, collectio
           </p>
         ) : collectionProducts.length === 0 ? (
           <p className="merch-bundle-detail__all-added" data-testid="merchandise-bundle-no-products">
-            This collection has no products yet — <Link href={`/merchandise/${collectionId}`}>add one first</Link>.
+            This collection has no products yet — <Link href={hrefFor('merch-collection', collectionId)}>add one first</Link>.
           </p>
         ) : (
           <>

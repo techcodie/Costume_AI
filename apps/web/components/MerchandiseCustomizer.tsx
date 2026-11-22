@@ -52,6 +52,7 @@ import { sha256 } from '../lib/api';
 import type {
   MerchandiseCollection, MerchandiseDesign, MerchandiseProduct, Moodboard, MerchView, MerchRegionPrintMap,
 } from '../lib/api';
+import { hrefFor } from '../lib/entities';
 
 const SLEEVE_STYLES = ['Short', 'Long', 'Sleeveless', 'Raglan'] as const;
 const VIEWS: readonly MerchView[] = ['front', 'back'];
@@ -2215,7 +2216,7 @@ export function MerchandiseCustomizer({
                   <Link
                     className="merch-customizer__provenance-link"
                     data-testid="merchandise-print-provenance-link"
-                    href={`/design-requests/${printSource.designRequestId}`}
+                    href={hrefFor('design-request', printSource.designRequestId)}
                   >
                     View the Design Request this concept came from
                   </Link>

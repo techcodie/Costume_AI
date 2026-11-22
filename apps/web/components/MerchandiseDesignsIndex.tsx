@@ -17,6 +17,7 @@ import Link from 'next/link';
 import type { MerchandiseCollection, MerchandiseDesign, MerchandiseProduct } from '../lib/api';
 import { PRODUCT_TYPE_ICON, PRODUCT_TYPE_LABEL, type MerchProductType } from '../lib/merch-garments';
 import { MerchandiseDesignThumbnail } from './MerchandiseDesignThumbnail';
+import { hrefFor } from '../lib/entities';
 
 export interface MerchandiseDesignRow {
   design: MerchandiseDesign;
@@ -145,7 +146,7 @@ export function MerchandiseDesignsIndex({
             return (
               <Link
                 key={design.id}
-                href={`/merchandise/${collection.id}/products/${product.id}?design=${design.id}`}
+                href={hrefFor('merch-product', product.id, { parent: collection.id, query: { design: design.id } })}
                 className="merch-designs__card"
                 data-testid="merchandise-design-card"
               >
