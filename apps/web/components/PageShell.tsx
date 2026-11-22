@@ -97,6 +97,7 @@ import { MenuBar } from './MenuBar';
 import { VerifyBanner } from './VerifyBanner';
 import { NavIcon } from './NavIcon';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
+import { ScriptsTab } from './ScriptsTab';
 import { SectionGuide } from './SectionGuide';
 import { Sidebar, type SidebarMe } from './Sidebar';
 import { StudentNav } from './StudentNav';
@@ -283,6 +284,9 @@ export async function PageShell({
       </main>
       <VisitRecorder />
       <ToastHost />
+      {/* Update 5, Prompt 13c: the 📜 Scripts tab on the right edge of every
+          Designer page, for the studio's members (a guest reaches no scripts, D32). */}
+      {students || me === null || me.role === 'guest' ? null : <ScriptsTab currentProjectId={production?.currentId ?? null} />}
       {/* Update 5, Prompt 10b: the floating Costume AI helper, for the studio's
           members (a guest's token reaches only the guest allowlist, D32), and
           not on Ask itself, which is the same conversation at full size. */}
