@@ -5097,3 +5097,127 @@ The full web suite was
 not run on this branch — the body suite alone held the shared lock for 14.4 minutes, and Prompts 12
 and 13 were queued behind it; the lead's integration run covers it. CI did not run (the workflow is
 disabled).
+
+## Prompt 16 (Update 5) — run the whole studio: the control room, the platform console, and health
+
+Branch `web/u5-16-run-the-studio`, cut from `web/u5-14-body-and-fit` at `3f292a9` (Prompts 1–14), built
+on 22–23 November in parallel with Prompt 15 (`web/u5-15-connected`) and Prompts 17–18. Migration
+`0133` only. From 23 November the user's instruction applied: build first, run only the test files a
+part adds or changes, one mutation check is enough, and the full suites run once after integration.
+
+**Step 0 — what existed on `3f292a9`.** `/settings` was a read-only page of what is configured
+(`SettingsPanel`), the plan and the role. `/admin` had five pages with no shared menu and no index:
+`/admin/orgs` (Prompt 11), `/admin/settings` and `/admin/training` (Prompt 12), `/admin/moderation`
+(Prompt 9), `/admin/ai-budgets` (Prompt 10); none was linked from anywhere but the palette. Admin writes
+went through SECURITY DEFINER functions (0126–0129) with no record and no reason. Members: only
+`GET /v1/org/members` (for @mentions); invitations per production (Prompt 6). No archiving, no export,
+no closure, no disabled users, no feature switches, no announcement. Health: `GET /health` (migration
+drift only). Care messages and call requests had no handled state.
+
+**Checklist**
+
+- [x] Data — `0133_operations_console.sql`, `schema.ts`, `constraints.test.ts` (every new CHECK refused by name, audited, NOT NULLs pinned), `rls.test.ts` (the four platform tables; every `project_id` table carries the archived trigger)
+- [x] 16a The control room (`/settings`): Overview, People, Productions, Data, Connections, Branding, Close — API `routes/org-console.ts`, web `components/ControlRoom.tsx` (Activity waits for Prompt 15, below)
+- [x] 16b The platform console (`/admin`): one menu, Overview, Organisations (detail, read-only), People (disable, enable, end a session), Care, Announcements, Features, Health, Backups, Audit; a reason on every admin action, including Prompts 9–12's
+- [x] 16c Export everything (`org/jobs.ts`, `org/zip.ts`, `routes/org-data.ts`)
+- [x] 16d Closing a studio (Razorpay first, fourteen days, cancel, the day, the purge)
+- [x] 16e Feature switches (`admin/features.ts`, one `requireFeature` hook, `GET /v1/features`, the sentence on five screens)
+- [x] 16f Health (`health/checks.ts`: ten checks, incidents, mails, `/admin/health`, `GET /healthz`)
+
+**Decisions taken during Update 5 (Prompt 16).**
+
+- Platform tables follow 0123's pattern: one FOR ALL policy that names `app.current_org()` against the nil uuid (a contextless read raises; a context reads nothing), INSERT/UPDATE/DELETE revoked; reached only through definer functions. "The owner connection" in the pack is that.
+- Every existing admin function keeps its body and gains a reasoned overload (`…, p_reason text`) that reads the target before and after, calls the original, and writes one `admin_audit` row; EXECUTE on the reasonless forms is revoked from `costume_app`, so no route can act without a reason. The friendly 400 ("Give a reason — it is kept in the audit log.") is the API's; `admin_audit_reason_given` (three characters after trimming) is the floor. A DELETE carries its reason in the query, because the web's proxy sends no DELETE body.
+- Every `/v1/admin` route answers 403 ("The platform console is for the platform’s administrators.") to anyone but a platform admin before it reads a body — after the guest rule, whose sentence a guest still hears. Prompts 9–12's own refusal sentences are therefore no longer reachable by a non-admin; their tests now expect the console's sentence.
+- Archived = read-only at the database: a trigger on every table with a `project_id` (54 when 0133 ran; `activity_events` and `deletion_audit` left out as logs, asserted in `rls.test.ts`) raises one sentence that the API maps to 409. The production's own row takes only archive and restore. Every list and picker filters (`GET /v1/projects`, the script shelf, the proposal picker, sections, Size Universe, nav counts, designer home, the house portal, house counts, the session's first production). The studio's only active production cannot be archived (every page belongs to a production).
+- Read-only has two new sources besides the plan: an open closure, and read-only imposed by the platform team (`subscriptions.read_only_imposed_at`). Lifting the imposed one leaves the plan's own state; an ended trial is still lifted by extending it or setting a plan, as before.
+- Feature keys are `feature.aiText` … because 0128's key shape has no underscore (the pack wrote `feature.ai_text`). Switches cover: AI text (research answer, ask, scene moods), AI pictures (image briefs, design requests, moodboard edits, garment images), transcription, public boards (boards, publish, apply, hire, enquire, report), payments (checkout, verify, change — not the webhook, not cancel), sign-ups, email (verify resend, invitation resend, and the outbox worker pauses: mail stays queued).
+- The announcement is `announcement.banner`, one object `{id, text, level, from, until}` validated by `app.announcement_valid`; dates are India's calendar days; a new id each time it is set, so a changed announcement shows again; dismissal is a `user_preferences` row.
+- Destructive control-room actions that need the studio's name typed: removing a member, handing the studio over, closing it. Archive is reversible and does not.
+- Ownership hand-over is a new `ownership_transfers` table: one open offer per studio, a hashed token mailed to the member, seven days; on acceptance the new owner is `owner` and the old one `admin`.
+- Closing cancels the Razorpay subscription at the cycle's end (Razorpay has no "un-cancel"): a cancelled closure says the paid plan still ends with its period. The day is decided by the DATABASE's clock, so a server clock running ahead cannot close a studio early. Completion deletes every row in every table with an `org_id` or `*_org_id` (in as many passes as the foreign keys and append-only triggers need, `app.closing_org` letting the triggers through), deletes Razorpay deliveries matched to it, renames the org row "Closed studio", and queues the owner's mail; once that mail is sent (or seven days pass) the org row itself goes. `org_closures` has no foreign key to `orgs` — it is the record that the studio was closed.
+- Export: rows as stored (every column, ids included), not each route's served shape — 200 tables have no one served shape; credential columns (`*_hash`, `*token*`, `*secret*`, `*password*`) and the outbox's bodies (they carry one-time links) are left out and named in the manifest; `sessions` and a workshop's own desk tables (readable only at its desk) are left out and named; an unreadable stored file is listed, never dropped. The zip is built in memory (no dependency: STORE and DEFLATE by hand, zlib's CRC-32) and refused over 1 GB with a sentence; the 24-hour link is the API's (`GET /v1/org/exports/:id/download` → a 60-second address), mailed as a link to the Data tab.
+- Health: `ok` is kept beside a `state` (`ok`, `failing`, `not_set_up`). Backups read Not set up until Prompt 19 writes the first run. Image generations run inside their request, so the jobs check covers transcription only, and says so. Opening and closing an incident mail every platform admin through their home studio's outbox; at most one mail per check in 30 minutes, so a recovery inside 30 minutes of the opening mail is recorded and not mailed.
+- Care messages and call requests gained `handled_at`/`handled_by`, so the overview's "open care messages" is a real count.
+- `GET /v1/features`, `GET /v1/announcement` and its dismissal are on the guest allowlist (the banner is for everyone).
+
+**Outside facts, read on 23 Nov 2026.**
+
+- Anthropic List Models — `GET https://api.anthropic.com/v1/models`, `limit` 1–1000; https://platform.claude.com/docs/en/api/models-list (moved from docs.anthropic.com). Its example authenticates with `Authorization: Bearer` and `anthropic-version: 2026-10-21`; the check sends `x-api-key` (as this repository's adapter in `@costume/llm` does) with that version. Billing for listing is not stated on the page.
+- OpenAI List models — `GET https://api.openai.com/v1/models`, `Authorization: Bearer`; https://developers.openai.com/api/reference/resources/models/methods/list. Cost not stated on the page.
+- Razorpay Fetch All Plans — `GET https://api.razorpay.com/v1/plans`, Basic auth with key id and secret, `count` 1–100 (default 10); https://razorpay.com/docs/api/payments/subscriptions/fetch-all-plans/.
+- ZIP format: PKWARE APPNOTE 6.3.10 (local header, central directory, end record); not looked up again — the reader in `org/zip.ts` checks every entry's CRC against zlib's.
+
+**Mutation checks** (each broken on purpose, watched red, restored; `git diff` clean afterwards).
+
+| broken on purpose | what went red, quoted |
+|---|---|
+| `readReason` accepts anything (the reason check removed) | `admin-console.test.ts`: `Tests  24 failed | 10 passed (34)`, e.g. `expected 'new row for relation "admin_audit" vi…' to be 'Give a reason — it is kept in the aud…'` |
+| `requireFeature` passes everything | `feature-switches.test.ts`: `Tests  3 failed | 3 passed (6)` — `expected 400 to be 503`, `expected 201 to be 503`, `expected 200 to be 503` |
+| `GET /v1/projects` stops hiding archived productions | `control-room.test.ts`: `expected [ …(2) ] to deeply equal [ Array(1) ]` |
+| the export download ignores its 24 hours | `org-export.test.ts`: `expected 200 to be 410` |
+| closing carries on when Razorpay refuses | `org-closure.test.ts`: `expected 201 to be 502` |
+
+**Health on the dev stack** (`u5p16`: Postgres 5583, Redis 6529, MinIO 9150, Mailpit 1175; no provider
+key and no Razorpay account passed), one pass, the rows as `/admin/health` reads them:
+
+```
+anthropic | false | not_set_up | — | ANTHROPIC_API_KEY is not set. | 2026-11-22T19:36:42.970Z
+backups | false | not_set_up | — | No backup has run yet. | 2026-11-22T19:36:42.970Z
+database | true | ok | 40 | — | 2026-11-22T19:36:42.970Z
+jobs | true | ok | — | No transcription has run for more than an hour. (Pictures are drawn within their request, so none can be left running.) | 2026-11-22T19:36:42.970Z
+mail_outbox | true | ok | — | — | 2026-11-22T19:36:42.970Z
+openai | false | not_set_up | — | OPENAI_API_KEY is not set. | 2026-11-22T19:36:42.970Z
+razorpay | false | not_set_up | — | Razorpay is not set up. | 2026-11-22T19:36:42.970Z
+redis | true | ok | 24 | — | 2026-11-22T19:36:42.970Z
+smtp | true | ok | 103 | — | 2026-11-22T19:36:42.970Z
+storage | true | ok | 64 | — | 2026-11-22T19:36:42.970Z
+```
+
+**For the lead — Prompt 15's parts this branch did not build.** The control room has no Activity tab
+(15e's feed goes there) and no Data health block (15i's checks go on the Data tab and into Overview's
+"Needs attention"). Every control-room write should also write `activity_events` once 0132 is merged:
+archive, restore, role change, member removal, invitation resend and revoke, hand-over offered,
+cancelled and accepted, branding, export requested, closure requested and cancelled. Record links are
+plain strings as the code around them writes them (`/projects/<id>`, `/vendors/<id>`, `/moodboards`,
+`/library`) — `hrefFor` converts them. If 0132's `activity_events` has a `project_id`, 0133's trigger
+loop leaves it out by name, as it must (archiving writes an event about an archived production).
+
+**Found, not fixed.**
+
+- Closing deletes the studio's GST invoices with everything else, as the pack says. Indian GST law asks the supplier to keep invoices for years (CGST Act s.36); the platform should keep its own copies outside the studio — a question for the owner's accountant (Appendix F), not settled here.
+- Open moderation reports by other studios about a closed studio's published items stay in the queue with no title (their targets are gone).
+- 0128's `billing_events_unmatched_iff_no_org` makes any organisation with matched Razorpay deliveries undeletable (the foreign key's SET NULL breaks the CHECK); the closure deletes those deliveries first. Ritik's area.
+- A platform admin's studio that holds a training video's file cannot complete a closure (`training_videos.file_id` is RESTRICT); the job logs it and tries again.
+- The health runner's advisory lock keeps two API processes from running the checks at once; the backups check reads Not set up until Prompt 19 writes `backup_runs`.
+- The export is built in memory and refused over 1 GB; a streamed, multi-part upload is the next step for large studios.
+- Branding stores the printed name and the logo; the four printed surfaces (sheets, fit cards, proposals, invoices) do not read them yet.
+- Switched-off sentences are on sign-up, the leads board, plans' checkout, picture generation and automatic transcription; the research answer and the helper show the server's sentence through their existing refusal paths, not in place of their button.
+
+**Changes to Ritik's areas, for his review.** `packages/db/migrations/0133_operations_console.sql`,
+`packages/db/src/schema.ts`, `packages/db/test/constraints.test.ts`, `packages/db/test/rls.test.ts`.
+0133 redefines (same signatures) `app.auth_credential`, `app.auth_session_refresh`,
+`app.auth_session_alive` (a disabled person) and `app.audit_events_append_only` (a closing studio), and
+revokes the reasonless admin functions of 0126–0129 from `costume_app`. API: new
+`routes/admin-console.ts`, `routes/org-console.ts`, `routes/org-data.ts`, `admin/`, `org/`, `health/`;
+changed `app.ts` (console guard, `requireFeature`, the archived 409, `/healthz`, jobs), `server.ts`
+(schedules), `auth/guests.ts` (three routes), `billing/state.ts` and `routes/plans.ts` (closing and
+imposed read-only), `mail/worker.ts` (email switch), `routes/admin-plans.ts`, `care-settings.ts`,
+`public-boards.ts`, `research.ts`, `training-videos.ts` (a required reason — existing route shapes
+gain one field), and the archived filter in `projects.ts`, `script-shelf.ts`, `proposal-reads.ts`,
+`sections.ts`, `size-universe.ts`, `designer-home.ts`, `portals.ts`, `production-houses.ts`, `nav.ts`,
+`auth.ts`; `help/guides.generated.ts` regenerated. Their tests updated for the reason and the console's
+sentence: `admin-plans`, `care`, `public-boards`, `research`, `training-videos`, `guest-allowlist`.
+
+**Shared surfaces touched** (small, additive): `components/PageShell.tsx` (the announcement under the
+Menu bar), `app/parity.css` (the `ops` family, registered), `lib/nav.ts` (the console's eight page
+keys), `lib/guides-export.ts` (`/admin` kept out of the helper), `lib/preview-store.ts`
+(`keptCounts`), `docs/whats-new.md`. Other people's components: `AdminOrgs`, `AdminSettings`,
+`AdminCareSettings`, `AdminTraining`, `AiBudgets`, `SharedBoards` (moderation), `AccountForm`,
+`GigsBoard`, `ImageWorkspace`, `PlanChoose`, `TranscriptionDesk`; specs `admin-care`, `admin-plans`,
+`shared-boards`, `reachability`.
+
+**Not run on this branch** (the user's instruction of 23 November): the full API suite, the full db
+suite after the last migration change (constraints and RLS were run), the full web suite, the body
+suite, Prompts 1–14's specs other than the four changed ones, `test:no-skips`, the corpus, the parser
+and llm suites. CI did not run (the workflow is disabled).

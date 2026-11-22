@@ -9,6 +9,10 @@ lines.
 
 ## November 2026
 
+- Settings is the studio's control room for its owners and admins: what the studio holds against its plan and what needs attention, its people and their roles, invitations to resend or revoke, handing the studio to another member, archiving and restoring productions, storage by kind with the largest files, which services are ready (named, never a key), the printed name, and closing the studio. Everyone else keeps their own preferences there.
+- Archive a production to make it read-only and take it out of the switcher and every picker; it stays whole under Archived until Restore brings it back. Nothing is deleted from Settings.
+- Export everything: one zip of every record and file the studio keeps, with a manifest of what is in it. The link is mailed to you and works for 24 hours, even when the studio is read-only.
+- Closing a studio cancels any paid plan first, then keeps everything read-only for fourteen days, with every member told; the owner can cancel until the day.
 - Every character has a body you can see. On a character's Measurements & body tab the figure is drawn from their numbers as you type, on the build you choose (or their recorded gender's), and each number says whether it was measured. The Sizes & Measurements roster shows a small figure for every measured person, and a dashed outline for anyone not measured yet.
 - "Open the fitting workspace" on a character's body opens their own specification with their numbers in it, and each tab of the workspace says what it is for. With no photograph, the body stands on a neutral mannequin, labelled as the engine's standard body.
 - The fit card: print a character's measurements in centimetres and inches, three views of their body and where the numbers came from, with no phone or email on it. A request to a workshop that names a character sends their card; when the numbers change, the request lists what changed and "Send the update" sends a new card and says so in the conversation.
