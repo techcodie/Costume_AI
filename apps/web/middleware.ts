@@ -6,7 +6,9 @@
  * this trades the refresh for a new token at the API (`/v1/auth/refresh`),
  * sets it, and lets the request through carrying it — so the page renders
  * signed in instead of asking for a password every two hours. A refused
- * refresh (revoked, expired) clears it, and the page shows signed out.
+ * refresh (revoked, expired) clears it, and the page shows signed out. Only
+ * the API's 401 is a refusal; a 429 or a 5xx keeps the cookie for the next
+ * request (lib/session-refresh.ts says why).
  *
  * ── AND EVERY PAGE'S CONTENT-SECURITY-POLICY — Update 5, Prompt 19.2 ──
  *
@@ -26,6 +28,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { contentSecurityPolicy, cspConfigOrNarrowest, newNonce } from './lib/csp';
 import { REQUEST_ID_HEADER, requestIdFor } from './lib/request-id';
+import { refreshSession } from './lib/session-refresh';
 
 const API_BASE = process.env['API_BASE_URL'] ?? 'http://localhost:3001';
 const TOKEN = 'costume_token';
@@ -33,26 +36,17 @@ const REFRESH = 'costume_refresh';
 /** These set and clear the session themselves (Prompt 6); the refresh below never runs for them. */
 const SESSION_ROUTES = /^\/api\/(account|login)(\/|$)/;
 
-type Refreshed = { kind: 'token'; token: string; maxAge: number } | { kind: 'refused' } | null;
-
-async function refreshSession(request: NextRequest, requestId: string): Promise<Refreshed> {
-  const refresh = request.cookies.get(REFRESH)?.value;
-  if (request.cookies.get(TOKEN)?.value || refresh === undefined || refresh === '') return null;
-  const upstream = await fetch(`${API_BASE}/v1/auth/refresh`, {
-    method: 'POST', headers: { 'content-type': 'application/json', [REQUEST_ID_HEADER]: requestId },
-    body: JSON.stringify({ refreshToken: refresh }), cache: 'no-store',
-  }).catch(() => null);
-  if (upstream === null) return null;
-  if (!upstream.ok) return { kind: 'refused' };
-  const answer = await upstream.json() as { token: string; expiresInSeconds?: number };
-  // The new token rides on this request too, so the page it is for renders signed in.
-  request.cookies.set(TOKEN, answer.token);
-  return { kind: 'token', token: answer.token, maxAge: answer.expiresInSeconds ?? 7200 };
-}
-
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   const requestId = requestIdFor(request.headers.get(REQUEST_ID_HEADER));
-  const refreshed = SESSION_ROUTES.test(request.nextUrl.pathname) ? null : await refreshSession(request, requestId);
+  const refreshed = SESSION_ROUTES.test(request.nextUrl.pathname) ? null : await refreshSession({
+    apiBase: API_BASE,
+    token: request.cookies.get(TOKEN)?.value,
+    refresh: request.cookies.get(REFRESH)?.value,
+    headers: request.headers,
+    requestId,
+  });
+  // The new token rides on this request too, so the page it is for renders signed in.
+  if (refreshed?.kind === 'token') request.cookies.set(TOKEN, refreshed.token);
 
   // Copied AFTER the refresh, so a refreshed token's cookie is in the copy.
   const headers = new Headers(request.headers);
