@@ -41,7 +41,7 @@ async function paidInRupees(page: Page, section: string, amount: string): Promis
 }
 
 test('J.7 money in and out: plan, quote, order, a paper bill, the actual everywhere, the voucher — by clicking', async ({ page, context }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(150_000);
   const org = await seedOrg('j7-money');
   await useSession(context, org);
   await setRates(org.orgId, org.projectId, org.userId);
@@ -104,6 +104,9 @@ test('J.7 money in and out: plan, quote, order, a paper bill, the actual everywh
   await expect(page).toHaveURL(new RegExp(`/vendors/${vendorId}$`));
   await page.getByTestId('tprof-tab-budgeting').click();
   await expect(page).toHaveURL(new RegExp(`/vendors/${vendorId}/budgeting$`));
+  // The quotes sit in a fold under the budget lines; it is opened by its summary.
+  await page.getByTestId('quotes-fold').locator('summary').click();
+  await expect(page.getByTestId('quotes-fold')).toHaveAttribute('open', '');
   await page.getByTestId('quote-new-title').pressSequentially('War room tunic, two pieces');
   await page.getByTestId('quote-new').click();
   await expect(page.getByTestId('quote-total')).toBeVisible();
@@ -113,10 +116,11 @@ test('J.7 money in and out: plan, quote, order, a paper bill, the actual everywh
   await expect(page.getByTestId('quote-line')).toHaveCount(1);
   await expect(page.getByTestId('quote-total')).toContainText('18,500');
 
-  await page.getByTestId('tprof-tab-catalogue').click();
-  await expect(page).toHaveURL(new RegExp(`/vendors/${vendorId}$`));
+  // The hero's New Order opens the profile's orders with the form out.
+  await page.getByTestId('tprof-new-order').click();
+  await expect(page).toHaveURL(new RegExp(`/vendors/${vendorId}\\?order=new`));
   const orders = page.getByTestId('vendor-orders');
-  await orders.getByTestId('order-new').click();
+  await expect(orders.getByTestId('order-form')).toBeVisible();
   await orders.getByTestId('order-title').pressSequentially('War room tunic, make');
   await orders.getByTestId('order-line-description').pressSequentially('Tunic, lined');
   await orders.getByTestId('order-line-quantity').fill('');
@@ -169,6 +173,9 @@ test('J.7 money in and out: plan, quote, order, a paper bill, the actual everywh
   await expect(page).toHaveURL(new RegExp(`/budget/voucher/${bill?.id ?? ''}`));
   await expect(page.getByTestId('voucher')).toBeVisible();
   await expect(page.getByTestId('voucher-amount')).toContainText('18,500');
-  await expect(page.getByTestId('voucher-ref')).toContainText('KSH-0042');
+  // The voucher's own number is the entry's identity; the bill's number prints as the supplier's reference.
+  await expect(page.getByTestId('voucher-ref')).toHaveText(`VCH-${(bill?.id ?? '').slice(0, 8).toUpperCase()}`);
+  await expect(page.getByTestId('voucher')).toContainText('KSH-0042');
   await expect(page.getByTestId('voucher-payee')).toHaveText(vendorName);
+  await expect(page.getByTestId('voucher-date')).toHaveText('21 Nov 2026');
 });
