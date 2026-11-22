@@ -17,6 +17,9 @@ import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import { CoStars, type CoStarSource } from '../../../components/CoStars';
 import { CharacterProfileFrame } from '../../../components/CharacterProfileFrame';
+import { RecordElsewhere } from '../../../components/RecordElsewhere';
+import { findElsewhere, type Elsewhere } from '../../../lib/elsewhere';
+import { hrefFor } from '../../../lib/entities';
 import type { Profile } from '../../../lib/character-page';
 import type { BreakdownExport } from '../../../lib/breakdown-export';
 import type { CharacterDetail } from '../../../lib/api';
@@ -48,14 +51,26 @@ export default async function CharacterPage(
 
   let character: CharacterDetail | null = null;
   let unreachable = false;
+  let missing = false;
   try {
     const result = await apiFetch<CharacterDetail>(session, `/v1/characters/${id}?projectId=${session.projectId}`);
     // 404 is a real answer — this character does not exist for this caller —
     // and it is Next's notFound, not an error panel that implies a fault.
-    if (result.status === 404) notFound();
+    missing = result.status === 404;
     character = result.ok ? result.body : null;
   } catch {
     unreachable = true;
+  }
+  if (missing) {
+    /* Update 5, Prompt 15b: one switch away is not "not found" — a link from
+       another production's rail lands here with the way to it. */
+    const where: Elsewhere | null = await findElsewhere(session, 'character', id);
+    if (where === null) notFound();
+    return (
+      <Shell crumb={where.projectTitle} item={where.label}>
+        <RecordElsewhere where={where} noun="Character" href={hrefFor('character', id)} />
+      </Shell>
+    );
   }
 
   /*

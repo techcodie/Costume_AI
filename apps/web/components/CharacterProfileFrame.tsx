@@ -15,6 +15,7 @@ import type { CharacterDetail } from '../lib/api';
 import { toDisplay } from '../lib/units';
 import { HeroActions, HeroPhoto } from './CharacterProfile';
 import { Monogram } from './Monogram';
+import { ConnectedLayout } from './ConnectedPanel';
 import { hrefFor, viewOptions } from '../lib/entities';
 
 export const CHARACTER_TABS = [
@@ -33,6 +34,8 @@ export function CharacterProfileFrame({ character, profile, tab, children }: {
   const m = character.measurements;
   const height = m?.heightCm ?? null;
   return (
+    /* Update 5, Prompt 15b: the character's Connected rail, beside every tab. */
+    <ConnectedLayout kind="character" id={character.id}>
     <div className="cprof" data-testid="character-profile">
       <section className="cprof__hero" data-testid="profile-hero">
         <HeroPhoto characterId={character.id} name={character.canonicalName} photoUrl={profile?.photoUrl ?? null} />
@@ -69,5 +72,6 @@ export function CharacterProfileFrame({ character, profile, tab, children }: {
       </nav>
       <div className="cprof__screen">{children}</div>
     </div>
+    </ConnectedLayout>
   );
 }
