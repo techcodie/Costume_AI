@@ -27,7 +27,7 @@
  * @prefix care         lrv          rol          caih         legal
  * @prefix crp          ppk          scrt         ebk          lsk          suv
  * @prefix bodyv
- * @prefix echip        conn         actr
+ * @prefix echip        conn         actr         needs
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2870,3 +2870,17 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .actr__list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .actr__detail { font-size: var(--size-meta); color: var(--ink-muted); }
 .actr__notes, .actr__hint, .actr__none { margin: 0; font-size: var(--size-meta); color: var(--ink-secondary); }
+/* Needs you: what is waiting, each with where and since when; a failed source says so in its place. */
+.needs { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--surface); }
+.needs--compact { padding: var(--space-sm); border-width: 0 0 1px; border-radius: 0; }
+.needs__title { margin: 0; font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink); }
+.needs--compact .needs__title { font-size: var(--size-body); }
+.needs__source { display: flex; flex-direction: column; gap: 4px; }
+.needs__source-title { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: var(--size-meta); font-weight: 600; color: var(--ink-secondary); }
+.needs__count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.needs__items { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.needs__item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--size-meta); }
+.needs__what { color: var(--ink); }
+.needs__where, .needs__since, .needs__label { color: var(--ink-muted); font-size: var(--size-micro); }
+.needs__nothing, .needs__unread, .needs__more { margin: 0; font-size: var(--size-meta); color: var(--ink-muted); }
+.needs__link { color: var(--accent); }

@@ -12,6 +12,7 @@ import { readRoles } from '../../lib/account-roles';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { LOOKS, ROLES } from '../../lib/roles';
 import { hrefFor } from '../../lib/entities';
+import { NeedsYou } from '../../components/NeedsYou';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,8 @@ export default async function Home(): Promise<React.ReactElement> {
   const answered = (questions ?? []).filter((q) => me.body.answers[q.key] !== undefined);
   return (
     <PageShell active="roles" title={<>Hello, <em>{first}</em></>} crumb={def?.label ?? 'Your home'}>
+      {/* Update 5, Prompt 15d: what is waiting for you, at the top of Home. */}
+      <NeedsYou />
       <div className="rol" data-testid="home" data-persona={me.body.persona ?? ''}>
         <section className="rol__home" aria-label="Start here">
           <p className="rol__about">{def?.label} · {def?.description}</p>
