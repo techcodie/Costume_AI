@@ -4098,6 +4098,8 @@ apps/api  vitest test/proposal-figures.test.ts              Tests  7 passed (7)
 apps/api  vitest test/look-sketch.test.ts, proposal-figures Test Files  2 passed (2) / Tests  10 passed (10)
 apps/api  vitest test/portals.test.ts, guest-allowlist      Test Files  2 passed (2) / Tests  17 passed (17)
 apps/api  vitest test/size-universe.test.ts (after the fix) Tests  4 passed (4)
+apps/api  vitest (the whole suite, at 71bf81a)              Test Files  107 passed (107) / Tests  1749 passed (1749)
+packages/db vitest (the whole suite, with 0130)             Test Files  9 passed (9) / Tests  1579 passed (1579)
 pnpm typecheck (after each part)                            Tasks:    9 successful, 9 total
 
 apps/web  playwright scripts-tab, book-paginates-from-the-parser, costume-detail, pptx-export,
