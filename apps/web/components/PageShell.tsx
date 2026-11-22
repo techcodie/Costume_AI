@@ -100,6 +100,8 @@ import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
 import { ScriptsTab } from './ScriptsTab';
 import { SectionGuide } from './SectionGuide';
 import { Sidebar, type SidebarMe } from './Sidebar';
+import { PlanBanner } from './PlanBanner';
+import type { UsageAnswer } from '../lib/plans';
 import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
@@ -132,9 +134,10 @@ async function loadChrome(withContext: boolean): Promise<{
   counts: NavCounts | null;
   me: SidebarMe | null;
   typeLabel: string | null;
+  usage: UsageAnswer | null;
 }> {
   const session = await readSession();
-  if (session === null) return { production: null, current: null, counts: null, me: null, typeLabel: null };
+  if (session === null) return { production: null, current: null, counts: null, me: null, typeLabel: null, usage: null };
   const settle = async <T,>(path: string): Promise<T | null> => {
     try {
       const result = await apiFetch<T>(session, path);
@@ -143,11 +146,13 @@ async function loadChrome(withContext: boolean): Promise<{
       return null;
     }
   };
-  const [projects, counts, me] = await Promise.all([
+  const [projects, counts, me, usage] = await Promise.all([
     // Every page: the switcher offered only the first 200, so a later production could not be switched to.
     loadProjectRows<ProjectFacts>(session),
     settle<{ counts?: NavCounts }>(`/v1/nav-counts?projectId=${encodeURIComponent(session.projectId)}`),
     settle<SidebarMe>('/v1/me'),
+    // Update 5, Prompt 11: the plan, for the banner and the sidebar's chip. A failed read shows neither.
+    settle<UsageAnswer>('/v1/usage'),
   ]);
   const all = projects.ok ? projects.value : [];
   const current = all.find((p) => p.id === session.projectId) ?? null;
@@ -164,6 +169,7 @@ async function loadChrome(withContext: boolean): Promise<{
     counts: counts?.counts ?? null,
     me,
     typeLabel,
+    usage,
   };
 }
 
@@ -193,7 +199,7 @@ export async function PageShell({
   const students = workspace === 'students';
   /* The context bar is Scene Studio's, as in the design; nowhere else. */
   const withContext = !students && active === 'scene';
-  const { production, current, counts, me, typeLabel } = await loadChrome(withContext);
+  const { production, current, counts, me, typeLabel, usage } = await loadChrome(withContext);
   const facts: ContextBarFacts | null = !withContext || current === null ? null : {
     house: current.productionHouse,
     typeLabel,
@@ -234,7 +240,7 @@ export async function PageShell({
       <a className="pageshell__skip" href="#main">Skip to content</a>
       {students
         ? <StudentNav active={active} />
-        : <Sidebar active={active} counts={counts} me={me} />}
+        : <Sidebar active={active} counts={counts} me={me} plan={usage === null || me?.role === 'guest' ? null : { name: usage.plan.name, colour: usage.plan.colour }} />}
       <main className="main" id="main" tabIndex={-1}>
         {/* GLOBAL, AND NOT WEAKENED. The shim announces itself on every page
             or it is a lie on the ones it does not. It renders null unless the
@@ -247,6 +253,8 @@ export async function PageShell({
         <DemoBanner />
         {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} />}
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
+        {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
+        {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
         <PageCrumbs
           production={production}
           section={sec}

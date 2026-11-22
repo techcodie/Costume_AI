@@ -394,6 +394,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/moderation',
   // Update 5, Prompt 10: AI budgets, for the platform's administrators.
   '/admin/ai-budgets',
+  // Update 5, Prompt 11: the studio's billing; organisations and platform settings.
+  '/account/billing', '/admin/orgs', '/admin/settings',
   // Update 5, Prompt 13f: Size Universe.
   '/size-universe',
 ];
@@ -656,6 +658,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* Update 5, Prompt 6: the signed-out pages themselves — the way in, and what a mailed link opens —
          and the roles' public explanation. Each is driven in accounts.spec.ts or sign-in.spec.ts. */
       '/sign-in', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
+      /* Update 5, Prompt 11: the policies are public — Razorpay asks for them to be reachable by anyone —
+         so they never offer the sign-in form. admin-plans.spec.ts reads one with no session. */
+      '/legal/[doc]',
       // Update 5, Prompt 8: scanned above with a placeholder id.
       '/portal/house/[projectId]', '/portal/cast/[projectId]', '/portal/cast/[projectId]/scenes/[sceneKey]', '/portal/looks/[projectId]',
     ];

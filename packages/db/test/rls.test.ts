@@ -174,6 +174,12 @@ describe('the enforcement flags themselves', () => {
     //                       scoping them would mean five identical rows per
     //                       production. A sixth type arrives by migration.
     //                       The app role has SELECT and nothing else.
+    //   platform_settings   0128. The company's GST details and the policies
+    //                       every invoice and every visitor reads: one value
+    //                       for the platform, not one per organisation. The
+    //                       app role has SELECT; writes go through
+    //                       app.set_platform_setting, which requires a
+    //                       platform administrator.
     //
     // None is on an allow-list. An allow-list gets appended to by whoever is
     // unblocking themselves; an assertion has to be argued with — and these
@@ -213,8 +219,10 @@ describe('the enforcement flags themselves', () => {
     const qualOf = (t: string): string => quals.find((q) => q.tablename === t)?.qual ?? '';
     for (const row of rows) {
       if (row.tablename === 'users' || row.tablename === 'element_categories'
-        || row.tablename === 'content_types') {
+        || row.tablename === 'content_types' || row.tablename === 'platform_settings') {
         expect(row.cmd, `${row.tablename} has a policy that is not SELECT-only`).toBe('SELECT');
+        // 0128: readable by any member of any organisation, and only with a context.
+        if (row.tablename === 'platform_settings') expect(qualOf(row.tablename)).toBe('(app.current_org() IS NOT NULL)');
         continue;
       }
       if (PUBLISHED.includes(row.tablename)) {

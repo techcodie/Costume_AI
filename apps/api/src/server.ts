@@ -6,6 +6,7 @@ import { MoodboardConfigError, readMoodboardConfig, type MoodboardConfig } from 
 import { PinterestConfigError, readPinterestConfig } from './moodboards/pinterest.js';
 import { readStockConfig, StockConfigError, type StockConfig } from './moodboards/stock.js';
 import { FreepikConfigError, readFreepikConfig, type FreepikConfig } from './stock/freepik.js';
+import { RazorpayConfigError, readRazorpayConfig, type RazorpayConfig } from './billing/razorpay.js';
 import { MailConfigError, readMailConfig, type MailConfig } from './mail/config.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
@@ -65,14 +66,17 @@ let moodboards: MoodboardConfig;
 let pinterest: ReturnType<typeof readPinterestConfig>;
 let stock: StockConfig | null;
 let freepik: FreepikConfig | null;
+let razorpay: RazorpayConfig | null;
 try {
   moodboards = readMoodboardConfig(process.env);
   pinterest = readPinterestConfig(process.env);
   stock = readStockConfig(process.env);
   freepik = readFreepikConfig(process.env);
+  razorpay = readRazorpayConfig(process.env);
 } catch (error) {
   if (!(error instanceof MoodboardConfigError) && !(error instanceof PinterestConfigError)
-    && !(error instanceof StockConfigError) && !(error instanceof FreepikConfigError)) throw error;
+    && !(error instanceof StockConfigError) && !(error instanceof FreepikConfigError)
+    && !(error instanceof RazorpayConfigError)) throw error;
   process.stderr.write(`${error.message}\n`);
   process.exit(2);
 }
@@ -170,6 +174,7 @@ const app = await buildServer({
   pinterest,
   stock,
   freepik,
+  razorpay,
   storage: {
     endpoint: storageEndpoint,
     bucket: storageBucket,

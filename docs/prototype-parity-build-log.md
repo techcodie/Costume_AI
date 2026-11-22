@@ -3700,6 +3700,317 @@ apps/web  playwright research.spec.ts knowledge.spec.ts
                                               7 passed (1.2m)
 ```
 
+## Prompt 11 (Update 5) — plans, payments and limits
+
+Branch `api/u5-11-plans`, stacked on `api/u5-10-ai` (54e65cc). Built on 22
+November 2026 while Prompts 13 and 14 were built beside it in their own
+worktrees (see "Built in parallel" below).
+
+**Step 0 — what existed.**
+- `/plans` (Update 4, Phase 8) named the three plans, said "Price not
+  decided" for each, and showed productions and scripts with no limit;
+  `lib/plans.ts` said nothing was charged or limited. Settings said the same
+  ("nothing is charged and nothing is limited").
+- `orgs.plan` (0000) defaulted to `'free'` and nothing read it.
+- No subscription, invoice, billing profile, platform setting or usage view;
+  no Razorpay code; no limit on any creation. The Image workspace counted
+  "<N> generated this month" and waited for a plan's limit (Prompt 10c).
+- The mail outbox already had the `receipt` kind and file attachments
+  (Prompt 7).
+
+**Checklist.**
+- [x] 11a. `0128_plans.sql`: `platform_settings` (moved from 0129),
+  `subscriptions`, `billing_profiles`, `invoice_sequences`, `invoices`,
+  `billing_events`, the `org_usage` view, the trial trigger, the `orgs.plan`
+  mirror, the admin and billing functions; Drizzle; every CHECK refused by name
+- [x] 11b. Plans and limits: one source (`billing/plans.ts`), `GET
+  /v1/usage`, read-only for every write but billing, account, administration
+  and help, and the limit at a production, a script, a file and a generation
+- [x] 11c. Paying: Razorpay checkout and its signed handler, the signed
+  webhook, plan changes and cancellation, GST invoices with their PDF and
+  the receipt
+- [x] 11d. Screens: `/plans` as `renderPricing`, `/account/billing`, the
+  sidebar's plan chip, the plan banner, the Image workspace's "generations
+  left", Settings; Update 4's placeholders retired
+- [x] 11e. Administration: `/admin/orgs` and `/admin/settings`; the public
+  policies at `/legal/*`
+- [ ] Tests: the full local check (run once Prompts 12–14 are merged onto this branch)
+
+**Outside facts, read on 22 November 2026 (A.9 rule 4).**
+- Razorpay Subscriptions, https://razorpay.com/docs/api/payments/subscriptions/
+  and …/create-subscription/: create with `plan_id` and `total_count`
+  (required, at least 1; the longest subscription Razorpay supports is 100
+  years, so 120 monthly cycles is allowed), `customer_notify`, `notes`;
+  statuses created, authenticated, active, pending, halted, cancelled,
+  completed, expired; errors answer 400 with `{error: {code, description}}`.
+  Update with `PATCH /v1/subscriptions/{id}` (`plan_id`,
+  `schedule_change_at: now | cycle_end`), only while authenticated or
+  active, and not for a UPI-authorised one. Cancel with
+  `POST /v1/subscriptions/{id}/cancel` and `cancel_at_cycle_end`.
+- Razorpay webhooks, https://razorpay.com/docs/webhooks/subscriptions/ and
+  …/validate-test/: the header `X-Razorpay-Signature` is the HMAC-SHA256 in
+  hex of the raw body with the webhook secret; `x-razorpay-event-id` names
+  the delivery. Events: `subscription.authenticated`, `activated`, `charged`,
+  `completed`, `updated`, `pending` (a charge failed and is being retried),
+  `halted` (retries exhausted), `cancelled`, `paused`, `resumed`. The page
+  does not list `payment.failed` for subscriptions; the documented failure
+  path is `pending` then `halted`. A `charged` payload carries
+  `payload.subscription.entity` (`id`, `plan_id`, `status`, `current_start`,
+  `current_end`, Unix seconds) and `payload.payment.entity` (`id`, `amount`
+  in paise, `currency`).
+- Razorpay Checkout, https://razorpay.com/docs/payments/subscriptions/integration-guide/:
+  `https://checkout.razorpay.com/v1/checkout.js`; options `key`,
+  `subscription_id`, `name`, `description`, `handler`, `prefill`, `notes`,
+  `theme`; the handler receives `razorpay_payment_id`,
+  `razorpay_subscription_id` and `razorpay_signature`, which is the
+  HMAC-SHA256 of `payment_id|subscription_id` with the key secret, the
+  subscription id being the one the server stored.
+- GST invoice numbers, CBIC Rule 46: a serial of up to 16 characters
+  (letters, digits, hyphen, slash), unique for the financial year.
+  `CAI/2026-27/0001` is 16.
+- GST state codes, https://www.zoho.com/in/books/kb/gst/valid-state-codes-list.html
+  (matching the GST portal): 37 codes in use, 01–38 without 25 and 28, and
+  97 for Other Territory; a GSTIN begins with its state's code.
+
+**Decisions and deviations.**
+- 11a: `platform_settings` is created here, not in 0129 as Appendix B has
+  it: the invoice needs the company's legal name, GSTIN, state and address
+  now (Appendix F item 4). Same shape as the pack's (`key`, `value jsonb`,
+  `updated_by`, `updated_at`), readable by any member of any organisation
+  like `content_types`, written only by `app.set_platform_setting` for a
+  platform administrator. Seeded with the four company keys and the four
+  policies (Appendix F item 12); Prompt 12's 0129 adds the care keys.
+- 11a: every organisation, however it is made (sign-up, a seed script, a
+  test), gets its subscription row from a trigger on `orgs`, so none can be
+  without one. Organisations that exist when 0128 runs start a 14-day trial
+  that day; a student's own is on the free Student plan (D33), and
+  `app.auth_create_org` puts a new student's there too.
+- 11a: `orgs.plan` mirrors `subscriptions.plan` through one trigger and is
+  written nowhere else, so the two cannot disagree; its CHECK names the
+  five plans.
+- 11a: an invoice copies its parties and place of supply when it is issued,
+  so a later edit to a billing profile never rewrites an invoice already
+  sent. Its CHECKs: the pack's two (the total adds up; one kind of GST) and
+  one more, that the kind follows the place (CGST + SGST inside the
+  company's state, IGST outside it). The two GST rules are written so each
+  has a row only it refuses — the first version overlapped, and the guard
+  that names the refusing constraint showed `invoices_one_kind_of_gst`
+  could never be seen refusing anything.
+- 11a: the series is the company's, one counter per financial year, taken
+  inside the issuing transaction, so a failed issue rolls its number back
+  and the series has no gaps; at 9999 a year stops rather than print a 17th
+  character.
+- 11a: storage is every stored object that records its size, counted once
+  per storage key. Not counted, because no size is recorded:
+  `costume_images`, `design_request_concepts` and a workshop's cover picture.
+- 11a: the global tables follow the repo's rule that a read with no
+  organisation context raises: `platform_settings` reads like
+  `content_types`; `invoice_sequences` and `billing_events` have impossible
+  column predicates that name `app.current_org()` (`X AND false` would be
+  folded away and never raise). `billing_events.matched_org_id` says which
+  organisation a delivery was for; it is not a scoping column.
+- 11b: the refusal's sentence is in `error` as well as `message`: this app's
+  screens print `body.detail ?? body.error`, so a production refused on the
+  New Project page says "Your plan, Plus, allows 4 productions — you have 4.
+  See Plans & pricing." rather than a code. `code` is for programs.
+- 11b: "image generations a month" counts the Image workspace's pictures
+  (`image_generations`), as preview36 counts them (`GEN_USED` rises only in
+  `iwGen`). The period is the paid period while one runs, otherwise the UTC
+  month, the AI budget's months.
+- 11b: read-only refuses every write except `/v1/billing`, `/v1/me`,
+  `/v1/auth`, `/v1/admin`, `/v1/care`, `/v1/ask` and marking notifications.
+  Care and the helper are allowed so a studio locked out can still ask for
+  help; exports are reads and were never refused.
+
+- 11c: the webhook is the authority on payment. Checkout's handler shows the
+  person the new plan at once (after checking the signature against the
+  subscription THIS server stored, never the browser's), and
+  `subscription.charged` issues the invoice and mails the receipt. A
+  delivery is recorded by event id in the transaction that applies it: a
+  repeat changes nothing, a failure leaves no record and Razorpay's next
+  delivery applies it. A delivery that names no subscription of ours is kept
+  as `unmatched` and counted on `/admin/orgs`.
+- 11c: `pending` (a charge failed, retrying) makes the studio past due and
+  still writable; `halted` (retries exhausted) makes it read-only;
+  `cancelled` keeps it writable until the period's end. The pack listed
+  `payment.failed`; Razorpay's subscription page does not, and its payload
+  names no subscription, so it is accepted and kept as unmatched unless it
+  carries one.
+- 11c: an invoice is written from what Razorpay charged (a proration is a
+  different figure from the list price), split back into the taxable value
+  and its tax, so the parts always add up to the charge. So each Razorpay
+  plan must charge its price WITH 18% GST: ₹1,178.82, ₹3,538.82, ₹7,078.82
+  (deploy notes).
+- 11c: checkout stays off — "Payments are not set up yet", with the reason —
+  until the Razorpay keys, the company's legal name, GSTIN, state and address,
+  and the terms, privacy and refund policies are set (Appendix F items 4, 5
+  and 12), and until the studio has a billing profile: an invoice needs a
+  name and a place of supply.
+- 11c: the invoice PDF is generated on the server with `pdfkit`, now a
+  dependency of `apps/api` (already in the lockfile as a dev dependency of the
+  parser's and llm's test tools): it must be one stored document the receipt
+  attaches and the billing page downloads. Its built-in Helvetica cannot
+  draw "₹", so the sheet writes "Amounts in Indian rupees (INR)". No SAC code
+  is printed: which one applies is the company's to say, and it is added
+  with the company's details when known.
+
+- 11d: the plans page follows `renderPricing`: the header line, "Your plan:"
+  with the plan's coloured pill and four meters (Storage, Image generations,
+  Scripts, Projects) as used / limit from `GET /v1/usage`, the three cards
+  ("₹price", "/ month + GST", the limits, "Choose <Plan> →" or "Your plan")
+  and Enterprise ("Customisable", "Talk to us ☎" to Customer care). The
+  design's "← Back" is the breadcrumb's Back, which every page already has.
+  During a trial every card offers "Choose", including Plus: paying for the
+  plan you are trialling is how a trial becomes a plan.
+- 11d: "Choose" opens preview36's "Switch to <Plan>" with the price and the
+  limits, plus what will happen — the monthly charge with GST before the
+  first payment, "applies now" for an upgrade, the date for a downgrade.
+- 11d: the plan chip is its own link under the profile block (a link cannot
+  sit inside the profile's link), coloured by the plan, hidden in the rail
+  and on print. Guests see neither the chip nor the banner: it is the
+  studio's plan, not theirs.
+- 11d: the banner sits under the Menu bar with the verification banner. Its
+  sentence is the API's; when it ends "See Plans & pricing." those words are
+  the link.
+- 11d: the billing page's key is `account-billing`: `billing` is already the
+  designer's Billing (the productions' bills).
+- 11d: retired in the same change that turned the limits on: "Price not
+  decided" and "not decided" (`/plans`), "nothing is charged or limited" and
+  "your real use with no limit" (`lib/plans.ts`, `lib/help.ts`), and
+  Settings' "nothing is charged and nothing is limited, and the plans are
+  not priced". `BrowserUse` ("kept in this browser") was drawn only by the
+  old plans page and is removed.
+- 11d: the pack says to allow `https://checkout.razorpay.com` in the CSP.
+  The web app sends no Content-Security-Policy today, so there is nothing to
+  widen; Prompt 19's CSP must allow checkout.razorpay.com (script and frame)
+  and api.razorpay.com (frame and connect).
+- 11e: `/admin/orgs` and `/admin/settings` are reached by their address and
+  the command palette, as `/admin/ai-budgets` is, until Prompt 16's console.
+  `/legal/terms`, `/privacy`, `/refunds` and `/cookies` are public pages; each
+  says "This page is being prepared." until the owner sets its text.
+
+**Deploy notes (Prompt 11).**
+- Apply migration `0128_plans.sql`. Every existing organisation starts a
+  14-day Plus trial that day (a student's is on the free Student plan). If
+  the company's own studio, or the live site's, must not become read-only in
+  14 days, set its plan at `/admin/orgs` straight after the deploy.
+- Create three monthly Razorpay plans at the price WITH 18% GST: ₹1,178.82,
+  ₹3,538.82 and ₹7,078.82. Set, by name: `RAZORPAY_KEY_ID`,
+  `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PLUS`,
+  `RAZORPAY_PLAN_GOLD`, `RAZORPAY_PLAN_PLATINUM`. Half a setup is refused at
+  boot, naming what is missing.
+- In Razorpay's dashboard, point the webhook at
+  `https://<api host>/v1/billing/webhooks/razorpay` with the subscription
+  events (activated, charged, updated, pending, halted, cancelled, completed).
+- At `/admin/settings`: the company's legal name, GSTIN, registered state and
+  address, and the terms of service, privacy policy and refund policy.
+  Checkout stays off until all are set.
+
+**Changes to Ritik's areas and shared surfaces, for his review (Prompt 11).**
+- `packages/db`: migration `0128_plans.sql`, `src/schema.ts`,
+  `test/constraints.test.ts` (0128's block; the org_id NOT NULL check now
+  reads tables only, as a view has no policy), `test/rls.test.ts`
+  (`platform_settings` joins the asserted SELECT-only tables).
+- `apps/api`: `src/app.ts` (the read-only check in `orgRoute`; Razorpay
+  config; registrations), `src/server.ts`, `src/routes/auth.ts`
+  (`isPublicAuthPath`: the webhook and the policies), the limit check in
+  `routes/projects.ts`, `routes/scripts.ts` (upload), `routes/files.ts`
+  (confirm) and `routes/image-generations.ts`; `src/storage.ts` (the `put`
+  fix); new `src/billing/*`, `routes/plans.ts`, `routes/admin-plans.ts`;
+  `pdfkit` in `package.json`. Existing routes keep their shape; four creation
+  routes can now answer 402.
+- Shared web surfaces: `components/PageShell.tsx` (reads `/v1/usage`; the
+  banner), `components/Sidebar.tsx` (the chip; `NavProfile` gains an
+  optional `plan`), `components/ImageWorkspace.tsx`, `lib/nav.ts`,
+  `lib/help.ts`, `app/parity.css` (preview36's pricing replaces Update 4's
+  plan styles; `legal` registered), `app/settings/page.tsx`; `BrowserUse.tsx`
+  removed.
+
+**Found and fixed (Prompt 11).**
+- `apps/api/src/storage.ts` `put` sent `bytes.slice().buffer`, meaning to
+  copy. A Node Buffer's `slice` is a view, and a Buffer under 4 KB sits in
+  Node's shared 8 KB pool, so `.buffer` sent the whole pool: the stored
+  object carried other memory of the API process. Found by the invoice test
+  (one run in three stored a PDF beginning `<<`); the regression test caught
+  a fragment of the server's own JavaScript in a stored object. Fixed with
+  `new Uint8Array(bytes).buffer`, which copies exactly those bytes, with
+  `test/storage-put-copies.test.ts`. Two callers had worked around it; three
+  had not (stock pictures, generated images, invoices). Objects stored
+  before the fix from a small Buffer may hold stray bytes: generated images
+  and stock pictures are almost always over 4 KB, so the exposure is small,
+  but it is not zero.
+
+- The route guards caught three things in this prompt's first full API run
+  (`Tests  3 failed | 1750 passed (1753)`), each fixed by stating the
+  decision rather than loosening the guard: `api.test.ts`'s org_id guard
+  read a TypeScript comparison of a selected `org_id` as a hand-written
+  filter (the columns are now `org` and `acting`); `ways-in.test.ts` now
+  names the three admin plan routes (they match "orgs" and create nothing)
+  and Razorpay's webhook (the one tokenless write that is not an account's).
+  `reachability.spec.ts` lists `/legal/[doc]` among the pages that are
+  public by design.
+
+**Mutation checks.**
+- 11a: with `invoices_total_adds_up` loosened to `total >= subtotal`,
+  `constraints.test.ts` failed —
+  `× … invoices_total_adds_up refuses its bad row`
+  (`Tests  2 failed | 1571 passed (1573)`; the second was the base row's
+  number, already taken by the accepted bad row). Restored.
+- 11b: with the limit letting one more through (`<= limit + 1`),
+  `plans-limits.test.ts` failed —
+  `× the limits hold > on Plus the fourth production is made and the fifth is refused, with the sentence`
+  and the generation limit (`Tests  2 failed | 8 passed (10)`). Restored.
+
+- 11c: with the webhook accepting any signature, `payments.test.ts` failed —
+  `× … refuses an unsigned delivery and a wrongly signed one with 400, and changes nothing`
+  (`Tests  2 failed | 11 passed (13)`). Restored.
+- 11d: with the Image workspace's credits ignoring what was used,
+  `image-workspace.spec.ts` failed — `Expected: "99"`, `Received: "100"`
+  (`1 failed`). Restored.
+- 11e: without the admin check on `GET /v1/admin/settings`,
+  `admin-plans.test.ts` failed —
+  `× only the platform’s administrators > GET /v1/admin/settings answers a studio member 403`
+  (`Tests  1 failed | 9 passed (10)`). Restored.
+
+**11a runner output, this session:**
+
+```
+packages/db  vitest                 Test Files  9 passed (9)   Tests  1648 passed (1648)
+```
+
+**11b runner output, this session:**
+
+```
+apps/api  vitest test/plans-limits.test.ts   Tests  10 passed (10)
+```
+
+**11c runner output, this session:**
+
+```
+apps/api  vitest payments, plans-limits, guest-allowlist          Tests  26 passed (26)
+apps/api  vitest storage-put-copies, storage-head (after the fix) Tests  5 passed (5)
+apps/api  vitest billing, payments — four runs after the fix      Tests  30 passed (30) ×4
+```
+
+**11e runner output (API), this session:**
+
+```
+apps/api  vitest admin-plans, guest-allowlist   Tests  13 passed (13)
+```
+
+**11d and 11e runner output (web), this session:**
+
+```
+apps/web  playwright plans-billing, plans-care, admin-plans, image-workspace, reachability,
+          help-guides-current, class-prefixes-are-registered, chrome, no-model-claims
+                                                   2 failed · 214 passed (3.6m)
+          — both in reachability.spec.ts: /legal/terms is public by design (fixed above)
+apps/web  playwright reachability, admin-plans     190 passed (2.3m)
+apps/api  vitest (all)                             Test Files  2 failed | 103 passed (105)
+                                                   Tests  3 failed | 1750 passed (1753) — the three guards above
+apps/api  vitest api, ways-in (after the fixes)    Tests  26 passed (26)
+```
+
 ## Prompt 13 (Update 5) — the rest of preview36, exactly
 
 Branch `web/u5-13-parity`, cut from `api/u5-10-ai` at `4dfffa1` (Prompts 1–10),

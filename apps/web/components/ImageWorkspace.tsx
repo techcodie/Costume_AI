@@ -30,6 +30,7 @@ import {
 import { EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS, type GlossaryDoc, type Reference } from '../lib/knowledge';
 import { newId } from '../lib/preview-store';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
+import type { UsageAnswer } from '../lib/plans';
 import { fileUrl, removeUploadedFile, uploadFile } from '../lib/files';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { useKnowledge } from '../lib/use-knowledge';
@@ -91,6 +92,8 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState<Generations | null | 'unread'>(null);
+  /** Update 5, Prompt 11: the plan's generations and this period's use, for the credits. */
+  const [plan, setPlan] = useState<{ name: string; left: number } | null | 'unread'>(null);
   const [generating, setGenerating] = useState(false);
   const [generateProblem, setGenerateProblem] = useState<string | null>(null);
   const [source, setSource] = useState<Source>('mine');
@@ -111,6 +114,13 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
       setMade(r.ok ? await r.json() as Generations : 'unread');
     } catch {
       setMade('unread');
+    }
+    try {
+      const u = await fetch('/api/usage', { cache: 'no-store' });
+      const usage = u.ok ? await u.json() as UsageAnswer : null;
+      setPlan(usage === null ? 'unread' : { name: usage.plan.name, left: Math.max(0, usage.limits.generations - usage.usage.generations) });
+    } catch {
+      setPlan('unread');
     }
   };
 
@@ -401,9 +411,9 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
       <div className="iws__head">
         <p className="know__hint">Pick or upload a reference, drop markers, describe what you want — or just dictate it — and generate.</p>
         <div className="iws__cred" data-testid="iws-credits">
-          {made === null ? <small>Reading…</small>
-            : made === 'unread' ? <small>This month&rsquo;s count could not be read</small>
-              : <><b data-testid="iws-credits-count">{made.generatedThisMonth}</b><small>generated this month</small></>}
+          {plan === null ? <small>Reading…</small>
+            : plan === 'unread' ? <small>The plan&rsquo;s generations could not be read</small>
+              : <><b data-testid="iws-credits-count">{plan.left.toLocaleString('en-IN')}</b><small>generations left on {plan.name}</small></>}
         </div>
       </div>
       <div className="iws__wrap">

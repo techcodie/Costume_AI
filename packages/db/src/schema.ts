@@ -5815,6 +5815,95 @@ export const transcriptionJobs = pgTable('transcription_jobs', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/* 0128 · Update 5, Prompt 11 — plans, payments and limits (see the migration). */
+
+/** Read by every signed-in member; written only through app.set_platform_setting. */
+export const platformSettings = pgTable('platform_settings', {
+  key: text('key').primaryKey(),
+  /** NULL until the owner sets it (Appendix F). */
+  value: jsonb('value'),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One per organisation, made by 0128's trigger; orgs.plan mirrors `plan`. */
+export const subscriptions = pgTable('subscriptions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  plan: text('plan').notNull(),
+  status: text('status').notNull(),
+  trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
+  currentPeriodStart: timestamp('current_period_start', { withTimezone: true }),
+  currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+  cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
+  /** A downgrade waiting for the period's end. */
+  scheduledPlan: text('scheduled_plan'),
+  razorpayCustomerId: text('razorpay_customer_id'),
+  razorpaySubscriptionId: text('razorpay_subscription_id'),
+  /** Enterprise only, and Enterprise always: storageGb, generations, scripts, productions. */
+  customLimits: jsonb('custom_limits'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const billingProfiles = pgTable('billing_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  legalName: text('legal_name').notNull(),
+  gstin: text('gstin'),
+  addressLine1: text('address_line1').notNull(),
+  addressLine2: text('address_line2'),
+  city: text('city').notNull(),
+  /** The GST state code: a GSTIN begins with it. */
+  state: text('state').notNull(),
+  pin: text('pin').notNull(),
+  updatedBy: uuid('updated_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The company's series, one counter per financial year; reached only through app.next_invoice_number. */
+export const invoiceSequences = pgTable('invoice_sequences', {
+  financialYear: text('financial_year').primaryKey(),
+  lastNumber: integer('last_number').notNull(),
+});
+
+/** One per payment, with the parties and the place of supply copied on when issued. */
+export const invoices = pgTable('invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  number: text('number').notNull(),
+  plan: text('plan').notNull(),
+  periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+  periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+  subtotalMinor: bigint('subtotal_minor', { mode: 'number' }).notNull(),
+  cgstMinor: bigint('cgst_minor', { mode: 'number' }).notNull().default(0),
+  sgstMinor: bigint('sgst_minor', { mode: 'number' }).notNull().default(0),
+  igstMinor: bigint('igst_minor', { mode: 'number' }).notNull().default(0),
+  totalMinor: bigint('total_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull().default('INR'),
+  billToName: text('bill_to_name').notNull(),
+  billToGstin: text('bill_to_gstin'),
+  placeOfSupply: text('place_of_supply').notNull(),
+  supplierName: text('supplier_name').notNull(),
+  supplierGstin: text('supplier_gstin').notNull(),
+  supplierState: text('supplier_state').notNull(),
+  razorpayPaymentId: text('razorpay_payment_id'),
+  pdfFileId: uuid('pdf_file_id'),
+  issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Every Razorpay delivery, by event id; reached only through the billing functions. */
+export const billingEvents = pgTable('billing_events', {
+  eventId: text('event_id').primaryKey(),
+  event: text('event').notNull(),
+  /** Which organisation the delivery was for; NULL when it named no subscription of ours. */
+  matchedOrgId: uuid('matched_org_id'),
+  razorpaySubscriptionId: text('razorpay_subscription_id'),
+  outcome: text('outcome').notNull().default('received'),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /* 0130 · Update 5, Prompt 13a — where a piece of research is tagged (see the migration). */
 
 export const researchTags = pgTable('research_tags', {
