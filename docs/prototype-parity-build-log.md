@@ -3367,7 +3367,7 @@ on 20 November, inside PR #50.
 - [x] 0127. `0127_ai.sql`: `image_generations`, `org_ai_budgets`, `stock_licences`, `transcription_jobs`; Drizzle; every CHECK refused by name
 - [x] 10f. `@costume/llm`: Claude 5.5 prices, Anthropic structured output, `research.answer` and `ask.reply` (built before 10a, which calls it)
 - [x] 10a. Research answers: the server search, an answer with citations, the monthly AI budget
-- [ ] 10b. The floating Costume AI helper
+- [x] 10b. The floating Costume AI helper
 - [ ] 10c. Image generation from a brief
 - [ ] 10d. Automatic transcription
 - [ ] 10e. Stock pictures in the Image workspace
@@ -3451,6 +3451,41 @@ on 20 November, inside PR #50.
   `research.test.ts` failed —
   `× the monthly AI budget > a cap of nothing stops the next answer, with the date it renews`
   (`Tests  1 failed | 14 passed (15)`). Restored.
+
+- 10b: the API cannot import the web app, so the guides the helper answers
+  from — `lib/help.ts`, the pages in `lib/nav.ts` (not `/admin/` ones) and the
+  new `docs/whats-new.md` — are copied into
+  `apps/api/src/help/guides.generated.ts` by `pnpm guides:export`.
+  `tests/help-guides-current.spec.ts` renders the copy from the live files and
+  fails when it is stale.
+- 10b: the helper is drawn by `PageShell` (a shared surface) on every page
+  with chrome, for members only: a guest's token reaches only the guest
+  allowlist (D32). Not on `/ask`, which is the same conversation at full size.
+- 10b: no nudge on Scene Studio at all. The pack says "while a script is
+  loading"; Scene Studio is Ritik's screen and does not say when it is
+  loading, so rather than change it the helper never nudges there.
+- 10b: `/ask` now asks the same API. The Update 4 word matcher
+  (`guideAnswers`) is gone; Prompt 7's email and call forms moved unchanged to
+  `components/CareForms.tsx` so both conversations and Customer care use them.
+  "Book a call" is "Schedule a call", as the HTML's `caSuggest` reads.
+- 10b: the request carries the last six turns, so a follow-up question reads
+  in context. The helper's root carries `data-nudge` (pending, shown, seen,
+  off, not-here, reduced-motion), so a test waits for the decision instead of
+  asserting an absence too early.
+- 10b: `.main` gains 72px at the bottom, so the floating button never covers
+  the end of a page, and the tip lets clicks through except on its ×.
+- 10b mutation check: with `/v1/ask` always answering `covered: true`,
+  `ask.test.ts` failed —
+  `× the helper answers from the guides > does not answer what the guides do not cover — and checks that they do not`
+  (`Tests  1 failed | 7 passed (8)`). Restored.
+
+**10b runner output, this session:**
+
+```
+apps/api  vitest test/ask.test.ts             Tests  8 passed (8)
+apps/web  playwright ai-helper, ask, help-guides-current, plans-care, accounts,
+          chrome, navigation, reachability   211 passed (3.3m)
+```
 
 **10a runner output, this session:**
 

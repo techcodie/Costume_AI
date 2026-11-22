@@ -1,0 +1,19 @@
+# What is new in Costume AI
+
+Newest first. Every release adds its own lines here. The Costume AI helper
+answers "What is new in the app?" from this page, and from nothing else, so
+each line says only what the app does today.
+
+After editing this file, run `pnpm guides:export` so the helper reads the new
+lines.
+
+## November 2026
+
+- Costume AI research can write an answer from your own library. On the research page, "Write an answer with Costume AI" writes a few short paragraphs from the twelve closest things your team keeps, and each paragraph links to the sources it used. Every answer says which model wrote it, and a question your library does not answer is said to be unanswered.
+- The Costume AI helper is at the bottom right of every page. Ask it how to use the page you are on or what is new, or use it to email the team or ask for a call. It answers only from the app's own guides, and each answer says which model wrote it.
+- Each organisation has a monthly budget for the AI features. When it is used, they say when it renews.
+- Accounts for eight roles: sign up for your role, sign in, invite people, and guests see only the production they were invited to.
+- The Discussion room updates live between browsers, with notifications, email preferences, messages to customer care and call requests.
+- Production houses, cast and reviewers have their own portals, and look reviews are kept on the server.
+- Studios can share: a Leads board for every studio, published community profiles, marketplace listings and workshop catalogues, with reporting and moderation.
+- Files, a production's records, the knowledge base, the library, operations and people are kept on the server for the whole team, not in one browser.

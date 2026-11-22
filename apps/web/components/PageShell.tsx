@@ -89,6 +89,7 @@
  */
 import { ContextBar, type ContextBarFacts } from './ContextBar';
 import { CornerSwitch } from './CornerSwitch';
+import { CostumeAiHelper } from './CostumeAiHelper';
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
@@ -282,6 +283,19 @@ export async function PageShell({
       </main>
       <VisitRecorder />
       <ToastHost />
+      {/* Update 5, Prompt 10b: the floating Costume AI helper, for the studio's
+          members (a guest's token reaches only the guest allowlist, D32), and
+          not on Ask itself, which is the same conversation at full size. */}
+      {me === null || me.role === 'guest' || active === 'ask' ? null : (
+        <CostumeAiHelper
+          page={active}
+          pageName={own?.name ?? litItem?.name ?? studentItem ?? 'this page'}
+          section={lit ?? active}
+          nudgeable={lit !== 'scene' && active !== 'scene'}
+          firstName={me.displayName?.trim().split(/\s+/)[0] || null}
+          me={{ name: me.displayName ?? '', email: me.email }}
+        />
+      )}
     </div>
   );
 }

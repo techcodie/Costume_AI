@@ -51,28 +51,6 @@ export function writtenBy(answer: Pick<ResearchAnswer, 'modelLabel' | 'sources'>
   return `Written by ${answer.modelLabel ?? 'no model'} from ${n} of your source${n === 1 ? '' : 's'}`;
 }
 
-/**
- * Words of four letters or more that name nothing — the same list the server
- * search uses (`apps/api/src/research/search.ts`). This copy serves only the
- * helper's guide matcher (`lib/ask.ts`); the research search does not read it.
- */
-const COMMON = new Set([
-  'what', 'which', 'when', 'where', 'while', 'whom', 'whose', 'with', 'within', 'without', 'from', 'that', 'this',
-  'these', 'those', 'there', 'their', 'theirs', 'they', 'them', 'then', 'than', 'have', 'having', 'does', 'doing',
-  'done', 'were', 'been', 'being', 'about', 'into', 'onto', 'upon', 'over', 'under', 'would', 'could', 'should',
-  'will', 'shall', 'your', 'yours', 'ours', 'some', 'such', 'very', 'also', 'just', 'more', 'most', 'much', 'many',
-  'each', 'like', 'want', 'need', 'know', 'tell', 'show', 'give', 'please', 'other', 'another', 'only', 'even',
-  'here', 'because', 'before', 'after', 'again', 'same',
-]);
-
-/** The words of a question worth matching: four letters or more, lower case, each once, common words left out. */
-export function wordsOf(question: string): string[] {
-  const words = question.toLowerCase().split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 4 && !COMMON.has(w))
-    .map((w) => (w.length >= 5 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
-  return [...new Set(words)];
-}
-
 /** Plain-text escaping for a document written out by hand. */
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

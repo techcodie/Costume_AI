@@ -53,6 +53,7 @@ import { registerPortals } from './routes/portals.js';
 import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
+import { registerAsk } from './routes/ask.js';
 import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
@@ -799,6 +800,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerOperationsPeople(app, orgRoute, storage);
   // Update 5, Prompt 10: research answers from the team's library, and the monthly AI budget.
   registerResearch(app, orgRoute);
+  // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
+  registerAsk(app, orgRoute);
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,

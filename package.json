@@ -24,7 +24,8 @@
     "moods": "tsx scripts/moods.mts",
     "label-moods": "tsx scripts/label-moods.mts",
     "test:no-skips": "tsx scripts/no-skips.mts",
-    "test:no-empty-tasks": "tsx scripts/no-empty-tasks.mts"
+    "test:no-empty-tasks": "tsx scripts/no-empty-tasks.mts",
+    "guides:export": "tsx scripts/export-guides.mts"
   },
   "devDependencies": {
     "@costume/api": "workspace:*",
