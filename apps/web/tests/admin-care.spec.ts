@@ -31,7 +31,8 @@ import { withOwner } from './moodboard-helpers';
 const DESIGN = { software: 'help@costumeai.studio', designer: 'help@costumedesigner.live', hours: 'Mon–Sat · 10 am – 7 pm IST' };
 /* Ofcom's range for drama (020 7946 0000–0999): a number that reaches nobody. */
 const PHONE = '+44 20 7946 0042';
-const ADMIN_ONLY = "Customer care and training videos are set by the platform's administrators.";
+// Prompt 16: the console refuses anyone else before a route is reached, in one sentence.
+const ADMIN_ONLY = 'The platform console is for the platform’s administrators.';
 
 async function makeAdmin(userId: string): Promise<void> {
   await withOwner(async (sql) => { await sql`update users set is_platform_admin = true where id = ${userId}::uuid`; });
@@ -63,6 +64,10 @@ test('changing an email in admin changes the popover, the sidebar and /care afte
   await useSession(context, org);
   const field = (key: string) => page.locator(`[data-testid="admin-care-field"][data-key="${key}"]`);
   const save = async (key: string, value: string): Promise<void> => {
+    // Prompt 16: every platform action carries a reason, kept in the audit log.
+    const reason = page.getByTestId('admin-care-reason');
+    await reason.fill('');
+    await reason.pressSequentially('Confirmed with the owner');
     const input = field(key).getByTestId('admin-care-input');
     await input.fill('');
     // Key by key: a field that loses focus after one character would keep only that character.
@@ -132,6 +137,7 @@ test('a training video’s duration equals ffprobe’s measure; published, anoth
     expect(measured).toMatch(/^[0-9]+\.[0-9]{6}$/);
 
     await page.goto('/admin/training');
+    await page.getByTestId('admin-training-reason').pressSequentially('New walkthrough for the launch');
     await page.getByTestId('admin-training-file').setInputFiles({ name: 'walkthrough.mp4', mimeType: 'video/mp4', buffer: readFileSync(clip) });
     await page.getByTestId('admin-training-title').pressSequentially(title);
     await page.getByTestId('admin-training-description').pressSequentially('The production, from script to looks.');

@@ -366,6 +366,15 @@ const TAB_PAGES: NavItem[] = [
   /* Update 5, Prompt 11: organisations' plans, for the platform's administrators.
      Platform settings (Prompt 12's key, above) hold Prompt 11's company and policies too. */
   { key: 'admin-orgs', icon: '▦', name: 'Organisations', href: '/admin/orgs' },
+  /* Update 5, Prompt 16b (D58): the platform console's own pages, under one menu (components/admin/AdminMenu.tsx). */
+  { key: 'admin', icon: '⚙', name: 'Platform console', href: '/admin' },
+  { key: 'admin-people', icon: '◑', name: 'People (platform)', href: '/admin/people' },
+  { key: 'admin-care', icon: '☎', name: 'Care messages', href: '/admin/care' },
+  { key: 'admin-announcements', icon: '✎', name: 'Announcements', href: '/admin/announcements' },
+  { key: 'admin-features', icon: '⏻', name: 'Feature switches', href: '/admin/features' },
+  { key: 'admin-health', icon: '♥', name: 'Health', href: '/admin/health' },
+  { key: 'admin-backups', icon: '▤', name: 'Backups', href: '/admin/backups' },
+  { key: 'admin-audit', icon: '☰', name: 'Audit log', href: '/admin/audit' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */

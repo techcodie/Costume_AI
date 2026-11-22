@@ -17,6 +17,8 @@
  */
 import { useEffect, useState } from 'react';
 
+import { AdminReason } from './admin/AdminReason';
+
 import type { CareContacts } from '../lib/care';
 
 type CareKey = 'care.emailSoftware' | 'care.emailDesigner' | 'care.phone' | 'care.hours';
@@ -38,6 +40,8 @@ export function AdminCareSettings(): React.ReactElement {
   const [drafts, setDrafts] = useState<Partial<Record<CareKey, string>>>({});
   const [status, setStatus] = useState<Partial<Record<CareKey, { ok: boolean; text: string }>>>({});
   const [busy, setBusy] = useState<CareKey | null>(null);
+  /* Prompt 16: every change carries a reason, kept in the audit log. */
+  const [reason, setReason] = useState('');
 
   const load = async (): Promise<void> => {
     const r = await fetch('/api/admin/care', { cache: 'no-store' }).catch(() => null);
@@ -52,7 +56,7 @@ export function AdminCareSettings(): React.ReactElement {
     if (draft === undefined) return;
     setBusy(key);
     const r = await fetch(`/api/admin/care/${encodeURIComponent(key)}`, {
-      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: draft }),
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: draft, reason }),
     }).catch(() => null);
     const body = await r?.json().catch(() => null) as { error?: string } | null;
     setBusy(null);
@@ -69,6 +73,7 @@ export function AdminCareSettings(): React.ReactElement {
   if (data === null) return <p className="know__hint" aria-busy="true">Reading the care details…</p>;
   return (
     <section className="care__panel care-admin" aria-labelledby="admin-care-title" data-testid="admin-care">
+      <AdminReason value={reason} onChange={setReason} id="admin-care-reason" />
       <h3 id="admin-care-title" className="iws__title">Customer care</h3>
       <p className="know__hint">What every page shows in the care popover, the sidebar and Customer care.</p>
       {FIELDS.map((f) => {

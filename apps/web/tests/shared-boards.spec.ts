@@ -115,7 +115,8 @@ test('community, marketplace and shop cross studios only when published; a repor
     await profile.getByTestId('report-send').click();
     await expect(profile.getByTestId('report-said')).toContainText('Reported');
     await bp.goto('/admin/moderation');
-    await expect(bp.getByTestId('moderation-refused')).toHaveText('Moderation is for the platform\'s administrators.');
+    // Prompt 16: the console refuses anyone else before a route is reached, in one sentence.
+    await expect(bp.getByTestId('moderation-refused')).toHaveText('The platform console is for the platform’s administrators.');
   } finally {
     await other.close();
   }
@@ -128,6 +129,8 @@ test('community, marketplace and shop cross studios only when published; a repor
     const report = ap.locator('[data-testid="moderation-report"]').filter({ hasText: 'Master Rafiq' });
     await expect(report).toHaveCount(1);
     await expect(report).toContainText('Not a real workshop');
+    // Prompt 16: a take-down carries its reason, kept in the audit log.
+    await ap.getByTestId('moderation-reason').pressSequentially('Reported as not a real workshop');
     await report.getByTestId('moderation-hide').click();
     await expect(report).toHaveCount(0);
   } finally {

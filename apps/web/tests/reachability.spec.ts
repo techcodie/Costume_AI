@@ -400,6 +400,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/account/billing', '/admin/orgs',
   // Update 5, Prompt 13f: Size Universe.
   '/size-universe',
+  // Update 5, Prompt 16b: the platform console's own pages.
+  '/admin', '/admin/people', '/admin/care', '/admin/announcements', '/admin/features', '/admin/health', '/admin/backups', '/admin/audit',
 ];
 
 /*

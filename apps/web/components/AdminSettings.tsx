@@ -10,6 +10,8 @@
  */
 import { useEffect, useState } from 'react';
 
+import { AdminReason } from './admin/AdminReason';
+
 interface Setting { key: string; label: string; value: string | null; updatedAt: string | null }
 interface Answer { states: { code: string; name: string }[]; settings: Setting[] }
 
@@ -19,6 +21,8 @@ export function AdminSettings(): React.ReactElement {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  /* Prompt 16: every change carries a reason, kept in the audit log. */
+  const [reason, setReason] = useState('');
 
   const load = async (): Promise<void> => {
     const r = await fetch('/api/admin/settings').catch(() => null);
@@ -33,7 +37,7 @@ export function AdminSettings(): React.ReactElement {
     setSaved(null);
     const text = (drafts[s.key] ?? '').trim();
     const r = await fetch(`/api/admin/settings/${encodeURIComponent(s.key)}`, {
-      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: text === '' ? null : text }),
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: text === '' ? null : text, reason }),
     }).catch(() => null);
     const body = await r?.json().catch(() => null) as { error?: string } | null;
     if (r === null || r === undefined || !r.ok) { setProblem(`${s.label}: ${body?.error ?? 'not saved'}`); return; }
@@ -65,6 +69,7 @@ export function AdminSettings(): React.ReactElement {
   );
   return (
     <div className="plan" data-testid="admin-settings">
+      <AdminReason value={reason} onChange={setReason} id="admin-settings-reason" />
       {problem === null ? null : <p className="tlib__error" role="alert" data-testid="admin-settings-problem">{problem}</p>}
       {saved === null ? null : <p className="know__hint" role="status" data-testid="admin-settings-saved">{saved}</p>}
       <section className="plan__use" aria-labelledby="settings-company">

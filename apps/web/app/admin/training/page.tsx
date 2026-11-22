@@ -5,6 +5,7 @@
  * Customer care. Anyone else is told it is not theirs.
  */
 import { AdminTraining } from '../../../components/AdminTraining';
+import { AdminMenu } from '../../../components/admin/AdminMenu';
 import { PageShell } from '../../../components/PageShell';
 import { NoSession } from '../../../components/StatePanels';
 import { readSession } from '../../../lib/proxy';
@@ -17,7 +18,7 @@ export default async function Page(): Promise<React.ReactElement> {
   if (session === null) return <PageShell active="admin-training" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   return (
     <PageShell active="admin-training" title={title} crumb="Upload, order, publish">
-      <AdminTraining />
+      <AdminMenu active="admin-training"><AdminTraining /></AdminMenu>
     </PageShell>
   );
 }
