@@ -146,17 +146,7 @@ function People({ studio, role }: { studio: string; role: string }): React.React
     const o = await getJson<{ pending: { to: string; expiresAt: string } | null }>('/api/org/ownership');
     setPending(o.state === 'ok' ? o.value.pending : null);
   }, []);
-  useEffect(() => {
-    void load();
-    // The new owner arrives from the mail with ?accept=<token>.
-    const token = new URL(window.location.href).searchParams.get('accept');
-    if (token !== null && token !== '') {
-      void send('/api/org/ownership/accept', 'POST', { token }).then((r) => {
-        if (r.ok) setDone('You are now the studio’s owner.'); else setProblem(r.error);
-        void load();
-      });
-    }
-  }, [load]);
+  useEffect(() => { void load(); }, [load]);
   const act = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown, ok?: string): Promise<void> => {
     const r = await send(path, method, body);
     setProblem(r.ok ? null : r.error);
@@ -448,5 +438,28 @@ function Close({ studio }: { studio: string }): React.ReactElement {
       </div>
       {problem === null ? null : <p className="tlib__error" role="alert" data-testid="ops-close-problem">{problem}</p>}
     </div>
+  );
+}
+
+/**
+ * THE NEW OWNER ACCEPTS, from the mailed link (/settings?accept=<token>). A
+ * member of any role may be offered the studio, so this stands on its own,
+ * outside the control room they cannot see until they own it.
+ */
+export function HandOverAccept({ token }: { token: string }): React.ReactElement {
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  return (
+    <section className="ops__card" aria-label="Take over the studio" data-testid="ops-accept">
+      {said === null ? (
+        <>
+          <p>You were offered this studio. If you accept, you become its owner and the person who offered it becomes an admin.</p>
+          <button type="button" className="button button--primary button--sm" data-testid="ops-accept-go" onClick={() => {
+            void send('/api/org/ownership/accept', 'POST', { token }).then((r) => {
+              setSaid(r.ok ? { ok: true, text: 'You are now the studio’s owner. Reload to open its control room.' } : { ok: false, text: r.error ?? 'Nothing was changed.' });
+            });
+          }}>Accept and become the owner</button>
+        </>
+      ) : <p className={said.ok ? 'know__hint' : 'tlib__error'} role={said.ok ? 'status' : 'alert'} data-testid="ops-accept-said">{said.text}</p>}
+    </section>
   );
 }

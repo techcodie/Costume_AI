@@ -21,7 +21,7 @@
  */
 import Link from 'next/link';
 
-import { ControlRoom } from '../../components/ControlRoom';
+import { ControlRoom, HandOverAccept } from '../../components/ControlRoom';
 import { NoSession } from '../../components/StatePanels';
 import { SettingsPanel } from '../../components/SettingsPanel';
 import { SchoolFields } from '../../components/StudentsWorkspace';
@@ -31,12 +31,12 @@ import type { UsageAnswer } from '../../lib/plans';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Settings({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }): Promise<React.ReactElement> {
+export default async function Settings({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; accept?: string | string[] }> }): Promise<React.ReactElement> {
   const session = await readSession();
   const usage = session === null ? null : await apiFetch<UsageAnswer>(session, '/v1/usage').then((r) => (r.ok ? r.body : null)).catch(() => null);
   const me = session === null ? null : await apiFetch<{ role: string; orgName: string | null; isPlatformAdmin: boolean }>(session, '/v1/me').then((r) => (r.ok ? r.body : null)).catch(() => null);
   const controls = me !== null && (me.role === 'owner' || me.role === 'admin');
-  const tab = (await searchParams).tab;
+  const { tab, accept } = await searchParams;
 
   return (
     <PageShell
@@ -49,6 +49,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           {me?.isPlatformAdmin === true ? (
             <p className="know__hint" data-testid="settings-console-link">You run the platform too: <Link href="/admin">the platform console</Link>.</p>
           ) : null}
+          {typeof accept === 'string' && accept !== '' ? <HandOverAccept token={accept} /> : null}
           {controls ? <ControlRoom studio={me?.orgName ?? ''} role={me?.role ?? ''} initialTab={typeof tab === 'string' ? tab : null} /> : null}
           {controls ? <h2 className="iws__title" data-testid="settings-preferences">Your own preferences</h2> : null}
           <SettingsPanel />
