@@ -6,10 +6,12 @@
  */
 import Link from 'next/link';
 
+import { FluentIcon } from '../../components/FluentIcon';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
 import { readRoles } from '../../lib/account-roles';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { tileIcon } from '../../lib/area-icons';
 import { LOOKS, ROLES } from '../../lib/roles';
 import { hrefFor } from '../../lib/entities';
 import { NeedsYou } from '../../components/NeedsYou';
@@ -43,7 +45,7 @@ export default async function Home(): Promise<React.ReactElement> {
           <ul className="rol__tiles">
             {(def?.tiles ?? []).map((t) => (
               <li key={t.name}>
-                <Link className="rol__tile" href={t.href === LOOKS ? looks : t.href} data-testid="home-tile"><b>{t.name}</b><small>{t.what}</small></Link>
+                <Link className="rol__tile" href={t.href === LOOKS ? looks : t.href} data-testid="home-tile"><FluentIcon name={tileIcon(t.href)} size={28} /><b>{t.name}</b><small>{t.what}</small></Link>
               </li>
             ))}
           </ul>

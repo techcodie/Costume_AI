@@ -458,6 +458,8 @@ test.describe('navigation', () => {
   test('unbuilt sections are visible, disabled, and not links', async ({ page, context }) => {
     const org = await seedOrg('nav');
     await useSession(context, org);
+    // The Menu bar's right four links show from 1600px and fold into More below it (Update 5, Prompt 17.5).
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/scene');
 
     // All of them visible. Hiding them would make the product look like a

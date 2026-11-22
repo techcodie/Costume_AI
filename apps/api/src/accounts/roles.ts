@@ -4,6 +4,8 @@
  * `GET /v1/roles`, and sign-up and the account page are validated against
  * them (known keys only, an option from the list, text up to 200 characters).
  * Where each role starts (its tiles) is the web's (`apps/web/lib/roles.ts`).
+ * Each description is the HTML's `desc`, word for word (Update 5, Prompt 18.4,
+ * where the sign-in's role cards show it); the web's copy says the same.
  */
 export const PERSONAS = ['production', 'designer', 'tailor', 'freelancer', 'cast', 'crew', 'director', 'student'] as const;
 export type Persona = (typeof PERSONAS)[number];
@@ -20,7 +22,7 @@ const YEARS = ['0–2', '3–5', '6–10', '10+'] as const;
 
 export const ROLES: readonly RoleDef[] = [
   {
-    key: 'production', label: 'Production House', description: 'Studios and producers: productions, the designer’s team, approvals.',
+    key: 'production', label: 'Production House', description: 'Studios & producers — projects, designer hierarchy, approvals.',
     questions: [
       { key: 'banner', label: 'Production house or banner name', kind: 'text' },
       { key: 'formats', label: 'What do you produce?', kind: 'multi', options: FORMATS },
@@ -30,7 +32,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'designer', label: 'Costume Designer', description: 'Lead designers: productions, characters and your team.',
+    key: 'designer', label: 'Costume Designer', description: 'Lead designers — build projects, characters & your team.',
     questions: [
       { key: 'studio', label: 'Studio or professional name', kind: 'text' },
       { key: 'years', label: 'Years of experience', kind: 'select', options: YEARS },
@@ -40,7 +42,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'tailor', label: 'Tailor', description: 'Workshops and masters: orders, sizes, fittings.',
+    key: 'tailor', label: 'Tailor', description: 'Workshops & masters — orders, sizes, fittings.',
     questions: [
       { key: 'workshop', label: 'Workshop name', kind: 'text' },
       { key: 'area', label: 'City or area', kind: 'text' },
@@ -60,7 +62,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'cast', label: 'Cast', description: 'Actors: your productions, and looks to review.',
+    key: 'cast', label: 'Cast', description: 'Actors — your projects, scenes and looks to review.',
     questions: [
       { key: 'screenName', label: 'Screen name', kind: 'text' },
       { key: 'agency', label: 'Agency or manager', kind: 'text' },
@@ -70,7 +72,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'crew', label: 'Crew', description: 'Wardrobe, hair and makeup, art, continuity and production crew.',
+    key: 'crew', label: 'Crew', description: 'Wardrobe, HMU, art, continuity & production crew.',
     questions: [
       { key: 'department', label: 'Department', kind: 'select', options: ['Wardrobe', 'Hair & Makeup', 'Art', 'Continuity', 'Camera', 'Production'] },
       { key: 'designation', label: 'Designation', kind: 'text' },
@@ -80,7 +82,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'director', label: 'Director', description: 'Review and approve looks.',
+    key: 'director', label: 'Director', description: 'Review and approve looks, scene by scene.',
     questions: [
       { key: 'credit', label: 'Name as credited', kind: 'text' },
       { key: 'production', label: 'Current production', kind: 'text' },
@@ -90,7 +92,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'student', label: 'Student', description: 'Learners: assignments, moodboards and community.',
+    key: 'student', label: 'Student', description: 'Learners — assignments, moodboards & community.',
     questions: [
       { key: 'institute', label: 'Institute', kind: 'text' },
       { key: 'programme', label: 'Programme and semester', kind: 'text' },

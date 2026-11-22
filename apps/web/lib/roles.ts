@@ -6,7 +6,8 @@
  * Prompt 6 (`apps/api/src/accounts/roles.ts`, served at `GET /v1/roles`), which
  * also checks the answers; this file keeps only what the web draws. A tile's
  * `looks` is the current production's Look reviews tab, whose address the page
- * fills in. No React here.
+ * fills in. Each description is the HTML's `desc`, word for word, as the
+ * API's is (Update 5, Prompt 18.4). No React here.
  */
 export const ROLE_KEYS = ['production', 'designer', 'tailor', 'freelancer', 'cast', 'crew', 'director', 'student'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
@@ -19,7 +20,7 @@ export const LOOKS = 'looks';
 
 export const ROLES: readonly RoleDef[] = [
   {
-    key: 'production', label: 'Production House', description: 'Studios and producers: productions, the designer’s team, approvals.',
+    key: 'production', label: 'Production House', description: 'Studios & producers — projects, designer hierarchy, approvals.',
     tiles: [
       { name: 'Production House Directory', what: 'Your houses and their productions', href: '/houses' },
       { name: 'Projects', what: 'Every production', href: '/projects' },
@@ -29,7 +30,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'designer', label: 'Costume Designer', description: 'Lead designers: productions, characters and your team.',
+    key: 'designer', label: 'Costume Designer', description: 'Lead designers — build projects, characters & your team.',
     tiles: [
       { name: 'Designer House', what: 'Your productions, houses and team', href: '/designer' },
       { name: 'Scene Studio', what: 'A script’s scenes and who is in them', href: '/scene' },
@@ -38,7 +39,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'tailor', label: 'Tailor', description: 'Workshops and masters: orders, sizes, fittings.',
+    key: 'tailor', label: 'Tailor', description: 'Workshops & masters — orders, sizes, fittings.',
     tiles: [
       { name: 'Tailor Requests', what: 'What designers have sent you', href: '/tailor-requests' },
       { name: 'Tailor Network', what: 'Workshops and their catalogues', href: '/vendors' },
@@ -56,7 +57,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'cast', label: 'Cast', description: 'Actors: your productions, and looks to review.',
+    key: 'cast', label: 'Cast', description: 'Actors — your projects, scenes and looks to review.',
     tiles: [
       { name: 'Look reviews', what: 'Your looks, marked up and approved', href: LOOKS },
       { name: 'Sizes & Measurements', what: 'Your measurements', href: '/measurements' },
@@ -64,7 +65,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'crew', label: 'Crew', description: 'Wardrobe, hair and makeup, art, continuity and production crew.',
+    key: 'crew', label: 'Crew', description: 'Wardrobe, HMU, art, continuity & production crew.',
     tiles: [
       { name: 'Look reviews', what: 'Mark up looks', href: LOOKS },
       { name: 'Scene Studio', what: 'Scenes and who is in them', href: '/scene' },
@@ -73,7 +74,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'director', label: 'Director', description: 'Review and approve looks.',
+    key: 'director', label: 'Director', description: 'Review and approve looks, scene by scene.',
     tiles: [
       { name: 'Look reviews', what: 'Approve looks', href: LOOKS },
       { name: 'Projects', what: 'Every production', href: '/projects' },
@@ -82,7 +83,7 @@ export const ROLES: readonly RoleDef[] = [
     ],
   },
   {
-    key: 'student', label: 'Student', description: 'Learners: assignments, moodboards and community.',
+    key: 'student', label: 'Student', description: 'Learners — assignments, moodboards & community.',
     tiles: [
       { name: 'Students Workspace', what: 'Assignments and community', href: '/students' },
       { name: 'Mood board', what: 'Reference boards', href: '/moodboards' },

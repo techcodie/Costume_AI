@@ -32,10 +32,36 @@ const PAIRS: readonly (readonly [string, string])[] = [
   ['--on-accent', '--highlight-title'], ['--on-accent', '--highlight-ink'],
   ['--warn-ink', '--warn-bg'], ['--warn-ink', '--surface'],
   ['--good-ink', '--good-bg'], ['--good-ink', '--surface'],
+  /*
+   * THE NEW LOOK (Update 5, Prompt 17.3). Each role's ink on its own tile and
+   * on the surface, and body text on each tile (a role card's description);
+   * text on the glass panel's effective colour; navy on the gold pill.
+   */
+  ...['house', 'designer', 'tailor', 'freelancer', 'cast', 'crew', 'director', 'student'].flatMap((r) => [
+    [`--role-${r}-ink`, `--role-${r}-tile`], [`--role-${r}-ink`, '--surface'], ['--ink-body', `--role-${r}-tile`],
+  ] as const),
+  ['--ink', '--glass-solid'], ['--ink-body', '--glass-solid'],
+  ['--pill-gold-ink', '--pill-gold-bg'],
+];
+
+/**
+ * THE BRAND PANEL AND THE AI PILL: text over a gradient, so each pair is
+ * measured at the gradient's two ends. The scrim's darkest end is the deep
+ * navy itself; its lightest is `#1e3350`, the scrim at 70% over the brightest
+ * frame of the reel (the pack's Appendix C) — a measured point of a gradient,
+ * not a token, so it is written here as a colour. White text is a literal for
+ * the same reason: nothing paints these in a theme's ink.
+ */
+const SCRIM_LIGHTEST = '#1e3350';
+const GRADIENT_PAIRS: readonly (readonly [string, string])[] = [
+  ...['#ffffff', '--brand-gold', '--brand-ivory', '--brand-chip-ink'].flatMap((fg) => [
+    [fg, '--brand-navy-deep'], [fg, SCRIM_LIGHTEST],
+  ] as const),
+  ['#ffffff', '--pill-ai-from'], ['#ffffff', '--pill-ai-to'],
 ];
 
 /** Large text only (WCAG AA large: 3:1). `--highlight-title` is the italic
- *  half of a 30px page title and nothing smaller — see lib/tokens.ts. */
+ *  half of a 34px page title and nothing smaller — see lib/tokens.ts. */
 const LARGE_PAIRS: readonly (readonly [string, string])[] = [
   ['--highlight-title', '--ground'], ['--highlight-title', '--surface'],
 ];
@@ -62,7 +88,11 @@ async function tokens(page: Page, names: readonly string[]): Promise<Record<stri
   }, [...names]);
 }
 
-const NAMES = [...new Set([...PAIRS.flat(), ...LARGE_PAIRS.flat()])];
+const NAMES = [...new Set([...PAIRS.flat(), ...GRADIENT_PAIRS.flat(), ...LARGE_PAIRS.flat()])]
+  .filter((n) => n.startsWith('--'));
+
+/** A token's value as the page computed it, or a literal colour as written. */
+const valueOf = (t: Record<string, string>, n: string): string => (n.startsWith('#') ? n : t[n] ?? '');
 
 test.describe('the themes', () => {
   test('every theme takes, and its text meets AA on every ground it is painted on', async ({ page, context }) => {
@@ -86,9 +116,9 @@ test.describe('the themes', () => {
         expect(t[name], `${theme.key} ${name} is a six-digit colour`).toMatch(/^#[0-9a-f]{6}$/i);
       }
       grounds.add(t['--ground'] ?? '');
-      for (const [fg, bg] of PAIRS) {
-        const ratio = contrast(t[fg] ?? '', t[bg] ?? '');
-        if (ratio < 4.5) failures.push(`${theme.key}: ${fg} ${t[fg]} on ${bg} ${t[bg]} = ${ratio.toFixed(2)}`);
+      for (const [fg, bg] of [...PAIRS, ...GRADIENT_PAIRS]) {
+        const ratio = contrast(valueOf(t, fg), valueOf(t, bg));
+        if (ratio < 4.5) failures.push(`${theme.key}: ${fg} ${valueOf(t, fg)} on ${bg} ${valueOf(t, bg)} = ${ratio.toFixed(2)}`);
       }
       for (const [fg, bg] of LARGE_PAIRS) {
         const ratio = contrast(t[fg] ?? '', t[bg] ?? '');

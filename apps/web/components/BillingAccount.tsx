@@ -95,7 +95,7 @@ export function BillingAccount(): React.ReactElement {
             : (
               <>
                 <p data-testid="billing-plan">
-                  <span className="plan__cur" style={{ background: usage.plan.colour }}>{usage.plan.name}</span>{' '}
+                  <span className="plan__cur" style={{ '--pc': usage.plan.colour } as React.CSSProperties}>{usage.plan.name}</span>{' '}
                   {usage.status === 'trialing' && usage.trialDaysLeft !== null ? `Trial · ${usage.trialDaysLeft} ${usage.trialDaysLeft === 1 ? 'day' : 'days'} left` : null}
                   {usage.readOnly ? 'Read-only' : null}
                   {usage.paying && usage.currentPeriodEnd !== null

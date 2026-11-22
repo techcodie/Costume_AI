@@ -98,7 +98,7 @@ function Projects({ houseId, houseName, retired, productions }: {
       {productions.map(({ project: p }) => (
         <li key={p.id}>
           <Link className="dhp__card" href={hrefFor('production', p.id)} data-testid="house-project" data-project={p.id}>
-            <ProjectPoster title={p.title} cover={p.coverUrl} size="lg" />
+            <ProjectPoster title={p.title} cover={p.coverUrl} size="lg" type={p.contentType} />
             <span className="dhp__card-body">
               <span className="dhp__tags">
                 {p.contentLabel === null ? null : <span className="prj__tag">{p.contentLabel}</span>}

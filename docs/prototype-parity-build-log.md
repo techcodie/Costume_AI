@@ -5483,6 +5483,351 @@ suite after the last migration change (constraints and RLS were run), the full w
 suite, Prompts 1–14's specs other than the four changed ones, `test:no-skips`, the corpus, the parser
 and llm suites. CI did not run (the workflow is disabled).
 
+## Prompt 17 (Update 5) — the new look: one design system, applied to every screen
+
+Branch `web/u5-17-new-look`, cut from `web/u5-14-body-and-fit` at `3f292a9` (Prompts 1–14), built
+on 23 November in parallel with Prompts 15 and 16 (other workers), one Playwright run at a time
+across the workers. No migration (Appendix B gives 17 none).
+
+**Step 0 — what exists today, on `3f292a9`.**
+
+- The default theme is Prussian & Ochre: `:root` of `app/globals.css`, mirrored by `lib/tokens.ts`
+  (COLOR, SIZE, SPACE, RADIUS) and guarded by `tests/tokens-mirror-the-stylesheet.spec.ts`. The page
+  title was 30px, `--size-h2` 24px, `--size-h3` 19px. No role, brand, glass, pill, shadow, focus or
+  motion tokens.
+- `app/themes.css` holds Studio, Mist, Atelier, Noir, Pastel and Marigold — Update 4's "new look"
+  theme (plum and marigold, a gradient button, a thread under titles). `tests/themes.spec.ts`
+  measured 28 text/ground pairs in each of the seven themes.
+- Stylesheets: `globals.css` 9,948 lines, `ux.css` 750, `parity.css` 2,827, `themes.css` 314 (`wc -l`).
+  `class-prefixes-are-registered` read the first three; `breakpoints-are-the-chosen-four` allowed
+  700/900/1280/1700, 767/1023 and the computed 1180.
+- The Menu bar (D41's three groups since 13a/13b) wrapped "Prepare a proposal" onto a second row at
+  1440px (and at 1400px, where the coordinator saw four rows of chrome on the merged tree, which
+  pushed a body spec's content down). Its icons were line icons shown only from 1700px; Search's
+  name ("Search") differed from its tooltip ("Search or jump to… (⌘K)"), and Help's ("Help") from
+  its tooltip ("Help on this page").
+- No Fluent icons, `FluentIcon`, `@axe-core/playwright`, or `menu-one-row`, `visual-tour` and
+  `accessibility` specs. Buttons had a `#0f2743` border; page tabs were filled navy pills; selected
+  chips filled navy; field labels were 10.5px uppercase kickers.
+- Fonts load from Google Fonts by `<link>` in the root layout (Fraunces, Inter, JetBrains Mono), and
+  each other theme's faces by a link THEME_BOOT adds.
+
+**Checklist**
+
+- [x] 17.3 Tokens — role colours, brand panel, glass, pills, elevation, focus, motion, the type scale
+      and radii, in `:root` and `lib/tokens.ts` together; Noir's dark variants; `themes.spec` PAIRS
+- [x] 17.4 Fluent Emoji "Color" SVGs vendored with `LICENSE` and `manifest.json`; `FluentIcon`
+- [x] 17.5 The shell — sidebar, a one-row Menu bar by measured folds, one compact notices row, the page
+      head, the floating helper, the Scripts tab and toasts
+- [x] 17.6 The components, restyled once in `app/look.css`
+- [x] 17.8 `accessibility.spec.ts` (axe on the sign-in and ten pages in two themes, tooltips, reduced
+      motion) and `menu-one-row.spec.ts`
+- [~] 17.7 Every screen — through the shared classes and components; the visual tour walks all 99
+      routes at 1440 and 390px green (f3); what the review found is fixed (below). Per-screen copy
+      and one-primary passes, and Prompts 15–16's surfaces, are left (see "Left for after 15 and 16")
+
+**Decisions taken during Update 5 (Prompt 17).**
+
+- The restyle lives in a new stylesheet, `app/look.css`, imported after `parity.css` and before
+  `themes.css`, not spread through `globals.css`/`ux.css`/`parity.css`: Prompts 15 and 16 edit those
+  in parallel, and one file merges as one thing and can be reviewed or reverted as one. Tokens are
+  where 17.3 puts them (`:root` and `lib/tokens.ts`). The two guards that read stylesheets now read
+  `look.css` too.
+- 17.3's `--size-h2: 22px` and `--size-h3: 18px` already existed (24px and 19px). The pack lists
+  them as the new scale, so they moved; "keep the existing ones" is read as keeping the other size
+  tokens. `--size-page-title` now points at `--size-display-3` (34px) rather than holding a second
+  literal; `SIZE.display` (30px, rendered nowhere) went. `--space-4xl: 40px` was declared for the
+  sign-in's gutters, so the mirror spec's `VOCABULARY_ONLY` is now empty (kept as a mechanism).
+- Noir gets dark role tiles under light inks (lowest 8.23:1, computed before writing), dark glass and
+  deeper shadows; the other themes inherit `:root`'s pastel tiles (lowest 5.29:1 on every light
+  surface). The brand panel and the two pills are the same in every theme. `themes.spec` measures
+  each role's ink on its tile and on the surface, body text on each tile, ink and body on
+  `--glass-solid` (the glass's measured effective colour, also its fallback ground where
+  `backdrop-filter` is missing), navy on the gold pill, and — at both ends of each gradient — white,
+  gold, ivory and chip text on the scrim (`#0e1a2b` and Appendix C's `#1e3350`) and white on the AI
+  pill.
+- Icons: 43 Fluent SVGs — the 18 areas and 8 roles 17.4 names (sparkles and clapper board serve
+  both), the sign-in's bar chart and scroll, and one per section for empty states, from the HTML's
+  section banners' first emoji (`SB`; `lib/area-icons.ts`, the banners' 💡 as the fallback).
+  PageShell sets the section's icon as `--area-icon`, and `.panel--empty` draws it at 48px, so every
+  empty state carries one without each screen naming it.
+- The Menu bar's folds are CSS media queries at 1280/1440/1600px (`menubar__link--fold-*`,
+  `menubar__more--to-*`), so the server draws one markup and no width is read in script. A folded
+  link stays in the bar hidden, keeping its test id and `aria-current`; its twin in More carries
+  neither, so "one item is current" stays one element. 1440px and 1600px join the chosen
+  breakpoints, deliberately, as the bar's measured folds. The bar's labels are Inter in every theme
+  (17.5's "12.5px Inter 600"), so its fit does not change with a theme's face.
+- Measured on the dev stack: at 1600px the set needed 17px more than the bar had, which was Search's
+  ⌘K hint (30px); the hint now shows from 1700px (its name and tooltip say ⌘K at every width).
+- The plan banner (Prompt 11) and the care strip (Prompt 12) share one 32px row (`pageshell__notices`,
+  a small PageShell change), so the top of a page is the bar, that row and the breadcrumb — the
+  coordinator's four-row finding.
+- The current sidebar item is navy on `--surface` with the gold bar, not on `--panel`: the rail's own
+  ground is `--panel`, so a `--panel` item would vanish into it (Figure 6 draws it raised).
+- The plan chip stays in the profile block: preview36's `.plan-chip` sits under the name there, and
+  the HTML decides places (A.2); 17.5 lists it in the brand block.
+- Under 700px the 📜 Scripts tab leaves the page's edge and "Scripts" appears in More, opening the
+  same pane (`OPEN_SCRIPTS_EVENT`); the helper button shrinks to ✦ with its label visually hidden, so
+  its name stays "Costume AI", as its new tooltip says.
+- Tabs became text tabs with the gold underline; `.ptabs` is sticky (parity.css), so it keeps the
+  page's ground behind it.
+- KPI cards keep the approved design's navy-then-ochre alternation, moved from the left edge to the
+  3px top rule: a generic tile cannot say which role a figure belongs to, so no role colour there.
+- Posters take the HTML's `posterBG` tones by the app's content-type keys (`feature`, `series`,
+  `ad_film`, plus `ott`/`web_series` should a studio add them); anything else is the HTML's fallback
+  navy. The gold tone gets a shade under the title so white text clears AA.
+- The gold pill (`.button--gold`) is worn by "Prepare a proposal", "Choose <plan>" and the sign-in's
+  primary, and nothing else.
+- The accessibility spec's tooltip rule covers every icon-only button that shows a tooltip; buttons
+  with no tooltip are left to axe's own `button-name`. "Icon-only" is read from what the button shows
+  (no letter or digit).
+- Fonts are not moved to `next/font` (17.5's "theme's fonts served locally"). The Menu bar draws in
+  Inter in every theme, the root layout loads Inter for every theme, and `menu-one-row` checks
+  `document.fonts.check('600 12.5px Inter')` after `document.fonts.ready`, so a run on a fallback face
+  fails rather than measuring the wrong widths. Moving every theme's faces to `next/font` changes the
+  root layout, THEME_BOOT and every theme block, and `preview22-look.spec` pins the h1's family name
+  — a change for its own commit, not folded into this one.
+
+**Outside facts, looked up on 23 November 2026.**
+
+- Fluent Emoji: github.com/microsoft/fluentui-emoji, commit `1ffb34c7` (24 Aug 2026, the head of
+  `main` that day), files `assets/<Name>/Color/<name>_color.svg`, MIT licence, "Copyright (c)
+  Microsoft Corporation" — read through the GitHub API and copied with the SVGs. Each SVG was scanned
+  for scripts, handlers and outside references before it was copied (none); `fluent-icons.spec.ts`
+  keeps that true.
+- `@axe-core/playwright` 4.14.0 (npm registry: published 15 Oct 2026, MPL-2.0, depends on
+  `axe-core ~4.14.0`), a dev dependency of `apps/web` — added because 17.8 asks for axe in the suite,
+  and pinned to that version.
+
+**Screens kept as they were, and screens restyled through shared components only.**
+
+- Scene Studio (`/scene` and its tabs) — Ritik's: tokens only, no markup or stylesheet of its own
+  touched. It inherits the new page title size, buttons and tabs through the shared classes.
+- `/settings` and `/admin/*` — restyled through shared components only; Prompt 16 is rebuilding
+  them. **Check after merging 16.**
+- The body view, fit card and fitting workspace (Prompt 14, techcodie's) — inherit the tokens and
+  shared classes; no body file was changed. 17.6's body-figure spec (fill `--panel`, outline 1.5px
+  `--accent`, gold measured markers) was not applied: the figure's colours are set inside the body
+  surface's own CSS and components, which this prompt does not edit.
+- The section guide's three tiles keep the HTML's emoji as text (13g); D26 would have them as Fluent
+  too, which needs ~20 more icons — left.
+
+**Left for after 15 and 16 merge.** The entity chip, Connected rail and next-step bar (17.6) style
+Prompt 15's components, which are not on this branch; the ⌘K palette, Needs you and Activity (17.7
+item 18) likewise. They inherit the tokens and shared classes; their own rules are a short follow-up
+once 15 lands. Settings and the platform console (item 19) as above.
+
+**Changes to Ritik's areas, for his review.**
+
+- `apps/api/src/accounts/roles.ts` — the eight descriptions are the HTML's `desc` word for word
+  (Prompt 18.4; data only, the route's shape unchanged), with the web's copy in `lib/roles.ts`.
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` for the what's-new
+  lines.
+- `apps/web/tests/scene-studio.spec.ts` — the navigation test at :458 opens at 1600px, where the
+  Menu bar still shows Marketplace (it folds into More below 1600px). No Scene Studio source changed.
+
+**Shared surfaces touched** (the repository's rules name them), for review:
+
+- `lib/tokens.ts` and the first `:root` of `app/globals.css` — tokens added (17.3); three sizes moved
+  (page title 30→34px through `--size-display-3`, h2 24→22px, h3 19→18px); `SIZE.display` removed;
+  `--space-4xl` and `--radius-pill` declared; a reduced-motion `:root` sets the durations to 1ms.
+  The page title's comment updated. `app/themes.css` — Noir's dark variants.
+- `app/look.css` (new) and `app/layout.tsx` (imports it).
+- `components/`: `MenuBar.tsx` (Fluent icons, folds, More, short labels, Search's name, a `scripts`
+  prop), `PageShell.tsx` (the notices row, `--area-icon`, `scripts` to the bar), `ProposalPicker.tsx`
+  (the pill's two labels and Fluent icon), `ScriptsTab.tsx` (`OPEN_SCRIPTS_EVENT`, Fluent icon),
+  `CostumeAiHelper.tsx` (the button's label and tooltip), `HelpPanel.tsx` (the compact button's name),
+  `DesignerHouse.tsx` (`ProjectPoster` takes `type`), `PlanChoose.tsx` (the gold pill),
+  `BillingAccount.tsx` (the plan pill's colour by `--pc`), new `FluentIcon.tsx`.
+- Screens (minimal JSX): `app/designer/page.tsx` (the tiles' notes as `<dd>`), `app/plans/page.tsx`
+  (the plan pill's colour by `--pc`), `app/houses/[id]/page.tsx` (poster type).
+- Tests: `themes`, `tokens-mirror-the-stylesheet`, `class-prefixes-are-registered`,
+  `breakpoints-are-the-chosen-four` (read `look.css`; 1440/1600 added), `shop`, `talent-market`,
+  `scene-studio` (open at 1600px where they click the bar's right-hand links).
+- `apps/web/package.json` and `pnpm-lock.yaml` — `@axe-core/playwright` (one line, keys unsorted).
+
+**Found, not fixed.**
+
+- `ux.css` keeps the old account-page rules (`acct__page`, `acct__brand`, `acct__title`, `acct__tabs`,
+  `acct__tab`, `acct__roles`, `acct__role`, `acct__form`, `acct__questions`, `acct__multi`,
+  `acct__chip`) that nothing renders since Prompt 18's form; the family is still used, so the guard is
+  green. Left: removing them is an edit to a shared stylesheet others are editing today.
+- The section guide's tiles draw platform emoji (above).
+- Every page asks `GET /api/dev-login` whether the development sign-in is live, and a production
+  build answers 404 — a designed refusal that still logs a console error on every page. Answering
+  200 with "not live" would keep consoles clean; the shim is safety code (`lib/dev-login.ts`), so it
+  is left, and the visual tour names the 404 as a designed answer.
+- `.phx__input`'s `flex: 1 1 16rem` (globals.css) is the root of the tall-field bug; look.css caps
+  single-line fields at 48px rather than changing the shared rule others rely on in rows.
+
+**Mutation check** (one for the prompt, on the rule that matters most: the Menu bar is one row from
+1024px). In one Playwright run with Prompt 18's (`scratchpad/p17/m17.log`, `3 failed`), the folds
+were switched off — `.menubar__link--fold-1280, .menubar__link--fold-1600 { display: inline-flex; }`
+in `app/look.css`, so every link shows at every width — then restored (`git status` clean
+afterwards):
+
+| broken on purpose | what went red, quoted |
+|---|---|
+| the right-hand links never fold | `menu-one-row.spec.ts:60` — `"prussian @1024: 416px of the bar pushed off its end"`, `"prussian @1280: 295px …"`, `"prussian @1440: 210px …"`, the same three rows for every theme (and none at 1600 or 1700px, where the set fits); `menu-one-row.spec.ts:94` — `getByTestId('workspace-shop') Expected: hidden Received: visible` at 1440px |
+
+**What the session reviewed (17.7).** On a dev stack with the demo seed (its own ports, stopped
+before the e2e runs): the shell at 1024, 1280, 1400, 1440 and 1600px (the bar measured at each);
+Designer House, Plans, Characters and Designer House · Projects at 1440px; 35 routes at 390px for
+sideways scroll (the first 14 measured 0px before the screenshot script stalled on a tall page). Then
+the visual tour's own screenshots (`test-results/visual-tour/`, copied to
+`scratchpad/p17/f1-test-results/`): Characters' empty state (the section's Fluent icon at 48px),
+New production, Settings and the Image workspace at 390px. Fixed from what was seen: the bar's items
+sliding under its tools below 1024px, the section banner guide at narrow widths, a missing favicon
+(a 404 on every route), and `.phx__input` taking a 16rem height in flex columns (Image workspace,
+Settings' Students form) with the Size select pushing the page 24px sideways at 390px.
+
+**Runs** — every line copied from its runner in this session; e2e runs one at a time under the
+shared lock, each run's `test-results/` copied to `scratchpad/p17/<run>-test-results/` before
+anything else ran.
+
+```
+apps/web  playwright, file-only guards (no stack): tokens-mirror-the-stylesheet fluent-icons
+          class-prefixes-are-registered breakpoints-are-the-chosen-four
+  8 passed (671ms)
+apps/web  playwright (b1): themes menu-one-row accessibility sign-in shop talent-market
+          scene-studio:458 preview22-look chrome navigation proposal-picker ai-helper scripts-tab
+          help-guides-current no-page-scrolls-sideways
+  4 failed
+  54 passed (4.7m)
+          the failures: accessibility ×3 (role cards' label in name; plan pill, tag and chip
+          contrast; a fading toast; an unmarked link; Designer House's <dl>; Help's name) — fixed in
+          8e5d843; sign-in.spec.ts:302, the reel never appeared after a pre-hydration 404 — fixed in
+          24997ea
+apps/web  playwright (b2): accessibility sign-in accounts designer-home plans-billing class-prefixes
+  5 failed
+  35 passed (3.2m)
+          the failures: accounts.spec ×5, each at the sidebar check — "size-universe" missing from
+          the spec's own EVERYONE (stale since 13f; the sign-ups and the invitation sign-up through
+          the new form all passed). Fixed on the combined branch by 730e15f, merged here in 6495ef9
+apps/web  playwright (m17, the two mutations applied — see the tables)
+  3 failed
+apps/web  playwright (f1, after merging web/u5-14-body-and-fit): themes tokens-mirror fluent-icons
+          class-prefixes breakpoints menu-one-row accessibility sign-in accounts designer-home
+          plans-billing shop talent-market scene-studio:458 preview22-look chrome navigation
+          proposal-picker designer-house-projects ai-helper scripts-tab help-guides-current
+          no-page-scrolls-sideways visual-tour
+  2 failed
+  91 passed (6.3m)
+          the failures: the visual tour at both widths — a 404 for /favicon.ico on every route, and
+          /image-workspace 24px sideways at 390px — fixed in d5d3f1b
+apps/web  playwright (f2): visual-tour class-prefixes
+  2 failed
+  3 passed (3.9m)
+          the failures: only designed answers — GET /api/dev-login 404 (the shim's off answer) and
+          /api/admin/* 403 for a non-admin — now named in the tour (840c78d)
+apps/web  playwright (f3): visual-tour accessibility no-page-scrolls-sideways
+visual tour @1440: 99 routes, 105 designed 4xx answers let through (dev-login probe, admin refusals)
+visual tour @390: 99 routes, 105 designed 4xx answers let through (dev-login probe, admin refusals)
+  8 passed (4.1m)
+pnpm typecheck (after the merge)
+ Tasks:    9 successful, 9 total
+```
+
+**Not run on this branch** (the user's build-first decision; the lead runs the full suites once
+everything is merged): the full web suite; the body suite (no body file changed); the API, db, parser
+and llm vitest suites (the API change is the eight description strings and the regenerated guides;
+no API test asserts either); `pnpm test:no-skips`; the corpus. f1's batch is the last run that
+covered `themes`, `sign-in`, `accounts`, `menu-one-row` and the rest; f3 re-ran the tour, axe and
+sideways after the last two CSS commits (`0e6717c`, `840c78d`). CI did not run (the workflow is
+disabled on GitHub).
+
+## Prompt 18 (Update 5) — the sign-in, with video on the navy panel
+
+Built on the same branch after Prompt 17 (the coordinator's assignment), so it is in this branch's
+history rather than `web/u5-18-sign-in`.
+
+**Step 0.** Prompt 6 built `/sign-in` as tabs first (Sign in by default; the role grid only on
+Create account), in a narrow `acct__page` column with no brand panel, video or reel. `AccountPage`
+framed /sign-in, /sign-up/[persona], /verify, /forgot, /reset/[token] and /invite/[token].
+`tests/sign-in.spec.ts` had its four tests; `accounts.spec.ts` drove sign-up from
+`/sign-in?tab=signup`. The API's role descriptions were Prompt 6's rewording, not the HTML's.
+`DEMO_MODE` is retired here: set, it is a boot failure (`lib/dev-login.ts`).
+
+**Checklist**
+
+- [x] 18.1 Layout — `minmax(380px, 36%) 1fr`, full height; the navy panel; the glass over the
+      poster, blurred and lightened
+- [x] 18.2 The navy panel's content, the copy as written
+- [x] 18.3 The video (env URLs, read at request time) and `HeroReel`
+- [x] 18.4 The glass panel — Inside the studio, the title, the roles grid (roving tabindex), the
+      footer and the help popover
+- [x] 18.5 After choosing a role — the HTML's form
+- [x] 18.6 Small screens — the 260px and 200px banners
+- [x] 18.7 Tests
+
+**Decisions taken during Update 5 (Prompt 18).**
+
+- The roles come first, as the HTML and Figures 7–8 do. Signing in still takes only the email and the
+  password; the role chosen is a guide and the account decides where it lands. The four existing
+  sign-in tests each pick a role first; `accounts.spec` picks the persona's card before signing in
+  again.
+- `AccountPage` became the gate for every signed-out page, so /sign-up, /invite, /verify, /forgot and
+  /reset share the panel and the glass. The sign-in and sign-up pages pass no title: the form names
+  itself ("Sign in to CostumeAI" over the roles, the role's name over its form); on an invitation the
+  page's title is the h1 and the role's name an h2.
+- The video is started from script, not by an `autoplay` attribute: a server-rendered `autoplay`
+  would start it before the page could know about reduced motion, and under reduced motion it must
+  never start. Nothing starts until that is known. A video whose sources failed before hydration is
+  detected from the element's network state (found by the canvas-reel spec on its first run) and
+  gives way to the reel.
+- The video URLs are read on the server at request time (`heroVideo()`), so changing the video is an
+  environment change, not a rebuild.
+- In the e2e suite the URLs point at fake object storage (`fake-sources.mts` `brand/`), which answers
+  404 until a spec puts a video there — so every other spec exercises the fallback reel. The spec
+  records its own short WebM in the browser (`MediaRecorder` over a canvas) and uploads it: no video
+  is committed, and no route is intercepted.
+- The role card's button holds only the title, its `::after` covering the card: the name must be the
+  title alone and axe's label-in-name rule (WCAG 2.5.3) refuses a button whose visible text is title
+  and description. The ring is on the whole card.
+- Descriptions are not clamped to two lines (17.6): the HTML's sentences need three at this width
+  (Figure 7 draws three), and a clamped role description hides what the role does.
+- The headline sizes ease below 1600px (`clamp`) so "Every film industry." keeps one line in the 36%
+  column at 1440px; the 48px value holds from 1600px.
+- Under 700px the banner keeps the motion control with the logo and headline: moving content needs
+  its pause at every width (WCAG 2.2.2), which outranks "logo and headline only".
+- "5 quick questions for <role>s" is drawn in `--ink-label`, not the mockup's `--highlight-title`:
+  that ochre is for large text only (3.76:1).
+- The "Continue with the demo <role> account" link is not drawn: it appears only with `DEMO_MODE=1`,
+  and `DEMO_MODE` is retired.
+- Inside the studio's tooltips are the HTML's banner sentences where 13g kept them as true
+  (Community, Marketplace) and each page's own purpose line otherwise (D42). The roles an area lights
+  come from what each role sees (`ROLE_NAV`; a designer sees everything); Proposals also lights the
+  Production House, which accepts or declines proposals in its portal (D36).
+
+**The video's source and licence.** The app ships no video. The placeholder reel is the pack's own
+(`CostumeAI-Update-5/video/`: `hero-reel.webm` VP9 379 KB, `hero-reel.mp4` H.264 937 KB,
+`hero-reel-poster.jpg` 32 KB; 1280×720, 12 s, no audio), drawn frame by frame from the pack's own
+canvas design (`mockups/reel.js`), so it carries no third-party footage or licence. It is to be
+uploaded to object storage as `brand/hero-<version>.*` with `NEXT_PUBLIC_HERO_VIDEO_WEBM`,
+`NEXT_PUBLIC_HERO_VIDEO_MP4`, `NEXT_PUBLIC_HERO_POSTER` and `NEXT_PUBLIC_HERO_CREDIT` set (Appendix F
+item 9, Appendix G); until then the panel draws `HeroReel`, the same design on a canvas. Nothing was
+uploaded from this session.
+
+**Outside facts, looked up on 23 November 2026.** WCAG 2.2.2 (w3.org/WAI/WCAG22/Understanding/
+pause-stop-hide.html): moving content that starts automatically, lasts more than five seconds and sits
+beside other content needs a way to pause, stop or hide it. MDN's autoplay guide
+(developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay): autoplay blocking does not apply to a
+video with no audio track or a muted one, and `playsinline` is what Safari needs to autoplay inline.
+
+**Mutation check** (on the rule that matters most: with reduced motion asked for, the video never
+starts). Run together with Prompt 17's (`scratchpad/p17/m17.log`): `BrandPanel` was made to ignore
+reduced motion (`setPaused(false)` in place of reading `prefers-reduced-motion`), then restored.
+
+| broken on purpose | what went red, quoted |
+|---|---|
+| the panel ignores reduced motion | `sign-in.spec.ts:278` — `getByTestId('hero-motion') Expected: "Play motion" Received: "Pause motion"` |
+
+**Runs.** Prompt 18's specs ran in the same batches as Prompt 17's (above): `sign-in.spec.ts` in b1
+(its four tests and nine new ones; one red, the reel after a pre-hydration 404, fixed), b2 and f1
+(all green on the merged tree), its reduced-motion test in m17 (red under the mutation, as
+required), `accessibility.spec.ts`'s sign-in test in b2, f1 and f3, and `accounts.spec.ts` in f1
+(green after the merge).
+
 ## Prompt 19 (Update 5) — hardening, launch, and retiring the browser store
 
 Branch `ops/u5-19-launch`, cut from `web/u5-14-body-and-fit` at `3f292a9` (Prompts 1–14), built on 23
@@ -5804,3 +6149,4 @@ into the hidden form, so nothing is broken for users.
 suites (Prompt 6's and Prompt 16's tests cited above included), the full web suite, the body suite, every
 spec but the eight above, `test:no-skips`, the corpus, the parser and llm suites; the full production
 images; and the restore drill. CI did not run (the workflow is disabled).
+

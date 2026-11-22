@@ -29,10 +29,14 @@ function typeAndHouse(p: ProjectSummary): string {
   return [p.contentLabel, p.houseName].filter((x): x is string => x !== null && x !== '').join(' · ') || 'No type or production house set';
 }
 
-/** The production's cover, or its initials where none was uploaded. */
-export function ProjectPoster({ title, cover, size }: { title: string; cover: string | null; size: 'sm' | 'lg' }): React.ReactElement {
+/**
+ * The production's cover, or its initials where none was uploaded — on the
+ * HTML's poster ground for its content type (`posterBG`; Update 5, Prompt
+ * 17.6), coloured in app/look.css by `data-type`.
+ */
+export function ProjectPoster({ title, cover, size, type = null }: { title: string; cover: string | null; size: 'sm' | 'lg'; type?: string | null }): React.ReactElement {
   return (
-    <span className={`dhp__poster dhp__poster--${size}`}>
+    <span className={`dhp__poster dhp__poster--${size}`} data-type={type ?? undefined}>
       {cover === null ? <span aria-hidden="true">{initials(title)}</span> : <img src={cover} alt="" />}
     </span>
   );
@@ -74,7 +78,7 @@ function ProjectsStrip({ read }: { read: Loaded<ProjectSummary[]> }): React.Reac
           {read.value.map((p) => (
             <li key={p.id}>
               <Link className="dhp__strip-card" href={hrefFor('production', p.id)} data-testid="designer-strip-project" data-project={p.id}>
-                <ProjectPoster title={p.title} cover={p.coverUrl} size="sm" />
+                <ProjectPoster title={p.title} cover={p.coverUrl} size="sm" type={p.contentType} />
                 <span className="dhp__strip-text"><b>{p.title}</b><small>{typeAndHouse(p)}</small></span>
               </Link>
             </li>
@@ -99,7 +103,7 @@ export async function HouseProjectCards(): Promise<React.ReactElement> {
       {read.value.map((p) => (
         <li key={p.id}>
           <Link className="dhp__card" href={hrefFor('production', p.id)} data-testid="designer-project-card" data-project={p.id}>
-            <ProjectPoster title={p.title} cover={p.coverUrl} size="lg" />
+            <ProjectPoster title={p.title} cover={p.coverUrl} size="lg" type={p.contentType} />
             <span className="dhp__card-body">
               <span className="dhp__tags">
                 {p.contentLabel === null ? null : <span className="prj__tag">{p.contentLabel}</span>}

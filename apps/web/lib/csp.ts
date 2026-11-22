@@ -69,7 +69,8 @@ export interface CspConfig {
   /**
    * CSP_TEST_ORIGIN — tests only. The e2e suite's stand-in for Razorpay, Pexels,
    * Freepik and Pinterest (apps/web/tests/fake-sources.mts) serves the checkout
-   * script and the stock and pin pictures from one local origin. Accepted only
+   * script and the stock and pin pictures from one local origin, and the
+   * sign-in's video and poster from its fake `brand/` store. Accepted only
    * as a loopback http origin, so a slip in a real deployment cannot widen the
    * policy past the visitor's own machine.
    */
@@ -174,7 +175,8 @@ export function contentSecurityPolicy(config: CspConfig & { nonce: string }): st
     ['style-src', ["'self'", "'unsafe-inline'", GOOGLE_FONTS_CSS]],
     ['font-src', ["'self'", GOOGLE_FONTS_FILES]],
     ['img-src', ["'self'", 'data:', 'blob:', ...storage, YOUTUBE_THUMBNAILS, PEXELS_IMAGES, FREEPIK_IMAGES, PINTEREST_IMAGES, ...test]],
-    ['media-src', ["'self'", 'blob:', ...storage]],
+    // The sign-in's video lives on the storage domain (Prompt 18.3, NEXT_PUBLIC_HERO_*); in the suite, on the stand-in.
+    ['media-src', ["'self'", 'blob:', ...storage, ...test]],
     // data: — the merchandise mockup is a canvas's data: URL, read back with fetch to upload it (MerchProductionPanel).
     ['connect-src', ["'self'", 'data:', ...storage, RAZORPAY_API, ...test]],
     ['frame-src', [...storage, RAZORPAY_CHECKOUT, RAZORPAY_API, YOUTUBE_PLAYER]],

@@ -77,7 +77,7 @@ export function PlanChoose({ plan, mode, why, currentKey, periodEnd, gstPercent 
   if (mode === 'disabled') {
     return (
       <>
-        <button type="button" className="button button--primary plan__go" disabled aria-describedby={`plan-why-${plan.key}`} data-testid="plan-choose" data-mode="disabled">
+        <button type="button" className="button button--gold plan__go" disabled aria-describedby={`plan-why-${plan.key}`} data-testid="plan-choose" data-mode="disabled">
           Choose {plan.name} <span aria-hidden="true">→</span>
         </button>
         <p className="plan__why" id={`plan-why-${plan.key}`} data-testid="plan-why">{why}</p>
@@ -132,7 +132,7 @@ export function PlanChoose({ plan, mode, why, currentKey, periodEnd, gstPercent 
 
   return (
     <>
-      <button type="button" className="button button--primary plan__go" onClick={() => { setOpen(true); setProblem(null); }} disabled={busy} data-testid="plan-choose" data-mode={mode}>
+      <button type="button" className="button button--gold plan__go" onClick={() => { setOpen(true); setProblem(null); }} disabled={busy} data-testid="plan-choose" data-mode={mode}>
         Choose {plan.name} <span aria-hidden="true">→</span>
       </button>
       {open ? (
