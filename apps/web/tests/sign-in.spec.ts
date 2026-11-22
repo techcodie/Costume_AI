@@ -26,13 +26,25 @@
  * server is allowed to boot. It is a test credential for a throwaway database,
  * in the open on purpose: there is nothing behind it.
  */
-import { expect, test } from '@playwright/test';
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+import { API_ORIGIN, FAKE_SOURCES_ORIGIN } from './ports';
 
 const EMAIL = 'e2e@costume.test';
 const PASSWORD = 'e2e-sign-in-password';
 
 /** The three the app reads. All must arrive, or the session is not a session. */
 const COOKIES = ['costume_token', 'costume_org', 'costume_project'];
+
+/**
+ * UPDATE 5, PROMPT 18: THE ROLES COME FIRST, as the HTML's sign-in does. The
+ * form opens for a chosen role; signing in still takes only the email and the
+ * password, and the account decides where it lands.
+ */
+async function chooseRole(page: Page, role = 'designer'): Promise<void> {
+  await page.locator(`[data-testid="account-role"][data-role="${role}"]`).click();
+}
 
 test.describe('signing in', () => {
   /*
@@ -52,6 +64,8 @@ test.describe('signing in', () => {
     await page.goto('/scene');
     await expect(page.getByTestId('sign-in-link')).toHaveAttribute('href', '/sign-in?next=%2Fscene', { timeout: 15_000 });
     await page.getByTestId('sign-in-link').click();
+    await expect(page.getByTestId('account-role')).toHaveCount(8, { timeout: 15_000 });
+    await chooseRole(page);
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('sign-in-email')).toBeVisible();
     await expect(page.getByTestId('sign-in-password')).toBeVisible();
@@ -61,6 +75,7 @@ test.describe('signing in', () => {
 
   test('correct credentials give a session and the page behind it', async ({ page, context }) => {
     await page.goto('/sign-in?next=%2Fscene');
+    await chooseRole(page);
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
 
     /*
@@ -98,6 +113,7 @@ test.describe('signing in', () => {
 
   test('a wrong password shows ONE generic message and no session', async ({ page, context }) => {
     await page.goto('/sign-in?next=%2Fscene');
+    await chooseRole(page);
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('sign-in-email').fill(EMAIL);
@@ -125,6 +141,7 @@ test.describe('signing in', () => {
 
   test('a wrong EMAIL is answered exactly like a wrong password', async ({ page }) => {
     await page.goto('/sign-in?next=%2Fscene');
+    await chooseRole(page);
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('sign-in-email').fill('someone-else@costume.test');
@@ -139,5 +156,193 @@ test.describe('signing in', () => {
      * more helpful than the other.
      */
     await expect(error).toHaveText(/^Email or password is incorrect\.?$/i);
+  });
+});
+
+/*
+ * ══ UPDATE 5, PROMPT 18 — THE SIGN-IN AS FIGURES 7 AND 8 DRAW IT ══
+ *
+ * The eight roles from the API, the keyboard over them, five questions for
+ * every role, the video on the navy panel and its pause, reduced motion, the
+ * claims that are not made, no sideways scroll, and axe on the form.
+ */
+const ROLE_ORDER = ['production', 'designer', 'tailor', 'freelancer', 'cast', 'crew', 'director', 'student'];
+const VIDEO = `${FAKE_SOURCES_ORIGIN}/brand/hero-e2e.webm`;
+
+/** A short WebM, recorded in the browser from a canvas: a test makes its own video and commits none. */
+async function putTestVideo(page: Page): Promise<void> {
+  await page.goto('/sign-in');
+  const bytes = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 90;
+    const g = c.getContext('2d');
+    if (g === null) throw new Error('no 2d context');
+    const stream = c.captureStream(15);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' });
+    const parts: Blob[] = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const done = new Promise<void>((resolve) => { rec.onstop = () => resolve(); });
+    rec.start();
+    for (let i = 0; i < 24; i += 1) {
+      g.fillStyle = `rgb(${20 + i * 4}, 38, 64)`; g.fillRect(0, 0, 160, 90);
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    rec.stop();
+    await done;
+    const buf = new Uint8Array(await new Blob(parts, { type: 'video/webm' }).arrayBuffer());
+    return Array.from(buf);
+  });
+  expect(bytes.length, 'the recorder produced no video').toBeGreaterThan(200);
+  const r = await page.request.put(VIDEO, { data: Buffer.from(bytes), headers: { 'content-type': 'video/webm' } });
+  expect(r.status()).toBe(201);
+}
+
+test.describe('the sign-in (Prompt 18)', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('eight role cards, the API’s roles in ROLE_ORDER, each with the HTML’s words', async ({ page, request }) => {
+    const api = await request.get(`${API_ORIGIN}/v1/roles`);
+    expect(api.status()).toBe(200);
+    const { roles } = await api.json() as { roles: { key: string; label: string; description: string }[] };
+    expect(roles.map((r) => r.key)).toEqual(ROLE_ORDER);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/sign-in');
+    const cards = page.getByTestId('account-role');
+    await expect(cards).toHaveCount(8);
+    const ids = await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-role') ?? ''));
+    expect(new Set(ids)).toEqual(new Set(ROLE_ORDER));
+    for (const r of roles) {
+      const card = page.locator(`[data-testid="account-role"][data-role="${r.key}"]`);
+      // The name is the title; the description is read as the description.
+      await expect(card).toHaveAccessibleName(r.label);
+      await expect(card).toHaveAccessibleDescription(r.description);
+    }
+    // Inside the studio: choosing Scene Studio lights the roles that use it, by identity.
+    await page.locator('[data-testid="signin-area"][data-area="scene"]').click();
+    const lit = await page.locator('[data-testid="account-role"][data-lit="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-role')));
+    expect(new Set(lit)).toEqual(new Set(['designer', 'director', 'crew']));
+  });
+
+  test('the roles are one tab stop; the arrow keys move between them and Enter opens the form', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/sign-in');
+    await expect(page.getByTestId('account-role')).toHaveCount(8);
+    await expect(page.locator('[data-testid="account-role"][tabindex="0"]')).toHaveCount(1);
+    await page.locator('[data-testid="account-role"][data-role="production"]').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-testid="account-role"][data-role="designer"]')).toBeFocused();
+    // Four across at 1440px, so down is the card below.
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('[data-testid="account-role"][data-role="crew"]')).toBeFocused();
+    await expect(page.locator('[data-testid="account-role"][tabindex="0"]')).toHaveAttribute('data-role', 'crew');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('account-role-head')).toHaveAttribute('data-role', 'crew');
+    await expect(page.getByTestId('sign-in')).toBeVisible();
+    // And back.
+    await page.getByTestId('account-change-role').click();
+    await expect(page.getByTestId('account-role')).toHaveCount(8);
+  });
+
+  test('Create account asks exactly five questions, for every role', async ({ page }) => {
+    for (const role of ROLE_ORDER) {
+      await page.goto('/sign-in?tab=signup');
+      await chooseRole(page, role);
+      await expect(page.getByTestId('sign-up')).toBeVisible();
+      await expect(page.locator('[data-testid="account-questions"] [data-testid="account-answer"]'), role).toHaveCount(5);
+      await expect(page.locator('.signin__divider'), role).toHaveText(/^5 quick questions for /);
+    }
+  });
+
+  test('the video is muted, looping, inline and hidden from assistive technology, and the control pauses it', async ({ page }) => {
+    await putTestVideo(page);
+    try {
+      await page.goto('/sign-in');
+      const video = page.getByTestId('hero-video');
+      await expect(video).toBeAttached();
+      const attrs = await video.evaluate((v: HTMLVideoElement) => ({ muted: v.muted, loop: v.loop, inline: v.playsInline, hidden: v.getAttribute('aria-hidden') }));
+      expect(attrs).toEqual({ muted: true, loop: true, inline: true, hidden: 'true' });
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused), { message: 'the video starts' }).toBe(false);
+      const control = page.getByTestId('hero-motion');
+      await expect(control).toHaveAccessibleName('Pause motion');
+      await control.click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+      await expect(control).toHaveAccessibleName('Play motion');
+      await control.click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+      await expect(page.getByTestId('hero-credit')).toHaveText('Video: test reel');
+    } finally {
+      await page.request.delete(VIDEO);
+    }
+  });
+
+  test('under reduced motion the video never starts, and without one the reel draws a single still', async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: 'reduce', storageState: { cookies: [], origins: [] } });
+    const page = await context.newPage();
+    try {
+      await putTestVideo(page);
+      await page.goto('/sign-in');
+      const video = page.getByTestId('hero-video');
+      await expect(video).toBeAttached();
+      await expect(page.getByTestId('hero-motion')).toHaveAccessibleName('Play motion');
+      await page.waitForTimeout(1500);
+      expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+      // No video at the address: the canvas reel, drawn once, as a still.
+      await page.request.delete(VIDEO);
+      await page.goto('/sign-in');
+      const reel = page.locator('.gate__brand [data-testid="hero-reel"]');
+      await expect(reel).toHaveAttribute('data-state', 'still');
+      await page.waitForTimeout(1000);
+      await expect(reel).toHaveAttribute('data-frames', '1');
+    } finally {
+      await page.request.delete(VIDEO);
+      await context.close();
+    }
+  });
+
+  test('the canvas reel moves, and the control holds it', async ({ page }) => {
+    await page.request.delete(VIDEO);
+    await page.goto('/sign-in');
+    const reel = page.locator('.gate__brand [data-testid="hero-reel"]');
+    await expect(reel).toHaveAttribute('data-state', 'playing');
+    const before = Number(await reel.getAttribute('data-frames'));
+    await expect.poll(async () => Number(await reel.getAttribute('data-frames'))).toBeGreaterThan(before);
+    await page.getByTestId('hero-motion').click();
+    await expect(reel).toHaveAttribute('data-state', 'paused');
+    const held = Number(await reel.getAttribute('data-frames'));
+    await page.waitForTimeout(600);
+    expect(Number(await reel.getAttribute('data-frames'))).toBe(held);
+  });
+
+  test('no "239", no flags: film industries and four true lines instead', async ({ page }) => {
+    await page.goto('/sign-in');
+    await expect(page.getByTestId('account-role')).toHaveCount(8);
+    const text = await page.locator('body').innerText();
+    expect(text).not.toContain('239');
+    expect(text).not.toMatch(/[\u{1F1E6}-\u{1F1FF}]/u);
+    for (const industry of ['Hollywood', 'Bollywood', 'Tollywood', 'Kollywood', 'Mollywood', 'Nollywood']) {
+      await expect(page.getByTestId('gate-brand').getByText(industry, { exact: true })).toBeVisible();
+    }
+  });
+
+  test('nothing scrolls sideways at 390, 1024 or 1440px, on the roles or on the form', async ({ page }) => {
+    for (const width of [390, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/sign-in?tab=signup');
+      await expect(page.getByTestId('account-role')).toHaveCount(8);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `roles @${width}`).toBeLessThanOrEqual(0);
+      await chooseRole(page, 'director');
+      await expect(page.getByTestId('sign-up')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `form @${width}`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test('the form has no serious or critical axe violation', async ({ page }) => {
+    await page.goto('/sign-in?tab=signup');
+    await chooseRole(page, 'director');
+    await expect(page.getByTestId('sign-up')).toBeVisible();
+    const results = await new AxeBuilder({ page }).analyze();
+    const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`);
+    expect(serious).toEqual([]);
   });
 });

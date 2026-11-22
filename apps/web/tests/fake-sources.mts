@@ -233,6 +233,46 @@ async function razorpay(req: import('node:http').IncomingMessage, path: string, 
   return true;
 }
 
+/**
+ * THE BRAND FILES ON OBJECT STORAGE, FAKED (Update 5, Prompt 18.3). The
+ * sign-in's video lives at `brand/hero-<version>.webm` on object storage,
+ * never in the repository, so the suite's web server is pointed here instead
+ * (playwright.config.ts). A spec PUTs the bytes it made (a short WebM recorded
+ * in the browser) and the poster is drawn on request; until a spec has put a
+ * video, the address answers 404 — which is the "video will not load" path,
+ * and the page then draws its canvas reel. Range requests are answered, as a
+ * real object store answers a <video>.
+ */
+const brand = new Map<string, { type: string; body: Buffer }>();
+
+async function brandFile(
+  req: import('node:http').IncomingMessage,
+  path: string,
+  send: (status: number, headers: Record<string, string>, body?: string | Buffer) => void,
+): Promise<boolean> {
+  const name = /^\/brand\/([a-z0-9-]+\.(?:webm|mp4|png))$/.exec(path)?.[1];
+  if (name === undefined) return false;
+  if (req.method === 'PUT') {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    brand.set(name, { type: String(req.headers['content-type'] ?? 'application/octet-stream'), body: Buffer.concat(chunks) });
+    send(201, { 'content-type': 'text/plain' }, 'stored');
+    return true;
+  }
+  if (req.method === 'DELETE') { brand.delete(name); send(204, {}); return true; }
+  if (name.endsWith('-poster.png')) { send(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable' }, png(name, 160, 90)); return true; }
+  const file = brand.get(name);
+  if (file === undefined) { send(404, { 'content-type': 'text/plain' }, 'no such brand file'); return true; }
+  const range = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range ?? ''));
+  const headers = { 'content-type': file.type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=31536000, immutable' };
+  if (range === null) { send(200, { ...headers, 'content-length': String(file.body.length) }, file.body); return true; }
+  const start = Number(range[1]);
+  const end = range[2] === '' ? file.body.length - 1 : Math.min(Number(range[2]), file.body.length - 1);
+  if (start >= file.body.length) { send(416, { 'content-range': `bytes */${file.body.length}` }); return true; }
+  send(206, { ...headers, 'content-range': `bytes ${start}-${end}/${file.body.length}`, 'content-length': String(end - start + 1) }, file.body.subarray(start, end + 1));
+  return true;
+}
+
 const server = createServer((req, res) => { void handle(req, res); });
 
 async function handle(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): Promise<void> {
@@ -248,6 +288,7 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
 
   if (host === '') {
     if (await razorpay(req, path, json, send)) return;
+    if (await brandFile(req, path, send)) return;
     if (path === '/oauth/') {
       const back = new URL(query.get('redirect_uri') ?? `${ORIGIN}/`);
       back.searchParams.set('code', 'fake-code');

@@ -323,6 +323,11 @@ export default defineConfig({
       env: {
         NEXT_DIST_DIR: DIST_DIR,
         API_BASE_URL: `http://localhost:${API_PORT}`,
+        // The sign-in's video (Update 5, Prompt 18.3), on fake object storage: tests/fake-sources.mts
+        // answers 404 until a spec puts a video there, so every other spec sees the canvas reel.
+        NEXT_PUBLIC_HERO_VIDEO_WEBM: `${FAKE_SOURCES_ORIGIN}/brand/hero-e2e.webm`,
+        NEXT_PUBLIC_HERO_POSTER: `${FAKE_SOURCES_ORIGIN}/brand/hero-e2e-poster.png`,
+        NEXT_PUBLIC_HERO_CREDIT: 'test reel',
       },
     },
   ],

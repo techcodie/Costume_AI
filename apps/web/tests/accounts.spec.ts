@@ -115,6 +115,8 @@ test.describe('accounts for the eight roles', () => {
         await page.goto('/home');
         await expect(page.getByTestId('no-session')).toBeVisible();
         await page.goto('/sign-in?next=%2Fhome');
+        // The roles come first since Prompt 18; the account, not the card, decides where it lands.
+        await page.locator(`[data-testid="account-role"][data-role="${persona}"]`).click();
         await page.getByTestId('sign-in-email').pressSequentially(email);
         await page.getByTestId('sign-in-password').pressSequentially(PASSWORD);
         await page.getByTestId('sign-in-submit').click();
