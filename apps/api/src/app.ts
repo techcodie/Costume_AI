@@ -70,6 +70,7 @@ import { registerAdminPlans } from './routes/admin-plans.js';
 import { registerEntities } from './routes/entities.js';
 import { registerConnections } from './connections/index.js';
 import { registerSearch } from './routes/search.js';
+import { registerNeedsMe } from './routes/needs-me.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
 import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
@@ -886,6 +887,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerConnections(app, orgRoute);
   // Update 5, Prompt 15c: search everything, and recent items.
   registerSearch(app, orgRoute);
+  // Update 5, Prompt 15d: what is waiting for you, computed on every read.
+  const needsClock = options.now;
+  registerNeedsMe(app, orgRoute, needsClock === undefined ? undefined : () => new Date(needsClock()));
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
