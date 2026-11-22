@@ -5221,6 +5221,33 @@ keys), `lib/guides-export.ts` (`/admin` kept out of the helper), `lib/preview-st
 `GigsBoard`, `ImageWorkspace`, `PlanChoose`, `TranscriptionDesk`; specs `admin-care`, `admin-plans`,
 `shared-boards`, `reachability`.
 
+**Runs** — every line copied from its runner in this session, on the `u5p16` stack; e2e under the
+shared lock. The last API, db and e2e runs are on `2978f23`, after merging `web/u5-14-body-and-fit`
+(its six newer commits, including the postgres.js patch) and `pnpm install`.
+
+```
+pnpm typecheck (on 2978f23)
+ Tasks:    9 successful, 9 total
+packages/db  vitest constraints rls schema-matches-database (on 2978f23)
+ Test Files  3 passed (3)
+      Tests  1747 passed (1747)
+packages/db  vitest, every file (after the data commit, before 13b was added to 0133)
+ Test Files  9 passed (9)
+      Tests  1791 passed (1791)
+apps/api  vitest admin-console feature-switches control-room org-export org-closure health admin-plans
+          care public-boards research training-videos guest-allowlist ways-in (on 2978f23)
+ Test Files  13 passed (13)
+      Tests  137 passed (137)
+apps/api  vitest api login files storage-isolation commit-precedes-response (the route and source guards)
+ Test Files  5 passed (5)
+      Tests  72 passed (72)
+apps/web  playwright: control-room admin-console admin-care admin-plans shared-boards reachability
+          class-prefixes-are-registered help-guides-current
+  211 passed (5.1m)
+apps/web  playwright (on 2978f23): control-room admin-console
+  3 passed (1.1m)
+```
+
 **Not run on this branch** (the user's instruction of 23 November): the full API suite, the full db
 suite after the last migration change (constraints and RLS were run), the full web suite, the body
 suite, Prompts 1–14's specs other than the four changed ones, `test:no-skips`, the corpus, the parser
