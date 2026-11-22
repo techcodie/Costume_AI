@@ -53,6 +53,7 @@ import { registerPortals } from './routes/portals.js';
 import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
+import { registerResearchTags } from './routes/research-tags.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerTranscription } from './routes/transcription.js';
@@ -810,6 +811,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerOperationsPeople(app, orgRoute, storage);
   // Update 5, Prompt 10: research answers from the team's library, and the monthly AI budget.
   registerResearch(app, orgRoute);
+  // Update 5, Prompt 13a: research saved into the knowledge base, tagged to pages and productions.
+  registerResearchTags(app, orgRoute);
   // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
   registerAsk(app, orgRoute);
   // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
