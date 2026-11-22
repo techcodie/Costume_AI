@@ -173,6 +173,12 @@ describe('the day comes', () => {
     // Counted before the day: what the record and the mail must then say.
     const [{ projects } = { projects: -1 }] = await owner<{ projects: number }[]>`select count(*)::int as projects from projects where org_id = ${ORG}`;
     expect(projects).toBe(3);
+    // Prompt 15's activity log is append-only by trigger: a closing studio's rows must still go. There is one here
+    // already ("Created the production Back at work", above), and one more written directly to be sure.
+    await owner`insert into activity_events (org_id, project_id, actor_user_id, verb, entity_kind, entity_identity, summary)
+      select ${ORG}, id, ${who.owner}, 'updated', 'production', id::text, 'Renamed the production' from projects where org_id = ${ORG} limit 1`;
+    const [{ activity } = { activity: -1 }] = await owner<{ activity: number }[]>`select count(*)::int as activity from activity_events where org_id = ${ORG}`;
+    expect(activity).toBeGreaterThanOrEqual(2);
     // Make it due (the database's clock decides; fourteen days stay exact).
     await owner`update org_closures set requested_at = now() - interval '14 days 1 minute', scheduled_for = now() - interval '1 minute' where org_id = ${ORG}`;
     await app.orgJobs.runClosures();
@@ -181,6 +187,7 @@ describe('the day comes', () => {
     expect(c?.completed).toBe(true);
     expect(c?.removed.files).toBe(1);
     expect(c?.removed.tables['projects']).toBe(projects);
+    expect(c?.removed.tables['activity_events']).toBe(activity);
     expect(c?.removed.tables['public_leads']).toBe(1);
     expect(await storage.head(storedKey)).toBeNull();
     const left = [...(await rowsByTable(ORG))].filter(([, n]) => n > 0);
