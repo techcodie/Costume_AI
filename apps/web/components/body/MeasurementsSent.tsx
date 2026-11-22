@@ -67,7 +67,6 @@ function SentCard({ chain, team, busy, onSend }: {
       <FitCard
         characterName={chain.characterName}
         production={null}
-        actor={null}
         numbers={cardNumbers(s.numbers)}
         chosen={chosenBuild(s.build, null)}
         sizes={{ shirt: sizes.shirt, trouser: sizes.trouser, shoe: sizes.shoe }}

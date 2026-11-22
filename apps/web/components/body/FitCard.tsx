@@ -29,8 +29,10 @@ export function FitCard({
 }: {
   characterName: string;
   production: string | null;
-  /** The actor's name, never their contact details. */
-  actor: string | null;
+  /** The actor's name, never their contact details; null is "not cast". Left out
+   * where the card does not know (a sent card records no casting), so the card
+   * never says "not cast" about somebody who is. */
+  actor?: string | null;
   numbers: BodyNumbers;
   chosen: ChosenBuild | null;
   sizes: { shirt: string | null; trouser: string | null; shoe: string | null };
@@ -49,7 +51,7 @@ export function FitCard({
       <dl className="bodyv__card-head">
         {production === null ? null : <><dt>Production</dt><dd data-testid="fit-card-production">{production}</dd></>}
         <dt>Character</dt><dd data-testid="fit-card-character">{characterName}</dd>
-        <dt>Actor</dt><dd data-testid="fit-card-actor">{actor ?? 'Not cast'}</dd>
+        {actor === undefined ? null : <><dt>Actor</dt><dd data-testid="fit-card-actor">{actor ?? 'Not cast'}</dd></>}
         <dt>Build</dt>
         <dd data-testid="fit-card-build">{chosen === null ? 'No build chosen — no figure is drawn' : buildLine(chosen, 'character')}</dd>
       </dl>
