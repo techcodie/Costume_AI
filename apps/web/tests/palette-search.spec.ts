@@ -25,6 +25,9 @@ async function insert(q: (sql: postgres.Sql) => Promise<{ id: string }[]>): Prom
 }
 
 async function openPalette(page: Page): Promise<void> {
+  /* ⌘K is answered by a listener React attaches on hydration; the sidebar's
+     menu button is disabled until then (README rule 7), so it is the signal. */
+  await expect(page.getByTestId('sidebar-menu')).toBeEnabled();
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByTestId('cmdk-input')).toBeFocused();
   await expect(page.getByTestId('cmdk-status')).toBeEmpty({ timeout: 15_000 });

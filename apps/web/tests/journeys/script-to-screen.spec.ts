@@ -26,6 +26,8 @@ test('J.1 script to screen: production, script, measure, and the next step, by c
   await page.goto('/projects');
 
   // 1 · New production, from the palette's action. Its profile opens.
+  // ⌘K is answered once React has hydrated; the sidebar's menu button is enabled at that moment.
+  await expect(page.getByTestId('sidebar-menu')).toBeEnabled();
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByTestId('cmdk-input')).toBeFocused();
   await page.locator('[data-result="action:new-production"]').click();
