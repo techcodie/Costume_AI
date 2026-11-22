@@ -394,6 +394,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/moderation',
   // Update 5, Prompt 10: AI budgets, for the platform's administrators.
   '/admin/ai-budgets',
+  // Update 5, Prompt 13f: Size Universe.
+  '/size-universe',
 ];
 
 /*

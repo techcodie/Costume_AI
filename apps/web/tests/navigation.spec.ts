@@ -21,8 +21,8 @@ test.describe("the navigation is the design's", () => {
    * (Cast & Mood, Costume Workspace, Summary, Revision History, Dashboard) or
    * an entry in the Menu bar (Embroidery Studio, Design Requests), so nothing
    * that existed became unreachable. Read from the inventory itself, so a
-   * regroup is reviewed here. An item the design lists whose page is not built
-   * yet (Size Universe) joins in the commit that builds it; the Discussion room
+   * regroup is reviewed here. Size Universe joined with its page (Update 5,
+   * Prompt 13f), right after Sizes & Measurements; the Discussion room
    * joined with its page (Phase 3), and in Phase 7 the Image workspace and
    * Video transcription with theirs, each last in its group as the design adds it.
    */
@@ -30,7 +30,8 @@ test.describe("the navigation is the design's", () => {
     expect(GROUPS.map((g) => g.label)).toEqual(['My Space', 'Design Studio', 'Operations', 'Resources', 'Inspiration']);
     const keysOf = (label: string): string[] =>
       GROUPS.find((g) => g.label === label)?.items.map((i) => i.key) ?? [];
-    expect(keysOf('My Space')).toEqual(['designer', 'tailor-requests', 'projects', 'scene', 'characters', 'sizes', 'discussion', 'budget-overview', 'transcription']);
+    // Size Universe right after Sizes & Measurements, as preview36 places it (Update 5, Prompt 13f).
+    expect(keysOf('My Space')).toEqual(['designer', 'tailor-requests', 'projects', 'scene', 'characters', 'sizes', 'size-universe', 'discussion', 'budget-overview', 'transcription']);
     expect(keysOf('Design Studio')).toEqual([
       'content-studio', 'merchandise', 'moodboard', 'dh-moodboards', 'dh-made-to-measure', 'dh-styling', 'dh-tech-packs', 'dh-measurements',
     ]);
@@ -65,6 +66,7 @@ test.describe("the navigation is the design's", () => {
     ['/measurements/families', 'sizes'],
     ['/measurements/analytics', 'sizes'],
     ['/measurements/specs', 'sizes'],
+    ['/size-universe', 'size-universe'],
     ['/moodboards', 'moodboard'],
     ['/vendors', 'vendors'],
     ['/summary', 'report-library'],

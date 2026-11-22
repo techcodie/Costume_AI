@@ -19,6 +19,8 @@ const PATHS: Record<string, string> = {
   cast: 'M9 10a3 3 0 100-6 3 3 0 000 6zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.5a3 3 0 010 5.5M18 14.8c1.8.7 3 2.4 3 5.2',
   costume: 'M12 6a2 2 0 112-2M12 6v2L3 15h18l-9-7M5 15v5h14v-5',
   sizes: 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
+  /* Update 5, Prompt 13f: Size Universe — a globe, as the HTML's 🌐. */
+  'size-universe': 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.4 3.8 5.4 3.8 9s-1.3 6.6-3.8 9M12 3c-2.5 2.4-3.8 5.4-3.8 9s1.3 6.6 3.8 9',
   moodboard: 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
   embroidery: 'M20 4L8 16M17 3.5l3.5 3.5M8 16l-3 5-1-1 5-3M6 9c-2 2-2 5 0 7',
   'design-requests': 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',

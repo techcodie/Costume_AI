@@ -25,7 +25,7 @@
  * @prefix gig          shop         tex
  * @prefix rsch         ask          iws          vtr          plan
  * @prefix care         lrv          rol          caih
- * @prefix crp          ppk          scrt         ebk          lsk
+ * @prefix crp          ppk          scrt         ebk          lsk          suv
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -2602,3 +2602,23 @@ a.rsch__cite:hover { border-color: var(--accent); }
 .lsk__label { font-size: 11px; font-style: italic; text-align: center; color: var(--ink-muted); }
 .lrv__sketch-wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 12px; }
 .prop__look-pic { display: block; width: 96px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; }
+
+/* ── Update 5, Prompt 13f: Size Universe (D21) ── */
+.suv { display: flex; flex-direction: column; gap: var(--space-xl); max-width: 1080px; }
+.suv__section { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
+.suv__title { margin: 0; font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink); }
+.suv__sub { margin: 6px 0 0; font-size: 14px; color: var(--ink-secondary); }
+.suv__line { margin: 0; font-size: 13.5px; color: var(--ink-body); }
+.suv__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.suv__card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--rule-faint); }
+.suv__card small { font-size: 12.5px; color: var(--ink-body); }
+.suv__measurements { color: var(--ink-muted); }
+.suv__filter { max-width: 320px; }
+.suv__table-wrap { overflow-x: auto; }
+.suv__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.suv__table th, .suv__table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--rule-faint); white-space: nowrap; }
+.suv__table thead th { font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-label); }
+.suv__unmeasured { color: var(--ink-muted); font-style: italic; }
+.suv__size-table { margin: 0; }
+.suv__table-title { font-weight: 700; color: var(--ink-secondary); }
+.suv__source { margin: 6px 0 0; font-size: 12px; color: var(--ink-muted); }

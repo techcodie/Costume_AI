@@ -158,6 +158,8 @@ export const GROUPS: NavGroup[] = [
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
       { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
+      /* preview36's Size Universe, right after Sizes & Measurements for every role (D21; Update 5, Prompt 13f). */
+      { key: 'size-universe', icon: '◎', name: 'Size Universe', href: '/size-universe' },
       /* preview36 layer 29: groups, messages and picture approvals — on the server, reaching people (Update 5, Prompt 7). */
       { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion' },
       { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },

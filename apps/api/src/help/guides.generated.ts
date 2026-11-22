@@ -296,6 +296,15 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
       "Describe the image, then save the brief or download the marked picture."
     ]
   },
+  "size-universe": {
+    "purpose": "Size guides · Body types · Conversions",
+    "about": "Size systems are conversion tables between India, the UK, the US, the EU and Japan; each is shown with the published standard it comes from, and only once it has been checked against it. Body shapes are the body types and kinds of measurement the fitting tools use. Your cast’s sizes are every character’s recorded measurements, across your productions.",
+    "steps": [
+      "Read a size system and the standard named under it.",
+      "See the body types and the kinds of measurement the fitting tools use.",
+      "Filter your cast’s sizes by production, and open a character to measure them."
+    ]
+  },
   "ai-research": {
     "purpose": "Ask a question of everything you keep, and save what it finds where it belongs.",
     "about": "Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board, and what it finds is shown with where it lives. An answer can then be written from those sources by Claude Sonnet 5.5, citing each one, and every answer says so. Save & tag puts it in your Costume AI Research folder, tagged to the pages and productions it is about. The same panel opens from the Menu bar on every page.",
@@ -600,6 +609,11 @@ export const PAGES: readonly { key: string; name: string; href: string }[] = [
     "href": "/measurements"
   },
   {
+    "key": "size-universe",
+    "name": "Size Universe",
+    "href": "/size-universe"
+  },
+  {
     "key": "discussion",
     "name": "Discussion room",
     "href": "/discussion"
@@ -805,14 +819,14 @@ export const PAGES: readonly { key: string; name: string; href: string }[] = [
     "href": "/gigs"
   },
   {
-    "key": "designer-proposal",
-    "name": "Prepare a proposal",
-    "href": "/designer/proposal"
-  },
-  {
     "key": "ai-research",
     "name": "Costume AI Research",
     "href": "/research"
+  },
+  {
+    "key": "designer-proposal",
+    "name": "Prepare a proposal",
+    "href": "/designer/proposal"
   },
   {
     "key": "dashboard",

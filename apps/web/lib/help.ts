@@ -359,6 +359,18 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: Size Universe (Update 5, Prompt 13f; D21) ── */
+  'size-universe': {
+    purpose: 'Size guides · Body types · Conversions',
+    about: 'Size systems are conversion tables between India, the UK, the US, the EU and Japan; each is shown with the published standard it comes from, and only once it has been checked against it. Body shapes are the body types and kinds of measurement the fitting tools use. Your cast’s sizes are every character’s recorded measurements, across your productions.',
+    steps: [
+      'Read a size system and the standard named under it.',
+      'See the body types and the kinds of measurement the fitting tools use.',
+      'Filter your cast’s sizes by production, and open a character to measure them.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: Costume AI Research (Phase 7) ── */
   'ai-research': {
     purpose: 'Ask a question of everything you keep, and save what it finds where it belongs.',
