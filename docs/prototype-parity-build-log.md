@@ -3699,3 +3699,96 @@ apps/api  vitest spend, guest-allowlist, api, knowledge, wardrobe-spend
 apps/web  playwright research.spec.ts knowledge.spec.ts
                                               7 passed (1.2m)
 ```
+
+## Prompt 12 (Update 5) — customer care, help and training
+
+Branch `web/u5-12-care`, from `24a720f` on `api/u5-11-plans` (Prompts 1–10 and
+Prompt 11's migration 0128), built beside Prompts 11, 13 and 14 on one machine;
+the lead merges the four in pack order. Own stack: `COMPOSE_PROJECT_NAME=u5p12`,
+Postgres 5563, Redis 6509, MinIO 9130/9131, Mailpit 1155/8155; e2e 3362–3364.
+
+**Step 0, this session (22 November).** The branch was at `24a720f` with a clean
+tree; `design/uploads/preview36.html` is blob `4ade80c` (the final design). What
+existed:
+
+- the care strip (`#utilBar`), the care popover (`#carePop`) and the sidebar's
+  care button and email line (`.sb-care`, `.sb-mail`): none of them;
+- `/care` (Update 4, Phase 8; Prompt 7 made its email and call forms send;
+  Prompt 10 moved them to `CareForms.tsx`): its three contacts read "Not set
+  yet" and its Training videos "None yet: … (D19)";
+- the Library: thirteen folders and no Training videos (its header called the
+  design's videos placeholders, D19);
+- `platform_settings` from 0128 (company and policy keys, the read policy,
+  `app.set_platform_setting`, `app.public_policy`), with no care keys, and no
+  `training_videos`;
+- care messages and call requests mailed to `CARE_EMAIL` (default
+  `help@costumedesigner.live`) "until Prompt 12 makes it a setting"
+  (`routes/messaging.ts`, `app.ts`).
+
+- [x] 12a. `0129_care.sql`: the four care keys and their CHECKs, `training_videos`, the administrators' and the public functions; Drizzle; every CHECK refused by name
+- [ ] 12b. The API: the care details for every page and for a signed-out visitor, the care settings for administrators, training videos measured with ffprobe
+- [ ] 12c. The screens: the care strip and popover, the sidebar's care button and line, `/care` made real, the training videos pane and the Library's folder
+- [ ] 12d. `/admin/settings` (the care details) and `/admin/training`
+- [ ] Tests, mutation checks and the runner's lines (below)
+
+**Decisions taken (Prompt 12).**
+
+- 12a: the pack had 0129 create `platform_settings`; Prompt 11 needed it first
+  and 0128 made it. 0129 adds the four care keys with the HTML's values
+  (`care.emailSoftware` help@costumeai.studio, `care.emailDesigner`
+  help@costumedesigner.live, `care.phone` NULL, `care.hours` Mon–Sat · 10 am –
+  7 pm IST), one CHECK per key written NULL-first like 0128's, and reuses
+  0128's `app.set_platform_setting` rather than a second setter.
+- 12a: the two addresses and the hours always hold a value (`value IS NOT NULL
+  AND …`): every page shows them, and Appendix F asks the owner to confirm or
+  replace them, never to remove them. Only the phone may be NULL, as its own
+  arm. A JSON `null` is refused everywhere, so "absent" is spelled one way.
+- 12a: the phone is stored in international form — a `+`, the country code,
+  8 to 15 digits, single spaces or hyphens between groups — so its `tel:` link
+  dials from anywhere. Fifteen is the usual statement of ITU-T E.164's
+  maximum; the ITU page read on 22 November
+  (https://www.itu.int/ITU-T/recommendations/rec.aspx?rec=10688, "ITU-T E.164
+  (11/2010)", approved 2010-11-18) does not state it in its summary, so the
+  bound is this build's choice, and one CHECK to widen.
+- 12a: training videos are the platform's, not an organisation's: a platform
+  administrator uploads them (D19, D39) and every member watches them, on
+  Customer care and in their Library. The table has no `org_id`; its one
+  policy is SELECT-only, to PUBLISHED videos, with any organisation context.
+  Unpublished videos, the files behind them, and every write go through
+  SECURITY DEFINER functions that require a platform administrator
+  (`app.require_care_admin`, with its own sentence). `rls.test.ts` asserts the
+  policy's text and that a member of another organisation reads the published
+  video and only it, and cannot write one.
+- 12a, found while testing: a bare `app.current_org() IS NOT NULL` policy is a
+  per-row filter (EXPLAIN: `Filter:`), so a contextless read of an EMPTY table
+  answered nothing instead of raising, and `rls.test.ts` went red on it.
+  `platform_settings` and `content_types` pass only because they always hold
+  rows. The policy therefore adds an always-true comparison with a column
+  (`position_key <> app.current_org()::text`; a position key is `p` and six
+  digits, never an organisation's id), which the planner evaluates to estimate
+  — the mechanism 0128's `invoice_sequences` policy relies on. Probed on four
+  policy shapes against the test database before choosing.
+- 12a: `duration_seconds` is numeric(12,6), because ffprobe prints seconds to
+  the microsecond; no route accepts a duration, and only
+  `app.admin_add_training_video` writes it.
+- 12a: a training video's file is an `org_files` video of the organisation the
+  administrator uploaded it from (RESTRICT, one video per file), so it counts
+  in that organisation's storage (Prompt 11's `org_usage`). Removing a
+  training video removes its file in the same transaction, unless another
+  record still uses the file; the API removes the stored object only when no
+  row names its key.
+- 12a: order is by identity: `app.admin_order_training_videos` takes every
+  video's id once, in the order wanted, and refuses a list that leaves one out
+  or names one twice, so a stale screen cannot reorder what it has not seen.
+- 12a mutation check: with the email CHECK's `value IS NOT NULL AND` removed,
+  `constraints.test.ts` failed —
+  `× customer care and training videos (0129): every CHECK refuses its bad row, by name > platform_settings_care_email_software refuses its bad value`
+  ("the row was ACCEPTED — platform_settings_care_email_software did not
+  reject it"; `Tests  1 failed | 12 passed | 1580 skipped (1593)`, a run
+  filtered to the 0129 block). Restored byte for byte (`cmp`).
+
+**12a runner output, this session:**
+
+```
+packages/db  vitest (all files)   Test Files  9 passed (9)   Tests  1671 passed (1671)
+```
