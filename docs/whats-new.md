@@ -9,6 +9,11 @@ lines.
 
 ## November 2026
 
+- Costume AI Research opens from the centre of the Menu bar, right under the menu, on every page. Ask a question, write an answer from your library, then tag it to pages and productions and Save & tag it into your Costume AI Research folder. A production's profile shows "Research · N", and a page's guide shows the research tagged to it.
+- Prepare a proposal opens a picker of every production, with each one's type and where its proposal stands. A proposal now shows each character's looks, garments and budget-plan cost, with each currency kept on its own, each scene's looks, and the looks still to review. Research and proposals download as PowerPoint.
+- The 📜 Scripts tab on the right edge lists every production's scripts. Read opens a script as a book whose page numbers are the script's own, or our count, said to be ours; Upload opens Scene Studio for that production.
+- Size Universe, after Sizes & Measurements, shows the body types and kinds of measurement the fitting tools use, and every character's recorded sizes. Its size conversion tables appear only once each is checked against its published standard.
+- A look without a picture is drawn as a sketch from its own colours, labelled as a sketch, in the look reviews, the cast's scenes and the proposal.
 - Costume AI research can write an answer from your own library. On the research page, "Write an answer with Costume AI" writes a few short paragraphs from the twelve closest things your team keeps, and each paragraph links to the sources it used. Every answer says which model wrote it, and a question your library does not answer is said to be unanswered.
 - The Costume AI helper is at the bottom right of every page. Ask it how to use the page you are on or what is new, or use it to email the team or ask for a call. It answers only from the app's own guides, and each answer says which model wrote it.
 - The Image workspace can generate a picture from a brief: your reference picture with its numbered markers, and your words, at 512, 1024 or 2048 px. Each picture says what drew it and is kept in the Library under Generated images.
