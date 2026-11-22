@@ -396,7 +396,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: Ask Costume AI (Phase 7) ── */
   ask: {
     purpose: 'Ask how to do something, or write to our team.',
-    about: 'A question is answered from these same page guides, by the words it shares with them, with a link to each page. Nothing is written for you: no AI is connected yet. Emailing our team and booking a call are written out in full but not sent yet, so copy them to send them yourself.',
+    about: 'Costume AI answers from these same page guides and the app’s What is new page, and from nothing else: each answer says which model wrote it and links the page it names, and a question the guides do not cover is said to be uncovered rather than guessed. Emailing our team and asking for a call send to the care team, and the screen says where each message is.',
     steps: [
       'Type a question, or tap Speak and say it.',
       'Open the page an answer names.',
@@ -478,7 +478,7 @@ export const HELP: Record<string, PageHelp> = {
     steps: [
       'Pick the production.',
       'Choose the sections and add your note, references and timeline.',
-      'Print it or save it as a PDF, then mark it as sent.',
+      'Print it, save it as a PDF or PowerPoint, or send it to the house from the Proposal tab.',
     ],
     terms: [],
   },
