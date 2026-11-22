@@ -8,6 +8,16 @@ and 23 e2e spec files (14,342 lines) — and, until this document, the only
 major one with no design doc. Every count above came from `wc -l` and `ls`
 run on this branch on 2026-09-30, against `origin/main` at `0a42692`.
 
+**Re-measured for Update 5, Prompt 14 (22 November 2026, `wc -l` and `ls` on
+`web/u5-14-body-and-fit`).** Body-simulation work requested by techcodie. The
+seven components C.5 of that pack names are 11,796 lines (`BodySimulationPanel.tsx`
+1,652 — the figure maths moved out to `lib/body-figure.ts` — `ActorReferenceWorkspace.tsx`
+3,462, `MeasurementSpecEditor.tsx` 3,285, `BodyPointCanvas.tsx` 1,301,
+`MeasurementCanvas.tsx` 845, `ActorBodySimulator.tsx` 903, `ReferencePersonCanvas.tsx`
+348); `components/body/` adds 9 files (1,773 lines); `lib/body-*.ts` is 16 modules
+(7,245 lines). The body suite is the explicit list behind `pnpm --filter @costume/web
+test:body` (§9.5).
+
 **Read §7 as a separate document glued to the end of this one.** It describes
 five database tables that exist only on `integration/teacher-demo`, a branch
 39 commits ahead of `origin/main`. Nothing in §7 is on main. Nothing in §1–§6
@@ -157,6 +167,14 @@ photo's marks become proportions, then measurements, read by this same
 engine for a preview).
 
 ### 3.2 · The fitting croquis — `simulation` mode, and inside `MeasurementSpecEditor` directly
+
+**Since Update 5, Prompt 14a, the croquis's figure lives in `lib/body-figure.ts`,
+shared with the Body view (§9).** Still three pipelines, not four: the Body view
+draws with the croquis's own model (`drawBody`), so a character's figure and the
+fitting croquis cannot disagree about what a 102 cm chest looks like. The panel
+below keeps the garments, the ease and the controls; the maths it used to hold
+inline (`BASELINES`, `SECTION_ASPECT`, `computeScales` → `scalesFromBody`,
+`buildFigure`) is imported.
 
 `BodySimulationPanel.tsx` is a second, self-contained implementation of
 "measurement changed, body redrawn" — its own baselines per body kind
@@ -453,3 +471,56 @@ re-parse rebuilds, and never a position.
   script.** §2.2. Stated here because it contradicts the pattern every other
   identity on this surface follows, and a reader should not have to
   rediscover that.
+
+## 9 · The Body view and the figure library (Update 5, Prompt 14)
+
+Body-simulation work requested by techcodie (Update 5, Prompt 14).
+
+### 9.1 · One model
+
+`lib/body-figure.ts` is the figure: the croquis's baselines, cross-sections,
+limb profiles and outline, moved out of `BodySimulationPanel.tsx` unchanged
+(proved by a golden captured before the move, `tests/body-figure-golden.spec.ts`,
+42 states). `drawBody({ numbers, build, view })` returns the figure's paths, one
+region per drawn number with its source (`measured`, `build`, `follows-thigh`),
+the callouts and the height rule. The croquis and the Body view both call it;
+nothing else draws a person.
+
+### 9.2 · Where it is drawn
+
+- **A character's page**, Measurements & body: the form and the figure side by
+  side; the figure follows the typing and says "Unsaved" until the save lands.
+- **The roster** (`/measurements`, Characters tab): one mini figure per
+  measured person; an unmeasured one is a dashed outline marked "Not measured".
+- **The fitting workspace's empty Photo box**: the body these numbers describe,
+  with the way to Fitting.
+- **The fit card** (`/characters/[id]/fit-card`), the team's "Measurements sent"
+  on a request and the workshop's desk: front, side and back from the same call.
+
+### 9.3 · What it refuses
+
+- **No guessed body (D48).** The stored build, else the recorded gender's, else
+  nothing is drawn until somebody chooses one. A child's build is never inferred.
+- **No unsourced stature.** Height is the figure's scale, a rule from crown to
+  floor labelled with the height; back length is printed and never drawn.
+- **No invented number.** An unmeasured drawn region says "Not measured — drawn
+  from the build (38 cm)"; an unmeasured printed one says only "Not measured".
+- **No malformed number drawn.** `drawBody` refuses a non-finite or negative
+  value, and the view reports the refusal instead of drawing around it.
+
+### 9.4 · Live Body writes nothing until it is told to
+
+Its sliders and presets move a projection held by the editor; "Save these as the
+measurements" is the one write, recorded as `value_source = 'projection'`, which
+the printed sheet marks "From a projection, not measured". Every other write of a
+measurement records its source too (`typed`, `sketch`, `preset`, `copied`), and a
+tolerance records its reason (`house`, `block`, `fabric`, `fitting`, `typed`);
+both print on every row, or say none was recorded (0131).
+
+### 9.5 · The suite
+
+`pnpm --filter @costume/web test:body` runs an explicit list in
+`apps/web/package.json` — never a glob that could quietly match nothing — and
+`tests/body-suite-list.spec.ts` fails if a listed file is missing or a
+`tests/body-*.spec.ts` on disk is not listed. Take the e2e lock first, as for any
+Playwright run.
