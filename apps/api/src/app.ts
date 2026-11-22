@@ -56,6 +56,7 @@ import { registerResearch } from './routes/research.js';
 import { registerResearchTags } from './routes/research-tags.js';
 import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
 import { registerScriptShelf } from './routes/script-shelf.js';
+import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerTranscription } from './routes/transcription.js';
@@ -820,6 +821,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerProposalFigures(app, orgRoute);
   // Update 5, Prompt 13c: the Scripts tab's shelf — every production with its scripts.
   registerScriptShelf(app, orgRoute);
+  // Update 5, Prompt 13f: Size Universe — every character's recorded sizes.
+  registerSizeUniverse(app, orgRoute);
   // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
   registerAsk(app, orgRoute);
   // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
