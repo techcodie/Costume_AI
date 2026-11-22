@@ -645,3 +645,11 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
 @media (prefers-reduced-motion: reduce) {
   .rcard:hover { transform: none; }
 }
+
+/* Found on the visual tour (17.7): in the Image workspace's columns a
+   `.phx__input` took its 16rem flex basis as its HEIGHT (the known column case
+   parity.css patches per form), and the Size select's longest option pushed
+   the page 24px sideways at 390px. One line high, and never wider than its box. */
+.iws__panel > .phx__input, .iws__size > .phx__input { flex: 0 0 auto; }
+.iws__size { min-width: 0; max-width: 100%; }
+.iws__size > select { width: 100%; max-width: 100%; }
