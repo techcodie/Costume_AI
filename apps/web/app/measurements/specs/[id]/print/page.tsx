@@ -19,6 +19,7 @@ import {
 } from '../../../../../lib/body-measurements';
 import { PrintButtonClient } from './PrintButtonClient';
 import { ApiUnreachable, NoSessionPrint } from '../../../../../components/StatePanels';
+import { hrefFor } from '../../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -296,7 +297,7 @@ export default async function PrintableSpecPage(
       data-testid="print-sheet"
       data-sheet-kind={characterTable ? 'character' : 'size-chart'}
     >
-      <PrintButtonClient backHref={`/measurements/specs/${spec.id}`} />
+      <PrintButtonClient backHref={hrefFor('specification', spec.id)} />
 
       <header className="print-sheet__header">
         <div className="print-sheet__org" data-testid="print-production-house" data-source={houseSource}>

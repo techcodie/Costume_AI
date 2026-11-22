@@ -95,6 +95,7 @@ import { useAutosave, type SaveState } from '../lib/use-autosave';
 import { json } from '../lib/http';
 import type { BodyView } from '../lib/body-points';
 import type { ReferenceSource } from '../lib/body-reference';
+import { hrefFor } from '../lib/entities';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
 
@@ -2662,7 +2663,7 @@ export function MeasurementSpecEditor({
           <a
             className="button button--ghost"
             data-testid="generate-printable"
-            href={`/measurements/specs/${spec.id}/print`}
+            href={hrefFor('specification', spec.id, { view: 'print' })}
             target="_blank"
             rel="noreferrer"
           >

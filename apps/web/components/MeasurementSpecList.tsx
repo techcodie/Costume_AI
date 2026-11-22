@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import type { Character, MeasurementCategory, MeasurementSpecificationSummary } from '../lib/api';
+import { hrefFor } from '../lib/entities';
 
 function parseSizeLabels(raw: string): string[] {
   const seen = new Set<string>();
@@ -99,7 +100,7 @@ export function MeasurementSpecList({
         setError(typeof body.error === 'string' ? body.error : 'Could not create the specification.');
         return;
       }
-      router.push(`/measurements/specs/${body.id}`);
+      router.push(hrefFor('specification', body.id));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -275,7 +276,7 @@ export function MeasurementSpecList({
           {specs.map((spec) => (
             <Link
               key={spec.id}
-              href={`/measurements/specs/${spec.id}`}
+              href={hrefFor('specification', spec.id)}
               className="roster-card"
               data-testid="spec-card"
             >
