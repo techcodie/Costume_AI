@@ -66,8 +66,9 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   /* An SVG drop shadow at 28% opacity: an optical effect, not a colour
      anything is painted in. The gradient stops beside it do use
      var(--surface), so the file is not reaching for a literal where a token
-     exists. */
-  ['components/BodySimulationPanel.tsx', '#20160c'],
+     exists. It moved with the silhouette out of BodySimulationPanel.tsx
+     (Update 5, Prompt 14a); the value did not change. */
+  ['components/body/Silhouette.tsx', '#20160c'],
 ];
 
 function tsxFiles(dir: string, found: string[] = []): string[] {
