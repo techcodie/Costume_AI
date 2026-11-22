@@ -8,8 +8,9 @@
  *     and M", waist "M", hip "outside this chart" — and prints no overall size,
  *     because the chart publishes no rule for choosing one;
  *   - the character's own specification, a fitted top whose chest is 80, reads
- *     "Too small to wear", with the subtraction shown. The garment figure is
- *     the library's own (`resolveGarments` → `garmentFit`), never a literal.
+ *     "Too small to wear", with the subtraction shown — on the Body view and on
+ *     the costume sheet, which also draws the body. The garment figure is the
+ *     library's own (`resolveGarments` → `garmentFit`), never a literal.
  */
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
@@ -85,4 +86,14 @@ test('a size chart answers per measurement and never with one size; a garment sm
   await expect(row).toHaveAttribute('data-verdict', 'too-small');
   await expect(row.getByTestId('fit-check-verdict')).toHaveText('Too small to wear');
   await expect(row.getByTestId('fit-check-sum')).toHaveText(`garment ${fmt(garment)} − body 99 = ${fmt(left)} cm`);
+
+  /* The costume sheet carries the same fit check, and the body it is about. */
+  const made = await page.request.post(`/api/characters/${vesna}/costumes`, { data: { name: 'Court look' } });
+  expect(made.ok(), await made.text()).toBe(true);
+  const costumeId = (await made.json() as { id: string }).id;
+  await page.goto(`/characters/${vesna}/costumes/${costumeId}/sheet`);
+  await expect(page.getByTestId('sheet-body')).toHaveAttribute('data-state', 'drawn');
+  const sheetRow = page.locator(`[data-testid="sheet-fit-check"] [data-testid="fit-check-row"][data-pom="${chestPom}"]`);
+  await expect(sheetRow.getByTestId('fit-check-verdict')).toHaveText('Too small to wear');
+  await expect(sheetRow.getByTestId('fit-check-sum')).toHaveText(`garment ${fmt(garment)} − body 99 = ${fmt(left)} cm`);
 });

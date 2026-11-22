@@ -14,7 +14,10 @@ import type {
 } from '../../../../../../lib/api';
 import { FitChecks } from '../../../../../../components/body/BodySizes';
 import { hasGarment, type SpecFit } from '../../../../../../lib/body-sizes';
-import { numbersOf } from '../../../../../../lib/body-view';
+import {
+  bodyDrawing, buildLine, chosenBuild, numbersOf, type RecordedGender,
+} from '../../../../../../lib/body-view';
+import { BodyFigure, BodyOutlineEmpty } from '../../../../../../components/body/BodyFigure';
 import { fitCheck } from '../../../../../../lib/fit-check';
 import { describeDesign, placementLabel, styleLabel, threadByKey } from '../../../../../../lib/embroidery';
 import { GARMENT_ASSETS } from '../../../../../../lib/garment-assets';
@@ -77,12 +80,14 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
   projectHouse: string | null;
   specs: SpecRow[] | null;
   facts: SpecFacts[];
+  /** The character's recorded gender (0107), for the figure's build when none is chosen (D48). */
+  gender: RecordedGender | null;
 }> => {
   const session = await readSession();
   if (session === null) {
     return {
       session: null, character: null, costume: null,
-      orgName: null, demoOrg: false, projectHouse: null, specs: null, facts: [],
+      orgName: null, demoOrg: false, projectHouse: null, specs: null, facts: [], gender: null,
     };
   }
   const [character, costume, org] = await Promise.all([
@@ -93,14 +98,18 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
   const orgName = org.ok && org.body.name.trim() !== '' ? org.body.name : null;
   const demoOrg = isDemoOrg(org);
   if (!character.ok) {
-    return { session, character, costume, orgName, demoOrg, projectHouse: null, specs: null, facts: [] };
+    return { session, character, costume, orgName, demoOrg, projectHouse: null, specs: null, facts: [], gender: null };
   }
-  const [projectHouse, specList] = await Promise.all([
+  const [projectHouse, specList, profile] = await Promise.all([
     productionHouseOf(session, character.body.projectId),
     apiFetch<{ specifications: SpecRow[] }>(
       session, `/v1/projects/${character.body.projectId}/measurement-specifications`,
     ),
+    apiFetch<{ profile: { gender: RecordedGender | null } | null }>(
+      session, `/v1/characters/${encodeURIComponent(characterId)}/profile`,
+    ),
   ]);
+  const gender = profile.ok ? profile.body.profile?.gender ?? null : null;
   const specs = specList.ok ? specList.body.specifications : null;
   /* The character's own specifications, read in full — for the reference
      picture, which only the detail carries. A handful at most. */
@@ -126,6 +135,7 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
     /* A failed list is not "no specifications" — it is shown as unreadable. */
     specs,
     facts,
+    gender,
   };
 });
 
@@ -196,7 +206,7 @@ export default async function CostumeSheetPage(
   { params }: { params: Promise<{ id: string; costumeId: string }> },
 ) {
   const { id, costumeId } = await params;
-  const { session, character, costume, orgName, demoOrg, projectHouse, specs, facts } = await loadSheet(id, costumeId);
+  const { session, character, costume, orgName, demoOrg, projectHouse, specs, facts, gender } = await loadSheet(id, costumeId);
   if (session === null || character === null || costume === null) {
     return <NoSessionPrint what="this costume sheet" />;
   }
@@ -556,6 +566,24 @@ export default async function CostumeSheetPage(
             <span className="print-sheet__sub">{` · ${who.canonicalName}'s own, in ${unit === 'cm' ? 'centimetres' : 'inches'}`}</span>
           ) : null}
         </h2>
+        {/* The body these numbers describe (Update 5, Prompt 14), drawn by the
+            same `drawBody` as the character page — or, with no build and no
+            recorded gender, not drawn at all (D48). */}
+        {(() => {
+          const drawing = bodyDrawing(numbersOf(measurements), chosenBuild(measurements?.build ?? null, gender), 'front');
+          return (
+            <figure className="bodyv__card-figure" data-testid="sheet-body" data-state={drawing.state}>
+              {drawing.state === 'drawn'
+                ? <BodyFigure body={drawing.body} unit="cm" size="full" />
+                : <BodyOutlineEmpty size="full" label={drawing.state === 'no-build' ? 'No build chosen' : 'Not measured'} />}
+              <figcaption>
+                {drawing.state === 'drawn' ? buildLine(drawing.chosen, 'character')
+                  : drawing.state === 'no-build' ? 'No build chosen — no figure is drawn'
+                    : drawing.state === 'unmeasured' ? 'Not measured' : 'This body could not be drawn'}
+              </figcaption>
+            </figure>
+          );
+        })()}
         {measurements === null ? (
           <p className="print-sheet__note" data-testid="sheet-measurements-none">
             No measurements taken for {who.canonicalName} yet. They are entered on{' '}
