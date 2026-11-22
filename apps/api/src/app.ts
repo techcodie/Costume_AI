@@ -54,7 +54,7 @@ import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
 import { registerResearchTags } from './routes/research-tags.js';
-import { registerProposalReads } from './routes/proposal-reads.js';
+import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
 import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
@@ -817,6 +817,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerResearchTags(app, orgRoute);
   // Update 5, Prompt 13: read-only proposal aggregates (the picker; the proposal's own figures).
   registerProposalReads(app, orgRoute);
+  registerProposalFigures(app, orgRoute);
   // Update 5, Prompt 13c: the Scripts tab's shelf — every production with its scripts.
   registerScriptShelf(app, orgRoute);
   // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
