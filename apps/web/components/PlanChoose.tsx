@@ -21,6 +21,8 @@ import { useState } from 'react';
 
 import type { PlanLimits } from '../lib/plans';
 import { dayWords } from '../lib/plans';
+import { FeatureOff } from './FeatureOff';
+import { isOff, useFeatures } from '../lib/features';
 
 export type ChooseMode = 'checkout' | 'change' | 'current' | 'disabled';
 
@@ -65,7 +67,10 @@ export function PlanChoose({ plan, mode, why, currentKey, periodEnd, gstPercent 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  /* Prompt 16e: payments switched off by the platform team say so, in place of the button. */
+  const features = useFeatures();
 
+  if (mode !== 'current' && isOff(features, 'payments')) return <FeatureOff feature="payments" />;
   if (mode === 'current') {
     return <button type="button" className="button button--secondary plan__go" disabled data-testid="plan-choose" data-mode="current">Your plan</button>;
   }

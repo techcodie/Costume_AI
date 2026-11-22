@@ -15,6 +15,8 @@
  */
 import Link from 'next/link';
 import { useState } from 'react';
+import { FeatureOff } from './FeatureOff';
+import { isOff, useFeatures } from '../lib/features';
 
 export interface RoleQuestion { key: string; label: string; kind: 'text' | 'select' | 'multi'; options?: readonly string[] }
 export interface RoleDef { key: string; label: string; description: string; questions: readonly RoleQuestion[] }
@@ -31,6 +33,7 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
   invitation?: InvitationFor | null;
 }): React.ReactElement {
   const [tab, setTab] = useState<'signin' | 'signup'>(invitation === null ? initialTab : 'signup');
+  const features = useFeatures();
   const [persona, setPersona] = useState<string | null>(invitation?.persona ?? initialPersona);
   const [name, setName] = useState('');
   const [email, setEmail] = useState(invitation?.email ?? '');
@@ -80,7 +83,9 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
         <button type="button" role="tab" aria-selected={tab === 'signup'} className={`acct__tab${tab === 'signup' ? ' is-on' : ''}`} onClick={() => setTab('signup')} data-testid="account-tab-signup">Create account</button>
       </div>
 
-      {tab === 'signup' && invitation === null ? (
+      {/* Prompt 16e: sign-ups switched off by the platform team say so, in place of the form. */}
+      {tab === 'signup' && isOff(features, 'signUps') ? <FeatureOff feature="signUps" /> : null}
+      {tab === 'signup' && invitation === null && !isOff(features, 'signUps') ? (
         <fieldset className="acct__roles">
           <legend>I am a…</legend>
           <ul>
@@ -95,6 +100,7 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
         </fieldset>
       ) : null}
 
+      {tab === 'signup' && isOff(features, 'signUps') ? null : (
       <form className="acct__form" onSubmit={(e) => { void submit(e); }} data-testid={tab === 'signin' ? 'sign-in' : 'sign-up'}>
         {tab === 'signup' && role !== null && invitation === null && !OWN.has(role.key) ? (
           <p className="acct__note" role="note" data-testid="account-needs-invitation">
@@ -144,6 +150,7 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
         {tab === 'signin' ? <p className="acct__small"><Link href="/forgot" data-testid="account-forgot">Forgot your password?</Link></p> : null}
         <p className="acct__small"><Link href="/roles">What each of the eight roles does</Link></p>
       </form>
+      )}
     </div>
   );
 }
