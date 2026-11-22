@@ -45,6 +45,7 @@
  */
 'use client';
 
+import Link from 'next/link';
 import type React from 'react';
 
 /** One costume change, estimate against invoiced. All amounts are PAISE. */
@@ -238,6 +239,7 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
                     <th scope="col">Estimated</th>
                     <th scope="col">Invoiced</th>
                     <th scope="col">Difference</th>
+                    <th scope="col"><span className="visually-hidden">Ledger</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -246,6 +248,7 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
                     <tr
                       key={c.changeKey}
                       data-testid="budgeting-row"
+                      data-change-key={c.changeKey}
                       data-invoiced={c.invoicedMinor === null ? 'false' : 'true'}
                     >
                       <td>{c.character}</td>
@@ -270,6 +273,18 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
                         {c.differenceMinor === null
                           ? <span className="budgeting__unset">—</span>
                           : money(c.differenceMinor, v.currency)}
+                      </td>
+                      {/*
+                        WHERE AN INVOICE IS RECORDED: this costume's ledger, in
+                        the Costume Workspace, opened by the change key this row
+                        is keyed on (Update 5, Appendix J, J.7 step 3). This tab
+                        compares; it was the one money page with no way in.
+                      */}
+                      <td>
+                        <Link className="link" data-testid="budgeting-record"
+                          href={`/costume?change=${encodeURIComponent(c.changeKey)}`}>
+                          Record an invoice
+                        </Link>
                       </td>
                     </tr>
                   ))}
