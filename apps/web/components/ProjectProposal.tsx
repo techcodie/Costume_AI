@@ -38,7 +38,8 @@ import {
 } from '../lib/project-preview';
 import { newId } from '../lib/preview-store';
 import { downloadDeck } from '../lib/pptx';
-import { amounts, type Part, type ProposalData, type ProposalFigures } from '../lib/proposal';
+import { amounts } from '../lib/amounts';
+import type { Part, ProposalData, ProposalFigures } from '../lib/proposal';
 import { proposalDeck } from '../lib/proposal-deck';
 import { type PreviewState } from '../lib/use-preview-doc';
 import { useRecord } from '../lib/use-record';

@@ -16,7 +16,8 @@ import type { Deck, DeckLine, DeckSlide } from './pptx';
 import {
   PROPOSAL_SECTIONS, dayLabel, feeWithGst, type ProjectDetails, type ProposalDoc, type ProposalSection, type TeamMember,
 } from './project-preview';
-import { amounts, type Part, type ProposalData } from './proposal';
+import { amounts } from './amounts';
+import type { Part, ProposalData } from './proposal';
 
 const UNREAD: DeckLine[] = [{ text: 'This could not be read. Nothing here is guessed.', note: true }];
 

@@ -24,6 +24,7 @@
  *
  * Server-only (it reads the session cookie through `lib/proxy.ts`).
  */
+import type { Amount } from './amounts';
 import type { Scene, Session } from './api';
 import { CATEGORY_LABEL, type PlanView } from './budget-plan';
 import { sceneLabel } from './character-script';
@@ -49,8 +50,6 @@ export interface ProposalBudget {
 }
 export interface ProposalImage { id: string; url: string; board: string; note: string | null }
 
-/** An amount in one currency; a list of these is never summed across currencies. */
-export interface Amount { currency: string; minor: number }
 
 /** The server's sums for the proposal (13e), joined to the page's scenes and cast by identity. */
 export interface ProposalFigures {
@@ -219,9 +218,4 @@ function toBudget(plan: PlanView): ProposalData['budget'] {
     costumes: t.costumesTotal,
     byCategory: plan.categories.map((c) => ({ label: CATEGORY_LABEL[c], amount: money(t.byCategory[c], cur) })),
   });
-}
-
-/** "₹1,000 · $25": each currency its own amount, never one total. */
-export function amounts(list: readonly Amount[]): string {
-  return list.map((a) => money(a.minor, a.currency)).join(' · ');
 }
