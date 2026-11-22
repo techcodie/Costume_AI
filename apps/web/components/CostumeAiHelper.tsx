@@ -166,8 +166,12 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
           </label>
         </section>
       ) : null}
-      <button type="button" className="caih__fab" aria-expanded={open} onClick={() => { setOpen(!open); setNudge(false); }} data-testid="ai-helper-toggle">
-        ✦ Costume AI 🎙
+      {/* Below 700px it shrinks to its ✦ (Update 5, Prompt 17.5): the label is then visually
+          hidden, not removed, so the name stays "Costume AI", the same words as its tooltip. */}
+      <button type="button" className="caih__fab" title="Costume AI" aria-expanded={open} onClick={() => { setOpen(!open); setNudge(false); }} data-testid="ai-helper-toggle">
+        <span className="caih__fab-mark" aria-hidden="true">✦</span>
+        <span className="caih__fab-label">Costume AI</span>
+        <span className="caih__fab-mic" aria-hidden="true">🎙</span>
       </button>
     </div>
   );

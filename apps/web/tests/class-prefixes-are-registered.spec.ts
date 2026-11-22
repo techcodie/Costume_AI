@@ -59,7 +59,10 @@ const CSS_PATH = path.join(WEB_DIR, 'app/globals.css');
 const UX_CSS_PATH = path.join(WEB_DIR, 'app/ux.css');
 /* THE THIRD: app/parity.css, the prototype parity build's screens, kept apart for the same reason. */
 const PARITY_CSS_PATH = path.join(WEB_DIR, 'app/parity.css');
-const readCss = (): string => `${readFileSync(CSS_PATH, 'utf8')}\n${readFileSync(UX_CSS_PATH, 'utf8')}\n${readFileSync(PARITY_CSS_PATH, 'utf8')}`;
+/* THE FOURTH: app/look.css, the new look (Update 5, Prompt 17) — the same rule, the same registry. */
+const LOOK_CSS_PATH = path.join(WEB_DIR, 'app/look.css');
+const readCss = (): string => [CSS_PATH, UX_CSS_PATH, PARITY_CSS_PATH, LOOK_CSS_PATH]
+  .map((p) => readFileSync(p, 'utf8')).join('\n');
 
 /** The first hyphen-separated segment. See the note above on why. */
 function family(block: string): string {

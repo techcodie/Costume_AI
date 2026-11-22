@@ -24,6 +24,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { FluentIcon } from './FluentIcon';
+
 export interface PickerRow {
   id: string;
   title: string;
@@ -132,8 +134,15 @@ export function ProposalPickerButton({ variant, testid, label = 'Prepare a propo
         onClick={show}
         data-testid={testid}
       >
-        {variant === 'pill' ? <span className="menubar__proposal-icon" aria-hidden="true">📄</span> : null}
-        {label}
+        {variant === 'pill' ? (
+          /* The Menu bar's gold pill reads "Proposal" from 1024 to 1279px (Update 5, Prompt 17.5);
+             the other label is display:none, so the button's name is the one on screen. */
+          <>
+            <FluentIcon name="page-facing-up" size={16} className="menubar__proposal-icon" />
+            <span className="menubar__long">{label}</span>
+            <span className="menubar__short">Proposal</span>
+          </>
+        ) : label}
       </button>
       <dialog
         ref={dialog}

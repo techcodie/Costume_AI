@@ -263,11 +263,14 @@ export async function PageShell({
             says so on every page or it is a lie on the ones it does not. Reads
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
-        {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} />}
-        <CareStrip persona={me?.persona ?? null} />
+        {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} scripts={me !== null && me.role !== 'guest'} />}
+        {/* One compact row under the Menu bar (Update 5, Prompt 17.5): the plan's line on the left, the care strip on the right. */}
+        <div className="pageshell__notices">
+          {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
+          {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
+          <CareStrip persona={me?.persona ?? null} />
+        </div>
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
-        {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
-        {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
         <PageCrumbs
           production={production}
           section={sec}

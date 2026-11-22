@@ -1,0 +1,209 @@
+/**
+ * ══ THE NEW LOOK — Update 5, Prompt 17 ══
+ *
+ * One design system, applied once: the shell (sidebar, Menu bar, care strip,
+ * page head, floating buttons) and the shared components (buttons, the gold
+ * pill, chips, tabs, inputs, panels, dialogs, toasts, empty states), restyled
+ * here so every screen inherits them. Imported from `app/layout.tsx` after
+ * `parity.css` and before `themes.css`: it overrides the older rules by source
+ * order at equal weight, and a theme's own rules still win.
+ *
+ * WHY A FILE OF ITS OWN: other branches edit `globals.css`, `ux.css` and
+ * `parity.css` in parallel, and a restyle spread across all three would merge
+ * as a hundred small conflicts. This file can also be reviewed — or reverted —
+ * as one thing. Values come from the tokens in `globals.css`'s first `:root`
+ * (mirrored by `lib/tokens.ts`); nothing here invents a colour.
+ *
+ * THE PRINCIPLES (17.2), which every rule below answers to: calm first; one
+ * grid on a 4px base; colour means something (navy is the brand and the
+ * primary action, gold the one special action, a role's colour only where
+ * that role is meant); Fraunces for headings, Inter for the rest; motion
+ * explains and stops under reduced motion; every control keeps a visible
+ * focus ring (`--focus-ring`).
+ *
+ * The guards read this file too: `class-prefixes-are-registered` (a family
+ * defined here is registered here) and `breakpoints-are-the-chosen-four`
+ * (the Menu bar's measured folds add 1440px and 1600px, deliberately).
+ *
+ * @prefix fluent
+ */
+
+/* ── the colour icons (FluentIcon) ─────────────────────────────────────── */
+.fluent { display: inline-block; flex: 0 0 auto; vertical-align: middle; object-fit: contain; }
+
+/* ── focus: one ring, everywhere a keyboard lands (17.2.7) ─────────────────
+ * The ring is a shadow, so it follows a pill's or a card's own corners. */
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.nav :focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* ── the sidebar (17.5) ─────────────────────────────────────────────────── */
+.nav__logo { background: var(--accent); border-radius: 12px; }
+.nav__logo span { font-style: italic; font-weight: 600; color: var(--pill-gold-bg); font-size: 24px; }
+.nav__wordmark { font-weight: 700; letter-spacing: -.01em; }
+.nav__version { letter-spacing: .08em; color: var(--nav-meta); white-space: nowrap; }
+/* Group labels: 11px small caps in the label ink. */
+.nav__group-label { font-size: 11px; letter-spacing: .12em; color: var(--ink-label); }
+/* Items: 40px, line icons, one size of text. */
+.nav__item { min-height: 40px; padding: 0 12px; gap: 12px; font-size: 14px; border-radius: 10px; }
+.nav__item:hover:not(.is-disabled) { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+/* The current item: navy on a raised ground with the gold bar at the rail's
+   edge. The rail's own ground is --panel, so the item takes --surface (as
+   Figure 6 draws it) to read as raised rather than vanish into the rail. */
+.nav__item.is-active {
+  background: var(--surface); color: var(--nav-text); font-weight: 650; box-shadow: var(--shadow-1);
+}
+.nav__item.is-active::before { top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--highlight); }
+.sidebar__count { font-variant-numeric: tabular-nums; }
+/* + New Project is the rail's one primary action: no navy hard edge (17.6). */
+.sidebar__new-project {
+  min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; font-size: 14px;
+  transition: background var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+}
+.sidebar__new-project:hover:not(:disabled) { box-shadow: var(--shadow-2); }
+
+/* ── the Menu bar (17.5, D41): 56px, one row from 1024px ────────────────── */
+.menubar {
+  min-height: 56px; padding: 0 8px; gap: 4px; margin-bottom: 8px;
+  border-radius: 16px; box-shadow: var(--shadow-1); flex-wrap: nowrap;
+}
+.menubar__items { flex-wrap: nowrap; gap: 2px; }
+.menubar__sep { display: none; }
+.menubar__button, .menubar__link {
+  height: 40px; padding: 0 8px; gap: 6px; border-radius: 11px;
+  font-family: 'Inter', var(--font-sans); font-size: 12.5px; font-weight: 600;
+}
+.menubar__button > .navicon, .menubar__link > .navicon { display: none; }
+.menubar__fluent { width: 19px; height: 19px; }
+.menubar__caret { font-size: 9px; }
+.menubar__button:hover, .menubar__dd.is-open .menubar__button, .menubar__link:hover {
+  border-color: transparent; background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.menubar__dd.is-current .menubar__button, .menubar__link.is-current {
+  border-color: transparent; background: color-mix(in srgb, var(--accent) 6%, transparent);
+  box-shadow: inset 0 -2px 0 var(--highlight);
+}
+/* The centre pill: navy into bronze, white text (11.63:1 and 5.91:1). */
+.menubar__research {
+  height: 38px; padding: 0 16px; margin-inline: 6px; gap: 8px;
+  background: linear-gradient(135deg, var(--pill-ai-from), var(--pill-ai-to)); color: #ffffff;
+  font: 700 12.5px 'Inter', var(--font-sans); letter-spacing: 0;
+  box-shadow: 0 8px 18px -10px rgba(27, 58, 92, .8);
+}
+.menubar__research:hover { filter: brightness(1.08); }
+.menubar__research:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.menubar__research-icon { color: #ffe1a3; }
+/* The gold pill: THE special action. */
+.menubar__proposal {
+  height: 38px; padding: 0 15px; margin-left: 6px; gap: 7px; border: 0; border-radius: var(--radius-pill);
+  background: var(--pill-gold-bg); color: var(--pill-gold-ink); font: 700 12.5px 'Inter', var(--font-sans);
+  box-shadow: 0 6px 16px -8px rgba(196, 138, 44, .8);
+}
+.menubar__proposal:hover { filter: brightness(1.03); border-color: transparent; }
+.menubar__proposal:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.menubar__icon, .menubar .help__button { height: 38px; min-width: 38px; justify-content: center; border-radius: 11px; }
+.menubar__panel { border-radius: 14px; box-shadow: var(--shadow-3); }
+.menubar__entry { min-height: 38px; width: 100%; border: 0; background: none; cursor: pointer; font: 500 13.5px var(--font-sans); text-align: left; }
+
+/* The folds, narrowest first. A folded link is hidden in the bar and shown in
+   More; More itself goes once nothing is folded. */
+.menubar__long { display: none; }
+.menubar__short { display: inline; }
+.menubar__link--fold-1280, .menubar__link--fold-1600 { display: none; }
+.menubar__entry--fold-700, .menubar__more--to-700 { display: none; }
+.menubar__fluent { display: none; }
+.menubar__kbd { display: none; }
+@media (max-width: 700px) {
+  .menubar__entry--fold-700 { display: flex; }
+  .menubar__more--to-700 { display: block; }
+  .scrt__tab { display: none; }
+}
+@media (min-width: 1280px) {
+  .menubar__long { display: inline; }
+  .menubar__short { display: none; }
+  .menubar__link--fold-1280 { display: inline-flex; }
+  .menubar__entry--fold-1280, .menubar__more--to-1280 { display: none; }
+}
+@media (min-width: 1440px) {
+  .menubar__fluent { display: inline-block; }
+}
+@media (min-width: 1600px) {
+  .menubar__link--fold-1600 { display: inline-flex; }
+  .menubar__entry--fold-1600, .menubar__more--to-1600 { display: none; }
+}
+/* Search's ⌘K hint only where there is room to spare: measured, the 30px it
+   takes is what tipped the full set over the bar at 1600px. Its tooltip and
+   its name say ⌘K at every width. */
+@media (min-width: 1700px) {
+  .menubar__kbd { display: inline; }
+}
+/* Below 1024px the bar scrolls sideways inside itself; the page never does. */
+@media (max-width: 1023px) {
+  .menubar { overflow-x: auto; overscroll-behavior-x: contain; }
+}
+
+/* ── one compact row under the bar: the plan's line left, the care strip
+ * right (Prompts 11 and 12), 32px — so the top of a page is the bar, this
+ * row and the breadcrumb, never four rows. ── */
+.pageshell__notices {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 12px; min-height: 32px; margin: 0 0 12px;
+}
+.pageshell__notices:empty { display: none; }
+.pageshell__notices > .plan-banner {
+  flex: 0 1 auto; min-height: 32px; margin: 0; padding: 4px 14px;
+  border-radius: var(--radius-pill); font-size: 12.5px; line-height: 1.3;
+}
+.pageshell__notices > .care-strip { margin: 0 0 0 auto; }
+
+/* ── the care strip (Prompt 12), 32px, right-aligned under the bar ──────── */
+.care-strip { min-height: 32px; margin: 0 0 12px; gap: 6px; }
+.care-strip__care { width: 32px; height: 32px; }
+.care-strip__pill {
+  height: 28px; padding: 0 11px; border-radius: var(--radius-pill);
+  font: 600 12px var(--font-sans); background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid var(--rule-soft); color: var(--ink-secondary);
+}
+.care-strip__pill:hover { border-color: var(--accent); }
+
+/* ── the page head (17.5) ──────────────────────────────────────────────────
+ * Title at 34px (--size-page-title) in Fraunces 600 with its one italic accent
+ * word; one 15px purpose line; one primary action on the right. */
+.pageshell__crumbs { margin-bottom: 10px; font-size: 13px; }
+.pageshell__back { height: 30px; border-radius: var(--radius-pill); }
+.pageshell__head { align-items: flex-end; gap: 16px; margin: 4px 0 16px; }
+.page-head__title { line-height: 1.05; letter-spacing: -.02em; }
+.pageshell__purpose { margin-top: 8px; font-size: var(--size-intro); line-height: 1.4; color: var(--ink-body); }
+.page-head__crumb { font-size: 12.5px; }
+
+/* ── floating elements (17.5): helper bottom-right, Scripts tab mid-right,
+ * toasts bottom-centre — none of the three overlap. ── */
+.caih { right: 24px; bottom: 24px; }
+.caih__fab {
+  display: inline-flex; align-items: center; gap: 9px; height: 46px; padding: 0 18px;
+  background: linear-gradient(135deg, var(--pill-ai-from), var(--pill-ai-to)); color: #ffffff;
+  font: 700 14px 'Inter', var(--font-sans); box-shadow: 0 16px 34px -14px rgba(27, 58, 92, .85);
+}
+.caih__fab-mark { color: #ffe1a3; }
+.caih__fab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (max-width: 700px) {
+  .caih { right: 16px; bottom: 16px; }
+  .caih__fab { width: 46px; padding: 0; justify-content: center; }
+  .caih__fab-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .caih__fab-mic { display: none; }
+}
+.scrt__tab {
+  width: 34px; height: 92px; border-radius: 12px 0 0 12px; border-color: var(--rule);
+  box-shadow: var(--shadow-2);
+}
+/* The Scripts tab never covers content: Designer pages keep 40px clear on the right. */
+.shell:has(.scrt__tab) > .main { padding-right: 40px; }
+@media (max-width: 700px) {
+  .shell:has(.scrt__tab) > .main { padding-right: var(--space-lg); }
+}
+.toast { left: 50%; right: auto; bottom: 24px; transform: translateX(-50%); }
+.toast__message {
+  border-radius: 12px; box-shadow: var(--shadow-3); font-size: 13.5px;
+  animation-duration: var(--dur-2); animation-timing-function: var(--ease);
+}

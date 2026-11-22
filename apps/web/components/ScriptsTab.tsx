@@ -28,12 +28,22 @@
  *
  * Both are native modal dialogs: the page behind is inert, Escape closes, and
  * focus returns to what opened them. A failed read says so, never "no scripts".
+ *
+ * ── BELOW 700px (Update 5, Prompt 17.5) ──
+ *
+ * The edge tab is hidden there, so it never covers a narrow page; the Menu
+ * bar's More menu offers "Scripts" instead and opens this same pane with
+ * OPEN_SCRIPTS_EVENT. Focus then returns to the page, as from any menu entry.
  */
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Scene } from '../lib/api';
+import { FluentIcon } from './FluentIcon';
 import { ScriptBook } from './ScriptBook';
+
+/** Dispatched on `window` by the Menu bar's More menu to open the pane. */
+export const OPEN_SCRIPTS_EVENT = 'costume:open-scripts';
 
 export interface ShelfScript {
   id: string;
@@ -122,6 +132,10 @@ export function ScriptsTab({ currentProjectId }: { currentProjectId: string | nu
     setProblem(null);
     setPaneOpen(true);
   };
+  useEffect(() => {
+    window.addEventListener(OPEN_SCRIPTS_EVENT, openPane);
+    return () => window.removeEventListener(OPEN_SCRIPTS_EVENT, openPane);
+  });
   const read = (production: ShelfProduction, script: ShelfScript): void => {
     paneRef.current?.close();
     setReading({ production, script });
@@ -140,7 +154,7 @@ export function ScriptsTab({ currentProjectId }: { currentProjectId: string | nu
   return (
     <>
       <button ref={tab} type="button" className="scrt__tab" title="Scripts" aria-label="Scripts" aria-haspopup="dialog" onClick={openPane} data-testid="scripts-tab">
-        <span aria-hidden="true">📜</span>
+        <FluentIcon name="scroll" size={20} />
       </button>
       <dialog
         ref={paneRef}

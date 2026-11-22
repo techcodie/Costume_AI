@@ -5,6 +5,8 @@ import './globals.css';
 import './ux.css';
 /* The prototype parity build's screens. Its own file — see its header. */
 import './parity.css';
+/* The new look (Update 5, Prompt 17): the shell and the shared components, restyled once. */
+import './look.css';
 /* preview36's five other themes: token blocks only, last so they win. */
 import './themes.css';
 
