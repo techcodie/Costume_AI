@@ -42,7 +42,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     <PageShell
       active="settings"
       title={<>Set<em>tings</em></>}
-      crumb={session === null ? 'Not signed in' : 'What is configured, and what is not'}
+      crumb={session === null ? 'Not signed in' : controls ? 'The studio’s control room, and your own preferences' : 'Your own preferences: what is configured, and what is not'}
     >
       {session === null ? <NoSession /> : (
         <>
