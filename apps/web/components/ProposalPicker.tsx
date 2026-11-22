@@ -144,14 +144,19 @@ export function ProposalPickerButton({ variant, testid, label = 'Prepare a propo
         onClose={() => { setOpen(false); opener.current?.focus(); }}
         onClick={(e) => { if (e.target === e.currentTarget) hide(); }}
       >
-        <div className="ppk__card-wrap">
-          <h3 className="ppk__heading" id={`${testid}-title`}>Prepare a proposal</h3>
-          <p className="ppk__line">Pick the project — the proposal builds itself from its characters, team, references, tailors, scenes and budget.</p>
-          {open ? <ProposalPickerGrid onPick={hide} /> : null}
-          <div className="ppk__foot">
-            <button type="button" className="button button--ghost button--sm" onClick={hide} data-testid="proposal-picker-cancel">Cancel</button>
+        {/* Its contents exist only while it is open: a closed dialog's buttons would
+            otherwise sit in every page the Menu bar is on, where a page's own
+            "Cancel" is no longer the only one. */}
+        {open ? (
+          <div className="ppk__card-wrap">
+            <h3 className="ppk__heading" id={`${testid}-title`}>Prepare a proposal</h3>
+            <p className="ppk__line">Pick the project — the proposal builds itself from its characters, team, references, tailors, scenes and budget.</p>
+            <ProposalPickerGrid onPick={hide} />
+            <div className="ppk__foot">
+              <button type="button" className="button button--ghost button--sm" onClick={hide} data-testid="proposal-picker-cancel">Cancel</button>
+            </div>
           </div>
-        </div>
+        ) : null}
       </dialog>
     </>
   );

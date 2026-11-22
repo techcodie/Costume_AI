@@ -217,6 +217,9 @@ test.describe('curves — the surface', () => {
     await page.getByTestId('custom-point-add').click();
     await expect(page.getByTestId('custom-point-placing')).toBeVisible();
     const frame = page.getByTestId('body-point-frame');
+    /* A click by coordinates does not scroll: the frame is brought into view first, or a taller page
+       chrome (the plan banner, the care strip) leaves the point below the window and the click lands nowhere. */
+    await frame.scrollIntoViewIfNeeded();
     const box = await frame.boundingBox();
     if (box === null) throw new Error('no frame');
     await page.mouse.click(box.x + (c - 0.04) * box.width, box.y + 0.37 * box.height);
