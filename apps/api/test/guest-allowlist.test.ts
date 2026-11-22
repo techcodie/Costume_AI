@@ -110,7 +110,8 @@ beforeAll(async () => {
 afterAll(async () => { await app?.close(); });
 
 /** A workshop's desk and the health check are outside a member's world; their own tests cover them. */
-const outside = (url: string): boolean => url === '/health' || url === '/v1/tailor' || url.startsWith('/v1/tailor/');
+/** …and so is Prompt 16's /healthz, the monitor's: no session, states only. */
+const outside = (url: string): boolean => url === '/health' || url === '/healthz' || url === '/v1/tailor' || url.startsWith('/v1/tailor/');
 
 describe('a guest’s token, on every registered route', () => {
   it('has a route table to walk — an empty one would pass vacuously', () => {
