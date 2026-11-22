@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { CastingPanel } from '../../../components/CastingPanel';
+import { CastInvite } from '../../../components/CastInvite';
 import { CostumeEditor } from '../../../components/CostumeEditor';
 import { MeasurementsForm } from '../../../components/MeasurementsForm';
 import { PageShell } from '../../../components/PageShell';
@@ -167,6 +168,8 @@ export default async function CharacterPage(
         characterName={character.canonicalName}
         measured={character.measurements !== null}
       />
+      {/* Update 5, Prompt 6; Appendix J, J.3: the actor joins their cast portal from a mailed link. */}
+      <CastInvite projectId={character.projectId} characterId={character.id} characterName={character.canonicalName} />
       {/* Keyed on the saved version: when sizes are copied in from an actor the
           page refreshes, and the form must start again from the new values
           rather than keep the draft it had. */}
