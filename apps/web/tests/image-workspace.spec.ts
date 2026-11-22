@@ -145,5 +145,4 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await expect(page.locator('[data-testid="library-folder"][data-folder="generated-images"] [data-testid="library-folder-count"]'))
     .toHaveText('1 picture');
   await expect(page.getByTestId('nav-image-workspace')).toHaveAttribute('href', '/image-workspace');
-  await expect(page.getByTestId('sidebar-preview-image-workspace')).toHaveCount(0);
 });

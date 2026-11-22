@@ -7,7 +7,7 @@
  *
  * Every production is read from the API (`loadProjects`, every page of the
  * list). A card opens the production's profile, `/projects/<id>`. The team a
- * hierarchy card draws is kept in this browser and read by
+ * hierarchy card draws is the production's records on the server, read by
  * `DesignerHouseKept.tsx`; the counts beside it are the parser's.
  *
  * Server components (they read the session cookie).

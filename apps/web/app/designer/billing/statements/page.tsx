@@ -1,4 +1,4 @@
-/** Billing — bank statements (preview36 layer 26's sixth tab), kept in this browser for now. */
+/** Billing — bank statements (preview36 layer 26's sixth tab), saved for the team (`/v1/kept`). */
 import { BankStatements } from '../../../../components/BillingPreview';
 import { DesignerFrame } from '../../../../components/DesignerFrame';
 import { BillingTabs } from '../../../../components/DesignerOperations';

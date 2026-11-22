@@ -1,7 +1,7 @@
 /**
  * Billing — bills kept from paper (preview36 layer 26's "Upload" on a new
  * purchase or sales bill): the picture or PDF, what is on it and what it is
- * for, kept in this browser. It does not count toward a total; each card opens
+ * for, saved for the team. It does not count toward a total; each card opens
  * the tagged production's budget, where purchase bills are recorded.
  */
 import Link from 'next/link';

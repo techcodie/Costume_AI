@@ -13,7 +13,7 @@ export default async function Billing(): Promise<React.ReactElement> {
       <div className="dhome__stack">
         <BillingSummary />
         <BillingTabs current="sales" />
-        {/* preview36 layer 26: a bill can start from paper. Kept in this browser. */}
+        {/* preview36 layer 26: a bill can start from paper, saved for the team. */}
         <p><Link className="button button--ghost button--sm" href="/designer/billing/upload" data-testid="billing-paper">Keep a bill from paper</Link></p>
         <SalesBills projects={await productionsForPickers()} />
       </div>

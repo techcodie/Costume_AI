@@ -127,7 +127,6 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await expect(page.locator('[data-testid="library-folder"][data-folder="transcripts"] [data-testid="library-folder-count"]'))
     .toHaveText('2 transcripts');
   await expect(page.getByTestId('nav-transcription')).toHaveAttribute('href', '/transcription');
-  await expect(page.getByTestId('sidebar-preview-transcription')).toHaveCount(0);
 });
 
 test('an uploaded video is transcribed automatically: timed lines, and what wrote them', async ({ page, context }) => {

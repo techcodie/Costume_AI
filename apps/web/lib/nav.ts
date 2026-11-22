@@ -99,12 +99,6 @@ interface NavItem {
   count?: NavCountKey;
   /** Page keys that are this item's tabs: the item is current on them too. */
   also?: readonly string[];
-  /**
-   * Its page keeps its data in this browser until its tables exist (Update 4's
-   * first rule, docs/prototype-parity-build-log.md): the sidebar tags it
-   * "Preview". The flag goes when the backend lands.
-   */
-  preview?: boolean;
 }
 
 /** The figures `GET /v1/nav-counts` returns. Mirrors `NavCounts` in apps/api. */
@@ -293,7 +287,7 @@ export const MENU_LINKS: MenuLink[] = [
   { key: 'marketplace', name: 'Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },
   /* preview36 layers 29 and 36: the Shop — your workshops' catalogue pieces, ordered as purchase orders. */
   { key: 'shop', name: 'Shop', href: '/shop', icon: '▣', testid: 'workspace-shop', prefix: '/shop' },
-  /* preview36 layers 34–36: Freelance gigs. Kept in this browser until gigs are shared (D15). */
+  /* preview36 layers 34–36: Freelance gigs, shared through the server (`/v1/leads`) since Update 5. */
   { key: 'gigs', name: 'Freelance gigs', href: '/gigs', icon: '✦', testid: 'workspace-gigs', prefix: '/gigs' },
 ];
 

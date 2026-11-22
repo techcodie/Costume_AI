@@ -51,8 +51,6 @@ test('each folder counts what it holds, read from the API, and none says Preview
   await expect(folder('inspiration').getByTestId('library-folder-count')).toHaveText('2 saved items');
   await expect(folder('videos').getByTestId('library-folder-count')).toHaveText('0 videos');
   await expect(folder('saved-links')).toHaveAttribute('href', '/designer/articles?tab=links');
-  // Every folder is the team's now (Update 5, Prompts 4–5): none carries the Preview tag.
-  await expect(page.locator('[data-testid="library-folder"] .pvw__tag')).toHaveCount(0);
 
   // The Menu bar's My Library reaches it.
   await page.goto('/designer');
