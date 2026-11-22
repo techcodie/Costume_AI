@@ -28,6 +28,9 @@
  *   fonts.googleapis.com        the design's faces (app/layout.tsx, lib/themes.ts)
  *   fonts.gstatic.com           and their files — both until next/font
  *                               self-hosts them (Prompt 17); remove both then
+ *   data: and blob:             pictures drawn in the page (a garment's SVG,
+ *                               a canvas) and files read before upload; and
+ *                               one fetch of a canvas's data: URL
  *
  * ── WHAT IS NOT IN IT, ON PURPOSE ──
  *
@@ -172,7 +175,8 @@ export function contentSecurityPolicy(config: CspConfig & { nonce: string }): st
     ['font-src', ["'self'", GOOGLE_FONTS_FILES]],
     ['img-src', ["'self'", 'data:', 'blob:', ...storage, YOUTUBE_THUMBNAILS, PEXELS_IMAGES, FREEPIK_IMAGES, PINTEREST_IMAGES, ...test]],
     ['media-src', ["'self'", 'blob:', ...storage]],
-    ['connect-src', ["'self'", ...storage, RAZORPAY_API, ...test]],
+    // data: — the merchandise mockup is a canvas's data: URL, read back with fetch to upload it (MerchProductionPanel).
+    ['connect-src', ["'self'", 'data:', ...storage, RAZORPAY_API, ...test]],
     ['frame-src', [...storage, RAZORPAY_CHECKOUT, RAZORPAY_API, YOUTUBE_PLAYER]],
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
