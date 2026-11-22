@@ -54,6 +54,7 @@ import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
 import { registerResearchTags } from './routes/research-tags.js';
+import { registerProposalReads } from './routes/proposal-reads.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerTranscription } from './routes/transcription.js';
@@ -813,6 +814,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerResearch(app, orgRoute);
   // Update 5, Prompt 13a: research saved into the knowledge base, tagged to pages and productions.
   registerResearchTags(app, orgRoute);
+  // Update 5, Prompt 13: read-only proposal aggregates (the picker; the proposal's own figures).
+  registerProposalReads(app, orgRoute);
   // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
   registerAsk(app, orgRoute);
   // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
