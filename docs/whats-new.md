@@ -9,6 +9,11 @@ lines.
 
 ## November 2026
 
+- Every character has a body you can see. On a character's Measurements & body tab the figure is drawn from their numbers as you type, on the build you choose (or their recorded gender's), and each number says whether it was measured. The Sizes & Measurements roster shows a small figure for every measured person, and a dashed outline for anyone not measured yet.
+- "Open the fitting workspace" on a character's body opens their own specification with their numbers in it, and each tab of the workspace says what it is for. With no photograph, the body stands on a neutral mannequin, labelled as the engine's standard body.
+- The fit card: print a character's measurements in centimetres and inches, three views of their body and where the numbers came from, with no phone or email on it. A request to a workshop that names a character sends their card; when the numbers change, the request lists what changed and "Send the update" sends a new card and says so in the conversation.
+- Live Body previews other measurements without saving them. "Save these as the measurements" is the only way it changes a number, and the printed sheet says where every number and every tolerance came from.
+- Under a character's body, each of the production's size charts says which size each measurement falls in, or between which two, and never picks one overall size. Each garment made for them says whether it fits as planned, with the subtraction shown.
 - Costume AI research can write an answer from your own library. On the research page, "Write an answer with Costume AI" writes a few short paragraphs from the twelve closest things your team keeps, and each paragraph links to the sources it used. Every answer says which model wrote it, and a question your library does not answer is said to be unanswered.
 - The Costume AI helper is at the bottom right of every page. Ask it how to use the page you are on or what is new, or use it to email the team or ask for a call. It answers only from the app's own guides, and each answer says which model wrote it.
 - The Image workspace can generate a picture from a brief: your reference picture with its numbered markers, and your words, at 512, 1024 or 2048 px. Each picture says what drew it and is kept in the Library under Generated images.
