@@ -171,6 +171,11 @@ export default defineConfig({
         FAKE_PINTEREST_APP_SECRET: PINTEREST_TEST_APP.secret,
         FAKE_PEXELS_KEY: 'fake-pexels-key',
         FAKE_FREEPIK_KEY: 'fake-freepik-key',
+        // Razorpay, faked (Update 5, Prompt 11): the same keys on both sides.
+        FAKE_RAZORPAY_KEY_ID: 'rzp_test_e2e',
+        FAKE_RAZORPAY_KEY_SECRET: 'e2e-razorpay-key-secret',
+        FAKE_RAZORPAY_WEBHOOK_SECRET: 'e2e-razorpay-webhook-secret',
+        FAKE_RAZORPAY_WEBHOOK_URL: `http://localhost:${API_PORT}/v1/billing/webhooks/razorpay`,
       },
     },
     {
@@ -283,6 +288,15 @@ export default defineConfig({
         // And Freepik's Magnific API, the same way (Update 5, Prompt 10e).
         FREEPIK_API_KEY: 'fake-freepik-key',
         FREEPIK_API_BASE: FAKE_SOURCES_ORIGIN,
+        // Razorpay Subscriptions and Checkout, against the fake (Update 5, Prompt 11). Test keys only.
+        RAZORPAY_KEY_ID: 'rzp_test_e2e',
+        RAZORPAY_KEY_SECRET: 'e2e-razorpay-key-secret',
+        RAZORPAY_WEBHOOK_SECRET: 'e2e-razorpay-webhook-secret',
+        RAZORPAY_PLAN_PLUS: 'plan_E2ePlus',
+        RAZORPAY_PLAN_GOLD: 'plan_E2eGold',
+        RAZORPAY_PLAN_PLATINUM: 'plan_E2ePlatinum',
+        RAZORPAY_API_BASE: FAKE_SOURCES_ORIGIN,
+        RAZORPAY_CHECKOUT_URL: `${FAKE_SOURCES_ORIGIN}/v1/checkout.js`,
         PORT: String(API_PORT),
       },
     },

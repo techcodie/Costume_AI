@@ -343,6 +343,12 @@ const TAB_PAGES: NavItem[] = [
   { key: 'moderation', icon: '⚑', name: 'Moderation', href: '/admin/moderation' },
   /* Update 5, Prompt 10: each organisation's monthly AI cap, for the platform's administrators. */
   { key: 'ai-budgets', icon: '₹', name: 'AI budgets', href: '/admin/ai-budgets' },
+  /* Update 5, Prompt 11: the studio's plan billing — its details and its GST
+     invoices. Not the designer's Billing (`billing`, the productions' bills). */
+  { key: 'account-billing', icon: '₹', name: 'Plan billing and invoices', href: '/account/billing' },
+  /* Update 5, Prompt 11: organisations' plans, for the platform's administrators.
+     Platform settings (Prompt 12's key, above) hold Prompt 11's company and policies too. */
+  { key: 'admin-orgs', icon: '▦', name: 'Organisations', href: '/admin/orgs' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */

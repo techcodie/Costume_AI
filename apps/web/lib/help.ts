@@ -315,12 +315,22 @@ export const HELP: Record<string, PageHelp> = {
 
   /* ── preview36: Plans & pricing and Customer care (Phase 8) ── */
   plans: {
-    purpose: 'The plans Costume AI will offer, and what you use today.',
-    about: 'Costume AI is in preview: nothing is charged and nothing is limited. The plans are named, and their prices and sizes are not decided yet. Your use is real: your productions and scripts, and what this browser keeps for the app.',
+    purpose: 'Your plan, what the studio holds against its limits, and the plans to choose from.',
+    about: 'Every plan includes every feature; they differ in storage, image generations a month, scripts and projects. Prices are a month, plus 18% GST, paid through Razorpay, with a GST invoice for each payment in Account › Billing. A new studio starts with a 14-day Plus trial. The meters count what the studio holds now.',
     steps: [
-      'See what you use today.',
-      'Compare what each plan is to cover.',
-      'Talk to us about a plan sized for you.',
+      'See what the studio holds against your plan.',
+      'Choose a plan and pay through Razorpay; an upgrade applies at once, a downgrade at the end of the period.',
+      'Talk to us about Enterprise, with limits set for you.',
+    ],
+    terms: [],
+  },
+  'account-billing': {
+    purpose: 'The studio’s billing details, its plan, and the GST invoice for each payment.',
+    about: 'Invoices are made out to the billing details here; the state decides the tax (CGST and SGST inside the company’s state, IGST outside it). Each payment through Razorpay gets one invoice, kept here with its PDF and mailed to the studio’s owner. Only the owner or an admin can change billing.',
+    steps: [
+      'Fill in the billing details: a legal name, the address, and a GSTIN if the business has one.',
+      'Download an invoice as a PDF.',
+      'Cancel at the end of this period, if you need to: nothing is deleted.',
     ],
     terms: [],
   },

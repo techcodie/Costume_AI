@@ -312,9 +312,12 @@ export function createS3Storage(config: StorageConfig): Storage {
       const url = presign(config, 'PUT', storageKey, UPLOAD_URL_TTL_SECONDS);
       const response = await fetch(url, {
         method: 'PUT',
-        // Copied into a fresh ArrayBuffer: a Uint8Array view over a larger buffer
-        // would send the whole buffer.
-        body: bytes.slice().buffer,
+        // Copied into a fresh ArrayBuffer of exactly these bytes: a view over a
+        // larger buffer would send the whole buffer. NOT `bytes.slice()`: a Node
+        // Buffer's slice is a view, and a small Buffer sits inside Node's shared
+        // pool, so `.buffer` sent the pool — other memory of this process — into
+        // the object (test/storage-put-copies.test.ts).
+        body: new Uint8Array(bytes).buffer,
         headers: { 'content-type': contentType },
       });
       if (!response.ok) {

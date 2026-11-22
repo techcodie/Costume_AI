@@ -59,6 +59,10 @@ import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
+import { registerPlans } from './routes/plans.js';
+import { registerAdminPlans } from './routes/admin-plans.js';
+import type { RazorpayConfig } from './billing/razorpay.js';
+import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
 import { readTranscribeConfig, type TranscribeConfig } from './transcription/config.js';
 import { createTranscriptionRunner } from './transcription/runner.js';
@@ -187,6 +191,8 @@ export interface ServerOptions {
   transcription?: TranscribeConfig | undefined;
   /** Freepik stock pictures (Update 5, Prompt 10e). Null or absent means not offered. */
   freepik?: FreepikConfig | null | undefined;
+  /** Razorpay Subscriptions (Update 5, Prompt 11). Null or absent: payments are not set up. */
+  razorpay?: RazorpayConfig | null | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -627,14 +633,26 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         }
 
         const { reply: deferred, dispatch } = deferredReply();
-        const returned = await withOrgContext(sql, userId, orgId, (tx, membership) =>
-          handler({
+        const returned = await withOrgContext(sql, userId, orgId, async (tx, membership) => {
+          /*
+           * READ-ONLY (Update 5, Prompt 11; D14). A trial that ended unpaid, or
+           * payments that stopped, refuse every write except billing, the
+           * person's own account, administration and asking for help — here,
+           * once, rather than in each route. Reads and exports are never refused,
+           * and nothing is deleted.
+           */
+          if (isWrite(request.method) && !writeAllowedWhenReadOnly(request.routeOptions.url ?? '')) {
+            const refused = await readOnlyRefusal(tx);
+            if (refused !== null) return deferred.code(402).send(refused);
+          }
+          return handler({
             tx, membership, request, reply: deferred,
             bytes: preloaded, bytesUnreadable: unreadable,
             // Bound to the POOL, not to `tx` — a receipt must survive the
             // rollback of the work it paid for.
             recordUsage: (record) => recordUsage(sql, { ...record, orgId: membership.orgId }),
-          }));
+          });
+        });
 
         // COMMITTED. Only now may the client learn anything, because only now
         // is what it learns readable by its next request.
@@ -835,6 +853,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerStockPictures(app, orgRoute, storage, {
     stock: options.stock ?? null, freepik: options.freepik ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}),
   });
+  // Update 5, Prompt 11: plans, payments through Razorpay, GST invoices, and the limits a plan holds.
+  {
+    const clock = options.now;
+    registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
+  }
+  // Update 5, Prompt 11: organisations' plans and the platform's settings, for its administrators; the public policies.
+  registerAdminPlans(app, orgRoute, sql);
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
