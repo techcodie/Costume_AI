@@ -174,7 +174,7 @@ export function HelpButton({ page, compact = false }: {
                 Ask a question, or write to our team
               </a>
             )}
-            {/* preview36's utility bar: Customer care. Its contact details are not set yet (D19). */}
+            {/* preview36's care strip, as a page: the team's addresses, hours and training videos (Update 5, Prompt 12). */}
             {page === 'care' ? null : (
               <a className="button button--ghost" href="/care" data-testid="help-care">Customer care</a>
             )}

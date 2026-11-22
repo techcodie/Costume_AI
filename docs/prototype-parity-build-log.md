@@ -3700,6 +3700,1137 @@ apps/web  playwright research.spec.ts knowledge.spec.ts
                                               7 passed (1.2m)
 ```
 
+## Prompt 11 (Update 5) — plans, payments and limits
+
+Branch `api/u5-11-plans`, stacked on `api/u5-10-ai` (54e65cc). Built on 22
+November 2026 while Prompts 13 and 14 were built beside it in their own
+worktrees (see "Built in parallel" below).
+
+**Step 0 — what existed.**
+- `/plans` (Update 4, Phase 8) named the three plans, said "Price not
+  decided" for each, and showed productions and scripts with no limit;
+  `lib/plans.ts` said nothing was charged or limited. Settings said the same
+  ("nothing is charged and nothing is limited").
+- `orgs.plan` (0000) defaulted to `'free'` and nothing read it.
+- No subscription, invoice, billing profile, platform setting or usage view;
+  no Razorpay code; no limit on any creation. The Image workspace counted
+  "<N> generated this month" and waited for a plan's limit (Prompt 10c).
+- The mail outbox already had the `receipt` kind and file attachments
+  (Prompt 7).
+
+**Checklist.**
+- [x] 11a. `0128_plans.sql`: `platform_settings` (moved from 0129),
+  `subscriptions`, `billing_profiles`, `invoice_sequences`, `invoices`,
+  `billing_events`, the `org_usage` view, the trial trigger, the `orgs.plan`
+  mirror, the admin and billing functions; Drizzle; every CHECK refused by name
+- [x] 11b. Plans and limits: one source (`billing/plans.ts`), `GET
+  /v1/usage`, read-only for every write but billing, account, administration
+  and help, and the limit at a production, a script, a file and a generation
+- [x] 11c. Paying: Razorpay checkout and its signed handler, the signed
+  webhook, plan changes and cancellation, GST invoices with their PDF and
+  the receipt
+- [x] 11d. Screens: `/plans` as `renderPricing`, `/account/billing`, the
+  sidebar's plan chip, the plan banner, the Image workspace's "generations
+  left", Settings; Update 4's placeholders retired
+- [x] 11e. Administration: `/admin/orgs` and `/admin/settings`; the public
+  policies at `/legal/*`
+- [ ] Tests: the full local check (run once Prompts 12–14 are merged onto this branch)
+
+**Outside facts, read on 22 November 2026 (A.9 rule 4).**
+- Razorpay Subscriptions, https://razorpay.com/docs/api/payments/subscriptions/
+  and …/create-subscription/: create with `plan_id` and `total_count`
+  (required, at least 1; the longest subscription Razorpay supports is 100
+  years, so 120 monthly cycles is allowed), `customer_notify`, `notes`;
+  statuses created, authenticated, active, pending, halted, cancelled,
+  completed, expired; errors answer 400 with `{error: {code, description}}`.
+  Update with `PATCH /v1/subscriptions/{id}` (`plan_id`,
+  `schedule_change_at: now | cycle_end`), only while authenticated or
+  active, and not for a UPI-authorised one. Cancel with
+  `POST /v1/subscriptions/{id}/cancel` and `cancel_at_cycle_end`.
+- Razorpay webhooks, https://razorpay.com/docs/webhooks/subscriptions/ and
+  …/validate-test/: the header `X-Razorpay-Signature` is the HMAC-SHA256 in
+  hex of the raw body with the webhook secret; `x-razorpay-event-id` names
+  the delivery. Events: `subscription.authenticated`, `activated`, `charged`,
+  `completed`, `updated`, `pending` (a charge failed and is being retried),
+  `halted` (retries exhausted), `cancelled`, `paused`, `resumed`. The page
+  does not list `payment.failed` for subscriptions; the documented failure
+  path is `pending` then `halted`. A `charged` payload carries
+  `payload.subscription.entity` (`id`, `plan_id`, `status`, `current_start`,
+  `current_end`, Unix seconds) and `payload.payment.entity` (`id`, `amount`
+  in paise, `currency`).
+- Razorpay Checkout, https://razorpay.com/docs/payments/subscriptions/integration-guide/:
+  `https://checkout.razorpay.com/v1/checkout.js`; options `key`,
+  `subscription_id`, `name`, `description`, `handler`, `prefill`, `notes`,
+  `theme`; the handler receives `razorpay_payment_id`,
+  `razorpay_subscription_id` and `razorpay_signature`, which is the
+  HMAC-SHA256 of `payment_id|subscription_id` with the key secret, the
+  subscription id being the one the server stored.
+- GST invoice numbers, CBIC Rule 46: a serial of up to 16 characters
+  (letters, digits, hyphen, slash), unique for the financial year.
+  `CAI/2026-27/0001` is 16.
+- GST state codes, https://www.zoho.com/in/books/kb/gst/valid-state-codes-list.html
+  (matching the GST portal): 37 codes in use, 01–38 without 25 and 28, and
+  97 for Other Territory; a GSTIN begins with its state's code.
+
+**Decisions and deviations.**
+- 11a: `platform_settings` is created here, not in 0129 as Appendix B has
+  it: the invoice needs the company's legal name, GSTIN, state and address
+  now (Appendix F item 4). Same shape as the pack's (`key`, `value jsonb`,
+  `updated_by`, `updated_at`), readable by any member of any organisation
+  like `content_types`, written only by `app.set_platform_setting` for a
+  platform administrator. Seeded with the four company keys and the four
+  policies (Appendix F item 12); Prompt 12's 0129 adds the care keys.
+- 11a: every organisation, however it is made (sign-up, a seed script, a
+  test), gets its subscription row from a trigger on `orgs`, so none can be
+  without one. Organisations that exist when 0128 runs start a 14-day trial
+  that day; a student's own is on the free Student plan (D33), and
+  `app.auth_create_org` puts a new student's there too.
+- 11a: `orgs.plan` mirrors `subscriptions.plan` through one trigger and is
+  written nowhere else, so the two cannot disagree; its CHECK names the
+  five plans.
+- 11a: an invoice copies its parties and place of supply when it is issued,
+  so a later edit to a billing profile never rewrites an invoice already
+  sent. Its CHECKs: the pack's two (the total adds up; one kind of GST) and
+  one more, that the kind follows the place (CGST + SGST inside the
+  company's state, IGST outside it). The two GST rules are written so each
+  has a row only it refuses — the first version overlapped, and the guard
+  that names the refusing constraint showed `invoices_one_kind_of_gst`
+  could never be seen refusing anything.
+- 11a: the series is the company's, one counter per financial year, taken
+  inside the issuing transaction, so a failed issue rolls its number back
+  and the series has no gaps; at 9999 a year stops rather than print a 17th
+  character.
+- 11a: storage is every stored object that records its size, counted once
+  per storage key. Not counted, because no size is recorded:
+  `costume_images`, `design_request_concepts` and a workshop's cover picture.
+- 11a: the global tables follow the repo's rule that a read with no
+  organisation context raises: `platform_settings` reads like
+  `content_types`; `invoice_sequences` and `billing_events` have impossible
+  column predicates that name `app.current_org()` (`X AND false` would be
+  folded away and never raise). `billing_events.matched_org_id` says which
+  organisation a delivery was for; it is not a scoping column.
+- 11b: the refusal's sentence is in `error` as well as `message`: this app's
+  screens print `body.detail ?? body.error`, so a production refused on the
+  New Project page says "Your plan, Plus, allows 4 productions — you have 4.
+  See Plans & pricing." rather than a code. `code` is for programs.
+- 11b: "image generations a month" counts the Image workspace's pictures
+  (`image_generations`), as preview36 counts them (`GEN_USED` rises only in
+  `iwGen`). The period is the paid period while one runs, otherwise the UTC
+  month, the AI budget's months.
+- 11b: read-only refuses every write except `/v1/billing`, `/v1/me`,
+  `/v1/auth`, `/v1/admin`, `/v1/care`, `/v1/ask` and marking notifications.
+  Care and the helper are allowed so a studio locked out can still ask for
+  help; exports are reads and were never refused.
+
+- 11c: the webhook is the authority on payment. Checkout's handler shows the
+  person the new plan at once (after checking the signature against the
+  subscription THIS server stored, never the browser's), and
+  `subscription.charged` issues the invoice and mails the receipt. A
+  delivery is recorded by event id in the transaction that applies it: a
+  repeat changes nothing, a failure leaves no record and Razorpay's next
+  delivery applies it. A delivery that names no subscription of ours is kept
+  as `unmatched` and counted on `/admin/orgs`.
+- 11c: `pending` (a charge failed, retrying) makes the studio past due and
+  still writable; `halted` (retries exhausted) makes it read-only;
+  `cancelled` keeps it writable until the period's end. The pack listed
+  `payment.failed`; Razorpay's subscription page does not, and its payload
+  names no subscription, so it is accepted and kept as unmatched unless it
+  carries one.
+- 11c: an invoice is written from what Razorpay charged (a proration is a
+  different figure from the list price), split back into the taxable value
+  and its tax, so the parts always add up to the charge. So each Razorpay
+  plan must charge its price WITH 18% GST: ₹1,178.82, ₹3,538.82, ₹7,078.82
+  (deploy notes).
+- 11c: checkout stays off — "Payments are not set up yet", with the reason —
+  until the Razorpay keys, the company's legal name, GSTIN, state and address,
+  and the terms, privacy and refund policies are set (Appendix F items 4, 5
+  and 12), and until the studio has a billing profile: an invoice needs a
+  name and a place of supply.
+- 11c: the invoice PDF is generated on the server with `pdfkit`, now a
+  dependency of `apps/api` (already in the lockfile as a dev dependency of the
+  parser's and llm's test tools): it must be one stored document the receipt
+  attaches and the billing page downloads. Its built-in Helvetica cannot
+  draw "₹", so the sheet writes "Amounts in Indian rupees (INR)". No SAC code
+  is printed: which one applies is the company's to say, and it is added
+  with the company's details when known.
+
+- 11d: the plans page follows `renderPricing`: the header line, "Your plan:"
+  with the plan's coloured pill and four meters (Storage, Image generations,
+  Scripts, Projects) as used / limit from `GET /v1/usage`, the three cards
+  ("₹price", "/ month + GST", the limits, "Choose <Plan> →" or "Your plan")
+  and Enterprise ("Customisable", "Talk to us ☎" to Customer care). The
+  design's "← Back" is the breadcrumb's Back, which every page already has.
+  During a trial every card offers "Choose", including Plus: paying for the
+  plan you are trialling is how a trial becomes a plan.
+- 11d: "Choose" opens preview36's "Switch to <Plan>" with the price and the
+  limits, plus what will happen — the monthly charge with GST before the
+  first payment, "applies now" for an upgrade, the date for a downgrade.
+- 11d: the plan chip is its own link under the profile block (a link cannot
+  sit inside the profile's link), coloured by the plan, hidden in the rail
+  and on print. Guests see neither the chip nor the banner: it is the
+  studio's plan, not theirs.
+- 11d: the banner sits under the Menu bar with the verification banner. Its
+  sentence is the API's; when it ends "See Plans & pricing." those words are
+  the link.
+- 11d: the billing page's key is `account-billing`: `billing` is already the
+  designer's Billing (the productions' bills).
+- 11d: retired in the same change that turned the limits on: "Price not
+  decided" and "not decided" (`/plans`), "nothing is charged or limited" and
+  "your real use with no limit" (`lib/plans.ts`, `lib/help.ts`), and
+  Settings' "nothing is charged and nothing is limited, and the plans are
+  not priced". `BrowserUse` ("kept in this browser") was drawn only by the
+  old plans page and is removed.
+- 11d: the pack says to allow `https://checkout.razorpay.com` in the CSP.
+  The web app sends no Content-Security-Policy today, so there is nothing to
+  widen; Prompt 19's CSP must allow checkout.razorpay.com (script and frame)
+  and api.razorpay.com (frame and connect).
+- 11e: `/admin/orgs` and `/admin/settings` are reached by their address and
+  the command palette, as `/admin/ai-budgets` is, until Prompt 16's console.
+  `/legal/terms`, `/privacy`, `/refunds` and `/cookies` are public pages; each
+  says "This page is being prepared." until the owner sets its text.
+
+**Deploy notes (Prompt 11).**
+- Apply migration `0128_plans.sql`. Every existing organisation starts a
+  14-day Plus trial that day (a student's is on the free Student plan). If
+  the company's own studio, or the live site's, must not become read-only in
+  14 days, set its plan at `/admin/orgs` straight after the deploy.
+- Create three monthly Razorpay plans at the price WITH 18% GST: ₹1,178.82,
+  ₹3,538.82 and ₹7,078.82. Set, by name: `RAZORPAY_KEY_ID`,
+  `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PLUS`,
+  `RAZORPAY_PLAN_GOLD`, `RAZORPAY_PLAN_PLATINUM`. Half a setup is refused at
+  boot, naming what is missing.
+- In Razorpay's dashboard, point the webhook at
+  `https://<api host>/v1/billing/webhooks/razorpay` with the subscription
+  events (activated, charged, updated, pending, halted, cancelled, completed).
+- At `/admin/settings`: the company's legal name, GSTIN, registered state and
+  address, and the terms of service, privacy policy and refund policy.
+  Checkout stays off until all are set.
+
+**Changes to Ritik's areas and shared surfaces, for his review (Prompt 11).**
+- `packages/db`: migration `0128_plans.sql`, `src/schema.ts`,
+  `test/constraints.test.ts` (0128's block; the org_id NOT NULL check now
+  reads tables only, as a view has no policy), `test/rls.test.ts`
+  (`platform_settings` joins the asserted SELECT-only tables).
+- `apps/api`: `src/app.ts` (the read-only check in `orgRoute`; Razorpay
+  config; registrations), `src/server.ts`, `src/routes/auth.ts`
+  (`isPublicAuthPath`: the webhook and the policies), the limit check in
+  `routes/projects.ts`, `routes/scripts.ts` (upload), `routes/files.ts`
+  (confirm) and `routes/image-generations.ts`; `src/storage.ts` (the `put`
+  fix); new `src/billing/*`, `routes/plans.ts`, `routes/admin-plans.ts`;
+  `pdfkit` in `package.json`. Existing routes keep their shape; four creation
+  routes can now answer 402.
+- Shared web surfaces: `components/PageShell.tsx` (reads `/v1/usage`; the
+  banner), `components/Sidebar.tsx` (the chip; `NavProfile` gains an
+  optional `plan`), `components/ImageWorkspace.tsx`, `lib/nav.ts`,
+  `lib/help.ts`, `app/parity.css` (preview36's pricing replaces Update 4's
+  plan styles; `legal` registered), `app/settings/page.tsx`; `BrowserUse.tsx`
+  removed.
+
+**Found and fixed (Prompt 11).**
+- `apps/api/src/storage.ts` `put` sent `bytes.slice().buffer`, meaning to
+  copy. A Node Buffer's `slice` is a view, and a Buffer under 4 KB sits in
+  Node's shared 8 KB pool, so `.buffer` sent the whole pool: the stored
+  object carried other memory of the API process. Found by the invoice test
+  (one run in three stored a PDF beginning `<<`); the regression test caught
+  a fragment of the server's own JavaScript in a stored object. Fixed with
+  `new Uint8Array(bytes).buffer`, which copies exactly those bytes, with
+  `test/storage-put-copies.test.ts`. Two callers had worked around it; three
+  had not (stock pictures, generated images, invoices). Objects stored
+  before the fix from a small Buffer may hold stray bytes: generated images
+  and stock pictures are almost always over 4 KB, so the exposure is small,
+  but it is not zero.
+
+- The route guards caught three things in this prompt's first full API run
+  (`Tests  3 failed | 1750 passed (1753)`), each fixed by stating the
+  decision rather than loosening the guard: `api.test.ts`'s org_id guard
+  read a TypeScript comparison of a selected `org_id` as a hand-written
+  filter (the columns are now `org` and `acting`); `ways-in.test.ts` now
+  names the three admin plan routes (they match "orgs" and create nothing)
+  and Razorpay's webhook (the one tokenless write that is not an account's).
+  `reachability.spec.ts` lists `/legal/[doc]` among the pages that are
+  public by design.
+
+**Mutation checks.**
+- 11a: with `invoices_total_adds_up` loosened to `total >= subtotal`,
+  `constraints.test.ts` failed —
+  `× … invoices_total_adds_up refuses its bad row`
+  (`Tests  2 failed | 1571 passed (1573)`; the second was the base row's
+  number, already taken by the accepted bad row). Restored.
+- 11b: with the limit letting one more through (`<= limit + 1`),
+  `plans-limits.test.ts` failed —
+  `× the limits hold > on Plus the fourth production is made and the fifth is refused, with the sentence`
+  and the generation limit (`Tests  2 failed | 8 passed (10)`). Restored.
+
+- 11c: with the webhook accepting any signature, `payments.test.ts` failed —
+  `× … refuses an unsigned delivery and a wrongly signed one with 400, and changes nothing`
+  (`Tests  2 failed | 11 passed (13)`). Restored.
+- 11d: with the Image workspace's credits ignoring what was used,
+  `image-workspace.spec.ts` failed — `Expected: "99"`, `Received: "100"`
+  (`1 failed`). Restored.
+- 11e: without the admin check on `GET /v1/admin/settings`,
+  `admin-plans.test.ts` failed —
+  `× only the platform’s administrators > GET /v1/admin/settings answers a studio member 403`
+  (`Tests  1 failed | 9 passed (10)`). Restored.
+
+**11a runner output, this session:**
+
+```
+packages/db  vitest                 Test Files  9 passed (9)   Tests  1648 passed (1648)
+```
+
+**11b runner output, this session:**
+
+```
+apps/api  vitest test/plans-limits.test.ts   Tests  10 passed (10)
+```
+
+**11c runner output, this session:**
+
+```
+apps/api  vitest payments, plans-limits, guest-allowlist          Tests  26 passed (26)
+apps/api  vitest storage-put-copies, storage-head (after the fix) Tests  5 passed (5)
+apps/api  vitest billing, payments — four runs after the fix      Tests  30 passed (30) ×4
+```
+
+**11e runner output (API), this session:**
+
+```
+apps/api  vitest admin-plans, guest-allowlist   Tests  13 passed (13)
+```
+
+**11d and 11e runner output (web), this session:**
+
+```
+apps/web  playwright plans-billing, plans-care, admin-plans, image-workspace, reachability,
+          help-guides-current, class-prefixes-are-registered, chrome, no-model-claims
+                                                   2 failed · 214 passed (3.6m)
+          — both in reachability.spec.ts: /legal/terms is public by design (fixed above)
+apps/web  playwright reachability, admin-plans     190 passed (2.3m)
+apps/api  vitest (all)                             Test Files  2 failed | 103 passed (105)
+                                                   Tests  3 failed | 1750 passed (1753) — the three guards above
+apps/api  vitest api, ways-in (after the fixes)    Tests  26 passed (26)
+```
+
+## Prompt 12 (Update 5) — customer care, help and training
+
+Branch `web/u5-12-care`, from `24a720f` on `api/u5-11-plans` (Prompts 1–10 and
+Prompt 11's migration 0128), built beside Prompts 11, 13 and 14 on one machine;
+the lead merges the four in pack order. Own stack: `COMPOSE_PROJECT_NAME=u5p12`,
+Postgres 5563, Redis 6509, MinIO 9130/9131, Mailpit 1155/8155; e2e 3362–3364.
+
+**Step 0, this session (22 November).** The branch was at `24a720f` with a clean
+tree; `design/uploads/preview36.html` is blob `4ade80c` (the final design). What
+existed:
+
+- the care strip (`#utilBar`), the care popover (`#carePop`) and the sidebar's
+  care button and email line (`.sb-care`, `.sb-mail`): none of them;
+- `/care` (Update 4, Phase 8; Prompt 7 made its email and call forms send;
+  Prompt 10 moved them to `CareForms.tsx`): its three contacts read "Not set
+  yet" and its Training videos "None yet: … (D19)";
+- the Library: thirteen folders and no Training videos (its header called the
+  design's videos placeholders, D19);
+- `platform_settings` from 0128 (company and policy keys, the read policy,
+  `app.set_platform_setting`, `app.public_policy`), with no care keys, and no
+  `training_videos`;
+- care messages and call requests mailed to `CARE_EMAIL` (default
+  `help@costumedesigner.live`) "until Prompt 12 makes it a setting"
+  (`routes/messaging.ts`, `app.ts`).
+
+- [x] 12a. `0129_care.sql`: the four care keys and their CHECKs, `training_videos`, the administrators' and the public functions; Drizzle; every CHECK refused by name
+- [x] 12b. The API: the care details for every page and for a signed-out visitor, the care settings for administrators, training videos measured with ffprobe
+- [x] 12c. The screens: the care strip and popover, the sidebar's care button and line, `/care` made real, the training videos pane and the Library's folder
+- [x] 12d. `/admin/settings` (the care details) and `/admin/training`
+- [x] Tests, mutation checks and the runner's lines (below)
+
+**Decisions taken (Prompt 12).**
+
+- 12a: the pack had 0129 create `platform_settings`; Prompt 11 needed it first
+  and 0128 made it. 0129 adds the four care keys with the HTML's values
+  (`care.emailSoftware` help@costumeai.studio, `care.emailDesigner`
+  help@costumedesigner.live, `care.phone` NULL, `care.hours` Mon–Sat · 10 am –
+  7 pm IST), one CHECK per key written NULL-first like 0128's, and reuses
+  0128's `app.set_platform_setting` rather than a second setter.
+- 12a: the two addresses and the hours always hold a value (`value IS NOT NULL
+  AND …`): every page shows them, and Appendix F asks the owner to confirm or
+  replace them, never to remove them. Only the phone may be NULL, as its own
+  arm. A JSON `null` is refused everywhere, so "absent" is spelled one way.
+- 12a: the phone is stored in international form — a `+`, the country code,
+  8 to 15 digits, single spaces or hyphens between groups — so its `tel:` link
+  dials from anywhere. Fifteen is the usual statement of ITU-T E.164's
+  maximum; the ITU page read on 22 November
+  (https://www.itu.int/ITU-T/recommendations/rec.aspx?rec=10688, "ITU-T E.164
+  (11/2010)", approved 2010-11-18) does not state it in its summary, so the
+  bound is this build's choice, and one CHECK to widen.
+- 12a: training videos are the platform's, not an organisation's: a platform
+  administrator uploads them (D19, D39) and every member watches them, on
+  Customer care and in their Library. The table has no `org_id`; its one
+  policy is SELECT-only, to PUBLISHED videos, with any organisation context.
+  Unpublished videos, the files behind them, and every write go through
+  SECURITY DEFINER functions that require a platform administrator
+  (`app.require_care_admin`, with its own sentence). `rls.test.ts` asserts the
+  policy's text and that a member of another organisation reads the published
+  video and only it, and cannot write one.
+- 12a, found while testing: a bare `app.current_org() IS NOT NULL` policy is a
+  per-row filter (EXPLAIN: `Filter:`), so a contextless read of an EMPTY table
+  answered nothing instead of raising, and `rls.test.ts` went red on it.
+  `platform_settings` and `content_types` pass only because they always hold
+  rows. The policy therefore adds an always-true comparison with a column
+  (`position_key <> app.current_org()::text`; a position key is `p` and six
+  digits, never an organisation's id), which the planner evaluates to estimate
+  — the mechanism 0128's `invoice_sequences` policy relies on. Probed on four
+  policy shapes against the test database before choosing.
+- 12a: `duration_seconds` is numeric(12,6), because ffprobe prints seconds to
+  the microsecond; no route accepts a duration, and only
+  `app.admin_add_training_video` writes it.
+- 12a: a training video's file is an `org_files` video of the organisation the
+  administrator uploaded it from (RESTRICT, one video per file), so it counts
+  in that organisation's storage (Prompt 11's `org_usage`). Removing a
+  training video removes its file in the same transaction, unless another
+  record still uses the file; the API removes the stored object only when no
+  row names its key.
+- 12a: order is by identity: `app.admin_order_training_videos` takes every
+  video's id once, in the order wanted, and refuses a list that leaves one out
+  or names one twice, so a stale screen cannot reorder what it has not seen.
+- 12a mutation check: with the email CHECK's `value IS NOT NULL AND` removed,
+  `constraints.test.ts` failed —
+  `× customer care and training videos (0129): every CHECK refuses its bad row, by name > platform_settings_care_email_software refuses its bad value`
+  ("the row was ACCEPTED — platform_settings_care_email_software did not
+  reject it"; `Tests  1 failed | 12 passed | 1580 skipped (1593)`, a run
+  filtered to the 0129 block). Restored byte for byte (`cmp`).
+
+- 12b: two route files of this prompt's own — `routes/care-settings.ts`
+  (`GET /v1/care`, `GET /v1/care/public`, `GET /v1/admin/care`,
+  `PUT /v1/admin/care/:key`) and `routes/training-videos.ts` — so Prompt 11's
+  `admin-plans.ts` (company and policies, on the same table) merges beside
+  them. `:key` is the setting's full key (`care.phone`): the page saves the
+  key the server listed.
+- 12b: on every admin route the platform-administrator check comes first
+  (`app.require_care_admin`), so a member who is not one gets 403 with the
+  sentence whatever the body says; the writes go through 0128's
+  `app.set_platform_setting`, which checks again.
+- 12b: each value is checked in the API with a sentence a person can act on
+  (`care/settings.ts`), and 0129's CHECKs refuse it again by name. A phone's
+  runs of spaces become single spaces; an empty or null phone clears it to
+  SQL NULL.
+- 12b, found by the test: the first version passed `JSON.stringify(value)` to
+  a `::jsonb` parameter. postgres.js serialises a jsonb parameter itself, so
+  the stored value carried its own quotes (`"\"a@b.c\""`) and the phone CHECK
+  refused every number — the double encoding `constraints.test.ts`'s header
+  describes. The value now goes through `json()` once, and a cleared phone is
+  a literal NULL.
+- 12b: `GET /v1/care/public` is the one unauthenticated read added
+  (`isPublicAuthPath`, a GET, so `ways-in.test.ts`'s list of unauthenticated
+  writes is unchanged). It reads only through `app.public_care`, which names
+  the four keys; a `care.` key added later, and the company's details, stay
+  private — asserted with both present.
+- 12b: care messages and call requests now go to `care.emailDesigner`, read
+  on each send. Prompt 7 described "the care address (D19 setting)" and the
+  code said "until Prompt 12 makes it a setting"; an address changed at
+  /admin/settings must be where the next message goes, or the page would
+  show one address and mail another. Its default is the old `CARE_EMAIL`
+  default, so nothing moves on deploy. The `careEmail` option is gone;
+  `server.ts` says at start-up, by name only, when `CARE_EMAIL` is still set.
+  `messaging.test.ts` sets the setting where it passed the option.
+- 12b: a training video is measured with ffprobe inside the request that adds
+  it: an administrator's occasional act, and the measure must exist before the
+  row does. ffprobe reads the stored file over a 300-second download address
+  (never into the API's memory), with a 30-second ceiling. `FFPROBE_PATH`,
+  default `ffprobe` (Debian's ffmpeg package installs both). Without it the
+  route answers 503 and says to install ffmpeg; a file it cannot measure is
+  refused with ffprobe's reason. That reason is scrubbed of the address it
+  read, which is signed and carries the storage access key's id (CLAUDE.md:
+  never print a key) — asserted on a refusal.
+- 12b: a duration in the request is refused by name (`durationSeconds`,
+  `duration`, `duration_seconds`, `length`, `seconds`) rather than ignored.
+- 12b: playing a video takes the training video's id; the key comes from
+  `app.training_video_file` (published, or any for an administrator, who can
+  watch before publishing). An `org_files` id — even this video's own file's —
+  opens nothing (the storage tier, asserted). The address lives 60 seconds,
+  as every download address here; the player asks once more when it expires.
+- 12b: removing a video removes its row and its file in one transaction, and
+  the stored object only when no row still names its key, inside the
+  transaction, so a storage failure rolls the rows back (as `files.ts` does).
+- 12b mutation checks: (1) with the measure rounded to whole seconds,
+  `training-videos.test.ts` failed —
+  `× adding a training video > its duration EQUALS ffprobe’s measure of the same file, to the microsecond, and it starts unpublished`
+  ("expected 4 to be 3.5"), and two more (`Tests  3 failed | 9 passed (12)`);
+  (2) with the administrator check taken out of `GET /v1/admin/care`,
+  `care.test.ts` failed —
+  `× the platform’s administrators set them > a member who is not a platform administrator is refused every admin route, with the sentence, and changes nothing`
+  ("designer GET: expected 200 to be 403"; `Tests  1 failed | 9 passed (10)`).
+  Both restored byte for byte (`cmp`).
+
+- 12c: the strip is preview36's FINAL layer: the round care button, "Post a
+  lead" and "Library". The pack lists "▶ Training videos" on the strip, but
+  the HTML's last pass (`ensure36`) turns that button into "📁 Library", and
+  the HTML is final (A.2). Training videos open from the popover's button and
+  the Library's folder, as the design has them.
+- 12c: drawn in the theme's tokens and the product's line icons, as the rest
+  of the shell is: the care button is a round accent-coloured button with the
+  design's own headset (from `ensure36`'s SVG) rather than its purple-to-amber
+  gradient, and `NavIcon` gains `care`, `mail`, `phone` and `play` (additive).
+  The new look is Prompt 17's.
+- 12c: one read per page. PageShell reads `GET /v1/care` beside its other
+  reads and provides it through `CareContext`; the strip, the popover and the
+  sidebar read that one answer, so two places can never show two addresses.
+  PageShell is wrapped without re-indenting the shell, so Prompt 11's edits to
+  the same file merge.
+- 12c: for the studio's members only — not a guest (D32: a guest's token is
+  refused `/v1/care`), not the Students workspace (it has no Menu bar), not
+  signed out. "Post a lead" is shown to the roles that see Freelance gigs
+  (`lib/role-nav.ts`: hidden, not forbidden).
+- 12c, for Ritik: the strip is drawn on Scene Studio's pages too, as
+  preview36 draws it on every section. It is `PageShell`'s chrome, like the
+  Menu bar above it, and changes none of Scene Studio's files; the section
+  guide band stays off those pages as before. If he would rather keep that
+  screen exactly as it was, one condition in `PageShell` (`lit !== 'scene'`)
+  takes the strip off it — the sidebar's care button then has no popover to
+  open there, so it would want the same condition. `scene-studio-in-flow.spec.ts`
+  (the layout checks around the studio) runs with the strip in the final run.
+- 12c: the phone row appears only once a phone is set, labelled "Customer
+  care · <hours>" as the HTML labels it; so the popover shows the hours with
+  the phone, and Customer care always shows them.
+- 12c: a failed read is said: the popover says the addresses could not be
+  read, the sidebar draws its button and no line, and Customer care says so
+  while its forms still work.
+- 12c: the sidebar's button opens the strip's popover by window event, brings
+  it into view (the strip is not sticky, and the page may be scrolled) and,
+  on Escape, gives focus back to whichever button opened it.
+- 12c: the training pane is a native `<dialog>` (as `NewProjectDialog`),
+  placed on the right like the HTML's `openPane`, with the HTML's line "Short
+  walkthroughs for the whole platform." Lengths print as the HTML prints them
+  ("4:20 min"), rounded for reading from ffprobe's measure. A video plays in
+  place; its 60-second address is asked for once more when it expires, and
+  playing resumes where it was (as `ServerVideo` does).
+- 12c: the Library's "Training videos" folder comes first, as in the HTML's
+  `libFolders`, counted by the server, and opens the pane in place (a button,
+  not a link). `library.spec.ts` now counts fourteen folders and reads the
+  published count in the test, because training videos are the platform's,
+  not the org's.
+- 12c: signed out, Customer care reads `GET /v1/care/public` and shows the
+  addresses and hours above the sign-in panel, so someone who cannot sign in
+  can still reach the team; `reachability.spec.ts`'s signed-out check (the
+  panel and its sign-in link) is unchanged and still holds.
+- 12c: "Post a lead" links to `/gigs?post=1`, which opens Prompt 9's form
+  (`GigsBoard` gains an optional `startPosting`).
+- 12c: retired in the commit that reads the settings: Customer care's three
+  "Not set yet", "The team's phone and hours are still to be set (D19)", and
+  "None yet: the training videos are the team's to make (D19)"; the care
+  guide's "not set yet … Send it yourself, until this page can" (`lib/help.ts`,
+  guides re-exported); the D19 notes in `LibraryFolders` and `HelpPanel`.
+  `plans-care.spec.ts`'s care lines changed in the same commit; its plans
+  half is Prompt 11's.
+- 12c: every phone number in this prompt's tests is from the range Ofcom
+  recommends for drama, so none reaches a person (see the outside facts).
+- 12c mutation check: with the popover's phone row drawn whenever the hours
+  exist, and "Not set yet" in place of a missing phone (the retired
+  placeholder's shape), `care.spec.ts` failed —
+  `✘ tests/care.spec.ts:40:1 › the strip, the popover and the sidebar give the care details, with no phone row until one is set`
+  ("Expected: 2 / Received: 3"; `1 failed · 4 passed (1.4m)`). Restored byte
+  for byte (`cmp`); its `test-results` copied to the scratch folder before the
+  next run.
+
+- 12d: `/admin/settings` is titled "Platform settings" and holds this
+  prompt's `AdminCareSettings`; Prompt 11's company and policy component joins
+  it on the same page when the lead merges (that one-file conflict is
+  expected). `/admin/training` holds `AdminTraining`. Both are reached from the
+  command palette, like Moderation and AI budgets (nav keys `admin-settings`
+  and `admin-training`, placed beside `care`, away from Prompt 11's keys);
+  Prompt 16 gathers `/admin` under one menu. Anyone who is not a platform
+  administrator reads the server's sentence and no form.
+- 12d: each care value saves on its own, keyed by its setting's key; the
+  field types key by key, and a refusal is the server's sentence. Typing a
+  value into the phone and saving an empty one clears it, which removes the
+  phone row everywhere.
+- 12d: adding a training video is the studio's own upload (presign, PUT,
+  confirm) of kind `video`, then `POST /v1/admin/training-videos`, which
+  measures it. There is no field for a length. A video the server will not
+  add — it would not measure, or it is already a training video — has the file
+  just uploaded for it removed again, so nothing is left behind unexplained.
+- 12d: moving a video sends every video's id in the new order (identity, not
+  position); removing one asks first, in the page (`ConfirmAction`), saying
+  that it leaves every member's training videos and its file is deleted. An
+  administrator can watch a video before publishing it.
+- 12d: deploy note — a training video's file counts in the storage of the
+  organisation it was uploaded from (Prompt 11's `org_usage`), so the platform
+  team's own studio needs a plan that holds its videos; and while a training
+  video's file is there, that organisation cannot be deleted (RESTRICT) —
+  Prompt 16's closing a studio must remove or move its training videos first.
+- 12d mutation check: with the settings page sending the value already saved
+  instead of what was typed (a stale-state slip), `admin-care.spec.ts` failed —
+  `✘ tests/admin-care.spec.ts:60:1 › changing an email in admin changes the popover, the sidebar and /care after a reload; the phone row appears only once set`
+  (expected "with a + and its country code", received "Saved. Every page shows
+  it from its next load." — the stale value was saved where the typed one
+  should have been refused; `1 failed · 2 passed (1.2m)`). Restored byte for
+  byte (`cmp`); its `test-results` copied first.
+
+- 12b: the HTML's helper mails "our team" at `hello@costumeai.studio`
+  (`TEAM_EMAIL`), an address D19 does not name. The app's helper and Customer
+  care use the same forms (Prompt 10b), which go to the Costume designer help
+  address — the one care inbox the platform's settings hold.
+
+**Found, not fixed (Prompt 12).**
+
+- Guests cannot reach customer care. `lib/role-nav.ts` gives every role
+  `care` (`EVERYONE`), but the guest allowlist (`apps/api/src/auth/guests.ts`,
+  D32) refuses `/v1/care/*`, so a guest's Customer care page draws forms that
+  answer 403 (since Prompt 7), and this prompt's strip is not drawn for
+  guests. Opening `GET /v1/care` and the two care forms to guests is a change
+  to D32's allowlist, so it is left for a decision; `GET /v1/care/public`
+  already serves the addresses without a session.
+- `apps/web/tests/plans-care.spec.ts`'s title still says care "says nothing
+  can reach it yet", stale since Prompt 7 made the forms send. Its plans half
+  is Prompt 11's, which rewrites that test; only its care lines changed here.
+
+**Changes to Ritik's areas and shared surfaces, for his review (Prompt 12).**
+
+- `packages/db`: migration `0129_care.sql`; `src/schema.ts` (`trainingVideos`);
+  `test/constraints.test.ts` (the 0129 block, LOAD_BEARING, AUDITED);
+  `test/rls.test.ts` (the training videos' SELECT-only policy, asserted by its
+  text, and a cross-organisation read and write block).
+- `apps/api`: new `care/settings.ts`, `care/ffprobe.ts`,
+  `routes/care-settings.ts`, `routes/training-videos.ts`; `app.ts` (two
+  registrations, the `careEmail` option replaced by `ffprobePath`);
+  `routes/messaging.ts` (the care address read from the setting on each send —
+  the routes' shapes are unchanged); `routes/auth.ts` (`GET /v1/care/public`
+  in `isPublicAuthPath`); `server.ts` (`CARE_EMAIL` retired, said at
+  start-up); `test/messaging.test.ts` (sets the setting); the regenerated
+  `help/guides.generated.ts`.
+- Shared web surfaces: `components/PageShell.tsx` (the care read, the
+  provider, the strip — no re-indent), `components/Sidebar.tsx` (the care
+  button and line in the brand area), `components/NavIcon.tsx` (four icons
+  added), `lib/nav.ts` (`admin-settings`, `admin-training` beside `care`, and
+  one comment), `lib/help.ts` (the care guide), `app/parity.css` (one block
+  after the roles' styles, all in the registered `care` and `sidebar`
+  families), `components/LibraryFolders.tsx`, `components/GigsBoard.tsx`
+  (optional `startPosting`), `components/HelpPanel.tsx` (a comment),
+  `docs/whats-new.md`. Scene Studio is not changed. No body-simulation file
+  was opened for change or run.
+
+**Deploy notes (Prompt 12).**
+
+- Apply migration `0129_care.sql` (after 0128).
+- The API server needs `ffprobe` to add a training video (Debian's `ffmpeg`
+  package installs it with ffmpeg, which transcription already needs); set
+  `FFPROBE_PATH` if it is not on the PATH. Without it, adding a video answers
+  503 and says so; everything else works.
+- `CARE_EMAIL` is no longer read: care messages and call requests go to the
+  Costume designer help address at `/admin/settings` (`care.emailDesigner`,
+  default `help@costumedesigner.live`, the old default). If a deployment set
+  `CARE_EMAIL` to another inbox, set that address at `/admin/settings`, then
+  unset the variable; the server says so at start-up while it is set.
+- Appendix F, items 1–3 and 10: the owner confirms or replaces the two help
+  addresses and the hours, adds the phone, and uploads the training videos,
+  all at `/admin/settings` and `/admin/training`. Until then the HTML's
+  addresses and hours show, no phone row shows, and the training videos say
+  "None yet".
+
+**Outside facts, read on 22 November 2026 (A.9 rule 4).**
+
+- Ofcom, "Telephone numbers for use in TV and radio drama programmes",
+  https://www.ofcom.org.uk/phones-and-broadband/phone-numbers/numbers-for-drama:
+  London's range is 020 7946 0000 to 020 7946 0999, "recommended for TV and
+  radio drama purposes". The tests use +44 20 7946 0018 and 0042.
+
+- ffprobe, https://ffmpeg.org/ffprobe.html: `-show_entries` takes
+  `section=entry` lists ("Set list of entries to show"); the default writer
+  prints `[SECTION] key=val [/SECTION]`, with `noprint_wrappers`/`nw` ("not to
+  print the section header and footer") and `nokey`/`nk` ("not to print the
+  key of each field"); `-v` sets the log level; `-unit` "Show the unit of the
+  displayed values"; `-sexagesimal` uses "HH:MM:SS.MICROSECONDS for time
+  values". The page does not state the default unit. Measured with the
+  installed ffprobe 9.0.1 (Homebrew) on a 3.5-second clip:
+  `-show_entries format=duration -of default=nw=1:nk=1` prints `3.500000`,
+  `-unit` prints `3.500000 s`, `-sexagesimal` prints `0:00:03.500000`, and a
+  file that is not a video exits 1 with "Invalid data found when processing
+  input". So the measure is seconds to the microsecond, kept as printed.
+- The trac.ffmpeg.org wiki (FFprobeTips) refused automated reading (an access
+  check page), so it is not relied on.
+
+**12a runner output, this session:**
+
+```
+packages/db  vitest (all files)   Test Files  9 passed (9)   Tests  1671 passed (1671)
+```
+
+**12b runner output, this session:**
+
+```
+apps/api  vitest test/care.test.ts test/training-videos.test.ts      Test Files  2 passed (2)   Tests  22 passed (22)
+apps/api  vitest messaging, guest-allowlist, ways-in, api, storage-key-is-not-an-input,
+          storage-isolation, files, care, training-videos             Test Files  9 passed (9)   Tests  85 passed (85)
+apps/api  vitest (all files)                                          Test Files  103 passed (103)   Tests  1740 passed (1740)
+```
+
+**12c runner output, this session:**
+
+```
+apps/web  playwright care, plans-care, library, gigs, help-guides-current,
+          class-prefixes-are-registered                                    13 passed (1.3m)
+apps/web  playwright care (the phone-row mutation, then restored)          1 failed · 4 passed (1.4m)
+apps/web  playwright care, reachability, chrome, navigation, no-page-scrolls-sideways,
+          narrow-window, responsive-surfaces, ai-helper, accounts,
+          students-workspace, no-hardcoded-colour                          239 passed (4.0m)
+```
+
+**12d runner output, this session:**
+
+```
+pnpm typecheck                                                              Tasks:    9 successful, 9 total
+apps/api  vitest test/ask.test.ts (reads the regenerated guides)            Test Files  1 passed (1)   Tests  8 passed (8)
+git merge --no-edit api/u5-10-ai                                            Already up to date.
+apps/web  playwright admin-care, care, reachability, class-prefixes-are-registered,
+          help-guides-current, navigation, library, plans-care              205 passed (3.0m)
+apps/web  playwright admin-care (the stale-value mutation, then restored)   1 failed · 2 passed (1.2m)
+```
+
+**The final runs, this session, at `e1b64b0`** (CI is disabled on GitHub, so CI
+did not run). Every line is the runner's own:
+
+```
+git merge --no-edit api/u5-10-ai          Already up to date.   (api/u5-10-ai at 54e65cc)
+pnpm typecheck                            Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test            Test Files  9 passed (9)   Tests  1671 passed (1671)
+apps/api  vitest care, training-videos, messaging, guest-allowlist, ways-in, api, files,
+          ask, storage-key-is-not-an-input
+                                          Test Files  9 passed (9)   Tests  87 passed (87)
+apps/web  playwright, 18 files: admin-care, care, plans-care, library, gigs, reachability,
+          class-prefixes-are-registered, help-guides-current, navigation, chrome,
+          no-page-scrolls-sideways, narrow-window, responsive-surfaces, ai-helper, accounts,
+          students-workspace, no-hardcoded-colour, scene-studio-in-flow
+                                          258 passed (4.4m)
+```
+
+- The whole API suite ran at `893c2b9` (12b, above: `Test Files  103 passed
+  (103)`, `Tests  1740 passed (1740)`); the API's code is unchanged since,
+  except the regenerated guides, whose reader (`ask.test.ts`) ran again.
+- Not run here, and left for the lead's integrated run: the whole web suite,
+  `pnpm test:no-skips`, the parser and llm suites (unchanged) and the corpus.
+  No body-simulation spec was run or opened for change (CLAUDE.md).
+
+## Prompt 13 (Update 5) — the rest of preview36, exactly
+
+Branch `web/u5-13-parity`, cut from `api/u5-10-ai` at `4dfffa1` (Prompts 1–10),
+built beside Prompts 11–12 and 14 on the same machine, and merged with
+`api/u5-10-ai` again at `54e65cc` (its `caih` registry fix and build log).
+Migration `0130_research_tags.sql` (Appendix B). Own stack:
+`COMPOSE_PROJECT_NAME=u5p13`, Postgres 5543, Redis 6489, MinIO 9110; e2e web
+3342, API 3343, fake sources 3344.
+
+**Step 0, this session (22 November): what each item had, read in the code.**
+
+- 13a. The Menu bar's centre was a plain link (`MENU_LINKS` `ai-research`) to
+  `/research`, whose `ResearchDesk` (Prompt 10) searched on the server and
+  wrote an answer, but saved into a folder chosen from a dropdown with typed
+  tags, in the browser's copy of the knowledge base. No panel, no tag tray, no
+  `research_tags`, no "Research · N" anywhere.
+- 13b. `/designer/proposal` (Update 4) is a page of production cards with a
+  per-card proposal read in the browser (one request per production); the
+  Menu bar's "Prepare a proposal" is a link to it. No dialog.
+- 13c. My Canvas reads a script as a book (`ScriptBook`, the parser's own
+  pages, `lib/paginate.ts`) at `/content-studio/[scriptId]`. No Scripts tab,
+  no overlay viewer. The book prints the parser's physical page number with
+  no marker on every page (its folio and its "Page N of M").
+- 13d. `pptxgenjs` is not a dependency; nothing exports PowerPoint.
+- 13e. The proposal (`ProjectProposal.tsx`, `lib/proposal.ts`) has the nine
+  sections; Update 4 Phase 2 left out cost per character, garments per scene
+  and per character, and "To review". Look reviews are on the server since
+  Prompt 8 (`GET /v1/look-reviews/projects/:id`, status from the newest round).
+- 13f. No `/size-universe`; the sidebar has no item for it (Update 4 Phase 4:
+  "done, except Size Universe").
+- 13g. `SectionGuide` shows `lib/help.ts`'s three steps under the page's nav
+  name; the HTML's `SB` text is not used anywhere.
+- 13h. No `LookSketch`; a look without a picture reads "No picture yet" in the
+  cast portal and has no drawing in the look-review lists.
+
+- [x] 13a. Costume AI Research in the Menu bar's centre: the panel, the tag tray, Save & tag, `research_tags` (0130), "Research · N"
+- [x] 13b. Prepare a proposal, as a picker dialog
+- [x] 13c. The Scripts tab and the e-book viewer
+- [x] 13d. PowerPoint export (research and the proposal)
+- [x] 13e. The proposal, completed
+- [x] 13f. Size Universe
+- [x] 13g. The HTML's banner text
+- [x] 13h. The look sketch
+
+**Decisions and deviations (13a).**
+- The pill opens the panel in the page's flow, directly under the Menu bar, as
+  the HTML's final `#crPanel` rule places it (`position: static`, it pushes the
+  page down); not a new page and not an overlay. `/research` renders the same
+  component at full size (`components/ResearchPanel.tsx`, renamed from
+  `ResearchDesk.tsx`). On `/research` the pill is the item marked current.
+- Saving moved to the server: `POST /v1/research/saved` writes the article,
+  its `research, <tags>` text list and one `research_tags` row per place in one
+  transaction, so an article is never saved untagged. The folder is found by
+  the id in the person's `research.folder` preference (the key Prompt 4 made),
+  and made again with the design's name when it has gone. The preference is a
+  person's, so each person has their own "Costume AI Research" folder.
+- A tag is an identity: a page by its nav key, checked against `PAGES` (the
+  list `pnpm guides:export` generates from `lib/nav.ts`), a production by its
+  id with a foreign key. The article's text tags are the names the server
+  looks up — so a dropdown entry is "Closet" there, while the tray, the pills
+  and the article's "Tagged to:" line spell it "My Library › Closet", as the
+  HTML's tray does.
+- The tray's "Top menus" are the dropdowns' entries only, as `crMenus` reads
+  `.tn-dd`; the plain links (Merchandise, Community, …) are not in it. "Left
+  menu" is the sidebar's built items this role can see.
+- 📚 Citations starts on and 🌐 Web sources off, as the HTML's `CR` starts
+  them; the web searches always show when the library does not answer (10a).
+- D30: recent questions are a per-person preference, `research.recent`, four,
+  newest first. A failed read of it says so rather than showing the examples
+  (which would mean "you have asked nothing").
+- Saving the same result twice writes it once (the page mints the article's
+  id per result, and a new one when an answer is written, so a save before and
+  one after an answer are two articles, as before).
+- PDF prints the research from a frame of its own, so the page around the
+  panel is not printed. PowerPoint is 13d's.
+- A production's profile shows "Research · N" with N = 0 too (a real count),
+  leading to `/designer/articles?research=project:<id>`; a page's guide band
+  shows "🏷 Research · N" only when something is tagged, and asks only for a
+  page `PAGES` holds and only for a member, so nothing asked must fail.
+- The Menu bar's items row now takes the bar's free width so the pill's auto
+  margins centre it; the measured folding is Prompt 17's (D41).
+- `lib/help.ts`'s `ai-research` entry still said writing an answer "is not
+  connected yet"; rewritten for what the page does, and `pnpm guides:export` run.
+
+**Mutation check (13a).** With the research folder looked up by its NAME
+instead of the remembered id, `research-tags.test.ts` failed —
+`× Save & tag > finds the folder again by its id — renamed, or beside another of the same name, it is still the one`
+and `× Save & tag > a person whose folder was deleted gets a new one, remembered`
+(`Tests  2 failed | 10 passed (12)`). Restored.
+
+**13a runner output, this session:**
+
+```
+pnpm typecheck                                     Tasks:    9 successful, 9 total
+packages/db  vitest (the whole suite)              Test Files  9 passed (9) / Tests  1579 passed (1579)
+apps/api     vitest test/research-tags.test.ts     Tests  12 passed (12)
+apps/web     playwright research, class-prefixes-are-registered, help-guides-current,
+             no-model-claims, chrome, project-profile, knowledge, navigation
+                                                   39 passed (2.8m)
+```
+
+**Decisions and deviations (13b).**
+- The picker reads every production at once from a new aggregate,
+  `GET /v1/proposals/picker` (type, house and the proposal's own row), not a
+  page of them and not one request per card as the old page did. A production
+  with no proposal row reads "Not started"; sent, accepted and declined carry
+  their dates, in the words the proposal tab uses.
+- Designer House's tab-row button opens the same dialog, as the HTML's does
+  (`dhTabs` calls `openProposalPicker` too). `/designer/proposal` renders the
+  same grid as a page, so it stays a deep link; the server-side picker and the
+  per-card `ProposalStanding` read it used are removed.
+- A native `<dialog>` opened with `showModal()`: the page behind is inert,
+  Escape closes it and focus goes back to the button that opened it (08-ui
+  17.6). The grid is read each time the dialog opens.
+- The pill is styled from the existing tokens (`--highlight-soft` ground,
+  `--accent` text: AA); the exact gold pill tokens are Prompt 17's.
+
+**Mutation check (13b).** With the picker's query stopped at 200 rows,
+`proposal-reads.test.ts` failed —
+`× GET /v1/proposals/picker > answers 205 productions with 205 — it is not paged`
+(`Tests  1 failed | 2 passed (3)`). Restored.
+
+**Shared-machine slip (13b), recorded.** The re-run of the two 13b specs below
+started without the e2e lock: the lock was Prompt 14's (taken 21:42:40) and my
+command chained the run after a failed `mkdir` with `;` rather than `&&`. It
+overlapped Prompt 14's run; their lock was left as it was. Every later run
+goes through a script that runs Playwright only when the lock is taken and
+releases it on exit.
+
+**13b runner output, this session:**
+
+```
+apps/api  vitest test/proposal-reads.test.ts     Tests  3 passed (3)
+apps/web  playwright proposal-picker, designer-house-projects, chrome, class-prefixes-are-registered
+                                                 2 failed · 16 passed (1.5m) — both a strict-mode
+          violation in the specs: /designer has two pickers (the Menu bar's and the tab row's), so
+          the specs now address the open one ([open]); evidence copied before the re-run
+apps/web  playwright proposal-picker, designer-house-projects
+                                                 4 passed (1.5m)
+```
+
+**Decisions and deviations (13c).**
+- The book's page labels are fixed in `ScriptBook` itself, so My Canvas's
+  reader, the costume sheet's script and the Scripts tab's viewer all say the
+  same thing (CLAUDE.md: a provenance marker everywhere the fact appears, or
+  nowhere). A page prints the label the parser read off it — where a scene
+  starts or ends on that page (`printedPageStart`/`printedPageEnd`) — and our
+  count, marked "(our count)", where none reached it, in its corner and in the
+  line under the book (`lib/page-labels.ts`). Nothing is counted on from a
+  neighbouring page: a numbering that skips (12, 12A, 13) makes that a guess.
+  `data-page` stays the parser's page, so `book-paginates-from-the-parser`
+  checks what it checked.
+- The pane is one read of every production and its scripts
+  (`GET /v1/script-shelf`), unpaged; a production with no script is a row
+  ("No script attached") with Upload. Upload switches the session's
+  production (`/api/projects/switch`) and opens `/scene`: Scene Studio is
+  Ritik's and unchanged, and its upload is where the parser reads a script.
+- The viewer reads every scene of the script, following the cursor
+  (`/api/script-book/<id>`, `loadScenes`). The HTML's Letterhead and Share
+  only showed a notice and are not drawn; "Download A4 PDF" is My Canvas's
+  reader, linked from the viewer.
+- The tab is drawn by `PageShell` (a shared surface) on Designer pages for
+  members. It is 30 px wide at the right edge; the 40 px content padding and
+  the move into "More" under 700 px are Prompt 17's layout work (08-ui 17.5).
+
+**Mutation check (13c).** With the shelf leaving out productions that have no
+script, `script-shelf.test.ts` failed —
+`× GET /v1/script-shelf > lists every production, each with its scripts newest first and the parser’s own figures`
+(`Tests  1 failed | 1 passed (2)`). Restored.
+
+**Outside facts (13d), read on 22 November 2026 (A.9 rule 4).**
+- `npm view pptxgenjs`: version 4.0.1 (published 2025-06-26), licence MIT.
+- https://gitbrent.github.io/PptxGenJS/docs/usage-saving/ — `writeFile({ fileName })`
+  returns a promise and, in a browser, downloads the file with the PowerPoint
+  type; `write({ outputType })` for a blob.
+- https://gitbrent.github.io/PptxGenJS/docs/api-text/ — `addText` takes a
+  string or `[{ text, options }]`; `bullet`, `breakLine`, `fontSize`, `bold`,
+  `color` (hex without "#"), `valign`; positions in inches.
+
+**Decisions and deviations (13d).**
+- `pptxgenjs` is added to apps/web's dependencies (D40: bundled, never from a
+  CDN; the HTML loaded 3.12.0 from cdnjs). Reason for the dependency: the
+  pack's PowerPoint export, from research and the proposal, in the browser.
+  It is imported only when a deck is asked for.
+- Its ES build reaches `node:fs` and `node:https` through `import()` calls it
+  makes only under Node, and webpack refuses the `node:` scheme in a browser
+  build before the package's `browser` map applies. `next.config.mjs` (a
+  shared surface) drops the scheme for the browser build only, so both
+  resolve to nothing there; the server build is unchanged.
+- A deck is data (`lib/pptx.ts`): research's (`researchDeck`) is a title
+  slide, the answer under "Written by … from N of your sources" with each
+  paragraph's citations, and a sources slide — or, with no answer written,
+  what was found, said to be found and not written. The proposal's
+  (`lib/proposal-deck.ts`) is a title slide and one slide per section
+  switched on, in the page's words, "(our count)" on our scene numbers, and
+  a team that could not be read said to be unread. A list longer than a slide
+  continues on the next one, "(continued)", rather than being cut. Pictures
+  stay in the printed proposal; the deck names each reference.
+- Found while testing: `writtenBy` said "from 1 of your source". It is
+  "N of your sources" for every N (Appendix D); fixed in its own commit.
+- Found by the build: `lib/proposal.ts` reads the session on the server, so
+  the page could not import its new amounts helper without pulling server
+  code into the browser; the helper moved to `lib/amounts.ts`.
+
+**Decisions and deviations (13e).**
+- One read-only aggregate, `GET /v1/projects/:id/proposal-figures`, does the
+  sums; the page adds nothing up. A look is a character's costume; its
+  garments are the ones its own list names (filled component slots and
+  accessories). Per scene: the looks made for that scene, by their derived
+  key; a look naming a scene the script no longer has is counted on the page.
+- Cost per character: the budget plan's lines on the script the proposal
+  shows, PER CURRENCY — each currency its own amount, never one total. Only
+  lines whose costume change the script still derives count (the plan's own
+  rule; its orphans are named on the budget page). A change's cue is matched
+  to the roster by the character's `normalized` cue, the link the portals
+  use; model-made aliases are not used to move money between characters. A
+  cue no roster character carries is shown with its amounts as unmatched.
+- "To review" is every look not yet approved, by its newest round, shown in
+  the Characters section with its status; the Scenes section counts scenes,
+  characters, looks, garments and looks to review. The HTML's "Est. ₹X" per
+  character is "Budget plan: ₹… · $…" from the plan's lines, or "No budget
+  lines tagged to <character>".
+- The sections stay the nine `proposals_sections_known` allows: the new
+  figures live inside Characters and Scenes, so no migration touches 0120.
+
+**Decisions and deviations (13h).**
+- `components/LookSketch.tsx` is `lookSVG`, path for path. The kind is the
+  HTML's `lookKind` rules, in its order, on the look's name and then the
+  garments its list names; nothing matching draws the coat, as `lookSVG`
+  falls back to. The colours are the look's chosen primary, secondary and
+  accent; a colour nobody chose is drawn in stone, and a look with no colour
+  at all is labelled "Sketch — this look has no colours chosen yet" instead
+  of "Sketch from the look's colours", which would not be true of it. The
+  figure's paper, skin, hair and shadow are the HTML's drawing colours, kept
+  in `lib/look-sketch.ts` as the drawing's own, not as tokens.
+- Drawn where a look has no picture: the look review (both the designer's
+  desk and the reviewers' portal, which share `Review`), the cast portal's
+  scene ("No picture yet" before), and the proposal's character cards (the
+  HTML's `pc-art`: the character's first look, its review picture where one
+  was added). The facts travel as additive `sketch` fields on the look-review
+  and cast-scene reads and the proposal figures (`apps/api/src/look-sketch.ts`).
+- The label is also the svg's accessible name ("<look>: Sketch from the
+  look's colours"), so a screen reader hears what the eye reads.
+
+**Mutation check (13h).** With `sketchOf` making up a grey for a colour nobody
+chose, `look-sketch.test.ts` failed —
+`× sketchOf > takes the chosen colours and the garment list, slots first, then accessories`
+and `× sketchOf > makes up nothing for a look with no config, or a colour that is not one`
+(`Tests  2 failed (2)`). Restored.
+
+**Outside facts (13f), looked for on 22 November 2026 (A.9 rule 4), and what
+could be read.**
+- JIS L 4005:2023, "Sizing systems for women's garments" (revised 2023-03-20,
+  replacing JIS L 4005:2001; English edition 2024-06): its free preview at
+  https://webdesk.jsa.or.jp/preview/pre_jis_l_04005_000_000_2023_e_ed10_ch.pdf
+  carries the title, contents, foreword and clauses 1–3, and stops before the
+  size tables. JIS L 4004:2023 (men's) has the same kind of preview.
+- The Bureau of Indian Standards' catalogue lists the size-designation
+  standards IS 14853:2000 (men's and boys' outerwear, now superseded by
+  IS/ISO 8559-2:2017), IS 14854:2000 (women's and girls' outerwear), IS
+  14455:1997 (infants'), and for footwear IS 1638:1969 (sizes and fitting)
+  and IS 8751 (Mondopoint); their texts were not readable in this session.
+  India's proposed "Bha" footwear sizes were found only in news reports, not
+  as a published standard.
+- No conversion table across India, the UK, the US, the EU and Japan could be
+  read from a published standard. So, by the pack's own rule ("a table
+  without a source is not shipped"), no table is shipped: `SIZE_TABLES` is
+  empty, the page says why, and `hasSource` guards every table added later.
+  To ship them, the owner obtains the standards (JIS L 4005/4004:2023 from
+  JSA; EN 13402-3; ASTM's apparel size standards; ISO/TS 19407 for
+  footwear; the BIS standards above) and each table is typed from its text.
+
+**Decisions and deviations (13f).**
+- `/size-universe` is in My Space right after Sizes & Measurements, for every
+  role (`role-nav.ts` EVERYONE), with a globe icon (the HTML's 🌐). The
+  banner "Size guides · Body types · Conversions" is the page's purpose line.
+- Body shapes read `BODY_TYPES` and the measurement kinds (`KIND_LABEL`,
+  `KIND_NOTE`) from the body simulation's modules, unchanged, with which of
+  the app's measurements is of each kind. Prompt 14 adds a drawn figure.
+- Your cast's sizes: `GET /v1/size-universe/cast`, every character of every
+  production (unpaged), in centimetres as kept, "Not measured yet" where no
+  measurements row exists, filterable by production, each linking to
+  `/characters/<id>`. A guest's token is refused, and the page says the list
+  is the costume team's.
+- The sidebar count goes from 30 to 31: `scene-studio.spec.ts`'s tripwire and
+  `navigation.spec.ts`'s group list change with the reason written beside
+  them, as Update 4 did; `reachability.spec.ts` lists the page.
+
+**Mutation check (13f).** With the cast read joining measurements instead of
+left-joining them (so an unmeasured character vanished),
+`size-universe.test.ts` failed — `× GET /v1/size-universe/cast > lists every character of every production, measured or not, with nothing filled in`,
+`× … answers one production alone` and `× … another organisation’s production is not found, and it sees none of these characters`
+(`Failed Tests 3`). Restored.
+
+**Decisions and deviations (13g).** The guide band shows the HTML's banner —
+"Section guide", title, sentence, "✦ Ask Costume AI", Hide and the three
+tiles — where its words are true: Designer House, Projects, Characters, the
+Production House Directory, the Tailor Network, Patterns, Articles &
+knowledge, the Shop, the Discussion room, Freelancers (the HTML's title for
+the Community page) and the Marketplace (`lib/section-banners.ts`). These keep
+`lib/help.ts`'s three steps, because the HTML's banner claims something the
+app does not do: My Canvas ("lookbooks, posters and social content"),
+Content Types ("Generate"), Mood boards ("Lock & send"), Budgeting ("by
+scene"), Reports ("approvals you can share"), Billing ("Send"), Courier
+Partners ("Book pickup"), Inventory ("what to reorder"), Movie Merchandise
+(the letterhead PDF is the production's merchandise plan, not this page),
+Tailor Requests (the HTML's banner is the workshop's inbox), Sizes &
+Measurements ("Share with tailors" is Prompt 14's snapshots) and Size
+Universe ("this page is reserved"). The portals carry no page guide, so the
+HTML's portal banners have no band to go in; Scene Studio still has none
+(Ritik's). Every other page with a guide keeps its steps (no SB entry).
+
+**Mutation checks (13d, 13g), one Playwright run with both applied.** With
+research's deck missing its sources slide, `pptx-export.spec.ts` failed —
+`research downloads as a deck: a title slide, the answer with its citations, and a sources slide`
+(`Expected length: 3`, `Received length: 2`); with the guide band ignoring
+the kept banners, `section-banners.spec.ts` failed —
+`each kept banner shows the HTML’s title, sentence and three tiles; the rest keep their steps`
+(`Expected: "banner"`, `Received: "help"`). The same run: `2 failed`,
+`3 passed (1.4m)` — the other three were the proposal's deck, Size Universe
+and help-guides-current, none touched by either break. Both restored and
+compared byte for byte with the kept copies.
+
+**Found by the run, fixed (13f).** The cast read took `projectId` as its
+filter, and the web's catch-all proxy adds the session's `projectId` to every
+request, so the page showed only the production the session was on — while
+the API's own tests, calling it directly, passed. The filter is `production`
+now, and a test pins that a `projectId` does not narrow the list. This is the
+"second context" CLAUDE.md asks for: the route was right in one and wrong in
+the other.
+
+**Found, not fixed (Prompt 13).**
+- `apps/web/lib/help.ts:389` — the `ask` guide still says "no AI is connected
+  yet" and that emails and calls are "not sent yet"; Prompt 10b made the
+  helper answer and Prompt 7 made both forms send. The helper reads this text
+  (`guides.generated.ts`). Prompt 10's to correct.
+- `apps/web/lib/help.ts:471` — the `designer-proposal` guide's last step says
+  "then mark it as sent"; since Prompt 7 the proposal is sent from its tab and
+  reads Sent only once the mail is accepted.
+- `apps/web/app/content-studio/[scriptId]/page.tsx:27` — My Canvas's reader
+  asks for `limit=500`, but the scenes route answers at most 200 a page, and
+  the page does not follow `nextCursor`: a script past 200 scenes is a book
+  missing its later pages. The Scripts tab's viewer follows the cursor
+  (`loadScenes`); the reader page is outside this prompt.
+- `apps/web/app/parity.css:2245` — the `body.rsch-printing` print rules are
+  unused since the research panel prints from a frame of its own; left, as
+  removing them is outside the parts' need.
+
+**Changes to Ritik's areas and shared surfaces, for his review (Prompt 13).**
+- `packages/db`: migration `0130_research_tags.sql`, `src/schema.ts`
+  (`researchTags`), `test/constraints.test.ts` (0130's CHECKs refused by
+  name, audited, and their NOT NULLs pinned).
+- `apps/api`: new routes — `routes/research-tags.ts` (save & tag, tagged
+  reads), `routes/proposal-reads.ts` (the picker; the proposal's figures),
+  `routes/script-shelf.ts`, `routes/size-universe.ts`, and `look-sketch.ts`;
+  `src/app.ts` registers them; `routes/portals.ts` gains an additive `sketch`
+  field on the look-review and cast-scene reads (no field removed or
+  renamed); `src/help/guides.generated.ts` regenerated by `pnpm guides:export`.
+- Scene Studio (`apps/web/app/scene/`, `SceneStudio.tsx`, `SceneCard`,
+  `SceneStrip`, `ScenePanel`): not changed. The Scripts tab's Upload switches
+  the production and opens `/scene` as it is.
+- Shared web surfaces: `components/MenuBar.tsx` (the centre pill and its
+  panel; the gold pill), `components/PageShell.tsx` (the Scripts tab;
+  `SectionGuide` told who is a member), `components/SectionGuide.tsx`
+  (research tagged to the page; the HTML's banners), `components/ScriptBook.tsx`
+  (page labels: printed, or our count marked — on every book),
+  `components/NavIcon.tsx` (Size Universe's icon), `lib/nav.ts`
+  (`MENU_RESEARCH`, `MENU_PROPOSAL`, the Size Universe item),
+  `lib/role-nav.ts` (Size Universe for every role), `lib/help.ts`
+  (`ai-research` rewritten, `size-universe` added), `app/parity.css`
+  (families `crp`, `ppk`, `scrt`, `ebk`, `lsk`, `suv`; rules for `menubar`,
+  `know`, `sguide`, `prop`, `lrv`, `book`), `next.config.mjs` (the browser
+  build drops the `node:` scheme for pptxgenjs's Node-only imports),
+  `apps/web/package.json` and `pnpm-lock.yaml` (`pptxgenjs ^4.0.1`),
+  `docs/whats-new.md`.
+- Other people's screens changed: `ProjectFrame.tsx` ("Research · N"),
+  `ProjectProposal.tsx` and `lib/proposal.ts` (figures, sketch, PowerPoint),
+  `LookReviewDesk.tsx` and `Portals.tsx` (the sketch), `DesignerHouse.tsx`
+  and `DesignerHouseKept.tsx` (the picker; the per-card proposal read
+  removed), `app/designer/articles/page.tsx` (`?research=`),
+  `app/designer/proposal/page.tsx` (the shared grid).
+- Specs changed with their reasons: `research.spec.ts` (the panel and Save &
+  tag), `designer-house-projects.spec.ts` (the picker is a dialog),
+  `navigation.spec.ts` and `scene-studio.spec.ts`'s tripwire (30 → 31, Size
+  Universe), `reachability.spec.ts` (`/size-universe`).
+- Body simulation: not changed and its specs not run. Size Universe reads
+  `lib/body-types.ts` and `lib/body-measurements.ts` (names, descriptions,
+  kinds) without touching them.
+
+**Runner output, this session (13c–13h).** Every failure here was copied
+from `apps/web/test-results` before the next run.
+
+```
+apps/api  vitest test/script-shelf.test.ts                  Tests  2 passed (2)
+apps/api  vitest test/proposal-figures.test.ts              Tests  7 passed (7)
+apps/api  vitest test/look-sketch.test.ts, proposal-figures Test Files  2 passed (2) / Tests  10 passed (10)
+apps/api  vitest test/portals.test.ts, guest-allowlist      Test Files  2 passed (2) / Tests  17 passed (17)
+apps/api  vitest test/size-universe.test.ts (after the fix) Tests  4 passed (4)
+apps/api  vitest (the whole suite, at 71bf81a)              Test Files  107 passed (107) / Tests  1749 passed (1749)
+packages/db vitest (the whole suite, with 0130)             Test Files  9 passed (9) / Tests  1579 passed (1579)
+pnpm typecheck (after each part)                            Tasks:    9 successful, 9 total
+
+apps/web  playwright scripts-tab, book-paginates-from-the-parser, costume-detail, pptx-export,
+          proposal-figures, project-proposal, class-prefixes-are-registered, no-page-scrolls-sideways
+                                                            Error: Process from config.webServer was not able to start
+          — the build refused pptxgenjs's node: imports and lib/proposal.ts's server code in the
+          browser bundle; both fixed (next.config.mjs; lib/amounts.ts)
+apps/web  playwright the same, plus look-sketch and portals   2 failed · 25 passed (2.6m)
+          — look-sketch: the spec's invented scene key broke costumes_scene_key_shape;
+            pptx-export: "1 of your source" (writtenBy); both fixed
+apps/web  playwright research, pptx-export, look-sketch, size-universe, section-banners, navigation,
+          reachability, chrome, themes, ask, help-guides-current, class-prefixes-are-registered,
+          no-model-claims                                    1 failed · 223 passed (4.1m)
+          — size-universe: the projectId filter above; fixed
+apps/web  playwright pptx-export, section-banners (both mutated on purpose), size-universe,
+          help-guides-current                                2 failed · 3 passed (1.4m)
+          — the two failures are the mutation checks above; size-universe and the guides passed
+```
+
+Not run: the body-simulation specs (nothing here changes the body files; Size
+Universe only reads two of its modules), and the whole web suite (the lead
+runs it at integration). CI did not run (disabled on GitHub; nothing pushed).
+
 ## Prompt 14 (Update 5) — the body, where people look: a figure for every person, and the fitting workspace made easy
 
 Body-simulation work requested by techcodie (Update 5, Prompt 14)

@@ -261,21 +261,30 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
     ]
   },
   "plans": {
-    "purpose": "The plans Costume AI will offer, and what you use today.",
-    "about": "Costume AI is in preview: nothing is charged and nothing is limited. The plans are named, and their prices and sizes are not decided yet. Your use is real: your productions and scripts, and what this browser keeps for the app.",
+    "purpose": "Your plan, what the studio holds against its limits, and the plans to choose from.",
+    "about": "Every plan includes every feature; they differ in storage, image generations a month, scripts and projects. Prices are a month, plus 18% GST, paid through Razorpay, with a GST invoice for each payment in Account › Billing. A new studio starts with a 14-day Plus trial. The meters count what the studio holds now.",
     "steps": [
-      "See what you use today.",
-      "Compare what each plan is to cover.",
-      "Talk to us about a plan sized for you."
+      "See what the studio holds against your plan.",
+      "Choose a plan and pay through Razorpay; an upgrade applies at once, a downgrade at the end of the period.",
+      "Talk to us about Enterprise, with limits set for you."
+    ]
+  },
+  "account-billing": {
+    "purpose": "The studio’s billing details, its plan, and the GST invoice for each payment.",
+    "about": "Invoices are made out to the billing details here; the state decides the tax (CGST and SGST inside the company’s state, IGST outside it). Each payment through Razorpay gets one invoice, kept here with its PDF and mailed to the studio’s owner. Only the owner or an admin can change billing.",
+    "steps": [
+      "Fill in the billing details: a legal name, the address, and a GSTIN if the business has one.",
+      "Download an invoice as a PDF.",
+      "Cancel at the end of this period, if you need to: nothing is deleted."
     ]
   },
   "care": {
     "purpose": "Help from the team: write to them, book a call, or watch a training video.",
-    "about": "The team’s email, phone and hours are not set yet, so this page cannot reach them. An email or a call request is written out in full for you to copy and send yourself. Training videos come once the team has made them.",
+    "about": "The team’s help addresses and hours, as the platform’s team sets them, and their phone once one is set. A message or a call request goes to the team by email, and the page says when it has gone. The training videos are short walkthroughs of the app; the care button under the menu and the Library open them too.",
     "steps": [
       "Write what you need, or choose a day and time for a call.",
-      "Copy the email or the request.",
-      "Send it yourself, until this page can."
+      "Send it: the page says when the email has gone.",
+      "Or watch a training video."
     ]
   },
   "transcription": {
@@ -296,18 +305,27 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
       "Describe the image, then save the brief or download the marked picture."
     ]
   },
+  "size-universe": {
+    "purpose": "Size guides · Body types · Conversions",
+    "about": "Size systems are conversion tables between India, the UK, the US, the EU and Japan; each is shown with the published standard it comes from, and only once it has been checked against it. Body shapes are the body types and kinds of measurement the fitting tools use. Your cast’s sizes are every character’s recorded measurements, across your productions.",
+    "steps": [
+      "Read a size system and the standard named under it.",
+      "See the body types and the kinds of measurement the fitting tools use.",
+      "Filter your cast’s sizes by production, and open a character to measure them."
+    ]
+  },
   "ai-research": {
-    "purpose": "Search everything you keep for a question, with a link to each thing found.",
-    "about": "Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board. What it finds is shown with where it lives; nothing is written for you. Writing an answer from those sources is the AI half, and it is not connected yet. Save what you found to the knowledge base, print it, or take it to a web search.",
+    "purpose": "Ask a question of everything you keep, and save what it finds where it belongs.",
+    "about": "Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board, and what it finds is shown with where it lives. An answer can then be written from those sources by Claude Sonnet 5.5, citing each one, and every answer says so. Save & tag puts it in your Costume AI Research folder, tagged to the pages and productions it is about. The same panel opens from the Menu bar on every page.",
     "steps": [
       "Ask a question: the words of four letters or more are what it matches.",
-      "Open what was found, or search the web for more.",
-      "Save it to a knowledge base folder with tags, or print it."
+      "Open what was found, write an answer from it, or search the web for more.",
+      "Tag it to a page or a production, then Save & tag — or output it as a PDF, a web page or a Word file."
     ]
   },
   "ask": {
     "purpose": "Ask how to do something, or write to our team.",
-    "about": "A question is answered from these same page guides, by the words it shares with them, with a link to each page. Nothing is written for you: no AI is connected yet. Emailing our team and booking a call are written out in full but not sent yet, so copy them to send them yourself.",
+    "about": "Costume AI answers from these same page guides and the app’s What is new page, and from nothing else: each answer says which model wrote it and links the page it names, and a question the guides do not cover is said to be uncovered rather than guessed. Emailing our team and asking for a call send to the care team, and the screen says where each message is.",
     "steps": [
       "Type a question, or tap Speak and say it.",
       "Open the page an answer names.",
@@ -374,7 +392,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
     "steps": [
       "Pick the production.",
       "Choose the sections and add your note, references and timeline.",
-      "Print it or save it as a PDF, then mark it as sent."
+      "Print it, save it as a PDF or PowerPoint, or send it to the house from the Proposal tab."
     ]
   },
   "designer-research": {
@@ -600,6 +618,11 @@ export const PAGES: readonly { key: string; name: string; href: string }[] = [
     "href": "/measurements"
   },
   {
+    "key": "size-universe",
+    "name": "Size Universe",
+    "href": "/size-universe"
+  },
+  {
     "key": "discussion",
     "name": "Discussion room",
     "href": "/discussion"
@@ -785,11 +808,6 @@ export const PAGES: readonly { key: string; name: string; href: string }[] = [
     "href": "/design-requests"
   },
   {
-    "key": "ai-research",
-    "name": "Costume AI Research",
-    "href": "/research"
-  },
-  {
     "key": "graphic-designers",
     "name": "Community",
     "href": "/graphic-designers"
@@ -808,6 +826,11 @@ export const PAGES: readonly { key: string; name: string; href: string }[] = [
     "key": "gigs",
     "name": "Freelance gigs",
     "href": "/gigs"
+  },
+  {
+    "key": "ai-research",
+    "name": "Costume AI Research",
+    "href": "/research"
   },
   {
     "key": "designer-proposal",
@@ -893,7 +916,12 @@ export const PAGES: readonly { key: string; name: string; href: string }[] = [
     "key": "roles",
     "name": "Who uses Costume AI",
     "href": "/roles"
+  },
+  {
+    "key": "account-billing",
+    "name": "Plan billing and invoices",
+    "href": "/account/billing"
   }
 ];
 
-export const WHATS_NEW: string = "# What is new in Costume AI\n\nNewest first. Every release adds its own lines here. The Costume AI helper\nanswers \"What is new in the app?\" from this page, and from nothing else, so\neach line says only what the app does today.\n\nAfter editing this file, run `pnpm guides:export` so the helper reads the new\nlines.\n\n## November 2026\n\n- Every character has a body you can see. On a character's Measurements & body tab the figure is drawn from their numbers as you type, on the build you choose (or their recorded gender's), and each number says whether it was measured. The Sizes & Measurements roster shows a small figure for every measured person, and a dashed outline for anyone not measured yet.\n- \"Open the fitting workspace\" on a character's body opens their own specification with their numbers in it, and each tab of the workspace says what it is for. With no photograph, the body stands on a neutral mannequin, labelled as the engine's standard body.\n- The fit card: print a character's measurements in centimetres and inches, three views of their body and where the numbers came from, with no phone or email on it. A request to a workshop that names a character sends their card; when the numbers change, the request lists what changed and \"Send the update\" sends a new card and says so in the conversation.\n- Live Body previews other measurements without saving them. \"Save these as the measurements\" is the only way it changes a number, and the printed sheet says where every number and every tolerance came from.\n- Under a character's body, each of the production's size charts says which size each measurement falls in, or between which two, and never picks one overall size. Each garment made for them says whether it fits as planned, with the subtraction shown.\n- Costume AI research can write an answer from your own library. On the research page, \"Write an answer with Costume AI\" writes a few short paragraphs from the twelve closest things your team keeps, and each paragraph links to the sources it used. Every answer says which model wrote it, and a question your library does not answer is said to be unanswered.\n- The Costume AI helper is at the bottom right of every page. Ask it how to use the page you are on or what is new, or use it to email the team or ask for a call. It answers only from the app's own guides, and each answer says which model wrote it.\n- The Image workspace can generate a picture from a brief: your reference picture with its numbered markers, and your words, at 512, 1024 or 2048 px. Each picture says what drew it and is kept in the Library under Generated images.\n- The Image workspace's library searches Pexels and Freepik as well as your own pictures. A picture you pick is kept for your team with its licence, and the brief credits who made it.\n- An uploaded video can be transcribed automatically: its lines appear with their times, and the transcript and its printed sheet say what transcribed it and when. A YouTube video's transcript is still pasted, as YouTube's terms require.\n- Each organisation has a monthly budget for the AI features. When it is used, they say when it renews.\n- Accounts for eight roles: sign up for your role, sign in, invite people, and guests see only the production they were invited to.\n- The Discussion room updates live between browsers, with notifications, email preferences, messages to customer care and call requests.\n- Production houses, cast and reviewers have their own portals, and look reviews are kept on the server.\n- Studios can share: a Leads board for every studio, published community profiles, marketplace listings and workshop catalogues, with reporting and moderation.\n- Files, a production's records, the knowledge base, the library, operations and people are kept on the server for the whole team, not in one browser.";
+export const WHATS_NEW: string = "# What is new in Costume AI\n\nNewest first. Every release adds its own lines here. The Costume AI helper\nanswers \"What is new in the app?\" from this page, and from nothing else, so\neach line says only what the app does today.\n\nAfter editing this file, run `pnpm guides:export` so the helper reads the new\nlines.\n\n## November 2026\n\n- Every character has a body you can see. On a character's Measurements & body tab the figure is drawn from their numbers as you type, on the build you choose (or their recorded gender's), and each number says whether it was measured. The Sizes & Measurements roster shows a small figure for every measured person, and a dashed outline for anyone not measured yet.\n- \"Open the fitting workspace\" on a character's body opens their own specification with their numbers in it, and each tab of the workspace says what it is for. With no photograph, the body stands on a neutral mannequin, labelled as the engine's standard body.\n- The fit card: print a character's measurements in centimetres and inches, three views of their body and where the numbers came from, with no phone or email on it. A request to a workshop that names a character sends their card; when the numbers change, the request lists what changed and \"Send the update\" sends a new card and says so in the conversation.\n- Live Body previews other measurements without saving them. \"Save these as the measurements\" is the only way it changes a number, and the printed sheet says where every number and every tolerance came from.\n- Under a character's body, each of the production's size charts says which size each measurement falls in, or between which two, and never picks one overall size. Each garment made for them says whether it fits as planned, with the subtraction shown.\n- Costume AI Research opens from the centre of the Menu bar, right under the menu, on every page. Ask a question, write an answer from your library, then tag it to pages and productions and Save & tag it into your Costume AI Research folder. A production's profile shows \"Research · N\", and a page's guide shows the research tagged to it.\n- Prepare a proposal opens a picker of every production, with each one's type and where its proposal stands. A proposal now shows each character's looks, garments and budget-plan cost, with each currency kept on its own, each scene's looks, and the looks still to review. Research and proposals download as PowerPoint.\n- The 📜 Scripts tab on the right edge lists every production's scripts. Read opens a script as a book whose page numbers are the script's own, or our count, said to be ours; Upload opens Scene Studio for that production.\n- Size Universe, after Sizes & Measurements, shows the body types and kinds of measurement the fitting tools use, and every character's recorded sizes. Its size conversion tables appear only once each is checked against its published standard.\n- A look without a picture is drawn as a sketch from its own colours, labelled as a sketch, in the look reviews, the cast's scenes and the proposal.\n- Customer care is under the menu on every page: its button shows the team's help addresses, their hours with a phone number once the team sets one, and the training videos. The sidebar shows the costume designer help address, and Customer care shows them all — even to someone who cannot sign in.\n- Training videos are short walkthroughs of the app, each with its real length measured from the file. Watch them from the care button, the Library's Training videos folder or Customer care.\n- Plans & pricing is real: Plus, Gold and Platinum at ₹999, ₹2,999 and ₹5,999 a month plus 18% GST, each with its storage, image generations, scripts and projects, and every feature in every plan. The page shows your plan and what your studio holds against it. Enterprise is \"Talk to us\".\n- A new studio starts with a 14-day Plus trial; the banner says how many days are left. A trial that ends unpaid makes the studio read-only: everything can still be viewed and exported, nothing new can be made, and nothing is deleted.\n- Paying is through Razorpay, and each payment gets a GST invoice — CGST and SGST inside the company's state, IGST outside it — with its PDF in Account › Billing, mailed with the receipt. An upgrade applies at once; a downgrade or a cancellation at the end of the period.\n- A plan's limits hold: a production, a script, a file or a picture past the limit is refused with a sentence that says which limit and how many you have.\n- The Image workspace says how many generations are left on your plan, and the sidebar shows your plan under your name.\n- Costume AI research can write an answer from your own library. On the research page, \"Write an answer with Costume AI\" writes a few short paragraphs from the twelve closest things your team keeps, and each paragraph links to the sources it used. Every answer says which model wrote it, and a question your library does not answer is said to be unanswered.\n- The Costume AI helper is at the bottom right of every page. Ask it how to use the page you are on or what is new, or use it to email the team or ask for a call. It answers only from the app's own guides, and each answer says which model wrote it.\n- The Image workspace can generate a picture from a brief: your reference picture with its numbered markers, and your words, at 512, 1024 or 2048 px. Each picture says what drew it and is kept in the Library under Generated images.\n- The Image workspace's library searches Pexels and Freepik as well as your own pictures. A picture you pick is kept for your team with its licence, and the brief credits who made it.\n- An uploaded video can be transcribed automatically: its lines appear with their times, and the transcript and its printed sheet say what transcribed it and when. A YouTube video's transcript is still pasted, as YouTube's terms require.\n- Each organisation has a monthly budget for the AI features. When it is used, they say when it renews.\n- Accounts for eight roles: sign up for your role, sign in, invite people, and guests see only the production they were invited to.\n- The Discussion room updates live between browsers, with notifications, email preferences, messages to customer care and call requests.\n- Production houses, cast and reviewers have their own portals, and look reviews are kept on the server.\n- Studios can share: a Leads board for every studio, published community profiles, marketplace listings and workshop catalogues, with reporting and moderation.\n- Files, a production's records, the knowledge base, the library, operations and people are kept on the server for the whole team, not in one browser.";

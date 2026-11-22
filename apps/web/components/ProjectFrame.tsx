@@ -14,10 +14,11 @@
 import Link from 'next/link';
 
 import {
-  PROJECT_STATUS_LABEL, currentScript, loadActors, loadCharacters, loadProject, loadScripts,
+  PROJECT_STATUS_LABEL, currentScript, loadActors, loadCharacters, loadProject, loadResearchCount, loadScripts,
   type CastActor, type Loaded, type ProjectScript, type ProjectSummary, type RosterCharacter,
 } from '../lib/project-profile';
 import { projectTabs } from '../lib/project-tabs';
+import { researchHref } from '../lib/research-tags';
 import { readSession } from '../lib/proxy';
 import { ProjectBannerDetails, SwitchAndOpen } from './ProjectBannerDetails';
 import { PageShell } from './PageShell';
@@ -60,8 +61,8 @@ export async function ProjectFrame({ projectId, tab, render }: {
     );
   }
   const p = loaded.value;
-  const [scripts, characters, actors] = await Promise.all([
-    loadScripts(session, p.id), loadCharacters(session, p.id), loadActors(session),
+  const [scripts, characters, actors, research] = await Promise.all([
+    loadScripts(session, p.id), loadCharacters(session, p.id), loadActors(session), loadResearchCount(session, p.id),
   ]);
   const script = scripts.ok ? currentScript(scripts.value) : undefined;
   const current = session.projectId === p.id;
@@ -75,7 +76,7 @@ export async function ProjectFrame({ projectId, tab, render }: {
       item={p.title}
       action={<Link className="button button--primary" href={`/projects/${p.id}/edit`} data-testid="project-edit">Edit project details</Link>}
     >
-      <ProjectBanner project={p} script={script} scripts={scripts} current={current} />
+      <ProjectBanner project={p} script={script} scripts={scripts} current={current} research={research} />
       <CastStrip projectId={p.id} characters={characters} actors={actors} />
       <SectionTabs tabs={projectTabs(p.id)} active={tab} label={`${p.title}: parts`} testid="project-tab" variant="profile" />
       <div className="prj__body" data-testid={`project-body-${tab}`}>{body}</div>
@@ -83,11 +84,13 @@ export async function ProjectFrame({ projectId, tab, render }: {
   );
 }
 
-function ProjectBanner({ project: p, script, scripts, current }: {
+function ProjectBanner({ project: p, script, scripts, current, research }: {
   project: ProjectSummary;
   script: ProjectScript | undefined;
   scripts: Loaded<ProjectScript[]>;
   current: boolean;
+  /** Research saved and tagged to this production (Update 5, Prompt 13a). */
+  research: Loaded<number>;
 }): React.ReactElement {
   const facts: [string, string][] = [];
   if (p.status !== null) facts.push(['Status', PROJECT_STATUS_LABEL[p.status] ?? p.status]);
@@ -112,6 +115,12 @@ function ProjectBanner({ project: p, script, scripts, current }: {
             <Link className="button button--ghost button--sm" href={`/content-studio/${script.id}`} data-testid="project-view-script">View script</Link>
           )}
           <SwitchAndOpen projectId={p.id} current={current} href="/scene" label="Open in Scene Studio" testid="project-open-studio" />
+          {/* Update 5, Prompt 13a: the research saved and tagged to this production, in the knowledge base. */}
+          {research.ok ? (
+            <Link className="button button--ghost button--sm" href={researchHref({ kind: 'project', ref: p.id })} data-testid="project-research" data-count={research.value}>
+              Research · {research.value}
+            </Link>
+          ) : <span className="tprof__muted" role="status" data-testid="project-research-unread">Its research could not be read.</span>}
         </div>
       </ProjectBannerDetails>
     </section>

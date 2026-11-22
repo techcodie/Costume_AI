@@ -1,7 +1,8 @@
 /**
  * DESIGNER HOUSE'S OWN SCREENS (preview36 layer 23, "Designer House =
  * Designer Home merged"): the projects strip above its tabs, the tab row with
- * "Prepare a proposal" at its end, the Projects tab's cards and the Team
+ * "Prepare a proposal" at its end (it opens the picker dialog,
+ * components/ProposalPicker.tsx), the Projects tab's cards and the Team
  * hierarchy tab's cards.
  *
  * Every production is read from the API (`loadProjects`, every page of the
@@ -18,8 +19,9 @@ import {
   PROJECT_STATUS_LABEL, loadCharacters, loadProjects, scenesLine, type Loaded, type ProjectSummary,
 } from '../lib/project-profile';
 import { readSession } from '../lib/proxy';
-import { KeptTeamTree, ProposalStanding } from './DesignerHouseKept';
+import { KeptTeamTree } from './DesignerHouseKept';
 import { initials } from './Monogram';
+import { ProposalPickerButton } from './ProposalPicker';
 import { SectionTabs } from './SectionTabs';
 
 function typeAndHouse(p: ProjectSummary): string {
@@ -52,9 +54,8 @@ export async function HouseHeader({ active }: { active: string }): Promise<React
       <ProjectsStrip read={read} />
       <div className="dhp__tabs">
         <SectionTabs tabs={houseTabs(read.ok ? read.value.length : null)} active={active} label="Designer House" testid="designer-entry" />
-        <Link className="button button--primary button--sm dhp__proposal" href="/designer/proposal" data-testid="designer-prepare-proposal">
-          Prepare a proposal
-        </Link>
+        {/* preview36's tab row opens the same picker as the Menu bar's gold pill (Update 5, Prompt 13b). */}
+        <ProposalPickerButton variant="button" testid="designer-prepare-proposal" />
       </div>
     </>
   );
@@ -117,46 +118,6 @@ export async function HouseProjectCards(): Promise<React.ReactElement> {
         </Link>
       </li>
     </ul>
-  );
-}
-
-/**
- * "Prepare a proposal" (preview36 `openProposalPicker`, reached from Designer
- * House's tab row and the Menu bar): pick the production, and its Proposal tab
- * opens. Beside each, where its proposal stands, as kept in this browser.
- */
-export async function ProposalPicker(): Promise<React.ReactElement> {
-  const session = await readSession();
-  if (session === null) return <Unread />;
-  const read = await loadProjects(session);
-  if (!read.ok) return <Unread />;
-  return (
-    <>
-      <p className="prj__muted">
-        Pick the production. Its proposal is drawn from its characters, team, mood boards, tailors, scenes and budget;
-        you choose the sections and add your own words.
-      </p>
-      <ul className="dhp__cards" data-testid="proposal-picker">
-        {read.value.map((p) => (
-          <li key={p.id}>
-            <Link className="dhp__card dhp__card--pick" href={`/projects/${p.id}/proposal`} data-testid="proposal-pick" data-project={p.id}>
-              <span className="dhp__card-body">
-                <span className="dhp__tags">{p.contentLabel === null ? null : <span className="prj__tag">{p.contentLabel}</span>}</span>
-                <b className="dhp__card-title">{p.title}</b>
-                <small>{p.houseName ?? 'No production house set'}</small>
-                <ProposalStanding projectId={p.id} />
-              </span>
-            </Link>
-          </li>
-        ))}
-        <li>
-          <Link className="dhp__card dhp__card--add" href="/projects/new" data-testid="proposal-new-project">
-            <b>+ New project first</b>
-            <small>Then prepare its proposal.</small>
-          </Link>
-        </li>
-      </ul>
-    </>
   );
 }
 

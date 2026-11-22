@@ -34,6 +34,7 @@ import type { EventBus } from '../events.js';
 import { notifyUsers } from '../notify.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
+import { sketchOf } from '../look-sketch.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLES = ['designer', 'assistant', 'director', 'producer', 'cast', 'crew', 'production_house'] as const;
@@ -117,8 +118,8 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const role = await projectRole(tx, membership, projectId);
     const [p] = await tx`select id from projects where id = ${projectId}::uuid`;
     if (p === undefined || role === null) return reply.code(404).send({ error: 'production not found' });
-    const costumes = await tx<{ id: string; character_id: string; character: string; name: string }[]>`
-      select c.id, c.character_id, ch.canonical_name as character, c.name from costumes c join characters ch on ch.id = c.character_id
+    const costumes = await tx<{ id: string; character_id: string; character: string; name: string; config: unknown }[]>`
+      select c.id, c.character_id, ch.canonical_name as character, c.name, c.config from costumes c join characters ch on ch.id = c.character_id
       where c.project_id = ${projectId}::uuid order by ch.canonical_name, c.created_at, c.id`;
     const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
     const [proj] = await tx<{ title: string; director: string | null }[]>`select title, director from projects where id = ${projectId}::uuid`;
@@ -126,7 +127,8 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       myRole: role, canApprove: APPROVERS.has(role), title: proj?.title ?? '', director: proj?.director ?? null,
       reviews: costumes.map((c) => {
         const r = reviews.get(c.id) ?? { pictureFileId: '', highestMarker: 0, rounds: [] };
-        return { costumeId: c.id, characterId: c.character_id, characterName: c.character, name: c.name, ...r, status: statusOf(r.rounds) };
+        // `sketch` (Update 5, Prompt 13h): what a look with no picture is drawn from — its colours and its garments.
+        return { costumeId: c.id, characterId: c.character_id, characterName: c.character, name: c.name, ...r, status: statusOf(r.rounds), sketch: sketchOf(c.config) };
       }),
     };
   }));
@@ -292,13 +294,13 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     if (scene === undefined) return reply.code(404).send({ error: 'scene not found' });
     const inScene = await tx<{ id: string; name: string; normalized: string }[]>`select id, canonical_name as name, normalized from characters
       where project_id = ${projectId}::uuid and upper(normalized) = any(${scene.cues}::text[])`;
-    const costumes = inScene.length === 0 ? [] : await tx<{ id: string; character_id: string; name: string; scene_key: string | null }[]>`
-      select id, character_id, name, scene_key from costumes where project_id = ${projectId}::uuid and character_id = any(${inScene.map((c) => c.id)}::uuid[]) order by created_at, id`;
+    const costumes = inScene.length === 0 ? [] : await tx<{ id: string; character_id: string; name: string; scene_key: string | null; config: unknown }[]>`
+      select id, character_id, name, scene_key, config from costumes where project_id = ${projectId}::uuid and character_id = any(${inScene.map((c) => c.id)}::uuid[]) order by created_at, id`;
     const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
     const mineIds = new Set(mine.map((r) => r.character_id));
-    const look = (c: { id: string; character_id: string; name: string }) => {
+    const look = (c: { id: string; character_id: string; name: string; config: unknown }) => {
       const r = reviews.get(c.id);
-      return { costumeId: c.id, characterId: c.character_id, name: c.name, pictureFileId: r?.pictureFileId ?? '', status: statusOf(r?.rounds ?? []) };
+      return { costumeId: c.id, characterId: c.character_id, name: c.name, pictureFileId: r?.pictureFileId ?? '', status: statusOf(r?.rounds ?? []), sketch: sketchOf(c.config) };
     };
     return {
       scene: { key: scene.key, label: scene.label, heading: scene.heading, body: scene.body },

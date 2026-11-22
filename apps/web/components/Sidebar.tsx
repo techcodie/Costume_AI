@@ -8,6 +8,7 @@ import { CARRIES_SCRIPT, GROUPS, PORTAL_GROUP, sidebarKeyFor, type NavCounts } f
 import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
+import { SidebarCareButton, SidebarCareLine } from './SidebarCare';
 import { visibleNavKeys } from '../lib/role-nav';
 import { ThemePicker } from './ThemePicker';
 
@@ -192,12 +193,21 @@ export function NavBrand({ version }: { version: string }): React.ReactElement {
   );
 }
 
-/** The profile block at the foot of the rail: avatar initial, name, role chip. */
-export function NavProfile({ me }: { me: SidebarMe }): React.ReactElement {
+/** The studio's plan, for preview36's chip under the profile (Update 5, Prompt 11). */
+export interface SidebarPlan { name: string; colour: string }
+
+/**
+ * The profile block at the foot of the rail: avatar initial, name, role chip,
+ * and preview36's `.plan-chip` ("<Plan> plan ›", in the plan's colour) to
+ * Plans & pricing. The chip is its own link beside the profile's: a link
+ * inside a link is not allowed.
+ */
+export function NavProfile({ me, plan = null }: { me: SidebarMe; plan?: SidebarPlan | null }): React.ReactElement {
   const name = me.displayName ?? me.email;
   // A role other than the designer's opens its own home (Update 5, Prompt 6); a designer's profile opens Settings, as before.
   const home = me.persona != null && me.persona !== 'designer';
   return (
+    <>
     <Link href={home ? '/home' : '/settings'} className="sidebar__profile" data-testid="sidebar-profile" data-tip={home ? 'Your home' : 'Settings'}>
       <span className="sidebar__avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
       <span className="sidebar__profile-info">
@@ -207,11 +217,17 @@ export function NavProfile({ me }: { me: SidebarMe }): React.ReactElement {
         </span>
       </span>
     </Link>
+    {plan === null ? null : (
+      <Link href="/plans" className="plan-chip" style={{ '--pc': plan.colour } as React.CSSProperties} data-testid="plan-chip">{plan.name} plan ›</Link>
+    )}
+    </>
   );
 }
 
-export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: {
+export function Sidebar({ active, counts = null, me = null, extraCounts = {}, plan = null }: {
   active: string;
+  /** The studio's plan, for the chip under the profile; null when it could not be read. */
+  plan?: SidebarPlan | null;
   /** Null when the read failed or there is no production: then no badge at all, never a 0. */
   counts?: NavCounts | null;
   me?: SidebarMe | null;
@@ -257,6 +273,8 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
       <div className="nav__head">
         <div className="sidebar__brand-row">
           <NavBrand version="Studio · v2.1" />
+          {/* preview36 `.sb-care` and `.sb-mail` (Update 5, Prompt 12): opens the care strip's popover. */}
+          <SidebarCareButton />
           <button
             type="button"
             className="sidebar__rail"
@@ -270,6 +288,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
             <NavIcon name="chevron" />
           </button>
         </div>
+        <SidebarCareLine />
         <ThemePicker />
         {/* preview36 layer 27: + New Project opens the full-page setup. The
             quick dialog stays where a short form is enough (the Students
@@ -370,7 +389,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
           );
         })}
       </nav>
-      {me === null ? null : <NavProfile me={me} />}
+      {me === null ? null : <NavProfile me={me} plan={plan} />}
     </NavFrame>
   );
 }

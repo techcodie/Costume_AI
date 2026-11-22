@@ -315,22 +315,32 @@ export const HELP: Record<string, PageHelp> = {
 
   /* ── preview36: Plans & pricing and Customer care (Phase 8) ── */
   plans: {
-    purpose: 'The plans Costume AI will offer, and what you use today.',
-    about: 'Costume AI is in preview: nothing is charged and nothing is limited. The plans are named, and their prices and sizes are not decided yet. Your use is real: your productions and scripts, and what this browser keeps for the app.',
+    purpose: 'Your plan, what the studio holds against its limits, and the plans to choose from.',
+    about: 'Every plan includes every feature; they differ in storage, image generations a month, scripts and projects. Prices are a month, plus 18% GST, paid through Razorpay, with a GST invoice for each payment in Account › Billing. A new studio starts with a 14-day Plus trial. The meters count what the studio holds now.',
     steps: [
-      'See what you use today.',
-      'Compare what each plan is to cover.',
-      'Talk to us about a plan sized for you.',
+      'See what the studio holds against your plan.',
+      'Choose a plan and pay through Razorpay; an upgrade applies at once, a downgrade at the end of the period.',
+      'Talk to us about Enterprise, with limits set for you.',
+    ],
+    terms: [],
+  },
+  'account-billing': {
+    purpose: 'The studio’s billing details, its plan, and the GST invoice for each payment.',
+    about: 'Invoices are made out to the billing details here; the state decides the tax (CGST and SGST inside the company’s state, IGST outside it). Each payment through Razorpay gets one invoice, kept here with its PDF and mailed to the studio’s owner. Only the owner or an admin can change billing.',
+    steps: [
+      'Fill in the billing details: a legal name, the address, and a GSTIN if the business has one.',
+      'Download an invoice as a PDF.',
+      'Cancel at the end of this period, if you need to: nothing is deleted.',
     ],
     terms: [],
   },
   care: {
     purpose: 'Help from the team: write to them, book a call, or watch a training video.',
-    about: 'The team’s email, phone and hours are not set yet, so this page cannot reach them. An email or a call request is written out in full for you to copy and send yourself. Training videos come once the team has made them.',
+    about: 'The team’s help addresses and hours, as the platform’s team sets them, and their phone once one is set. A message or a call request goes to the team by email, and the page says when it has gone. The training videos are short walkthroughs of the app; the care button under the menu and the Library open them too.',
     steps: [
       'Write what you need, or choose a day and time for a call.',
-      'Copy the email or the request.',
-      'Send it yourself, until this page can.',
+      'Send it: the page says when the email has gone.',
+      'Or watch a training video.',
     ],
     terms: [],
   },
@@ -359,14 +369,26 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
 
+  /* ── preview36: Size Universe (Update 5, Prompt 13f; D21) ── */
+  'size-universe': {
+    purpose: 'Size guides · Body types · Conversions',
+    about: 'Size systems are conversion tables between India, the UK, the US, the EU and Japan; each is shown with the published standard it comes from, and only once it has been checked against it. Body shapes are the body types and kinds of measurement the fitting tools use. Your cast’s sizes are every character’s recorded measurements, across your productions.',
+    steps: [
+      'Read a size system and the standard named under it.',
+      'See the body types and the kinds of measurement the fitting tools use.',
+      'Filter your cast’s sizes by production, and open a character to measure them.',
+    ],
+    terms: [],
+  },
+
   /* ── preview36: Costume AI Research (Phase 7) ── */
   'ai-research': {
-    purpose: 'Search everything you keep for a question, with a link to each thing found.',
-    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board. What it finds is shown with where it lives; nothing is written for you. Writing an answer from those sources is the AI half, and it is not connected yet. Save what you found to the knowledge base, print it, or take it to a web search.',
+    purpose: 'Ask a question of everything you keep, and save what it finds where it belongs.',
+    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board, and what it finds is shown with where it lives. An answer can then be written from those sources by Claude Sonnet 5.5, citing each one, and every answer says so. Save & tag puts it in your Costume AI Research folder, tagged to the pages and productions it is about. The same panel opens from the Menu bar on every page.',
     steps: [
       'Ask a question: the words of four letters or more are what it matches.',
-      'Open what was found, or search the web for more.',
-      'Save it to a knowledge base folder with tags, or print it.',
+      'Open what was found, write an answer from it, or search the web for more.',
+      'Tag it to a page or a production, then Save & tag — or output it as a PDF, a web page or a Word file.',
     ],
     terms: [],
   },
@@ -374,7 +396,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: Ask Costume AI (Phase 7) ── */
   ask: {
     purpose: 'Ask how to do something, or write to our team.',
-    about: 'A question is answered from these same page guides, by the words it shares with them, with a link to each page. Nothing is written for you: no AI is connected yet. Emailing our team and booking a call are written out in full but not sent yet, so copy them to send them yourself.',
+    about: 'Costume AI answers from these same page guides and the app’s What is new page, and from nothing else: each answer says which model wrote it and links the page it names, and a question the guides do not cover is said to be uncovered rather than guessed. Emailing our team and asking for a call send to the care team, and the screen says where each message is.',
     steps: [
       'Type a question, or tap Speak and say it.',
       'Open the page an answer names.',
@@ -456,7 +478,7 @@ export const HELP: Record<string, PageHelp> = {
     steps: [
       'Pick the production.',
       'Choose the sections and add your note, references and timeline.',
-      'Print it or save it as a PDF, then mark it as sent.',
+      'Print it, save it as a PDF or PowerPoint, or send it to the house from the Proposal tab.',
     ],
     terms: [],
   },

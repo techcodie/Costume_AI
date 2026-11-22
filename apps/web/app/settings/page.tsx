@@ -18,12 +18,14 @@ import { NoSession } from '../../components/StatePanels';
 import { SettingsPanel } from '../../components/SettingsPanel';
 import { SchoolFields } from '../../components/StudentsWorkspace';
 import { PageShell } from '../../components/PageShell';
-import { readSession } from '../../lib/proxy';
+import { apiFetch, readSession } from '../../lib/proxy';
+import type { UsageAnswer } from '../../lib/plans';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Settings(): Promise<React.ReactElement> {
   const session = await readSession();
+  const usage = session === null ? null : await apiFetch<UsageAnswer>(session, '/v1/usage').then((r) => (r.ok ? r.body : null)).catch(() => null);
 
   return (
     <PageShell
@@ -37,9 +39,11 @@ export default async function Settings(): Promise<React.ReactElement> {
           <SchoolFields />
           <section className="plan__settings" aria-label="Plan" data-testid="settings-plan">
             <h3 className="iws__title">Plan</h3>
-            <p>
-              None to choose yet: Costume AI is in preview, so nothing is charged and nothing is limited, and the plans are not priced (D14).{' '}
-              <Link href="/plans" data-testid="settings-plans-link">Plans &amp; pricing</Link>
+            <p data-testid="settings-plan-now">
+              {usage === null ? 'Your plan could not be read.'
+                : `${usage.plan.name}${usage.status === 'trialing' && usage.trialDaysLeft !== null ? ` — trial, ${usage.trialDaysLeft} ${usage.trialDaysLeft === 1 ? 'day' : 'days'} left` : ''}${usage.readOnly ? ' — read-only' : ''}.`}{' '}
+              <Link href="/plans" data-testid="settings-plans-link">Plans &amp; pricing</Link> ·{' '}
+              <Link href="/account/billing" data-testid="settings-billing-link">Billing</Link>
             </p>
           </section>
           <section className="plan__settings" aria-label="Your role" data-testid="settings-role">

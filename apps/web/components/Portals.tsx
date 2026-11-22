@@ -16,7 +16,9 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { uploadFile } from '../lib/files';
 import { STATUS_LABEL, type LookStatus } from '../lib/look-reviews';
+import type { LookSketchFacts } from '../lib/look-sketch';
 import { Review, useLookReviews } from './LookReviewDesk';
+import { LookSketch } from './LookSketch';
 import { ServerImage } from './ServerMedia';
 
 type Read<T> = { data: T | null; error: string | null; reload: () => Promise<void> };
@@ -256,7 +258,11 @@ export function CastProject({ projectId }: { projectId: string }): React.ReactEl
   );
 }
 
-interface SceneLook { costumeId: string; characterId: string; name: string; pictureFileId: string; status: LookStatus }
+interface SceneLook {
+  costumeId: string; characterId: string; name: string; pictureFileId: string; status: LookStatus;
+  /** What the look's sketch is drawn from while it has no picture (Update 5, Prompt 13h). */
+  sketch?: LookSketchFacts;
+}
 interface CastSceneRead { scene: { key: string; label: string; heading: string; body: string }; mine: SceneLook[]; coStars: (SceneLook & { character: string })[] }
 /** castScene's timeline words: a look waiting is Suggested, one with notes is Reviewed. */
 const TIMELINE: Record<LookStatus, string> = { waiting: 'Suggested', changes: 'Reviewed', approved: 'Approved' };
@@ -267,7 +273,10 @@ export function CastScene({ projectId, sceneKey }: { projectId: string; sceneKey
   if (data === null) return <Reading />;
   const look = (l: SceneLook, who?: string) => (
     <li key={l.costumeId} className="ptl__look" data-testid="portal-scene-look" data-look={l.costumeId}>
-      {l.pictureFileId === '' ? <span className="ptl__nopic">No picture yet</span> : <ServerImage fileId={l.pictureFileId} alt={`${l.name}${who === undefined ? '' : `, ${who}`}`} className="ptl__pic" />}
+      {/* D43: no picture yet, so the HTML's sketch, from the look's own colours, labelled as a sketch. */}
+      {l.pictureFileId !== '' ? <ServerImage fileId={l.pictureFileId} alt={`${l.name}${who === undefined ? '' : `, ${who}`}`} className="ptl__pic" />
+        : l.sketch === undefined ? <span className="ptl__nopic">No picture yet</span>
+          : <LookSketch name={l.name} sketch={l.sketch} size="sm" />}
       <b>{l.name}</b>{who === undefined ? null : <small>{who}</small>}
       <span className={`lrv__status is-${l.status}`} data-testid="portal-look-status">{TIMELINE[l.status]}</span>
       <Link href={`/portal/looks/${encodeURIComponent(projectId)}?look=${encodeURIComponent(l.costumeId)}`} className="room__link">Open the review</Link>

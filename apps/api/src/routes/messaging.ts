@@ -14,8 +14,9 @@
  * Every send answers with the mail's id; the screen asks `/v1/mail/:id/status`
  * and says queued, sent or failed — never "sent" before it was.
  *
- * The care address is CARE_EMAIL (D19's default, help@costumedesigner.live,
- * until Prompt 12 makes it a setting).
+ * The care address is the `care.emailDesigner` platform setting (D19, 0129),
+ * read on each send, so an address a platform administrator changes at
+ * /admin/settings is where the next message goes. It replaced CARE_EMAIL.
  */
 import type { FastifyInstance } from 'fastify';
 
@@ -27,6 +28,8 @@ import { layout } from '../mail/templates/layout.js';
 import { registerImporter, type ImportResult } from '../imports.js';
 import { notifyUsers } from '../notify.js';
 import { settleProposalSend } from './production-records.js';
+import { CARE_MAIL_KEY } from '../care/settings.js';
+import type { OrgTx } from '../org-context.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -42,7 +45,14 @@ export const NOTIFICATION_KINDS: Record<string, string> = {
 
 let importersRegistered = false;
 
-export function registerMessaging(app: FastifyInstance, orgRoute: OrgRouteWrapper, events: EventBus | null, options: { publicUrl: string; careEmail: string }): void {
+/** Where care mail goes: the setting, read under the member's context. 0129 seeds it and its CHECK keeps it an address. */
+async function careAddress(tx: OrgTx): Promise<string> {
+  const [row] = await tx<{ value: unknown }[]>`select value from platform_settings where key = ${CARE_MAIL_KEY}`;
+  if (typeof row?.value !== 'string') throw new Error(`impossible: the platform setting ${CARE_MAIL_KEY} is not an address (0129 seeds one; its CHECK requires one)`);
+  return row.value;
+}
+
+export function registerMessaging(app: FastifyInstance, orgRoute: OrgRouteWrapper, events: EventBus | null, options: { publicUrl: string }): void {
   /*
    * A freelancer's messages kept in a browser (Update 4) move as history: written
    * before anything could be sent, so they carry no mail — and say so on screen.
@@ -146,8 +156,9 @@ export function registerMessaging(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const page = text(b.page, 300);
     const [me] = await tx<{ email: string; name: string }[]>`select email, coalesce(display_name, email) as name from users where id = ${membership.userId}::uuid`;
     const replyTo = contact !== null && EMAIL.test(contact) ? contact : me?.email ?? null;
+    const careEmail = await careAddress(tx);
     const mailId = await enqueueMail(tx, membership, {
-      to: options.careEmail, kind: 'care', replyTo,
+      to: careEmail, kind: 'care', replyTo,
       ...layout({
         subject: `Care: ${subject}`, heading: subject,
         paragraphs: [body, `From ${text(b.name, 120) ?? me?.name ?? ''} — ${contact ?? me?.email ?? ''}${page === null ? '' : ` · on ${page}`}`],
@@ -155,7 +166,7 @@ export function registerMessaging(app: FastifyInstance, orgRoute: OrgRouteWrappe
     });
     const [row] = await tx<{ id: string }[]>`insert into care_messages (org_id, user_id, subject, body, contact, page, mail_id)
       values (${membership.orgId}, ${membership.userId}, ${subject}, ${body}, ${contact}, ${page}, ${mailId}::uuid) returning id`;
-    return reply.code(201).send({ id: row?.id, mailId, to: options.careEmail });
+    return reply.code(201).send({ id: row?.id, mailId, to: careEmail });
   }));
 
   app.post('/v1/care/calls', orgRoute(async ({ tx, membership, request, reply }) => {
@@ -174,15 +185,16 @@ export function registerMessaging(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const page = text(b['page'], 300);
     const [row] = await tx<{ id: string; created_at: Date }[]>`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email, page)
       values (${membership.orgId}, ${membership.userId}, ${topic}, ${date}, ${time}, ${minutes}, ${zone}, ${name}, ${email}, ${page}) returning id, created_at`;
-    const ics = callInvite({ uid: row?.id ?? '', date, time, timeZone: zone, minutes, topic, organiser: options.careEmail, attendee: { name, email }, createdAt: row?.created_at ?? new Date() });
+    const careEmail = await careAddress(tx);
+    const ics = callInvite({ uid: row?.id ?? '', date, time, timeZone: zone, minutes, topic, organiser: careEmail, attendee: { name, email }, createdAt: row?.created_at ?? new Date() });
     const attachment = { filename: 'costumeai-call.ics', contentType: 'text/calendar; method=REQUEST; charset=utf-8', text: ics };
     const when = `${date} at ${time} (${zone}), ${minutes} minutes`;
     const mailId = await enqueueMail(tx, membership, {
-      to: options.careEmail, kind: 'care', replyTo: email, attachments: [attachment],
+      to: careEmail, kind: 'care', replyTo: email, attachments: [attachment],
       ...layout({ subject: `Call request — ${topic}`, heading: `${name} asks for a call`, paragraphs: [`About: ${topic}`, `When: ${when}`, `Reply to ${email} with the meeting link.${page === null ? '' : ` Asked from ${page}.`}`] }),
     });
     const confirmId = await enqueueMail(tx, membership, {
-      to: email, kind: 'care', replyTo: options.careEmail, attachments: [attachment],
+      to: email, kind: 'care', replyTo: careEmail, attachments: [attachment],
       ...layout({ subject: `Your CostumeAI call request — ${topic}`, heading: 'We have your request', paragraphs: [`${when}.`, 'Requested — the team confirms and sends the meeting link.'] }),
     });
     await tx`update call_requests set mail_id = ${mailId}::uuid where id = ${row?.id ?? ''}::uuid`;

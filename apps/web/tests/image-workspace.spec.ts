@@ -85,7 +85,9 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await expect(page.locator('[data-testid="iws-size-option"][data-size="4096"]')).toHaveJSProperty('disabled', true);
   await expect(page.locator('[data-testid="iws-size-option"][data-size="4096"]')).toContainText('Not offered by the image service yet');
   await expect(page.locator('[data-testid="iws-size-option"][data-size="2048"]')).toHaveJSProperty('disabled', false);
-  await expect(page.getByTestId('iws-credits-count')).toHaveText('0');
+  // Update 5, Prompt 11: the plan's generations left this period, as preview36 writes it — Plus allows 100.
+  await expect(page.getByTestId('iws-credits-count')).toHaveText('100');
+  await expect(page.getByTestId('iws-credits')).toContainText('generations left on Plus');
   await expect(page.getByTestId('iws-generated-empty')).toBeVisible();
   await page.getByTestId('iws-size').selectOption('2048');
   await page.getByTestId('iws-save').click();
@@ -108,10 +110,10 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await expect(marker(4)).toHaveCount(1);
   await expect(marker(1)).toHaveCount(0);
 
-  // Generate: saved, drawn from the marked picture and the brief's words, kept, and counted — exactly one more.
+  // Generate: saved, drawn from the marked picture and the brief's words, kept, and counted — exactly one fewer left.
   await page.getByTestId('iws-generate').click();
   await expect(page.getByTestId('iws-generation')).toHaveCount(1);
-  await expect(page.getByTestId('iws-credits-count')).toHaveText('1');
+  await expect(page.getByTestId('iws-credits-count')).toHaveText('99');
   // Its caption is the brief's own words, cut at 46 characters as the HTML cuts them.
   await expect(page.getByTestId('iws-generation')).toContainText('An ivory bandhgala coat with a gold zari colla · 2048 px');
   await expect(page.getByTestId('iws-generation-by')).toHaveText('Drawn by the FAKE image provider (no model ran)');

@@ -50,14 +50,24 @@ import { registerKnowledge } from './routes/knowledge.js';
 import { registerInvitations } from './routes/invitations.js';
 import { registerDiscussion } from './routes/discussion.js';
 import { registerMessaging } from './routes/messaging.js';
+import { registerCareSettings } from './routes/care-settings.js';
+import { registerTrainingVideos } from './routes/training-videos.js';
 import { registerPortals } from './routes/portals.js';
 import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
+import { registerResearchTags } from './routes/research-tags.js';
+import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
+import { registerScriptShelf } from './routes/script-shelf.js';
+import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
+import { registerPlans } from './routes/plans.js';
+import { registerAdminPlans } from './routes/admin-plans.js';
+import type { RazorpayConfig } from './billing/razorpay.js';
+import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
 import { readTranscribeConfig, type TranscribeConfig } from './transcription/config.js';
 import { createTranscriptionRunner } from './transcription/runner.js';
@@ -176,12 +186,18 @@ export interface ServerOptions {
   publicUrl?: string | undefined;
   /** POST /v1/auth/demo exists only when true (DEMO_MODE=1). */
   demoMode?: boolean | undefined;
-  /** Where care messages and call requests go (D19's default until Prompt 12 makes it a setting). */
-  careEmail?: string | undefined;
+  /**
+   * ffprobe, which measures a training video's length (Update 5, Prompt 12).
+   * Absent: FFPROBE_PATH, or `ffprobe` on the PATH. Care messages and call
+   * requests go to the `care.emailDesigner` setting, which replaced CARE_EMAIL.
+   */
+  ffprobePath?: string | undefined;
   /** Automatic transcription (Update 5, Prompt 10d). Absent: read from the environment. */
   transcription?: TranscribeConfig | undefined;
   /** Freepik stock pictures (Update 5, Prompt 10e). Null or absent means not offered. */
   freepik?: FreepikConfig | null | undefined;
+  /** Razorpay Subscriptions (Update 5, Prompt 11). Null or absent: payments are not set up. */
+  razorpay?: RazorpayConfig | null | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -622,14 +638,26 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         }
 
         const { reply: deferred, dispatch } = deferredReply();
-        const returned = await withOrgContext(sql, userId, orgId, (tx, membership) =>
-          handler({
+        const returned = await withOrgContext(sql, userId, orgId, async (tx, membership) => {
+          /*
+           * READ-ONLY (Update 5, Prompt 11; D14). A trial that ended unpaid, or
+           * payments that stopped, refuse every write except billing, the
+           * person's own account, administration and asking for help — here,
+           * once, rather than in each route. Reads and exports are never refused,
+           * and nothing is deleted.
+           */
+          if (isWrite(request.method) && !writeAllowedWhenReadOnly(request.routeOptions.url ?? '')) {
+            const refused = await readOnlyRefusal(tx);
+            if (refused !== null) return deferred.code(402).send(refused);
+          }
+          return handler({
             tx, membership, request, reply: deferred,
             bytes: preloaded, bytesUnreadable: unreadable,
             // Bound to the POOL, not to `tx` — a receipt must survive the
             // rollback of the work it paid for.
             recordUsage: (record) => recordUsage(sql, { ...record, orgId: membership.orgId }),
-          }));
+          });
+        });
 
         // COMMITTED. Only now may the client learn anything, because only now
         // is what it learns readable by its next request.
@@ -803,7 +831,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerEvents(app, sql, events);
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
-  registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000', careEmail: options.careEmail ?? 'help@costumedesigner.live' });
+  registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // Update 5, Prompt 12: the care details (for every page, signed out, and for administrators) and the platform's training videos.
+  registerCareSettings(app, orgRoute, sql);
+  registerTrainingVideos(app, orgRoute, storage, { ffprobePath: options.ffprobePath ?? ((process.env['FFPROBE_PATH'] ?? '').trim() || 'ffprobe') });
   registerPortals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   registerPublicBoards(app, orgRoute);
   registerImports(app, orgRoute);
@@ -813,6 +844,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerOperationsPeople(app, orgRoute, storage);
   // Update 5, Prompt 10: research answers from the team's library, and the monthly AI budget.
   registerResearch(app, orgRoute);
+  // Update 5, Prompt 13a: research saved into the knowledge base, tagged to pages and productions.
+  registerResearchTags(app, orgRoute);
+  // Update 5, Prompt 13: read-only proposal aggregates (the picker; the proposal's own figures).
+  registerProposalReads(app, orgRoute);
+  registerProposalFigures(app, orgRoute);
+  // Update 5, Prompt 13c: the Scripts tab's shelf — every production with its scripts.
+  registerScriptShelf(app, orgRoute);
+  // Update 5, Prompt 13f: Size Universe — every character's recorded sizes.
+  registerSizeUniverse(app, orgRoute);
   // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
   registerAsk(app, orgRoute);
   // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
@@ -829,6 +869,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerStockPictures(app, orgRoute, storage, {
     stock: options.stock ?? null, freepik: options.freepik ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}),
   });
+  // Update 5, Prompt 11: plans, payments through Razorpay, GST invoices, and the limits a plan holds.
+  {
+    const clock = options.now;
+    registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
+  }
+  // Update 5, Prompt 11: organisations' plans and the platform's settings, for its administrators; the public policies.
+  registerAdminPlans(app, orgRoute, sql);
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,

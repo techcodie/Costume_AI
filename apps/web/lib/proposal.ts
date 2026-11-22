@@ -12,14 +12,20 @@
  * read says so; a part with nothing in it says why. Neither looks like the
  * other, and neither looks like an empty list.
  *
- * What the design showed that is NOT here, and why:
- *   - a cost per character: the budget plan's totals are the API's, and the
- *     page does not add plan lines up itself (lib/budget-plan.ts);
- *   - garments per scene and per character: no route read here sends them;
- *   - "Scene Generator" scenes: that generator arrives with Phase 7.
+ * Update 5, Prompt 13e completes what Update 4 left out, from one read of
+ * the server's own sums (`GET /v1/projects/:id/proposal-figures`): looks and
+ * garments per character and per scene, the cost per character from the
+ * budget plan's lines — PER CURRENCY, never added across currencies — and the
+ * looks still to review. The page adds nothing up itself.
+ *
+ * What the design showed that is still NOT here, and why:
+ *   - "Scene Generator" scenes: the scenes are the parser's (CLAUDE.md's
+ *     first rule); nothing generates scenes.
  *
  * Server-only (it reads the session cookie through `lib/proxy.ts`).
  */
+import type { Amount } from './amounts';
+import type { LookSketchFacts } from './look-sketch';
 import type { Scene, Session } from './api';
 import { CATEGORY_LABEL, type PlanView } from './budget-plan';
 import { sceneLabel } from './character-script';
@@ -45,6 +51,24 @@ export interface ProposalBudget {
 }
 export interface ProposalImage { id: string; url: string; board: string; note: string | null }
 
+
+/** The server's sums for the proposal (13e), joined to the page's scenes and cast by identity. */
+export interface ProposalFigures {
+  /** Per roster character, by id. A plain record: this crosses from the server to the page. */
+  characters: Record<string, {
+    looks: number; garments: number; cost: Amount[];
+    /** The character's first look, with its review picture where one was added and its sketch facts (13h). */
+    firstLook: { costumeId: string; name: string; pictureFileId: string | null; sketch: LookSketchFacts } | null;
+  }>;
+  /** Costume changes whose cue no roster character carries, with their amounts. */
+  unmatchedCost: { character: string; cost: Amount[] }[];
+  /** Per scene, by its derived key. */
+  scenes: Record<string, { looks: { costumeId: string; name: string; characterId: string }[]; garments: number }>;
+  looks: number;
+  garments: number;
+  toReview: { costumeId: string; name: string; characterId: string; characterName: string | null; status: 'waiting' | 'changes' }[];
+}
+
 export interface ProposalData {
   project: { id: string; title: string; typeLabel: string | null; genre: string[]; director: string | null; coverUrl: string | null };
   /** The signed-in member's name, as "Prepared by". */
@@ -57,6 +81,17 @@ export interface ProposalData {
   /** Every stored image on this production's boards, to pick references from. */
   images: Part<ProposalImage[]>;
   palette: Part<{ word: string; hex: string | null }[]>;
+  /** Looks, garments, cost per character and looks to review (13e). */
+  figures: Part<ProposalFigures>;
+}
+
+interface FiguresRead {
+  characters: { characterId: string; looks: number; garments: number; cost: Amount[]; firstLook: ProposalFigures['characters'][string]['firstLook'] }[];
+  unmatchedCost: { character: string; cost: Amount[] }[];
+  scenes: { key: string; looks: { costumeId: string; name: string; characterId: string }[]; garments: number }[];
+  looks: number;
+  garments: number;
+  toReview: ProposalFigures['toReview'];
 }
 
 async function get<T>(session: Session, path: string): Promise<T | null> {
@@ -74,7 +109,7 @@ const UNREAD = { state: 'unread' } as const;
 interface BoardRead { name: string; images: { id: string; url: string | null; available: boolean; note: string | null; backOfImageId: string | null }[] }
 
 export async function loadProposal(session: Session, p: ProjectSummary): Promise<ProposalData> {
-  const [me, houses, characters, actors, scripts, requests, boards, palette] = await Promise.all([
+  const [me, houses, characters, actors, scripts, requests, boards, palette, figuresRead] = await Promise.all([
     get<{ displayName: string | null; email: string }>(session, '/v1/me'),
     p.houseId === null ? Promise.resolve(null) : loadHouses(session),
     loadCharacters(session, p.id),
@@ -83,6 +118,7 @@ export async function loadProposal(session: Session, p: ProjectSummary): Promise
     get<{ requests?: RequestCard[] }>(session, `/v1/projects/${p.id}/tailor-requests`),
     get<{ moodboards?: BoardRead[] }>(session, `/v1/projects/${p.id}/moodboards`),
     get<{ palette: { colours: { word: string; hex: string | null }[] } | null }>(session, `/v1/projects/${p.id}/palette`),
+    get<FiguresRead>(session, `/v1/projects/${p.id}/proposal-figures`),
   ]);
 
   let house: ProposalData['house'];
@@ -147,10 +183,19 @@ export async function loadProposal(session: Session, p: ProjectSummary): Promise
     : colours.length === 0 ? { state: 'none', why: 'No palette is set for this production.' }
       : ok(colours.map((c) => ({ word: c.word, hex: c.hex })));
 
+  const figures: ProposalData['figures'] = figuresRead === null || !Array.isArray(figuresRead.characters) ? UNREAD : ok({
+    characters: Object.fromEntries(figuresRead.characters.map((c) => [c.characterId, { looks: c.looks, garments: c.garments, cost: c.cost, firstLook: c.firstLook ?? null }])),
+    unmatchedCost: figuresRead.unmatchedCost,
+    scenes: Object.fromEntries(figuresRead.scenes.map((s) => [s.key, { looks: s.looks, garments: s.garments }])),
+    looks: figuresRead.looks,
+    garments: figuresRead.garments,
+    toReview: figuresRead.toReview,
+  });
+
   return {
     project: { id: p.id, title: p.title, typeLabel: p.contentLabel, genre: p.genre, director: p.director, coverUrl: p.coverUrl },
     preparedBy: me === null ? null : me.displayName ?? me.email,
-    house, cast, scenes, budget, tailors, images, palette: paletteWords,
+    house, cast, scenes, budget, tailors, images, palette: paletteWords, figures,
   };
 }
 

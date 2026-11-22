@@ -14,7 +14,8 @@
  * own space) are PORTAL_GROUP in lib/nav.ts, drawn for these roles only.
  * Everyone's Home is the profile block's link to /home.
  */
-const EVERYONE = ['my-library', 'plans', 'care'] as const;
+/** Size Universe is every role's (preview36 adds it to every ROLE_NAV; Update 5, Prompt 13f). */
+const EVERYONE = ['my-library', 'plans', 'care', 'size-universe'] as const;
 
 export const ROLE_NAV: Record<string, readonly string[]> = {
   production: ['portal-house', 'projects', 'houses', 'budget-overview', 'report-library', 'vendors', 'characters', 'moodboard'],
