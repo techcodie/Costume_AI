@@ -145,7 +145,7 @@ test('J.1 script to screen: from a new production to the actual cost, by clickin
   expect(changes.length, 'the breakdown derived no costume change for this character').toBeGreaterThan(0);
   const starts = await withSql((sql) => sql<{ id: string; key: string; scene_index: number }[]>`
     select s.id::text, 'p:' || s.fingerprint as key, s.scene_index from scenes s
-    where s.project_id = ${production}::uuid and 'p:' || s.fingerprint = any(${sql.array(changes.map((c) => c.sceneKeys[0] ?? ''))})
+    where s.project_id = ${production}::uuid and 'p:' || s.fingerprint in ${sql(changes.map((c) => c.sceneKeys[0] ?? ''))}
     order by s.scene_index asc, s.id asc`);
   const anchor = starts[0];
   if (anchor === undefined) throw new Error('no costume change of this character begins at a parsed scene');
