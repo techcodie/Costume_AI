@@ -2210,6 +2210,14 @@ a.sizes-buckets__link:focus-visible { outline: 2px solid var(--accent); outline-
 .actorws[data-mode="simulation"] .actorws__stage {
   max-height: none; align-items: flex-start; overflow: visible;
 }
+/* LIVE BODY IS THE SAME KIND OF PANEL (Update 5, Prompt 14g). Its "Save these
+   as the measurements" row made it taller than the photo stage's cap, and a
+   centred flex child taller than its scroller overflows ABOVE the scrollable
+   area: the panel head — Reset among it — was on screen, enabled, and sat
+   under the tab line where no click could reach it. */
+.actorws[data-mode="body"] .actorws__stage {
+  max-height: none; align-items: flex-start; overflow: visible;
+}
 
 .actorws__empty {
   text-align: center; max-width: 32rem; color: var(--ink-tertiary);
