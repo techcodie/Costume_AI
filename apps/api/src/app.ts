@@ -66,6 +66,9 @@ import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
 import { registerPlans } from './routes/plans.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
+import { registerAdminConsole } from './routes/admin-console.js';
+import { CONSOLE_REFUSED, isConsolePath } from './admin/reason.js';
+import { FEATURE_OFF, featureForRoute } from './admin/features.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
 import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
@@ -468,6 +471,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
      */
     if (request.url === '/health') return;
     if (isPublicAuthPath(request.method, request.url.split('?')[0] ?? '')) return;
+    // Prompt 16: the switches' states (the sign-up page reads them) and /healthz (Prompt 19's monitor) need no session.
+    if (request.method === 'GET' && ['/v1/features', '/healthz'].includes(request.url.split('?')[0] ?? '')) return;
     if (request.method === 'POST' && request.url === '/v1/tailor/enter') return;
     let payload: TokenPayload;
     try {
@@ -530,6 +535,38 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         await reply.code(403).send({ error: GUEST_REFUSED });
         return;
       }
+    }
+
+    /*
+     * THE PLATFORM CONSOLE IS FOR PLATFORM ADMINISTRATORS (Prompt 16, D58), and
+     * says so before any route reads a body (after the guest rule, whose sentence a guest hears): every /v1/admin route answers
+     * 403 to anyone else, whatever they send. Each route's own function
+     * checks again in the database. test/admin-console.test.ts walks them all.
+     */
+    if (isConsolePath(path)) {
+      const [me] = await sql<{ admin: boolean }[]>`select is_platform_admin as admin from app.auth_me(${payload.sub}::uuid)`;
+      if (me?.admin !== true) {
+        await reply.code(403).send({ error: CONSOLE_REFUSED });
+        return;
+      }
+    }
+
+  });
+
+  /*
+   * requireFeature (Prompt 16e). A route a switch covers (admin/features.ts)
+   * answers 503 with one sentence while the platform team has that switch
+   * off; the screens read GET /v1/features and say the same sentence where
+   * the feature lives. Read on every covered request, so a switch takes
+   * effect at once and on every process.
+   */
+  app.addHook('onRequest', async (request, reply) => {
+    if (reply.sent) return;
+    const key = featureForRoute(request.method, request.routeOptions.url ?? '');
+    if (key === null) return;
+    const [row] = await sql<{ on: boolean }[]>`select app.feature_on(${key}) as on`;
+    if (row?.on === false) {
+      await reply.code(503).send({ error: FEATURE_OFF, feature: key });
     }
   });
 
@@ -669,6 +706,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
           // 403 — identity established, no membership in the claimed org. The
           // body says nothing about whether the org exists.
           return reply.code(403).send({ error: 'forbidden' });
+        }
+        if (isArchivedRefusal(error)) {
+          // 0133: a write to an archived production, refused by the database in whichever table it touched.
+          return reply.code(409).send({ error: ARCHIVED_SENTENCE });
         }
         if (error instanceof ParseFailure) {
           // The transaction has already rolled back by the time we get here —
@@ -876,6 +917,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }
   // Update 5, Prompt 11: organisations' plans and the platform's settings, for its administrators; the public policies.
   registerAdminPlans(app, orgRoute, sql);
+  // Update 5, Prompt 16: the platform console, the feature switches and the announcement.
+  registerAdminConsole(app, orgRoute, sql, { sessions, ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }) });
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
@@ -887,6 +930,18 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }
 
   return app;
+}
+
+/** The one sentence every write to an archived production gets (0133's trigger raises it). */
+export const ARCHIVED_SENTENCE = 'This production is archived — restore it to change it.';
+
+/** True when the database refused a write because its production is archived (0133, `production_archived`). */
+export function isArchivedRefusal(error: unknown): boolean {
+  for (let e: unknown = error; e instanceof Error; e = (e as { cause?: unknown }).cause) {
+    const pg = e as { code?: string; constraint_name?: string };
+    if (pg.code === '55000' && pg.constraint_name === 'production_archived') return true;
+  }
+  return false;
 }
 
 /** Shape check only. A syntactically valid uuid still has to survive RLS. */

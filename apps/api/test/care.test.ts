@@ -30,7 +30,8 @@ const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG_A = 'c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1';
 const ORG_B = 'c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2';
 const DESIGN = { emailSoftware: 'help@costumeai.studio', emailDesigner: 'help@costumedesigner.live', phone: null, hours: 'Mon–Sat · 10 am – 7 pm IST' };
-const ADMIN_ONLY = "Customer care and training videos are set by the platform's administrators.";
+// Prompt 16: the console refuses anyone else before a route is reached, in one sentence.
+const ADMIN_ONLY = 'The platform console is for the platform’s administrators.';
 
 let app: FastifyInstance;
 let owner: postgres.Sql;
@@ -39,7 +40,8 @@ const users: Record<string, string> = {};
 const h = (who: string, org: string) => ({ authorization: `Bearer ${app.jwt.sign({ sub: users[who] ?? '' })}`, 'x-org-id': org });
 const get = (who: string, org: string, url: string) => app.inject({ method: 'GET', url, headers: h(who, org) });
 const put = (who: string, org: string, url: string, payload: unknown) => app.inject({ method: 'PUT', url, headers: h(who, org), payload: payload as Record<string, unknown> });
-const setCare = (key: string, value: unknown, who = 'admin') => put(who, ORG_A, `/v1/admin/care/${key}`, { value });
+// Prompt 16: every change carries a reason, kept in admin_audit.
+const setCare = (key: string, value: unknown, who = 'admin') => put(who, ORG_A, `/v1/admin/care/${key}`, { value, reason: 'Confirmed by the owner' });
 const stored = async (key: string) => (await owner<{ value: unknown; is_null: boolean }[]>`select value, value is null as is_null from platform_settings where key = ${key}`)[0];
 
 beforeAll(async () => {
@@ -163,10 +165,10 @@ describe('the platform’s administrators set them', () => {
       expect(r.statusCode, `${key} ${JSON.stringify(value)}`).toBe(status);
       expect(r.json().error).toBe(sentence);
     }
-    const extra = await put('admin', ORG_A, '/v1/admin/care/care.hours', { value: 'Mon–Fri', note: 'x' });
+    const extra = await put('admin', ORG_A, '/v1/admin/care/care.hours', { value: 'Mon–Fri', note: 'x', reason: 'Confirmed by the owner' });
     expect(extra.statusCode).toBe(400);
     expect(extra.json().error).toBe('unknown field(s): note');
-    expect((await put('admin', ORG_A, '/v1/admin/care/care.hours', {})).statusCode).toBe(400);
+    expect((await put('admin', ORG_A, '/v1/admin/care/care.hours', { reason: 'Confirmed by the owner' })).statusCode).toBe(400);
     expect((await stored('care.emailSoftware'))?.value).toBe('help@costumeai.studio');
     expect((await stored('care.hours'))?.value).toBe('Mon–Sat · 10 am – 7 pm IST');
   });

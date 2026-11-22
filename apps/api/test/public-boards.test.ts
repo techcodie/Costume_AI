@@ -147,8 +147,9 @@ describe('moderation', () => {
     const queue = (await call('admin', 'GET', '/v1/admin/moderation')).json().reports as { kind: string; targetId: string; title: string; reports: number }[];
     expect(queue).toHaveLength(1);
     expect(queue[0]).toMatchObject({ kind: 'lead', targetId: posted.publicId, title: 'Buy followers cheap', reports: 1 });
-    expect((await call('b', 'POST', '/v1/admin/moderation/hide', { kind: 'lead', id: posted.publicId })).json().error).toBe('Moderation is for the platform\'s administrators.');
-    expect((await call('admin', 'POST', '/v1/admin/moderation/hide', { kind: 'lead', id: posted.publicId })).statusCode).toBe(200);
+    expect((await call('b', 'POST', '/v1/admin/moderation/hide', { kind: 'lead', id: posted.publicId })).json().error).toBe('The platform console is for the platform’s administrators.');
+    // Prompt 16: a hide carries its reason, kept in admin_audit.
+    expect((await call('admin', 'POST', '/v1/admin/moderation/hide', { kind: 'lead', id: posted.publicId, reason: 'Reported as spam twice' })).statusCode).toBe(200);
     for (const who of ['a', 'b', 'c']) {
       const ids = ((await call(who, 'GET', '/v1/leads/board')).json().leads as { id: string }[]).map((l) => l.id);
       expect(ids, who).not.toContain(posted.publicId);

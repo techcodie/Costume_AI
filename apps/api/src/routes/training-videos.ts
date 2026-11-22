@@ -34,6 +34,7 @@ import type { OrgRouteWrapper } from '../app.js';
 import { FfprobeMissing, NotMeasurable, measureDuration } from '../care/ffprobe.js';
 import type { Storage } from '../storage.js';
 import { viaCareFunction } from './care-settings.js';
+import { REASON_REQUIRED, readReason } from '../admin/reason.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -103,7 +104,9 @@ export function registerTrainingVideos(app: FastifyInstance, orgRoute: OrgRouteW
   app.post('/v1/admin/training-videos', orgRoute(async ({ tx, request, reply }) => {
     const allowed = await viaCareFunction(tx, reply, async (sp) => { await sp`select app.require_care_admin()`; return 'ok' as const; });
     if (allowed !== 'ok') return allowed;
-    const read = readBody(request.body ?? {}, ['fileId', 'title', 'description']);
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
+    const read = readBody(request.body ?? {}, ['fileId', 'title', 'description', 'reason']);
     if ('error' in read) return reply.code(400).send({ error: read.error });
     const title = textField(read.body['title'], 120, true);
     if (title === null) return reply.code(400).send({ error: TITLE_REFUSED });
@@ -128,7 +131,7 @@ export function registerTrainingVideos(app: FastifyInstance, orgRoute: OrgRouteW
     let id: string | null = null;
     try {
       id = await tx.savepoint(async (sp) => {
-        const [row] = await sp<{ id: string }[]>`select app.admin_add_training_video(${fileId}::uuid, ${title.value}, ${description.value}, ${seconds}::numeric) as id`;
+        const [row] = await sp<{ id: string }[]>`select app.admin_add_training_video(${fileId}::uuid, ${title.value}, ${description.value}, ${seconds}::numeric, ${reason}) as id`;
         return row?.id ?? null;
       });
     } catch (error) {
@@ -148,13 +151,15 @@ export function registerTrainingVideos(app: FastifyInstance, orgRoute: OrgRouteW
   app.put('/v1/admin/training-videos/order', orgRoute(async ({ tx, request, reply }) => {
     const allowed = await viaCareFunction(tx, reply, async (sp) => { await sp`select app.require_care_admin()`; return 'ok' as const; });
     if (allowed !== 'ok') return allowed;
-    const read = readBody(request.body ?? {}, ['ids']);
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
+    const read = readBody(request.body ?? {}, ['ids', 'reason']);
     if ('error' in read) return reply.code(400).send({ error: read.error });
     const ids = read.body['ids'];
     if (!Array.isArray(ids) || !ids.every((x): x is string => typeof x === 'string' && UUID.test(x))) {
       return reply.code(400).send({ error: 'Name every training video once, in the order you want them.' });
     }
-    const done = await viaCareFunction(tx, reply, async (sp) => { await sp`select app.admin_order_training_videos(${ids}::uuid[])`; return 'ok' as const; });
+    const done = await viaCareFunction(tx, reply, async (sp) => { await sp`select app.admin_order_training_videos(${ids}::uuid[], ${reason})`; return 'ok' as const; });
     if (done !== 'ok') return done;
     return { ids };
   }));
@@ -164,7 +169,9 @@ export function registerTrainingVideos(app: FastifyInstance, orgRoute: OrgRouteW
     const allowed = await viaCareFunction(tx, reply, async (sp) => { await sp`select app.require_care_admin()`; return 'ok' as const; });
     if (allowed !== 'ok') return allowed;
     if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such training video.' });
-    const read = readBody(request.body ?? {}, ['title', 'description', 'published']);
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
+    const read = readBody(request.body ?? {}, ['title', 'description', 'published', 'reason']);
     if ('error' in read) return reply.code(400).send({ error: read.error });
     const title = textField(read.body['title'], 120, true);
     if (title === null) return reply.code(400).send({ error: TITLE_REFUSED });
@@ -173,7 +180,7 @@ export function registerTrainingVideos(app: FastifyInstance, orgRoute: OrgRouteW
     const published = read.body['published'];
     if (typeof published !== 'boolean') return reply.code(400).send({ error: 'Say whether the video is published: true or false.' });
     const done = await viaCareFunction(tx, reply, async (sp) => {
-      await sp`select app.admin_update_training_video(${id}::uuid, ${title.value}, ${description.value}, ${published})`;
+      await sp`select app.admin_update_training_video(${id}::uuid, ${title.value}, ${description.value}, ${published}, ${reason})`;
       return 'ok' as const;
     });
     if (done !== 'ok') return done;
@@ -188,8 +195,11 @@ export function registerTrainingVideos(app: FastifyInstance, orgRoute: OrgRouteW
     const allowed = await viaCareFunction(tx, reply, async (sp) => { await sp`select app.require_care_admin()`; return 'ok' as const; });
     if (allowed !== 'ok') return allowed;
     if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such training video.' });
+    // A DELETE carries its reason in the query (the web's proxy sends no DELETE body).
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
     const done = await viaCareFunction(tx, reply, async (sp) => sp<{ storage_key: string | null; file_removed: boolean; still_named: string }[]>`
-      select * from app.admin_remove_training_video(${id}::uuid)`);
+      select * from app.admin_remove_training_video(${id}::uuid, ${reason})`);
     if (!Array.isArray(done)) return done;
     const gone = done[0];
     // The object goes only when no row names it. Inside this transaction: a

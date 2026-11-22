@@ -37,7 +37,7 @@ import {
   cancelSubscription, changeSubscriptionPlan, createSubscription, fetchSubscription, paymentSignatureValid,
   planOfRazorpayPlan, toSubscription, webhookSignatureValid, type RazorpayConfig, type RazorpaySubscription,
 } from '../billing/razorpay.js';
-import { daysLeft, effectiveStatus, readOnlySentence, readSubscription, readUsage, settleStatus, type Subscription } from '../billing/state.js';
+import { daysLeft, effectiveStatus, holdSentence, readOnlySentence, readSubscription, readUsage, settleStatus, studioHold, type Subscription } from '../billing/state.js';
 
 export interface BillingOptions { razorpay: RazorpayConfig | null }
 
@@ -78,10 +78,13 @@ export async function usageView(tx: OrgTx, razorpay: RazorpayConfig | null, now:
   const status = await settleStatus(tx, sub, now);
   const usage = await readUsage(tx);
   const limits = limitsFor(sub.plan, sub.customLimits);
+  // Prompt 16: a closing studio, or read-only imposed by the platform team, is read-only whatever the plan says.
+  const hold = await studioHold(tx);
   return {
     plan: { key: sub.plan, name: PLAN_NAMES[sub.plan], colour: PLAN_COLOURS[sub.plan] },
     status: status.status,
-    readOnly: status.status === 'read_only',
+    readOnly: hold !== null || status.status === 'read_only',
+    hold: hold === null ? null : hold.kind,
     trialEndsAt: sub.trialEndsAt?.toISOString() ?? null,
     trialDaysLeft: status.status === 'trialing' && sub.trialEndsAt !== null ? daysLeft(sub.trialEndsAt, now) : null,
     currentPeriodEnd: sub.currentPeriodEnd?.toISOString() ?? null,
@@ -93,7 +96,7 @@ export async function usageView(tx: OrgTx, razorpay: RazorpayConfig | null, now:
       storageBytes: usage.storageBytes, generations: usage.generations, scripts: usage.scripts, productions: usage.productions,
       periodStart: usage.periodStart.toISOString(), periodEnd: usage.periodEnd.toISOString(),
     },
-    banner: bannerFor(sub, status, now),
+    banner: hold === null ? bannerFor(sub, status, now) : { tone: 'stop', text: holdSentence(hold) },
     payments: await paymentsState(tx, razorpay),
   };
 }

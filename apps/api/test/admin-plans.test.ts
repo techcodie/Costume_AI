@@ -19,6 +19,10 @@ import { migrate, resetSchema } from '@costume/db';
 import { buildServer } from '../src/app.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
+import { CONSOLE_REFUSED } from '../src/admin/reason.js';
+
+/** Prompt 16: every platform action carries a reason, kept in admin_audit. */
+const R = 'Agreed with the studio';
 
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const HOME = 'e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1';
@@ -61,7 +65,8 @@ describe('only the platform’s administrators', () => {
   ] as const)('%s %s answers a studio member 403', async (method, url, payload) => {
     const r = await as(member, OTHER, method, url, payload);
     expect(r.statusCode).toBe(403);
-    expect((r.json() as { error: string }).error).toBe('Plans and platform settings are set by the platform\'s administrators.');
+    // Prompt 16: the console refuses before any function is reached, in one sentence.
+    expect((r.json() as { error: string }).error).toBe(CONSOLE_REFUSED);
   });
 });
 
@@ -76,15 +81,15 @@ describe('an administrator', () => {
   });
 
   it('sets Enterprise with its own limits, and the limits then hold', async () => {
-    const missing = await as(admin, HOME, 'PUT', `/v1/admin/orgs/${OTHER}/plan`, { plan: 'enterprise' });
+    const missing = await as(admin, HOME, 'PUT', `/v1/admin/orgs/${OTHER}/plan`, { plan: 'enterprise', reason: R });
     expect(missing.statusCode).toBe(400);
-    const r = await as(admin, HOME, 'PUT', `/v1/admin/orgs/${OTHER}/plan`, { plan: 'enterprise', limits: { storageGb: 200, generations: 5000, scripts: 500, productions: 1 } });
+    const r = await as(admin, HOME, 'PUT', `/v1/admin/orgs/${OTHER}/plan`, { plan: 'enterprise', limits: { storageGb: 200, generations: 5000, scripts: 500, productions: 1 }, reason: R });
     expect(r.statusCode, r.body).toBe(200);
     expect((await as(member, OTHER, 'POST', '/v1/projects', { title: 'The one' })).statusCode).toBe(201);
     const second = await as(member, OTHER, 'POST', '/v1/projects', { title: 'One too many' });
     expect(second.statusCode).toBe(402);
     expect((second.json() as { error: string }).error).toBe('Your plan, Enterprise, allows 1 production — you have 1. See Plans & pricing.');
-    const limits = await as(admin, HOME, 'PUT', `/v1/admin/orgs/${OTHER}/limits`, { storageGb: 200, generations: 5000, scripts: 500, productions: 3 });
+    const limits = await as(admin, HOME, 'PUT', `/v1/admin/orgs/${OTHER}/limits`, { storageGb: 200, generations: 5000, scripts: 500, productions: 3, reason: R });
     expect(limits.statusCode, limits.body).toBe(200);
     expect((await as(member, OTHER, 'POST', '/v1/projects', { title: 'Now allowed' })).statusCode).toBe(201);
   });
@@ -92,7 +97,7 @@ describe('an administrator', () => {
   it('extends an ended trial, which lifts read-only', async () => {
     await owner`update subscriptions set plan = 'plus', status = 'read_only', custom_limits = null, trial_ends_at = now() - interval '2 days' where org_id = ${OTHER}`;
     expect((await as(member, OTHER, 'POST', '/v1/projects', { title: 'Refused' })).statusCode).toBe(402);
-    const r = await as(admin, HOME, 'POST', `/v1/admin/orgs/${OTHER}/trial`, { days: 7 });
+    const r = await as(admin, HOME, 'POST', `/v1/admin/orgs/${OTHER}/trial`, { days: 7, reason: R });
     expect(r.statusCode, r.body).toBe(200);
     const [sub] = await owner<{ status: string; days: number }[]>`
       select status, round(extract(epoch from trial_ends_at - now()) / 86400)::int as days from subscriptions where org_id = ${OTHER}`;
@@ -101,15 +106,15 @@ describe('an administrator', () => {
   });
 
   it('sets the company’s details, refuses a wrong GSTIN, and a policy is readable with no session', async () => {
-    const wrong = await as(admin, HOME, 'PUT', '/v1/admin/settings/company.gstin', { value: '27-NOT-A-GSTIN' });
+    const wrong = await as(admin, HOME, 'PUT', '/v1/admin/settings/company.gstin', { value: '27-NOT-A-GSTIN', reason: R });
     expect(wrong.statusCode).toBe(400);
-    const right = await as(admin, HOME, 'PUT', '/v1/admin/settings/company.gstin', { value: '27aaacc1234f1z5' });
+    const right = await as(admin, HOME, 'PUT', '/v1/admin/settings/company.gstin', { value: '27aaacc1234f1z5', reason: R });
     expect(right.json()).toEqual({ key: 'company.gstin', value: '27AAACC1234F1Z5' });
     const settings = (await as(admin, HOME, 'GET', '/v1/admin/settings')).json() as { settings: { key: string; value: string | null }[] };
     expect(settings.settings.find((s) => s.key === 'company.gstin')?.value).toBe('27AAACC1234F1Z5');
     const before = await app.inject({ method: 'GET', url: '/v1/legal/refunds' });
     expect(before.json()).toEqual({ title: 'Refund policy', text: null, updatedAt: null });
-    await as(admin, HOME, 'PUT', '/v1/admin/settings/legal.refunds', { value: 'Refunds within seven days.' });
+    await as(admin, HOME, 'PUT', '/v1/admin/settings/legal.refunds', { value: 'Refunds within seven days.', reason: R });
     const after = (await app.inject({ method: 'GET', url: '/v1/legal/refunds' })).json() as { text: string };
     expect(after.text).toBe('Refunds within seven days.');
   });
