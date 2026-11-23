@@ -26,6 +26,7 @@ import Link from 'next/link';
 import { Why } from '../../components/Why';
 import { NoSession } from '../../components/StatePanels';
 import { ProjectCard, lookCounts } from '../../components/DesignerHouse';
+import { ProjectsManageFold } from '../../components/ProjectsManageFold';
 import { SectionHead } from '../../components/SectionHead';
 import { ProductionIdentity } from '../../components/ProductionIdentity';
 import { ProductionSwitcher } from '../../components/ProductionSwitcher';
@@ -114,10 +115,11 @@ export default async function Projects(): Promise<React.ReactElement> {
       ) : null}
 
       {session !== null && !unreachable ? (
-        <details className="prj__manage" data-testid="projects-manage">
-        <summary className="prj__manage-open" data-testid="projects-manage-open">
-          Manage productions <small>switch, rename, status and cover, what each is, scripts</small>
-        </summary>
+        <ProjectsManageFold summary={(
+          <summary className="prj__manage-open" data-testid="projects-manage-open">
+            Manage productions <small>switch, rename, status and cover, what each is, scripts</small>
+          </summary>
+        )}>
         <section className="panel" data-testid="projects-page">
           <div className="panel__eyebrow">PRODUCTIONS</div>
           <h2 className="panel__headline">Every production in this organisation</h2>
@@ -230,7 +232,7 @@ export default async function Projects(): Promise<React.ReactElement> {
             )}
           </div>
         </section>
-        </details>
+        </ProjectsManageFold>
       ) : null}
     </PageShell>
   );

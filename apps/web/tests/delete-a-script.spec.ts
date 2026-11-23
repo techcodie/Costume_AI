@@ -12,6 +12,7 @@ import postgres from 'postgres';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import { OWNER_URL, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { openProjectsManage } from './projects-helpers';
 
 /** A fresh org with one parsed script, its member made `role` first. */
 async function withScript(
@@ -41,7 +42,7 @@ async function withScript(
 async function rowOf(page: Page, scriptId: string) {
   await page.goto('/projects');
   // The current production's scripts are under "Manage productions" (preview36's screen is its cards).
-  await page.getByTestId('projects-manage-open').click();
+  await openProjectsManage(page);
   const row = page.locator(`[data-testid="prod-script-row"][data-script="${scriptId}"]`);
   await expect(row).toBeVisible({ timeout: 30_000 });
   return row;
