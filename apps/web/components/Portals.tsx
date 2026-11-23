@@ -14,11 +14,13 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
+import type { BodyElement } from '../lib/api';
 import { uploadFile } from '../lib/files';
 import { STATUS_LABEL, type LookStatus } from '../lib/look-reviews';
 import type { LookSketchFacts } from '../lib/look-sketch';
 import { Review, useLookReviews } from './LookReviewDesk';
 import { LookSketch } from './LookSketch';
+import { ScreenplayFlow } from './ScreenplayText';
 import { ServerImage } from './ServerMedia';
 
 type Read<T> = { data: T | null; error: string | null; reload: () => Promise<void> };
@@ -236,7 +238,12 @@ interface SceneLook {
   /** What the look's sketch is drawn from while it has no picture (Update 5, Prompt 13h). */
   sketch?: LookSketchFacts;
 }
-interface CastSceneRead { scene: { key: string; label: string; heading: string; body: string }; mine: SceneLook[]; coStars: (SceneLook & { character: string })[] }
+interface CastSceneRead {
+  /** `displayNumber` and `bodyElements` since 23 Nov 2026: what the page sets the text from. */
+  scene: { key: string; label: string; heading: string; body: string; displayNumber?: string | null; bodyElements?: BodyElement[] };
+  mine: SceneLook[];
+  coStars: (SceneLook & { character: string })[];
+}
 /** castScene's timeline words: a look waiting is Suggested, one with notes is Reviewed. */
 const TIMELINE: Record<LookStatus, string> = { waiting: 'Suggested', changes: 'Reviewed', approved: 'Approved' };
 
@@ -258,7 +265,12 @@ export function CastScene({ projectId, sceneKey }: { projectId: string; sceneKey
   return (
     <div className="ptl" data-testid="portal-cast-scene" data-scene={data.scene.key}>
       <h3 className="iws__title">{data.scene.label} · {data.scene.heading}</h3>
-      <pre className="ptl__script" data-testid="portal-scene-text">{data.scene.body}</pre>
+      {/* Set as a screenplay from the parser's lines (23 Nov 2026); the stored text where there are none. */}
+      <ScreenplayFlow
+        testId="portal-scene-text"
+        headings={false}
+        scenes={[{ key: data.scene.key, displayNumber: data.scene.displayNumber ?? null, slug: data.scene.heading, elements: data.scene.bodyElements ?? [], body: data.scene.body }]}
+      />
       <h4 className="lrv__rounds-title">Your looks</h4>
       {data.mine.length === 0 ? <p className="know__hint">The costume team has not designed a look for you here yet.</p> : <ul className="ptl__looks">{data.mine.map((l) => look(l))}</ul>}
       <h4 className="lrv__rounds-title">Co-stars&rsquo; looks</h4>
