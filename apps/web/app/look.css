@@ -962,3 +962,32 @@ input.phx__input, select.phx__input { max-height: 48px; }
   .dstudio-pin, .dstudio-pin.is-dragging { transition: none; transform: none; }
   .dstudio-merch__card, .dstudio-merch__card:hover { transition: none; transform: none; }
 }
+
+/* ══ Preview36 completion — Scene Studio's tab row and right column, for Ritik's review (23 November 2026) ══
+ * preview36 draws Scene Studio as two columns (`.layout`, 1679): the studio with its tab row beneath it
+ * (`.tabs`, 1946–1967) and a 320px column beside it (`.right-sticky`, 2155–2163). Tokens only; the one
+ * motion is a tab's hover lift (transform), and it stops under reduced motion.
+ *
+ * @prefix sstudio
+ */
+
+/* The tab row: a contained row of links that wraps, never scrolls the page sideways. */
+.sstudio-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px; margin: var(--space-2xl) 0 0; padding: 5px;
+  background: var(--panel); border: 1px solid var(--rule-soft); border-radius: 14px; box-shadow: var(--shadow-1);
+}
+.sstudio-tabs__tab {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 13px; border-radius: 10px;
+  font: 600 12.5px var(--font-sans); color: var(--ink-secondary); text-decoration: none; white-space: nowrap;
+  transition: transform var(--dur-2) var(--ease);
+}
+.sstudio-tabs__tab:hover { background: var(--surface); color: var(--accent); transform: translateY(-1px); }
+.sstudio-tabs__mark { font-size: 13px; color: var(--accent); }
+.sstudio-tabs__count {
+  min-width: 20px; padding: 0 6px; border-radius: var(--radius-pill); text-align: center;
+  background: var(--surface); border: 1px solid var(--rule-faint);
+  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sstudio-tabs__tab, .sstudio-tabs__tab:hover { transition: none; transform: none; }
+}
