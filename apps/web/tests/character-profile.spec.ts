@@ -126,12 +126,14 @@ test.describe('the profile', () => {
     expect(swatches.map((s) => s.hex)).toEqual(['#1a1a1a', '#6b2d2a']);
   });
 
-  test('hair & makeup: one chosen hairstyle; the AI control is disabled and says so', async ({ page, context }) => {
+  /* The AI control was "Generate with AI — not connected yet"; it is the working generator now
+     (character-looks-hair-pairing.spec.ts drives it end to end). */
+  test('hair & makeup: one chosen hairstyle; the AI hairstyle generator is there to use', async ({ page, context }) => {
     const org = await signedIn(page, context, 'cp-hair');
     const { vesna } = await cast(org);
     await page.goto(`/characters/${vesna}/hair-makeup`);
-    await expect(page.getByTestId('hm-ai')).toBeDisabled();
-    await expect(page.getByTestId('hm-ai')).toHaveAccessibleName('Generate with AI — not connected yet');
+    await expect(page.getByTestId('hm-generator')).toHaveAccessibleName('AI hairstyle generator');
+    await expect(page.getByTestId('hm-generate')).toBeEnabled();
     for (const title of ['Low chignon', 'Finger waves']) {
       await page.getByTestId('hm-title-hair').fill(title);
       await page.getByTestId('hm-file-hair').setInputFiles({ name: 'h.png', mimeType: 'image/png', buffer: PNG });

@@ -659,7 +659,7 @@ input.phx__input, select.phx__input { max-height: 48px; }
 
 /* ══ Preview36 completion — My Space, Characters and who sees what (23 Nov 2026) ══
  * One block, appended, so it merges beside the other tracks' blocks.
- * @prefix ctype        hws
+ * @prefix ctype        hws          hmgen
  */
 
 /* Content Types as the design's tiles (preview36 10530–10586). */
@@ -764,3 +764,16 @@ input.phx__input, select.phx__input { max-height: 48px; }
 @media (prefers-reduced-motion: reduce) {
   .cprof__look, .cprof__look:hover { transition: none; transform: none; }
 }
+
+/* Hair & Makeup's AI hairstyle generator (preview36 cp-hair): the words, five starting points, one line. */
+.hmgen { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; padding: 12px; border-radius: var(--radius-card); background: var(--inset); }
+.hmgen__kicker { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
+.hmgen__row { display: flex; flex-wrap: wrap; gap: 8px; }
+.hmgen__row > .phx__input { flex: 1 1 220px; min-width: 0; }
+.hmgen__presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.hmgen__preset {
+  padding: 5px 12px; border: 1px solid var(--rule); border-radius: var(--radius-pill); background: var(--surface);
+  color: var(--ink-body); font: 600 12.5px var(--font-sans); cursor: pointer;
+}
+.hmgen__preset:hover { border-color: var(--accent); color: var(--accent); }
+.hmgen__note { margin: 0; font-size: var(--size-meta); color: var(--ink-secondary); }
