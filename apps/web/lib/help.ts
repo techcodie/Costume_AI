@@ -504,11 +504,11 @@ export const HELP: Record<string, PageHelp> = {
   },
   couriers: {
     purpose: 'Couriers you use, and the shipments sent with them.',
-    about: 'Courier partners and this production’s shipments, then shipments across productions. No courier service is connected: a tracking reference shows only once the courier gave you one.',
+    about: 'Courier partners and this production’s shipments, then shipments across productions. Once the studio connects its Shiprocket account, a shipment can be booked, its pickup requested, its label opened and its tracking followed from here; until then, a tracking reference shows only once the courier gave you one.',
     steps: [
-      'Add a courier you use.',
-      'Record a shipment against it.',
-      'Update its status as it moves.',
+      'Add a courier you use, or connect the studio’s Shiprocket account.',
+      'Record a shipment, and book it through Shiprocket if connected.',
+      'Follow its tracking, or update its status as it moves.',
     ],
     terms: [],
   },
