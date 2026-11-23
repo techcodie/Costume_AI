@@ -101,6 +101,18 @@ export interface BodyElement {
    * than invent a break.
    */
   page?: number;
+  /**
+   * Blank lines the PARSER measured above this line on its page — a PDF's
+   * baseline gap over its modal leading, a text or Fountain file's blank run.
+   * Absent where the source format measures none (Final Draft) and on rows
+   * stored before it was carried; `lib/screenplay.ts` then uses the format's
+   * rule. A layout input only: it never moves a line to another page.
+   */
+  blankBefore?: number;
+  /** Which column of a dual-dialogue block, where the parser found one. */
+  column?: 'left' | 'right';
+  /** The parser's id for that dual-dialogue block, shared by both columns. */
+  dual?: string;
 }
 
 export interface Scene {

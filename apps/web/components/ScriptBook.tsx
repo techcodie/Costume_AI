@@ -14,13 +14,42 @@
  * because clipping it would delete script silently and a costume director
  * missing half a scene is exactly the failure the parser rule exists to stop.
  *
- * ── THE MARGINS ARE THE INDUSTRY'S ──
+ * ── THE MARGINS ARE THE INDUSTRY'S, THE SPACING THE PARSER'S ──
  *
  * US Letter, 12pt Courier: 1.5" left margin, 1" right, character cues at 3.7",
- * dialogue 2.5"–6.0", parentheticals 3.0". Those are real conventions and they
- * are what makes a page recognisable as a screenplay rather than as a
- * transcript. They live in `globals.css` as percentages of the text column, so
- * the whole book scales with the viewport and the ratios hold.
+ * dialogue 2.5"–6.0", parentheticals 3.0", transitions flush to 7.5". Those
+ * are real conventions and they are what makes a page recognisable as a
+ * screenplay rather than as a transcript. They live in `globals.css`, in units
+ * of the page's own width, so the page scales and the ratios hold. The lines,
+ * and the blank lines between them, are set by `ScreenplayText` from the
+ * parser's own types and measurements — the same renderer the production
+ * house's Script tab uses (`lib/screenplay.ts` says where each number comes
+ * from).
+ *
+ * ── A PAGE IS A PAGE-SIZED THING (23 November 2026) ──
+ *
+ * The page used to fill the width it was given, so at 1440 a single page was
+ * 1100px wide and its type 22px — "very large", in the teacher's words, and
+ * nothing like a page. It is now at most 680px wide, preview36's own e-book
+ * page, which puts 12-point type at 13.3px and a whole Letter page in about
+ * 880px: one page, one screen. Narrower than that it scales down, never
+ * sideways.
+ *
+ * ── THE MOOD IS ASKED FOR, NOT PRINTED ON EVERY HEADING ──
+ *
+ * Every heading carried "no mood — declined" in grey italics. The mood is the
+ * one thing a model suggested on these pages, and a reader who has not asked
+ * for it reads it as noise in the script. "Show moods", off by default, puts it
+ * back as a note above each heading.
+ *
+ * ── PRINTED, EVERY PAGE, ONE TO A SHEET ──
+ *
+ * `printable` gives the book a print copy: every page the parser drew, each on
+ * its own A4 sheet in the same layout, after a cover the caller supplies. It is
+ * mounted only while the browser prints (`beforeprint` → `afterprint`), so the
+ * screen holds one copy of each page and a count of headings means one thing.
+ * "Download A4 PDF" used to print the screen: the sidebar, the menus and the
+ * one page that happened to be open, on landscape Letter.
  *
  * ── THE FLIP IS PORTED, NOT COPIED ──
  *
@@ -49,85 +78,38 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 
-import { MOOD, type MoodTag } from '../lib/tokens';
-import type { BodyElement, Scene } from '../lib/api';
+import type { Scene } from '../lib/api';
 import { folio, indicator, labelOf, printedLabels, type PageLabel } from '../lib/page-labels';
-import { paginate, spreads, type BookPage, type PageBlock } from '../lib/paginate';
+import { paginate, spreads, type BookPage } from '../lib/paginate';
+import { PageText, ScreenplayFace } from './ScreenplayText';
 
 /** How long the leaf takes to turn. Matches the CSS transition exactly. */
 const FLIP_MS = 620;
 
 /**
- * BELOW THIS MUCH ROOM, THE BOOK SHOWS ONE PAGE INSTEAD OF TWO.
+ * THE WIDEST A PAGE IS DRAWN: preview36's e-book page (`.ebook-page`,
+ * `width:min(680px, …)`). At 680px a Letter page is 880px tall and its type —
+ * the page width / 51, which is 12 point on 8.5 inches — is 13.3px: past the
+ * 11px the earlier measurement found to read comfortably, and short of the
+ * 22px a full-width page reached at 1440, which read as anything but a page.
  *
- * ── WHY A SPREAD CANNOT JUST BE MADE SMALLER ──
+ * Set on the book as `--book-page`, so the CSS and this file cannot disagree.
+ */
+const PAGE_MAX_PX = 680;
+
+/**
+ * ROOM FOR TWO WHOLE PAGES, OR ONE.
  *
- * The type size is not a style here, it is arithmetic: the column holds 60
- * characters of Courier, so the font is the leaf width / 36, and the leaf is
- * half the stage. A spread at a 1280 laptop measured **9.35px**, which is not
- * small, it is unreadable. Nothing can be tuned to fix that — two Letter-ratio
- * leaves side by side simply do not fit — so below a threshold the book shows
- * ONE page, which doubles the width per page and roughly doubles the type.
- *
- * ── WHERE THE NUMBER COMES FROM ──
- *
- * 12px Courier is true screenplay size at 96dpi, and a leaf needs to be
- * 12 / 0.01961 = 612px to reach it. Holding out for true size would drop the
- * spread on every laptop, so the floor is 11px — the point measured to still
- * read comfortably, against 9.35px which does not:
- *
- *     leaf  = 11 / 0.01961  = 561px
- *     stage = 561 x 2       = 1122px  ->  1120, rounded
- *
- * Measured spread type by viewport, from which this is derived:
- *
- *     1280 -> 9.35px    1366 -> 10.20px   1440 -> 10.92px
- *     1512 -> 11.63px   1680 -> 13.28px
- *
- * So a spread appears at about 1512 and up, and a single page below it. A
+ * Two leaves side by side are only a spread when both are full-size pages; a
+ * spread squeezed into less room shrinks the type of both (9.35px was measured
+ * at 1280 with the old rule, and was unreadable). So the book shows two pages
+ * only where two 680px pages fit, and otherwise one, at the same size. A
  * single leaf carries the same folio from the same parser page, so nothing
  * about the pagination claim changes — only how many pages are on screen.
  */
-const SPREAD_NEEDS_PX = 1120;
-
-/** One classified line, at its screenplay margin. */
-function Line({ element }: { element: BodyElement }): React.ReactElement {
-  const cls =
-    element.type === 'character' ? 'book__cue'
-      : element.type === 'dialogue' ? 'book__dialogue'
-        : element.type === 'parenthetical' ? 'book__paren'
-          : element.type === 'transition' || element.type === 'super' ? 'book__transition'
-            : 'book__action';
-  return <p className={cls}>{element.text}</p>;
-}
-
-/** A scene's heading, printed where the scene begins. */
-function Heading({ block }: { block: PageBlock }): React.ReactElement {
-  const mood = block.moodLabel;
-  return (
-    <div className="book__heading" data-testid="book-heading" data-scene={block.sceneId}>
-      <p className="book__slug">
-        {block.displayNumber === null ? null : (
-          <span className="book__number">{block.displayNumber}</span>
-        )}
-        {block.slug}
-      </p>
-      {/*
-        The mood, kept from the quick-look. It is the ONE thing on this page
-        the model produced, so it sits outside the text column in the margin
-        rather than in the body — a note against the scene, not part of it.
-      */}
-      {mood !== null ? (
-        <p className="book__mood" style={{ color: MOOD[mood as MoodTag] ?? undefined }}>
-          {mood}
-        </p>
-      ) : block.moodDeclined ? (
-        <p className="book__mood is-declined">no mood — declined</p>
-      ) : null}
-    </div>
-  );
-}
+const SPREAD_NEEDS_PX = PAGE_MAX_PX * 2;
 
 /**
  * One leaf's worth of script.
@@ -137,7 +119,9 @@ function Heading({ block }: { block: PageBlock }): React.ReactElement {
  * parser's is an invented one.
  */
 function Face(
-  { page, marked, printed }: { page: BookPage | null; marked: ReadonlySet<string>; printed: ReadonlyMap<number, string> },
+  { page, marked, printed, showMoods }: {
+    page: BookPage | null; marked: ReadonlySet<string>; printed: ReadonlyMap<number, string>; showMoods: boolean;
+  },
 ): React.ReactElement {
   if (page === null) {
     return <div className="book__face book__face--blank" aria-hidden="true" />;
@@ -145,35 +129,15 @@ function Face(
   const corner = folio(labelOf(page.page, printed));
   return (
     <div className="book__face" data-testid="book-face" data-page={page.page} data-printed={printed.get(page.page) ?? undefined}>
+      {/* The text block. Its box spans the page and holds the margins as
+          padding, so a scene number printed in either margin, and the span
+          marker, sit inside it rather than being clipped by its scroll. */}
       <div className="book__column">
-        {page.blocks.map((block) => (
-          <div
-            key={`${block.sceneId}-${block.isSceneStart ? 'start' : 'cont'}`}
-            className={marked.has(block.sceneId) ? 'book__block is-span' : 'book__block'}
-            data-testid="book-block"
-            /* WHICH SCENE, ON WHICH PAGE — the pagination claim, in the DOM.
-               A test can compare this against the parser's own answer without
-               reading positions, which is the only way to catch a book that
-               laid itself out by overflow and happened to look right. */
-            data-scene={block.sceneId}
-            data-scene-start={block.isSceneStart ? 'true' : 'false'}
-            data-in-span={marked.has(block.sceneId) ? 'true' : 'false'}
-          >
-            {block.isSceneStart ? <Heading block={block} /> : null}
-            {/* The parser's lines, separable from the heading — the heading is
-                ours, these are the script's. */}
-            <div data-testid="book-lines">
-              {block.elements.map((element, i) => (
-                // Position within a block the parser produced, which nothing
-                // reorders — unlike the editable rows the identity rule is about.
-                <Line key={`${i}-${element.text.slice(0, 16)}`} element={element} />
-              ))}
-            </div>
-          </div>
-        ))}
+        <PageText blocks={page.blocks} marked={marked} showMoods={showMoods} />
       </div>
       {/* The page's number, printed as a page number is printed: top right —
-          the script's own where the parser read one, ours, marked, where not. */}
+          the script's own where the parser read one, ours, marked quietly,
+          where not. The same words as the line under the book. */}
       <span className="book__folio" data-testid="book-folio" data-folio={corner.ours ? 'ours' : 'printed'}>
         {corner.number}{corner.ours ? <small className="book__folio-ours"> (our count)</small> : null}
       </span>
@@ -204,12 +168,40 @@ export interface ScriptBookProps {
   highlight?: readonly string[];
   /** Open at the page this scene starts on. Null opens at the first page. */
   openAtSceneId?: string | null;
+  /**
+   * Give the book a print copy: every page, one to an A4 sheet, mounted while
+   * the browser prints. Off by default, so a screen that does not print the
+   * script (the costume sheet, the Scripts viewer) behaves as before.
+   */
+  printable?: boolean;
+  /** The printed copy's first sheet — the reader's letterhead. */
+  printCover?: React.ReactNode;
 }
 
 export function ScriptBook(
-  { scenes, highlight = [], openAtSceneId = null }: ScriptBookProps,
+  { scenes, highlight = [], openAtSceneId = null, printable = false, printCover = null }: ScriptBookProps,
 ): React.ReactElement {
   const marked = useMemo(() => new Set(highlight), [highlight]);
+  /** The model's mood, beside each heading — only when the reader asks. */
+  const [showMoods, setShowMoods] = useState(false);
+
+  /*
+   * THE PRINT COPY EXISTS ONLY WHILE PRINTING. `flushSync`, because the
+   * browser lays the sheets out as soon as `beforeprint` returns: a state
+   * update React has not committed by then prints the screen instead.
+   */
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printable) return undefined;
+    const before = (): void => { flushSync(() => setPrinting(true)); };
+    const after = (): void => { setPrinting(false); };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, [printable]);
 
   /*
    * MEASURED ON THE BOOK, NOT ON THE VIEWPORT. The book sits inside a panel
@@ -416,7 +408,32 @@ export function ScriptBook(
     .flatMap((p) => (p === undefined || p === null ? [] : [labelOf(p.page, printed)]));
 
   return (
-    <div className={leaves === 1 ? 'book book--single' : 'book'} data-testid="book" ref={bookRef}>
+    <div
+      className={leaves === 1 ? 'book book--single' : 'book'}
+      data-testid="book"
+      ref={bookRef}
+      style={{ '--book-page': `${PAGE_MAX_PX}px` } as React.CSSProperties}
+    >
+      <ScreenplayFace />
+      <div className="book__tools">
+        {/* Scenes the breakdown added are in no page of the script: said, not dropped. */}
+        {pagination.notInScript === 0 ? null : (
+          <p className="book__note" data-testid="book-not-in-script" data-count={pagination.notInScript}>
+            {pagination.notInScript === 1
+              ? '1 scene added in Scene Studio is not in the script, so it is on no page.'
+              : `${pagination.notInScript} scenes added in Scene Studio are not in the script, so they are on no page.`}
+          </p>
+        )}
+        {/* The mood is the model's suggestion for a scene; the pages are the
+            parser's. Off by default, so the script reads as a script. */}
+        <label className="book__moods">
+          <input
+            type="checkbox" checked={showMoods} data-testid="book-moods-toggle"
+            onChange={(e) => setShowMoods(e.target.checked)}
+          />
+          Show moods
+        </label>
+      </div>
       <div
         className="book__stage"
         data-leaves={leaves}
@@ -442,12 +459,13 @@ export function ScriptBook(
               : (turning === null ? L : under)}
             marked={marked}
             printed={printed}
+            showMoods={showMoods}
           />
         </div>
         {leaves === 2 ? (
           <>
             <div className="book__leaf book__leaf--right">
-              <Face page={turning === 1 ? under : R} marked={marked} printed={printed} />
+              <Face page={turning === 1 ? under : R} marked={marked} printed={printed} showMoods={showMoods} />
             </div>
             <div className="book__gutter" aria-hidden="true" />
           </>
@@ -464,18 +482,20 @@ export function ScriptBook(
                 : 'rotateY(0deg)',
             }}
           >
-            <div className="book__turning-front"><Face page={leafFront} marked={marked} printed={printed} /></div>
-            <div className="book__turning-back"><Face page={leafBack} marked={marked} printed={printed} /></div>
+            <div className="book__turning-front"><Face page={leafFront} marked={marked} printed={printed} showMoods={showMoods} /></div>
+            <div className="book__turning-back"><Face page={leafBack} marked={marked} printed={printed} showMoods={showMoods} /></div>
           </div>
         )}
       </div>
 
-      <div className="book__controls">
+      {/* preview36's pager: round buttons either side of the page number. */}
+      <div className="book__controls" role="group" aria-label="Turn the page">
         <button
           type="button" className="book__nav" data-testid="book-prev"
+          aria-label="Previous page" title="Previous page"
           onClick={() => flip(-1)} disabled={!canGo(-1)}
         >
-          ‹ Back
+          ‹
         </button>
         <span className="book__indicator" data-testid="book-indicator">
           {/* The SCRIPT'S page numbers, not "spread 3 of 9": a costume director
@@ -485,11 +505,24 @@ export function ScriptBook(
         </span>
         <button
           type="button" className="book__nav" data-testid="book-next"
+          aria-label="Next page" title="Next page"
           onClick={() => flip(1)} disabled={!canGo(1)}
         >
-          Next ›
+          ›
         </button>
       </div>
+      {printable && printing ? createPortal(
+        <div className="book__print" data-testid="book-print">
+          {printCover === null ? null : <div className="book__sheet book__sheet--cover" data-testid="book-sheet-cover">{printCover}</div>}
+          {pagination.pages.map((p) => (
+            // The PARSER'S page number, which is unique per page — not a position.
+            <div key={p.page} className="book__sheet" data-testid="book-sheet" data-page={p.page}>
+              <Face page={p} marked={marked} printed={printed} showMoods={false} />
+            </div>
+          ))}
+        </div>,
+        document.body,
+      ) : null}
     </div>
   );
 }

@@ -30,6 +30,7 @@ import {
   type HouseTab, type HouseTeamBranch, type HouseTeamMember,
 } from '../lib/house-portal';
 import type { Session } from '../lib/api';
+import { folio, labelOf, printedLabels } from '../lib/page-labels';
 import { apiFetch, readSession } from '../lib/proxy';
 import { ProjectPoster } from './DesignerHouse';
 import { DiscussionRoom } from './DiscussionRoom';
@@ -37,6 +38,7 @@ import { HierarchyReview, type WorkspaceLook } from './HierarchyLooks';
 import { HouseProposal } from './HouseProposal';
 import { PageShell } from './PageShell';
 import { PortalLooks } from './Portals';
+import { ScreenplayFlow } from './ScreenplayText';
 import { SectionTabs } from './SectionTabs';
 import { ApiUnreachable, NoSession } from './StatePanels';
 
@@ -211,7 +213,11 @@ async function SceneDetail({ session, projectId, sceneKey, tab }: { session: Ses
         </section>
         <section className="hws__panel" aria-label={`Script, ${scene.label}`}>
           <h3 className="hws__panel-title">Script — {scene.label}</h3>
-          <pre className="phw__raw" data-testid="house-scene-text">{scene.heading === '' ? '' : `${scene.heading}\n\n`}{scene.body}</pre>
+          {/* Set as a screenplay from the parser's lines (23 Nov 2026); the stored text where there are none. */}
+          <ScreenplayFlow
+            testId="house-scene-text"
+            scenes={[{ key: scene.key, displayNumber: scene.displayNumber ?? null, slug: scene.heading, elements: scene.bodyElements ?? [], body: scene.body, added: scene.key.startsWith('a:') }]}
+          />
         </section>
       </div>
     </div>
@@ -303,17 +309,25 @@ async function ScriptTab({ session, projectId, mode }: { session: Session; proje
     </div>
   );
   if (mode === 'raw') {
+    /*
+     * THE SCRIPT AS IT IS SET ON THE PAGE (23 November 2026). This was each
+     * scene's stored text in a <pre> — left-trimmed, so every cue, speech and
+     * transition sat at the left margin. Now the parser's lines, at their
+     * margins, with a rule where its page turns: the script's printed number
+     * there where it prints one, our count, marked, where not.
+     */
+    const printed = printedLabels(s.scenes.map((x) => ({
+      pageStart: x.pageStart ?? null, pageEnd: x.pageEnd ?? null,
+      printedPageStart: x.printedPageStart ?? null, printedPageEnd: x.printedPageEnd ?? null,
+    })));
     return (
       <div className="hws__stack" data-testid="house-script" data-mode="raw">
         {seg}
-        <div className="phw__raw phw__raw--whole" data-testid="house-script-text">
-          {s.scenes.map((x) => (
-            <section key={x.key} className="phw__raw-scene" data-scene={x.key} aria-label={x.label}>
-              <b className="phw__raw-head">{x.label} · {x.heading}</b>
-              <pre>{x.body}</pre>
-            </section>
-          ))}
-        </div>
+        <ScreenplayFlow
+          testId="house-script-text"
+          pageLabel={(page) => folio(labelOf(page, printed))}
+          scenes={s.scenes.map((x) => ({ key: x.key, displayNumber: x.displayNumber ?? null, slug: x.heading, elements: x.bodyElements ?? [], body: x.body, added: x.key.startsWith('a:'), pageStart: x.pageStart ?? null }))}
+        />
       </div>
     );
   }

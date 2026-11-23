@@ -2632,7 +2632,6 @@ html[data-nav='rail'] .plan-chip { display: none; }
 .ebk__close { width: 34px; height: 34px; cursor: pointer; border-radius: 999px; font-size: 20px; line-height: 1; color: var(--ink-secondary); background: var(--panel); border: 1px solid var(--rule-soft); }
 .ebk__close:hover, .ebk__close:focus-visible { border-color: var(--accent); }
 .ebk__body { flex: 1 1 auto; overflow: auto; padding: 18px 20px; }
-.book__folio-ours { font-size: .72em; color: var(--ink-tertiary); white-space: nowrap; }
 @media print { .scrt__tab, .scrt__pane { display: none; } }
 
 /* ── Update 5, Prompt 13e: the proposal, completed — looks, garments, cost per character, to review ── */
