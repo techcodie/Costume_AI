@@ -5,18 +5,21 @@
  * Research notes (design 5990–6032), Clients (6035–6104) and Brands (6140–6211).
  *
  * Research notes are private to their author (the API enforces it). The
- * design's AI box becomes a note composer with the same layout, and where its
- * "✨ Research" button was sits a disabled "Ask AI — not connected yet" — its
- * visible label and accessible name both say so (decision D2).
+ * design's AI box is a note composer with the same layout; where its
+ * "✨ Research" button was, "Ask Costume AI Research" opens the research the
+ * Menu bar's pill opens — the same panel (components/ResearchPanel.tsx), so
+ * the two cannot drift apart (preview36 completion; it replaced decision D2's
+ * disabled "not connected yet").
  */
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 
 import { addedBy } from '../lib/tailors';
 import { ConfirmAction } from './ConfirmAction';
 import { LibraryGrid } from './LibraryGrid';
 import { LineArt } from './LineArt';
 import { Monogram } from './Monogram';
+import { ResearchPanel } from './ResearchPanel';
 
 /* ── research notes ─────────────────────────────────────────────────────── */
 
@@ -25,8 +28,14 @@ interface Note {
   createdAt: string; createdBy: string;
 }
 
-export function ResearchNotes({ projects }: { projects: readonly { id: string; title: string }[] }): React.ReactElement {
+export function ResearchNotes({ projects, persona = null }: {
+  projects: readonly { id: string; title: string }[];
+  /** The account's role, so the research panel's tag tray offers only pages this person can open. */
+  persona?: string | null;
+}): React.ReactElement {
   const [notes, setNotes] = useState<Note[] | null>(null);
+  const [asking, setAsking] = useState(false);
+  const panelId = useId();
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [form, setForm] = useState({ title: '', body: '', sources: '', tags: '', projectId: '' });
@@ -82,13 +91,16 @@ export function ResearchNotes({ projects }: { projects: readonly { id: string; t
               <option value="">Not tagged to a production</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
             </select>
-            <button type="button" className="button button--ghost button--sm" disabled aria-label="Ask AI — not connected yet"
-              data-testid="research-ai">Ask AI — not connected yet</button>
+            <button type="button" className="button button--ghost button--sm" aria-expanded={asking} aria-controls={panelId}
+              data-testid="research-open" onClick={() => setAsking((a) => !a)}>Ask Costume AI Research</button>
             <button type="submit" className="button button--sm" data-testid="research-save">Save note</button>
           </div>
         </form>
         {error === null ? null : <p className="tprof__error" role="alert">{error}</p>}
       </section>
+      <div id={panelId} hidden={!asking}>
+        {asking ? <ResearchPanel mode="menu" persona={persona} onClose={() => setAsking(false)} /> : null}
+      </div>
       <section className="tprof__panel">
         <div className="tprof__panel-head">
           <h3 className="tprof__panel-title">Your notes {notes === null ? null : <span className="tprof__pill">{shown.length}</span>}</h3>
