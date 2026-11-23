@@ -2006,3 +2006,47 @@ main.main { view-transition-name: look-page; }
   }
 }
 
+/* ── a KPI line that says things went the wrong way: preview36's `.delta.down`, in rust ── */
+.dhome__tile .dhome__tile-note--down, .dhome__tile small.dhome__tile-note--down { color: var(--delta-down); }
+
+/* ── the floating helper (`#aiWrap`, `#aiBtn`, `#aiNudge`; design 6348–6349, 6666–6668) ──
+ * The pill: violet into magenta into amber, 2px of white edge, the dress in a
+ * white disc at its left and the microphone in a soft disc at its right. The
+ * tip above it: white, one soft rule, the page on its own line, "Ask ✦". */
+.caih { right: 16px; bottom: 14px; gap: 10px; }
+.caih__fab {
+  height: 54px; padding: 8px 16px 8px 10px; gap: 8px; border: 2px solid rgba(255, 255, 255, .8); border-radius: var(--radius-pill);
+  background: linear-gradient(120deg, var(--pill-ai-from), var(--pill-ai-mid) 55%, var(--pill-ai-to)); color: #ffffff;
+  box-shadow: 0 8px 22px rgba(124, 58, 237, .45); font: 800 12.5px var(--font-serif); letter-spacing: .005em;
+}
+.caih__fab-mark { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--bubble); }
+.caih__fab-mic { flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .18); }
+@media (max-width: 700px) {
+  .caih__fab { width: 54px; padding: 0; }
+  .caih__fab-mic { display: none; }
+}
+.caih__nudge {
+  max-width: 260px; padding: 10px 28px 10px 12px; border: 1px solid var(--rule-soft); border-radius: 14px;
+  background: var(--card); color: var(--ink); font: 400 12.5px/1.45 var(--font-sans); box-shadow: none;
+}
+.caih__nudge-page { display: block; font-weight: 700; }
+.caih__nudge-ask {
+  pointer-events: auto; padding: 0; border: 0; background: none; cursor: pointer;
+  font: 700 12.5px var(--font-sans); color: var(--ask-ink);
+}
+
+/* ── preview36's motion, on transform alone, and only inside a control that
+ * stays put (so a click never waits on a moving target): the research
+ * pill's ✦ turns, the helper's dress sways. ── */
+@keyframes look-cr-spin { to { transform: rotate(360deg); } }
+@keyframes look-ai-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .menubar__research-icon { animation: look-cr-spin 3.2s linear infinite; }
+  .caih__fab-mark { animation: look-ai-sway 2.4s var(--ease) infinite; }
+}
+/* Under reduced motion none of it moves: no turn, no sway, no lift. */
+@media (prefers-reduced-motion: reduce) {
+  .menubar__research-icon, .caih__fab-mark { animation: none; }
+  .nav__tile, .sguide__tile { transition: none; }
+  .nav__item:hover:not(.is-disabled) .nav__tile, .sguide__tile:hover { transform: none; }
+}
