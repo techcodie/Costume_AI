@@ -75,6 +75,9 @@ test.describe('Sizes & Measurements', () => {
     await expect(page.getByTestId('nav-sizes')).toHaveAttribute('href', '/measurements');
 
     await page.goto('/measurements');
+    // preview36's section head, then its tiles' labels where they say what is counted.
+    await expect(page.getByRole('heading', { level: 2, name: /^Sizes & Measurements/ })).toContainText('Production library');
+    await expect(page.locator('.sizes-tiles dt')).toHaveText(['Total characters', 'Measured', 'Linked actor', 'Saved measurements']);
     const tabs = page.getByTestId('sizes-tab');
     await expect(tabs).toHaveCount(4);
     await expect(page.locator('[data-testid="sizes-tab"][data-tab="characters"]'))

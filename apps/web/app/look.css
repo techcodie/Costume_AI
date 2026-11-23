@@ -2001,6 +2001,12 @@ main.main { view-transition-name: look-page; }
 .cprof__card-add b { font: 600 16px var(--font-serif); color: var(--ink-secondary); }
 .cprof__card-add small { max-width: 30ch; font-size: 11.5px; line-height: 1.5; color: var(--ink-label); }
 
+/* ── Sizes & Measurements (preview36 `sec-sizes`: its `h3.title` with the library pill, and `p.mini`) ── */
+.sizes-head__text { min-width: 0; }
+.sizes-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font: 600 22px/1.25 var(--font-serif); letter-spacing: -.015em; color: var(--ink-secondary); }
+.sizes-head__title .sizes-head__chip { letter-spacing: .04em; text-transform: none; border-radius: var(--radius-pill); padding: 2px 9px; }
+.sizes-head__text .sizes-head__lead { display: block; margin-top: 3px; font-size: 11.5px; color: var(--ink-label); }
+
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
