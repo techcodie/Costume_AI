@@ -9,6 +9,7 @@
  * nothing with a model: a logline is typed by a person.
  */
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
 import { money } from '../lib/money';
@@ -101,40 +102,67 @@ export function ScriptReader({ script, scenes, houseName, current }: { script: S
 /* ── projects and houses ────────────────────────────────────────────────── */
 
 const STATUS_LABEL: Record<string, string> = { development: 'Development', pre_production: 'Pre-production', shooting: 'Shooting', post: 'Post', wrapped: 'Wrapped' };
-interface ProjectCard { id: string; title: string; status: string; director: string | null; contentLabel: string | null; houseName: string | null; scenes: number | null; coverUrl: string | null; progress: { done: number; of: number } | null }
 
-export function ProjectCards({ projects, currentProjectId }: { projects: ProjectCard[]; currentProjectId: string }): React.ReactElement {
-  const [rows, setRows] = useState(projects);
-  const setStatus = async (id: string, status: string): Promise<void> => {
-    const r = await fetch(`/api/project-status/${id}/status`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }) });
-    if (r.ok) setRows((rs) => rs.map((p) => (p.id === id ? { ...p, status } : p)));
+/**
+ * A production's status and cover, set from Projects' "Manage productions"
+ * (the designer's pages as preview36, 24 November 2026: preview36's project
+ * cards carry neither, so they moved from the old cards into the manage
+ * table). The page reads itself again after a change, so the cards above show
+ * the new status and cover.
+ */
+export function ProductionControls({ id, title, status }: { id: string; title: string; status: string | null }): React.ReactElement {
+  const router = useRouter();
+  const [value, setValue] = useState(status ?? '');
+  const [busy, setBusy] = useState(false);
+  const setStatus = async (next: string): Promise<void> => {
+    const r = await fetch(`/api/project-status/${id}/status`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: next }) });
+    if (r.ok) { setValue(next); router.refresh(); } else toast('The status was not saved.');
   };
-  const setCover = async (id: string, file: File): Promise<void> => {
-    const up = await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES);
-    if ('error' in up) { toast(up.error); return; }
-    const r = await fetch(`/api/project-status/${id}/cover`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(up) });
-    if (r.ok) { const { coverUrl } = (await r.json()) as { coverUrl: string }; setRows((rs) => rs.map((p) => (p.id === id ? { ...p, coverUrl } : p))); }
+  const setCover = async (file: File): Promise<void> => {
+    setBusy(true);
+    try {
+      const up = await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES);
+      if ('error' in up) { toast(up.error); return; }
+      const r = await fetch(`/api/project-status/${id}/cover`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(up) });
+      if (r.ok) router.refresh(); else toast('The cover was not saved.');
+    } finally {
+      setBusy(false);
+    }
   };
   return (
-    <ul className="cstud__cards cstud__cards--projects" data-testid="project-cards">
-      {rows.map((p) => (
-        <li key={p.id} className="cstud__card" data-testid="project-card" data-project={p.id}>
-          <div className="cstud__cover">{p.coverUrl === null ? <span className="cstud__type-cover">{p.title}</span> : <img src={p.coverUrl} alt="" />}</div>
-          <select className="pid__select" aria-label={`Status of ${p.title}`} value={p.status} data-testid={`project-status-${p.id}`} onChange={(e) => { void setStatus(p.id, e.target.value); }}>
-            {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <strong>{p.title}</strong>
-          <span className="tprof__muted">{[p.houseName, p.contentLabel, p.scenes === null ? null : `${p.scenes} scenes`].filter((x) => x !== null).join(' · ')}</span>
-          {p.director === null ? null : <span className="tprof__muted">Director: {p.director}</span>}
-          <span className="tprof__muted" data-testid={`project-progress-${p.id}`}>{p.progress === null ? 'Progress: no single script to measure' : `Stages ${p.progress.done} of ${p.progress.of}`}</span>
-          <div className="tlib__actions">
-            <label className="button button--ghost button--sm">Cover<input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void setCover(p.id, f); }} /></label>
-            <Link className="button button--ghost button--sm" href={hrefFor('production', p.id)} data-testid="project-card-profile">Profile</Link>
-            {p.id === currentProjectId ? <Link className="button button--primary button--sm" href="/scene">Open Studio</Link> : null}
-          </div>
-        </li>
-      ))}
-    </ul>
+    <span className="prj__controls">
+      <select className="pid__select" aria-label={`Status of ${title}`} value={value} data-testid={`project-status-${id}`} onChange={(e) => { void setStatus(e.target.value); }}>
+        {value === '' ? <option value="">Not set</option> : null}
+        {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>
+      <label className="button button--ghost button--sm" aria-disabled={busy}>
+        Cover<span className="visually-hidden"> for {title}</span>
+        <input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" disabled={busy} data-testid={`project-cover-${id}`}
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void setCover(f); }} />
+      </label>
+    </span>
+  );
+}
+
+/**
+ * preview36's "Open studio" (`openProjectInStudio`): this production becomes
+ * the one you are in, and Scene Studio opens on it. The production you are
+ * already in simply opens.
+ */
+export function OpenStudio({ projectId, current }: { projectId: string; current: boolean }): React.ReactElement {
+  const [busy, setBusy] = useState(false);
+  if (current) return <Link className="button button--sm" href="/scene" data-testid="project-open-studio" data-project={projectId}>Open studio</Link>;
+  const open = async (): Promise<void> => {
+    setBusy(true);
+    const r = await fetch('/api/projects/switch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId }) }).catch(() => null);
+    if (r !== null && r.ok) { window.location.assign('/scene'); return; }
+    setBusy(false);
+    toast('The production could not be opened. Try again.');
+  };
+  return (
+    <button type="button" className="button button--sm" disabled={busy} onClick={() => { void open(); }} data-testid="project-open-studio" data-project={projectId}>
+      {busy ? 'Opening…' : 'Open studio'}
+    </button>
   );
 }
 

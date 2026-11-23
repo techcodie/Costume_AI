@@ -18,7 +18,7 @@ import Link from 'next/link';
 import { hierarchyHref } from '../lib/designer-hierarchy';
 import { houseTabs } from '../lib/designer-nav';
 import {
-  PROJECT_STATUS_LABEL, loadCharacters, loadProjects, scenesLine, type Loaded, type ProjectSummary,
+  PROJECT_STATUS_LABEL, loadProjects, scenesLine, type Loaded, type ProjectSummary,
 } from '../lib/project-profile';
 import type { Session } from '../lib/api';
 import { apiFetch, readSession } from '../lib/proxy';
@@ -116,12 +116,6 @@ export async function lookCounts(session: Session): Promise<Map<string, LookCoun
   }
 }
 
-/** Every production's parser-read characters, by production id; a failed read is absent, never zero. */
-export async function characterCounts(session: Session, projects: readonly ProjectSummary[]): Promise<Map<string, number>> {
-  const rows = await Promise.all(projects.map(async (p) => [p.id, await loadCharacters(session, p.id)] as const));
-  return new Map(rows.flatMap(([id, r]) => (r.ok ? [[id, r.value.length] as const] : [])));
-}
-
 /**
  * The Projects tab: every production as preview36's project card, and then a
  * new one.
@@ -131,12 +125,12 @@ export async function HouseProjectCards(): Promise<React.ReactElement> {
   if (session === null) return <Unread />;
   const read = await loadProjects(session);
   if (!read.ok) return <Unread />;
-  const [chars, looks] = await Promise.all([characterCounts(session, read.value), lookCounts(session)]);
+  const looks = await lookCounts(session);
   return (
     <ul className="dhp__cards" data-testid="designer-projects">
       {read.value.map((p) => (
         <li key={p.id}>
-          <ProjectCard p={p} characters={chars.get(p.id) ?? null} looks={looks?.get(p.id) ?? null} />
+          <ProjectCard p={p} looks={looks?.get(p.id) ?? null} />
         </li>
       ))}
       <li>
@@ -155,19 +149,29 @@ export async function HouseProjectCards(): Promise<React.ReactElement> {
  * production it is; then Designer, Characters · scenes and Looks approved.
  * Every figure is read — the team kept for it, the parser's counts, the look
  * reviews — and one that was not read says so.
+ *
+ * With `actions` (the Projects page: preview36's "Hierarchy" and "Open
+ * studio"), the card is an article whose poster and body are its link and
+ * whose buttons sit under them — a button is never inside a link. Without,
+ * the whole card is the link (Designer House's Projects tab, `acts:false`).
+ * `current` marks the production you are in.
  */
-export function ProjectCard({ p, characters, looks, testid = 'designer-project-card' }: {
+export function ProjectCard({ p, looks, testid = 'designer-project-card', actions, current = false }: {
   p: ProjectSummary;
-  characters: number | null;
   looks: LookCount | null;
   testid?: string;
+  actions?: React.ReactNode;
+  current?: boolean;
 }): React.ReactElement {
   const kind = [...p.genre, p.status === null ? null : PROJECT_STATUS_LABEL[p.status] ?? p.status].filter((x): x is string => x !== null && x !== '');
-  return (
-    <Link className="dhp__card" href={hrefFor('production', p.id)} data-testid={testid} data-project={p.id}>
+  const inner = (
+    <>
       <span className="dhp__poster dhp__card-poster" data-type={p.contentType ?? undefined}>
         {p.coverUrl === null ? null : <img src={p.coverUrl} alt="" />}
-        {p.contentLabel === null ? null : <span className="dhp__card-badge">{p.contentLabel}</span>}
+        <span className="dhp__card-badges">
+          {p.contentLabel === null ? null : <span className="dhp__card-badge">{p.contentLabel}</span>}
+          {current ? <span className="dhp__card-badge is-current" data-testid="project-current-badge">Current</span> : null}
+        </span>
         <b className="dhp__card-title">{p.title}</b>
       </span>
       <span className="dhp__card-body">
@@ -175,7 +179,7 @@ export function ProjectCard({ p, characters, looks, testid = 'designer-project-c
         <span className="dhp__card-row"><span>Designer</span><KeptLead projectId={p.id} /></span>
         <span className="dhp__card-row">
           <span>Characters · scenes</span>
-          <b data-testid="designer-project-counts">{characters ?? '—'} · {p.scenes ?? '—'}</b>
+          <b data-testid="designer-project-counts">{p.characters ?? '—'} · {p.scenes ?? '—'}</b>
         </span>
         <span className="dhp__card-row">
           <span>Looks approved</span>
@@ -183,7 +187,16 @@ export function ProjectCard({ p, characters, looks, testid = 'designer-project-c
         </span>
         <small className="dhp__card-script">{scenesLine(p)}</small>
       </span>
-    </Link>
+    </>
+  );
+  if (actions === undefined) {
+    return <Link className="dhp__card" href={hrefFor('production', p.id)} data-testid={testid} data-project={p.id}>{inner}</Link>;
+  }
+  return (
+    <article className="dhp__card dhp__card--acts" data-testid={testid} data-project={p.id}>
+      <Link className="dhp__card-link" href={hrefFor('production', p.id)} data-testid={`${testid}-open`}>{inner}</Link>
+      <span className="dhp__card-acts">{actions}</span>
+    </article>
   );
 }
 
@@ -204,7 +217,7 @@ export async function HierarchyCards(): Promise<React.ReactElement> {
   if (read.value.length === 0) {
     return <p className="prj__empty" data-testid="designer-hierarchy-none">No productions yet. <Link href="/projects/new">Start one</Link> and its team is drawn here.</p>;
   }
-  const [chars, looks] = await Promise.all([characterCounts(session, read.value), lookCounts(session)]);
+  const looks = await lookCounts(session);
   return (
     <>
       <p className="dhp__hint">Open a project’s hierarchy to see the team, scenes &amp; characters, looks and reviews.</p>
@@ -213,7 +226,7 @@ export async function HierarchyCards(): Promise<React.ReactElement> {
           <li key={p.id} className="dhp__hier-card" data-testid="designer-hierarchy-card" data-project={p.id}>
             <KeptTeamTree projectId={p.id} title={p.title} houseName={p.houseName} counts={[
               { label: 'Scenes', value: p.scenes ?? '—' },
-              { label: 'Characters', value: chars.get(p.id) ?? 'Not read', testid: 'designer-hierarchy-characters' },
+              { label: 'Characters', value: p.characters ?? 'Not read', testid: 'designer-hierarchy-characters' },
               { label: 'To review', value: looks?.get(p.id)?.toReview ?? 'Not read', testid: 'designer-hierarchy-to-review' },
             ]} />
             <Link className="dhp__go" href={hierarchyHref(p.id)} data-testid="designer-hierarchy-open">Open hierarchy →</Link>

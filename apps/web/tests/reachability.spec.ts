@@ -187,6 +187,9 @@ test.describe('what a person can now reach', () => {
     await useSession(context, org);
 
     await page.goto('/projects');
+    // preview36's cards first; the table and the switcher are under "Manage productions".
+    await expect(page.getByTestId('project-card')).toHaveCount(1);
+    await page.getByTestId('projects-manage-open').click();
     await expect(page.getByTestId('projects-page')).toBeVisible();
     await expect(page.getByTestId('project-row')).toHaveCount(1);
     await expect(page.getByTestId('project-current')).toBeVisible();

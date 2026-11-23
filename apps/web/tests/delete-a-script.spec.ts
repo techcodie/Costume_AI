@@ -40,6 +40,8 @@ async function withScript(
 /** The script's row on /projects, found by its id. */
 async function rowOf(page: Page, scriptId: string) {
   await page.goto('/projects');
+  // The current production's scripts are under "Manage productions" (preview36's screen is its cards).
+  await page.getByTestId('projects-manage-open').click();
   const row = page.locator(`[data-testid="prod-script-row"][data-script="${scriptId}"]`);
   await expect(row).toBeVisible({ timeout: 30_000 });
   return row;

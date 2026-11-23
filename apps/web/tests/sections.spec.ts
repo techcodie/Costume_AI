@@ -74,8 +74,12 @@ test('projects and houses: a status set from the list, a house given a city; the
   });
   await page.goto('/projects');
   await pageReady(page);
+  // The status moved from the old cards into "Manage productions"; the card shows it as preview36 does, in its meta line.
+  await page.getByTestId('projects-manage-open').click();
   await page.getByTestId(`project-status-${org.projectId}`).selectOption('shooting');
+  await expect(page.locator(`[data-testid="project-card"][data-project="${org.projectId}"]`)).toContainText('Shooting');
   await page.reload();
+  await page.getByTestId('projects-manage-open').click();
   await expect(page.getByTestId(`project-status-${org.projectId}`)).toHaveValue('shooting');
   await page.goto('/houses');
   await expect(page.getByTestId(`house-stats-${houseId}`)).toHaveText('1 production · 0 wrapped');

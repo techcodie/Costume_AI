@@ -1828,6 +1828,14 @@ main.main { view-transition-name: look-page; }
 .dhp__card--add { min-height: 150px; padding: 14px; gap: 6px; font: 600 14px var(--font-serif); color: var(--accent); border: 1px dashed var(--rule); border-radius: 14px; background: none; }
 .dhp__card--add small { font: 400 11.5px var(--font-serif); color: var(--ink-label); }
 
+/* The Projects page's card (preview36 `projectCard` with its `.acts`): the poster and body are the link, the two buttons under them. */
+.dhp__card--acts { display: flex; flex-direction: column; }
+.dhp__card-link { display: flex; flex-direction: column; flex: 1 1 auto; color: inherit; text-decoration: none; border-radius: inherit; }
+.dhp__card-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 14px 14px; }
+.dhp__card-acts > * { justify-content: center; text-align: center; }
+.dhp__card-badges { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.dhp__card-badge.is-current { color: var(--on-accent); background: color-mix(in srgb, var(--brand-navy-deep) 55%, transparent); }
+
 /* ── Designer House · Team hierarchy (preview36 `.hier-grid`, `.mini-tree`, `.gm`, `.go`) ── */
 .dhp__hint { margin: 0 0 12px; font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
 .dhp__hier { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 0; }
@@ -1933,6 +1941,19 @@ main.main { view-transition-name: look-page; }
   background: color-mix(in srgb, var(--surface) 60%, transparent); border: 1px dashed var(--rule); border-radius: var(--radius-card);
 }
 
+/* ── Projects (preview36 `renderProjects`) — the page's own management, folded under the cards ── */
+.prj__manage { margin-top: 4px; border: 1px solid var(--rule-soft); border-radius: 14px; background: var(--surface); }
+.prj__manage-open {
+  display: flex; align-items: baseline; gap: 10px; padding: 12px 16px; cursor: pointer; list-style: none;
+  font: 600 15px var(--font-serif); color: var(--ink-secondary);
+}
+.prj__manage-open::-webkit-details-marker { display: none; }
+.prj__manage-open::before { content: '▸'; color: var(--ink-tertiary); transition: transform var(--dur-2) var(--ease); }
+.prj__manage[open] > .prj__manage-open::before { transform: rotate(90deg); }
+.prj__manage-open small { font: 400 12px var(--font-sans); color: var(--ink-tertiary); }
+.prj__manage > .panel { margin: 0; border: 0; border-top: 1px solid var(--rule-soft); border-radius: 0 0 14px 14px; box-shadow: none; }
+.prj__controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -1948,6 +1969,6 @@ main.main { view-transition-name: look-page; }
   .dhome__event-meta, .dhr__row-side { grid-column: 2; align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dhome__jump-tile, .trq__soon.is-folded > summary::before { transition: none; }
+  .dhome__jump-tile, .trq__soon.is-folded > summary::before, .prj__manage-open::before { transition: none; }
   .dhome__jump-tile:is(:hover, :focus-visible) { transform: none; }
 }
