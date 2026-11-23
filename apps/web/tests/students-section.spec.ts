@@ -95,18 +95,19 @@ test.describe('the students section, as a student sees it', () => {
       await expect(page.getByTestId(item), `${item} is lit on its page`).toHaveAttribute('aria-current', 'page');
     }
 
-    // The Menu bar: preview36's student links, each to its page, each marked current there.
-    const MENU: readonly (readonly [string, RegExp, string])[] = [
-      ['workspace-student-community', /\/students\/community$/, 'community-feed'],
-      ['workspace-chat', /\/students\/chat$/, 'chat'],
-      ['workspace-laws', /\/students\/laws$/, 'laws'],
-      ['workspace-assignments', /\/students\/assignments$/, 'assignments'],
+    // The Menu bar: preview36's student links, each to its page and marked there — Assignments by the sidebar,
+    // which holds that page too (a page the sidebar holds is the sidebar's to mark, lib/nav.ts menuKeyFor).
+    const MENU: readonly (readonly [string, RegExp, string, string])[] = [
+      ['workspace-student-community', /\/students\/community$/, 'community-feed', 'workspace-student-community'],
+      ['workspace-chat', /\/students\/chat$/, 'chat', 'workspace-chat'],
+      ['workspace-laws', /\/students\/laws$/, 'laws', 'workspace-laws'],
+      ['workspace-assignments', /\/students\/assignments$/, 'assignments', 'nav-student-assignments'],
     ];
-    for (const [link, url, identity] of MENU) {
+    for (const [link, url, identity, lit] of MENU) {
       await page.getByTestId(link).click();
       await expect(page, link).toHaveURL(url);
       await expect(page.getByTestId(identity), `${link} opens its page`).toBeVisible();
-      await expect(page.getByTestId(link), `${link} is current on its page`).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByTestId(lit), `${link}: ${lit} is current on its page`).toHaveAttribute('aria-current', 'page');
     }
 
     // My Library ▾ holds preview36's three for a student: Articles, Glossary, Brands.
