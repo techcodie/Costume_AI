@@ -12,6 +12,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { HELP } from '../lib/help';
 import { THEMES, THEME_STORAGE_KEY } from '../lib/themes';
 import { seedOrg, useSession } from './fixtures';
 
@@ -217,13 +218,15 @@ test.describe('the sidebar folds', () => {
 });
 
 test.describe("a page's guide", () => {
-  test('shows the page\'s three steps, hides, stays hidden, and comes back from Help', async ({ page, context }) => {
+  test('shows the page\'s one line, hides, stays hidden, and comes back from Help', async ({ page, context }) => {
     const org = await seedOrg('guide-hide');
     await useSession(context, org);
     await page.goto('/designer/billing');
     const guide = page.getByTestId('section-guide');
     await expect(guide).toBeVisible();
-    await expect(guide.locator('li')).toHaveCount(3);
+    // One line (preview36's compact banner): the first step here, all three in the Help panel.
+    await expect(guide.getByTestId('section-guide-line')).toHaveText(HELP['billing']?.steps[0] ?? '(no first step)');
+    await expect(guide.locator('li')).toHaveCount(0);
     await page.getByTestId('section-guide-hide').click();
     await expect(guide).toBeHidden();
     await page.reload();

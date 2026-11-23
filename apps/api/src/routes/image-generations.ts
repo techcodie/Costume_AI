@@ -42,6 +42,13 @@ const MARKED_MAX_BYTES = 8 * 1024 * 1024;
 /** What image_generations.prompt holds (0127). */
 const MAX_PROMPT = 8_000;
 
+/**
+ * Said when no image service is configured — to the person in the Image
+ * workspace, so it names no setting (as routes/hairstyles.ts says it). The
+ * operator's sentence, with the variable to set, stays in the error class.
+ */
+export const IMAGE_WORKSPACE_NOT_SET_UP = 'Image generation is not set up for this studio yet, so no picture can be generated.';
+
 /** Said first when a marked picture is sent: the circles are marks, not costume. */
 export const MARKS_ARE_NOT_COSTUME = 'Change the attached costume reference picture as described. Its numbered circles only mark where each change is wanted: do not draw the circles or their numbers.';
 
@@ -118,7 +125,7 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
     try {
       image = await drawBriefImage({ prompt, size: drawnAt === 2048 ? '2048x2048' : '1024x1024', reference });
     } catch (error) {
-      if (error instanceof ImageProviderUnavailable) return reply.code(503).send({ error: 'image_provider_unavailable', message: error.message });
+      if (error instanceof ImageProviderUnavailable) return reply.code(503).send({ error: 'image_provider_unavailable', message: IMAGE_WORKSPACE_NOT_SET_UP });
       if (error instanceof ImageRefused || error instanceof FakeImageRefused) {
         return reply.code(422).send({ error: 'image_refused', message: 'The image service declined to draw this brief, so nothing was kept. Change the words or the reference and try again.' });
       }

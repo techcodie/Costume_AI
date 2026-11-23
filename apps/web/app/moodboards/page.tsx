@@ -17,6 +17,8 @@
  * session, fetch once, hand off to the client for everything after.
  */
 import { PageShell } from '../../components/PageShell';
+import { SectionTabs } from '../../components/SectionTabs';
+import { MOOD_TABS } from '../../lib/designer-nav';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { MoodboardsWorkspace } from '../../components/MoodboardsWorkspace';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -82,6 +84,8 @@ export default async function MoodboardsPage({ searchParams }: {
         </span>
       )}
     >
+      {/* Design Requests is Mood board's tab (navigation as preview36). */}
+      {session === null ? null : <SectionTabs tabs={MOOD_TABS} active="boards" label="Mood board" testid="mood-tab" />}
       {session === null ? (
         <NoSession />
       ) : unreachable ? (

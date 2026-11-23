@@ -14,6 +14,8 @@
 import { NoSession } from '../../components/StatePanels';
 import { EmbroideryStudio } from '../../components/EmbroideryStudio';
 import { PageShell } from '../../components/PageShell';
+import { SectionTabs } from '../../components/SectionTabs';
+import { STYLING_TABS } from '../../lib/designer-nav';
 import { ApiUnreachable } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
 import type { Character } from '../../lib/api';
@@ -77,6 +79,8 @@ function Shell({ children }: { children: React.ReactNode }): React.ReactElement 
       title={<>Embroidery <em>Studio</em></>}
       crumb={<>Artwork · thread · placement</>}
     >
+      {/* A tab of Design & styling (navigation as preview36). */}
+      <SectionTabs tabs={STYLING_TABS} active="embroidery" label="Design & styling" testid="styling-tab" />
       {children}
     </PageShell>
   );

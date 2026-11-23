@@ -40,6 +40,7 @@ import { CATEGORY_LABEL, money, type Category } from '../lib/budget-plan';
 import { hrefFor } from '../lib/entities';
 import { approx } from '../lib/money';
 import { SwitchAndOpen } from './ProjectBannerDetails';
+import { Tally } from './Tally';
 
 export type PlanState = 'over' | 'on-track' | 'no-allocation' | 'incomplete' | 'no-plan' | 'unreadable';
 /** A production's current draft's plan; `paidMinor` and `invoices` are across all of the production's drafts. */
@@ -80,29 +81,29 @@ export function OverviewTiles({ o }: { o: Overview }): React.ReactElement {
     <dl className="dhome__tiles ledger-tiles" data-testid="budget-tiles">
       <div className="dhome__tile">
         <dt>Productions</dt>
-        <dd data-testid="budget-tile-productions">{o.productions.length}</dd>
+        <dd data-testid="budget-tile-productions"><Tally value={o.productions.length} /></dd>
         <dd className="dhome__tile-note">{planned} with a budget plan</dd>
       </div>
       {o.totals.map((t) => (
         <Fragment key={t.currency}>
           <div className="dhome__tile" data-currency={t.currency}>
             <dt>Allocated{tag(t.currency)}</dt>
-            <dd data-testid={`budget-tile-allocated-${t.currency}`}>{t.allocatedFrom === 0 ? 'Not set' : money(t.allocatedMinor, t.currency)}</dd>
+            <dd data-testid={`budget-tile-allocated-${t.currency}`}>{t.allocatedFrom === 0 ? 'Not set' : <Tally value={money(t.allocatedMinor, t.currency)} />}</dd>
             <dd className="dhome__tile-note">{t.allocatedFrom === 0 ? 'No production has an allocated budget' : fromProductions(t.allocatedFrom, t.productions)}</dd>
           </div>
           <div className="dhome__tile" data-currency={t.currency}>
             <dt>Paid so far{tag(t.currency)}</dt>
-            <dd data-testid={`budget-tile-paid-${t.currency}`}>{money(t.paidMinor, t.currency)}</dd>
+            <dd data-testid={`budget-tile-paid-${t.currency}`}><Tally value={money(t.paidMinor, t.currency)} /></dd>
             <dd className="dhome__tile-note">invoices recorded on every draft</dd>
           </div>
           <div className="dhome__tile" data-currency={t.currency}>
             <dt>Projected{tag(t.currency)}</dt>
-            <dd data-testid={`budget-tile-projected-${t.currency}`}>{t.projectedFrom === 0 ? 'Cannot project yet' : money(t.projectedMinor, t.currency)}</dd>
+            <dd data-testid={`budget-tile-projected-${t.currency}`}>{t.projectedFrom === 0 ? 'Cannot project yet' : <Tally value={money(t.projectedMinor, t.currency)} />}</dd>
             <dd className="dhome__tile-note">{t.projectedFrom === 0 ? 'No production can project yet' : fromProductions(t.projectedFrom, t.productions)}</dd>
           </div>
           <div className="dhome__tile" data-currency={t.currency}>
             <dt>{t.remainingFrom > 0 && t.remainingMinor < 0 ? 'Over budget by' : 'Remaining'}{tag(t.currency)}</dt>
-            <dd data-testid={`budget-tile-remaining-${t.currency}`}>{t.remainingFrom === 0 ? 'Not known yet' : money(Math.abs(t.remainingMinor), t.currency)}</dd>
+            <dd data-testid={`budget-tile-remaining-${t.currency}`}>{t.remainingFrom === 0 ? 'Not known yet' : <Tally value={money(Math.abs(t.remainingMinor), t.currency)} />}</dd>
             <dd className="dhome__tile-note">{t.remainingFrom === 0 ? 'Needs an allocation and a projection' : fromProductions(t.remainingFrom, t.productions)}</dd>
           </div>
         </Fragment>

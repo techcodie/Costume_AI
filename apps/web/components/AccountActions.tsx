@@ -32,7 +32,7 @@ export function VerifyEmail({ token }: { token: string | null }): React.ReactEle
   return (
     <div className="acct" data-testid="verify" data-state={state}>
       <p role={state === 'failed' ? 'alert' : 'status'}>{state === 'working' ? 'Confirming your email…' : message}</p>
-      {state === 'working' ? null : <p><Link className="button" href="/home">Go to your home</Link></p>}
+      {state === 'working' ? null : <p><Link className="button" href="/">Go to your home</Link></p>}
     </div>
   );
 }
@@ -83,7 +83,8 @@ export function AcceptInvitation({ token, label }: { token: string; label: strin
       <button type="button" className="button button--primary" disabled={busy} data-testid="invite-accept-submit" onClick={() => {
         setBusy(true);
         void post(`invitations/${encodeURIComponent(token)}/accept`, {}).then((r) => {
-          if (r.ok) { window.location.assign('/home'); return; }
+          // `/` opens the role's own home (lib/role-nav.ts `homeFor`), as signing in does.
+          if (r.ok) { window.location.assign('/'); return; }
           setBusy(false); setProblem(r.error ?? 'The invitation could not be accepted.');
         });
       }}>{label}</button>

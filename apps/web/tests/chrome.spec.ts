@@ -64,11 +64,13 @@ test.describe('the sidebar', () => {
     const rendered = await items.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-testid')));
     expect(rendered).toEqual(GROUPS.flatMap((g) => g.items.map((i) => `nav-${i.key}`)));
 
-    // preview36's designer groups (layers 26, 30, 31 and 34). The labels are
+    // preview36's designer groups (layers 26, 30, 31 and 34), with its labels. They are
     // written in sentence case and drawn as uppercase kickers by CSS.
     const labels = page.locator('.nav__groups .nav__group-label > span:first-child');
     await expect(labels).toHaveCount(GROUPS.length);
-    await expect(labels).toHaveText(['My Space', 'Design Studio', 'Operations', 'Resources', 'Inspiration']);
+    await expect(labels).toHaveText(['My Space', 'Design Studio / Create', 'Operations', 'Resources', 'Inspiration']);
+    // preview36's rendered sidebar keeps its theme swatches above + New Project, and so does this one.
+    await expect(page.getByTestId('sidebar').getByTestId('theme-picker')).toBeVisible();
   });
 
   test('only an unbuilt item is disabled; Operations and the rest link to their routes', async ({ page, context }) => {
@@ -178,10 +180,11 @@ test.describe('the Menu bar and the corner button', () => {
     await useSession(context, org);
     /* Menu-only pages. Clients, Design & styling and Merchandise are in the
        sidebar too since preview36, so the sidebar lights them
-       (navigation.spec's LIT list), not this bar. */
+       (navigation.spec's LIT list), not this bar; so do Embroidery Studio and
+       Design Requests, tabs of Design & styling and Mood board since
+       navigation followed preview36. */
     for (const [route, testid] of [
       ['/designer/closet', 'menu-library'], ['/designer/shops', 'menu-library'],
-      ['/design-requests', 'menu-create'], ['/embroidery', 'menu-create'],
       ['/marketplace', 'workspace-marketplace'],
       ['/graphic-designers', 'workspace-graphic-designers'],
     ] as const) {
@@ -197,16 +200,25 @@ test.describe('the Menu bar and the corner button', () => {
     }
   });
 
-  test('the corner button goes between the two workspaces', async ({ page, context }) => {
+  /*
+   * preview36 removed the floating Students button (design 16765) and the
+   * Students item from the designer's list ("Students Workspace only for
+   * student login", 16774–16777). Designer pages draw no corner button; the
+   * Students workspace keeps its way back, to Designer House — never to
+   * Production Home, which is nobody's landing.
+   */
+  test('Designer pages have no Students corner button; the workspace keeps its way back', async ({ page, context }) => {
     const org = await seedOrg('chrome-corner');
     await useSession(context, org);
-    await page.goto('/scene');
-    await expect(page.getByTestId('workspace-switch-students')).toHaveText('Students Workspace');
-    await page.getByTestId('workspace-switch-students').click();
-    await expect(page).toHaveURL(/\/students$/);
+    for (const route of ['/scene', '/designer', '/characters']) {
+      await page.goto(route);
+      await expect(page.getByTestId('breadcrumbs'), route).toBeVisible();
+      await expect(page.getByTestId('workspace-switch-students'), `${route} draws the Students corner button`).toHaveCount(0);
+    }
+    await page.goto('/students');
     await expect(page.getByTestId('workspace-switch-designer')).toHaveText('Designer Workspace');
     await page.getByTestId('workspace-switch-designer').click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/designer$/);
   });
 });
 

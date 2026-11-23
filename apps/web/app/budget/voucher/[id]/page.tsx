@@ -83,9 +83,8 @@ export default async function VoucherPage(
   const back = UUID.test(scriptId) ? `/budget/actuals?script=${encodeURIComponent(scriptId)}` : '/budget/actuals';
 
   const session = await readSession();
-  if (session === null) {
-    return <main className="budget-voucher-page"><NoSessionPrint what="a payment voucher" /></main>;
-  }
+  // NoSessionPrint is the page's one <main> (before the deploy: it was wrapped in a second).
+  if (session === null) return <NoSessionPrint what="a payment voucher" />;
   if (!UUID.test(id) || !UUID.test(scriptId)) {
     return <Unavailable title="This voucher link is incomplete" back={back}
       why="A voucher is opened from an invoice on a costume's ledger, which names both the invoice and its script." />;

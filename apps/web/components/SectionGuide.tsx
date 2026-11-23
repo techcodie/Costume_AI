@@ -1,16 +1,24 @@
 'use client';
 
 /**
- * A PAGE'S GUIDE (preview36 layer 30: "section banners"). A band under the
- * page title, which the viewer can hide.
+ * A PAGE'S GUIDE (preview36 layer 30: "section banners"). One calm line under
+ * the page title, which the viewer can hide.
+ *
+ * ── ONE LINE, AS PREVIEW36 FINALLY DRAWS IT (23 November 2026) ──
+ *
+ * preview36's last banner layer ("compact banner", 6388–6391) folds its band
+ * into a single row: the section's name, one sentence cut to the row, "✦ Ask
+ * Costume AI" and Hide, with the three tiles as small pills at the right where
+ * the window is wide. This band is that row. The three numbered steps it used
+ * to carry stay in the Help panel ("How to do it"), word for word.
  *
  * ── THE HTML'S WORDS WHERE THEY ARE TRUE (D42; Update 5, Prompt 13g) ──
  *
- * Where the HTML's banner (`SB`) is true of the page, the band shows it as
- * the HTML draws it: "Section guide", the title, its sentence, "✦ Ask Costume
- * AI" and Hide, and its three tiles (lib/section-banners.ts). Where a sentence
- * still claims something this app does not do ("Generate", "lookbooks and
- * posters"), the band keeps the Help panel's three steps (`lib/help.ts`),
+ * Where the HTML's banner (`SB`) is true of the page, the line is its sentence
+ * and the tiles are its three (lib/section-banners.ts), each drawn with the
+ * look's colour icon rather than the computer's emoji. Where a sentence still
+ * claims something this app does not do ("Generate", "lookbooks and
+ * posters"), the line is the first of the Help panel's steps (`lib/help.ts`),
  * written for what the page does today, so it cannot claim more than the page.
  *
  * ── HIDING ──
@@ -29,6 +37,7 @@
  */
 import { useEffect, useState } from 'react';
 
+import { FluentIcon } from './FluentIcon';
 import { navItem } from '../lib/nav';
 import { researchHref } from '../lib/research-tags';
 import { SECTION_BANNERS } from '../lib/section-banners';
@@ -77,6 +86,8 @@ export function SectionGuide({ page, title, steps, member = true }: {
   const tagged = useTagged(page, member && at !== undefined && at.href !== undefined && !at.href.startsWith('/admin'));
   const banner = SECTION_BANNERS[page];
   const shownTitle = banner?.title ?? title;
+  /* One sentence: the HTML's where it is true, else where to start (the Help panel keeps all three steps). */
+  const line = banner?.line ?? steps[0] ?? '';
   return (
     <section
       className={banner === undefined ? 'sguide' : 'sguide sguide--banner'}
@@ -88,26 +99,17 @@ export function SectionGuide({ page, title, steps, member = true }: {
       data-research={tagged.state === 'ok' ? (tagged.count > 0 ? 'tagged' : 'none') : tagged.state}
     >
       <style>{`html[data-guides-hidden~="${page}"] .sguide[data-sguide="${page}"]{display:none}`}</style>
-      <div className="sguide__head">
-        <span className="sguide__kicker">{banner === undefined ? 'Guide' : 'Section guide'}</span>
-        <b className="sguide__title">{shownTitle}</b>
-      </div>
-      {banner === undefined ? (
-        <ol className="sguide__steps">
-          {steps.map((step) => <li key={step} className="sguide__step">{step}</li>)}
-        </ol>
-      ) : (
-        <>
-          <p className="sguide__line" data-testid="section-guide-line">{banner.line}</p>
-          <ul className="sguide__tiles" aria-label={`${shownTitle}, in three parts`}>
-            {banner.tiles.map(([icon, caption]) => (
-              <li key={caption} className="sguide__tile" data-testid="section-guide-tile">
-                <span className="sguide__tile-icon" aria-hidden="true">{icon}</span>
-                <small>{caption}</small>
-              </li>
-            ))}
-          </ul>
-        </>
+      <b className="sguide__title">{shownTitle}</b>
+      <p className="sguide__line" data-testid="section-guide-line">{line}</p>
+      {banner === undefined ? null : (
+        <ul className="sguide__tiles" aria-label={`${shownTitle}, in three parts`}>
+          {banner.tiles.map(([icon, caption]) => (
+            <li key={caption} className="sguide__tile" data-testid="section-guide-tile">
+              <span className="sguide__tile-icon" aria-hidden="true"><FluentIcon name={icon} size={16} /></span>
+              <small>{caption}</small>
+            </li>
+          ))}
+        </ul>
       )}
       <div className="sguide__acts">
         {tagged.state === 'ok' && tagged.count > 0 ? (

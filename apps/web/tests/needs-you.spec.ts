@@ -42,3 +42,33 @@ test('Home says nothing is waiting, then lists the unmeasured character and open
   await page.getByTestId('bell-button').click();
   await expect(page.getByTestId('needs-you-short').locator(`[data-item="${character}"]`)).toBeVisible();
 });
+
+/*
+ * Before the deploy, 23 November 2026: a hire request in Needs you had nothing to click. It now opens on
+ * Community, where the request is listed with its words and marked as the one opened.
+ */
+test('a hire request in Needs you opens on Community, marked, with the asker’s words', async ({ page, context }) => {
+  const org = await seedOrg('needs-hire');
+  const asker = await seedOrg('needs-hire-asker');
+  await useSession(context, org);
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  let request = '';
+  try {
+    request = (await sql<{ id: string }[]>`insert into hire_requests (poster_org_id, requester_org_id, requester_user_id, requester_name, profile_name, message, status)
+      values (${org.orgId}, ${asker.orgId}, ${asker.userId}, 'Dragutin Milosavljevic', 'Vesna', 'Six weeks of costume sketches, from January.', 'new') returning id`)[0]?.id ?? '';
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await page.goto('/home');
+  const source = page.getByTestId('needs-you').locator('[data-source="hires"]');
+  await expect(source).toHaveAttribute('data-state', 'ok');
+  const link = source.locator(`[data-item="${request}"]`).getByTestId('needs-link');
+  await expect(link).toHaveAttribute('data-identity', request);
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/graphic-designers\\?request=${request}$`));
+  await expect(page.getByTestId('hire-request')).toHaveCount(1);
+  const row = page.locator(`[data-testid="hire-request"][data-request="${request}"]`);
+  await expect(row).toHaveAttribute('aria-current', 'true');
+  await expect(row).toContainText('Six weeks of costume sketches, from January.');
+  await expect(row).toBeInViewport();
+});

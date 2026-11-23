@@ -268,10 +268,14 @@ async function techPacks(tx: OrgTx, m: Membership): Promise<NeedSource> {
   return toSource('techpacks', rows);
 }
 
+/**
+ * A hire request has no entity kind of its own, so `kind` stays null; its `id` is the request's, which the
+ * page opens it by (before the deploy, 23 November 2026: it was null, and the item had nothing to open).
+ */
 async function hires(tx: OrgTx): Promise<NeedSource> {
   const rows = await tx<Row[]>`
     select h.id::text as key, h.requester_name || ' wants to hire you' as what, h.profile_name as label, null::text as kind,
-      null::text as id, null::text as parent, null::text as "where", h.created_at as since, count(*) over ()::int as total
+      h.id::text as id, null::text as parent, null::text as "where", h.created_at as since, count(*) over ()::int as total
     from hire_requests h where h.poster_org_id = app.current_org() and h.status = 'new'
       and not app.user_disabled(h.requester_user_id)
     order by h.created_at desc, h.id desc limit ${NEED_LIMIT}`;

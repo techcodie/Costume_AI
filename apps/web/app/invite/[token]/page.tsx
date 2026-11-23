@@ -35,7 +35,7 @@ export default async function Invite({ params }: { params: Promise<{ token: stri
   if (roles === null) return <AccountPage title={title}><p role="alert">The studio could not be reached. Refresh to try again.</p></AccountPage>;
   return (
     <AccountPage title={title}>
-      <AccountForm roles={roles} tab="signup" persona={inv.persona} next="/home"
+      <AccountForm roles={roles} tab="signup" persona={inv.persona} next="/"
         invitation={{ token, persona: inv.persona, email: inv.email, inviter: inv.inviter, production: inv.production, organisation: inv.organisation }} />
     </AccountPage>
   );

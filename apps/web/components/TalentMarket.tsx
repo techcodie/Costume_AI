@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { money } from '../lib/money';
+import { talentChanged } from '../lib/talent-events';
 import { addedBy } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { LineArt } from './LineArt';
@@ -102,6 +103,8 @@ export function TalentLibrary(): React.ReactElement {
       skills: draft.skills.split(',').map((x) => x.trim()).filter((x) => x !== '') }) });
     if (!r.ok) { setError(await errorOf(r, 'Not saved.')); return; }
     setAdding(false); setDraft({ name: '', role: 'graphic_design', headline: '', skills: '', rateNote: '', city: '' }); setError(null); await load();
+    // "Shared with every studio" lists the same people: it reads again (lib/talent-events.ts).
+    talentChanged();
   };
   return (
     <div className="dhome__stack" data-testid="talent">

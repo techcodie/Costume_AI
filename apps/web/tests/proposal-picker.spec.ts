@@ -35,7 +35,8 @@ test('the gold pill opens a dialog of every production — 205 of 205 — and ch
 
   await page.goto('/designer');
   const pill = page.getByTestId('workspace-proposal');
-  await expect(pill).toHaveText(/Prepare a proposal/);
+  // The pill reads "Proposal", as preview36's last layer words it (design 18016); its dialog is "Prepare a proposal".
+  await expect(pill).toHaveAccessibleName('Proposal');
   await pill.click();
   // The open one: Designer House's tab row has a picker of its own, closed, on this page too.
   const dialog = page.locator('[data-testid="proposal-picker-dialog"][open]');

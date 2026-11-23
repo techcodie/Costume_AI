@@ -57,9 +57,20 @@ const OPENS_IN_PORTAL: Partial<Record<string, (id: string) => string>> = {
   proposals: (id) => `/portal/house/${encodeURIComponent(id)}`,
 };
 
+/**
+ * WHERE AN ITEM WITH NO ENTITY KIND OPENS, by its record's id (before the deploy,
+ * 23 November 2026). A hire request is not a kind of record the registry links
+ * to; it is read under Community's hire requests, where the studio's published
+ * freelancers are. Before this its item had nothing to click.
+ */
+const OPENS_ON_PAGE: Partial<Record<string, (id: string) => string>> = {
+  hires: (id) => `/graphic-designers?request=${encodeURIComponent(id)}`,
+};
+
 function Item({ item, source }: { item: NeedItem; source: string }): React.ReactElement {
   const kind = item.kind !== null && isEntityKey(item.kind) ? item.kind as EntityKey : null;
   const portal = OPENS_IN_PORTAL[source];
+  const onPage = OPENS_ON_PAGE[source];
   return (
     <li className="needs__item" data-testid="needs-item" data-item={item.key}>
       <span className="needs__what">{item.what}</span>
@@ -72,6 +83,8 @@ function Item({ item, source }: { item: NeedItem; source: string }): React.React
         )
         : kind !== null && item.id !== null
         ? <EntityChip kind={kind} identity={item.id} label={item.label} parent={item.parent} testid="needs-chip" />
+        : kind === null && item.id !== null && onPage !== undefined
+        ? <Link className="needs__link" href={onPage(item.id)} data-identity={item.id} data-testid="needs-link">{item.label}</Link>
         : item.key.startsWith('limit:') || item.key === 'trial'
           ? <Link className="needs__link" href="/plans">{item.label}</Link>
           : <span className="needs__label">{item.label}</span>}

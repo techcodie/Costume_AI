@@ -17,15 +17,16 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { GROUPS, PORTAL_GROUP } from '../lib/nav';
-import { EVERY_ROLE_TOOLS, visibleNavKeys } from '../lib/role-nav';
+import { EVERY_ROLE_TOOLS, sidebarFor } from '../lib/role-nav';
 import { pageReady, seedOrg, type Seeded } from './fixtures';
 import { browserFor, guestOf, memberOf } from './journeys/people';
 import { withOwner } from './moodboard-helpers';
 
 /** The API's sentence for a guest outside the allowlist (apps/api/src/auth/guests.ts GUEST_REFUSED). */
 const GUEST_REFUSED = 'This part of the studio is not open to your role on this production.';
-const DRAWN = new Set([...GROUPS.flatMap((g) => g.items.map((i) => i.key)), ...PORTAL_GROUP.items.map((i) => i.key)]);
+/** The keys a sidebar draws for this account, from lib/role-nav.ts — never a copy. */
+const drawnFor = (persona: string, membershipRole: string): string[] =>
+  sidebarFor(persona, membershipRole).flatMap((g) => g.items.map((i) => i.key)).sort();
 
 async function character(org: Seeded): Promise<string> {
   return withOwner(async (sql) => (await sql<{ id: string }[]>`
@@ -62,7 +63,7 @@ test.describe('a guest is offered only what a guest can use', () => {
     test(`a ${persona} guest: every sidebar link opens, and nothing the API refuses is offered`, async ({ browser }) => {
       const org = await seedOrg(`guest-${persona}`);
       const who = await guestOf(org, { name: `Guest ${persona}`, persona, role, characterId: role === 'cast' ? await character(org) : null });
-      const expected = [...(visibleNavKeys(persona, 'guest') ?? [])].filter((k) => DRAWN.has(k)).sort();
+      const expected = drawnFor(persona, 'guest');
       expect(expected, 'a guest with nothing to open').toContain('discussion');
       const { page, close } = await browserFor(browser, who);
       try {
@@ -94,6 +95,43 @@ test.describe('a guest is offered only what a guest can use', () => {
       await expect(page.getByTestId('room-no-groups')).toBeVisible();
       await expect(page.getByTestId('room-new')).toHaveCount(0);
     } finally { await close(); }
+  });
+
+  /* Before the deploy, 23 November 2026: the room told a guest to "switch production in the bar above", which a guest's bar does not offer. */
+  test('a guest’s Discussion room says how a guest reaches another production — not by the bar', async ({ browser }) => {
+    const org = await seedOrg('guest-room-words');
+    const who = await guestOf(org, { name: 'Guest Words', persona: 'crew', role: 'crew' });
+    const { page, close } = await browserFor(browser, who);
+    try {
+      // On one production: nothing to switch to, and nothing offered.
+      await page.goto('/discussion');
+      await pageReady(page);
+      const notice = page.getByTestId('room-connected');
+      await expect(notice).toContainText('These are the groups for');
+      await expect(notice).not.toContainText('bar above');
+      await expect(page.getByTestId('room-productions')).toHaveCount(0);
+
+      // On two: the row of their productions is above, and the notice points to it.
+      const second = await withOwner(async (sql) => {
+        const id = (await sql<{ id: string }[]>`insert into projects (org_id, title) values (${org.orgId}::uuid, 'Second Production') returning id`)[0]?.id ?? '';
+        await sql`insert into project_members (org_id, project_id, user_id, role) values (${org.orgId}::uuid, ${id}::uuid, ${who.userId}::uuid, 'crew')`;
+        return id;
+      });
+      await page.goto('/discussion');
+      await pageReady(page);
+      await expect(page.getByTestId('room-production')).toHaveCount(2);
+      await expect(page.locator(`[data-testid="room-production"][data-project="${second}"]`)).toBeVisible();
+      await expect(notice).toContainText('choose another of your productions above');
+      await expect(notice).not.toContainText('bar above');
+    } finally { await close(); }
+
+    // A member of the studio still switches production in the bar, and is told so.
+    const member = await browserFor(browser, org);
+    try {
+      await member.page.goto('/discussion');
+      await pageReady(member.page);
+      await expect(member.page.getByTestId('room-connected')).toContainText('switch production in the bar above');
+    } finally { await member.close(); }
   });
 
   test('a guest sends Customer care both ways, from the strip and the page', async ({ browser }) => {
@@ -136,10 +174,34 @@ test('a role with a studio of its own has the four every role gets, and each ope
   try {
     await page.goto('/home');
     await pageReady(page);
-    const expected = [...(visibleNavKeys('production', 'designer') ?? [])].filter((k) => DRAWN.has(k)).sort();
+    const expected = drawnFor('production', 'designer');
     const links = await sidebarLinks(page, expected.length);
     const tools = links.filter((l) => (EVERY_ROLE_TOOLS as readonly string[]).includes(l.key));
     expect(tools.map((l) => l.key).sort()).toEqual([...EVERY_ROLE_TOOLS].sort());
     await eachOpens(page, tools);
+  } finally { await close(); }
+});
+
+/*
+ * A REFUSAL IS NOT AN OUTAGE (before the deploy, 23 November 2026). A production's own pages are the
+ * costume team's, and the API refuses a guest there (403). Drawn as "Cannot reach the breakdown service",
+ * that told a production house to start an API that was running; it is now said as what it is, with the
+ * way to the production that is theirs — the house's portal.
+ */
+test('a production house that opens a production’s own pages is told they are not open to it, and led to its portal', async ({ browser }) => {
+  const org = await seedOrg('guest-project-page');
+  const who = await guestOf(org, { name: 'Guest House', persona: 'production', role: 'production_house' });
+  const { page, close } = await browserFor(browser, who);
+  try {
+    for (const path of [`/projects/${org.projectId}`, `/projects/${org.projectId}/cast`]) {
+      await page.goto(path);
+      await pageReady(page);
+      await expect(page.getByTestId('project-no-access'), `${path} does not say it is not open`).toBeVisible();
+      await expect(page.getByTestId('api-unreachable'), `${path} draws the refusal as an outage`).toHaveCount(0);
+      await expect(page.getByTestId('project-no-access-way')).toHaveAttribute('href', `/portal/house/${org.projectId}`);
+    }
+    await page.getByTestId('project-no-access-way').click();
+    await expect(page).toHaveURL(new RegExp(`/portal/house/${org.projectId}$`));
+    await expect(page.getByTestId('house-tab-looks')).toBeVisible();
   } finally { await close(); }
 });

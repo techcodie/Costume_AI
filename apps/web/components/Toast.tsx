@@ -53,6 +53,13 @@ const NOT_A_SAVE = [
   /\/edits$/,
   /\/threads\/read$/,
   /^\/api\/pinterest\//,
+  // Writes a page makes by itself, which nobody asked to save (the look, more
+  // cinematic and calmer — 23 Nov 2026): opening a record puts it in your
+  // recent items (RecordVisit), and the helper notes the sections it has
+  // greeted you on (CostumeAiHelper's `ask.seen`). Each put "Saved" on screen
+  // as a page loaded.
+  /^\/api\/me\/recent$/,
+  /^\/api\/me\/preferences\/ask\.seen$/,
 ];
 
 function isSave(url: URL, method: string): boolean {

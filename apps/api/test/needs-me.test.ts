@@ -138,6 +138,12 @@ describe('Needs you lists exactly what is waiting', () => {
     expect(keys(n, 'unmeasured')).toEqual([]);
   });
 
+  it('a hire request names itself as the record it opens (before the deploy, it opened nothing)', async () => {
+    const items = (await needs('alice')).sources.find((s) => s.key === 'hires')?.items ?? [];
+    expect(items).toHaveLength(1);
+    expect(items.map((i) => [i.key, i.kind, i.id])).toEqual([[ids['hire'], null, ids['hire']]]);
+  });
+
   it('for the production house, the proposal waiting for its decision', async () => {
     const n = await needs('hugo');
     expect(keys(n, 'proposals')).toEqual([ids['proposal']]);

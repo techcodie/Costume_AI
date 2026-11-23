@@ -5,6 +5,8 @@
  * to the client for filtering.
  */
 import { PageShell } from '../../components/PageShell';
+import { SectionTabs } from '../../components/SectionTabs';
+import { MOOD_TABS } from '../../lib/designer-nav';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { DesignRequestsIndex } from '../../components/DesignRequestsIndex';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -53,6 +55,8 @@ export default async function DesignRequestsPage(): Promise<React.ReactElement> 
             )}</span>}
     >
 
+    {/* A tab of Mood board, where each request starts from a picture (navigation as preview36). */}
+    {session === null ? null : <SectionTabs tabs={MOOD_TABS} active="requests" label="Mood board" testid="mood-tab" />}
     {session === null ? (
       <NoSession />
     ) : unreachable ? (

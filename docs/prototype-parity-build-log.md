@@ -8144,3 +8144,655 @@ apps/web: measurement-drag-commits, each test three times                 2 fail
   - the plan page and Scene Studio's column show one draft's payments against the whole allocation;
   - `StaleBanner`'s buttons push `/scene` sideways at 320px;
   - Shiprocket's sign-in answer has not been seen from a real account.
+
+## Before the deploy — the user-visible fixes (23 November 2026)
+
+**Scope (the user, 23 November).** `main` is being deployed, and every known user-visible bug in the "Found, not
+fixed" lists above was to be fixed first. Ten were named. Each was checked against the code before anything
+changed; each fix is its own commit, with a test and a mutation check. No migration was needed.
+
+**The branch.** `web/deploy-fixes-ui`, from `47c45891` (`main`, the merged #51), in its own worktree. Docker
+project `pvz` (Postgres 5723), Playwright on 3512–3514, every browser run under the shared lock. Not pushed.
+
+### Item by item (each checked against the code first)
+
+| # | what a person saw | what the code did | the fix | test |
+|---|---|---|---|---|
+| 1 | The house's and the cast's posters said "Production" | `/v1/portal/house` and `/v1/portal/cast` selected `p.format as content_type`: the legacy free text (0074 calls it unread), which a production made in the app never has | Both read `projects.content_type` and its label (`left join content_types`), as `portal-house.ts` does; the label is a new optional field, `contentLabel`, shown on the posters | `portals.test.ts`: key and label from both routes, the legacy text set and not read, nothing named when unset · `portals.spec.ts`: each poster reads "Feature Film" |
+| 2 | A house's list could say "Proposal: draft" | `/v1/portal/house` read every proposal | It reads `status in ('sent', 'accepted', 'declined')`, as the house's production read does | `portals.test.ts`: a draft reads `null`, then `sent` once sent |
+| 3 | A house opening `/projects/<id>` read "Cannot reach the breakdown service" | `ProjectFrame` drew every failed read but a 404 as `ApiUnreachable`, and the API refuses a guest there (403) | A 403 says "NOT OPEN TO YOUR ROLE — This production's own pages are for its costume team", with a link to the production in the person's own portal (by the account's role: a house's workspace, an actor's projects, a reviewer's looks; otherwise Home). Every production tab goes through `ProjectFrame` | `guest-pages.spec.ts`: two tabs, no outage panel, the link opens the house's workspace |
+| 4 | On a phone a long button label pushed the page sideways; the stale-parse banner's second button ended at 508px on a 320px window | `.button` is `white-space: nowrap` at a fixed `height: 40px`; `.stale-banner .button` adds its own `nowrap` in a one-row flex | Below 700px only, the shared button may wrap (`max-width: 100%; height: auto; min-height: 40px; padding-block: 8px`), compact 36px, a finger's 44px kept; the banner's row wraps, its words keeping the first row. In `look.css`, straight after the shared button rules | `buttons-wrap-on-a-phone.spec.ts`: a long label wraps inside 320px with no sideways scroll; a short one stays 40px; at 1440px a normal button is 40px and `nowrap`, a compact one 36px, and the long label one 40px line; the banner and both its buttons inside 320px, its words wider than 160px |
+| 4b | `/scene` still scrolled 47px sideways at 320px, banner or none (found while measuring 4) | A hidden glossary tooltip (`Term.tsx`, `.term__tip`) was laid out at full width beside the story-day line's "open transition" | Hidden, the tooltip is `transform: scale(0)`; shown, it is drawn as before (`ux.css`) | `hidden-tooltip-takes-no-room.spec.ts`: `/scene` at 320px does not scroll sideways; the tooltip shows on focus |
+| 5 | The Image workspace showed "No image provider key is configured. Set IMAGE_API_KEY…" | `image-generations.ts` answered 503 with the error class's operator sentence | It answers "Image generation is not set up for this studio yet, so no picture can be generated." (`IMAGE_WORKSPACE_NOT_SET_UP`); code and status unchanged | `image-generations.test.ts`: with no provider, 503 with that sentence, no setting named, nothing spent |
+| 6 | A guest was told to "switch production in the bar above" | `DiscussionRoom` said it to everyone | An optional `otherProductions` (default `'menu-bar'`, as before): a guest on several productions is pointed to the row above the room; on one, and in a house's workspace, the notice only names whose groups these are | `guest-pages.spec.ts`: one production, no switch offered; two, the row and its words; a member, the bar |
+| 7 | Signed out, the payment voucher page was a `<main>` inside a `<main>` | `/budget/voucher/[id]` wrapped `NoSessionPrint`, itself a `<main>` | It returns the refusal alone | `reachability.spec.ts`: every signed-out print route has exactly one `<main>` |
+| 8 | A hire request under Needs you had nothing to open | The `hires` source sent `kind: null, id: null`, and no screen showed a received request | The source sends the request's own id (kind stays null); Needs you links it to `/graphic-designers?request=<id>`; Community lists the hire requests to the studio's freelancers at the top — who asked, for whom, when, their words — marking and scrolling to the one opened (`HireRequests.tsx`, drawn only when there is one) | `needs-me.test.ts`: the item names the request · `needs-you.spec.ts`: Home, the link, the request marked and in view with its words |
+| 9 | After "+ Add person", "Shared with every studio" did not list the person until Community was opened again | The two panels each read the list once | Creative Talent says when it changed the list (`lib/talent-events.ts`, a browser event) and the shared panel reads again | `talent-market.spec.ts`: the new person's row, by the id the server answered, appears with no reload |
+| 10 | At 1280px More sometimes did not open (J.5) | An open panel closed on every `scroll` event, captured from anywhere | A panel closes on a scroll only when its button has moved; a resize still closes it | `menu-more-opens.spec.ts`, below |
+
+**Item 10, reproduced before it was fixed** (`menu-more-opens.spec.ts`, 1280 × 640, each entry by its
+`menu-more-<key>` test id):
+
+- From the top of `/home`: More opens. Green in every run.
+- From `/home` scrolled to its end: green in run 1, red in run 2 — `aria-expanded` read `"false"` after the click.
+- J.5's own path (More → Community, "+ Add person", then More → Freelance gigs): red in run 2 with the journey's
+  signature. `expect(menu-more-gigs).toBeVisible()` passed, then the click found the entry "not visible" until
+  the timeout. The panel had opened and closed.
+- Made certain: scroll the window back to the bar and press More in one task, then read only after two frames,
+  once that scroll's event has been delivered (a read straight after the press sees the panel open either way).
+  Red on the unfixed code. A box scrolling inside the page closed it too: red.
+- The cause: `MenuBar.tsx` closed an open panel on every `scroll` event. The bar is not sticky, so pressing
+  More from further down a page first brings the window back to it, and when that scroll's event arrived after
+  the panel opened, it closed the panel. A trackpad still gliding does the same, and so did any inner scroller.
+
+### Decisions, and why
+
+1. **One meaning per name across the portal routes (item 1).** `contentType` now holds the content type's key
+   in `/v1/portal/house` and `/v1/portal/cast`, as it already did in the house's production read; the label is
+   the new optional `contentLabel`. The field used to hold the legacy text, and the two posters were its only
+   readers; both now show the label.
+2. **The refusal links to the person's own way in (item 3)**, by the account's role, read only on that path.
+   A link to Home alone was simpler, and left a house one page further from its answer.
+3. **The button wraps below 700px only (item 4).** "No change at desktop widths" was the requirement, and a
+   wrapping button in a crowded desktop row would share the shrinking with its neighbours and break onto two
+   lines where it never had to. So desktop is untouched by construction, and proven at 1440px. The rule sits
+   before every screen's own button rules, so a screen that sizes its buttons still wins. The two places
+   that meant one line or a size are restored: the file chooser's ellipsis and the families' 40px actions. A
+   finger's 44px target is restated for coarse pointers, which the new minimum would otherwise undercut.
+   `text-align` is left alone, so a left-aligned button stays left-aligned.
+4. **The tooltip is its own commit (4b).** The banner's test first measured the whole page, which was still
+   367px wide; a diagnostic listed every element past the edge, and the only one outside a scroller was a hidden
+   glossary tooltip, banner or none. The banner's spec now measures the banner, and the page is the tooltip
+   spec's. Scaling the hidden tip to nothing keeps the fade a `display: none` would lose.
+5. **Plain words in the API (item 5)**, as `hairstyles.ts` already did, so every caller gets them; the
+   operator's sentence stays in the error class for the log.
+6. **An optional prop with its default unchanged (item 6):** `DiscussionRoom` is shared, and a member's notice
+   reads as before.
+7. **One `<main>` on every signed-out print route (item 7)**, asserted for all of them, not only the voucher.
+8. **Where a hire request opens (item 8).** No screen showed a received request, so the link needed somewhere
+   to land: Community, where the studio publishes its freelancers. Hire requests are not added to the entity
+   registry (a shared surface, and a request has no page of its own); Needs you maps the `hires` source to
+   Community by the request's id. The list sits at the top of Community and draws nothing when there is no
+   request: at the bottom, panels still loading above it pushed the opened request back out of view (run 1).
+   There is no Accept or Decline, because nothing in the API changes a request's status.
+9. **A browser event for the talent list (item 9):** the talent routes publish no live event, and only this
+   page draws the list twice. Its name lives in `lib/talent-events.ts`, so `SharedBoards.tsx` does not pull
+   `TalentMarket.tsx` into the Marketplace's and the moderation queue's pages.
+10. **More closes when its button moves, not on any scroll (item 10).** The panel is `fixed` at the button,
+    so a real move must still close it, and does (asserted). A resize still closes it.
+11. **Each commit can be dropped or merged alone.** In a throwaway worktree, every commit reverted cleanly on
+    the branch and cherry-picked cleanly onto `47c45891`. Items 1 and 2 touch neighbouring lines of one query,
+    which a three-way merge keeps apart. Item 8's list moved into a file of its own for this reason: in
+    `SharedBoards.tsx` it sat beside item 9's import.
+
+### Mutation checks (each broke the fix, went red at its own assertion, and was restored)
+
+The API halves, one at a time, with vitest (each restored from a copy and `cmp`-checked):
+
+- Item 1, `/v1/portal/house` reading `p.format as content_type` again: `- "series"` / `+ "Legacy words nobody
+  reads"`, `Tests  1 failed | 14 passed (15)`.
+- Item 2, the status filter removed: `- null` / `+ "draft"`, `Tests  1 failed | 15 passed (16)`.
+- Item 5, `message: error.message` again: received "No image provider key is configured. Set IMAGE_API_KEY …",
+  `Tests  1 failed | 7 skipped (8)` (the one test, by name).
+- Item 8, `null::text as id` again: `Tests  1 failed | 4 passed (5)`.
+
+The web halves all at once, in one build — each break visible only to its own test — over the eight specs
+(`14 failed · 220 passed (7.5m)`; the fourteen were exactly these, and the tree was restored with `git checkout`):
+
+| item | the break | went red with |
+|---|---|---|
+| 1 | posters show `contentType` | `portal-production-type` expected "Feature Film", received "feature" (both portal tests) |
+| 3 | a 403 drawn as an outage | `/projects/<id> does not say it is not open` — `project-no-access` not found |
+| 4 | the phone rule unreachable | "the long label runs past the window" (579 > 320); "reparse runs past the 320px window" (508 > 320) |
+| 4b | the hidden tip full size | "/scene scrolls sideways at 320px (367 > 320)" |
+| 6 | every guest told to use the bar | `room-connected` expected not to contain "bar above" |
+| 7 | the second `<main>` back | "/budget/voucher/… has other than one `<main>`" — expected 1, received 2 |
+| 8 | the `hires` link removed | `needs-link` not found |
+| 9 | the add never says so | `publish-row` expected 1, received 0 |
+| 10 | every scroll closes again | the deterministic and inner-scroll tests, `aria-expanded` "false"; from a page scrolled down, "false"; J.5's path, the click timing out on a hidden entry |
+
+### Not changed, and why
+
+- `StaleBanner.tsx` and `StoryDayHeader.tsx` (Scene Studio's, Ritik's): both fixed through the shared
+  stylesheets, the components untouched.
+- No body file, no `packages/` file, no migration.
+
+### Shared surfaces touched
+
+- `apps/web/app/look.css` — the phone rule after the shared button rules (with the stale banner's row), and one
+  rule at the end marking the opened hire request.
+- `apps/web/app/ux.css` — `.term__tip`'s hidden state.
+- `apps/web/components/`:
+  - `MenuBar.tsx` — **a behaviour change**: an open panel closes when its button moves, not on any scroll.
+  - `DiscussionRoom.tsx` — the optional `otherProductions`, its default unchanged.
+  - `NeedsYou.tsx` — the `hires` link.
+  - `ProjectFrame.tsx` — the 403 state.
+  - `Portals.tsx` — the posters' label.
+  - `SharedBoards.tsx` — `CommunityShared` reads again when told.
+  - `TalentMarket.tsx` — says when it changed the list.
+  - `HouseWorkspace.tsx` — passes `otherProductions="none"`.
+  - New: `HireRequests.tsx`, and `lib/talent-events.ts`.
+- `docs/whats-new.md` — one line per fix.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/routes/portals.ts`:
+  - `/v1/portal/house` and `/v1/portal/cast` read `content_type` and its label. `contentType` now carries the
+    key (it was the legacy `format` text), and `contentLabel` is new and optional.
+  - `/v1/portal/house` reads a sent or decided proposal only.
+- `apps/api/src/routes/needs-me.ts` — the `hires` items carry the request's id in `id` (was null); `kind` is
+  still null.
+- `apps/api/src/routes/image-generations.ts` — the 503's message in plain words (new export
+  `IMAGE_WORKSPACE_NOT_SET_UP`); code and status unchanged.
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export`.
+- Tests: `apps/api/test/portals.test.ts`, `needs-me.test.ts`, `image-generations.test.ts`.
+
+### Found, not fixed
+
+- **The moodboard studio's AI edits show the operator's sentence too.** `components/studio/AiApply.tsx` lines
+  82 and 139: "AI edits are not set up: add OPENAI_API_KEY or IMAGE_API_KEY to .env and restart the API." It is
+  the same defect as item 5, on the studio's screen.
+- **A hire request cannot be answered in the app.** Nothing sets `hire_requests.status`: the app role may not
+  update the table (0126), and no function does. So a request stays under Needs you for good. Fixing it needs a
+  function (a migration) and a route, and a decision on what Accept and Decline mean.
+- **`/v1/portal/house` still reads the legacy `projects.production_house` text** for the house's name, where
+  the production read uses `coalesce(production_houses.name, …)`. That name drives the house filter, which
+  shows only when one account is the house of productions with two different names.
+- **Community's Help does not mention hire requests** (`lib/help.ts`, `graphic-designers`); help text is the
+  lead's.
+- **A shown tooltip near a phone's right edge** still reaches past the window while it is shown.
+- **More still closes when the page really moves under it**, for instance a trackpad still gliding after the
+  press. Moving the panel with its button instead would be a design change.
+
+### Runner output (this session)
+
+```
+pnpm typecheck (final tree)                          Tasks:    9 successful, 9 total
+apps/api: portals, needs-me, image-generations,
+          portal-house, guest-allowlist, hairstyles  Test Files  6 passed (6) · Tests  51 passed (51)
+apps/web run 1 (10 files)                            3 failed · 239 passed (5.2m)
+          the stale banner's test measured the whole page (367 > 320: a hidden tooltip, item 4b); the
+          first More test's premise failed (Community scrolls 30px at 640px); the opened hire request was
+          pushed out of view by panels loading above it — each a test or placement fixed before run 3
+apps/web run 2 (diagnostic + More + Needs you)       4 failed · 4 passed (3.8m)
+          the four: item 10 reproduced on the unfixed code (two by J.5's path and a scrolled page,
+          two deterministically)
+apps/web run 3 (fixed code + layout/a11y guards)     32 passed (2.3m)
+apps/web run 4 (every web fix broken at once)        14 failed · 220 passed (7.5m)  — exactly the fourteen above
+apps/web run 5 (all fix specs + guards)             256 passed (4.0m)
+          portals, guest-pages, buttons-wrap-on-a-phone, hidden-tooltip-takes-no-room, reachability,
+          needs-you, talent-market, menu-more-opens, no-page-scrolls-sideways, class-prefixes-are-registered,
+          no-hardcoded-colour, accessibility, help-guides-current, links-from-registry, menu-one-row,
+          narrow-window
+apps/web run 6 (menu-more-opens ×3)                  1 failed · 14 passed (1.1m)
+          the failure was the premise guard, before More was pressed: /home's scroll room read once
+          (171px) while its content was still arriving — a one-shot read, now polled
+apps/web run 7 (menu-more-opens ×3, the guard polled) 15 passed (1.1m)
+          after run 5 only that spec's premise guard changed, so run 5 and run 7 together cover the final tree
+```
+
+## The look, more cinematic and calmer (23 November 2026)
+
+Branch `web/ui-cinematic`, cut from `main` at `47c45891` (verified: `git log -1 main` and the branch's
+merge base). Docker project `pvx` (Postgres 5743, Redis 6689, MinIO 9310/9311, Mailpit 1345/8345), e2e on
+3532/3533/3534, one Playwright run at a time under the shared lock. No migration, no API route, no token
+added. The user's words (23 Nov): "we have to make the UI more more good" — it should feel like a
+Bollywood or Hollywood film-industry app, with animations that never make the site slow; the teacher
+judges the app by its screens. The navigation's structure (which items the sidebar and Menu bar show, their
+order and labels, the theme swatches, the landing redirect) and the shared `.button` wrapping fix belong to
+other branches and were not touched.
+
+**Step 0 — what exists, read from the tree at `47c45891`.**
+
+- Every Designer page opened with the guide band (`SectionGuide.tsx`): a "Guide" or "Section guide"
+  kicker over the page's name, then either the Help panel's three numbered steps or the HTML's sentence
+  with three emoji tiles, and Ask and Hide on a row of their own — about 110px before any content.
+  preview36's final banner layer is one row (`#secBanner` "compact banner", 6388–6391; `SB` and
+  `renderBanner`, 17753–17800; the tiles as small pills, hidden under its 1100px).
+- The connected pieces of Prompt 15 kept their own rules: `.echip`, `.conn`, `.needs`, `.actv`,
+  `.etrail`, `.actr` in `parity.css`, `.pageshell__next` and `.cmdk` in `ux.css` — hard 1px rules,
+  monospaced counts, the palette's current row on the warning colour (`--warn-bg`).
+- The record pages and the desk (`tprof`, `cprof`, `prj`, `desk`, `trq__kpi`): 1px hard rules,
+  filled navy tabs (`.tprof__tab.is-current`), monospaced figures (`.tprof__stat dd`, `.cprof__stats dd`),
+  a 56px empty Menu bar holding the desk's two links, status tiles with a coloured left edge.
+- Motion: hover lifts on a few cards (role cards, content types, ledger cards, look cards, merchandise
+  cards), Budgeting's columns rising, the toast sliding in; the reduced-motion `:root` (durations 1ms) and
+  `ux.css`'s global cap. No View Transition, count-up, shimmer, scroll reveal or loading drawing.
+  `PageSkeleton` was a panel saying "Reading …".
+- Seen in the before shots (dev stack, demo org, 1440px): Budgeting's KPI figures broke across two lines
+  (`₹40,00,` / `000`) in their tiles.
+
+**Checklist**
+
+- [x] 1. The page guide is one calm line — preview36's compact banner (6336–6391, 17753–17800): the
+      section's name, one sentence cut to the row, Ask and Hide; the HTML's three tiles as colour icons from
+      1440px and with their words from 1700px; under 768px the sentence takes a second line of at most two.
+      The steps stay in the Help panel ("How to do it").
+- [x] 2. The connected pieces in the look's shapes: the record chip, the Connected rail, Needs you,
+      Activity, the trail, the actor page, the next-step bar and the ⌘K palette.
+- [x] 3a. The section guide's tiles draw the look's Fluent icons, not the computer's emoji.
+- [x] 3b. The record pages and the desk in the look — a production, a workshop, a character and the desk
+      at `/tailor`, each looked at by eye at 1440px (and the guide and a workshop at 390px). A garment
+      specification gets only its header's character tag: its body is the fitting surface (techcodie's).
+- [~] 4. The cinematic layer — all seven pieces built and tested, with one deliberate limit: the browser's
+      View Transition runs between documents; navigations inside the app (Next swaps the page without a
+      new document) glide by a transform on mount instead (see Decisions).
+- [~] 5. Calm screens wherever this pass touched: one line of guide copy, kicker labels over figures,
+      a figure's words at a reading size, one radius and shadow per kind of panel. What was seen and left
+      is under "Found, not fixed".
+
+**What was looked at.** Before and after screenshots on the dev stack's demo organisation, at 1440px:
+Designer House, Scene Studio, Characters and a character, a production and its Activity, Mood board,
+Merchandise, Budgeting, Tailor Network and a workshop, a garment specification, Billing, Home, and the
+workshop's desk; at 390px Designer House and a workshop; and frames of the count-up mid-roll, a poster under
+the pointer, the shimmer's sweep and the clapperboard. They are in `scratchpad/pvx/shots/`, never committed.
+Each was looked at; what they showed is under Decisions and "Found, not fixed".
+
+**Decisions, and why.**
+
+- The guide's line, where the HTML's sentence is not true of the page, is the Help panel's FIRST STEP,
+  not the page's purpose: the purpose already sits under the title, and repeating it a line lower would be
+  the clutter this removes. The band's `data-words` keeps saying which words it carries.
+- The tiles join the row as icons from 1440px and with their words from 1700px, not from preview36's
+  1100px (which maps to 1280 in the chosen breakpoints): at 1280 the sentence would be left about 150px
+  and read as a stub. At 1440–1699 a tile's words are its tooltip and stay in the page for a screen reader.
+- The tiles' icons are the nearest of the 43 the look ships; nothing new was vendored. ✅ and 👍 both
+  become `page-facing-up` (no tick or thumb is shipped); the full map is in `lib/section-banners.ts`.
+- Old rules are MOVED, not overridden: the guide's rules out of `parity.css` and the Prompt 17 block, the
+  connected pieces out of `parity.css` and `ux.css`, into one new block at the end of `look.css`. Each
+  family is then defined once, and the block can be read or reverted as one thing.
+- The palette's current row is lit with the gold bar on the panel ground, not `--warn-bg`: colour means
+  something (17.2), and a selected search result is not a warning.
+- PAGES GLIDE: `@view-transition { navigation: auto }` gives the browser's own transition between
+  documents (the sidebar named and held still, the page beside it cross-fading as it rises). Inside the app
+  Next swaps the page without a new document, and its own `experimental.viewTransition` needs the
+  experimental React channel (`next/dist/lib/needs-experimental-react.js`); wrapping `router.push` by hand
+  would freeze the old page until the server answers and turn every plain link into a client navigation.
+  So an in-app page's head and body rise 10px into place as they mount (200ms, transform only).
+- WORDS NEVER FADE. The entrance and the scroll reveals move by transform only; only pictures, light,
+  shadows and scrims fade. axe measures a half-transparent sentence as low contrast (the toast's lesson,
+  17.8), and a test can land mid-fade.
+- THE COUNT-UP IS VISUAL ONLY (`components/Tally.tsx`). The digits are the real text from the first
+  frame; the rolling column is a `::before` whose content has an empty alternative (`content: "…" / ""`),
+  so nothing reads it, moved by `transform`, while the real glyph waits at opacity 0 and takes over when
+  the column lands. No script runs. `clip-path: inset(0)` clips each digit's column, because `overflow`
+  would move an inline-block's baseline off the text's.
+- A KPI figure never wraps and shrinks to fit its tile (`container-type: inline-size`, `min(1em, 17cqi)`),
+  which fixes Budgeting's broken figures. A tile whose answer is words ("None recorded") sets them at h3.
+- Reveals are on CARDS ONLY, never on a panel: a transform makes an element the containing block for
+  fixed-position descendants, and a panel may hold a fixed overlay. Scroll-driven (`animation-timeline:
+  view()`), so the compositor runs them; a browser without scroll timelines shows the card as it is.
+- The spotlight and the deeper shadow are layers of their own (`::after`, `::before`) whose OPACITY
+  changes, so a hovered poster animates transform and opacity only — never a shadow repaint.
+- The shimmer is a band in a `::after` of the primary button (navy `.button`, the sidebar's + New Project,
+  the gold pill), which takes `overflow: hidden` to clip it; ghost, danger and secondary buttons, and any
+  disabled one, have none.
+- The celebration is on approving a LOOK only (`Review` in `LookReviewDesk.tsx`, which both the
+  production's Looks tab and the portals render), decorative and hidden from screen readers: the pill's
+  "Approved" and the round's line already say what happened.
+- The page's entrance fills BACKWARDS only: a rise that filled both ways stayed in effect on the page for
+  as long as it lived (the mutation run below showed what that looks like to `getAnimations()`).
+- The celebration's test opens the review by its address (`?character=` and `?look=`, the page's documented
+  way in). Its first version chose from the lists right after load and timed out twice: the trace shows the
+  click landing and the navigation's request answering, and the page not moving on. `looks.spec.ts`, which
+  chooses from the lists after reading their counts, passed in the same run; choosing is its subject, the
+  celebration is this one's.
+- Under reduced motion every piece is TURNED OFF, not merely shortened (`ux.css` already caps durations):
+  `animation: none`, hovered posters do not move, the shimmer layer is not displayed, the rolling column is
+  not drawn, `@view-transition` is `none`, the celebration is not displayed.
+
+**Mutation check** (the rule that matters most here: reduced motion really turns the motion off).
+In one Playwright run (`scratchpad/pvx/e2e-2-mutation.log`, `4 failed`, `2 passed (1.3m)`), two
+mutants at once, each guarded by different tests: the block's reduced-motion rules deleted from
+`app/look.css` (25 lines), and the two new entries deleted from the toast host's list of writes that are
+not a person's save (`components/Toast.tsx`). Both files were then restored with `git checkout --` and
+`git status` showed neither changed. The two tests with motion allowed stayed green.
+
+| broken on purpose | what went red, quoted |
+|---|---|
+| the reduced-motion rules gone | `cinematic.spec.ts:101` — `+ "body": "look-rise"`, `+ "head": "look-rise"`, `+ "shimmer": "block"` where `none` was expected; `cinematic.spec.ts:122` (reduced motion) — `+ "display": "block"` where `"none"` was expected for the celebration; and the existing `accessibility.spec.ts:127` — `Error: /designer` … `+ "look-rise", "look-rise", "look-rise"` where `Array []` was expected: `ux.css`'s cap ends the animations, but a finished one that fills stays on the page, so only turning the motion off passes |
+| the two toast exclusions gone | `no-toast-for-own-writes.spec.ts:23` — `+ "Saved", "Saved", "Saved"` where `Array []` was expected |
+
+**Not in preview36, not built.** The cinematic layer is not in preview36: it is the user's own request
+(23 Nov), built within their rules. Nothing else beyond the design was added.
+
+**Changes to Ritik's areas, for his review.**
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` for the what's-new lines
+  (one line: the `WHATS_NEW` string).
+- Scene Studio: no file of it touched. It inherits the page-entrance rise from the shared CSS (its page
+  head and body rise 10px over 200ms on mount), and nothing else; it carries no guide.
+
+**Shared surfaces touched.**
+
+- `app/look.css` — the Prompt 17 guide-band rules removed (moved), and one block appended: the guide, the
+  connected pieces, the record pages and desk, the cinematic layer, its reduced-motion rules; families
+  `tally`, `clap` and `cheer` registered in the block's own `@prefix` line.
+- `app/parity.css` — the guide's rules and the connected pieces' rules moved out (a comment in each place
+  says where to). `app/ux.css` — `.pageshell__next` and `.cmdk` moved out.
+- `components/SectionGuide.tsx` — the band's markup: no kicker, no steps; the line and the tiles' icons.
+  `lib/section-banners.ts` — each tile names a Fluent icon instead of an emoji (captions unchanged).
+- `components/PageSkeleton.tsx` — the clapperboard (same test id, same "Reading …" status).
+- `components/LookReviewDesk.tsx` — the celebration after an approval is kept (new `components/Cheer.tsx`).
+- KPI figures wrapped in the new `components/Tally.tsx` (their text unchanged): `app/designer/page.tsx`,
+  `components/BudgetOverview.tsx`, `HierarchyLooks.tsx`, `Sections.tsx`, `TailorRequestsInbox.tsx`,
+  `TailorShell.tsx`.
+- `components/Toast.tsx` — two writes added to its list of writes that are not a person's save.
+- Tests: `section-banners.spec.ts` and `themes.spec.ts` (the guide's line instead of its three steps, and
+  the steps in the Help panel); new `cinematic.spec.ts` and `no-toast-for-own-writes.spec.ts`.
+- `docs/whats-new.md` — seven lines.
+
+**Found and fixed: "Saved" on every page.** Most before shots carried a "Saved" toast with nothing saved.
+A failed test's trace showed why: opening a record posts it to your recent items (`POST /api/me/recent`,
+`RecordVisit`) and the helper notes the sections it has greeted you on (`PUT /api/me/preferences/ask.seen`),
+and the toast host says "Saved" for every successful write not on its list of writes that are not a
+person's save — which neither was. Both are now on the list (`components/Toast.tsx`, its documented
+mechanism), and `no-toast-for-own-writes.spec.ts` records every toast while a production is opened and
+expects none (its mutation is in the table above).
+
+**Found, not fixed.**
+
+- **Typewriter type is left in Scene Studio's own family** (`sheet-bar`, "CONTACT SHEET 14 scenes"), which
+  Mood board ("NEW BOARD", "BOARDS 2 boards") and Merchandise ("NEW COLLECTION") reuse, and in Mood board's
+  "Customize" pills and "2 of 2 images available". Restyling `sheet-bar` would restyle Scene Studio.
+- **A character's Overview repeats its hero**: a "← Roster / <name> / Scenes · Speaking · Costumes" card
+  sits under a hero that already names the character and counts its scenes and costumes. Only its
+  Speaking count is new there.
+- **A workshop's page has "‹ Back to Tailor Network"** under a breadcrumb whose Back does the same.
+- **Designer House shows "Prepare a proposal" twice on one screen** — the gold pill in the Menu bar and a
+  navy button beside the tabs — and its Recent activity lists every record, about 35 rows, with dates in
+  the monospaced face.
+- **The palette is reached by ⌘K and the Menu bar's Search only**; the next-step pill and chips now read as
+  buttons, which is right, but `NextStepBar`'s arrow is a line icon while the look's other arrows are
+  text (→). Cosmetic.
+- **`/measurements/specs/[id]` is over the 250 kB route budget**: 256.3 kB on `main` (`47c45891`, built
+  here) and 256.2 kB on this branch. It is the body specification page, techcodie's area; this pass changes
+  no route by more than 0.3 kB.
+
+**Runs** — every line copied from its runner in this session; the e2e runs one at a time under the shared
+lock, a red run's `test-results/` copied beside its log before anything re-ran.
+
+```
+pnpm --filter @costume/web typecheck        (after each part; tsc --noEmit, no output)
+pnpm typecheck (root, at the end)
+ Tasks:    9 successful, 9 total
+apps/web playwright, e2e-1 (the tree at ce5930e1 — b0f780a6's two CSS lines were committed while it built — 30 files: no-hardcoded-colour class-prefixes-are-registered
+         breakpoints-are-the-chosen-four tokens-mirror-the-stylesheet fluent-icons help-guides-current
+         no-model-claims accessibility no-page-scrolls-sideways section-banners themes cinematic
+         command-palette palette-search connected-rails needs-you activity-feed one-way-facts looks portals
+         designer-home budget-overview sections tailor-desk tailor-board tailor-filters tailor-profile
+         tailor-sends ask research)
+  2 failed
+    tests/cinematic.spec.ts:122:5 › the cinematic layer › approving a look bursts one short celebration, which clears itself
+    tests/cinematic.spec.ts:122:5 › the cinematic layer › approving a look draws no celebration under reduced motion
+  114 passed (8.4m)
+         the two failures: the spec's own race (it chose from the lists right after load; see Decisions) —
+         now opened by the review's address; evidence in scratchpad/pvx/e2e-1-cheer-failure/
+apps/web playwright, e2e-2 (the two mutants applied; see Mutation check): cinematic no-toast-for-own-writes
+         accessibility:127
+  4 failed
+  2 passed (1.3m)
+apps/web playwright, e2e-3 (1cbbf1ad, with this section, the what's-new lines and the regenerated guides on disk): cinematic ×4, no-toast-for-own-writes ×1,
+         class-prefixes-are-registered ×2, no-hardcoded-colour ×2, breakpoints-are-the-chosen-four ×2,
+         help-guides-current ×1, accessibility ×4 (axe in both themes, tooltips, reduced motion),
+         no-page-scrolls-sideways ×1, section-banners ×1, themes ×7, tailor-compare ×2, tailor-profile ×17
+  44 passed (2.7m)
+pnpm perf:budget -- --dist .next-e2e --url http://localhost:3532   (e2e-3's build, `next start`, under the lock)
+  JavaScript per route (gzipped, kB of 1,000 bytes), budget 250 kB — 208 routes
+    largest  /measurements/specs/[id] 256.2 kB
+    median   176.4 kB
+    over budget: 1
+  Sign-in LCP on throttled 4G, budget 2500 ms — 3 loads: 1844 ms, 1824 ms, 1828 ms
+    median 1828 ms, LCP element: h1.gate__title
+         (no API and no fake poster server were running, so the reel plays and the title is the LCP element)
+main (47c45891) built into .next-base in a scratch worktree, each route compared by the perf-budget method
+  routes: 208; change per route: min -0.1 kB, max 0.3 kB
+  over 250 kB on A: 1; on B: 1
+    /measurements/specs/[id]  256.3 → 256.2 kB
+```
+
+**Not run on this branch** (the user's build-first decision; the lead runs everything once after
+integrating): the full web suite, the body suite (no body file changed), the API, db, parser and llm
+suites (the one API change is the regenerated guides string, which `help-guides-current` checks), the
+visual tour, `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).
+
+## Navigation as preview36 (23 November 2026)
+
+Branch `web/nav-as-preview36`, from `47c45891` (`main`). No migration. Docker project `pvn` (5733 / 6679 /
+9300–9301 / 1335 / 8335, on its own subnet: the machine's default address pools were full), e2e on 3522–3524.
+
+**The user's words (23 November).** The app has lots of new features in the sidebar; at last it must have the same
+sidebar as preview36; what was built is good, so keep it in between the features, wherever its place is; merge what is
+mergeable; and the app must not open on the dashboard page.
+
+### Step 0 — what existed, read from the tree and from preview36 rendered
+
+preview36 was rendered per role with `enterDemo(<role>)` and read after every layer had run (the scratch dump
+script): each role's visible `.nav-section`s, every visible link **and button** of `.top-nav`, each dropdown's
+`#tnSub` chips, and `ROLE_DEFS[role].home`.
+
+- **The designer's sidebar** (`lib/nav.ts` `GROUPS`) had preview36's 31 items, with four differences: Video
+  transcription was last in My Space (preview36: third, after Tailor Requests); the group read "Design Studio"
+  (preview36: "Design Studio / Create"); "All boards" (preview36: "Pinterest board"); "Design & styling" (preview36:
+  "3D design & styling"). Seven theme swatches sat above + New Project.
+- **Every other role's sidebar** was the designer's `GROUPS` filtered by `lib/role-nav.ts` (`ROLE_NAV`, a set of
+  keys), plus a "Your portal" group and a tailor's Workshop group — not preview36's groups, order or labels.
+- **The Menu bar** drew My Library ▾ (6 entries, with All folders) · Design Studio ▾ (7, with Embroidery Studio and
+  Design Requests) · Merchandise · ✦ Research · Community · Marketplace · Shop · Freelance gigs · "Prepare a proposal",
+  filtered by the same key sets; other roles saw a few of these.
+- **The landing:** `/` redirected to `/dashboard` (Production Home); signing in opened `/home` for every role.
+- **The corner button:** "Students Workspace" on every Designer page.
+
+**What preview36 draws, rendered (the ground truth):**
+
+- The **top bar** for the designer, production house, freelancer, cast, crew and director is My Library ▾ · Design
+  Studio ▾ · Merchandise · Community | ✦ Costume AI Research ▾ | Marketplace · Shop · Freelance gigs · Proposal. The
+  two dropdowns are buttons (`.tn-ddb`), so a dump of the bar's links alone does not list them; a screenshot of the
+  rendered bar shows both. My Library's entries: Closet, Brands, E-Commerce, Articles, Glossary. Design Studio's:
+  Pinterest Moodboard, Made to Measure, Measurements Library, 3D Design & Styling, Tech Pack Creator. A tailor's bar is
+  ✦ Research · Articles · Glossary · Notepad; a student's ✦ Research · Assignments · Community · Chat · Fashion Laws ·
+  My Library ▾ (Articles, Glossary, Brands). The 📁 Library is in the strip under the bar (`#utilBar`).
+- The **sidebar's chrome**: preview36 still draws a row of six theme swatches above + New Project (`.in-side`:
+  Prussian & Ochre, Studio, Mist, Atelier, Noir, Pastel — buttons with titles and no text, so a dump of the row's
+  text reads it as empty; a screenshot shows them).
+- **The homes** after every layer: designer → Designer House, production house → Productions (`ph-portal`), cast → My
+  Projects and director → Look Reviews (`cast-portal`), freelancer and crew → Home (`role-home`), **tailor → Tailor
+  Desk** (15602 changes `ROLE_DEFS.tailor.home`), **student → Assignments** (16410). The brief's `role-home` for a
+  tailor and `students` for a student are the base layer's.
+
+### Checklist
+
+- [x] **Designer sidebar = preview36's** (design 16656, regrouped by 17169–17181, 17726–17728, 17926, 18124–18130,
+  18146–18148, 18219–18221): same groups, same 31 items, same order; "Design Studio / Create"; "Pinterest board";
+  Video transcription third in My Space. One deliberate difference: "Design & styling" (D45).
+- [x] **Every other role's sidebar = preview36's list for it, cut to what the account can use** (ROLE_NAV 15092–15099,
+  16126, 16409, 17045; the layers that add to every role, 17720, 17924, 18146, 18154, 18219). Per-role table below.
+- [x] **Sidebar chrome as preview36**: the swatches stay above + New Project, because preview36 draws them there —
+  its six in its order, and the app's seventh, Marigold. A departure from the brief's "the swatches leave the
+  sidebar", recorded under Decisions.
+- [x] **Top menu per role = preview36's** (layers 30, 31, 34, 35; `.tn-tl` 6051–6053; `.tn-st` 5898–5899). The research
+  pill stays (preview36's `#crBtn`); search, the bell and Help stay at the right as utilities.
+- [x] **Homes inside pages** for what the Menu bar carried beyond preview36: Embroidery Studio is a tab of Design &
+  styling; Design Requests a tab of Mood board; the Library (All folders) is the care strip's 📁 Library pill, where
+  preview36 draws it, and lights Articles & knowledge; Closet stays in My Library ▾, where preview36 shows it. Every
+  old address still renders.
+- [x] **No Students Workspace corner button on Designer pages** (design 16765, 16774–16777). Inside the Students
+  workspace, "Designer Workspace" opens Designer House.
+- [x] **Landing**: `/` and signing in open each role's preview36 home; Production Home is Designer House's tab and
+  nobody's landing.
+- [x] **Tests**: every spec pinning the old sidebar, menu, swatches, corner button or landing updated to this spec; a
+  new spec renders preview36 per role and holds the app to it item for item; guards and affected specs run under the
+  lock; the matcher mutation-checked.
+
+### Roles × pages — preview36's sidebar, the app's, and what is withheld (from `lib/role-nav.ts`; the spec prints the same)
+
+| Account | preview36 | the app | withheld, and why |
+|---|---|---|---|
+| Costume designer | 31 | 31, same order | none. "Design & styling" for "3D design & styling" (D45) |
+| Production house, own studio | 22 | 22 | none — "Productions" is the house's portal |
+| Tailor, own studio | 22 | 22 | none — Tailor Desk first in My Space, the Workshop group last |
+| Freelancer, own studio | 17 | 17 | none |
+| Student, own studio | 23 | 23 | none — "Styles" for "Styling AI" (no model makes anything there); Learn, Library and My work open the Students workspace's pages |
+| Production house, invited (guest) | 22 | 2: Productions, Discussion room | 20: Video transcription, Projects, Characters, Size Universe, Budgeting, Movie Merchandise, Mood board, Pinterest board, Made to measure, Design & styling, Tech pack creator, Measurements library, Reports, Production House Directory, Tailor Network, Articles & knowledge, Clients, Vendors, Image workspace, Settings |
+| Cast (guest) | 18 | 5: My Projects, My Gallery, My Measurements, My Moodboards, Discussion room | 13: Video transcription, Size Universe, Movie Merchandise, Pinterest board, Made to measure, Design & styling, Tech pack creator, Measurements library, Articles & knowledge, Clients, Vendors, Image workspace, Settings |
+| Crew (guest) | 20 | 3: Look Reviews, Home, Discussion room | 17: Video transcription, Scene Studio, Characters, Sizes & Measurements, Size Universe, Movie Merchandise, Pinterest board, Made to measure, Design & styling, Tech pack creator, Measurements library, Tailor Network, Articles & knowledge, Clients, Vendors, Image workspace, Settings |
+| Director (guest) | 20 | 2: Look Reviews, Discussion room | 18: Video transcription, Projects, Scene Studio, Characters, Size Universe, Movie Merchandise, Mood board, Pinterest board, Made to measure, Design & styling, Tech pack creator, Measurements library, Reports, Articles & knowledge, Clients, Vendors, Image workspace, Settings |
+
+**Why a guest's items are withheld:** each is a page of the studio — its productions, scripts, characters, sizes,
+budgets, boards, library, transcripts, image allowance or settings — and a guest's token reaches the guest allowlist
+(`apps/api/src/auth/guests.ts`) and nothing else, so the page would open on a refusal. A guest keeps their portal and
+its pages (`/v1/portal/`), the Discussion room (their own groups), and Home (`/v1/me`, `/v1/roles`, `/v1/needs-me`)
+where preview36 gives it (crew).
+
+**Menu bar per account:** the designer, a production house and a freelancer with studios of their own have the
+designer's bar; a tailor's and a student's are their own (above). A guest's bar shows only the search, bell and Help:
+every control preview36 puts there (the dropdowns' pages, Merchandise, Community, research, Marketplace, Shop, gigs,
+Proposal) is a studio page the allowlist refuses.
+
+**Homes:** designer `/designer`; production house `/portal/house` (invited or not); tailor `/tailor/open` (the desk
+kept on the account, or how to keep one); freelancer and crew `/home`; cast `/portal/cast`; director `/portal/reviews`;
+student `/students/assignments`. A guest whose role's home is a studio page (a designer invited to someone else's
+production) opens Home.
+
+### Decisions, and why
+
+- **The top bar keeps My Library ▾ and Design Studio ▾ — a deliberate departure from the brief's "remove the
+  dropdowns", recorded here.** That instruction rested on "preview36's designer has Merchandise | Community |
+  Marketplace | Shop | Freelance gigs | Proposal", which came from a dump of the bar's links only; the dropdowns are
+  buttons. Rendered, preview36's bar has both dropdowns for six of the eight roles, and the brief's governing line is
+  "top menu per role = preview36's". So the dropdowns stay, trimmed to exactly preview36's entries. Removing them
+  later is a two-line change (`DESIGNER_MENU` in `lib/nav.ts`) if the teacher wants it.
+- **The theme swatches stay in the sidebar — the brief's second premise that did not hold.** "preview36 does not show
+  them" came from reading the swatch row's text, and the swatches carry none: rendered, preview36's sidebar draws six
+  above + New Project for every role. "Sidebar chrome as preview36" therefore keeps them where they were, and the
+  relocation into Settings was not made (a first version made it; it was undone before any commit). The app's seventh
+  swatch, Marigold — the new look it was given in Update 4, Phase 9 — is kept as a decided difference: the user's word
+  is to keep what was built.
+- **Community sits left of the research pill and the gold pill reads "Proposal"**, as preview36's layers place and
+  word them (18112, 18016). The dialog it opens is still "Prepare a proposal".
+- **Design Requests is a tab of Mood board, not the Image workspace**: every request is made from a mood-board
+  picture's detail panel, and that picture is the request's reference. The Image workspace's briefs are a different
+  record.
+- **Embroidery Studio is a tab of Design & styling**: it puts embroidery on a costume, as Design & styling puts a
+  print or a picture on one.
+- **The Library stays the care strip's pill** (preview36's `#utilBar` draws it there) and lights Articles &
+  knowledge in the sidebar; preview36's My Library dropdown has no All folders entry.
+- **"Design Studio / Create" keeps the slug `design-studio`** (`NavGroup.slug`): a fold a browser kept and every test
+  id naming the group survive the label.
+- **Portal labels are preview36's**: My Projects, Look Reviews, My Gallery, My Measurements, My Moodboards. The
+  house's portal is "Productions" in a production house's own sidebar and breadcrumb, and keeps "Production house
+  portal" in the command palette, which every role shares: there "Productions" would read as the designer's list.
+- **A student's sidebar ends with Learn, Library and My work**, opening the Students workspace's pages (My Gallery is
+  `/me/gallery`, which already has the student's kinds; Moodboard is the student's study boards; Scene Studio is
+  `/scene`). The workspace keeps its own rail: the brief says students keep their workspace.
+- **A tailor's sidebar is preview36's**: Tailor Desk heads My Space and opens the desk; Tailor Requests is not in
+  preview36's tailor list, so it is not in the sidebar — it stays one click from the tailor's Home (its tile) and at its
+  address.
+- **A guest's Home** (`role-home`, which preview36 gives crew) joins `GUEST_REACHES`: `/home` reads only `/v1/me`,
+  `/v1/roles` and `/v1/needs-me`, all on the guest allowlist. Settings stays withheld from guests: it reads the studio.
+- **Landing:** `/` reads `/v1/me` and redirects to `homeFor(persona, role)`; signed out, or a session the API refuses,
+  to `/sign-in` with no `next`, so signing in lands home; any other failure opens Home, which says it could not read
+  who you are. Signing in, signing up from an invitation and accepting one go to `/`, so there is one rule. The Back
+  button's fallback is `/` too.
+- **Switching production, and the Students workspace's quick New Project, still open Production Home**: that is the
+  production you just chose, opened on purpose — not where the app opens.
+- **The research tag tray** reads the person's own sidebar and dropdowns (as preview36's `crMenus` reads its own); a
+  page tagged from a menu it has since left keeps its name.
+- **One test rule written into the new spec:** a guest's openable pages are written out from the API's allowlist, not
+  imported from `lib/role-nav.ts`, so widening what a guest is offered is reviewed there.
+
+### Mutation checks
+
+| Rule | Broken on purpose | Result |
+|---|---|---|
+| The designer's sidebar is preview36's, in its order | Video transcription moved back to the end of My Space | red, designer only: `designer's sidebar`, `- Expected - 4 / + Received + 4` |
+| A guest is offered only what a guest's token opens | `transcription` added to `GUEST_REACHES` | red on all four guests, at the count: invited house `Expected: 2 Received: 3`, cast `5`/`6`, crew `3`/`4`, director `2`/`3` |
+| Each role lands on preview36's home | a tailor's home made `/home` | red, tailor only: `Expected pattern: /\/tailor\/open$/ Received string: "http://localhost:3522/home"` |
+| Each role's Menu bar is preview36's, in its order | a student's Fashion Laws put before Chat | red, student only: `student's Menu bar`, `- Expected - 1 / + Received + 1` |
+
+The four breaks ran together, each aimed at a different role's test, and each test went red at its own assertion:
+`7 failed · 3 passed (3.7m)` — the production house with its own studio, the freelancer and the signed-out landing,
+which none of the breaks touch, stayed green.
+
+Each was restored (`git checkout` of the two files) and the restore checked: `git status` showed no difference left
+in either. The red runs' `test-results` were copied to the session's scratch folder before anything re-ran.
+
+### Not in preview36, not built
+
+- Nothing new was added. The Students workspace's own rail was not reshaped into preview36's single student sidebar
+  (students keep their workspace).
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` (the page names and `docs/whats-new.md`
+  it reads changed). **After merging, run `pnpm guides:export` once rather than resolving it by hand.**
+- `apps/web/tests/scene-studio.spec.ts` — one assertion: Embroidery Studio is reached from Design & styling's tab, not
+  the Menu bar's Design Studio. Scene Studio's code was not touched.
+
+Shared web surfaces changed: `lib/nav.ts`, `lib/role-nav.ts`, `components/Sidebar.tsx` (the role's list;
+stable slugs), `MenuBar.tsx` (the role's bar in order), `PageShell.tsx` (no corner button on Designer pages; Back to
+`/`; the breadcrumb's section in the role's words), `CornerSwitch.tsx`, `lib/designer-nav.ts` (two tab inventories),
+`lib/research-tags.ts`, `NavIcon.tsx` (one alias: Home draws the house), `AccountForm.tsx`, `AccountActions.tsx`,
+`TailorShell.tsx`, and `docs/whats-new.md`. No CSS was needed. Pages: `/`, `/designer/styling`, `/embroidery`,
+`/moodboards`, `/design-requests`, `/invite/[token]`. No body file was touched; Scene Studio was not touched.
+
+### Found, not fixed
+
+- **`chrome.spec.ts:234`, the context bar's director — a race in the test, not in the app.** It waits for
+  `getByText('Saved')` after pressing Save, then opens `/scene`. The toast host shows "Saved" for any successful write,
+  and the Costume AI helper's own `PUT /api/me/preferences/ask.seen` (200) produced one while the director's `PATCH
+  /api/projects/<id>` was still pending — the trace shows that PATCH with no response, aborted by the navigation, and
+  the context bar then showed Members only. It failed once in the first batch on a loaded machine. The test's own fix
+  is to wait for the PATCH's response rather than for the word. Not changed here: the line is from `f200d270` (#47,
+  merged by Ritik) and the helper's write from `47c45891` (#51); reported for its owner.
+- **The portals' page titles still use the old words**: `/portal/reviews` is titled "Awaiting your notes",
+  `/portal/cast` "Your projects", `/portal/house` "Production house portal", while the sidebar now reads preview36's
+  Look Reviews, My Projects and (for a house) Productions. preview36's page titles match its sidebar. Page content was
+  outside this track.
+- **The Students workspace's own rail is not preview36's student sidebar**: it has LEARN, LIBRARY, CONNECT and STUDY
+  with more items; preview36 gives a student one sidebar ending Learn · Library · My work, and puts Community, Chat and
+  Fashion Laws in the top bar, which the workspace does not have. A student sees preview36's list on every other page.
+- **The sign-in's "Inside the studio" Scene Studio does not light the student**, although a student's own studio has
+  Scene Studio (`student-scene`): `lib/sign-in.ts`'s area names only `scene`. Unchanged from before.
+- **Every role's sidebar landmark is still named "Designer sections"** (two specs read the name).
+- **The command palette offers every page to every role**; it does not follow the role's lists.
+- **A guest's utility strip** has no 📁 Library and no ➕ Post a lead, where preview36's cast sees both: the earlier
+  "who sees what" decision (the studio's library and leads are not a guest's) stands.
+
+### Runner output (this session)
+
+```
+pnpm typecheck                                        Tasks:    9 successful, 9 total
+apps/web batch 1 (with a first version that moved the swatches to Settings): preview36-sidebar, navigation, chrome,
+         reachability, accounts, guest-pages, settings, themes, library, students, getting-started, proposal-picker,
+         help-guides-current, menu-one-row, class-prefixes, no-hardcoded-colour, no-page-scrolls-sideways,
+         scene-studio:420, security-pass:198, journeys/cast-chart
+                                                      3 failed · 290 passed (11.4m)
+         the three: chrome:234 (the race under Found, not fixed); the new spec's student test (it clicked preview36's
+         hidden designer My Library — two dropdowns share the words; it now takes the visible one); the new spec's
+         cast test (its guest had no character: project_members_cast_has_character)
+apps/web batch 2, on the final code: preview36-sidebar, chrome, navigation, guest-pages, accounts,
+         help-guides-current, themes, sign-in, research, designer-home, home-guest-tiles, portals, workshop-account,
+         journeys/house-decides, journeys/freelancer-hired, dashboard
+                                                      95 passed (4.4m)
+apps/web mutation run (four breaks, preview36-sidebar) 7 failed · 3 passed (3.7m)
+apps/web batch 3, on the final code: reachability, library, students, getting-started, proposal-picker,
+         menu-one-row, no-page-scrolls-sideways, no-hardcoded-colour, class-prefixes, scene-studio:420,
+         security-pass:198, settings, journeys/cast-chart, link-integrity
+                                                      247 passed (4.4m)
+         link-integrity: 207 route patterns, 228 distinct links followed
+```
+
+The new spec's own lines, from batch 2 (one per account; the withheld lists are cut here at the table above):
+
+```
+designer: preview36 31 sidebar items, the app 31; withheld 0; Menu bar 9 → 9
+production house, own studio: preview36 22 sidebar items, the app 22; withheld 0; Menu bar 9 → 9
+production house, invited: preview36 22 sidebar items, the app 2; withheld 20 (…); Menu bar 9 → 0
+tailor: preview36 22 sidebar items, the app 22; withheld 0; Menu bar 4 → 4
+freelancer: preview36 17 sidebar items, the app 17; withheld 0; Menu bar 9 → 9
+student: preview36 23 sidebar items, the app 23; withheld 0; Menu bar 6 → 6
+cast: preview36 18 sidebar items, the app 5; withheld 13 (…); Menu bar 9 → 0
+crew: preview36 20 sidebar items, the app 3; withheld 17 (…); Menu bar 9 → 0
+director: preview36 20 sidebar items, the app 2; withheld 18 (…); Menu bar 9 → 0
+```

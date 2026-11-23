@@ -5,16 +5,16 @@
  * The tray lists the places a piece of research can be tagged to, in the
  * design's three groups:
  *
- *   Left menu   every sidebar page this person can open
- *   Top menus   every entry of the Menu bar's dropdowns, "My Library › Closet"
+ *   Left menu   every page of this person's sidebar (lib/role-nav.ts `sidebarFor`)
+ *   Top menus   every entry of their Menu bar's dropdowns, "My Library › Closet"
  *   Projects    every production, all of them (`GET /api/projects` reads every page)
  *
  * A tag is an IDENTITY: a page by its navigation key, a production by its id
  * (`research_tags`, migration 0130). A page listed in both the sidebar and a
  * dropdown is one place with two spellings; choosing either chooses it.
  */
-import { GROUPS, MENU_DROPDOWNS } from './nav';
-import { visibleNavKeys } from './role-nav';
+import { navItem } from './nav';
+import { menuFor, sidebarFor } from './role-nav';
 
 export type TagKind = 'menu' | 'project';
 export interface Place { kind: TagKind; ref: string }
@@ -28,16 +28,13 @@ export const PICK_A_TAG = 'Pick where to tag it — choose menus or projects in 
 export const samePlace = (a: Place, b: Place): boolean => a.kind === b.kind && a.ref === b.ref;
 export const placeKey = (p: Place): string => `${p.kind}:${p.ref}`;
 
-/** The sidebar's and the dropdowns' pages this persona sees (lib/role-nav.ts), in the menus' own order. */
+/** This persona's sidebar pages and Menu bar dropdown entries (lib/role-nav.ts), in the menus' own order — as preview36's `crMenus` reads its own. */
 export function menuGroups(persona: string | null): TrayGroup[] {
-  const visible = visibleNavKeys(persona);
-  const sees = (key: string): boolean => visible === null || visible.has(key);
-  const left: TrayEntry[] = GROUPS.flatMap((g) => g.items)
-    .filter((i) => i.href !== undefined && sees(i.key))
+  const left: TrayEntry[] = sidebarFor(persona).flatMap((g) => g.items)
+    .filter((i) => i.href !== undefined)
     .map((i) => ({ kind: 'menu', ref: i.key, label: i.name }));
-  const top: TrayEntry[] = MENU_DROPDOWNS.flatMap((d) => d.entries
-    .filter((e) => sees(e.key))
-    .map((e) => ({ kind: 'menu' as const, ref: e.key, label: `${d.name} › ${e.name}` })));
+  const top: TrayEntry[] = menuFor(persona).flatMap((item) => (item.kind !== 'dropdown' ? [] : item.dropdown.entries
+    .map((e) => ({ kind: 'menu' as const, ref: e.key, label: `${item.dropdown.name} › ${e.name}` }))));
   return [{ name: 'Left menu', entries: left }, { name: 'Top menus', entries: top }];
 }
 
@@ -58,7 +55,8 @@ export function placeLabel(p: Place, persona: string | null, projects: readonly 
     const hit = g.entries.find((e) => e.ref === p.ref);
     if (hit !== undefined) return hit.label;
   }
-  return p.ref;
+  /* A page tagged from a menu it has since left (Embroidery Studio, Design Requests, the Library) keeps its name. */
+  return navItem(p.ref)?.name ?? p.ref;
 }
 
 /** Choose a place, or un-choose it when it is already chosen. */
