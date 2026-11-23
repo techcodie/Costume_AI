@@ -9,6 +9,14 @@ lines.
 
 ## November 2026
 
+- A student's pages now have the one sidebar every other page has — Learn, Library and My work — and the student's own Menu bar: Assignments, Community, Chat, Fashion Laws and My Library. The separate Students rail is gone; the unread chat count sits beside Chat and the active assignments beside Assignments.
+- A student's Assignments are cards: the status, when it is due and how many marks, who set it and for which course, the brief, and how many scenes and notes the student has so far.
+- An assignment opens beside its draft: type the script as screenplay lines (Tab changes a line's style, Enter starts the next one), or upload a .txt file, then Parse the scenes. The scenes and who speaks in each come from the same script reader as every uploaded script. Open a scene to plan each character's costume by hand — how many changes, the key garments and the idea — and the scene's overall plan. The draft, the scenes and the plan are saved, and the teacher can read a student's draft from the submissions.
+- A student's draft can be handed in on its own, without a file or a production.
+- Community, Chat, Fashion Laws and Budgeting open under a welcome with the student's name, the school and programme from their settings, and their active assignments and study boards.
+- Community shows Discover Communities — Recommended, Trending and Your groups — above From Your Communities — Recent, Hot, Question and Showcase — with each author's school beside their name.
+- Fashion Laws is a library: search and topics at the top, tabs for Indian, international and each subject, and a numbered row per law with its official source.
+- A student's Moodboard, Closet, Prints, Styles and My Gallery open with a short title and line saying what each is for; the study library is one click from Moodboard.
 - Designer House's Recent activity shows the latest eight events, with See all for the rest and Show fewer to go back; its dates are in the same type as the text.
 - A character's Overview no longer repeats the name, scenes and costumes shown above its tabs. How many scenes the character speaks in, how many they are only heard in, and the other names the script prints for them now head the Appearances list.
 - A workshop's page has one way back, its breadcrumb; the second "Back to Tailor Network" link under it is gone.
