@@ -37,10 +37,12 @@
  * while there is none. A page that cannot be tagged (404) or a role that
  * cannot read research (403) shows nothing; any other failed read says so.
  */
+import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { FluentIcon, type FluentName } from './FluentIcon';
 import { navItem } from '../lib/nav';
+import { titleFor } from '../lib/page-titles';
 import { researchHref } from '../lib/research-tags';
 import { SECTION_BANNERS } from '../lib/section-banners';
 import { setGuideHidden } from '../lib/themes';
@@ -95,15 +97,18 @@ export function SectionGuide({ page, title, steps, member = true }: {
   const tagged = useTagged(page, member && at !== undefined && at.href !== undefined && !at.href.startsWith('/admin'));
   const banner = SECTION_BANNERS[page];
   const shownTitle = banner?.title ?? title;
-  /* One sentence: the HTML's where it is true, else where to start (the Help panel keeps all three steps). */
-  const line = banner?.line ?? steps[0] ?? '';
+  /* One sentence: the HTML's where it is true, else where to start (the Help panel keeps all three steps), else —
+     a page with no help, as some of the Students workspace's are — its title's descriptor, as preview36's `SB_FALLBACK` does. */
+  const descriptor = titleFor(usePathname() ?? '')?.descriptor;
+  const line = banner?.line ?? steps[0] ?? descriptor ?? '';
+  const words = banner !== undefined ? 'banner' : steps[0] !== undefined ? 'help' : 'title';
   return (
     <section
       className={banner === undefined ? 'sguide' : 'sguide sguide--banner'}
       data-sguide={page}
       aria-label={`Guide: ${shownTitle}`}
       data-testid="section-guide"
-      data-words={banner === undefined ? 'help' : 'banner'}
+      data-words={words}
       /* Whether the band has asked about tagged research yet, so a test waits for the answer instead of reading an absence too early. */
       data-research={tagged.state === 'ok' ? (tagged.count > 0 ? 'tagged' : 'none') : tagged.state}
     >

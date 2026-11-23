@@ -245,13 +245,17 @@ export async function PageShell({
   const last = item ?? tabName ?? studentItem;
   const next = workspace === 'designer' ? nextOnPath(active) : undefined;
   /*
-   * preview36's section guide, on Designer pages that have help. Not on Scene
-   * Studio or its tabs: those screens are Ritik's, and a band above the
-   * contact sheet would change them from here. The key goes into a CSS
-   * attribute selector, so only a plain key is accepted.
+   * preview36's section guide, on Designer pages that have help, and on every
+   * page of the Students workspace, as preview36 draws one on a student's
+   * Assignments (the look as preview36 draws it, 24 November 2026; a student
+   * page without help takes its title's descriptor as its sentence, as
+   * preview36's `SB_FALLBACK` does). Not on Scene Studio or its tabs: those
+   * screens are Ritik's, and a band above the contact sheet would change them
+   * from here. The key goes into a CSS attribute selector, so only a plain key
+   * is accepted.
    */
-  const guide = !students && help !== undefined && lit !== 'scene' && /^[a-z0-9-]+$/.test(active)
-    ? { title: own?.name ?? litItem?.name ?? '', steps: help.steps }
+  const guide = (students || help !== undefined) && lit !== 'scene' && active !== 'scene' && active !== 'student-scene' && /^[a-z0-9-]+$/.test(active)
+    ? { title: students ? (studentItem ?? 'Students Workspace') : (own?.name ?? litItem?.name ?? ''), steps: help?.steps ?? [] }
     : null;
 
   /* The care strip, its popover and the sidebar's care line, for everyone signed in: a guest's token reaches
