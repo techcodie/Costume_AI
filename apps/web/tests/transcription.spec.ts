@@ -40,6 +40,15 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await page.goto('/transcription');
   await pageReady(page);
   await expect(page.getByTestId('vtr-no-videos')).toBeVisible();
+  // preview36's order: the section head, the add row, then the tabs with their counts.
+  await expect(page.getByTestId('vtr-head').getByRole('heading', { level: 2 })).toHaveText('Video transcription');
+  expect(await page.evaluate(() => {
+    const add = document.querySelector('[data-testid="vtr-link"]');
+    const tab = document.querySelector('[data-testid="transcription-tab-videos"]');
+    return add !== null && tab !== null && (add.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }), 'the add row comes before the tabs').toBe(true);
+  await expect(page.getByTestId('transcription-tab-videos-count')).toHaveText('0');
+  await expect(page.getByTestId('transcription-tab-transcripts-count')).toHaveText('0');
 
   // A link that is not YouTube's is refused, in words.
   await page.getByTestId('vtr-link').pressSequentially('https://example.com/clip');
@@ -54,6 +63,7 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(12)]);
   await page.getByTestId('vtr-upload').setInputFiles({ name: 'hem-check.mp4', mimeType: 'video/mp4', buffer: mp4 });
   await expect(page.getByTestId('vtr-video')).toHaveCount(2);
+  await expect(page.getByTestId('transcription-tab-videos-count')).toHaveText('2');
 
   const card = (title: string) => page.getByTestId('vtr-video').filter({ hasText: title });
   await expect(card('Fitting walkthrough').getByTestId('vtr-status')).toHaveText('No transcript yet');
@@ -168,3 +178,26 @@ test('an uploaded video is transcribed automatically: timed lines, and what wrot
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('preview36’s “Save transcript in folder”: a transcript started from the add row is filed where it says', async ({ page, context }) => {
+  const org = await seedOrg('transcription-folder');
+  await useSession(context, org);
+  await page.route('https://img.youtube.com/**', (r) => r.abort());
+  await page.goto('/transcription');
+  await pageReady(page);
+  await expect(page.getByTestId('vtr-folder-pick')).toHaveValue('Transcripts');
+  await page.getByTestId('vtr-folder-pick').fill('');
+  await page.getByTestId('vtr-folder-pick').pressSequentially('Costume calls');
+  await page.getByTestId('vtr-link').pressSequentially('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  await page.getByTestId('vtr-title').pressSequentially('Look test');
+  await page.getByTestId('vtr-add').click();
+  await expect(page.getByTestId('vtr-video')).toHaveCount(1);
+  await page.getByTestId('vtr-write').click();
+  await expect(page.getByTestId('transcript-folder')).toHaveValue('Costume calls');
+  // Kept for the team, not only on this screen: read again from the server.
+  await page.reload();
+  await expect(page.getByTestId('transcript-folder')).toHaveValue('Costume calls');
+  await page.goto('/transcription?tab=transcripts');
+  await expect(page.locator('[data-testid="vtr-folder"][data-folder="Costume calls"] [data-testid="vtr-transcript"]')).toHaveCount(1);
+});
+
