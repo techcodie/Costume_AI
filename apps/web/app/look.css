@@ -2776,6 +2776,8 @@ button.stucomm__action { cursor: pointer; }
  * The strip wraps into cards, each with a larger cover, so no row scrolls sideways at all. */
 .student-moodboards__strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); overflow-x: visible; }
 .student-moodboards__strip > li { min-width: 0; }
-.student-board-tile { width: auto; flex: 1 1 auto; padding: 14px; border-radius: 14px; }
+/* A flex item's minimum is its content: without min-width 0 the name's one-line ellipsis (globals.css) holds the
+ * tile at the full name's width, past a phone's edge. */
+.student-board-tile { width: auto; min-width: 0; flex: 1 1 auto; padding: 14px; border-radius: 14px; }
 .student-board-tile.is-selected { padding: 13px; }
 .student-board-tile__cover { height: 184px; }
