@@ -12,7 +12,7 @@
  *
  * A page whose HTML banner still claims something the app does not do keeps
  * `lib/help.ts`'s three steps (D42): My Canvas ("lookbooks, posters and
- * social content"), Content Types ("Generate"), Mood boards ("Lock & send"),
+ * social content"), Mood boards ("Lock & send"),
  * Budgeting ("by scene"), Reports ("approvals you can share"), Billing
  * ("Send"), Courier Partners ("Book pickup"), Inventory ("what to reorder"),
  * Movie Merchandise (the letterhead PDF is the production's merchandise plan,
@@ -20,6 +20,11 @@
  * production house portal ("Budgets"), Sizes & Measurements ("Share with
  * tailors": what a workshop receives is Prompt 14's) and Size Universe ("this
  * page is reserved"). The build log lists them with the same reasons.
+ *
+ * Content Types left that list on 24 November 2026: preview36's last layer
+ * turned it into the Inspiration board, which the page now opens on, and that
+ * banner ("Save videos and links by category — watch YouTube here, open the
+ * rest in one click") is true of it.
  */
 
 import type { FluentName } from '../components/FluentIcon';
@@ -57,5 +62,7 @@ export const SECTION_BANNERS: Readonly<Record<string, SectionBanner>> = {
   shop: { title: 'Shop', line: 'Source fabrics, trims, embroidery, accessories and costume rentals.', tiles: [['yarn', 'Fabrics'], ['shopping-cart', 'Cart'], ['receipt', 'Purchase orders']] },
   discussion: { title: 'Discussion room', line: 'Group chats with team, director and cast — share images and approve or reject them.', tiles: [['speech-balloon', 'Groups'], ['framed-picture', 'Share images'], ['page-facing-up', 'Approve / reject']] },
   'graphic-designers': { title: 'Freelancers', line: 'Hire graphic designers, stylists, pattern makers and editors — see portfolios and message in-app.', tiles: [['artist-palette', 'Portfolios'], ['speech-balloon', 'Message'], ['busts-in-silhouette', 'Hire']] },
+  /* preview36's final `SB.content` (layer 36): ▶ YouTube, ◎ Instagram, ⬆ Upload. */
+  content: { title: 'Inspiration board', line: 'Save videos and links by category — watch YouTube here, open the rest in one click.', tiles: [['movie-camera', 'YouTube'], ['framed-picture', 'Instagram'], ['inbox-tray', 'Upload']] },
   marketplace: { title: 'Costume Marketplace', line: 'Buy, sell and rent costumes and materials.', tiles: [['shopping-bags', 'Browse'], ['money-bag', 'Sell'], ['t-shirt', 'Rent']] },
 };
