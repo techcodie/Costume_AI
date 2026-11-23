@@ -19,7 +19,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { GROUPS, PORTAL_GROUP } from '../lib/nav';
-import { EVERYONE, ROLE_NAV } from '../lib/role-nav';
+import { visibleNavKeys } from '../lib/role-nav';
 import { withOwner } from './moodboard-helpers';
 
 const PASSWORD = 'tissue silk organza 2026';
@@ -28,9 +28,13 @@ const SIDEBAR_KEYS = new Set(GROUPS.flatMap((g) => g.items.map((i) => i.key)));
 /** A role with a portal also draws PORTAL_GROUP (Update 5, Prompt 8); a designer never does, so its count is still SIDEBAR_KEYS.size. */
 const DRAWN_KEYS = new Set([...SIDEBAR_KEYS, ...PORTAL_GROUP.items.map((i) => i.key)]);
 
-/** What a role's sidebar draws: its own sections and everyone's, as far as the sidebar holds them. */
-const expectedSidebar = (persona: string): string[] =>
-  [...new Set([...(ROLE_NAV[persona] ?? []), ...EVERYONE])].filter((k) => DRAWN_KEYS.has(k)).sort();
+/**
+ * What a role's sidebar draws, as far as the sidebar holds them: read from lib/role-nav.ts, never a copy.
+ * An owner of their own studio sees their role's sections, everyone's and the four every role gets; a
+ * guest sees only what a guest's token can use (preview36 completion).
+ */
+const expectedSidebar = (persona: string, membershipRole: 'owner' | 'guest'): string[] =>
+  [...(visibleNavKeys(persona, membershipRole) ?? [])].filter((k) => DRAWN_KEYS.has(k)).sort();
 
 async function sidebarKeys(page: Page): Promise<string[]> {
   const nav = page.locator('nav.nav__groups [data-testid^="nav-"]');
@@ -112,7 +116,7 @@ test.describe('accounts for the eight roles', () => {
 
         // What this role sees.
         if (persona === 'designer') expect((await sidebarKeys(page)).length).toBe(SIDEBAR_KEYS.size);
-        else await expect.poll(() => sidebarKeys(page)).toEqual(expectedSidebar(persona));
+        else await expect.poll(() => sidebarKeys(page)).toEqual(expectedSidebar(persona, 'owner'));
 
         // The confirmation mail, and its link.
         await expect(page.getByTestId('verify-banner')).toContainText(email);
@@ -180,8 +184,8 @@ test.describe('accounts for the eight roles', () => {
           await expect(guest.page.getByTestId('home')).toHaveAttribute('data-persona', persona);
           // Every guest role has a portal now, so the sidebar is never empty; polled, because it
           // is drawn before the account's role arrives (a one-shot read could see the full list).
-          expect(expectedSidebar(persona).length).toBeGreaterThan(0);
-          await expect.poll(() => sidebarKeys(guest.page)).toEqual(expectedSidebar(persona));
+          expect(expectedSidebar(persona, 'guest').length).toBeGreaterThan(0);
+          await expect.poll(() => sidebarKeys(guest.page)).toEqual(expectedSidebar(persona, 'guest'));
         } finally {
           await guest.close();
         }

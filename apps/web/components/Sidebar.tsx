@@ -307,9 +307,10 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
           list would announce it with no way to tell it apart from any
           other unlabeled navigation region on the page. */}
       <nav className="nav__groups" aria-label="Designer sections">
-        {/* A designer's sidebar is GROUPS; a role with a portal also gets PORTAL_GROUP (Update 5, Prompt 8). */}
-        {[...GROUPS, ...(visibleNavKeys(me?.persona) === null ? [] : [PORTAL_GROUP])].map((group) => {
-          const visible = visibleNavKeys(me?.persona);
+        {/* A designer's sidebar is GROUPS; a role with a portal also gets PORTAL_GROUP (Update 5, Prompt 8).
+            The studio role decides a guest's: only what a guest's token can use (preview36 completion). */}
+        {[...GROUPS, ...(visibleNavKeys(me?.persona, me?.role) === null ? [] : [PORTAL_GROUP])].map((group) => {
+          const visible = visibleNavKeys(me?.persona, me?.role);
           const shown = group.items.filter((item) => visible === null || visible.has(item.key));
           if (shown.length === 0) return null;
           const items = shown.map((item) => {

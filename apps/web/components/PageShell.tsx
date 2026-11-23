@@ -246,8 +246,9 @@ export async function PageShell({
     ? { title: own?.name ?? litItem?.name ?? '', steps: help.steps }
     : null;
 
-  /* The care strip, its popover and the sidebar's care line are for the studio's members: a guest's token reaches only the guest allowlist (D32). */
-  const care: CareState = me === null || me.role === 'guest' ? { status: 'off' } : await careRead;
+  /* The care strip, its popover and the sidebar's care line, for everyone signed in: a guest's token reaches
+     Customer care through the guest allowlist too (preview36 completion; it was the studio's members only). */
+  const care: CareState = me === null ? { status: 'off' } : await careRead;
 
   return (
     /* One read of the care details for the strip and the sidebar (Update 5, Prompt 12). Wrapped without re-indenting the shell. */
@@ -268,14 +269,14 @@ export async function PageShell({
             says so on every page or it is a lie on the ones it does not. Reads
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
-        {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} scripts={me !== null && me.role !== 'guest'} />}
+        {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} role={me?.role} scripts={me !== null && me.role !== 'guest'} />}
         {/* Update 5, Prompt 16b: the platform's one announcement, for everyone signed in, under the Menu bar. */}
         {me === null ? null : <AnnouncementBanner />}
         {/* One compact row under the Menu bar (Update 5, Prompt 17.5): the plan's line on the left, the care strip on the right. */}
         <div className="pageshell__notices">
           {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
           {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
-          <CareStrip persona={me?.persona ?? null} />
+          <CareStrip persona={me?.persona ?? null} role={me?.role} />
         </div>
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
         <PageCrumbs
