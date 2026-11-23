@@ -553,8 +553,11 @@
   border-radius: var(--radius); font-family: var(--font-sans); font-size: var(--size-meta);
   font-weight: 400; line-height: 1.5; text-transform: none; letter-spacing: 0; white-space: normal;
   opacity: 0; visibility: hidden; transition: opacity .12s ease; pointer-events: none;
+  /* Hidden, it takes no room (before the deploy, 23 November 2026): laid out at full width beside a term
+     near a phone's right edge, the invisible tip widened /scene to 367px on a 320px window. */
+  transform: scale(0); transform-origin: top left;
 }
-.term:hover .term__tip, .term:focus .term__tip, .term:focus-within .term__tip { opacity: 1; visibility: visible; }
+.term:hover .term__tip, .term:focus .term__tip, .term:focus-within .term__tip { opacity: 1; visibility: visible; transform: none; }
 
 /* ── command palette ──────────────────────────────────────────────────────── */
 .cmdk { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: center; align-items: flex-start; }
