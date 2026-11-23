@@ -359,13 +359,15 @@ export async function seedStudentDraft(sql: postgres.Sql, student: string, log: 
     await tx`insert into assignment_scene_plans (org_id, assignment_id, student_id, scene_key, plan) values
       (${O}::uuid, ${assignment.id}::uuid, ${student}::uuid, ${courtyard}, 'Morning at home: whites and one red, handloom textures. Keep the palette quiet before the soirée.'),
       (${O}::uuid, ${assignment.id}::uuid, ${student}::uuid, ${soiree}, 'Night soirée: the richest fabrics of the film, gold and sheen under lamplight.')`;
-    const C = async (scene: string, character: string, changes: number, garments: string, idea: string): Promise<void> => {
-      await tx`insert into assignment_character_plans (org_id, assignment_id, student_id, scene_key, character, changes, garments, idea)
-        values (${O}::uuid, ${assignment.id}::uuid, ${student}::uuid, ${scene}, ${character}, ${changes}, ${garments}, ${idea})`;
+    // `added`: a character the student wrote in by hand. Vesna is in the soirée and says nothing there, so the
+    // parser does not list her (who is present without speaking is never inferred) — the student adds her.
+    const C = async (scene: string, character: string, changes: number, garments: string, idea: string, added = false): Promise<void> => {
+      await tx`insert into assignment_character_plans (org_id, assignment_id, student_id, scene_key, character, added, changes, garments, idea)
+        values (${O}::uuid, ${assignment.id}::uuid, ${student}::uuid, ${scene}, ${character}, ${added}, ${changes}, ${garments}, ${idea})`;
     };
     await C(courtyard, 'VESNA', 1, 'White handloom saree, red border, shell bangles', 'Everyday calm before the guests: the red border is her only colour.');
     await C(courtyard, 'DRAGUTIN MILOSAVLJEVIC', 1, 'Dhoti-kurta, wool shawl', 'At ease at home; the shawl is inherited and a little worn at the edge.');
-    await C(soiree, 'VESNA', 1, 'Her mother’s silk saree, heavy gold necklace', 'The first time we see her dressed to be looked at.');
+    await C(soiree, 'VESNA', 1, 'Her mother’s silk saree, heavy gold necklace', 'The first time we see her dressed to be looked at.', true);
   });
   log(`  student studio  a draft of ${DRAFT.length} lines → ${parsed.scenes.length} scenes (parser ${parsed.parserVersion}) · 2 scene plans · 3 character plans`);
 }

@@ -43,6 +43,8 @@ export interface DraftScene {
   text: string;
   /** Who speaks in the scene, by the parser's speaking roster, in order of first line. */
   characters: string[];
+  /** The scene's lines after its heading, each styled as the parser classified it — the scene drawn as a page. */
+  lines?: DraftLine[];
 }
 
 export const MAX_LINES = 3000;
@@ -81,7 +83,7 @@ export function linesToFountain(lines: readonly DraftLine[]): string {
     const inRun = (line.type === 'dialogue' || line.type === 'parenthetical')
       && (previous === 'character' || previous === 'parenthetical' || previous === 'dialogue');
     if (!inRun && out.length > 0) out.push('');
-    if (line.type === 'scene') out.push(`.${text}`);
+    if (line.type === 'scene') out.push(`.${text.toUpperCase()}`);
     else if (line.type === 'character') out.push(`@${text.toUpperCase()}`);
     else if (line.type === 'parenthetical') out.push(text.startsWith('(') ? text : `(${text})`);
     else if (line.type === 'transition') out.push(`>${text.toUpperCase()}`);
@@ -136,12 +138,19 @@ export async function parseDraft(lines: readonly DraftLine[]): Promise<{ ok: tru
       for (const c of s.characters) {
         if (c.speaking && !speaking.includes(c.normalized)) speaking.push(c.normalized);
       }
+      const lines: DraftLine[] = [];
+      for (const l of result.lines.slice(s.lineStart, s.lineEnd + 1)) {
+        const type = l.type === 'slugline' ? null : LINE_OF[l.type] ?? null;
+        const t = l.text.replace(/\s+/g, ' ').trim();
+        if (type !== null && t !== '') lines.push({ type, text: t });
+      }
       return {
         key: `s:${s.slugFingerprint}:${s.slugOccurrence}`,
         number: s.displayNumber,
         heading: s.slug,
         text: s.body,
         characters: speaking,
+        lines,
       };
     });
     return { ok: true, scenes, parserVersion: PARSER_VERSION };

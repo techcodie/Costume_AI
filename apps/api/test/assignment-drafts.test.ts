@@ -38,7 +38,7 @@ const DRAFT = [
   { type: 'action', text: 'VESNA arranges marigolds. DUBROV watches from the gate.' },
   { type: 'character', text: 'Vesna' },
   { type: 'dialogue', text: 'The guests arrive tonight.' },
-  { type: 'scene', text: 'EXT. RIVER GHAT - EVENING' },
+  { type: 'scene', text: 'ext. river ghat - evening' },
   { type: 'character', text: 'DRAGUTIN MILOSAVLJEVIC' },
   { type: 'parenthetical', text: 'quietly' },
   { type: 'dialogue', text: 'Lanterns on the water.' },
@@ -96,8 +96,16 @@ describe("an assignment's draft", () => {
       expect(s.key).toMatch(/^s:[0-9a-f]{32}:[0-9]+$/);
       expect(s.number).toBeNull();
     }
-    const courtyard = scenes.find((s) => s.heading === 'INT. HAVELI COURTYARD - DAY');
+    const courtyard = scenes.find((s) => s.heading === 'INT. HAVELI COURTYARD - DAY') as (Scene & { lines: { type: string; text: string }[] }) | undefined;
     expect(courtyard?.characters).toEqual(['VESNA']);
+    // The scene drawn as a page: its lines after the heading, each styled as the parser read it.
+    expect(courtyard?.lines).toEqual([
+      { type: 'action', text: 'VESNA arranges marigolds. DUBROV watches from the gate.' },
+      { type: 'character', text: 'VESNA' },
+      { type: 'dialogue', text: 'The guests arrive tonight.' },
+    ]);
+    // A heading typed in lower case reaches the parser upper-cased, as the editor shows it.
+    expect(scenes.find((s) => s.heading === 'EXT. RIVER GHAT - EVENING')).toBeDefined();
     // DUBROV is named in the action and says nothing: presence is never inferred (parser-design.md §7).
     expect(scenes.flatMap((s) => s.characters)).not.toContain('DUBROV');
     const mine = (await call('GET', `/v1/assignments/${assignmentId}`, undefined, as(student))).json();
@@ -119,7 +127,7 @@ describe("an assignment's draft", () => {
 
     // Rewrite the courtyard's action and rename the ghat's heading, then parse again.
     const edited = DRAFT.map((l) => (l.text === 'VESNA arranges marigolds. DUBROV watches from the gate.' ? { ...l, text: 'VESNA ties a garland.' }
-      : l.text === 'EXT. RIVER GHAT - EVENING' ? { ...l, text: 'EXT. RIVER STEPS - NIGHT' } : l));
+      : l.text === 'ext. river ghat - evening' ? { ...l, text: 'EXT. RIVER STEPS - NIGHT' } : l));
     await call('PUT', `/v1/assignments/${assignmentId}/draft`, { lines: edited }, as(student));
     const after = (await call('POST', `/v1/assignments/${assignmentId}/draft/parse`, undefined, as(student))).json();
     const scenes = after.draft.scenes as Scene[];
