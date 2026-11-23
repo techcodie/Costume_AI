@@ -9,11 +9,14 @@
 export default function Loading(): React.ReactElement {
   return (
     <div className="shell">
-      <main className="main" id="main" aria-busy="true" data-testid="page-loading">
+      {/* A div, not a <main>: the page streams in beside this for a moment before it
+          replaces it, and two main landmarks sharing one id are two answers to
+          "where is the content" (the skip link, a screen reader, a test). */}
+      <div className="main" aria-busy="true" data-testid="page-loading">
         <section className="panel panel--loading" role="status">
           <p className="panel__primary">Reading this page…</p>
         </section>
-      </main>
+      </div>
     </div>
   );
 }
