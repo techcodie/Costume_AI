@@ -8,6 +8,7 @@
 import { NoSession } from '../../components/StatePanels';
 import { PageShell } from '../../components/PageShell';
 import { SceneStudio } from '../../components/SceneStudio';
+import { SceneStudioFrame } from '../../components/SceneStudioFrame';
 import { ScriptCrumb } from '../../components/ScriptCrumb';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { SceneListingFailed } from '../../lib/scene-listing';
@@ -148,14 +149,17 @@ export default async function ScenePage(
           </p>
         </section>
       ) : (
-        <SceneStudio
-          initialScript={script}
-          initialScenes={scenes}
-          initialDrafts={drafts}
-          initialCharacter={character}
-          initialSceneId={sceneId}
-          initialSample={sample}
-        />
+        /* preview36's tab row and right column, around the studio (a proposal — SceneStudioFrame.tsx). */
+        <SceneStudioFrame projectId={session.projectId} shown={script === null ? null : { id: script.id, filename: script.filename }}>
+          <SceneStudio
+            initialScript={script}
+            initialScenes={scenes}
+            initialDrafts={drafts}
+            initialCharacter={character}
+            initialSceneId={sceneId}
+            initialSample={sample}
+          />
+        </SceneStudioFrame>
       )}
     </PageShell>
   );

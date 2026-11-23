@@ -7679,3 +7679,217 @@ apps/web final, on the committed code plus the house spec's Review and Chat chec
          workshop-account, help-guides-current, no-model-claims, guest-pages, class-prefixes,
          no-hardcoded-colour                         20 passed (1.8m)
 ```
+
+## Preview36 completion — Scene Studio's tab row and right column, for Ritik's review (23 November 2026)
+
+Branch `web/pv-scene-studio-tabs`, from `0010dae1` (the integration branch with Operations & money, Design
+Studio, and My Space and roles merged). Two items, the audit's Scene Studio row: the tab row and the
+right-hand column.
+
+**D6 was Ritik's.** He answered "skip" for Scene Studio's extras on 2026-11-12 (this log's opening table;
+Prompt 12 was skipped on it), and the audit counts them as "skip for now", not "never" (Parked 22). The user
+has since asked for every preview36 feature to be finished, so this is built as a **proposal for him to keep
+or drop**: new components of their own, placed around the studio by one wrapper in `app/scene/page.tsx`, and
+one line in `SceneStudio.tsx`. Both changes to his files are one commit (`2f46680f`); reverting it removes
+them, and changes nothing else of his.
+
+### Step 0 — what the tree held at `0010dae1`
+
+- `app/scene/page.tsx` renders `SceneStudio` alone inside `PageShell`: no tab row, no column. `SceneStudio`
+  already renders a four-view row at its top, `SceneStudioTabs` (Contact sheet, Character scripts, Costume
+  flow, Costume workspace), whose comment records that the design's eight tabs became pages of their own.
+- Every tab's content is a page (design/README.md, "Inside Scene Studio — eight tabs"): `/characters`,
+  `/costume` (its costume table, `BudgetPanel`), `/budget` (the plan), `/projects/<id>/tailors` and
+  `/vendors`, `/measurements`, `/moodboards`, `/scene/flow`, and `/breakdown/print/scene` (the scene costume
+  sheet, which answers the design's `table` and `report` both).
+- The studio writes `?script=` on a draft switch (`replaceState`) but not after an upload, and announces the
+  script it shows to the header with `announceScript(filename)` (`ScriptCrumb.tsx`) — by name only.
+- The Budgeting overview (Operations & money) reads each plan through `planView`
+  (`apps/api/src/routes/budget-plan.ts`) and draws "Paid so far … of … allocated" with `Bullet`
+  (`components/BudgetOverview.tsx`, not exported). `GET /v1/scripts/:id/budget-plan` returns the same
+  `planView` for one script; `/api/scripts/:id/budget-plan` proxies it.
+- `GET /v1/nav-counts` counts the production's characters (the sidebar's figure for Characters and for
+  Sizes & Measurements); `/characters` and `/measurements` both list exactly those rows. Nothing counts the
+  workshops a production has sent work to.
+- The studio's scene panel goes two-column from 1280px (`.panel-scene__grid`); the stylesheets keep to the
+  chosen breakpoints (`breakpoints-are-the-chosen-four.spec.ts`).
+
+### Checklist (design lines in `design/uploads/preview36.html`; no later script layer redraws either part)
+
+- [x] **The tab row** (7052–7062; the eight at 7054–7061; `.tabs` 1946–1967): Characters, Cost Table, Budget
+  Calc, Tailors, Sizes, Moodboard, Shot Flow, Report — the design's words and order, under the studio. Each is
+  a link to that page for this production and, where the page reads one, for the script on screen:
+
+  | tab | opens |
+  |---|---|
+  | Characters | `/characters` — the production's cast, as cards (with a count) |
+  | Cost Table | `/costume?script=` — the costume workspace's costume table |
+  | Budget Calc | `/budget?script=` — the budget plan (the Budget Calculator) |
+  | Tailors | `/projects/<id>/tailors` — the workshops this production sent work to |
+  | Sizes | `/measurements` — Sizes & Measurements (with a count) |
+  | Moodboard | `/moodboards` |
+  | Shot Flow | `/scene/flow?script=` |
+  | Report | `/breakdown/print/scene?script=` — the scene costume sheet |
+
+- [x] **Budget Overview** (7420–7437), from the budget plan of the script on screen and never per scene: what
+  has been paid against the production's costume budget, and a bar ("Paid so far ₹X of ₹Y allocated", "N% of
+  the allocation" or "⚠ Over by ₹Z"), under "Plan for <file>" (decision 7). Honest states for no script, no plan ("Make a budget plan →"), no allocation ("Set the costume
+  budget →") and a failed read. The design's per-scene donut (7422–7430) is not drawn (Parked 10).
+- [x] **Quick Actions** (7445–7452): Preview Report, Open Moodboard, Request Tailor Quote, Share with Team.
+  "+ Add to Moodboard" (7451) is not built (decision 9).
+- [x] **No "AI Recommendations"** (7439–7443) — Parked 4.
+- [x] **The layout** (`.layout` 1679, `.right-sticky` 2155–2163, the responsive rule 5195–5199): the column
+  beside the studio and sticky from 1700px, under it below that; 320px checked.
+
+### Decisions, and why
+
+1. **Around the studio, not inside it.** `SceneStudioFrame` takes the studio as its child and lays out
+   [studio, tab row] beside the column, as the design's `.layout` does. Nothing inside `SceneStudio` moves,
+   so scenes, numbers, pages, speaking characters, merge, add, tags and moods are untouched. The row sits
+   where the design puts it, after the scene's own detail — in the app, after the studio's analysis bar.
+2. **The script on screen, by identity.** The studio already announced its script to the header by filename;
+   it now passes the id too (one line), and the row and the column follow it (`useShownScript`). The address
+   cannot serve (an upload does not write `?script=`; see Found), and a filename is not an identity.
+3. **Destinations.** Characters opens `/characters`: the design's tab is a grid of character cards, and
+   Character scripts stays in the studio's own row. Cost Table opens the costume workspace, whose costume table
+   is the app's cost table, per costume. Tailors opens the production's own tailors page — the row is for the
+   production on screen; the Tailor Network is one click from there. Report opens the scene costume sheet: the
+   design's Report tab is one scene's costume report, which that sheet is, printable. With no scene in the
+   address (the studio does not put the selected scene there) it opens on "Which scene's costumes?".
+4. **Counts.** Characters and Sizes carry `nav-counts.characters` — the sidebar's own figure for both pages,
+   and the number of cards each lists; a fresh production's real 0 is shown, an unread count is not drawn.
+   Tailors has none: its page counts the workshops this production's requests went to, which only reading
+   every request would give, on every visit to the studio. The design's 3 / 4 / 3 are sample numbers.
+5. **No tab is drawn as current.** The studio is none of the eight.
+6. **Marks.** The design's text glyphs stay (♟ ▦ ✂ ⎙ ▢); its emoji become the sidebar's text marks for the same
+   pages (📏 → ◹, 📌 → ⌘), never a platform emoji; its `$` is the app's `₹`.
+7. **The budget is the plan of the script on screen.** A plan is one script's (the overview draws a card per
+   plan), and the card names it ("Plan for <file>"). It is read through the plan's own route — `planView`,
+   the overview's function — and taken as the overview takes it (paid from `invoiced.minor`, the allocation
+   from `totals.allocatedMinor`), then drawn with the overview's own `Bullet`, now exported. One plan is read,
+   not the overview's every plan in the studio. Never a sum across drafts: every draft carries the
+   production's allocation, so a sum would count it twice (see Found).
+8. **The design's two rows are the bullet's one line.** "Total Film Budget" and "Spent so far" are drawn as
+   "Paid so far ₹X of ₹Y allocated", the overview's words: a second drawing of the same two figures would be
+   two spellings of one fact, and "spent" would claim more than the invoices recorded. "across 12 scenes"
+   goes with the per-scene reading.
+9. **Quick Actions open real things.** Preview Report opens the Report tab's page (the design's
+   `showScreenById('report')`); Open Moodboard `/moodboards`; Request Tailor Quote the existing New request
+   form for this production (`/tailor-requests?new=1&project=<id>`; a workshop answers a request with a
+   quote); Share with Team the Discussion room, the production's groups. **"+ Add to Moodboard" is not
+   built**: its toast says "Added all references to moodboard", and Scene Studio holds no references to add —
+   a mood board takes what a person puts on it, so the button would only pretend.
+10. **1700px.** The studio's scene panel splits at 1280px, where the studio is 1280 − 260 − 52 = 968px wide;
+    the column adds 320 + 20, so 1,620px, mapped up to the chosen 1700. The spec measures the studio at
+    ≥ 968px beside the column.
+11. **Two rows on one page.** The studio's own four views stay (nothing existing is removed) and share two
+    destinations with the new row (Costume flow and Shot Flow, Costume workspace and Cost Table). Folding them
+    into one row is Ritik's call.
+
+### Mutation checks
+
+Each broken on purpose, run against `scene-studio-tab-row-and-column.spec.ts` (the three tests named
+below, one Playwright run), watched red, restored; the tree was diffed clean afterwards.
+
+| part | the break | what went red |
+|---|---|---|
+| the tab row | `withScript` ignores the script, so a tab no longer carries the script on screen | the tab-row test: "the cost tab", expected `/costume?script=<id>`, received `/costume` |
+| the column — the budget figure | the bullet draws the plan's projection (`totals.projectedMinor`) as paid, instead of its invoices | the Budget Overview test: expected "₹1,500 of ₹5,000 allocated", received "₹0 of ₹5,000 allocated" |
+| following the studio | `useShownScript` ignores the studio's announcements | the follow test: after the draft switch the row's `data-script` stayed the newer draft's id |
+
+### Not in preview36, not built
+
+- A count on Moodboard (`nav-counts.moodboards` exists; the design draws none there).
+- The overview card's state badge (Over budget / On track) and its Projected and Remaining figures: the
+  design's Budget Overview shows the budget, what was spent, a bar and a percentage, and nothing else.
+- A link to the Tailor Network from the row (the production's tailors page leads there).
+- The row and the column on Character scripts, Costume flow or any other page: the design draws them on Scene
+  Studio only.
+
+### Changes to Ritik's areas, for his review
+
+D6 was his decision, and this is offered for him to keep or drop.
+
+- `apps/web/app/scene/page.tsx` — the studio wrapped in `SceneStudioFrame`: an import, a one-line comment
+  and the wrapper. `SceneStudio`'s props are unchanged.
+- `apps/web/components/SceneStudio.tsx` — one line (245): the existing announcement passes the script's id
+  beside its filename, `announceScript(script?.filename ?? null, script?.id ?? null)`.
+- Both are commit `2f46680f`, and nothing else touches his files. To drop the proposal, revert it together
+  with the spec that tests what it shows, `e6a12c90`. The rest then renders nowhere and can be reverted too,
+  newest first: `b43cd779` (CSS), `c3de4b77` (the frame), `d2323e83` (the column), `d0f16dbc` (the row),
+  `f6fde6e3` (the announcement by id). Then remove the Scene Studio line at the top of `docs/whats-new.md`'s
+  November and run `pnpm guides:export`.
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` after `docs/whats-new.md`
+  (generated; the other tracks regenerate it too, so run the export once more after merging).
+- No API route, table or migration (no `0139`).
+
+### Shared surfaces touched (additive)
+
+- `apps/web/components/ScriptCrumb.tsx` — `announceScript` takes an optional id, sent as a second event
+  (`costume:script-shown-by-id`); `useShownScript` follows it. The crumb and its event are unchanged.
+- `apps/web/components/BudgetOverview.tsx` — `Bullet` exported; nothing else.
+- `apps/web/app/look.css` — one block at the end, `@prefix sstudio`.
+- `docs/whats-new.md` — one line. No body file, no `lib/help.ts`, no nav file.
+
+### Found, not fixed
+
+- **After an upload, Scene Studio does not write `?script=` into the address** (it does after a draft switch,
+  `SceneStudio.tsx` ~882; the upload path, ~511, only loads). So with `/scene?script=<A>` open, uploading B
+  leaves the address on A: the sidebar's links then carry A (`Sidebar.tsx` `withScript`), and a reload shows A
+  in the studio. The new row and column follow the studio's announcement instead, so they are right. Ritik's
+  file; reported, not changed.
+- **The Budgeting overview counts a multi-draft production's allocation once per draft.** Every draft's plan
+  takes the production's rate-card total as its allocation (`budget/service.ts`, `rate_cards where
+  project_id = … order by version desc limit 1`), and `GET /v1/budget/overview` adds `allocatedMinor` per plan
+  (`budget-overview.ts`), so a production with two drafts adds its allocation twice to "Allocated", and "Paid
+  so far, on the N plans with a budget" sets the paid money against the doubled figure. Operations & money's
+  route (Ritik's area); reported, not changed.
+- **A revision's plan starts at ₹0 paid** even when the production has paid on an earlier draft's costumes:
+  invoices belong to a draft's costumes (`wardrobe_spend.script_id`). The column names the plan's script so
+  the figure reads as that draft's, but what a production has paid across drafts is not shown anywhere as one
+  figure. Same root as the item above; a decision about what "the production's budget" means is Ritik's.
+- **Scene Studio's stale-parse banner scrolls the page sideways at 320px.** `StaleBanner` lays its text and two
+  `white-space: nowrap` buttons in one flex row (`.stale-banner`, `globals.css` 1041–1052), so on a narrow
+  window the text shrinks to a word a line and "Re-parse with the current parser" runs past the edge.
+  Measured on this branch with a breakdown from parser 0.1.0: the page is 508px wide on a 320px window, the
+  banner ends at 308px and its second button at 508px; the studio is exactly the main column's width (296px),
+  so the frame does not cause it. Not re-measured without the frame. `no-page-scrolls-sideways` checks `/scene`
+  from 700px, with a fresh parse, so it never meets the banner at 320. Ritik's component; reported, not changed.
+- **`/scene`'s JavaScript grew 7.8 kB** (193.9 kB at `0010dae1` → 201.7 kB, the perf-budget method; budget
+  250 kB). 3.6 kB of it is a chunk shared by 33 routes that carries `ProjectBannerDetails`, which comes in
+  because `Bullet` sits in `BudgetOverview.tsx` beside that file's `SwitchAndOpen` import. Moving `Bullet` into
+  a file of its own would take it off `/scene`; left as is, to keep the change to Operations & money's file to
+  one word.
+
+### Runner output (this session; Docker project `pve`, Playwright on 3482–3484, each run under the shared lock)
+
+```
+pnpm typecheck (root, final tree)   Tasks:    9 successful, 9 total
+apps/web, run 1 — the new spec, a temporary screenshot spec, class-prefixes-are-registered,
+          no-hardcoded-colour, breakpoints-are-the-chosen-four, links-from-registry, no-model-claims,
+          no-page-scrolls-sideways
+                                    1 failed
+                                    24 passed (2.9m)
+          The one: "horizontal overflow on /scene at 320px", Received 188 — the studio's stale-parse
+          banner (see Found); evidence copied before anything else ran. The test now measures a fresh
+          upload, and asserts the row and the column inside the window whatever the studio does.
+apps/web, run 2 — the new spec, help-guides-current, and every existing Scene Studio spec:
+          costume-flow, scene-costume-sheet, scene-keys, scene-studio-cast-filter, scene-studio-in-flow,
+          scene-studio-names-what-is-shown, scene-studio, scenes-by-key, workflow-index-pages, history
+                                    104 passed (3.0m)
+apps/web, run 3 — 0010dae1 built into .next-base, then the three mutants (three tests)
+          base build exit 0
+          /scene/page: 193.9 kB (13 files); markers: none
+                                    3 failed            (each the intended one; see Mutation checks)
+apps/web, run 4 — the final tree: the new spec, the ten Scene Studio specs, budget-overview, and
+          class-prefixes-are-registered, no-hardcoded-colour, breakpoints-are-the-chosen-four,
+          links-from-registry, no-model-claims, no-page-scrolls-sideways, help-guides-current
+                                    124 passed (3.2m)
+Route JavaScript on run 4's build (the perf-budget method)
+          /scene/page: 201.7 kB (15 files); markers: project-logline in 49433-b321db043ee8d058.js
+          /scene/flow/page: 175.5 kB (13 files)
+pnpm perf:budget -- --dist .next-e2e
+          JavaScript per route (gzipped, kB of 1,000 bytes), budget 250 kB — 207 routes
+            largest  /measurements/specs/[id] 255.4 kB
+            over budget: 1          (over at the base already, per the Design Studio section; not touched)
+```

@@ -1092,3 +1092,62 @@ a.phw__card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
 @media (prefers-reduced-motion: reduce) {
   .phw__card, a.phw__card:hover { transition: none; transform: none; }
 }
+
+/* ══ Preview36 completion — Scene Studio's tab row and right column, for Ritik's review (23 November 2026) ══
+ * preview36 draws Scene Studio as two columns (`.layout`, 1679): the studio with its tab row beneath it
+ * (`.tabs`, 1946–1967) and a 320px column beside it (`.right-sticky`, 2155–2163). Tokens only; the one
+ * motion is a tab's hover lift (transform), and it stops under reduced motion.
+ *
+ * @prefix sstudio
+ */
+
+/* The tab row: a contained row of links that wraps, never scrolls the page sideways. */
+.sstudio-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px; margin: var(--space-2xl) 0 0; padding: 5px;
+  background: var(--panel); border: 1px solid var(--rule-soft); border-radius: 14px; box-shadow: var(--shadow-1);
+}
+.sstudio-tabs__tab {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 13px; border-radius: 10px;
+  font: 600 12.5px var(--font-sans); color: var(--ink-secondary); text-decoration: none; white-space: nowrap;
+  transition: transform var(--dur-2) var(--ease);
+}
+.sstudio-tabs__tab:hover { background: var(--surface); color: var(--accent); transform: translateY(-1px); }
+.sstudio-tabs__mark { font-size: 13px; color: var(--accent); }
+.sstudio-tabs__count {
+  min-width: 20px; padding: 0 6px; border-radius: var(--radius-pill); text-align: center;
+  background: var(--surface); border: 1px solid var(--rule-faint);
+  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sstudio-tabs__tab, .sstudio-tabs__tab:hover { transition: none; transform: none; }
+}
+
+/* The column: Budget Overview, then Quick Actions. One card per row in the 320px column beside the studio,
+   as the design draws them; stacked under the studio, the two share a row where there is room. */
+.sstudio-side {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-lg); min-width: 0;
+}
+.sstudio-side__card { margin: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
+.sstudio-side__title { margin: 0; font: 700 11px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
+.sstudio-side__sub { margin: -4px 0 0; font-size: var(--size-micro); color: var(--ink-tertiary); overflow-wrap: anywhere; }
+.sstudio-side__line { margin: 0; font-size: var(--size-meta); color: var(--ink-tertiary); overflow-wrap: anywhere; }
+.sstudio-side__line.is-error { color: var(--warn-ink); }
+.sstudio-side__figure { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0; font-size: var(--size-meta); color: var(--ink-body); }
+.sstudio-side__figure b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.sstudio-side__go { align-self: flex-start; font-size: var(--size-meta); font-weight: 600; color: var(--accent); text-underline-offset: 2px; }
+/* Quick actions: full width, the label at the left (two classes, to outweigh `a.button`'s centring in globals.css). */
+.sstudio-side__actions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sstudio-side__actions .sstudio-side__action { width: 100%; justify-content: flex-start; text-decoration: none; }
+.sstudio-side__mark { width: 16px; text-align: center; color: var(--accent); }
+
+/* The two columns. Beside only from 1700px, the chosen breakpoint above the arithmetic: the studio's own
+   scene panel splits into two columns at 1280px, where the studio is 1280 − 260 − 52 = 968px wide, and the
+   column adds 320 + 20, so 1,620px maps up to 1700. Below that the column stacks under the studio, as the
+   design's own does under its breakpoint. */
+.sstudio { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2xl); align-items: start; }
+.sstudio__main { min-width: 0; }
+@media (min-width: 1700px) {
+  .sstudio { grid-template-columns: minmax(0, 1fr) 320px; }
+  .sstudio-side { position: sticky; top: var(--space-xl); }
+}
