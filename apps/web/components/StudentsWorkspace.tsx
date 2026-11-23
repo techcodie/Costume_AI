@@ -270,8 +270,10 @@ export function AssignmentDetail({ id, projects }: { id: string; projects: reado
   const mine = a.mySubmission;
   const reviewing = studentParam !== null && a.isAuthor;
   const reviewed = reviewing ? subs?.find((s) => s.studentId === studentParam) ?? null : null;
-  const base = `/students/assignments/${id}${reviewing ? `?student=${encodeURIComponent(studentParam ?? '')}` : ''}`;
-  const sceneHref = (key: string): string => `${base}${reviewing ? '&' : '?'}scene=${encodeURIComponent(key)}`;
+  /* Built by hrefFor like every record link (links-from-registry); a teacher reviewing keeps ?student= on each. */
+  const reviewQuery: Record<string, string> = reviewing ? { student: studentParam ?? '' } : {};
+  const base = hrefFor('assignment', a.id, { query: reviewQuery });
+  const sceneHref = (key: string): string => hrefFor('assignment', a.id, { query: { ...reviewQuery, scene: key } });
   const scenes = read?.draft?.scenes ?? [];
   const openAt = sceneKey === null ? -1 : scenes.findIndex((s) => s.key === sceneKey);
   const openScene = scenes[openAt];
@@ -370,7 +372,7 @@ export function AssignmentDetail({ id, projects }: { id: string; projects: reado
                         {s.student} — {s.status === 'graded' ? `graded ${s.grade ?? ''}` : s.status === 'submitted' ? 'submitted' : 'in progress'}
                         {s.file === null ? null : <> · <a href={s.file.url} target="_blank" rel="noopener noreferrer">{s.file.name}</a></>}
                         {s.projectTitle === null ? null : ` · ${s.projectTitle}`}
-                        {' · '}<Link href={`/students/assignments/${id}?student=${encodeURIComponent(s.studentId)}`} data-testid={`submission-draft-${s.id}`}>Open the draft</Link>
+                        {' · '}<Link href={hrefFor('assignment', a.id, { query: { student: s.studentId } })} data-testid={`submission-draft-${s.id}`}>Open the draft</Link>
                       </span>
                       {s.status !== 'submitted' ? null : (
                         <span className="tlib__form-row">
