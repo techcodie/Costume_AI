@@ -386,6 +386,44 @@ test.describe('scripts read like a screenplay', () => {
     expect(seen, 'an added scene changed the parser\'s pages').toEqual([...pages.keys()]);
   });
 
+  test('a script\'s printed lines are set as printed — none wraps again, the longest included — and a super says it is on screen', async ({ page, context }) => {
+    test.setTimeout(180_000);
+    const org = await seedOrg('script-pages-printed');
+    await useSession(context, org);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { scriptId, scenes } = await upload(page, 'text-supers-at-cue-margin.txt');
+    const elements = scenes.flatMap((s) => s.bodyElements);
+    // Non-vacuity, by LENGTH: lines longer than the standard 60-character margin exist.
+    expect(elements.filter((e) => e.text.length > 60).length, 'no printed line runs past 60 characters — nothing below is a test').toBeGreaterThan(0);
+    expect(elements.filter((e) => e.type === 'super').length, 'no super stored').toBeGreaterThan(0);
+
+    await openReader(page, scriptId);
+    const column = page.locator('.book__leaf .book__column').first();
+    await expect(column).toHaveAttribute('data-set-as', 'printed');
+    let long = 0;
+    let supers = 0;
+    await walk(page, async (n) => {
+      const lines = await page.locator(`.book__leaf [data-testid="book-face"][data-page="${n}"] [data-line]`).evaluateAll((els) => els.map((e) => ({
+        lines: e.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(e).fontSize),
+        chars: (e.textContent ?? '').length,
+        role: e.getAttribute('data-role') ?? '',
+        note: getComputedStyle(e, '::before').content,
+        afterSuper: e.previousElementSibling?.getAttribute('data-role') === 'super',
+      })));
+      expect(lines.length, `page ${n} shows no lines`).toBeGreaterThan(0);
+      for (const l of lines) {
+        expect(l.lines, `page ${n}: a printed line of ${l.chars} characters wraps onto ${l.lines.toFixed(1)} lines`).toBeLessThan(1.5);
+        if (l.chars > 60) long += 1;
+        if (l.role !== 'super') continue;
+        // Once per super: the first line of a card carries the note, a second line does not.
+        expect(l.note, `page ${n}: a super's margin note`).toBe(l.afterSuper ? 'none' : '"on screen"');
+        supers += 1;
+      }
+    });
+    expect(long, 'no line past 60 characters was measured').toBeGreaterThan(0);
+    expect(supers, 'no super was measured').toBeGreaterThan(0);
+  });
+
   test('dual dialogue is set side by side, each column in its own order', async ({ page, context }) => {
     test.setTimeout(180_000);
     const org = await seedOrg('script-pages-dual');
@@ -412,6 +450,11 @@ test.describe('scripts read like a screenplay', () => {
     // Every stored line appears once: dual lines are not also printed as a list.
     const total = scenes.reduce((n, s) => n + s.bodyElements.length, 0);
     await expect(page.locator('.book__leaf [data-line]')).toHaveCount(total);
+    // A Final Draft file is paragraphs, not printed lines: they wrap at the standard margins.
+    await expect(page.locator('.book__leaf .book__column').first()).toHaveAttribute('data-set-as', 'paragraphs');
+    const wrapped = await page.locator('.book__leaf .book__action[data-line]').evaluateAll((els) =>
+      els.filter((e) => e.getBoundingClientRect().height > Number.parseFloat(getComputedStyle(e).fontSize) * 1.5).length);
+    expect(wrapped, 'no action paragraph wrapped — a paragraph script was set as printed lines').toBeGreaterThan(0);
   });
 
   test('the production house reads its raw script set as a screenplay, a rule where each parser page turns', async ({ page, context, browser }) => {
