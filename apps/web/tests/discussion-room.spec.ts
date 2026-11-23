@@ -57,6 +57,13 @@ test('a group reaches its people: live in a second browser, on the bell, and by 
   await page.goto('/discussion');
   await expect(page.getByTestId('nav-discussion')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('room-connected')).toContainText('A message reaches the group');
+  // preview36's head opens the room; how a message reaches people sits under it, after the groups.
+  await expect(page.getByTestId('room-head').getByRole('heading', { level: 2 })).toHaveText('Discussion room');
+  expect(await page.evaluate(() => {
+    const groups = document.querySelector('[data-testid="room-new"]');
+    const notice = document.querySelector('[data-testid="room-connected"]');
+    return groups !== null && notice !== null && (groups.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }), 'the notice comes after the groups').toBe(true);
   await expect(page.getByTestId('room-no-groups')).toBeVisible();
   await seedRecord(page, org.projectId, 'team', [{ ...keptMember('m-rafiq', 'Master Rafiq', '', 'Tailor'), department: 'Costume', email: tailorEmail }]);
   await page.reload();

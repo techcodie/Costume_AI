@@ -9,8 +9,10 @@
  *
  * An h2: the page title above it is the h1.
  */
-export function SectionHead({ title, line, aside, testid }: {
+export function SectionHead({ title, line, aside, testid, icon }: {
   title: React.ReactNode;
+  /** A colour icon in a square before the title, where preview36 draws one (Discussion room's 💬). */
+  icon?: React.ReactNode;
   /** One line under the title. */
   line?: React.ReactNode;
   /** The screen's action (or two), at the right. */
@@ -18,7 +20,8 @@ export function SectionHead({ title, line, aside, testid }: {
   testid?: string;
 }): React.ReactElement {
   return (
-    <div className="pv-head" data-testid={testid}>
+    <div className={`pv-head${icon === undefined ? '' : ' pv-head--icon'}`} data-testid={testid}>
+      {icon === undefined ? null : <span className="pv-head__icon" aria-hidden="true">{icon}</span>}
       <div className="pv-head__text">
         <h2 className="pv-head__title">{title}</h2>
         {line === undefined ? null : <p className="pv-head__line">{line}</p>}

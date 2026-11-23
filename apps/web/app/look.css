@@ -1904,6 +1904,11 @@ main.main { view-transition-name: look-page; }
 .pv-head__title::after { content: ''; display: block; width: 46px; height: 3px; margin-top: 6px; border-radius: 3px; background: var(--highlight); }
 .pv-head__line { margin: 4px 0 0; font-size: 13px; color: var(--ink-tertiary); }
 .pv-head__aside { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* With an icon (preview36's Discussion room): the icon in a square before the title, which then carries no rule. */
+.pv-head--icon { justify-content: flex-start; align-items: center; gap: 14px; }
+.pv-head__icon { display: grid; place-items: center; flex: 0 0 auto; width: 46px; height: 46px; border-radius: 12px; background: var(--inset); border: 1px solid var(--rule-soft); }
+.pv-head--icon .pv-head__title { font-size: 26px; }
+.pv-head--icon .pv-head__title::after { content: none; }
 
 /* ── Tailor Requests (preview36 `renderTD`: `.u-stats`, `.req-grid`) ── */
 /* The tiles: preview36's `.u-stat` — the colour down the left edge (prussian, ochre, ok, bad), not across the top. */

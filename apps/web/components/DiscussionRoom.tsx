@@ -23,6 +23,8 @@ import { useEvents } from '../lib/use-events';
 import { KeptRoomsImport } from './KeptRoomsImport';
 import { initials } from './Monogram';
 import { RecordNote } from './RecordNote';
+import { SectionHead } from './SectionHead';
+import { FluentIcon } from './FluentIcon';
 import { ServerImage } from './ServerMedia';
 import { hrefFor } from '../lib/entities';
 
@@ -86,12 +88,8 @@ export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = nul
     <div className="room" data-testid="discussion">
       <RecordNote state={state} what="The groups" />
       <KeptRoomsImport projectId={projectId} onMoved={load} />
-      <p className="room__notice" data-testid="room-connected">
-        A message reaches the group: members with an account see it here and on their bell, and anyone known only by
-        email is mailed it. These are the groups for <b>{projectTitle}</b>
-        {otherProductions === 'menu-bar' ? <>; switch production in the bar above for another&rsquo;s.</>
-          : otherProductions === 'listed-above' ? <>; choose another of your productions above for its groups.</> : '.'}
-      </p>
+      <SectionHead title="Discussion room" testid="room-head" icon={<FluentIcon name="speech-balloon" size={22} />}
+        line="Make groups with your team, director, producer or star cast. Share images — everyone can comment, approve or reject." />
       {problem === null ? null : <p className="prj__note" role="alert" data-testid="room-problem">{problem}</p>}
 
       <div className="room__wrap">
@@ -147,6 +145,13 @@ export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = nul
         </section>
       </div>
       {/* Who a group can include: for those who make groups — a guest's token cannot open the production's profile. */}
+      {/* How a message reaches people, and whose groups these are — under the room, where preview36 keeps its screen clear. */}
+      <p className="room__hint room__connected" data-testid="room-connected">
+        A message reaches the group: members with an account see it here and on their bell, and anyone known only by
+        email is mailed it. These are the groups for <b>{projectTitle}</b>
+        {otherProductions === 'menu-bar' ? <>; switch production in the bar above for another&rsquo;s.</>
+          : otherProductions === 'listed-above' ? <>; choose another of your productions above for its groups.</> : '.'}
+      </p>
       {canMakeGroups ? <p className="room__hint">The team here is the one kept on <Link href={hrefFor('production', projectId)}>the production&rsquo;s profile</Link>, with its emails.</p> : null}
     </div>
   );
