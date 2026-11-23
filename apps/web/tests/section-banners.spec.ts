@@ -4,12 +4,17 @@
  *
  * What is asserted, in a fresh organisation: every page whose HTML banner is
  * kept (lib/section-banners.ts) shows it as the HTML draws it — the title,
- * the sentence and its three tiles, counted before they are read — and a page
- * whose banner would claim something the app does not do keeps the Help
- * panel's three steps instead.
+ * the sentence and its three tiles, counted before they are read, each tile
+ * with the look's colour icon its data names — and a page whose banner would
+ * claim something the app does not do shows, as its one line, the first of
+ * the Help panel's steps, with all three still in the Help panel.
+ *
+ * ONE LINE (23 November 2026): the band is preview36's compact banner, a
+ * single row; the numbered steps it used to carry live in the Help panel.
  */
 import { expect, test } from '@playwright/test';
 
+import { HELP } from '../lib/help';
 import { SECTION_BANNERS } from '../lib/section-banners';
 import { seedOrg, useSession } from './fixtures';
 
@@ -42,12 +47,24 @@ test('each kept banner shows the HTML’s title, sentence and three tiles; the r
     const tiles = band.getByTestId('section-guide-tile');
     await expect(tiles).toHaveCount(banner.tiles.length);
     await expect(tiles).toHaveText(banner.tiles.map(([, caption]) => new RegExp(caption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))));
+    // Each tile draws the colour icon its data names, never the computer's emoji.
+    await expect(band.locator('.sguide__tile img[data-fluent]')).toHaveCount(banner.tiles.length);
+    for (const [icon, caption] of banner.tiles) {
+      await expect(tiles.filter({ hasText: caption }).locator('img[data-fluent]')).toHaveAttribute('data-fluent', icon);
+    }
     await expect(band.getByTestId('section-guide-ask')).toHaveText('✦ Ask Costume AI');
   }
-  // A page whose HTML banner is not true of it keeps the Help panel's three steps.
+  // A page whose HTML banner is not true of it says where to start, in one line; the three steps are the Help panel's.
+  const steps = HELP['billing']?.steps;
+  expect(steps, 'Billing has help').toBeDefined();
   await page.goto('/designer/billing');
   const billing = page.locator('[data-testid="section-guide"][data-sguide="billing"]');
   await expect(billing).toHaveAttribute('data-words', 'help');
-  await expect(billing.locator('.sguide__step')).toHaveCount(3);
+  await expect(billing.getByTestId('section-guide-line')).toHaveText(steps?.[0] ?? '(no first step)');
+  await expect(billing.locator('li')).toHaveCount(0);
   await expect(billing.getByTestId('section-guide-tile')).toHaveCount(0);
+  await page.getByTestId('help-button').click();
+  const helpSteps = page.locator('.help__steps li');
+  await expect(helpSteps).toHaveCount(3);
+  await expect(helpSteps).toHaveText([...(steps ?? [])]);
 });
