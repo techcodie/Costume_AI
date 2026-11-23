@@ -117,7 +117,10 @@ test('Articles & knowledge: the open book, and the seven tabs with what each hol
   await page.getByTestId('kb-new-folder').click();
   await page.getByTestId('kb-folder-name').pressSequentially('Fitting days');
   await page.getByTestId('kb-folder-category').pressSequentially('Process');
+  // The tab's count is read on the server: reload only once the save has landed.
+  const saved = page.waitForResponse((r) => r.url().includes('/api/knowledge/knowledge-base') && r.request().method() === 'PUT');
   await page.getByTestId('kb-folder-create').click();
+  expect((await saved).ok(), 'the folder was saved').toBe(true);
   await expect(page.getByTestId('kb-folder')).toHaveCount(1);
   await expect(page.getByTestId('kb-counts')).toHaveText('1 folder · 0 articles');
   await page.reload();
