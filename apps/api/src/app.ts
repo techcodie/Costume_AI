@@ -42,6 +42,8 @@ import { registerPerformers } from './routes/performers.js';
 import { registerBody } from './routes/body.js';
 // PROPOSAL — the budget plan, line items per costume. Migration 0092.
 import { registerBudgetPlan } from './routes/budget-plan.js';
+// PROPOSAL — the Budgeting overview across productions (preview36 completion).
+import { registerBudgetOverview } from './routes/budget-overview.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerFiles } from './routes/files.js';
@@ -889,6 +891,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerBody(app, orgRoute);
   // PROPOSAL — the budget plan: line items per costume, buffers, a lock. Migration 0092.
   registerBudgetPlan(app, orgRoute);
+  registerBudgetOverview(app, orgRoute);
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);

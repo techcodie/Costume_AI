@@ -147,8 +147,12 @@ export function applyBuffers(
   return { subtotal, wastage, contingency, tax, total: subtotal + wastage + contingency + tax };
 }
 
-/** The whole plan for one script, computed once and returned as one object. */
-async function planView(tx: OrgTx, scriptId: string, projectId: string) {
+/**
+ * The whole plan for one script, computed once and returned as one object.
+ * Exported for the Budgeting overview (routes/budget-overview.ts), which reads
+ * every plan through this, so the overview and a plan page cannot disagree.
+ */
+export async function planView(tx: OrgTx, scriptId: string, projectId: string) {
   const { costumes, budget, rateCard, scenes } = await budgetFor(tx, { scriptId, projectId });
   const plan = await readPlan(tx, scriptId);
   const lineRows = await tx<LineRow[]>`
