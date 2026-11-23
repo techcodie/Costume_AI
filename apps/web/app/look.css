@@ -3198,6 +3198,59 @@ button.stucomm__action { cursor: pointer; }
   .pvr-client .ledger-figure { grid-column: 2; align-items: flex-start; text-align: left; }
 }
 
+/* ── Vendors (preview36 `dw-vendors`, design 8095–8250: `.vendor-cats-tabs`, `.vendor-detailed-grid`, `.vendor-detailed`) ── */
+.pvr-vend { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* `.vct`: each category a small panel-coloured tab with its sign and count; the current one solid navy (preview36's white
+   on a 16% navy wash is about 1.6:1). */
+.pvr-vend__tabs { display: flex; flex-wrap: wrap; gap: 5px; }
+.pvr-vend__tab {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid var(--rule); border-radius: 10px; cursor: pointer;
+  font: 600 12px var(--font-serif); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); background: var(--panel);
+  transition: border-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+}
+.pvr-vend__tab i { font-style: normal; }
+.pvr-vend__tab:is(:hover, :focus-visible) { border-color: var(--accent); transform: translateY(-1px); }
+.pvr-vend__tab.is-on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.pvr-vend__ct { padding: 1px 6px; border-radius: var(--radius-pill); font: 700 10px var(--font-serif); background: color-mix(in srgb, currentColor 12%, transparent); font-variant-numeric: tabular-nums; }
+.pvr-vend__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pvr-vend__card { min-width: 0; padding: 13px; background: var(--surface); border: 1px solid var(--rule); border-radius: 15px; }
+.pvr-vend__head { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 10px; }
+.pvr-vend__av { display: block; flex: 0 0 auto; width: 50px; height: 50px; overflow: hidden; border-radius: 12px; border: 1px solid var(--rule-strong); }
+.pvr-vend__who { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.pvr-vend__name { margin: 0; font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.pvr-vend__who small { margin-top: 1px; font-size: 11px; color: var(--ink-label); }
+.pvr-vend__pill {
+  margin-top: 5px; padding: 2px 7px; border-radius: 5px; font: 700 9.5px var(--font-sans); letter-spacing: .05em; text-transform: uppercase;
+  color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+/* `.vd-contact`: two columns between dashed rules. */
+.pvr-vend__contact {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 9px; padding: 9px 0;
+  font-size: 11px; color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); border-block: 1px dashed var(--rule);
+}
+.pvr-vend__contact > span { min-width: 0; overflow-wrap: anywhere; }
+.pvr-vend__contact a { color: inherit; }
+/* `.vd-history`: three small figures. */
+.pvr-vend__history { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.pvr-vend__h { min-width: 0; padding: 8px; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; }
+.pvr-vend__h span { display: block; font: 700 9.5px var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-label); }
+.pvr-vend__h b { display: block; margin-top: 2px; font: 600 13px var(--font-mono); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.pvr-vend__h b.is-green { color: var(--delta-up); }
+.pvr-vend__h b.is-none { font: 500 11px var(--font-sans); color: var(--ink-tertiary); }
+.pvr-vend__h small { display: block; font-size: 10px; color: var(--ink-tertiary); }
+.pvr-vend__acts { display: flex; gap: 5px; margin-top: 9px; }
+.pvr-vend__act {
+  flex: 1 1 0; padding: 6px 8px; text-align: center; text-decoration: none; border-radius: 7px;
+  font: 600 11px var(--font-serif); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); border: 1px solid var(--rule);
+}
+.pvr-vend__act.is-primary { color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 15%, transparent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.pvr-vend__act:is(:hover, :focus-visible) { border-color: var(--accent); }
+@media (max-width: 900px) { .pvr-vend__grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) {
+  .pvr-vend__contact { grid-template-columns: minmax(0, 1fr); }
+  .pvr-vend__history { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* ── the block's last rule: nothing of it moves under reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .pvo-new__menu { animation: none; }
@@ -3213,4 +3266,6 @@ button.stucomm__action { cursor: pointer; }
   .pvr-house:hover, .pvr-house__add:is(:hover, :focus-visible) { transform: none; }
   .pvr-kn__tab, .pvr-kn__fold { transition: none; }
   .pvr-kn__fold:is(:hover, :focus-visible) { transform: none; }
+  .pvr-vend__tab { transition: none; }
+  .pvr-vend__tab:is(:hover, :focus-visible) { transform: none; }
 }

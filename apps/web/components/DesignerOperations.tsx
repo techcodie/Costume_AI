@@ -26,6 +26,8 @@ import { HeadSlot, InHeadSlot } from './HeadSlot';
 import { Monogram } from './Monogram';
 import { SectionHead } from './SectionHead';
 import { SectionTabs } from './SectionTabs';
+import { TitleHead } from './TitleHead';
+import { OnboardTailor } from './OnboardTailor';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
 
@@ -636,6 +638,9 @@ export function parseCsv(text: string): string[][] {
 
 const IMPORT_COLUMNS = ['name', 'kind', 'phone', 'email', 'city', 'website'] as const;
 
+/* preview36's signs on the vendor categories (`.vct`) and on a vendor's kind (`.vd-cat-pill`); a category is named by its kind. */
+const VENDOR_SIGN: Record<string, string> = { tailor: '✂', fabric: '🧵', rental: '👗', embroidery: '✨', raw_material: '🎀', factory: '🏭', dyer: '🎨' };
+
 export function DesignerVendors(): React.ReactElement {
   const { rows, failed, reload } = useList<VendorRow>('/api/vendors', (b) => ((b['vendors'] as VendorRow[] | undefined) ?? []).filter((v) => v.retiredAt === null));
   const [spend, setSpend] = useState<{ spend: Spend[]; orders: { vendorId: string; count: number }[] }>({ spend: [], orders: [] });
@@ -681,26 +686,38 @@ export function DesignerVendors(): React.ReactElement {
   };
   const bad = preview?.results.filter((x) => !x.ok).length ?? 0;
 
+  const count = (c: (typeof CATEGORIES)[number]): number => (rows ?? []).filter((v) => c.kinds.length === 0 || c.kinds.includes(v.kind)).length;
   return (
-    <section className="tprof__panel" data-testid="designer-vendors">
-      <div className="tlib__toolbar">
-        <div className="tlib__chips" role="group" aria-label="Vendor category">
-          {CATEGORIES.map((c) => (
-            <button key={c.key} type="button" className={`tlib__chip${category === c.key ? ' is-current' : ''}`} aria-pressed={category === c.key}
-              data-testid={`designer-vendors-cat-${c.key}`} onClick={() => setCategory(c.key)}>
-              {c.label} <span className="tlib__chip-count">{(rows ?? []).filter((v) => c.kinds.length === 0 || c.kinds.includes(v.kind)).length}</span>
+    <section className="pvr-vend" data-testid="designer-vendors">
+      <TitleHead
+        title="Vendor Network"
+        count={rows === null ? null : `${rows.length} contact${rows.length === 1 ? '' : 's'}`}
+        line="Categorized vendors with full purchase history. Import your contacts from a spreadsheet."
+        aside={(
+          <>
+            <label className="button button--secondary button--sm">
+              <span aria-hidden="true">📱</span> Import Contacts
+              <input type="file" accept=".csv,text/csv" className="visually-hidden" data-testid="designer-vendors-import"
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void choose(f); }} />
+            </label>
+            <button type="button" className="button button--ghost button--sm" disabled={shown.length === 0} data-testid="designer-vendors-export"
+              onClick={() => downloadCsv('vendors.csv', ['Name', 'Kind', 'City', 'Phone', 'Email'], shown.map((v) => [v.name, KIND_LABEL[v.kind] ?? v.kind, v.city, v.phone, v.email]))}>
+              Export CSV
             </button>
-          ))}
-        </div>
-        <label className="button button--ghost button--sm">
-          Import contacts (CSV)
-          <input type="file" accept=".csv,text/csv" className="visually-hidden" data-testid="designer-vendors-import"
-            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void choose(f); }} />
-        </label>
-        <button type="button" className="button button--ghost button--sm" disabled={shown.length === 0} data-testid="designer-vendors-export"
-          onClick={() => downloadCsv('vendors.csv', ['Name', 'Kind', 'City', 'Phone', 'Email'], shown.map((v) => [v.name, KIND_LABEL[v.kind] ?? v.kind, v.city, v.phone, v.email]))}>
-          Export CSV
-        </button>
+            <OnboardTailor label="+ Add Vendor" onCreated={() => { void reload(); }} />
+          </>
+        )}
+        testid="designer-vendors-head"
+      />
+      {/* preview36's `.vendor-cats-tabs`: every category with its sign and how many it holds. */}
+      <div className="pvr-vend__tabs" role="group" aria-label="Vendor category">
+        {CATEGORIES.map((c) => (
+          <button key={c.key} type="button" className={`pvr-vend__tab${category === c.key ? ' is-on' : ''}`} aria-pressed={category === c.key}
+            data-testid={`designer-vendors-cat-${c.key}`} onClick={() => setCategory(c.key)}>
+            {VENDOR_SIGN[c.key] === undefined ? null : <><i aria-hidden="true">{VENDOR_SIGN[c.key]}</i>{' '}</>}
+            {c.label} <span className="pvr-vend__ct">{count(c)}</span>
+          </button>
+        ))}
       </div>
       {error === null ? null : <p className="tlib__error" role="alert" data-testid="designer-vendors-error">{error}</p>}
       {preview === null ? null : (
@@ -720,29 +737,52 @@ export function DesignerVendors(): React.ReactElement {
           </div>
         </div>
       )}
-      <State failed={failed} empty={rows !== null && rows.length === 0} testid="designer-vendors">No vendors yet. Add one in the Tailor Network or import a CSV.</State>
-      <ul className="dbrand__grid">
+      <State failed={failed} empty={rows !== null && rows.length === 0} testid="designer-vendors">No vendors yet. Add one here or in the Tailor Network, or import a CSV.</State>
+      <ul className="pvr-vend__grid">
         {shown.map((v) => {
           const paid = spend.spend.filter((s) => s.vendorId === v.id);
+          const invoices = paid.reduce((n, s) => n + s.invoices, 0);
           const orders = spend.orders.find((o) => o.vendorId === v.id)?.count ?? 0;
+          const days = v.stats.avgTurnaroundDays === null ? null : Math.round(v.stats.avgTurnaroundDays);
+          const contact: [string, string, string | null][] = [['📞', 'Phone', v.phone], ['✉', 'Email', v.email], ['📍', 'Address', v.address]];
           return (
-            <li key={v.id} className="dbrand__card" data-testid="designer-vendor" data-vendor={v.id}>
-              <div className="tlib__heading"><Monogram name={v.name} /><strong>{v.name}</strong></div>
-              <span className="tprof__muted">{KIND_LABEL[v.kind] ?? v.kind}{v.city === null ? '' : ` · ${v.city}`}{v.foundedYear === null ? '' : ` · founded ${v.foundedYear}`}</span>
-              {v.phone === null && v.email === null ? null : <span>{[v.phone, v.email].filter((x) => x !== null).join(' · ')}</span>}
-              {v.address === null ? null : <span>{v.address}</span>}
-              {v.website === null ? null : <a href={v.website} target="_blank" rel="noopener noreferrer">{v.website.replace(/^https:\/\//, '')}</a>}
-              <span className="tprof__muted" data-testid={`designer-vendor-turnaround-${v.id}`}>
-                {v.stats.avgTurnaroundDays === null ? 'No delivered orders yet'
-                  : `Average ${Math.round(v.stats.avgTurnaroundDays)} day${Math.round(v.stats.avgTurnaroundDays) === 1 ? '' : 's'} to deliver, from ${v.stats.turnaroundFrom} order${v.stats.turnaroundFrom === 1 ? '' : 's'}`}
-              </span>
-              <span data-testid={`designer-vendor-spend-${v.id}`}>
-                {paid.length === 0 ? 'No invoices linked' : paid.map((s) => `${money(s.totalMinor, s.currency)} over ${s.invoices} invoice${s.invoices === 1 ? '' : 's'}`).join(' · ')}
-                {` · ${orders} order${orders === 1 ? '' : 's'}`}
-              </span>
-              <div className="tlib__actions">
-                <Link className="button button--ghost button--sm" href={hrefFor('vendor', v.id)} data-testid={`designer-vendor-view-${v.id}`}>View</Link>
-                <Link className="button button--ghost button--sm" href={hrefFor('vendor', v.id, { query: { order: 'new' }, hash: 'orders' })} data-testid={`designer-vendor-po-${v.id}`}>+ Create PO</Link>
+            <li key={v.id} className="pvr-vend__card" data-testid="designer-vendor" data-vendor={v.id}>
+              <div className="pvr-vend__head">
+                <span className="pvr-vend__av"><Monogram name={v.name} size="fill" /></span>
+                <div className="pvr-vend__who">
+                  <h3 className="pvr-vend__name">{v.name}</h3>
+                  <small>{[v.city, v.foundedYear === null ? null : `since ${v.foundedYear}`].filter((x) => x !== null).join(' · ') || 'City not recorded'}</small>
+                  <span className="pvr-vend__pill">{VENDOR_SIGN[v.kind] === undefined ? null : <span aria-hidden="true">{VENDOR_SIGN[v.kind]} </span>}{KIND_LABEL[v.kind] ?? v.kind}</span>
+                </div>
+              </div>
+              {/* preview36's `.vd-contact`: what was recorded, each on its own line; nothing is drawn for what was not. */}
+              {contact.every(([, , x]) => x === null) && v.website === null ? null : (
+                <div className="pvr-vend__contact">
+                  {contact.map(([sign, what, x]) => (x === null ? null : <span key={what}><span aria-hidden="true">{sign} </span><span className="visually-hidden">{what}: </span>{x}</span>))}
+                  {v.website === null ? null : (
+                    <span><span aria-hidden="true">🌐 </span><a href={v.website} target="_blank" rel="noopener noreferrer">{v.website.replace(/^https:\/\//, '')}</a></span>
+                  )}
+                </div>
+              )}
+              {/* `.vd-history`: purchase orders, what was paid on its invoices, and how long a delivery takes — each read from the rows. */}
+              <div className="pvr-vend__history">
+                <div className="pvr-vend__h"><span>POs</span>{' '}<b>{orders}</b></div>
+                <div className="pvr-vend__h" data-testid={`designer-vendor-spend-${v.id}`}>
+                  <span>Spent</span>{' '}
+                  {paid.length === 0 ? <b className="is-none">No invoices linked</b> : (
+                    <><b className="is-green">{paid.map((s) => money(s.totalMinor, s.currency)).join(' · ')}</b>{' '}<small>over {invoices} invoice{invoices === 1 ? '' : 's'}</small></>
+                  )}
+                </div>
+                <div className="pvr-vend__h" data-testid={`designer-vendor-turnaround-${v.id}`}>
+                  <span>Avg Delivery</span>{' '}
+                  {days === null ? <b className="is-none">No delivered orders yet</b> : (
+                    <><b>{days} day{days === 1 ? '' : 's'}</b>{' '}<small>from {v.stats.turnaroundFrom} order{v.stats.turnaroundFrom === 1 ? '' : 's'}</small></>
+                  )}
+                </div>
+              </div>
+              <div className="pvr-vend__acts">
+                <Link className="pvr-vend__act" href={hrefFor('vendor', v.id)} data-testid={`designer-vendor-view-${v.id}`}>View History</Link>
+                <Link className="pvr-vend__act is-primary" href={hrefFor('vendor', v.id, { query: { order: 'new' }, hash: 'orders' })} data-testid={`designer-vendor-po-${v.id}`}>+ Create PO</Link>
               </div>
             </li>
           );

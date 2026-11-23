@@ -148,3 +148,25 @@ test('Clients: the head, the two sub-tabs counted, a house as preview36\'s card,
   await expect(page.getByTestId('clients-sub-personal')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('personal-clients-add')).toHaveText('Close');
 });
+
+test('Vendors: the Vendor Network head with its count, the categories counted, and a card\'s three figures', async ({ page, context }) => {
+  const org = await signedIn(page, context, 'p36-vendors');
+  const vendorId = await withSql(async (sql) => {
+    const [v] = await sql<{ id: string }[]>`
+      insert into vendors (org_id, name, kind, city, founded_year, phone, created_by)
+      values (${org.orgId}, 'Gold Thread Co', 'embroidery', 'Lucknow', 1965, '+91 00000 00000', ${org.userId}::uuid) returning id`;
+    return v?.id ?? '';
+  });
+  await page.goto('/designer/vendors');
+  await pageReady(page);
+  await expect(page.getByTestId('designer-vendors-head-count')).toHaveText('1 contact');
+  await expect(page.getByTestId('designer-vendors-cat-embroidery')).toHaveText('✨ Embroidery 1');
+  await expect(page.getByTestId('designer-vendors-cat-fabric')).toHaveText('🧵 Fabric 0');
+  const card = page.locator(`[data-testid="designer-vendor"][data-vendor="${vendorId}"]`);
+  await expect(card).toContainText('Lucknow · since 1965');
+  await expect(card.locator('.pvr-vend__pill')).toHaveText('✨ Embroidery');
+  await expect(card.locator('.pvr-vend__h').first()).toHaveText('POs 0');
+  await expect(page.getByTestId(`designer-vendor-spend-${vendorId}`)).toHaveText('Spent No invoices linked');
+  await expect(page.getByTestId(`designer-vendor-turnaround-${vendorId}`)).toHaveText('Avg Delivery No delivered orders yet');
+  await expect(page.getByTestId(`designer-vendor-view-${vendorId}`)).toHaveText('View History');
+});
