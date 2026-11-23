@@ -19,7 +19,22 @@ import { PanelBoundary } from '../../components/PanelBoundary';
 
 export const dynamic = 'force-dynamic';
 
-interface Me { displayName: string | null; email: string; persona: string | null; answers: Record<string, string | string[]>; verified: boolean }
+interface Me { displayName: string | null; email: string; persona: string | null; role?: string; answers: Record<string, string | string[]>; verified: boolean }
+
+/**
+ * A GUEST'S OWN PAGE FOR A STUDIO TILE. A guest of the studio — cast, crew, a
+ * director, a production house — is refused the studio's pages (the API's
+ * guest allow-list), so on their Home a tile opens the page of their own
+ * portal that their sidebar shows (lib/role-nav.ts), and a tile with no such
+ * page is not drawn: a tile that opens a refusal is a promise the page cannot
+ * keep (Update 5, found by journey J.6).
+ */
+function guestHref(persona: string | null, href: string): string | undefined {
+  if (href === LOOKS) return persona === 'cast' ? '/portal/cast' : persona === 'production' ? '/portal/house' : '/portal/reviews';
+  if (persona === 'cast' && href === '/measurements') return '/me/measurements';
+  if (persona === 'cast' && href === '/moodboards') return '/me/moodboards';
+  return undefined;
+}
 
 export default async function Home(): Promise<React.ReactElement> {
   const session = await readSession();
@@ -31,6 +46,12 @@ export default async function Home(): Promise<React.ReactElement> {
   const def = ROLES.find((r) => r.key === (me.body.persona ?? 'designer')) ?? ROLES.find((r) => r.key === 'designer');
   const first = (me.body.displayName ?? me.body.email).split(/\s+/)[0] ?? '';
   const looks = hrefFor('production', session.projectId, { view: 'looks' });
+  const guest = me.body.role === 'guest';
+  const tiles = (def?.tiles ?? []).flatMap((t) => {
+    if (!guest) return [{ tile: t, href: t.href === LOOKS ? looks : t.href }];
+    const own = guestHref(me.body.persona, t.href);
+    return own === undefined ? [] : [{ tile: t, href: own }];
+  });
   // The questions are the API's (GET /v1/roles); unread, the profile says so rather than showing none.
   const questions = roles?.find((r) => r.key === def?.key)?.questions ?? null;
   const answered = (questions ?? []).filter((q) => me.body.answers[q.key] !== undefined);
@@ -43,9 +64,9 @@ export default async function Home(): Promise<React.ReactElement> {
           <p className="rol__about">{def?.label} · {def?.description}</p>
           <h4 className="rol__start">Start here</h4>
           <ul className="rol__tiles">
-            {(def?.tiles ?? []).map((t) => (
+            {tiles.map(({ tile: t, href }) => (
               <li key={t.name}>
-                <Link className="rol__tile" href={t.href === LOOKS ? looks : t.href} data-testid="home-tile"><FluentIcon name={tileIcon(t.href)} size={28} /><b>{t.name}</b><small>{t.what}</small></Link>
+                <Link className="rol__tile" href={href} data-testid="home-tile"><FluentIcon name={tileIcon(t.href)} size={28} /><b>{t.name}</b><small>{t.what}</small></Link>
               </li>
             ))}
           </ul>
