@@ -236,6 +236,12 @@ describe('a server without the key: unavailable, in words, and nothing stored', 
     expect(put.json()).toEqual({ error: 'shiprocket_not_set_up', message: SHIPROCKET_NOT_SET_UP });
     const book = await call(bare, 'POST', inA(`/v1/shipments/${ids.shipA1}/shiprocket/book`), asOwnerA(), BOOKING);
     expect(book.statusCode).toBe(503);
+    const update = await bare.inject({
+      method: 'POST', url: `${UPDATES_PATH}/00000000-0000-4000-8000-000000000000`,
+      headers: { 'content-type': 'application/json', 'x-api-key': UPDATES_TOKEN_A }, payload: JSON.stringify({ awb: 'AWB1001' }),
+    });
+    answered.push(update.body);
+    expect([update.statusCode, update.json()]).toEqual([401, { error: 'not accepted' }]);
     const rows = await owner<{ n: number }[]>`select count(*)::int as n from shiprocket_connections`;
     expect(rows[0]?.n).toBe(0);
     expect(fake.calls).toHaveLength(0);
