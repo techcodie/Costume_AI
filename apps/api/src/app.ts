@@ -111,6 +111,7 @@ import { registerTailorNetwork2 } from './routes/tailor-network-2.js';
 import { registerTailorRequests } from './routes/tailor-requests.js';
 import { registerTailorSends } from './routes/tailor-sends.js';
 import { registerDesignerHome } from './routes/designer-home.js';
+import { registerDesignerHouse } from './routes/designer-house.js';
 import { registerBilling } from './routes/billing.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
@@ -932,6 +933,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCareSettings(app, orgRoute, sql);
   registerTrainingVideos(app, orgRoute, storage, { ffprobePath: options.ffprobePath ?? ((process.env['FFPROBE_PATH'] ?? '').trim() || 'ffprobe') });
   registerPortals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
+  // preview36 completion: Designer House's team hierarchy counts (studio members only).
+  registerDesignerHouse(app, orgRoute);
   registerPublicBoards(app, orgRoute);
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);
