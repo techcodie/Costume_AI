@@ -5,7 +5,8 @@
  * images.pexels.com) and Freepik's Magnific API (search, a resource by
  * `filters[ids]`, its download address on downloadscdn<N>.freepik.com). Each
  * insists on its key. Pinned:
- *   - the sources answer names Envato as not offered, "Not available";
+ *   - the sources answer names Pexels and Freepik only — never Envato, which
+ *     offers other apps no way in;
  *   - a search answers in one shape whichever the source, and asks Freepik
  *     for photos only;
  *   - a pick is COPIED into the studio's files with its licence — the page it
@@ -118,11 +119,10 @@ afterAll(async () => {
 });
 
 describe('the sources and the search', () => {
-  it('offers Pexels and Freepik, and lists Envato as not available', async () => {
+  it('offers Pexels and Freepik, and lists no source that can never be connected', async () => {
     expect((await call('GET', '/v1/stock/pictures/sources')).json()).toEqual({ sources: [
       { key: 'pexels', name: 'Pexels', offered: true },
       { key: 'freepik', name: 'Freepik', offered: true },
-      { key: 'envato', name: 'Envato', offered: false, why: 'Not available' },
     ] });
   });
 

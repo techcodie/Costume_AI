@@ -13,8 +13,11 @@
  * source's own image hosts, through the link importer's guarded network layer
  * (the same address checks, size cap and picture-signature check).
  *
- * Envato is listed by the page and NOT offered: there is no working adapter
- * (D16), and the sources answer says so rather than leaving it out.
+ * Envato is NOT listed, although preview36 draws it. Envato Elements offers no
+ * public API for searching or downloading its catalogue, and its user terms
+ * forbid reaching it through scripts or other apps (Envato's help centre, read
+ * 23 November 2026). No adapter can be built, so the page no longer shows a
+ * source that can never be switched on. The decision is in the build log.
  */
 import { createHash } from 'node:crypto';
 
@@ -58,7 +61,6 @@ export function registerStockPictures(app: FastifyInstance, orgRoute: OrgRouteWr
     sources: [
       { key: 'pexels', name: 'Pexels', offered: offered('pexels') },
       { key: 'freepik', name: 'Freepik', offered: offered('freepik') },
-      { key: 'envato', name: 'Envato', offered: false, why: 'Not available' },
     ],
   })));
 

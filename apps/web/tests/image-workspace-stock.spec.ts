@@ -3,7 +3,7 @@
  * fresh org, against the suite's fake Pexels and Freepik (tests/fake-sources.mts).
  *
  * What is asserted: the library offers Your pictures, Pexels and Freepik, and
- * lists Envato disabled, "Not available"; a Pexels search lists its pictures
+ * nothing that can never be connected (no Envato); a Pexels search lists its pictures
  * and picking one makes it the reference, kept for the team, with the
  * photographer, the licence and its page credited under it; a saved brief
  * keeps that credit after a reload, read from the kept copy's licence; and a
@@ -19,12 +19,14 @@ test('stock pictures from Pexels and Freepik become a brief’s reference, credi
   await page.goto('/image-workspace');
 
   const source = (key: string) => page.locator(`[data-testid="iws-source"][data-source="${key}"]`);
-  await expect(page.getByTestId('iws-source')).toHaveCount(4);
+  // The list has rendered (three sources, Pexels among them) before its
+  // absence of Envato is read, so that count of nought cannot pass on a page
+  // that has not loaded yet.
+  await expect(page.getByTestId('iws-source')).toHaveCount(3);
   await expect(source('mine')).toHaveAttribute('aria-pressed', 'true');
   await expect(source('pexels')).toBeEnabled();
   await expect(source('freepik')).toBeEnabled();
-  await expect(source('envato')).toBeDisabled();
-  await expect(source('envato')).toHaveText('Envato — Not available');
+  await expect(source('envato')).toHaveCount(0);
 
   // Pexels: search, pick, credited.
   await source('pexels').click();
