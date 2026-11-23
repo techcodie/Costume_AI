@@ -9,6 +9,11 @@ lines.
 
 ## November 2026
 
+- On All boards, a board's card now opens that board on Mood board. A board of another production offers to switch to it.
+- My Canvas's book now holds a long script whole: every scene and every page, however many there are.
+- On Made to measure, drag pins into the order you want, or move one with Earlier and Later; the order is kept for your team. An actor's or a client's pin can be removed there, and "+ Add client" adds a personal client from the board. A character's pins are its mood board pictures, arranged here and removed on Mood board.
+- Movie Merchandise opens on its studio: a template for each product with its newest saved designs, the lowest cost per piece recorded on one of them (no price until one is recorded), the sizes planned, and Upload artwork, which puts a picture on one of your mood boards for any design to print. Caps, mugs and posters can now be designed too.
+- Design & styling's try-on now dresses a figure: the garment, its colour, how see-through it is and the picture on it are drawn on a standard woman's, man's or child's build. It is a flat picture, not a 3D render. Drag a mood board picture onto the figure to lay it on the garment.
 - A guest's Home opens the guest's own pages: an actor's Start here opens their projects, their measurements and their mood boards, and a reviewer's opens the looks awaiting their notes. A tile for a page a guest cannot open is not shown.
 - Nothing is marked "Preview" any more: every screen saves to the server for your whole team.
 - You stay signed in when the server is briefly busy; only a session the server refuses signs you out.
