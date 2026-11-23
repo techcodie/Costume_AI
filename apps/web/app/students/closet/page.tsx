@@ -9,8 +9,16 @@ export const dynamic = 'force-dynamic';
 export default async function Page(): Promise<React.ReactElement> {
   const session = await readSession();
   return (
-    <PageShell active="student-closet" workspace="students" title={<><em>Closet</em></>} crumb={session === null ? 'Not signed in' : 'Students workspace'}>
+    <PageShell active="student-closet" workspace="students" title={<><em>Closet</em></>} crumb={session === null ? 'Not signed in' : 'Library'}>
       {session === null ? <NoSession /> : (
+        <>
+        {/* preview36's head for a student's Closet (`renderCloset`, design 16549). */}
+        <header className="stu__head stu__head--page" data-testid="student-closet-head">
+          <div>
+            <h2 className="stu__title">Closet</h2>
+            <p className="stu__lede">Upload your garments, then find them again by category, brand or year.</p>
+          </div>
+        </header>
         <section className="tprof__panel">
           <LibraryGrid listUrl="/api/closet" itemBase="/api/closet" noun="piece" image layout="grid" search testid="closet" exportName="closet.csv"
             empty={{ line: 'Pieces you keep for reference go here.', lineArt: 'coat' }}
@@ -21,6 +29,7 @@ export default async function Page(): Promise<React.ReactElement> {
             ]}
             metaKeys={['brand', 'year', 'category']} />
         </section>
+        </>
       )}
     </PageShell>
   );

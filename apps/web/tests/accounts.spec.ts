@@ -32,15 +32,15 @@ const SIDEBAR_KEYS = new Set(GROUPS.flatMap((g) => g.items.map((i) => i.key)));
 /**
  * WHERE EACH ROLE LANDS — preview36's `ROLE_DEFS[role].home` as its last layers leave it (design
  * 15040–15082, then 15602 for the tailor and 16410 for the student), as the app's pages, with the
- * sidebar item lit there (a student's landing is a page of the Students workspace, whose own rail
- * marks it). Written out here, not read from lib/role-nav.ts, so a changed home is reviewed here.
+ * sidebar item lit there (a student's landing, Assignments, is lit in the one sidebar preview36 gives a
+ * student). Written out here, not read from lib/role-nav.ts, so a changed home is reviewed here.
  */
 const HOMES: Record<string, { path: RegExp; lit: string }> = {
   designer: { path: /\/designer$/, lit: 'nav-designer' },
   production: { path: /\/portal\/house$/, lit: 'nav-portal-house' },
   tailor: { path: /\/tailor\/open$/, lit: 'nav-tailor-desk' },
   freelancer: { path: /\/home$/, lit: 'nav-role-home' },
-  student: { path: /\/students\/assignments$/, lit: 'student-nav-student-assignments' },
+  student: { path: /\/students\/assignments$/, lit: 'nav-student-assignments' },
   cast: { path: /\/portal\/cast$/, lit: 'nav-portal-cast' },
   crew: { path: /\/home$/, lit: 'nav-role-home' },
   director: { path: /\/portal\/reviews$/, lit: 'nav-portal-reviews' },

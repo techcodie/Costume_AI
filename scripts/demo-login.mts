@@ -1,7 +1,12 @@
 /**
- * A SIGN-IN FOR THE DEMO STUDIO — so a person can open Costume AI with every screen filled.
+ * SIGN-INS FOR THE DEMO STUDIOS — so a person can open Costume AI with every screen filled.
  *
  *     DATABASE_URL=… DEMO_EMAIL=… DEMO_PASSWORD=… pnpm demo:login
+ *     DATABASE_URL=… DEMO_STUDENT_EMAIL=… DEMO_STUDENT_PASSWORD=… pnpm demo:login
+ *
+ * Either pair, or both together.
+ *
+ * ── THE DESIGNER DEMO (DEMO_EMAIL) ──
  *
  * `pnpm dev --demo` fills the development studio with sample data a person
  * could plausibly have entered, and marks it `source = 'demo'` so every screen
@@ -23,6 +28,21 @@
  * The development user is left exactly as the seed made it: the seed finds
  * that user by its email, and a renamed one would collide with itself.
  *
+ * ── THE STUDENT DEMO (DEMO_STUDENT_EMAIL) ──
+ *
+ * The students section shows only to a student (preview36 draws it for the
+ * student role alone), so a designer's sign-in never sees it. This makes a
+ * second sign-in, the same three steps for a student:
+ *
+ *   1. a class's studio, its production, an invented teacher and two invented
+ *      classmates (scripts/seed-demo-student.mts `seedStudentStudio`);
+ *   2. a STUDENT ACCOUNT — DEMO_STUDENT_EMAIL, confirmed, persona `student`, an
+ *      admin of that studio — with its password set to DEMO_STUDENT_PASSWORD
+ *      (DEMO_PASSWORD when that is not set), hashed the same way;
+ *   3. the sample data of every student screen, once (`seedStudentContent`,
+ *      then `seedStudentDraft` for the assignment in progress). The studio is
+ *      `source = 'demo'`, so every screen says it is sample data.
+ *
  * ── IT WAITS FOR THE REAL OWNER ──
  *
  * While no account has a password, the API signs in the configured bootstrap
@@ -32,30 +52,93 @@
  * while no account has a password, unless DEMO_FIRST=1 says the database has no
  * bootstrap owner to wait for (a development database).
  *
- * It also refuses an email that belongs to an account outside the demo studio,
- * and a password shorter than twelve characters. Nothing is printed but what
- * was done: never the password.
+ * It also refuses an email that belongs to an account outside its demo studio,
+ * the same address for both demos, and a password shorter than twelve
+ * characters. Nothing is printed but what was done: never a password.
  */
 import { randomBytes } from 'node:crypto';
 import process from 'node:process';
 
 import postgres from 'postgres';
 
+import { createS3Storage, storageKeyFor } from '@costume/api';
 import { hashPassword } from '@costume/api/dist/auth/credential.js';
 
 import { DEV, seed } from './seed.mts';
 import { seedDemo } from './seed-demo.mts';
+import { STUDENT_DEMO, seedStudentContent, seedStudentDraft, seedStudentStudio } from './seed-demo-student.mts';
 
 class Refused extends Error {}
+
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** One demo sign-in asked for: its email, its password and the studio it belongs to. */
+interface Wanted { email: string; password: string; name: string; orgId: string }
+
+function wanted(): { designer: Wanted | null; student: Wanted | null } {
+  const designerEmail = (process.env['DEMO_EMAIL'] ?? '').trim().toLowerCase();
+  const studentEmail = (process.env['DEMO_STUDENT_EMAIL'] ?? '').trim().toLowerCase();
+  if (designerEmail === '' && studentEmail === '') {
+    throw new Refused('Set DEMO_EMAIL (the designer demo), DEMO_STUDENT_EMAIL (the student demo), or both.');
+  }
+  const designer = designerEmail === '' ? null : {
+    email: designerEmail,
+    password: process.env['DEMO_PASSWORD'] ?? '',
+    name: (process.env['DEMO_NAME'] ?? '').trim() || 'Demo designer',
+    orgId: DEV.orgId,
+  };
+  const student = studentEmail === '' ? null : {
+    email: studentEmail,
+    password: process.env['DEMO_STUDENT_PASSWORD'] ?? process.env['DEMO_PASSWORD'] ?? '',
+    name: (process.env['DEMO_STUDENT_NAME'] ?? '').trim() || 'Demo student',
+    orgId: STUDENT_DEMO.orgId,
+  };
+  if (designer !== null) {
+    if (!EMAIL.test(designer.email)) throw new Refused('DEMO_EMAIL is not an email address.');
+    if (designer.password.length < 12) throw new Refused('DEMO_PASSWORD must be at least twelve characters.');
+  }
+  if (student !== null) {
+    if (!EMAIL.test(student.email)) throw new Refused('DEMO_STUDENT_EMAIL is not an email address.');
+    if (student.password.length < 12) {
+      throw new Refused('DEMO_STUDENT_PASSWORD (or DEMO_PASSWORD, when it is not set) must be at least twelve characters.');
+    }
+  }
+  if (designer !== null && student !== null && designer.email === student.email) {
+    throw new Refused('DEMO_EMAIL and DEMO_STUDENT_EMAIL are the same address; a person is a designer or a student here, so choose two.');
+  }
+  return { designer, student };
+}
+
+/** Make or update one demo account: confirmed, with its persona, an admin of its studio, with this password. */
+async function account(ownerUrl: string, who: Wanted, persona: 'designer' | 'student'): Promise<string> {
+  const hash = await hashPassword(who.password, randomBytes(16));
+  const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    return await sql.begin(async (tx) => {
+      await tx`
+        insert into users (email, display_name, persona, email_verified_at)
+        values (${who.email}, ${who.name}, ${persona}, now())
+        on conflict do nothing`;
+      const [user] = await tx<{ id: string }[]>`select id::text from users where lower(email) = ${who.email}`;
+      if (user === undefined) throw new Error(`the ${persona} demo account could not be made`);
+      await tx`
+        update users set persona = coalesce(persona, ${persona}), email_verified_at = coalesce(email_verified_at, now())
+        where id = ${user.id}::uuid`;
+      await tx`
+        insert into memberships (org_id, user_id, role) values (${who.orgId}::uuid, ${user.id}::uuid, 'admin')
+        on conflict (org_id, user_id) do nothing`;
+      await tx`select app.auth_set_password(${user.id}::uuid, ${hash})`;
+      return user.id;
+    }) as unknown as string;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
 
 async function main(): Promise<void> {
   const pgPort = process.env['POSTGRES_PORT'] ?? '5432';
   const ownerUrl = (process.env['DATABASE_URL'] ?? `postgres://costume:costume@localhost:${pgPort}/costume`).trim();
-  const email = (process.env['DEMO_EMAIL'] ?? '').trim().toLowerCase();
-  const password = process.env['DEMO_PASSWORD'] ?? '';
-  const name = (process.env['DEMO_NAME'] ?? '').trim() || 'Demo designer';
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Refused('DEMO_EMAIL is not an email address.');
-  if (password.length < 12) throw new Refused('DEMO_PASSWORD must be at least twelve characters.');
+  const { designer, student } = wanted();
 
   const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
   try {
@@ -67,55 +150,56 @@ async function main(): Promise<void> {
         + '  first, then run this again. On a development database with no owner to wait for, set DEMO_FIRST=1.',
       );
     }
-    const [taken] = await sql<{ id: string }[]>`
-      select u.id::text from users u
-      where lower(u.email) = ${email}
-        and not exists (select 1 from memberships m where m.user_id = u.id and m.org_id = ${DEV.orgId}::uuid)
-      limit 1`;
-    if (taken !== undefined) throw new Refused('DEMO_EMAIL already belongs to an account outside the demo studio; choose another address.');
+    for (const [who, variable] of [[designer, 'DEMO_EMAIL'], [student, 'DEMO_STUDENT_EMAIL']] as const) {
+      if (who === null) continue;
+      const [taken] = await sql<{ id: string }[]>`
+        select u.id::text from users u
+        where lower(u.email) = ${who.email}
+          and not exists (select 1 from memberships m where m.user_id = u.id and m.org_id = ${who.orgId}::uuid)
+        limit 1`;
+      if (taken !== undefined) throw new Refused(`${variable} already belongs to an account outside its demo studio; choose another address.`);
+    }
   } finally {
     await sql.end({ timeout: 5 });
   }
 
-  // 1 and 2: the studio and its sample data, each step a no-op once done.
-  const seeded = await seed(ownerUrl);
-  process.stdout.write(`demo studio: ${seeded.created ? 'created' : 'already present'}\n`);
   const minioPort = process.env['MINIO_PORT'] ?? '9000';
-  await seedDemo(ownerUrl, {
+  const storageConfig = {
     endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${minioPort}`,
     region: process.env['S3_REGION'] ?? 'us-east-1',
     bucket: process.env['S3_BUCKET'] ?? 'costume-dev',
     accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
     secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-  }, {
-    analyse: !process.argv.includes('--no-analyse'),
-    log: (line) => process.stdout.write(`${line}\n`),
-    webOrigin: process.env['PUBLIC_WEB_URL'] ?? 'http://localhost:3000',
-  });
+  };
+  const log = (line: string): void => { process.stdout.write(`${line}\n`); };
 
-  // 3: the demo account — a separate person, an admin of the demo studio.
-  const hash = await hashPassword(password, randomBytes(16));
-  const sql2 = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  try {
-    const [done] = await sql2.begin(async (tx) => {
-      await tx`
-        insert into users (email, display_name, persona, email_verified_at)
-        values (${email}, ${name}, 'designer', now())
-        on conflict do nothing`;
-      const [user] = await tx<{ id: string }[]>`select id::text from users where lower(email) = ${email}`;
-      if (user === undefined) throw new Error('the demo account could not be made');
-      await tx`
-        update users set persona = coalesce(persona, 'designer'), email_verified_at = coalesce(email_verified_at, now())
-        where id = ${user.id}::uuid`;
-      await tx`
-        insert into memberships (org_id, user_id, role) values (${DEV.orgId}::uuid, ${user.id}::uuid, 'admin')
-        on conflict (org_id, user_id) do nothing`;
-      await tx`select app.auth_set_password(${user.id}::uuid, ${hash})`;
-      return tx<{ name: string }[]>`select name from orgs where id = ${DEV.orgId}::uuid`;
-    }) as unknown as { name: string }[];
-    process.stdout.write(`demo sign-in: ${email} signs in to "${done?.name ?? 'the demo studio'}" (every figure marked as sample data)\n`);
-  } finally {
-    await sql2.end({ timeout: 5 });
+  if (designer !== null) {
+    // 1 and 2: the studio and its sample data, each step a no-op once done.
+    const seeded = await seed(ownerUrl);
+    log(`demo studio: ${seeded.created ? 'created' : 'already present'}`);
+    await seedDemo(ownerUrl, storageConfig, {
+      analyse: !process.argv.includes('--no-analyse'),
+      log,
+      webOrigin: process.env['PUBLIC_WEB_URL'] ?? 'http://localhost:3000',
+    });
+    // 3: the demo account — a separate person, an admin of the demo studio.
+    await account(ownerUrl, designer, 'designer');
+    log(`demo sign-in: ${designer.email} signs in to "${DEV.orgName}" (every figure marked as sample data)`);
+  }
+
+  if (student !== null) {
+    const sql2 = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+    try {
+      const people = await seedStudentStudio(sql2);
+      log(`student demo studio: "${STUDENT_DEMO.orgName}" ready`);
+      const studentId = await account(ownerUrl, student, 'student');
+      const storage = createS3Storage(storageConfig);
+      await seedStudentContent(sql2, storage, storageKeyFor, { student: studentId, ...people }, log);
+      await seedStudentDraft(sql2, studentId, log);
+      log(`demo student sign-in: ${student.email} signs in to "${STUDENT_DEMO.orgName}" as a student (every figure marked as sample data)`);
+    } finally {
+      await sql2.end({ timeout: 5 });
+    }
   }
 }
 

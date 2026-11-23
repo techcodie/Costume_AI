@@ -369,8 +369,18 @@ function MeasureCard({ set, title, master, reload }: { set: MeasureSet; title: s
 
 interface GalleryItem { id: string; fileId: string; kind: string; movie: string; scene: string; role: string; tags: string[]; note: string }
 
-export function MyGallery({ kinds }: { kinds: string[] }): React.ReactElement {
+/* preview36's chip labels for a gallery's kinds (`galLabel`, design 16412). */
+const GALLERY_LABEL: Record<string, string> = { 'My role': 'Roles I played', 'Favourite look': 'Favourite looks', 'My work': 'My work', Inspiration: 'Inspiration' };
+
+/**
+ * A person's own gallery (preview36 `renderCastGallery`, design 16344–16359):
+ * All and each kind as chips with their counts, then the pictures. A
+ * student's fields are named as preview36 names them for a student — the
+ * project and the character or brief — and everyone else's as before.
+ */
+export function MyGallery({ kinds, student = false }: { kinds: string[]; student?: boolean }): React.ReactElement {
   const { data, error, reload } = usePortal<{ items: GalleryItem[] }>('/me/gallery');
+  const [filter, setFilter] = useState('All');
   const [form, setForm] = useState({ kind: kinds[0] ?? 'My role', movie: '', scene: '', role: '', tags: '', note: '' });
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -401,13 +411,21 @@ export function MyGallery({ kinds }: { kinds: string[] }): React.ReactElement {
           <select className="phx__input" value={form.kind} onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value }))} data-testid="gallery-kind">
             {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
           </select></label>
-        {field('movie', 'Movie')}{field('scene', 'Scene')}{field('role', 'Role')}{field('tags', 'Tags, separated by commas')}{field('note', 'Note')}
+        {field('movie', student ? 'Project' : 'Movie')}{field('scene', 'Scene')}{field('role', student ? 'Character or brief' : 'Role')}{field('tags', 'Tags, separated by commas')}{field('note', 'Note')}
         {problem === null ? null : <p className="tlib__error" role="alert">{problem}</p>}
         <button type="button" className="button button--primary button--sm" disabled={busy} onClick={() => { void add(); }} data-testid="gallery-add">Add to my gallery</button>
       </section>
+      <div className="tlib__chips" role="group" aria-label="Show in your gallery">
+        {['All', ...kinds].map((k) => (
+          <button key={k} type="button" className={`tlib__chip${filter === k ? ' is-current' : ''}`} aria-pressed={filter === k}
+            data-testid="gallery-chip" data-kind={k} onClick={() => setFilter(k)}>
+            {GALLERY_LABEL[k] ?? k} <span className="tlib__chip-count">{k === 'All' ? data.items.length : data.items.filter((i) => i.kind === k).length}</span>
+          </button>
+        ))}
+      </div>
       {data.items.length === 0 ? <p className="know__hint" data-testid="gallery-empty">Nothing in your gallery yet.</p> : (
         <ul className="ptl__looks">
-          {data.items.map((i) => (
+          {data.items.filter((i) => filter === 'All' || i.kind === filter).map((i) => (
             <li key={i.id} className="ptl__look" data-testid="gallery-item" data-item={i.id}>
               <ServerImage fileId={i.fileId} alt={[i.kind, i.movie, i.role].filter((x) => x !== '').join(', ')} className="ptl__pic" />
               <b>{i.kind}</b>

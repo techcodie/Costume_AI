@@ -4313,6 +4313,50 @@ export const assignmentSubmissions = pgTable('assignment_submissions', {
   updatedAt,
 });
 
+/**
+ * 0139 — an assignment's working draft (the students section as preview36
+ * draws it): the lines as typed, and the LAST PARSE of them by the
+ * deterministic screenplay parser, whole or absent. One per student.
+ */
+export const assignmentDrafts = pgTable('assignment_drafts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  assignmentId: uuid('assignment_id').notNull().references(() => assignments.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  lines: jsonb('lines').notNull().default([]),
+  scenes: jsonb('scenes'),
+  parsedAt: timestamp('parsed_at', { withTimezone: true }),
+  parserVersion: text('parser_version'),
+  createdAt,
+  updatedAt,
+});
+
+/** 0139 — a scene's overall costume plan, keyed by the scene's slug identity (`s:<slugFingerprint>:<slugOccurrence>`). */
+export const assignmentScenePlans = pgTable('assignment_scene_plans', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  assignmentId: uuid('assignment_id').notNull().references(() => assignments.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  sceneKey: text('scene_key').notNull(),
+  plan: text('plan'),
+  updatedAt,
+});
+
+/** 0139 — one character's plan in one scene: a speaking cue the parser found, or one the student `added`. */
+export const assignmentCharacterPlans = pgTable('assignment_character_plans', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  assignmentId: uuid('assignment_id').notNull().references(() => assignments.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  sceneKey: text('scene_key').notNull(),
+  character: text('character').notNull(),
+  added: boolean('added').notNull().default(false),
+  changes: integer('changes').notNull().default(1),
+  garments: text('garments'),
+  idea: text('idea'),
+  updatedAt,
+});
+
 export const communityGroups = pgTable('community_groups', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),

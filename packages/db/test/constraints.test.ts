@@ -9257,6 +9257,67 @@ describe("Courier Partners' Shiprocket connection (0138): every CHECK refuses it
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0139 — an assignment's working draft, its scenes and the costume plan
+ * (the students section as preview36 draws it)
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe("an assignment's draft and plan (0139): every CHECK refuses its bad row, by name", () => {
+  const KEY = `s:${'a'.repeat(32)}:0`;
+  let assignmentId = '';
+  let studentId = '';
+  beforeAll(async () => {
+    const [a] = await sql<{ id: string }[]>`insert into assignments (org_id, title, created_by) values (${ORG}, 'Draft and plan', ${userId}) returning id`;
+    assignmentId = a?.id ?? '';
+    const [u] = await sql<{ id: string }[]>`insert into users (email) values (${`drafter-${assignmentId}@test.example`}) returning id`;
+    studentId = u?.id ?? '';
+  });
+
+  it('a draft: lines are a bounded array, and the parse is whole or absent', async () => {
+    const draft = (lines: string, scenes: string | null, parsedAt: string | null, version: string | null) => () => sql`
+      insert into assignment_drafts (org_id, assignment_id, student_id, lines, scenes, parsed_at, parser_version)
+      values (${ORG}, ${assignmentId}, ${studentId}, ${lines}::text::jsonb, ${scenes}::text::jsonb, ${parsedAt}, ${version})`;
+    // Through text: postgres.js sends a JS string bound to a jsonb parameter as a JSON STRING, so `'[]'` would never be an array.
+    const now = '2026-11-23T10:00:00Z';
+    await expectCheckViolation('assignment_drafts_lines_array', draft('{}', null, null, null));
+    await expectCheckViolation('assignment_drafts_lines_bounded', draft(JSON.stringify([{ type: 'action', text: 'x'.repeat(400_001) }]), null, null, null));
+    // Scenes with no date or version: the NULL arm must not let a half-parse through.
+    await expectCheckViolation('assignment_drafts_parse_is_whole', draft('[]', '[]', null, null));
+    await expectCheckViolation('assignment_drafts_parse_is_whole', draft('[]', null, now, '0.6.0'));
+    await expectCheckViolation('assignment_drafts_parse_is_whole', draft('[]', '{}', now, '0.6.0'));
+    await expectCheckViolation('assignment_drafts_parse_is_whole', draft('[]', '[]', now, ' '));
+    await expect(sql.begin(async (tx) => {
+      await tx`insert into assignment_drafts (org_id, assignment_id, student_id, lines, scenes, parsed_at, parser_version)
+        values (${ORG}, ${assignmentId}, ${studentId}, '[]'::jsonb, '[]'::jsonb, ${now}, '0.6.0')`;
+      throw new Error('rolled back on purpose');
+    })).rejects.toThrow('rolled back on purpose');
+  });
+
+  it('a scene plan: the key is a slug identity, the plan usable text', async () => {
+    const plan = (key: string, text: string | null) => () => sql`
+      insert into assignment_scene_plans (org_id, assignment_id, student_id, scene_key, plan) values (${ORG}, ${assignmentId}, ${studentId}, ${key}, ${text})`;
+    await expectCheckViolation('assignment_scene_plans_key_is_slug_identity', plan('p:0123456789abcdef0123456789abcdef', null));
+    await expectCheckViolation('assignment_scene_plans_key_is_slug_identity', plan(`s:${'a'.repeat(32)}`, null));
+    await expectCheckViolation('assignment_scene_plans_plan_usable', plan(KEY, ' '));
+    await expectCheckViolation('assignment_scene_plans_plan_usable', plan(KEY, 'x'.repeat(4001)));
+  });
+
+  it('a character plan: a named character, 0 to 99 changes, usable garments and idea', async () => {
+    const row = (over: Record<string, unknown>) => () => {
+      const r = { key: KEY, character: 'VESNA', changes: 1, garments: null, idea: null, ...over };
+      return sql`insert into assignment_character_plans (org_id, assignment_id, student_id, scene_key, character, changes, garments, idea)
+        values (${ORG}, ${assignmentId}, ${studentId}, ${r.key as string}, ${r.character as string}, ${r.changes as number},
+          ${r.garments as string | null}, ${r.idea as string | null})`;
+    };
+    await expectCheckViolation('assignment_character_plans_key_is_slug_identity', row({ key: 'uuid-shaped-key' }));
+    await expectCheckViolation('assignment_character_plans_character_usable', row({ character: '  ' }));
+    await expectCheckViolation('assignment_character_plans_changes_range', row({ changes: -1 }));
+    await expectCheckViolation('assignment_character_plans_changes_range', row({ changes: 100 }));
+    await expectCheckViolation('assignment_character_plans_garments_usable', row({ garments: '' }));
+    await expectCheckViolation('assignment_character_plans_idea_usable', row({ idea: ' ' }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -12037,6 +12098,24 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'shiprocket_bookings_activities_array',
       'shiprocket_bookings_tracked_after_awb',
       'shiprocket_bookings_error_whole',
+      /*
+       * 0139 (an assignment's draft and plan). Each nullable column's CHECK
+       * says `IS NULL OR` first; the parse's "whole" check is built from
+       * IS [NOT] NULL arms, and `jsonb_typeof` / `btrim` sit only inside the
+       * NOT NULL arm, so it is total; the NOT NULL columns' checks say
+       * `IS NOT NULL` first. Each has a test above that watches it refuse a
+       * row, by name.
+       */
+      'assignment_drafts_lines_array',
+      'assignment_drafts_lines_bounded',
+      'assignment_drafts_parse_is_whole',
+      'assignment_scene_plans_key_is_slug_identity',
+      'assignment_scene_plans_plan_usable',
+      'assignment_character_plans_key_is_slug_identity',
+      'assignment_character_plans_character_usable',
+      'assignment_character_plans_changes_range',
+      'assignment_character_plans_garments_usable',
+      'assignment_character_plans_idea_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
