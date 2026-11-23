@@ -113,7 +113,9 @@ export async function TailorProfileFrame({ id, tab, children }: {
       title={<>{vendor.name.split(' ').slice(0, -1).join(' ')} <em>{vendor.name.split(' ').slice(-1)[0]}</em></>}
       crumb={`${KIND_LABEL[vendor.kind] ?? vendor.kind}${vendor.city === null ? '' : ` · ${vendor.city}`}`}
     >
-      <Link href="/vendors" className="tprof__back" data-testid="tprof-back">‹ Back to Tailor Network</Link>
+      {/* No "‹ Back to Tailor Network" of its own (before the deploy, 23 November 2026):
+          the breadcrumb right above already has Back and Tailor Network. preview36 draws
+          both (15578, 11358); the user asked for one. */}
       {/* Update 5, Prompt 15b: the workshop's Connected rail, beside every tab. */}
       <ConnectedLayout kind="vendor" id={vendor.id}>
       <section className="tprof__hero" data-testid="tprof-hero" data-vendor={vendor.id}>
