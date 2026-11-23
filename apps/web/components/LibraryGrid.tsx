@@ -41,7 +41,7 @@ export interface GridItem {
 
 export function LibraryGrid({
   listUrl, itemBase, noun, fields, image = false, layout = 'grid', empty, testid,
-  metaKeys, limit, exportName, search = false, filter, linkKey, monogram = false, extraBody, itemAction,
+  metaKeys, limit, exportName, search = false, filter, linkKey, monogram = false, extraBody, itemAction, startAdding = false,
 }: {
   listUrl: string;
   /** PATCH/DELETE go to `${itemBase}/${id}`. A string, so a server page can render this. */
@@ -70,10 +70,12 @@ export function LibraryGrid({
   extraBody?: Record<string, string | number | boolean | null>;
   /** One more action per item, beside Delete (Students: Share to class). Additive; absent renders nothing. */
   itemAction?: (item: GridItem) => React.ReactNode;
+  /** Open with the add form showing (a page's own "+ Add …" in its head, Clients'). Additive; the default is closed, as before. */
+  startAdding?: boolean;
 }): React.ReactElement {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [items, setItems] = useState<GridItem[]>([]);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);

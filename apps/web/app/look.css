@@ -3156,6 +3156,48 @@ button.stucomm__action { cursor: pointer; }
 @media (max-width: 1100px) { .pvr-kn__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .pvr-kn__grid { grid-template-columns: minmax(0, 1fr); } }
 
+/* ── Clients (preview36 `dw-clients`, design 7632–7660: `.client-sub-tabs`, `.client-grid`, `.client-row`) ── */
+.pvr-clients { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* `.client-sub-tabs`: two tabs in a panel-coloured tray. The current one is solid green: preview36's is white on a faint
+   green wash, about 1.5:1. */
+.pvr-clients__tabs { display: inline-flex; flex-wrap: wrap; align-self: flex-start; gap: 3px; padding: 4px; background: var(--panel); border: 1px solid var(--rule); border-radius: 11px; }
+.pvr-clients__tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border: 0; border-radius: 8px; cursor: pointer;
+  font: 600 12px var(--font-serif); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); background: transparent;
+}
+.pvr-clients__tab i { font-style: normal; }
+.pvr-clients__tab.is-on { color: var(--on-accent); background: var(--good-ink); }
+.pvr-clients__num { padding: 1px 6px; border-radius: var(--radius-pill); font: 700 10px var(--font-serif); background: color-mix(in srgb, currentColor 14%, transparent); }
+.pvr-clients__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+/* `.client-row`: the initials on the ochre-to-prussian square, the name and its line, the pill, the figure at the right. */
+.pvr-client {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 11px;
+}
+.pvr-client__av {
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 11px; font: 800 13px var(--font-sans); color: var(--on-accent);
+  background: linear-gradient(135deg, var(--highlight), var(--accent)); border: 1px solid var(--rule-strong);
+}
+.pvr-client__who { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.pvr-client__name { font: 600 13px var(--font-serif); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.pvr-client__name:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 2px; }
+.pvr-client__who small { margin-top: 1px; font-size: 11px; line-height: 1.3; color: var(--ink-label); overflow-wrap: anywhere; }
+.pvr-client__pill {
+  margin-top: 3px; padding: 1px 6px; border-radius: 4px; font: 700 9px var(--font-sans); letter-spacing: .04em; text-transform: uppercase;
+  color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+/* The billed figure in `.cmeta`'s place: a small label over the figure in mono. */
+.pvr-client .ledger-figure { margin-left: 0; }
+.pvr-client .ledger-figure__label { font-size: 10.5px; color: var(--ink-label); }
+.pvr-client .ledger-figure__value { font: 700 11px var(--font-mono); color: var(--ink-secondary); }
+.pvr-client .ledger-figure__sub { font-size: 10px; color: var(--ink-tertiary); }
+@media (max-width: 1100px) { .pvr-clients__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .pvr-clients__grid { grid-template-columns: minmax(0, 1fr); }
+  .pvr-client { grid-template-columns: 46px minmax(0, 1fr); }
+  .pvr-client .ledger-figure { grid-column: 2; align-items: flex-start; text-align: left; }
+}
+
 /* ── the block's last rule: nothing of it moves under reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .pvo-new__menu { animation: none; }

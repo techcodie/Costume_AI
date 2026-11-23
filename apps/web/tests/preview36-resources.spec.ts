@@ -127,3 +127,24 @@ test('Articles & knowledge: the open book, and the seven tabs with what each hol
   await expect(page.getByTestId('articles-tab-brands')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('articles-head')).toBeVisible();
 });
+
+test('Clients: the head, the two sub-tabs counted, a house as preview36\'s card, and "+ Add Client" opening the form', async ({ page, context }) => {
+  const org = await signedIn(page, context, 'p36-clients');
+  const houseId = await withSql(async (sql) => {
+    const [h] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${org.orgId}, 'Lantern Pictures', ${org.userId}::uuid) returning id`;
+    await sql`update projects set production_house_id = ${h?.id ?? ''}::uuid where id = ${org.projectId}::uuid`;
+    return h?.id ?? '';
+  });
+  await page.goto('/designer/clients');
+  await pageReady(page);
+  await expect(page.getByTestId('clients-head').getByRole('heading', { level: 2 })).toHaveText('Clients');
+  await expect(page.getByTestId('clients-sub-houses')).toHaveText('🎬 Production Houses 1');
+  await expect(page.getByTestId('clients-sub-personal')).toHaveText('🔒 Personal Clients 0');
+  const card = page.locator(`[data-testid="clients-house"][data-house="${houseId}"]`);
+  await expect(card.locator('.pvr-client__pill')).toHaveText('Production House');
+  await expect(card.locator('.pvr-client__av')).toHaveText('LP');
+
+  await page.getByTestId('clients-add').click();
+  await expect(page.getByTestId('clients-sub-personal')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('personal-clients-add')).toHaveText('Close');
+});
