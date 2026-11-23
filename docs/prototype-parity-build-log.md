@@ -7893,3 +7893,147 @@ pnpm perf:budget -- --dist .next-e2e
             largest  /measurements/specs/[id] 255.4 kB
             over budget: 1          (over at the base already, per the Design Studio section; not touched)
 ```
+
+## Preview36 completion — the Budgeting overview counts each production once (23 November 2026)
+
+Branch `web/pv-budget-overview-drafts`, from `332a995d` (the integration branch with every track merged).
+Docker project `pvg`. One defect, reported under "Found, not fixed" in the Scene Studio section above and
+fixed here.
+
+### The defect
+
+Every upload to a production is a new draft of its script, and a plan's allocation is the production's:
+`planView` takes `allocated` from the rate card, and `budgetFor` reads `currentRateCard(tx, projectId)`
+(`rate_cards where project_id = … order by version desc limit 1`). `GET /v1/budget/overview` read one plan per
+draft and added each into the per-currency totals. So a production with two drafts:
+
+- counted its allocation twice in "Allocated" and in "Remaining";
+- set the money paid against the doubled figure ("Paid so far, on the N plans with a budget");
+- drew two cards and two columns, each claiming the whole allocation, with each card's paid figure only that
+  draft's invoices (payments, `wardrobe_spend`, are recorded per draft).
+
+Measured by the mutation below (the old per-draft sum put back): a production allocated ₹5,00,000 with two
+drafts made the rupee total `allocatedMinor: 100700000` where the right figure is `50700000`.
+
+### The rule, and why
+
+| figure | from | why |
+|---|---|---|
+| allocated | the production's, once | it is the rate card's, which belongs to the project; every draft's plan carries the same figure |
+| projected, remaining, split by category | the CURRENT draft's plan, read through `planView` | drafts are versions of one wardrobe; adding two drafts' projections counts the same costumes twice |
+| paid so far | every invoice still standing on ANY of the production's drafts, in that plan's currency | it is money paid on the production, whichever draft it was recorded against |
+| over budget | `planState`, unchanged, given that paid figure | as decided before: projected over allocated, or paid over allocated |
+
+**The current draft is the newest, by `created_at desc, id desc` — the rule the app already has, not a second
+one.** `GET /v1/projects/:id/scripts` lists drafts in that order ("newest first"); Scene Studio
+(`app/scene/page.tsx` `loadCurrent`) and the plan page (`app/budget/page.tsx` `load`) open its first row when no
+`?script=` is given; and the API already states it as `NEWEST_SCRIPT` in `connections/production.ts` ("the one
+Scene Studio opens by default"). So a card's figures are the figures of the plan its "Open budget" opens.
+Three things were checked and not used:
+
+- the task pointed at `routes/scripts.ts` ~850 and ~988: those `order by created_at desc limit 1` reads pick the
+  newest `costume_looks` row for a costume, not a production's draft;
+- `currentScript()` in `lib/project-profile.ts` (the newest *parsed* draft) is a second rule, used by the profile
+  pages; taking it would make a card disagree with the plan page whenever the newest draft is not parsed yet;
+- summing projections across drafts, for the reason in the table.
+
+The current draft is marked in the query (`row_number() over (partition by project_id order by created_at desc,
+id desc) = 1`) and picked by that flag, never by an array position. Paid is read through `invoicedOn` (new,
+`budget-plan.ts`), the plan page's own query generalised to a list of drafts, so "an invoice that still stands"
+has one spelling.
+
+The response now carries one plan per production (`productions[].plan`, or null with no draft, in place of
+`plans[]`), `productions[].drafts`, and totals count `productions` (was `plans`). The route was added on this
+integration branch today (it is not at `ac9cdfc0`) and its only reader, `BudgetOverview.tsx`, changes in the
+same commit.
+
+### On screen (`components/BudgetOverview.tsx`)
+
+- One card, one column and one table row per production. The card is the current draft's plan; with several
+  drafts its sub-line names that draft's file, and "Open budget" opens `/budget?script=<current draft>`.
+- "across N drafts" (when N > 1) wherever a summed paid figure is drawn: the card's bar label, its "Paid so far"
+  figure, the column's title (its tooltip and accessible name) and the table cell — everywhere, because a marker
+  applied in some places teaches the reader that its absence means something.
+- Totals read "from 2 of 3 productions"; "Paid so far, on the 2 productions with a budget" (the old string said
+  "on the 1 plans" for one); the empty states speak of productions; the Paid tile's note is "invoices recorded on
+  every draft"; the table is "Every production, as a table".
+- `Bullet` is unchanged — Scene Studio's right column imports it. No new CSS, no new class family.
+
+### Tests
+
+- `apps/api/test/budget-overview.test.ts` — a new production, Revised Feature, with TWO parsed drafts
+  (`pdf-standard.pdf`, moved a day back; then `pdf-numbered.pdf`), each planned differently, ₹3,00,000 and
+  ₹2,50,000 paid on them, ₹5,00,000 allocated. It asserts: the newest draft heads
+  `GET /v1/projects/:id/scripts` and is the overview's plan (by id); the two drafts' plan pages disagree (so the
+  match below is not vacuous); allocated is ₹5,00,000 once; projected, remaining and categories are the new
+  draft's plan page's; paid is ₹5,50,000 from 2 invoices while each plan page shows only its own; and the
+  production is over by what was paid, with neither the projection nor either draft's invoices over alone. The
+  rupee total counts it once among 5 productions, with the old draft's lines in no category.
+- `apps/web/tests/budget-overview.spec.ts` — Harbour Lights gets two drafts (₹1,000 and ₹500 paid, ₹1,000
+  allocated): ₹6,000 allocated "from 2 of 3 productions", ₹1,750 paid, three columns and four cards found by
+  production, Harbour's card the newest draft's (`data-plan`, `data-drafts="2"`, its file named, "across 2
+  drafts", "⚠ Over by ₹500"), the old draft on no card or row, the table row "₹1,500 across 2 drafts", and its
+  "Open budget" landing on `/budget?script=<newest draft>`.
+- A static render of the five overview components (`react-dom/server`, a hand-written fixture of the e2e's
+  shape; a scratch script, not committed) printed the words above: "Allocated ₹6,000 from 2 of 3
+  productions", "[title: Harbour Lights: ₹1,500 paid across 2 drafts, of ₹1,000 allocated]", "Harbour Lights ·
+  SCRIPT-61.fountain ₹1,000 ₹0 ₹1,500 across 2 drafts ₹1,000". It is not the e2e run.
+
+### Mutation checks (vitest, `budget-overview.test.ts`; each restored and `cmp`-checked)
+
+| mutation | what went red |
+|---|---|
+| the per-draft sum put back: every draft's plan read and added into the totals, the card showing the current draft | totals: `allocatedMinor` 100700000 for 50700000, `allocatedFrom` 5 for 4, `productions` 6 for 5, material 170000 / overhead 20000 for 100000 / 0; card: `paidMinor` 25000000 for 55000000 — `Tests  2 failed \| 5 passed (7)` |
+| paid read from the current draft only | card `paidMinor` 25000000 for 55000000, `invoices` 1 for 2; totals `paidMinor` 25320000 for 55320000, `over` 2 for 3 — `Tests  2 failed \| 5 passed (7)` |
+| the oldest draft as current (window ordered ascending) | "redraft's plan is its current draft's: expected '<old draft id>' to be '<new draft id>'" — `Tests  2 failed \| 5 passed (7)` |
+
+### Not in preview36, not built
+
+- A count of invoices that are in no figure (see Found, 1 and 2): it would need words preview36 does not show.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/routes/budget-plan.ts` — `invoicedOn` exported; `planView` reads its paid figure through it, so
+  its output is unchanged (`budget-plan.test.ts` 17 passed). The aggregate's impossible no-row case now throws
+  instead of reading as ₹0 paid.
+- `apps/api/src/routes/budget-overview.ts` — the rule above, and the response shape above.
+- `apps/api/test/budget-overview.test.ts` — rewritten around the two-draft production.
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export`; the only change is the new
+  what's-new line.
+
+### Found, not fixed
+
+1. **A newest draft with no plan currency hides its production's earlier payments.** With no rate card and no
+   plan yet on the newest draft, the current plan has no currency, so the overview has nothing to set paid money
+   beside: invoices on the older drafts are in no figure until the plan is set up on the newest draft (the card
+   says "Set up the plan on its Budget page."). Before this fix they showed on the older draft's own card. A
+   consequence of the rule; counting them needs words beyond preview36, so it is the lead's call.
+2. **Invoices in a currency other than the plan's are in no figure, and nothing counts them** — on the overview
+   and on the plan page alike (`planView` has always filtered by the plan's currency; the Actuals tab, by
+   contrast, counts `wrongCurrencyRows`). Pre-existing; now true across drafts as well.
+3. **The plan page and Scene Studio's right column still set one draft's invoices against the production's whole
+   allocation** (`planView`'s `invoiced` is per script — the Scene Studio section's second found item). On a
+   production with several drafts their "Paid so far" is now smaller than the overview's. Ritik's areas; what
+   the plan page's paid figure should be is his decision.
+4. **The newest draft is current even while it is still parsing.** `loadBreakdown` returns no scenes for an
+   unparsed draft, so `planView` projects it as no costumes until the parse finishes, on the plan page and now on
+   the overview. Pre-existing.
+
+### Runner output (this session; Docker project `pvg`)
+
+```
+pnpm typecheck (root, final tree)   Tasks:    9 successful, 9 total
+apps/api  budget-overview, before any change (baseline)
+                                    Tests  6 passed (6)
+apps/api  budget-overview + budget-plan, final tree
+                                    ✓ test/budget-overview.test.ts (7 tests)
+                                    ✓ test/budget-plan.test.ts (17 tests)
+                                    Tests  24 passed (24)
+apps/api  ask (reads the first what's-new line) + proposal-figures (reads the plan route)
+                                    Tests  16 passed (16)
+apps/api  the three mutants         Tests  2 failed | 5 passed (7)   (each; see Mutation checks)
+apps/web  NOT RUN. The shared e2e lock was held from 14:50 by "lead (preview36 completion check)" for the
+          lead's full run, and was still held when this section was written. The specs to run:
+          budget-overview (changed), scene-studio-tab-row-and-column (imports Bullet; Bullet unchanged),
+          no-model-claims (words on /budget/overview changed), help-guides-current (what's-new changed)
+```
