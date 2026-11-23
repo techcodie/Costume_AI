@@ -10,7 +10,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { pageReady, seedOrg, useSession } from './fixtures';
 
 const NARROW_VIEWPORTS = [1440, 768, 390, 320];
 
@@ -107,6 +107,7 @@ test.describe('students workspace', () => {
     const org = await seedOrg('students-assignment-filter-arrows');
     await useSession(context, org);
     await page.goto('/students');
+    await pageReady(page);
 
     const allTab = page.getByTestId('students-assignment-filter-all');
     const notStartedTab = page.getByTestId('students-assignment-filter-not-started');
@@ -213,6 +214,7 @@ test.describe('students workspace', () => {
     for (const width of NARROW_VIEWPORTS) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/scene');
+      await pageReady(page);
       // At drawer widths the nav is behind the Menu button; open it the way a person would.
       if (await page.getByTestId('sidebar-menu').isVisible()) await page.getByTestId('sidebar-menu').click();
       await expect(page.getByTestId('nav-sizes')).toBeVisible();

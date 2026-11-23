@@ -113,7 +113,12 @@ test.describe('no page scrolls sideways because of a table', () => {
        * id, because these routes render different components and a per-route
        * selector list would rot the moment a page is restyled — the reasoning
        * `no-model-claims.spec.ts` already uses for the same problem.
+       *
+       * And the route's skeleton gone first (Prompt 15j): until it is, the page
+       * is still held back behind it, and a measurement would be of the
+       * skeleton — green, having measured nothing.
        */
+      await expect(page.getByTestId('page-loading')).toHaveCount(0, { timeout: 20_000 });
       await expect(page.locator('main')).not.toBeEmpty({ timeout: 20_000 });
       pagesSeen += 1;
 

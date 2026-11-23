@@ -29,7 +29,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { STARTER_TERMS } from '../../api/src/knowledge/starter-terms';
 import { RESEARCH_EXAMPLES } from '../lib/research';
-import { seedOrg, useSession } from './fixtures';
+import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 import { seedKnowledge } from './record-helpers';
 
@@ -70,6 +70,7 @@ test('a question finds what you keep; an answer is written from it; Save & tag n
     { id: 'i-1', url: 'https://example.com/harbour', caption: 'Harbour crews', category: 'Period', platform: 'Other', fileId: '' },
   ] });
   await page.goto('/research');
+  await pageReady(page);
   await expect(page.getByTestId('research-panel')).toHaveAttribute('data-mode', 'page');
 
   const question = page.getByTestId('research-question');
@@ -165,6 +166,7 @@ test('a question finds what you keep; an answer is written from it; Save & tag n
 
   // A question nothing matches: the library does not answer it, the web searches show, and there is nothing to write from.
   await page.goto('/research');
+  await pageReady(page);
   await question.pressSequentially('Zeppelin');
   await page.getByTestId('research-search').click();
   await expect(page.getByTestId('research-nothing')).toHaveText('Nothing you keep matches “Zeppelin”, so your library does not answer this.');
@@ -260,6 +262,7 @@ test('a month whose AI budget is used stops an answer, and says when it renews',
       values (${org.orgId}, date_trunc('month', now() at time zone 'UTC')::date, 0, ${org.userId}::uuid)`;
   });
   await page.goto('/research');
+  await pageReady(page);
   await page.getByTestId('research-question').pressSequentially('oilcloth');
   await page.getByTestId('research-search').click();
   await expect(page.getByTestId('research-point')).toHaveCount(1);

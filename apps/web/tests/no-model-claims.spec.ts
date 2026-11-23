@@ -36,7 +36,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
 /**
@@ -168,6 +168,7 @@ test.describe('no screen claims the model builds the breakdown', () => {
     await useSession(context, org);
 
     await page.goto('/scene');
+    await pageReady(page);
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -219,6 +220,7 @@ test.describe('no screen claims the model builds the breakdown', () => {
     };
 
     await page.goto('/research');
+    await pageReady(page);
     await page.getByTestId('research-question').pressSequentially('oilcloth capes');
     await page.getByTestId('research-search').click();
     await expect(page.getByTestId('research-point')).toHaveCount(1);

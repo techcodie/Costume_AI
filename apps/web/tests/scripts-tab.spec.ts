@@ -21,11 +21,12 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
 async function upload(page: Page, fixture: string): Promise<void> {
   await page.goto('/scene');
+  await pageReady(page);
   await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
   await expectBreakdown(page);
 }

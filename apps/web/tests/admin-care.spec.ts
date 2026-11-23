@@ -25,7 +25,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 import { durationText } from '../lib/care';
-import { seedOrg, useSession } from './fixtures';
+import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
 const DESIGN = { software: 'help@costumeai.studio', designer: 'help@costumedesigner.live', hours: 'Mon–Sat · 10 am – 7 pm IST' };
@@ -137,6 +137,7 @@ test('a training video’s duration equals ffprobe’s measure; published, anoth
     expect(measured).toMatch(/^[0-9]+\.[0-9]{6}$/);
 
     await page.goto('/admin/training');
+    await pageReady(page);
     await page.getByTestId('admin-training-reason').pressSequentially('New walkthrough for the launch');
     await page.getByTestId('admin-training-file').setInputFiles({ name: 'walkthrough.mp4', mimeType: 'video/mp4', buffer: readFileSync(clip) });
     await page.getByTestId('admin-training-title').pressSequentially(title);

@@ -26,7 +26,7 @@ import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { pageReady, seedOrg, useSession } from './fixtures';
 
 /** D16's sentence, as the API's transcription route and the page both say it. */
 const YOUTUBE_REFUSED = 'YouTube’s terms do not allow downloading a video to transcribe it — paste its transcript instead.';
@@ -38,6 +38,7 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await page.route('https://img.youtube.com/**', (r) => r.abort());
 
   await page.goto('/transcription');
+  await pageReady(page);
   await expect(page.getByTestId('vtr-no-videos')).toBeVisible();
 
   // A link that is not YouTube's is refused, in words.
@@ -141,6 +142,7 @@ test('an uploaded video is transcribed automatically: timed lines, and what wrot
     const org = await seedOrg('transcribe-auto');
     await useSession(context, org);
     await page.goto('/transcription');
+    await pageReady(page);
     await page.getByTestId('vtr-upload').setInputFiles({ name: 'fitting-notes.mp4', mimeType: 'video/mp4', buffer: readFileSync(clip) });
     await expect(page.getByTestId('vtr-video')).toHaveCount(1);
     await page.getByTestId('vtr-write').click();

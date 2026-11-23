@@ -17,7 +17,7 @@ import { inflateRawSync } from 'node:zlib';
 
 import { expect, test, type Download, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
 /** Every file in a zip, by name, from its central directory (stored or deflated). */
@@ -70,6 +70,7 @@ test('research downloads as a deck: a title slide, the answer with its citations
   await withOwner((sql) => sql`insert into saved_articles (org_id, title, url, created_by)
     values (${org.orgId}, 'Gabardine for the night watch', 'https://notes.example/gabardine', ${org.userId}::uuid)`);
   await page.goto('/research');
+  await pageReady(page);
   await page.getByTestId('research-question').pressSequentially('gabardine');
   await page.getByTestId('research-search').click();
   await expect(page.getByTestId('research-point')).toHaveCount(1);

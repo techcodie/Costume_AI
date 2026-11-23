@@ -7,7 +7,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -73,6 +73,7 @@ test('projects and houses: a status set from the list, a house given a city; the
     return h?.id ?? '';
   });
   await page.goto('/projects');
+  await pageReady(page);
   await page.getByTestId(`project-status-${org.projectId}`).selectOption('shooting');
   await page.reload();
   await expect(page.getByTestId(`project-status-${org.projectId}`)).toHaveValue('shooting');

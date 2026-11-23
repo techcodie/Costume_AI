@@ -9,7 +9,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -93,6 +93,7 @@ test.describe('measurements library', () => {
     const { characterId, vendorId } = await people(org);
     await withSql((sql) => sql`insert into character_measurements (character_id, org_id, project_id, chest_cm, preferred_unit) values (${characterId}, ${org.orgId}, ${org.projectId}, 92, 'cm')`);
     await page.goto('/designer/measurements');
+    await pageReady(page);
     await page.locator(`[data-testid="mlib-person"][data-person="character:${characterId}"]`).click();
     await expect(page.getByTestId('mlib-updated')).toContainText('Last updated');
     await page.getByTestId('mlib-share-vendor').selectOption(vendorId);
@@ -115,6 +116,7 @@ test.describe('measurements library', () => {
     const org = await signedIn(page, context, 'dcr-client');
     const { performerId, clientId } = await people(org);
     await page.goto('/designer/measurements');
+    await pageReady(page);
     await page.locator(`[data-testid="mlib-person"][data-person="client:${clientId}"]`).click();
     await page.getByTestId('mlib-link-select').selectOption(performerId);
     await page.getByTestId('mlib-link-save').click();
@@ -143,6 +145,7 @@ test('made to measure: an actor’s reference image is added and listed', async 
 test('styling: the 2D preview renders, says it is not 3D, and a try-on saves', async ({ page, context }) => {
   await signedIn(page, context, 'dcr-styling');
   await page.goto('/designer/styling');
+  await pageReady(page);
   await expect(page.getByTestId('styling-preview')).toContainText('2D preview — not a 3D render');
   await page.getByTestId('styling-upload').setInputFiles({ name: 'look.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.getByTestId('styling-preview-layer')).toBeVisible();
@@ -170,6 +173,7 @@ test('tech packs: a chosen design, assigned and sent; the flow moves forward; th
   });
   // A styling save to choose, made through the screen that makes them.
   await page.goto('/designer/styling');
+  await pageReady(page);
   await page.getByTestId('styling-upload').setInputFiles({ name: 'look.png', mimeType: 'image/png', buffer: PNG });
   await page.getByTestId('styling-title').fill('Lead coat look');
   await page.getByTestId('styling-save').click();
