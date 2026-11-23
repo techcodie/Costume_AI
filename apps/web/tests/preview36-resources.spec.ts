@@ -170,3 +170,20 @@ test('Vendors: the Vendor Network head with its count, the categories counted, a
   await expect(page.getByTestId(`designer-vendor-turnaround-${vendorId}`)).toHaveText('Avg Delivery No delivered orders yet');
   await expect(page.getByTestId(`designer-vendor-view-${vendorId}`)).toHaveText('View History');
 });
+
+test('Image workspace: preview36\'s head, with the plan\'s generations left in it, over the two columns', async ({ page, context }) => {
+  await signedIn(page, context, 'p36-imgws');
+  await page.goto('/image-workspace');
+  await pageReady(page);
+  const head = page.getByTestId('iws-head');
+  await expect(head.getByRole('heading', { level: 2 })).toHaveText('Image workspace');
+  await expect(head.getByTestId('iws-credits')).toBeVisible();
+  // "Your briefs" follows "Generated", under the library and the work, as preview36 has only the two columns.
+  await expect(page.getByTestId('iws-generated')).toBeVisible();
+  const order = await page.evaluate(() => {
+    const out = document.querySelector('[data-testid="iws-generated"]');
+    const briefs = document.querySelector('.iws__briefs');
+    return out !== null && briefs !== null && (out.compareDocumentPosition(briefs) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  });
+  expect(order, 'the briefs come after what was generated').toBe(true);
+});

@@ -3251,6 +3251,25 @@ button.stucomm__action { cursor: pointer; }
   .pvr-vend__history { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* ── Image workspace (preview36 `sec-imgws`, design 18238–18270: the `.u-head` with `.iw-cred`, `.iw-wrap`, its `.u-panel`s) ── */
+/* Two columns — the library and the work — with what was made, and the saved briefs, across the page under them. */
+.pvr-iw .iws__wrap { grid-template-columns: 270px minmax(0, 1fr); gap: 14px; }
+.pvr-iw .iws__briefs, .pvr-iw .iws__out { grid-column: 1 / -1; }
+.pvr-iw .iws__panel { padding: 18px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); }
+/* The panels' titles (`.u-panel h4`): small caps in Inter, a quiet hint beside. "Generated" keeps the serif, as preview36's. */
+.pvr-iw .iws__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font: 400 14px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-secondary); }
+.pvr-iw .iws__title small { font: 500 11.5px var(--font-sans); letter-spacing: normal; text-transform: none; color: var(--ink-label); }
+.pvr-iw :is(.iws__out, .iws__briefs) .iws__title { font: 600 16px var(--font-serif); letter-spacing: -.01em; text-transform: none; }
+/* `.iw-cred`: a white card, the figure over its words. */
+.pvr-iw .iws__cred { flex-direction: column; align-items: center; gap: 0; padding: 8px 16px; background: var(--card); border: 0; border-radius: 14px; }
+.pvr-iw .iws__cred b { font: 400 14px var(--font-sans); color: var(--ink-secondary); }
+.pvr-iw .iws__cred small { font-size: 11.5px; color: var(--ink-label); }
+/* `.iw-ref`: a quiet rounded area to drop a picture on; the edge shows only while one is dragged over. */
+.pvr-iw .iws__ref { min-height: 260px; border-radius: 16px; border-color: transparent; background: color-mix(in srgb, var(--card) 70%, var(--inset)); }
+.pvr-iw .iws__ref.is-over { border-color: var(--accent); }
+.pvr-iw .iws__final { font-size: 12px; background: var(--inset); }
+@media (max-width: 900px) { .pvr-iw .iws__wrap { grid-template-columns: minmax(0, 1fr); } }
+
 /* ── the block's last rule: nothing of it moves under reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .pvo-new__menu { animation: none; }
