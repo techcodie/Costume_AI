@@ -2831,6 +2831,12 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
   .conn { grid-template-columns: minmax(0, 1fr) 300px; }
   .conn__rail { position: sticky; top: var(--space-md); max-height: calc(100vh - 2 * var(--space-md)); overflow-y: auto; }
 }
+/* A wide workspace keeps its width: its rail stays beneath it at every width
+   (ConnectedLayout's `below` — the specification's fitting canvas). */
+@media (min-width: 1280px) {
+  .conn.conn--below { grid-template-columns: minmax(0, 1fr); }
+  .conn.conn--below > .conn__rail { position: static; max-height: none; overflow-y: visible; }
+}
 .conn__heading { margin: 0; font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink); }
 .conn__section { display: flex; flex-direction: column; gap: 6px; padding-top: var(--space-sm); border-top: 1px solid var(--rule-soft); }
 .conn__title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; font-size: var(--size-meta); font-weight: 600; color: var(--ink-secondary); }

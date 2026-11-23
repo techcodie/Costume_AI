@@ -2,5 +2,5 @@
 import { PageSkeleton } from '../../../../components/PageSkeleton';
 
 export default function Loading(): React.ReactElement {
-  return <PageSkeleton what="this specification" />;
+  return <PageSkeleton what="this specification" rail={false} />;
 }

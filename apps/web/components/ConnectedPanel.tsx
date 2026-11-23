@@ -162,10 +162,15 @@ export function ConnectedPanel({ kind, id }: { kind: EntityKey; id: string }): R
   );
 }
 
-/** A hub page and its rail: beside it from 1280 px, beneath it below that. */
-export function ConnectedLayout({ kind, id, children }: { kind: EntityKey; id: string; children: React.ReactNode }): React.ReactElement {
+/**
+ * A hub page and its rail: beside it from 1280 px, beneath it below that.
+ * `below` keeps it beneath at every width, for a page whose work is a wide
+ * canvas — the specification's fitting workspace drew its figure at half the
+ * width with 300 px taken beside it.
+ */
+export function ConnectedLayout({ kind, id, below = false, children }: { kind: EntityKey; id: string; below?: boolean; children: React.ReactNode }): React.ReactElement {
   return (
-    <div className="conn" data-testid="connected-layout">
+    <div className={below ? 'conn conn--below' : 'conn'} data-testid="connected-layout">
       <div className="conn__main">{children}</div>
       <ConnectedPanel kind={kind} id={id} />
       {/* Opening a hub records it in your Recent items (15c). */}

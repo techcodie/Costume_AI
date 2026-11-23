@@ -81,7 +81,8 @@ export default async function MeasurementSpecPage(
   return (
     <Shell crumb={detail.name}>
       {/* Update 5, Prompt 15b: the specification's Connected rail. */}
-      <ConnectedLayout kind="specification" id={detail.id}>
+      {/* Beneath, not beside: the fitting canvas needs the width (ConnectedLayout). */}
+      <ConnectedLayout kind="specification" id={detail.id} below>
       <MeasurementSpecEditor
         initial={detail}
         categories={categories.ok ? categories.body.categories : []}
