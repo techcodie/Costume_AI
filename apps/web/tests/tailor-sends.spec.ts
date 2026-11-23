@@ -304,7 +304,9 @@ test.describe('each tab sends one request', () => {
     await expect(page.getByTestId('tprof-tab-budgeting-count')).toHaveText('1 line');
     await page.getByTestId('budget-send').click();
     await expect(page.getByTestId('budget-sent')).toBeVisible();
-    await page.unroute('**/api/tailors/*/budget-lines');
+    // A read still held in its 1.5 s goes on first: removing the route from under it
+    // fails the test with "Route is already handled" (Playwright's unrouteAll, 'wait').
+    await page.unrouteAll({ behavior: 'wait' });
     await expect(page.getByTestId('budget-row').getByTestId('budget-total')).toHaveText('₹4,500');
     await expect(page.getByTestId('budget-sent-line')).toContainText('sent ₹4,500 for 3 garments');
     const message = await openRequestOfKind(page, vendorId, 'budget');
