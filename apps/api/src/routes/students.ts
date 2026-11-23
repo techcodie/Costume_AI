@@ -430,7 +430,7 @@ export function registerStudents(app: FastifyInstance, orgRoute: OrgRouteWrapper
              (select count(*)::int from post_reactions r where r.post_id = p.id) as likes,
              exists (select 1 from post_reactions r where r.post_id = p.id and r.user_id = ${membership.userId}::uuid) as liked
       from community_posts p join users u on u.id = p.created_by left join community_groups g on g.id = p.group_id
-      left join member_profiles mp on mp.org_id = p.org_id and mp.user_id = p.created_by
+      left join member_profiles mp on mp.user_id = p.created_by
       where (${q.kind ?? null}::text is null or p.kind = ${q.kind ?? null}) and (${q.groupId ?? null}::uuid is null or p.group_id = ${q.groupId ?? null}::uuid)
       order by p.created_at desc, p.id desc limit 100`;
     const comments = posts.length === 0 ? [] : await tx<{ id: string; post_id: string; body: string; created_at: Date | string; author: string }[]>`
