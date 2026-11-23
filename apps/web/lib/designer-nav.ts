@@ -3,7 +3,8 @@
  *
  * The design's groups and order. Labels follow the design except where its
  * label made a claim the screen does not: "AI Research" is Research notes
- * (decision D2 — the AI half is a disabled control), "Pinterest Moodboard" is
+ * (decision D2 — the tab is your private notes; its "Ask Costume AI Research"
+ * opens the Menu bar's research panel since preview36 completion), "Pinterest Moodboard" is
  * Moodboards (no Pinterest connection is implied), and "3D Design & Styling"
  * is Design & Styling (the preview is 2D and says so).
  *

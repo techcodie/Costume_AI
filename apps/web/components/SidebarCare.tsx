@@ -10,9 +10,10 @@
  * the two cannot disagree. The button is a line icon, as the rail's are; the
  * line's envelope is the design's text glyph.
  *
- * Nothing is drawn where the strip is not (signed out, a guest, the Students
- * workspace). A failed read draws the button, which opens a popover that
- * says so, and no line.
+ * Nothing is drawn where the strip is not (signed out, the Students
+ * workspace); a guest has it too, since their token reaches Customer care
+ * (preview36 completion). A failed read draws the button, which opens a
+ * popover that says so, and no line.
  */
 import { openCare } from '../lib/care';
 import { useCare } from './CareContext';

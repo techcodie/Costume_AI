@@ -59,7 +59,7 @@ export async function projectRole(tx: OrgTx, m: Membership, projectId: string): 
 
 interface Round { id: string; kind: string; by: string; byName: string; asRole: string; toRoles: string[]; note: string; at: string; markers: { n: number; x: number; y: number; note: string }[] }
 
-async function reviewsFor(tx: OrgTx, costumeIds: string[]): Promise<Map<string, { pictureFileId: string; highestMarker: number; rounds: Round[] }>> {
+export async function reviewsFor(tx: OrgTx, costumeIds: string[]): Promise<Map<string, { pictureFileId: string; highestMarker: number; rounds: Round[] }>> {
   const out = new Map<string, { pictureFileId: string; highestMarker: number; rounds: Round[] }>();
   if (costumeIds.length === 0) return out;
   const reviews = await tx<{ id: string; costume_id: string; picture_file_id: string | null; highest_marker: number }[]>`
@@ -83,10 +83,21 @@ async function reviewsFor(tx: OrgTx, costumeIds: string[]): Promise<Map<string, 
 }
 
 /** A look's status, from its newest round by time (Update 4's rule, kept). */
-const statusOf = (rounds: Round[]): 'waiting' | 'changes' | 'approved' => {
+const statusOf = (rounds: readonly { kind: string }[]): 'waiting' | 'changes' | 'approved' => {
   const latest = rounds.at(-1);
   return latest === undefined ? 'waiting' : latest.kind === 'approved' ? 'approved' : 'changes';
 };
+
+/**
+ * A LOOK AWAITING NOTES: it has a picture to look at, and its newest round is
+ * not an approval. The one rule behind the reviewer's "awaiting your notes",
+ * each look's `awaitingNotes`, and Designer House's "To review" (preview36's
+ * hierarchy cards count looks "In review" or "Changes requested"), so the
+ * three cannot disagree.
+ */
+export function awaitingNotes(r: { pictureFileId: string; rounds: readonly { kind: string }[] } | undefined): boolean {
+  return r !== undefined && r.pictureFileId !== '' && statusOf(r.rounds) !== 'approved';
+}
 
 async function latestScript(tx: OrgTx, projectId: string): Promise<string | null> {
   const [s] = await tx<{ id: string }[]>`select id from scripts where project_id = ${projectId}::uuid and status = 'ready' order by created_at desc limit 1`;
@@ -129,7 +140,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       reviews: costumes.map((c) => {
         const r = reviews.get(c.id) ?? { pictureFileId: '', highestMarker: 0, rounds: [] };
         // `sketch` (Update 5, Prompt 13h): what a look with no picture is drawn from — its colours and its garments.
-        return { costumeId: c.id, characterId: c.character_id, characterName: c.character, name: c.name, ...r, status: statusOf(r.rounds), sketch: sketchOf(c.config) };
+        return { costumeId: c.id, characterId: c.character_id, characterName: c.character, name: c.name, ...r, status: statusOf(r.rounds), awaitingNotes: awaitingNotes(r), sketch: sketchOf(c.config) };
       }),
     };
   }));
@@ -333,7 +344,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     for (const p of projects) {
       const costumes = await tx<{ id: string }[]>`select id from costumes where project_id = ${p.id}::uuid`;
       const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
-      const awaiting = costumes.filter((c) => { const r = reviews.get(c.id); return r !== undefined && r.pictureFileId !== '' && statusOf(r.rounds) !== 'approved'; }).length;
+      const awaiting = costumes.filter((c) => awaitingNotes(reviews.get(c.id))).length;
       out.push({ id: p.id, title: p.title, role: p.role, awaiting, looks: costumes.length });
     }
     return { productions: out };

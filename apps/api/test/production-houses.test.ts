@@ -292,8 +292,9 @@ describe('the content-type vocabulary', () => {
     });
     expect(r.statusCode, r.body).toBe(200);
     const body = r.json() as { contentTypes: { key: string; enabled: boolean }[] };
+    // 0074's five and 0136's four (preview36's Content Types), in the vocabulary's own order.
     expect(body.contentTypes.map((c) => c.key))
-      .toEqual(['feature', 'series', 'ad_film', 'documentary', 'short']);
+      .toEqual(['feature', 'series', 'ad_film', 'ott', 'music_video', 'reality_show', 'theatre', 'documentary', 'short']);
     expect(body.contentTypes.every((c) => c.enabled)).toBe(true);
   });
 
@@ -301,7 +302,7 @@ describe('the content-type vocabulary', () => {
   it('offers no way to add one over HTTP', async () => {
     const r = await app.inject({
       method: 'POST', url: '/v1/content-types', headers: auth(),
-      payload: { key: 'music_video', label: 'Music Video' },
+      payload: { key: 'web_short', label: 'Web Short' },
     });
     expect(r.statusCode, 'a content-type write endpoint exists').toBe(404);
   });

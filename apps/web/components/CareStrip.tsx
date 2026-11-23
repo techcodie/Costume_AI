@@ -36,7 +36,11 @@ import { useCare } from './CareContext';
 import { NavIcon } from './NavIcon';
 import { TrainingVideos } from './TrainingVideos';
 
-export function CareStrip({ persona }: { persona: string | null }): React.ReactElement | null {
+export function CareStrip({ persona, role }: {
+  persona: string | null;
+  /** The account's role in this studio: a guest is offered only what a guest's token can use (lib/role-nav.ts). */
+  role?: string | null;
+}): React.ReactElement | null {
   const care = useCare();
   const [open, setOpen] = useState(false);
   const [training, setTraining] = useState(false);
@@ -91,7 +95,7 @@ export function CareStrip({ persona }: { persona: string | null }): React.ReactE
   }, [open, close]);
 
   if (care.status === 'off') return null;
-  const visible = visibleNavKeys(persona);
+  const visible = visibleNavKeys(persona, role);
   const contacts = care.status === 'ready' ? care.contacts : null;
 
   return (
@@ -116,10 +120,13 @@ export function CareStrip({ persona }: { persona: string | null }): React.ReactE
           <span>Post a lead</span>
         </Link>
       ) : null}
-      <Link href="/library" className="care-strip__pill care-strip__pill--lib" data-testid="care-strip-library">
-        <NavIcon name="library" />
-        <span>Library</span>
-      </Link>
+      {/* The Library is the studio's: hidden where a role does not see it — a guest, whose token cannot read it. */}
+      {visible === null || visible.has('my-library') ? (
+        <Link href="/library" className="care-strip__pill care-strip__pill--lib" data-testid="care-strip-library">
+          <NavIcon name="library" />
+          <span>Library</span>
+        </Link>
+      ) : null}
 
       {open ? (
         <div ref={pop} id="care-pop" className="care-pop" role="dialog" aria-labelledby="care-pop-title" tabIndex={-1} data-testid="care-pop">

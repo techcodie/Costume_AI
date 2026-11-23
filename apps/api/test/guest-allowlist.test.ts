@@ -31,11 +31,17 @@ const ANY = '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b';
 /* Every route a guest's token may reach. A new one under an allowlisted prefix is a decision: add it here, or move it. */
 const GUEST_ROUTES = [
   // Prompt 16 adds the banner (GET /v1/announcement, POST /v1/announcement/dismiss) and GET /v1/features.
+  // preview36 completion adds Customer care (/v1/care, its two requests, the training videos), the state of
+  // a mail the guest sent (/v1/mail/:id/status), the productions they are on (/v1/portal/productions) and
+  // the studio they are in (/v1/orgs/current, which the demo banner asks on every page).
   'DELETE /v1/auth/sessions/:id',
   'DELETE /v1/discussion/groups/:id',
   'DELETE /v1/portal/me/gallery/:id',
   'GET /v1/announcement',
   'GET /v1/auth/sessions',
+  'GET /v1/care',
+  'GET /v1/care/training-videos',
+  'GET /v1/care/training-videos/:id/url',
   'GET /v1/discussion/groups/:id/messages',
   'GET /v1/discussion/projects/:projectId',
   'GET /v1/events',
@@ -43,12 +49,14 @@ const GUEST_ROUTES = [
   'GET /v1/files/:id/url',
   'GET /v1/invitations/:token',
   'GET /v1/look-reviews/projects/:projectId',
+  'GET /v1/mail/:id/status',
   'GET /v1/me',
   // Update 5, Prompt 15d: what is waiting for a guest — a house's proposal (J.2); their own productions only.
   'GET /v1/needs-me',
   'GET /v1/notifications',
   'GET /v1/notifications/prefs',
   'GET /v1/notifications/unread',
+  'GET /v1/orgs/current',
   'GET /v1/portal/cast',
   'GET /v1/portal/cast/:projectId',
   'GET /v1/portal/cast/:projectId/scenes/:sceneKey',
@@ -56,6 +64,7 @@ const GUEST_ROUTES = [
   'GET /v1/portal/me/boards',
   'GET /v1/portal/me/gallery',
   'GET /v1/portal/me/measurements',
+  'GET /v1/portal/productions',
   'GET /v1/portal/reviews',
   'GET /v1/roles',
   'PATCH /v1/discussion/groups/:id',
@@ -70,6 +79,8 @@ const GUEST_ROUTES = [
   'POST /v1/auth/signup',
   'POST /v1/auth/verify',
   'POST /v1/auth/verify/resend',
+  'POST /v1/care/calls',
+  'POST /v1/care/messages',
   'POST /v1/discussion/groups/:id/messages',
   'POST /v1/discussion/messages/:id/comments',
   'POST /v1/discussion/messages/:id/decisions',

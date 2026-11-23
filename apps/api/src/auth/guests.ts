@@ -19,7 +19,14 @@ export const GUEST_REFUSED = 'This part of the studio is not open to your role o
    every source inside it reads only the guest's own productions. */
 const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events', '/v1/files/:id/url', '/v1/files/presign', '/v1/files/confirm', '/v1/needs-me',
   // Prompt 16: the switches' states (public anyway) and the one banner for everyone, which a guest may dismiss too.
-  '/v1/features', '/v1/announcement', '/v1/announcement/dismiss']);
+  '/v1/features', '/v1/announcement', '/v1/announcement/dismiss',
+  /* preview36 completion: Customer care is every role's. The care addresses (platform settings), the two
+     requests — kept under this studio, with the guest as their author, read by nobody in it — the
+     platform's training videos, and the state of a mail: a guest reads only a mail they sent (routes/mail.ts). */
+  '/v1/care', '/v1/care/messages', '/v1/care/calls', '/v1/care/training-videos', '/v1/care/training-videos/:id/url', '/v1/mail/:id/status',
+  /* …and the studio a guest is in: its id, name and whether it is demo data (orgs.source), which the demo
+     banner asks on every page. A guest knows the id (their own header) and the name (/v1/me's orgName). */
+  '/v1/orgs/current']);
 const PREFIXES = ['/v1/auth/', '/v1/notifications', '/v1/portal/', '/v1/look-reviews', '/v1/discussion', '/v1/invitations/'];
 
 export function guestMayReach(url: string): boolean {

@@ -86,18 +86,20 @@ const FOLD_BELOW: Record<string, 1280 | 1600> = {
   merchandise: 1280, 'graphic-designers': 1600, marketplace: 1600, shop: 1600, gigs: 1600,
 };
 
-export function MenuBar({ active, counts = {}, persona = null, scripts = false }: {
+export function MenuBar({ active, counts = {}, persona = null, role, scripts = false }: {
   /** The page key PageShell was given. */
   active: string;
   /** The account's role (Update 5, Prompt 6): entries it does not use are not drawn (lib/role-nav.ts). */
   persona?: string | null;
+  /** The account's role in this studio; a guest is offered only what a guest's token can use (lib/role-nav.ts). */
+  role?: string | null;
   /** Counts beside Menu entries, keyed by entry key; a missing or null count shows nothing. */
   counts?: Record<string, number | null>;
   /** The page carries the 📜 Scripts tab, which moves into More below 700px. */
   scripts?: boolean;
 }): React.ReactElement {
   const current = menuKeyFor(active);
-  const visible = visibleNavKeys(persona);
+  const visible = visibleNavKeys(persona, role);
   const [open, setOpen] = useState<string | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [researching, setResearching] = useState(false);

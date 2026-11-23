@@ -561,6 +561,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     '/scenes/p%3Anowhere',
     // Update 5, Prompt 15b: an actor's own page.
     `/actors/${NOWHERE_ID}`,
+    // preview36 completion: a production's team-hierarchy workspace.
+    `/designer/hierarchy/${NOWHERE_ID}`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -681,6 +683,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/actors/[id]',
       // Update 5, Prompt 15e: a production's Activity tab, scanned above with the other tabs.
       '/projects/[id]/activity',
+      // preview36 completion: a production's team-hierarchy workspace, scanned above with a placeholder id.
+      '/designer/hierarchy/[id]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

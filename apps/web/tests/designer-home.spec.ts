@@ -81,16 +81,33 @@ test.describe('the overview', () => {
 });
 
 test.describe('research notes', () => {
-  test('the AI control is disabled and says so; a note is private to its author', async ({ page, context, browser }) => {
+  /* preview36's "AI Research" tab: the button that was "Ask AI — not connected yet" opens the
+     research the Menu bar opens, which searches what you keep — this note among it. */
+  test('Ask Costume AI Research opens the working research, which finds a saved note; a note is private to its author', async ({ page, context, browser }) => {
     const org = await signedIn(page, context, 'dh-private');
     await page.goto('/designer/research');
-    const ai = page.getByTestId('research-ai');
-    await expect(ai).toBeDisabled();
-    await expect(ai).toHaveAccessibleName('Ask AI — not connected yet');
+    await pageReady(page);
     await page.getByTestId('research-title').fill('Naval insignia, 1812');
     await page.getByTestId('research-tags').fill('period, navy');
     await page.getByTestId('research-save').click();
     await expect(page.getByTestId('research-note')).toHaveCount(1);
+    const noteId = await page.getByTestId('research-note').getAttribute('data-note');
+    expect(noteId).toMatch(/^[0-9a-f-]{36}$/);
+
+    const open = page.getByTestId('research-open');
+    await expect(open).toBeEnabled();
+    await expect(open).toHaveAccessibleName('Ask Costume AI Research');
+    await expect(open).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('research-panel')).toHaveCount(0);
+    await open.click();
+    await expect(open).toHaveAttribute('aria-expanded', 'true');
+    const panel = page.getByTestId('research-panel');
+    await expect(panel).toBeVisible();
+    await panel.getByTestId('research-question').pressSequentially('naval insignia');
+    await panel.getByTestId('research-search').click();
+    await expect(panel.locator(`[data-testid="research-point"][data-source="note:${noteId}"]`)).toContainText('Naval insignia, 1812');
+    await panel.getByTestId('research-panel-close').click();
+    await expect(page.getByTestId('research-panel')).toHaveCount(0);
 
     const second = randomUUID();
     await withSql(async (sql) => {

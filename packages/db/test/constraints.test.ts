@@ -6022,18 +6022,20 @@ describe('production_houses: a house is an entity, and retiring is not deleting'
 
 describe('content_types: a vocabulary, with the same shape rules as element_categories', () => {
   const type = (over: Record<string, unknown> = {}) => (): Promise<unknown> => {
-    const row = { key: 'music_video', label: 'Music Video', description: 'A song film.', sort: 60, ...over };
+    const row = { key: 'web_short', label: 'Web Short', description: 'A short made for a feed.', sort: 60, ...over };
     return sql`
       insert into content_types (key, label, description, sort)
       values (${row['key'] as string}, ${row['label'] as string},
               ${row['description'] as string}, ${row['sort'] as number})`;
   };
 
-  it('ships the five, all enabled, because the picker that reads them ships too', async () => {
+  /* 0074 shipped five; 0136 adds the four more that preview36's Content Types lists, sorted so
+     the design's eight read in its order with Short Film after them. */
+  it('ships the nine, all enabled, because the picker that reads them ships too', async () => {
     const rows = await sql<{ key: string; enabled: boolean }[]>`
       select key, enabled from content_types order by sort`;
     expect(rows.map((r) => r.key))
-      .toEqual(['feature', 'series', 'ad_film', 'documentary', 'short']);
+      .toEqual(['feature', 'series', 'ad_film', 'ott', 'music_video', 'reality_show', 'theatre', 'documentary', 'short']);
     expect(rows.every((r) => r.enabled), 'a seeded type is not selectable').toBe(true);
   });
 

@@ -66,6 +66,7 @@ import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
+import { registerHairstyles } from './routes/hairstyles.js';
 import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
 import { registerPlans } from './routes/plans.js';
@@ -111,6 +112,8 @@ import { registerTailorNetwork2 } from './routes/tailor-network-2.js';
 import { registerTailorRequests } from './routes/tailor-requests.js';
 import { registerTailorSends } from './routes/tailor-sends.js';
 import { registerDesignerHome } from './routes/designer-home.js';
+import { registerDesignerHouse } from './routes/designer-house.js';
+import { registerPortalProductions } from './routes/portal-productions.js';
 import { registerBilling } from './routes/billing.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
@@ -932,6 +935,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCareSettings(app, orgRoute, sql);
   registerTrainingVideos(app, orgRoute, storage, { ffprobePath: options.ffprobePath ?? ((process.env['FFPROBE_PATH'] ?? '').trim() || 'ffprobe') });
   registerPortals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
+  // preview36 completion: Designer House's team hierarchy counts (studio members only).
+  registerDesignerHouse(app, orgRoute);
+  // preview36 completion: the productions a person is on, so a guest's pages can name theirs.
+  registerPortalProductions(app, orgRoute);
   registerPublicBoards(app, orgRoute);
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);
@@ -953,6 +960,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAsk(app, orgRoute);
   // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
   registerImageGenerations(app, orgRoute, storage);
+  // preview36 completion: the AI hairstyle generator, through the same image generation and monthly allowance.
+  registerHairstyles(app, orgRoute, storage);
   // Update 5, Prompt 10: automatic transcription of uploaded videos, run after the request that queues it.
   {
     const config = options.transcription ?? readTranscribeConfig(process.env);

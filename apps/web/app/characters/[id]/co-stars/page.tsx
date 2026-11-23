@@ -1,4 +1,4 @@
-/** A character's profile — Co-stars: the existing co-star list, and cards with a side panel (quick measurements, shared scenes, actor, full profile). */
+/** A character's profile — Co-stars: the existing co-star list, cards with a side panel (quick measurements, shared scenes, actor, full profile), and preview36's style pairing. */
 import { notFound } from 'next/navigation';
 
 import { CharacterProfileFrame } from '../../../../components/CharacterProfileFrame';
@@ -9,6 +9,7 @@ import type { ExportScene } from '../../../../lib/breakdown-export';
 import type { Session } from '../../../../lib/api';
 import { CoStarCards, type CoStar } from '../../../../components/CharacterProfile';
 import { CoStars } from '../../../../components/CoStars';
+import { StylePairing } from '../../../../components/StylePairing';
 import { apiFetch } from '../../../../lib/proxy';
 import { sceneLabel } from '../../../../lib/entities';
 
@@ -26,12 +27,18 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     );
   }
   const { character, profile, actors, breakdown } = page;
-  void actors; void breakdown;
+  void actors;
+  const coStars = await coStarsOf(page.session, character.canonicalName, breakdown.kind === 'ready' ? breakdown.value.scenes : []);
   return (
     <PageShell active="characters" title={<>Characters <em>Costume File</em></>} crumb={character.projectTitle} item={character.canonicalName}>
       <CharacterProfileFrame character={character} profile={profile} tab="co-stars">
         <CoStars character={character.canonicalName} source={breakdown.kind === 'ready' ? { kind: 'ready', breakdown: breakdown.value } : breakdown.kind === 'failed' ? { kind: 'failed' } : { kind: 'no-script' }} />
-        <CoStarCards coStars={await coStarsOf(page.session, character.canonicalName, breakdown.kind === 'ready' ? breakdown.value.scenes : [])} />
+        <CoStarCards coStars={coStars} />
+        {/* preview36's style pairing, computed from the saved palettes — no model (components/StylePairing.tsx). */}
+        <StylePairing
+          character={{ id: character.id, name: character.canonicalName }}
+          coStars={coStars.flatMap((c) => (c.id === null ? [] : [{ id: c.id, name: c.name, shared: c.shared }]))}
+        />
       </CharacterProfileFrame>
     </PageShell>
   );
