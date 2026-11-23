@@ -1006,3 +1006,14 @@ input.phx__input, select.phx__input { max-height: 48px; }
 .sstudio-side__actions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .sstudio-side__action { width: 100%; justify-content: flex-start; text-decoration: none; }
 .sstudio-side__mark { width: 16px; text-align: center; color: var(--accent); }
+
+/* The two columns. Beside only from 1700px, the chosen breakpoint above the arithmetic: the studio's own
+   scene panel splits into two columns at 1280px, where the studio is 1280 − 260 − 52 = 968px wide, and the
+   column adds 320 + 20, so 1,620px maps up to 1700. Below that the column stacks under the studio, as the
+   design's own does under its breakpoint. */
+.sstudio { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2xl); align-items: start; }
+.sstudio__main { min-width: 0; }
+@media (min-width: 1700px) {
+  .sstudio { grid-template-columns: minmax(0, 1fr) 320px; }
+  .sstudio-side { position: sticky; top: var(--space-xl); }
+}
