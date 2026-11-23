@@ -19,7 +19,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { MERCH_PRODUCT_TYPES, PRODUCT_TYPE_LABEL, merchGarmentDataUrl, type MerchProductType } from '../lib/merch-garments';
+import { PRODUCT_TYPE_LABEL, WEARABLE_TYPES, merchGarmentDataUrl, type MerchProductType } from '../lib/merch-garments';
 import { addedBy } from '../lib/tailors';
 import { arrange, moveBy, moveOnto } from '../lib/pin-order';
 import { MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
@@ -669,7 +669,7 @@ export function Styling(): React.ReactElement {
           </label>
           <label className="dcreate__field"><span>Garment shape</span>
             <select className="pid__select" value={garment} data-testid="styling-garment" onChange={(e) => setGarment(e.target.value as MerchProductType)}>
-              {MERCH_PRODUCT_TYPES.map((t) => <option key={t} value={t}>{PRODUCT_TYPE_LABEL[t]}</option>)}
+              {WEARABLE_TYPES.map((t) => <option key={t} value={t}>{PRODUCT_TYPE_LABEL[t]}</option>)}
             </select>
           </label>
           {tab === 'tryon' ? (
