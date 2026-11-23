@@ -144,11 +144,12 @@ test('made to measure: an actor’s reference image is added and listed', async 
   await expect(page.getByTestId('reference')).toContainText('Front, relaxed');
 });
 
-test('styling: the 2D preview renders, says it is not 3D, and a try-on saves', async ({ page, context }) => {
+test('styling: the preview renders, says it is drawn from three sides and is not a 3D render, and a try-on saves', async ({ page, context }) => {
   await signedIn(page, context, 'dcr-styling');
   await page.goto('/designer/styling');
   await pageReady(page);
-  await expect(page.getByTestId('styling-preview')).toContainText('2D preview — not a 3D render');
+  await expect(page.getByTestId('styling-preview')).toContainText('Drawn from three sides');
+  await expect(page.getByTestId('styling-preview')).toContainText('not a 3D render');
   await page.getByTestId('styling-upload').setInputFiles({ name: 'look.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.getByTestId('styling-preview-layer')).toBeVisible();
   await page.getByTestId('styling-garment').selectOption('hoodie');

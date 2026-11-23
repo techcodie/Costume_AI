@@ -92,10 +92,10 @@ export const KNOWLEDGE_TABS = [
  * Embroidery Studio left the Menu bar, which preview36 does not give it, for
  * the page it belongs to: it puts embroidery on a costume, as Design &
  * styling puts a print or a picture on one. Each tab is its own page; the
- * sidebar's Design & styling stays current on both (`also` in lib/nav.ts).
+ * sidebar's 3D design & styling stays current on both (`also` in lib/nav.ts).
  */
 export const STYLING_TABS = [
-  { key: 'styling', label: 'Design & styling', href: '/designer/styling' },
+  { key: 'styling', label: '3D design & styling', href: '/designer/styling' },
   { key: 'embroidery', label: 'Embroidery Studio', href: '/embroidery' },
 ] as const;
 

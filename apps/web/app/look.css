@@ -2063,6 +2063,14 @@ main.main { view-transition-name: look-page; }
 .cstud__foot { margin-top: 8px; font-size: 11px; color: var(--ink-tertiary); overflow-wrap: anywhere; }
 @media (max-width: 900px) { .cstud__saved { grid-template-columns: minmax(0, 1fr); } }
 
+/* ── 3D Design & Styling (preview36 `dw-3d`): the try-on's figure turned — Front · Side · Back ── */
+.dstudio-tryon__views { display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--rule); border-radius: 9px; }
+.dstudio-tryon__view { padding: 5px 12px; border: 0; border-radius: 6px; cursor: pointer; font: 600 11.5px var(--font-sans); color: var(--ink-body); background: transparent; }
+.dstudio-tryon__view.is-on { color: var(--on-accent); background: var(--accent); }
+/* Edge-on from the side, the template is narrowed to the body's depth, not cropped. */
+.dstudio-tryon__garment.is-side .dcreate__garment { object-fit: fill; }
+.dbill__tabs .fluent { margin-right: 4px; }
+
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

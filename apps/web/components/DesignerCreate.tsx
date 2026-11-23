@@ -20,8 +20,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { PRODUCT_TYPE_LABEL, WEARABLE_TYPES, merchGarmentDataUrl, type MerchProductType, type WearableType } from '../lib/merch-garments';
-import { BODY_KIND_READING, BUILD_KIND, drawBody, type FigureBuild } from '../lib/body-figure';
-import { boxStyle, garmentBox } from '../lib/tryon';
+import { BODY_KIND_READING, BUILD_KIND, drawBody, type DrawnView, type FigureBuild } from '../lib/body-figure';
+import { boxStyle, garmentBox, sideBox } from '../lib/tryon';
 import { addedBy } from '../lib/tailors';
 import { arrange, moveBy, moveOnto } from '../lib/pin-order';
 import { MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
@@ -29,7 +29,9 @@ import { COLOR } from '../lib/tokens';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { BodyFigure } from './body/BodyFigure';
 import { ConfirmAction } from './ConfirmAction';
+import { FluentIcon } from './FluentIcon';
 import { Monogram } from './Monogram';
+import { SectionHead } from './SectionHead';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
 
@@ -569,15 +571,22 @@ function GarmentPreview({ garment, hex, image, opacity, tiled, testid }: {
 /** The builds a person can be drawn on, as the Body view names them (D48: the build is chosen, never guessed). */
 const BUILDS: readonly [FigureBuild, string][] = [['woman', 'Woman'], ['man', 'Man'], ['child', 'Child']];
 
+/** The three sides the figure is drawn from — `drawBody`'s own views. */
+const TRYON_VIEWS: readonly [DrawnView, string][] = [['front', 'Front'], ['side', 'Side'], ['back', 'Back']];
+
 /**
- * THE TRY-ON, ON A PERSON (preview36 8571–8600; D45: flat 2D, never 3D).
+ * THE TRY-ON, ON A PERSON, FROM THREE SIDES (preview36 8571–8600, "3D Design &
+ * Styling"; the designer's pages as preview36, 24 November 2026).
  *
  * The garment and the picture laid on it, exactly as the flat preview draws
  * them, placed over the croquis's own body figure — `drawBody` and
  * `BodyFigure`, reused through their exports and props, never edited or
- * redrawn. Where the garment sits is `lib/tryon.ts`: hung from the drawn
- * shoulders, or from the hand for a bag. The body is a standard build, not a
- * measured person, and the caption says so.
+ * redrawn — and turned to the front, the side or the back with `drawBody`'s
+ * own views. Where the garment sits is `lib/tryon.ts`: hung from the drawn
+ * shoulders (or the hand, for a bag), front and back; edge-on from the side.
+ * The back shows the template's own back. The body is a standard build, not
+ * a measured person, and the caption says what the turn is: a 2D figure
+ * drawn from three sides, not a 3D render.
  *
  * A mood board picture can be dragged onto the figure (the design's "drag to
  * canvas"); clicking it in the list does the same from the keyboard.
@@ -588,14 +597,25 @@ function TryOnFigure({ garment, hex, image, opacity, build, dragged, onDrop }: {
   dragged: React.MutableRefObject<string | null>;
   onDrop: (imageId: string) => void;
 }): React.ReactElement {
+  const [view, setView] = useState<DrawnView>('front');
   const [shape, setShape] = useState('');
-  useEffect(() => { setShape(merchGarmentDataUrl(garment, hex, 'front')); }, [garment, hex]);
-  const body = useMemo(() => drawBody({ numbers: {}, build, view: 'front' }), [build]);
-  const place = boxStyle(garmentBox(garment, body.figure), body.viewBox);
+  useEffect(() => { setShape(merchGarmentDataUrl(garment, hex, view === 'back' ? 'back' : 'front')); }, [garment, hex, view]);
+  const front = useMemo(() => drawBody({ numbers: {}, build, view: 'front' }), [build]);
+  const body = useMemo(() => (view === 'front' ? front : drawBody({ numbers: {}, build, view })), [front, build, view]);
+  const place = boxStyle(view === 'side' ? sideBox(garment, front.figure, body.figure) : garmentBox(garment, body.figure), body.viewBox);
   const [, , vw = 200, vh = 250] = body.viewBox.split(/\s+/).map(Number);
   const mask = shape === '' ? undefined : `url("${shape}")`;
+  /* Edge-on, the drawing is narrowed, not cropped: it fills its box. */
+  const fit = view === 'side' ? '100% 100%' : 'contain';
+  const viewLabel = TRYON_VIEWS.find(([v]) => v === view)?.[1] ?? 'Front';
   return (
-    <figure className="dstudio-tryon" data-testid="styling-preview" data-garment={garment} data-build={build}>
+    <figure className="dstudio-tryon" data-testid="styling-preview" data-garment={garment} data-build={build} data-view={view}>
+      <div className="dstudio-tryon__views" role="radiogroup" aria-label="Turn the figure">
+        {TRYON_VIEWS.map(([v, label]) => (
+          <button key={v} type="button" role="radio" aria-checked={view === v} className={`dstudio-tryon__view${view === v ? ' is-on' : ''}`}
+            data-testid={`styling-view-${v}`} onClick={() => setView(v)}>{label}</button>
+        ))}
+      </div>
       <div
         className="dstudio-tryon__stage"
         style={{ aspectRatio: `${vw} / ${vh}` }}
@@ -610,19 +630,21 @@ function TryOnFigure({ garment, hex, image, opacity, build, dragged, onDrop }: {
         }}
       >
         <BodyFigure body={body} unit="cm" size="mini" />
-        <span className="dstudio-tryon__garment" style={place} data-testid="styling-tryon-garment">
-          {shape === '' ? null : <img className="dcreate__garment" src={shape} alt={`${PRODUCT_TYPE_LABEL[garment]} on the figure`} />}
+        <span className={`dstudio-tryon__garment${view === 'side' ? ' is-side' : ''}`} style={place} data-testid="styling-tryon-garment">
+          {shape === '' ? null : <img className="dcreate__garment" src={shape} alt={`${PRODUCT_TYPE_LABEL[garment]} on the figure, ${viewLabel.toLowerCase()} view`} />}
           {image === null || mask === undefined ? null : (
             <span className="dcreate__layer" aria-hidden="true" data-testid="styling-preview-layer" style={{
               backgroundImage: `url("${image}")`, backgroundRepeat: 'no-repeat', backgroundSize: 'cover', backgroundPosition: 'center',
               opacity: opacity / 100,
-              WebkitMaskImage: mask, maskImage: mask, WebkitMaskSize: 'contain', maskSize: 'contain',
+              WebkitMaskImage: mask, maskImage: mask, WebkitMaskSize: fit, maskSize: fit,
               WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center',
             }} />
           )}
         </span>
       </div>
-      <figcaption className="tprof__muted">2D preview — not a 3D render, on a standard {BODY_KIND_READING[BUILD_KIND[build]]} build</figcaption>
+      <figcaption className="tprof__muted" data-testid="styling-three-sides">
+        Drawn from three sides — front, side and back: a 2D figure turned to each view, not a 3D render, on a standard {BODY_KIND_READING[BUILD_KIND[build]]} build.
+      </figcaption>
     </figure>
   );
 }
@@ -684,7 +706,7 @@ export function Styling(): React.ReactElement {
       });
       if (!r.ok) { setError(await errorOf(r, 'Not saved.')); return; }
       const item = ((await r.json()) as { item: StylingItem }).item;
-      setLastSaved(item.id); setTitle(''); setError(null); toast('Saved to Design & Styling');
+      setLastSaved(item.id); setTitle(''); setError(null); toast('Saved to 3D Design & Styling');
       await load();
     } finally { setBusy(false); }
   };
@@ -696,10 +718,13 @@ export function Styling(): React.ReactElement {
 
   return (
     <div className="dhome__stack" data-testid="styling">
+      {/* preview36's head: "3D Design & Styling Workspace", and its line — the try-on's figure is drawn from three sides. */}
+      <SectionHead title="3D Design & Styling Workspace" testid="styling-head"
+        line="Drag designs from your mood board · combine prints on products · try them on a figure drawn from three sides." />
       <nav className="dbill__tabs" aria-label="Styling">
-        {([['tryon', 'Try-on'], ['print', 'Prints & patterns']] as const).map(([k, label]) => (
+        {([['tryon', 'Virtual Try-On', 't-shirt'], ['print', 'Prints & Patterns', 'scissors']] as const).map(([k, label, icon]) => (
           <button key={k} type="button" className={`dhome__tab${tab === k ? ' is-current' : ''}`} aria-pressed={tab === k}
-            data-testid={`styling-tab-${k}`} onClick={() => { setTab(k); setSource(null); setLastSaved(null); }}>{label}</button>
+            data-testid={`styling-tab-${k}`} onClick={() => { setTab(k); setSource(null); setLastSaved(null); }}><FluentIcon name={icon} size={16} /> {label}</button>
         ))}
       </nav>
       <div className="dcreate__split">

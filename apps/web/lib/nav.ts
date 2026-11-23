@@ -49,9 +49,10 @@
  * The sidebar is the approved design's, for the costume designer, as
  * `preview36.html` draws it once every layer has run (layers 26, 30, 31 and
  * 34 regroup it): MY SPACE, DESIGN STUDIO / CREATE, OPERATIONS, RESOURCES,
- * INSPIRATION — item for item and in its order, with one deliberate label
- * difference: "Design & styling", not "3D design & styling" (D45: the try-on
- * is flat, and a label must not promise 3D). Dashboard left the designer's
+ * INSPIRATION — item for item, in its order and with its labels, "3D design &
+ * styling" included: the try-on turns its figure to front, side and back, and
+ * the page says it is drawn from three sides (the user overruled D45's label,
+ * 23–24 November 2026: preview36 is the specification). Dashboard left the designer's
  * menu in layer 26; `/dashboard` lights Designer House. Every other role's
  * sidebar is preview36's list for that role, in lib/role-nav.ts.
  *
@@ -193,10 +194,10 @@ export const GROUPS: NavGroup[] = [
          every production's boards side by side; it does not sync with Pinterest. */
       { key: 'dh-moodboards', icon: '⌘', name: 'Pinterest board', href: '/designer/moodboards' },
       { key: 'dh-made-to-measure', icon: '◹', name: 'Made to measure', href: '/designer/made-to-measure' },
-      /* THE ONE DELIBERATE LABEL DIFFERENCE: preview36 says "3D design &
-         styling". The try-on is flat (D45), so the label does not promise 3D.
+      /* preview36's label. The try-on turns its figure to front, side and back,
+         and the page says it is drawn from three sides — not a 3D render.
          Embroidery Studio is its tab: it puts embroidery on a costume. */
-      { key: 'dh-styling', icon: '✎', name: 'Design & styling', href: '/designer/styling', also: ['embroidery'] },
+      { key: 'dh-styling', icon: '✎', name: '3D design & styling', href: '/designer/styling', also: ['embroidery'] },
       { key: 'dh-tech-packs', icon: '▣', name: 'Tech pack creator', href: '/designer/tech-packs' },
       { key: 'dh-measurements', icon: '◹', name: 'Measurements library', href: '/designer/measurements' },
     ],
@@ -319,8 +320,8 @@ export const ROLE_ITEMS: readonly NavItem[] = [
  * The dropdowns hold exactly preview36's entries (its `#tnSub` row, layer 30):
  * My Library — Closet, Brands, E-Commerce, Articles, Glossary; Design Studio
  * — Pinterest Moodboard, Made to Measure, Measurements Library, Design &
- * Styling, Tech Pack Creator. "Design & Styling" is the one deliberate label
- * difference, as in the sidebar (D45). What the Menu bar carried beyond
+ * Styling, Tech Pack Creator — preview36's labels, "3D Design & Styling" too, as
+ * in the sidebar. What the Menu bar carried beyond
  * preview36 lives inside the page it belongs to: the Library (All folders) is
  * the care strip's 📁 Library pill, Embroidery Studio a tab of Design &
  * styling, Design Requests a tab of Mood board.
@@ -356,8 +357,8 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
       { key: 'dh-moodboards', name: 'Pinterest Moodboard', href: '/designer/moodboards', icon: '⌘', testid: 'designer-entry-moodboards' },
       { key: 'dh-made-to-measure', name: 'Made to Measure', href: '/designer/made-to-measure', icon: '◹', testid: 'designer-entry-made-to-measure' },
       { key: 'dh-measurements', name: 'Measurements Library', href: '/designer/measurements', icon: '◹', testid: 'designer-entry-measurements' },
-      /* preview36's "3D Design & Styling": the try-on is flat (D45). */
-      { key: 'dh-styling', name: 'Design & Styling', href: '/designer/styling', icon: '✎', testid: 'designer-entry-styling' },
+      /* preview36's "3D Design & Styling": the figure is drawn from three sides. */
+      { key: 'dh-styling', name: '3D Design & Styling', href: '/designer/styling', icon: '✎', testid: 'designer-entry-styling' },
       { key: 'dh-tech-packs', name: 'Tech Pack Creator', href: '/designer/tech-packs', icon: '▣', testid: 'designer-entry-tech-packs' },
     ],
   },
@@ -469,7 +470,7 @@ const TAB_PAGES: NavItem[] = [
   { key: 'dashboard', icon: '▦', name: 'Production Home', href: '/dashboard' },
   /* Left the Menu bar for the page they belong to (navigation as preview36):
      the Library is the care strip's 📁 Library pill and lights Articles &
-     knowledge; Embroidery Studio is Design & styling's tab; Design Requests is
+     knowledge; Embroidery Studio is 3D design & styling's tab; Design Requests is
      Mood board's. */
   { key: 'my-library', icon: '▥', name: 'Library', href: '/library' },
   { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },

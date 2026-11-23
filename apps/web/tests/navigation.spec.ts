@@ -46,8 +46,8 @@ test.describe("the navigation is the design's", () => {
       GROUPS.flatMap((g) => g.items).find((i) => i.key === key)?.name;
     expect([nameOf('designer'), nameOf('content-studio'), nameOf('houses'), nameOf('report-library'), nameOf('vendors'), nameOf('dh-articles'), nameOf('dh-moodboards')])
       .toEqual(['Designer House', 'My Canvas', 'Production House Directory', 'Reports', 'Tailor Network', 'Articles & knowledge', 'Pinterest board']);
-    // And the one place it would make one: no 3D render (D45).
-    expect(nameOf('dh-styling')).toBe('Design & styling');
+    // preview36's "3D design & styling" too: the try-on turns its figure to three sides and says so (D45's label overruled).
+    expect(nameOf('dh-styling')).toBe('3D design & styling');
   });
 
   /*

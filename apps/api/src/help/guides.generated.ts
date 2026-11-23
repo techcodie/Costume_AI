@@ -664,7 +664,7 @@ export const PAGES: readonly { key: string; name: string; href: string }[] = [
   },
   {
     "key": "dh-styling",
-    "name": "Design & styling",
+    "name": "3D design & styling",
     "href": "/designer/styling"
   },
   {
@@ -874,7 +874,7 @@ export const PAGES: readonly { key: string; name: string; href: string }[] = [
   },
   {
     "key": "designer-research",
-    "name": "Research notes",
+    "name": "Designer House · AI Research",
     "href": "/designer/research"
   },
   {
