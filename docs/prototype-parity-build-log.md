@@ -8965,3 +8965,183 @@ integrating): the full web suite; the API, db, parser and llm suites (the one AP
 regenerated guides string, which `help-guides-current` checks); the body suite (no body file changed); the
 visual tour; the route budget (not measured: the client-side additions are `Term.tsx`'s ten-line function and
 one string in `AiApply.tsx`); `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).
+
+## The designer's pages, as preview36 draws them — My Space and Design Studio (23–24 November 2026)
+
+Branch `web/p36-pages-a`, from `eae3f1ce` (`main`). No migration. Docker project `p36a` (5653 / 6599 / 9220–9221 /
+1255 / 8255, on its own subnet 10.231.181.0/24: the machine's default pools are full), e2e on 3452–3454, a dev
+stack on 3455/3456 seeded with `pnpm dev --demo` for the screenshots.
+
+**The user's words (23 November, evening).** "It should be EXACTLY the same as preview." "Preview is a must to be
+followed." So preview36 (`design/uploads/preview36.html`, rendered as the designer after every layer has run) is
+the specification for each page body; our extras stay inside the preview page they belong to. The shared chrome
+(tokens, themes, sidebar and Menu bar presentation, page titles, the guide line, buttons, tabs, the floating
+helper) is the look track's and is not changed here; Scene Studio is Ritik's and is not touched.
+
+### Method
+
+Every screen, in the sidebar's order: preview36 rendered at 1440×900 as the designer (`enterDemo('designer')`, then
+`showSection(<data-section>)` or `topOpen(<key>)` for the Design Studio entries), screenshotted and dumped as an
+outline of its sections, headings, tabs, buttons and labels; its computed styles read where they were copied
+(greeting card, research bar, stat tiles, Jump to, activity rows, project card, hierarchy tree, u-head, u-stat,
+character tile, script card, board panel). The app's page was screenshotted signed in as the demo designer, before
+and after. All screenshots are in the scratch folder only (`scratchpad/p36a/shots/`: `p36-*`, `before-*`,
+`after1-*`, `after2-*`, and `final-*` / `final2-*` for the last look at the screens changed late), never
+committed.
+
+### The screens
+
+| # | Screen | Result | What still differs, and why |
+|---|---|---|---|
+| 1 | Designer House — Overview | **matches** | The greeting card with its tasks line (tasks waiting = what Needs you lists; active projects; pending vendor invoices = current unpaid purchase bills; unanswered tailor chats = Needs you's tailor source), its three actions (↗ Scene Studio, ↗ Content Studio, + Start New Project), the "Ask Costume AI" research bar (it asks the working research on the AI Research tab, `?q=`), four tiles with preview36's labels (Active Projects with "+N this month"; Cast & Characters "across N houses"; Open POs "N overdue · N due this week"; This Month Revenue from sales bills sent or paid, "± vs last"), Jump to with preview36's eight titles, icons and real sub-lines, Recent Activity as preview36's rows (icon, label, kind · detail · who, relative time in JetBrains Mono). Differences: every figure is real, so the words beside them differ from preview36's invented ones ("tasks waiting", not "tasks for today"; "in pending vendor invoices", not "to approve" — nothing is approved in the app); the Content Types tile does not say "Tune format" (Parked 7); the Content Studio tile says "preview as e-book", not "Generate scripts" (Parked 3); the tile icons are the app's colour icons, not preview36's glyphs. |
+| 1 | Designer House — tabs | **matches** | preview36's four: Overview · Projects · Team hierarchy · AI Research, with "Prepare a proposal" at the end. Production Home (the fifth tab) opens from the projects strip's "Production Home" link and keeps the strip and tabs on its own page, none current. The strip's posters are preview36's plain colour blocks (no initials). |
+| 1 | Designer House — Projects | **matches** | preview36's project card: the poster (type badge and title on it), house · genre/status, Designer (the kept team member whose role says designer, else "Not set"), Characters · scenes, Looks approved (approved/looks from the hierarchy read); "+ New project". preview36's conditional "Open notes" row is not drawn: no note thread count exists that means the same thing. |
+| 1 | Designer House — Team hierarchy | **matches** | preview36's tree (🏛 house in navy, 🎬 production in ochre, ✂ the lead, the people under them on one line), Team · Scenes · Characters · To review, "Open hierarchy →". |
+| 1 | Designer House — AI Research | **matches** | "Private AI Research", the Costume AI Research box (the working panel: question, Web sources · Citations · Tag, Research, example chips), Recent Research as preview36's rows (sources · saved to · tags, relative time). The quick note that sat on the Overview is the first row of Recent Research ("Add details" opens the rest of a note). |
+| 2 | Tailor Requests | **matches** | preview36's head ("Tailor requests", ochre rule, one line) with + New request in its action slot; the four status tiles with the colour down the left edge; Requests · Gallery · Orders board — the Gallery always there, asking whose catalogue to open when no workshop is chosen; four cards a row. Coming up (our extra) folds into one line at the head of the Requests tab; search and production chips stay in the tab. |
+| 3 | Video transcription | **matches** | The head, preview36's one add row (link, title, Add video, Upload video, "Save transcript in folder" — free text as preview36, suggesting kept folders), then Videos · Transcripts with counts; dashed empty states. The head's line says "write or transcribe", not "press Transcribe": a YouTube link is not transcribed automatically (D16). |
+| 4 | Projects | **matches** | "All Projects", "N projects across N production houses", + New project; preview36's cards with Hierarchy and Open studio (switches to the production and opens Scene Studio); a Current badge on the production you are in. The page's own management (table, switching, renaming, what each is, status and cover — moved from the old cards — and the scripts) is under "Manage productions", one line that opens and remembers being open in the tab. |
+| 4 | One production's profile | **matches, with differences** | preview36's navy banner (type in a gold pill, house, facts and logline in light text, light pill actions with preview36's "Team hierarchy →" among them), cast strip, the tabs. Differences: the facts sit in the banner rather than as tiles under it; the app's cover sits where preview36 draws the house chip (with a light ring, so a dark cover keeps its edge on the navy); "Edit project details" stays in the page head; the tabs carry no counts (several of preview36's counted tabs are records kept in the browser, which the server cannot count); the app keeps its Connected panel and its two extra tabs (Look reviews, Activity). |
+| 5 | Characters | **matches, one difference** | preview36's bar in one row (title with its count, one line, search, gender as one segmented control, Cards/Roster, + New Character), its tile (picture, gender mark, name and role over the picture, facts, tags) and the dashed Add New Character tile (it says characters come from the script). Difference: the facts are Scenes · Costumes · measured, not preview36's Age · Height · projects, which nothing records per character card; the filter keeps the app's Non-binary and Not recorded. |
+| 5 | One character's profile | **matches** | Already preview36's hero and six tabs; the measurements tab now reads "Measurements" as preview36. The app's Overview tab stays first. |
+| 6 | Sizes & Measurements | **matches, one difference** | The titled head with its library pill and line; tiles read Total characters and Saved measurements. Difference: preview36's Avg. height and Most common size tiles have no saved data behind them; Measured and Linked actor stay. "+ Add Character" is not drawn: characters come from the script. |
+| 7 | Size Universe | **matches** | Opens with preview36's own card (globe, "Size Universe", one line); D21's three parts follow. |
+| 8 | Discussion room | **matches** | preview36's head (speech balloon in its square, title, line); the delivery note moved under the room. |
+| 9 | Budgeting | **matches, one difference** | Tiles with preview36's left-edge colours; "Projects" as the first tile and the cards' section title. Difference: "Paid so far" and "Projected" stay where preview36 says Spent and Committed — the app records no commitments, and renaming one of them would make the cards' "Paid so far" and the tile disagree. |
+| 10 | My Canvas | **matches** | preview36's head ("Content Studio"), the box where its Script Generator sits holding the honest "Add a script", Saved Scripts as preview36's cards. The generator itself is Parked 3 (D1). |
+| 11 | Movie Merchandise | **matches** (unchanged) | The earlier Design Studio track already drew preview36's studio: head, Upload artwork, category chips with counts, template cards. preview36's sample products, prices and "Add to planner" figures are invented. |
+| 12 | Mood board | **matches, one difference** | preview36's "Moodboard Studio" head, its line counted from what is kept, + New Board. Difference: the app keeps its Boards · Pinterest · Stock photos views and its new-board form always open above the boards, so the pins start lower than preview36's (eight spec files fill that form, the students' library and moodboards specs among them; folding it is a change for all eight); preview36's Sync is the Pinterest connection, on its tab. |
+| 13 | Pinterest board | **matches** | One panel: search row (`?q=`), + Create board, + Save Pin, collages with pin counts, the New board tile; titled "Pinterest Moodboard"; nothing claims a Pinterest sync. |
+| 14 | Made to measure | **matches, with differences** | The "Made to Measure Board" panel, the Clients card with preview36's full-width "+ Add client" under the people, pinned references first (drag to reorder), then measurements. Differences: no client is open until one is picked (preview36 opens on its first); the people are the production's characters, its actors and the personal clients, each by monogram; "+ Add Pin" is the references' own add, shown once a client is open. |
+| 15 | 3D design & styling | **matches** | preview36's label everywhere it names the page (sidebar, Design Studio dropdown, tab strip, title) — D45's label overruled by the user. The try-on turns its figure: Front · Side · Back, `drawBody`'s own views reused through their exports (no body file edited); front and back hang the template from the drawn shoulders (the back shows its own back), the side shows it edge-on (`sideBox`). The page says "Drawn from three sides — front, side and back: a 2D figure turned to each view, not a 3D render". preview36's head and its tabs Virtual Try-On · Prints & Patterns. |
+| 16 | Tech pack creator | **matches, with differences** | preview36's head, "Select Designs from Library" with its tiles four to a row and taller than wide, Request Summary rows, Send Tech Pack Request and Save as Draft full width. Differences: "Assign to" chooses a person (preview36 shows one fixed admin card; with nobody chosen, the pack goes to the studio's admins); priority is three radios, not a select; the app keeps its Specification form and Past requests. |
+| 17 | Measurements library | **matches, with differences** | The "Measurement Profiles" card with its navy head; the sheet and spec categories on the right. Differences: no person is open until one is picked (preview36 opens on its first); preview36's "+ New" in the card's head is not drawn — a person is added as a personal client on Made to measure. |
+
+### Decisions, and why
+
+- **Production Home** left the tab row (preview36 draws four tabs) and opens from the projects strip, the
+  production you are in; it is still reached on switching production and from the palette.
+- **The Overview's tasks line** is preview36's sentence with real parts, each left out when its read fails.
+- **This Month Revenue** is sales bills sent or paid this month — the Clients screen's "billed" rule — never the
+  spend the old tile showed under that name's place.
+- **The research bar** is a GET form to `/designer/research?q=`: no script needed, Back works, and the question
+  is asked by the same panel the Menu bar opens (`ResearchPanel` gained an optional `initialQuestion`; absent,
+  it behaves as before).
+- **Folds, not removals**, where an extra had no place in preview36's screen: Tailor Requests' Coming up,
+  Projects' Manage productions. Everything they held is one click away.
+- **"3D design & styling"** follows preview36 and is made fair by the turn and the sentence on the page.
+- **Tile style.** preview36 draws stat tiles with the colour down the left edge (`.u-stat`, `.dw-stat`); the
+  tiles of Designer House, Tailor Requests and Budgeting follow it. Scoped to those screens' classes.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/routes/designer-house.ts` + `apps/api/test/designer-house.test.ts` — `GET
+  /v1/designer-house/hierarchy` returns an optional `approved` (looks whose newest round is an approval,
+  `statusOf`). Commit `42038e5e`.
+- `apps/api/src/routes/sections.ts` + `apps/api/test/sections.test.ts` — `GET /v1/projects/overview` returns an
+  optional `characters` (the rows the roster lists), so the cards need no request per production. Commit
+  `d89e21b4`.
+- `apps/api/src/help/guides.generated.ts` — regenerated with `pnpm guides:export` (two page names and the
+  what's-new lines).
+
+### Shared surfaces touched
+
+`lib/nav.ts` (the "3D design & styling" labels; the AI Research palette name), `lib/designer-nav.ts`,
+`lib/project-profile.ts` (an optional `characters` on a production's summary), `components/ResearchPanel.tsx`
+(an optional `initialQuestion`; the Menu bar and `/research` pass none and behave as before),
+`components/RequestsComingUp.tsx` (an optional `folded`; Tailor Desk's inbox passes none), new
+`components/SectionHead.tsx` and `components/ProjectsManageFold.tsx`, `docs/whats-new.md` (eight lines at the top
+of November), and one block at the end of `app/look.css` (families `dhr`, `pv`, `pinb` registered there). The
+other components changed are the bodies of this track's own screens. No token, theme, sidebar, Menu bar or
+PageShell change.
+
+### Mutation checks
+
+One per screen group, each made on purpose, run, seen red, and restored (`git diff` empty afterwards):
+
+| Group | The mutant | What went red |
+|---|---|---|
+| My Space (API) | the hierarchy read counts a look approved if ANY round approved it, not its newest | `designer-house.test.ts` — the main production's `approved` read 2 where 1 is right |
+| My Space (API) | the projects overview counts every character, not the production's own | `sections.test.ts` — "expected 2 to be +0" for the production with none |
+| My Space (web) | `revenueIn` counts draft sales bills as billed | `designer-home.spec.ts:87` "This Month Revenue…" — expected "₹50,000", received "₹1.5L" |
+| Design Studio (web) | the try-on's side view sizes the template by `garmentBox` over the profile figure, not `sideBox` | `styling-tryon.spec.ts:153` "…turns to front, side and back…" — "edge-on, the same height": expected < 2, received 97.84375 |
+
+The two web mutants were put in by a script only once it held the e2e lock, and taken out by it the moment
+Playwright's build had finished (its "Running 2 tests" line; the web server's command is `next build && next
+start`), so the worktree was never left mutated while waiting.
+
+### Not in preview36, not built
+
+Nothing new beyond preview36 was added. Kept from before, inside their preview36 page: Coming up (Tailor
+Requests), Manage productions (Projects), the Connected panel and the two extra tabs (a production's profile),
+the Overview tab (a character), Cards/Roster and the extra gender filters (Characters), Garment specifications
+(Sizes), Size Universe's three parts, the Boards/Pinterest/Stock photos views (Mood board).
+
+### Found, not fixed
+
+- **Three guard tests ran out of time under load, then passed.** In the first run (294 tests in 23.5 minutes,
+  beside other tracks' stacks), `no-model-claims.spec.ts:166` reached its 90-second limit while visiting every
+  route (the visit to `/designer/measurements` was aborted), `no-model-claims.spec.ts:200` waited its 15 seconds
+  for the FAKE research answer while the button still read "Writing…", and `no-page-scrolls-sideways.spec.ts:80`
+  reached its 10-minute limit. All three passed in the next run (24.7s, 1.9s, 35.2s). Time, not content; the
+  evidence was copied before the re-run to `scratchpad/p36a/e2e-s1-3-failure/`.
+- **`scripts/dev.mts` leaves its children running when it is stopped.** A SIGTERM to the `scripts/dev.mts
+  --demo` process left `next dev` and the API's `tsx watch src/server.ts` holding their ports; after the API
+  process itself was stopped, the surviving `tsx watch` parent started it again on the next file change. Each
+  had to be stopped by its pid. Not this track's file.
+- **The demo production's cover is the banner's own navy.** `scripts/seed-demo.mts` (tier O) stores a flat
+  160 × 90 PNG of `#1b3a5c`, the accent itself, so on the navy banner it read as nothing. The banner now rings
+  the cover (commit `dcd08d18`), but the demo's cover is still a blank card. The seed is not this track's.
+
+### Runner output (this session)
+
+Every line copied from its runner in this session; one Playwright run at a time under the shared lock, a red
+run's `test-results/` copied beside its log before anything re-ran.
+
+```
+apps/web playwright, e2e-s1-3 (the tree after screens 1–3; 23 files: those screens' specs and the guards)
+  3 failed
+  291 passed (23.5m)
+         the three: the guard timeouts under "Found, not fixed"; all three passed in the next run
+apps/web playwright, e2e-s4-9 (the tree after screens 4–9; 22 files)
+  2 failed
+  323 passed (10.5m)
+         the two: production-houses.spec.ts:257 and :282 — "Manage productions" snapping shut on the
+         switcher's reload. Fixed by remembering the fold's state in the tab (3370ceea)
+apps/api vitest, designer-house.test.ts + sections.test.ts (63b2fba2)
+ Test Files  2 passed (2)
+      Tests  9 passed (9)
+apps/api vitest, mutant: any approving round counts (designer-house.test.ts)
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+apps/api vitest, mutant: every character counts (sections.test.ts)
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+apps/web playwright, mutation run (the two web mutants over 63b2fba2)
+  2 failed
+apps/web playwright, final run (63b2fba2; 47 files: every spec this track changed, the specs of the
+         components it changed, and the guards)
+  1 failed
+  469 passed (20.7m)
+         the one: chrome.spec.ts:234 — the director is now set under "Manage productions", which the
+         test did not open ("pid-director": hidden). Fixed in 6a797819, with content-type-tiles.spec.ts,
+         which sets a format there the same way
+apps/web playwright, the two fixed specs, first try (6a797819)
+Error: Timed out waiting 180000ms from config.webServer.
+         no test ran: the build and start outlasted the config's 180s while two other tracks were
+         building (load average 9.6); nothing of this track's was left on its ports
+apps/web playwright, the two fixed specs (6a797819: chrome.spec.ts, content-type-tiles.spec.ts)
+  16 passed (1.3m)
+apps/web playwright, after the last look at the screens (2c9ff9d5: Made to measure's + Add client, the
+         tech pack's tiles, its empty state's link — designer-create, made-to-measure-pins,
+         design-studio-at-320, class-prefixes-are-registered, breakpoints-are-the-chosen-four,
+         no-hardcoded-colour)
+  19 passed (1.3m)
+apps/web: pnpm exec tsc --noEmit -p .     (after each change; exit 0, no output)
+```
+
+**Not run on this branch** (the user's build-first decision; the lead runs everything once after
+integrating): the rest of the web suite; the API suite beyond the two files changed; the db, parser and llm
+suites (nothing there changed); the body suite (no body file changed — the try-on reuses `drawBody`'s
+exports); the visual tour; `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub). Not
+pushed.
