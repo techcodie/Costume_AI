@@ -1522,6 +1522,9 @@ main.main { view-transition-name: look-page; }
 .tlib__cell:hover > .tlib__tile, .tlib__cell:focus-within > .tlib__tile { transform: translateY(-4px); }
 .tlib__cell:hover::before, .tlib__cell:focus-within::before { transform: translateY(-4px); }
 .tlib__cell::before { transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease); }
+/* The cell holds its shadow layer behind the tile, so it keeps its own stacking; the tile takes the card's corners. */
+.tlib__cell { isolation: isolate; }
+.tlib__tile { border-color: var(--rule-soft); border-radius: var(--radius-card); }
 
 /* 3 · A gold shimmer crosses the primary button (and the gold pill) when it is
    pointed at or reached by the keyboard: a band of light sweeping once. */
