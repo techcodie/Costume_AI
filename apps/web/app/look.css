@@ -1562,6 +1562,8 @@ main.main { view-transition-name: look-page; }
 .tally__d { position: relative; display: inline-block; }
 :is(.dhome__tile, .trq__kpi) { container-type: inline-size; }
 :is(.dhome__tile, .trq__kpi) .tally { font-size: min(1em, 17cqi); }
+/* A tile whose answer is words ("None recorded", "Not set") says them at a reading size, not as a headline figure. */
+.dhome__tile :is(dd, strong):not(.dhome__tile-note):not(:has(.tally)) { font: 600 var(--size-h3)/1.3 var(--font-serif); padding-top: 6px; }
 @media (prefers-reduced-motion: no-preference) {
   /* The digit's own box clips its rolling column; clip-path keeps the digit on the text's baseline, as overflow would not. */
   .tally__d { clip-path: inset(0); }
