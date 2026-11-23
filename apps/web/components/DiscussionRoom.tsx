@@ -49,13 +49,19 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<{ o
   }
 }
 
-export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = null, canMakeGroups = true }: {
+export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = null, canMakeGroups = true, otherProductions = 'menu-bar' }: {
   projectId: string;
   projectTitle: string;
   me: { userId: string; name: string };
   initialGroup?: string | null;
   /** False for a guest or a viewer, whom the API refuses a new group: "+ New" is then not offered (preview36 completion). */
   canMakeGroups?: boolean;
+  /**
+   * Where another production's groups are reached from, so the notice says what this person can actually do
+   * (before the deploy, 23 November 2026): the Menu bar's production switch (a studio member — the default),
+   * the row of their productions above the room (a guest on more than one), or nowhere here (a guest on one).
+   */
+  otherProductions?: 'menu-bar' | 'listed-above' | 'none';
 }): React.ReactElement {
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [groups, setGroups] = useState<Group[]>([]);
@@ -82,7 +88,9 @@ export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = nul
       <KeptRoomsImport projectId={projectId} onMoved={load} />
       <p className="room__notice" data-testid="room-connected">
         A message reaches the group: members with an account see it here and on their bell, and anyone known only by
-        email is mailed it. These are the groups for <b>{projectTitle}</b>; switch production in the bar above for another&rsquo;s.
+        email is mailed it. These are the groups for <b>{projectTitle}</b>
+        {otherProductions === 'menu-bar' ? <>; switch production in the bar above for another&rsquo;s.</>
+          : otherProductions === 'listed-above' ? <>; choose another of your productions above for its groups.</> : '.'}
       </p>
       {problem === null ? null : <p className="prj__note" role="alert" data-testid="room-problem">{problem}</p>}
 

@@ -96,6 +96,43 @@ test.describe('a guest is offered only what a guest can use', () => {
     } finally { await close(); }
   });
 
+  /* Before the deploy, 23 November 2026: the room told a guest to "switch production in the bar above", which a guest's bar does not offer. */
+  test('a guest’s Discussion room says how a guest reaches another production — not by the bar', async ({ browser }) => {
+    const org = await seedOrg('guest-room-words');
+    const who = await guestOf(org, { name: 'Guest Words', persona: 'crew', role: 'crew' });
+    const { page, close } = await browserFor(browser, who);
+    try {
+      // On one production: nothing to switch to, and nothing offered.
+      await page.goto('/discussion');
+      await pageReady(page);
+      const notice = page.getByTestId('room-connected');
+      await expect(notice).toContainText('These are the groups for');
+      await expect(notice).not.toContainText('bar above');
+      await expect(page.getByTestId('room-productions')).toHaveCount(0);
+
+      // On two: the row of their productions is above, and the notice points to it.
+      const second = await withOwner(async (sql) => {
+        const id = (await sql<{ id: string }[]>`insert into projects (org_id, title) values (${org.orgId}::uuid, 'Second Production') returning id`)[0]?.id ?? '';
+        await sql`insert into project_members (org_id, project_id, user_id, role) values (${org.orgId}::uuid, ${id}::uuid, ${who.userId}::uuid, 'crew')`;
+        return id;
+      });
+      await page.goto('/discussion');
+      await pageReady(page);
+      await expect(page.getByTestId('room-production')).toHaveCount(2);
+      await expect(page.locator(`[data-testid="room-production"][data-project="${second}"]`)).toBeVisible();
+      await expect(notice).toContainText('choose another of your productions above');
+      await expect(notice).not.toContainText('bar above');
+    } finally { await close(); }
+
+    // A member of the studio still switches production in the bar, and is told so.
+    const member = await browserFor(browser, org);
+    try {
+      await member.page.goto('/discussion');
+      await pageReady(member.page);
+      await expect(member.page.getByTestId('room-connected')).toContainText('switch production in the bar above');
+    } finally { await member.close(); }
+  });
+
   test('a guest sends Customer care both ways, from the strip and the page', async ({ browser }) => {
     const org = await seedOrg('guest-care');
     const who = await guestOf(org, { name: 'Guest Care', persona: 'director', role: 'director' });

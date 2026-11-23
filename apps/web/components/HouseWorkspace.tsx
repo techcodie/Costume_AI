@@ -382,7 +382,8 @@ async function ReviewTab({ session, projectId }: { session: Session; projectId: 
 async function ChatTab({ session, projectId, title }: { session: Session; projectId: string; title: string }): Promise<React.ReactElement> {
   const me = await read<{ userId: string; displayName: string | null; email: string }>(session, '/v1/me');
   if (!me.ok) return <Unread what="Who you are" />;
-  return <DiscussionRoom projectId={projectId} projectTitle={title} me={{ userId: me.value.userId, name: me.value.displayName ?? me.value.email }} canMakeGroups={false} />;
+  // One production's workspace: its other productions are back in the house's portal, not switched from here.
+  return <DiscussionRoom projectId={projectId} projectTitle={title} me={{ userId: me.value.userId, name: me.value.displayName ?? me.value.email }} canMakeGroups={false} otherProductions="none" />;
 }
 
 export async function HouseWorkspace({ projectId, tab, scene, character, mode, look }: {
