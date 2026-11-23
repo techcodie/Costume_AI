@@ -165,6 +165,16 @@ test('the house a production linked reads its team, scenes, characters and scrip
     await expect(page.getByTestId('lrv-look')).toHaveCount(2);
     await page.locator(`[data-testid="lrv-look"][data-look="${w.coat}"]`).click();
     await expect(page.getByTestId('lrv-approve')).toBeVisible();
+
+    // Review: no look has a picture, so none waits for notes — the API's verdict, not a count kept here.
+    await page.getByTestId('house-tab-review').click();
+    await expect(page.getByTestId('hws-waiting-count')).toHaveText('0');
+    // Chat: this production's Discussion room, where a guest is not offered a new group.
+    await page.getByTestId('house-tab-chat').click();
+    await expect(page.getByTestId('discussion')).toBeVisible();
+    // Loaded first (no group yet on this production), so the absence below is read from a finished room.
+    await expect(page.getByTestId('room-no-groups')).toBeVisible();
+    await expect(page.getByTestId('room-new')).toHaveCount(0);
   } finally {
     await h.close();
   }
