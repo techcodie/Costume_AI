@@ -228,8 +228,11 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
 
   /* ── the production house's portal ── */
   app.get('/v1/portal/house', orgRoute(async ({ tx, membership }) => {
-    const projects = await tx<{ id: string; title: string; content_type: string | null; house: string | null }[]>`
-      select p.id, p.title, p.format as content_type, p.production_house as house from projects p
+    // The content type is `content_type` and its label (0074), as routes/portal-house.ts reads it — never the
+    // legacy free-text `format`, which nothing writes for a production made in the app.
+    const projects = await tx<{ id: string; title: string; content_type: string | null; content_label: string | null; house: string | null }[]>`
+      select p.id, p.title, p.content_type, ct.label as content_label, p.production_house as house from projects p
+      left join content_types ct on ct.key = p.content_type
       where p.id in (select project_id from project_members where user_id = ${membership.userId}::uuid and role = 'production_house')
         and p.archived_at is null
       order by p.created_at, p.id`;
@@ -241,7 +244,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const proposals = ids.length === 0 ? [] : await tx<{ project_id: string; status: string }[]>`select project_id, status from proposals where project_id = any(${ids}::uuid[])`;
     return {
       kpis: { productions: projects.length, characters: chars?.n ?? 0, looksApproved: statuses.filter((s) => s === 'approved').length, looks: statuses.length, openNotes: statuses.filter((s) => s === 'changes').length },
-      productions: projects.map((p) => ({ id: p.id, title: p.title, contentType: p.content_type, house: p.house, proposal: proposals.find((x) => x.project_id === p.id)?.status ?? null })),
+      productions: projects.map((p) => ({ id: p.id, title: p.title, contentType: p.content_type, contentLabel: p.content_label, house: p.house, proposal: proposals.find((x) => x.project_id === p.id)?.status ?? null })),
     };
   }));
 
@@ -275,7 +278,8 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const productions = [];
     let scenesTotal = 0; let changesTotal = 0; let approvedTotal = 0;
     for (const id of projectIds) {
-      const [p] = await tx<{ title: string; content_type: string | null }[]>`select title, format as content_type from projects where id = ${id}::uuid`;
+      const [p] = await tx<{ title: string; content_type: string | null; content_label: string | null }[]>`
+        select p.title, p.content_type, ct.label as content_label from projects p left join content_types ct on ct.key = p.content_type where p.id = ${id}::uuid`;
       const mine = roles.filter((r) => r.project_id === id);
       const cues = new Set(mine.map((r) => r.normalized.toUpperCase()));
       const scenes = (await scenesOf(tx, id)).filter((s) => s.cues.some((c) => cues.has(c)));
@@ -285,7 +289,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       const [lead] = await tx<{ name: string }[]>`select coalesce(u.display_name, u.email) as name from project_members pm join users u on u.id = pm.user_id
         where pm.project_id = ${id}::uuid and pm.role = 'designer' order by pm.created_at limit 1`;
       scenesTotal += scenes.length; changesTotal += costumes.length; approvedTotal += approved;
-      productions.push({ id, title: p?.title ?? '', contentType: p?.content_type ?? null, plays: mine.map((r) => ({ id: r.character_id, name: r.name })),
+      productions.push({ id, title: p?.title ?? '', contentType: p?.content_type ?? null, contentLabel: p?.content_label ?? null, plays: mine.map((r) => ({ id: r.character_id, name: r.name })),
         scenes: scenes.length, costumeChanges: costumes.length, approved, designer: lead?.name ?? null });
     }
     return { kpis: { productions: productions.length, scenes: scenesTotal, costumeChanges: changesTotal, approved: approvedTotal }, productions };
