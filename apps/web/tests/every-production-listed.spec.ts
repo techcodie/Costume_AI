@@ -86,8 +86,8 @@ test('Production 205 of 206 is listed, offered, switchable and named on every pa
   await page.goto(`/tailor-requests?project=${lastId}`);
   await expect(page.getByTestId('breadcrumbs')).toContainText('Production 205');
 
-  // Content Types lists it under its type.
-  await page.goto('/content');
+  // Content Types lists it under its type (the formats tab; the Inspiration board opens first, as preview36 draws it).
+  await page.goto('/content?tab=types');
   await pageReady(page);
   await page.locator('[data-testid="content-type-tile"][data-content-type="feature"]').click();
   await expect(page.locator('[data-testid="content-type-selected"][data-content-type="feature"] [data-testid="content-type-usage"]'))

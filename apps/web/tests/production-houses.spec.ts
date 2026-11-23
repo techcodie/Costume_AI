@@ -203,7 +203,8 @@ test.describe('what this production is', () => {
    */
   test('/content lists the vocabulary, and says which productions use each term',
     async ({ page }) => {
-      const response = await page.goto('/content');
+      // The formats tab: the Inspiration board opens first, as preview36 draws Content Types.
+      const response = await page.goto('/content?tab=types');
       expect(response?.status(), '/content should be a route now').toBe(200);
       await expect(page.getByTestId('content-type-tiles')).toBeVisible();
 
@@ -225,7 +226,7 @@ test.describe('what this production is', () => {
     await page.getByTestId('pid-content-type').selectOption('ad_film');
     await expect(page.getByTestId('project-content-type')).toContainText('ad_film');
 
-    await page.goto('/content');
+    await page.goto('/content?tab=types');
     await pageReady(page);
     const tile = page.locator('[data-testid="content-type-tile"][data-content-type="ad_film"]');
     await expect(tile, 'no tile for the term just chosen').toHaveCount(1);

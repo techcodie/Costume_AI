@@ -187,3 +187,18 @@ test('Image workspace: preview36\'s head, with the plan\'s generations left in i
   });
   expect(order, 'the briefs come after what was generated').toBe(true);
 });
+
+test('Content Types: the board opens first, as preview36 draws it, with its head and its cards', async ({ page, context }) => {
+  await signedIn(page, context, 'p36-content');
+  await page.goto('/content');
+  await pageReady(page);
+  await expect(page.getByTestId('content-head').getByRole('heading', { level: 2 })).toHaveText('Content types · Inspiration board');
+  await expect(page.getByTestId('content-tab-inspiration')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('inspiration-empty')).toBeVisible();
+  await page.getByTestId('inspiration-link').pressSequentially('https://instagram.com/p/angarkha-cut');
+  await page.getByTestId('inspiration-caption').pressSequentially('Angarkha cut');
+  await page.getByTestId('inspiration-add').click();
+  const card = page.locator('[data-testid="inspiration-item"][data-platform="Instagram"]');
+  await expect(card.locator('.pvi-pill')).toHaveText('◎ Instagram');
+  await expect(card.getByRole('link', { name: 'Open link ↗' })).toHaveAttribute('href', 'https://instagram.com/p/angarkha-cut');
+});
