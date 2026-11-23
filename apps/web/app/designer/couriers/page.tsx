@@ -1,4 +1,4 @@
-/** Designer Home — Courier Partners: couriers and this production’s shipments (Shiprocket is not connected), then shipments across productions. */
+/** Designer Home — Courier Partners: the studio’s Shiprocket connection, couriers and this production’s shipments, then shipments across productions. */
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { ShipmentsAcross } from '../../../components/DesignerOperations';
 import { ShippingBoard } from '../../../components/ShippingBoard';
