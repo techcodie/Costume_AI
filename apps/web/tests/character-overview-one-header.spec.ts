@@ -5,7 +5,7 @@
  * The Overview tab repeated the profile's hero below the tabs: "← Roster", the
  * name, and Scenes · Speaking · Costumes, under a hero that already names the
  * character and counts its scenes and costumes. The hero, the header
- * preview36 draws above its tabs (`cp-hero`, 10960–10987), is now the only
+ * preview36 draws above its tabs (`cp-hero`, 10961–10986), is now the only
  * one. What only the repeat said moved rather than vanished: how many scenes
  * the character speaks in, how many they are only heard in, and the other
  * names the script prints for them now head the Appearances list.
