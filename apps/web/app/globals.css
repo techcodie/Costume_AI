@@ -179,7 +179,9 @@
   --size-display-1: 48px;
   --size-display-2: 40px;
   --size-display-3: 34px;
-  --size-page-title: var(--size-display-3);
+  /* preview36's `.page-title` (30px) and `.dw-stat b` (26px) — SIZE.pageTitle, SIZE.figure. */
+  --size-page-title: 30px;
+  --size-figure: 26px;
 
   /* geometry — rounded, as the design is; the 4px spacing scale is unchanged */
   --radius: 10px;
@@ -236,8 +238,52 @@
   /* the two pills — PILL */
   --pill-gold-bg: #f2c66d;
   --pill-gold-ink: #1b3a5c;
-  --pill-ai-from: #1b3a5c;
-  --pill-ai-to: #8a5a12;
+  /* the AI pill: preview36's violet, magenta and amber, the amber darkened for white words — see tokens.ts */
+  --pill-ai-deep: #5b21b6;
+  --pill-ai-from: #6d28d9;
+  --pill-ai-mid: #c026d3;
+  --pill-ai-to: #a56a07;
+  /* ── THE CHROME AS PREVIEW36 DRAWS IT (23–24 November 2026) — CHROME in tokens.ts ── */
+  --card: #ffffff;
+  --tray: #eaedf0;
+  --tray-edge: #c6ced6;
+  --chrome-from: #dde1e8;
+  --chrome-to: #c6ccd6;
+  --chrome-edge: #aeb6c4;
+  --chrome-ink: #14233b;
+  --chrome-hover-from: #e6e9ef;
+  --chrome-hover-to: #cfd5de;
+  --soft: #eff1f4;
+  --soft-edge: #c8d0d8;
+  --honey-from: #f3d8a0;
+  --honey-to: #e0b565;
+  --honey-edge: #c99a42;
+  --honey-ink: #4a2f06;
+  --post: #e8ebef;
+  --lib: #f4ead9;
+  --util-edge: #cdd4db;
+  --util-ink: #1b3a5c;
+  --tile-1: #dbe7f7;
+  --tile-2: #fbe3d6;
+  --tile-3: #dff1e3;
+  --tile-4: #ece3f8;
+  --tile-5: #fbeec4;
+  --tile-6: #f9dfe6;
+  --tile-ink: #2b3445;
+  --nav-label: #95671e;
+  --count-bg: #f6efdc;
+  --count-ink: #90641d;
+  --tabs: #e8f1ed;
+  --tabs-edge: #b6d2c6;
+  --tabs-rule: #2e7d5b;
+  --muted: #8a6e3a;
+  --crumb-ink: #7f6535;
+  --ask-ink: #9b6d23;
+  --delta-up: #3a6b3a;
+  --delta-down: #a64426;
+  --profile: #f5f6f8;
+  --role-chip: #e9eef8;
+  --role-chip-edge: #c3d0e8;
   /* elevation — SHADOW */
   --shadow-1: 0 1px 2px rgba(27, 42, 58, .06), 0 1px 1px rgba(27, 42, 58, .04);
   --shadow-2: 0 10px 30px -12px rgba(27, 42, 58, .28);

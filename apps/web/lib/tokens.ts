@@ -6,12 +6,15 @@
  * copies of one, and changing the accent colour there means 220 edits. This
  * file is the single place those values live; everything else references it.
  *
- * THE LOOK IS THE APPROVED DESIGN'S (preview22, unchanged in preview25):
- * Prussian blue on cream, ochre as the second colour, Fraunces and Inter,
- * rounded flat cards, a light sidebar. Update 2's Prompt 2b moved its values
- * here, where they are the only look — there is no theme switch. Where the
- * design's own colour fails WCAG AA for small text on its own ground, the value
- * here is the same hue darkened just enough to pass, and says so.
+ * THE LOOK IS THE APPROVED DESIGN'S (preview22, unchanged in preview25, and
+ * preview36's on the same colours): Prussian blue on cream, ochre as the
+ * second colour, Fraunces and Inter, rounded cards, a light sidebar. Update 2's
+ * Prompt 2b moved its values here. preview36's chrome — the steel pills, the
+ * tinted icon tiles, the honey Proposal pill, the violet-to-amber AI pill — is
+ * CHROME and PILL below (23–24 November 2026); the other themes are
+ * `app/themes.css`. Where the design's own colour fails WCAG AA for small text
+ * on its own ground, the value here is the same hue darkened just enough to
+ * pass, and says so.
  *
  * WHAT WAS CHANGED ON THE WAY ACROSS, and why:
  *
@@ -231,9 +234,12 @@ export const SIZE = {
   display1: '48px',
   /** The sign-in's glass-panel title. */
   display2: '40px',
-  /** The page title: Fraunces 34px/600. `--size-page-title` points at it. */
+  /** The third display size. It carried the page title until preview36's look. */
   display3: '34px',
-  pageTitle: '34px',
+  /** The page title: Fraunces 30px/600, as preview36 draws `.page-title` (the look as preview36 draws it, 23–24 November 2026). */
+  pageTitle: '30px',
+  /** A KPI tile's figure: Fraunces 26px/600, preview36's `.dw-stat b`. */
+  figure: '26px',
 } as const;
 
 export const WEIGHT = { normal: 400, medium: 500, semibold: 600, bold: 700 } as const;
@@ -389,14 +395,91 @@ export const GLASS = {
 /**
  * The two pills. Gold marks THE one special action — "Prepare a proposal",
  * "Choose <plan>", the sign-in's primary — and nothing else; navy on it is
- * 7.24:1. The AI pill is navy into bronze with white text (11.63:1 and 5.91:1
- * at its two ends): the research pill and the floating helper.
+ * 7.24:1. (The Menu bar's Proposal pill and `.button--gold` are preview36's
+ * honey gradient, CHROME.honey*; this gold stays the sign-in's.)
+ *
+ * THE AI PILL is preview36's: violet into magenta into amber, white text — the
+ * research pill (`#crBtn`: 115deg from `aiDeep`, magenta at 60%) and the floating
+ * helper and the care button (`#aiBtn`, `.ub-care`: from `aiFrom`, magenta at
+ * 55–60%). preview36's amber end, #f59e0b, carries white text at 2.15:1; `aiTo`
+ * is that amber darkened in lightness alone until white clears AA (4.50:1).
+ * The other stops pass as drawn (8.98, 7.10 and 4.71:1).
  */
 export const PILL = {
   goldBg: '#f2c66d',
   goldInk: '#1b3a5c',
-  aiFrom: '#1b3a5c',
-  aiTo: '#8a5a12',
+  aiDeep: '#5b21b6',
+  aiFrom: '#6d28d9',
+  aiMid: '#c026d3',
+  aiTo: '#a56a07',
+} as const;
+
+/**
+ * THE CHROME AS PREVIEW36 DRAWS IT (the look as preview36 draws it, 23–24
+ * November 2026). Every value is read from preview36's computed style after
+ * all of its script layers run (`enterDemo('designer')`, 1440×900) — its own
+ * mixes of prussian, ochre and green into white are written out as the colours
+ * they compute to — except where a text colour fell below WCAG AA on its
+ * ground: those are the same hue darkened in lightness alone, just enough, and
+ * say so. Mirrored in `globals.css`'s first `:root`; Noir and the other themes
+ * redefine them in `themes.css` from the same recipes.
+ */
+export const CHROME = {
+  /** Cards, KPI tiles and the helper's tip: white — preview36's `--cw`, which its default theme never sets, so `#fff`. */
+  card: '#ffffff',
+  /** The Menu bar's tray: prussian 9% into the card ground, its edge 25%. */
+  tray: '#eaedf0',
+  trayEdge: '#c6ced6',
+  /** The chrome pill — every Menu bar entry and every primary button: steel, top to bottom, with navy-black words (9.76:1 at the darker end). */
+  pillFrom: '#dde1e8',
+  pillTo: '#c6ccd6',
+  pillEdge: '#aeb6c4',
+  pillInk: '#14233b',
+  pillHoverFrom: '#e6e9ef',
+  pillHoverTo: '#cfd5de',
+  /** The soft button — ghost buttons, Back, the guide's Ask and Hide: prussian 7% into the card ground, its edge 24%. */
+  soft: '#eff1f4',
+  softEdge: '#c8d0d8',
+  /** The honey pill — the Menu bar's Proposal and `.button--gold` (6.45:1 at its darker end). */
+  honeyFrom: '#f3d8a0',
+  honeyTo: '#e0b565',
+  honeyEdge: '#c99a42',
+  honeyInk: '#4a2f06',
+  /** The utility row under the Menu bar: Post a lead (prussian 10% into white), Library (ochre 18%), their edge (prussian 22%), and their words. */
+  post: '#e8ebef',
+  lib: '#f4ead9',
+  utilEdge: '#cdd4db',
+  utilInk: '#1b3a5c',
+  /** The sidebar's item tiles, preview36's six tints in its order (`.sidebar .nav a:nth-of-type(6n+k) .ico`), and the ink on a tinted guide tile. */
+  tile1: '#dbe7f7',
+  tile2: '#fbe3d6',
+  tile3: '#dff1e3',
+  tile4: '#ece3f8',
+  tile5: '#fbeec4',
+  tile6: '#f9dfe6',
+  tileInk: '#2b3445',
+  /** A sidebar group's label: preview36's ochre-dk #9c6c1f is 4.21:1 on the rail; darkened to 4.55:1. */
+  navLabel: '#95671e',
+  /** A count pill: preview36's `--sur2` fallback, and its ochre-dk words (4.00:1) darkened to 4.54:1. */
+  countBg: '#f6efdc',
+  countInk: '#90641d',
+  /** A tab bar: green 11% into the card ground, its edge 35%, and its 4px green rule on the left. */
+  tabs: '#e8f1ed',
+  tabsEdge: '#b6d2c6',
+  tabsRule: '#2e7d5b',
+  /** Muted words on a white card (preview36's `--muted`, 4.80:1 there). */
+  muted: '#8a6e3a',
+  /** The crumbs on the page's ground: preview36's `--muted` is 3.94:1 there; darkened to 4.51:1. */
+  crumbInk: '#7f6535',
+  /** The helper tip's "Ask ✦": preview36's ochre #c48a2c is 2.99:1 on white; darkened to 4.56:1. */
+  askInk: '#9b6d23',
+  /** A KPI tile's line of context, when it says how things moved: green up, rust down (6.28 and 6.04:1 on the card). */
+  deltaUp: '#3a6b3a',
+  deltaDown: '#a64426',
+  /** The profile block's ground, and the role chip in it. */
+  profile: '#f5f6f8',
+  roleChip: '#e9eef8',
+  roleChipEdge: '#c3d0e8',
 } as const;
 
 /** Elevation: a card's hairline lift, a hover or a menu, a dialog. */

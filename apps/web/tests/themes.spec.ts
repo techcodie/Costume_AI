@@ -43,6 +43,26 @@ const PAIRS: readonly (readonly [string, string])[] = [
   ] as const),
   ['--ink', '--glass-solid'], ['--ink-body', '--glass-solid'],
   ['--pill-gold-ink', '--pill-gold-bg'],
+  /*
+   * THE CHROME AS PREVIEW36 DRAWS IT (23–24 November 2026), every pair it
+   * paints words with: the steel pill's and the honey pill's words at both
+   * ends of their gradients; the rail's group labels and count pills; the
+   * soft button's words; the utility row's words on both its pills; a tab
+   * bar's words; a guide tile's words on each of the six tints; and, on the
+   * white card, the muted line, the helper tip's Ask, the KPI deltas and the
+   * tip's own words; the crumbs on the page ground; the profile's name.
+   */
+  ['--chrome-ink', '--chrome-from'], ['--chrome-ink', '--chrome-to'],
+  ['--chrome-ink', '--chrome-hover-from'], ['--chrome-ink', '--chrome-hover-to'],
+  ['--honey-ink', '--honey-from'], ['--honey-ink', '--honey-to'],
+  ['--nav-label', '--nav-ground'], ['--count-ink', '--count-bg'],
+  ['--accent', '--soft'],
+  ['--util-ink', '--post'], ['--util-ink', '--lib'],
+  ['--ink-body', '--tabs'],
+  ...['--tile-1', '--tile-2', '--tile-3', '--tile-4', '--tile-5', '--tile-6'].map((t) => ['--tile-ink', t] as const),
+  ['--muted', '--card'], ['--ask-ink', '--card'], ['--delta-up', '--card'], ['--delta-down', '--card'], ['--ink', '--card'],
+  ['--crumb-ink', '--ground'],
+  ['--nav-text', '--profile'],
 ];
 
 /**
@@ -58,11 +78,12 @@ const GRADIENT_PAIRS: readonly (readonly [string, string])[] = [
   ...['#ffffff', '--brand-gold', '--brand-ivory', '--brand-chip-ink'].flatMap((fg) => [
     [fg, '--brand-navy-deep'], [fg, SCRIM_LIGHTEST],
   ] as const),
-  ['#ffffff', '--pill-ai-from'], ['#ffffff', '--pill-ai-to'],
+  /* preview36's AI pill: violet (the research pill starts deeper), magenta, and the amber darkened for white words. */
+  ['#ffffff', '--pill-ai-deep'], ['#ffffff', '--pill-ai-from'], ['#ffffff', '--pill-ai-mid'], ['#ffffff', '--pill-ai-to'],
 ];
 
 /** Large text only (WCAG AA large: 3:1). `--highlight-title` is the italic
- *  half of a 34px page title and nothing smaller — see lib/tokens.ts. */
+ *  half of a 30px page title and nothing smaller — see lib/tokens.ts. */
 const LARGE_PAIRS: readonly (readonly [string, string])[] = [
   ['--highlight-title', '--ground'], ['--highlight-title', '--surface'],
 ];
