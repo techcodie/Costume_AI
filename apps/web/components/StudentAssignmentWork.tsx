@@ -310,7 +310,8 @@ export function AssignmentWork({ assignmentId, title, brief, read, setRead, read
     }).catch(() => null);
     if (r === null || !r.ok) { setStatus('error'); setError(r === null ? 'Not saved.' : await errorOf(r, 'Not saved.')); return false; }
     setRead((await r.json()) as DraftRead);
-    setStatus('saved');
+    // "Saved" only when nothing newer is waiting: typing that arrived during this save is still to be sent.
+    setStatus(pending.current === null ? 'saved' : 'saving');
     setError(null);
     return true;
   }, [assignmentId, setRead]);
