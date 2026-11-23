@@ -93,7 +93,19 @@ export function ScriptReader({ script, scenes, houseName, current }: { script: S
         {current ? <Link className="button button--ghost button--sm" href="/scene" data-testid="script-reader-scene">Send to Scene Studio</Link>
           : <span className="tprof__muted">Switch to {script.projectTitle} to open it in Scene Studio.</span>}
       </div>
-      <ScriptBook scenes={scenes} />
+      {/* Printable: "Download A4 PDF" prints every page, one to a sheet, after
+          this letterhead as the cover — never the screen it was pressed on. */}
+      <ScriptBook
+        scenes={scenes}
+        printable
+        printCover={(
+          <div className="book__cover">
+            {houseName === null ? null : <span className="book__cover-house">{houseName}</span>}
+            <strong className="book__cover-title">{script.projectTitle}</strong>
+            {script.pageCount === null ? null : <span className="book__cover-pages">{script.pageCount} pages, as the parser read them</span>}
+          </div>
+        )}
+      />
     </div>
   );
 }
