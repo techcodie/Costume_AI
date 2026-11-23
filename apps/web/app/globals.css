@@ -8557,7 +8557,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
   align-items: start;
 }
 @media (max-width: 900px) {
-  .merch-customizer__layout { grid-template-columns: 1fr; }
+  /* minmax(0, …), not 1fr: a bare 1fr is never narrower than its content, so at
+     320px the one column held the preview and the controls at 374px and the
+     page scrolled sideways by 54. */
+  .merch-customizer__layout { grid-template-columns: minmax(0, 1fr); }
 }
 
 .merch-customizer__preview {
