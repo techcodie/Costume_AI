@@ -767,6 +767,8 @@ export function Laws(): React.ReactElement {
   const blank = { title: '', jurisdiction: 'india', year: '', sourceUrl: '', topics: [] as string[], summary: '' };
   const [form, setForm] = useState(blank);
   const [summaries, setSummaries] = useState<Record<string, string>>({});
+  /* Which unsummarised laws have their summary box open: a row says "add one" until asked. */
+  const [writing, setWriting] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => { const b = await getJson<{ laws: Law[] }>('/api/laws'); setLaws(b?.laws ?? []); }, []);
   useEffect(() => { void load(); }, [load]);
@@ -845,10 +847,18 @@ export function Laws(): React.ReactElement {
               <div className="stulaw__body">
                 <strong className="stulaw__name">{l.title}</strong>
                 {l.summary !== null ? <p className="stulaw__summary">{l.summary}</p> : (
-                  <div className="tlib__form-row stulaw__nosummary" data-testid={`law-nosummary-${l.id}`}>
-                    <span className="tprof__muted">No summary yet — add one</span>
-                    <input className="phx__input" aria-label={`Summary of ${l.title}`} maxLength={4000} value={summaries[l.id] ?? ''} onChange={(e) => setSummaries((s) => ({ ...s, [l.id]: e.target.value }))} />
-                    <button type="button" className="button button--ghost button--sm" onClick={() => { void saveSummary(l.id); }}>Save summary</button>
+                  <div className="stulaw__nosummary" data-testid={`law-nosummary-${l.id}`}>
+                    {writing[l.id] === true ? (
+                      <>
+                        <input className="phx__input" aria-label={`Summary of ${l.title}`} maxLength={4000} value={summaries[l.id] ?? ''} autoFocus
+                          onChange={(e) => setSummaries((s) => ({ ...s, [l.id]: e.target.value }))} />
+                        <button type="button" className="button button--ghost button--sm" onClick={() => { void saveSummary(l.id); }}>Save summary</button>
+                      </>
+                    ) : (
+                      <button type="button" className="stulaw__add-summary" data-testid={`law-add-summary-${l.id}`} onClick={() => setWriting((w) => ({ ...w, [l.id]: true }))}>
+                        No summary yet — add one
+                      </button>
+                    )}
                   </div>
                 )}
                 <div className="stulaw__chips">
