@@ -9,11 +9,22 @@ lines.
 
 ## November 2026
 
+- A guest's Home opens the guest's own pages: an actor's Start here opens their projects, their measurements and their mood boards, and a reviewer's opens the looks awaiting their notes. A tile for a page a guest cannot open is not shown.
+- Nothing is marked "Preview" any more: every screen saves to the server for your whole team.
+- You stay signed in when the server is briefly busy; only a session the server refuses signs you out.
+- A costume's next step "Send to a workshop" now opens the new request with that costume already chosen, so its fit card goes with it.
+- Needs you now lists a costume a workshop has delivered, until its look is put up for review; it opens the costume, whose next step is Review the look.
+- "Record what it cost" now opens the costume's own ledger, and every costume on Budget's Actuals tab has "Record an invoice".
+- A bill on a costume's ledger can now name the workshop it came from, so it shows on that workshop under "What was paid to it".
+- On the Tailor Desk, a new proposal sent in one click now says where it went: "Sent. Open the request it went to".
+- Invite the actor who plays a character from the character's page: type their email and they are mailed a link to sign up as that character's actor, with their own cast portal and size charts. The page says whether the invitation mail was sent.
+- A production house finds a proposal waiting in Needs you, and opening it takes the house to that production in its portal, where it accepts or declines. The designer's Proposal tab then says Accepted or Declined by the house.
+- An assignment's page has Make a moodboard for this: a study board named for the assignment, with its instructions as the brief, opened ready to fill.
 - Settings is the studio's control room for its owners and admins: what the studio holds against its plan and what needs attention, its people and their roles, invitations to resend or revoke, handing the studio to another member, archiving and restoring productions, storage by kind with the largest files, which services are ready (named, never a key), the printed name, and closing the studio. Everyone else keeps their own preferences there.
 - Archive a production to make it read-only and take it out of the switcher and every picker; it stays whole under Archived until Restore brings it back. Nothing is deleted from Settings.
 - Export everything: one zip of every record and file the studio keeps, with a manifest of what is in it. The link is mailed to you and works for 24 hours, even when the studio is read-only.
 - Closing a studio cancels any paid plan first, then keeps everything read-only for fourteen days, with every member told; the owner can cancel until the day.
-- Every hub page shows what is connected to it. A production, a character, an actor, a costume, a workshop, a tailor request, a moodboard and a specification each have a Connected panel — beside the page on a wide screen, at its foot on a narrow one — with each kind of related record, its real count, up to six of them to open, and See all. A part that could not be read says so, and the rest still show.
+- Every hub page shows what is connected to it. A production, a character, an actor, a costume, a workshop, a tailor request, a moodboard and a specification each have a Connected panel — beside the page on a wide screen, at its foot on a narrow one (and always at its foot on a specification, whose fitting canvas needs the width) — with each kind of related record, its real count, up to six of them to open, and See all. A part that could not be read says so, and the rest still show.
 - Actors have their own page: the characters they play in every production, their body drawn from their saved sizes, and their families. Open it from an actor's name on Sizes & Measurements → Families.
 - ⌘K searches everything on the server — productions, characters, actors, costumes, moodboards, specifications, workshops, scripts, articles, glossary terms, discussion groups, leads and more — and shows your recent items and actions before you type: New production, Upload a script, Measure a character, Send a tailor request, Post a lead, Switch theme and others, each shown only to the roles that can use it.
 - Needs you, at the top of Home and in the bell, lists what is waiting for you: looks to approve or notes for you, workshops that wrote or quoted, applications and old invitations, characters not measured yet, mail that failed, and your trial ending.

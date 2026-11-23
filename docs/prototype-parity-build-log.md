@@ -5848,11 +5848,11 @@ included; the web logged nothing structured. Deploy files: the development `dock
 
 **Checklist**
 
-- [ ] 19.1 Retire "Preview" — **left for the lead** (it touches screens Prompts 15 and 17 are changing)
+- [x] 19.1 Retire "Preview" — done by the lead after the merges (7dafded1, ba7fa642, 36c062bd); see "Update 5 — integrating Prompts 11–19" below
 - [x] 19.2 Security pass — the evidence below; the policy, the request-log redaction, the two log sweeps, the dependency upgrades
 - [x] 19.3 Operations — `docker-compose.prod.yml` with the gated migration step, its images; one request id across web and API; the nightly backup to Prompt 16's `backup_runs`; `docs/operations.md` with the restore drill (written, **not run**); the budgets measured. `GET /healthz` and incident mail are Prompt 16's, not rebuilt
 - [x] 19.4 `docs/launch-checklist.md`
-- [ ] 19.5 The final full run — **left for the lead**
+- [~] 19.5 The final full run — run by the lead on `8d70ff82` (every suite, a fresh database); its 33 red tests fixed and re-run by name, with the body suite and the specs the fixes touch run whole; not every suite run again after the fixes. See "The release check" below
 
 ### 19.2, item by item, with its evidence
 
@@ -6150,3 +6150,546 @@ suites (Prompt 6's and Prompt 16's tests cited above included), the full web sui
 spec but the eight above, `test:no-skips`, the corpus, the parser and llm suites; the full production
 images; and the restore drill. CI did not run (the workflow is disabled).
 
+
+## Appendix J journeys, part A (Update 5) — J.1 script to screen, J.4 a workshop's job, J.7 money in and out
+
+Branch `test/u5-journeys-a`, cut from `ops/u5-19-launch` at `5258a32f`, fast-forwarded to `a8227897` before any
+work and merged again at `1c5a4275` (`e74839ab`) before the final run. Built on 23 November beside part B (J.2,
+J.3, J.5, J.6; another worker). No migration. Each journey runs in a fresh organisation, one browser context per
+person, and after each person's first page moves only by clicking: next-step bars, rails, chips, buttons, tabs,
+Needs you and the ⌘K palette.
+
+**Step 0 — what existed, on `5258a32f`.** `tests/journeys/script-to-screen.spec.ts` walked J.1 to step 4's
+"Plan <character>'s costumes" bar (Prompt 15f). `GET /v1/next-step` computed the costume steps, but "Send to a
+workshop" opened a blank new-request form (15f's own note: "it does not yet carry the costume in") and "Record
+what it cost" opened `/budget/actuals`, which compares and has no way to record anything. Needs you's `tailor`
+source stops at a done request, by design and by its test. No spec existed for J.4 or J.7.
+
+**Checklist**
+
+- [x] J.1 Script to screen, steps 1–9 — `script-to-screen.spec.ts` (designer, workshop desk, director portal)
+- [~] J.1 step 4's "link a specification garment" — not walked (below)
+- [x] J.4 A workshop's job, steps 1–4 — `workshop-job.spec.ts`
+- [x] J.7 Money in and out, steps 1–4 — `money.spec.ts`
+- [x] one mutation check per spec, each red at its own step and green restored
+
+**Connections built** (each its own commit, each with its journey as its test)
+
+| Journey step | Missing click | Built | Commit |
+|---|---|---|---|
+| J.1 5 | "Send to a workshop" opened an empty form | the next step carries `&change=<change key>`; the form chooses that costume's chip once the breakdown confirms it (chips carry `data-change`), and says so when it cannot | `3224a217` (API next-step rule), `046289c1` (web form) |
+| J.1 7 | Needs you never listed a delivered costume (the `tailor` source stops at done, deliberately) | a new source, `delivered`: costumes whose request is done and whose look has no picture yet; the chip opens the costume, whose next step is Review the look | `176f2770` |
+| J.1 9 | "Record what it cost" opened a page with no way to record | the next step opens the costume's ledger, `/costume?change=<change key>`; the Costume Workspace opens a costume by its change key | `3224a217`, `94e0dc73` |
+| J.4 2 | "Sent. Open the request it went to" never appeared for a new proposal sent in one click | the link reads the request from the proposal the send returns, as well as from the send (the editor is keyed by the proposal, so the first save remounts it and lost `sentTo`) — a real defect, not only a missing link | `dcc006e1` |
+| J.7 3 | the Actuals tab compared and could not record; no costume's ledger was reachable from it | each Actuals row carries its change key and "Record an invoice" → the costume's ledger | `ec26013b` |
+| J.7 3 | a paper bill could never reach the workshop's "What was paid to it" (the ledger form never sent the workshop, which the route already accepts) | the ledger form names the workshop (optional; a failed read of the workshops is said) | `ffb6c2eb` |
+
+No new API route, no migration, no existing route's shape changed: `/v1/next-step` returns the same fields (two
+`href` strings changed), `/v1/needs-me` the same shape with one more source, and `POST /v1/scripts/:id/spend`
+already accepted `vendorId`.
+
+**Decisions taken.**
+
+- J.1 step 6: the workshop marks "Ready for the fitting" with the desk's own quick reply and sets the status to
+  Done. "Delivered" is `status = 'done'` in the next-step rule; a new one-click button would duplicate both.
+- J.1 step 7: Needs you lists the delivered *costume* (new `delivered` source), not the request: the `tailor`
+  source's exclusion of done requests is asserted by `needs-me.test.ts`, and what is left after delivery is the
+  costume's. It leaves Needs you once the look's picture is up, when it waits on an approver (`looks`).
+- J.1 step 8: "Approved on the costume, the character and the production" is read from each one's Connected rail
+  (`look-review` on the costume, `costumes` on the character and the production), reached by clicking rail chips.
+  The costume's own `status` (Draft/Approved on the sheet) is a different fact and is not set by a look approval.
+- J.1 step 9 / J.7 step 3: "the production's Budget section" is the production rail's Budget section
+  (`conn-budget-actual-INR`); the production's Budget tab shows Invoiced only when a budget plan has a currency.
+- J.1 step 4: the costume is anchored to the scene where the character's first costume change begins (read from
+  `/api/tailor-breakdown`, ordered by the spec itself), because requests and the ledger match on `c:<CUE>:<scene key>`.
+- J.4 and J.7 seed their productions (three scenes with VESNA, as `portals.spec.ts` does) rather than parse a PDF:
+  they are about the workshop and money. J.1 parses `pdf-standard.pdf` through Scene Studio, as before.
+- J.4 step 1: the request arrives with a character because the designer chooses the character's costume change in
+  the new-request form (a costume item carries its character, so a snapshot is captured).
+- J.4 step 2: "a quote" is a desk proposal sent to the production (it posts on the open request), then the
+  request is marked Quoted, then a message.
+- J.4: the workshop opens the request the first time from the quote's "Open the request it went to", and in step 4
+  reads it again by reloading the page it is on (no URL typed). See "Found, not fixed" for why.
+- J.7 step 2: the quote is the workshop's Budgeting tab (style quote, in its fold) and the order is raised from the
+  workshop hero's New Order. J.7 step 4: the voucher is opened from the workshop rail's "What was paid to it" chip.
+- `tests/desk-session.ts` gains `deskFor` (a desk for a workshop that already exists); `setupDesk` uses it.
+
+**Outside facts.** Next.js 15.5.29 as installed (`apps/web/node_modules/next/dist/client/components/
+app-router-instance.js`, read 23 Nov 2026): a NAVIGATE dispatched while another router action is pending marks
+that action `discarded`, and a discarded action's result is never applied; nothing is logged.
+
+**Mutation checks** (one per spec, each on the connection it needs; restored and re-run green):
+
+- J.1: `next-step.ts` "Send to a workshop" without `&change=` → red at step 5, line 184:
+  `Expected: "true"` / `Received: "false"` (the carried costume's chip not chosen). `1 failed`.
+- J.4: `DeskProposals.tsx` `wentTo = sentTo` (the old behaviour) → red at step 2, line 131,
+  `getByTestId('desk-proposal-sent')` `element(s) not found`. `1 failed`.
+- J.7: `SpendLedger.tsx` no longer sends `vendorId` → red at step 3, line 154, "the bill was not recorded against
+  this change, from this workshop". `1 failed`.
+
+**Found, not fixed.**
+
+- **A desk request page reopened by a client-side navigation does not open.** On the Tailor Desk, a Next `<Link>`
+  to `/tailor/requests/<id>` for a request already opened in that browser (the inbox card after the Inbox link;
+  "Open the request it went to" after the request had been opened) sends its page request, gets a complete 200
+  (12 KB, metadata resolved), and the router never commits: the URL and the page stay. Seen twice in one run with
+  clicks five seconds apart; first opens always worked, and J.1's many PageShell revisits never showed it. Traces were
+  kept outside the repository. Next suspects: the router's
+  discard rule above, or the desk's request page under the root `loading.tsx`. A person who reopens a request
+  from the inbox may see nothing happen until they reload. J.4 does not depend on it (decision above);
+  `clickToRoute` there still prints if the first click of "Open the request it went to" is dropped.
+- J.1 step 4's "link a specification garment" is not walked: the costume sheet's "Make a specification for
+  <character>" opens the specification editor, and walking it was left for time. The journey adds a costume with
+  two garments (Top, Bottom) on the character's first change.
+- The `delivered` Needs you source has no API test of its own; J.1 is its test (a seeded case beside
+  `needs-me.test.ts`'s others would be a small addition).
+- `SpendLedger` still records INR only, so J.7's "never summed across currencies" is asserted as exactly one
+  currency per rail section, not with a second currency.
+
+**Changes to Ritik's areas, for his review:** `apps/api/src/routes/next-step.ts` (two `href` strings),
+`apps/api/src/routes/needs-me.ts` (one new source), `apps/api/test/next-step.test.ts` (the two hrefs asserted).
+No `packages/**` change, no Scene Studio change.
+
+**Shared surfaces touched** (additive): `components/NeedsYou.tsx` (one `NEED_SOURCES` entry),
+`components/TailorRequestsInbox.tsx`, `components/CostumeWorkspace.tsx`, `components/BudgetingPage.tsx`,
+`components/SpendLedger.tsx`, `components/DeskProposals.tsx`, `app/tailor-requests/page.tsx`,
+`tests/desk-session.ts`. Not touched: `lib/journeys.ts`, `NextStep.tsx`, `PageShell`, `nav.ts`, the CSS files.
+
+**Not run by me:** the full web suite, the body suite, the full API suite (only `next-step` and `needs-me`), the
+db, parser and llm suites, `test:no-skips`, and the existing specs of the components changed above
+(`tailor-desk`, `tailor-sends`, `wardrobe-spend`, `budget-plan`, `needs-you`/`designer-home`, `costume-sheet`).
+CI did not run.
+
+**How the e2e runs were made.** To avoid a Next build per run on this shared machine, the config's own three
+web servers were started once with the config's own commands and environment, and Playwright ran the repository
+config with `reuseExistingServer` (a local, uncommitted config file, deleted afterwards). The web server was
+rebuilt whenever app code changed; the final run was on a build of the final tree, under the shared lock.
+
+**Runs** — copied from the runners in this session.
+
+```
+apps/web  playwright — journeys/script-to-screen (J.1 first green, on 31d94fae + the IN-list fix)
+  1 passed (33.2s)
+apps/web  playwright — journeys/money (J.7 first green)
+  1 passed (15.8s)
+apps/web  playwright — journeys/workshop-job --repeat-each=3 (after the desk reopen decision)
+  3 passed (28.7s)
+apps/web  playwright — the three journeys + links-from-registry + class-prefixes-are-registered (first final run)
+  1 failed
+  11 passed (1.0m)
+          J.4: the desk reopen drop above, both clicks; the trace kept outside the repository
+apps/web  playwright — the same five files, on 96aa4cb0 (final)
+  12 passed (44.7s)
+apps/api  vitest — next-step, needs-me (on 96aa4cb0)
+ Test Files  2 passed (2)
+      Tests  8 passed (8)
+pnpm typecheck (on 96aa4cb0)
+ Tasks:    9 successful, 9 total
+```
+
+## Journeys B (Update 5, Prompt 15f) — J.2, J.3, J.5 and J.6, walked by clicking
+
+Branch `test/u5-journeys-b`, cut from `ops/u5-19-launch` at `5258a32f` (Prompts 10–19) on 23 November, beside
+journeys A (J.1 steps 5–9, J.4, J.7). `ops/u5-19-launch` merged in at `a8227897` (the account form's
+`data-hydrated`) and again before the final run. One Playwright run at a time under the shared lock; only these
+four specs were run.
+
+**Step 0 — what existed, on `5258a32f`.** `tests/journeys/` held J.1 only, walked to step 4. `lib/journeys.ts`
+names all seven journeys; `/v1/needs-me` already had the two sources Prompt 15 added for the journeys
+(`proposals` for a house, J.2; `hires` for hire requests, J.5), and `/v1/needs-me` was on the guest allowlist.
+No screen could invite anybody to a production (the API route existed, Prompt 6); no assignment led to a
+moodboard.
+
+**Checklist**
+
+- [x] J.2 A production house decides — `house-decides.spec.ts`, all four steps
+- [~] J.3 An actor's own chart — `cast-chart.spec.ts`, all four steps' clicks; two sentences not asserted (below)
+- [~] J.5 A freelancer is hired — `freelancer-hired.spec.ts`, ends before "the freelancer's Needs you shows the hire"
+- [~] J.6 A student's assignment — `student-assignment.spec.ts`, ends before "with a link back to the moodboard"
+
+**Connections built** (each its own commit, each with its journey as the test):
+
+1. `a9acd4a9` Needs you: a house's proposal opens its portal. The `proposals` item's chip linked to
+   `/projects/<id>`, which a production house — a guest of the studio — cannot open: it rendered "Cannot reach
+   the breakdown service". It now opens `/portal/house/<id>`, where the house accepts or declines
+   (`components/NeedsYou.tsx`, `OPENS_IN_PORTAL`).
+2. `4e2c416c` The proposal reads the house's decision. The status chip said Draft or Sent and never what the house
+   decided; it now reads "Accepted by <house>" / "Declined by <house>" from the server's own `status`, with
+   `data-status` (`components/ProjectProposal.tsx`).
+3. `500ba47d` Invite the actor who plays a character. New `components/CastInvite.tsx` on the character's page
+   (`app/characters/[id]/page.tsx`): an email and Invite, over `POST /v1/projects/:id/invitations` (persona cast,
+   playing this character), with the mail's own state (`MailState`).
+4. `d44df4ba` Make a moodboard from an assignment. New `components/AssignmentBoard.tsx` in the assignment's
+   "Your submission" panel (`components/StudentsWorkspace.tsx`): a study board named for the assignment, its
+   instructions as the brief (left out, not cut, when longer than a brief holds), opened at
+   `/students/moodboards?board=<id>`, over `POST /v1/projects/:id/study-boards`.
+
+**Missing connections NOT built — each needs an API change or a migration** (the journey stops short there,
+asserting nothing about it; no skip):
+
+1. **J.3 step 2, "My measurements shows the Body view".** The cast chart has no build: `PUT /v1/portal/me/measurements`
+   (`apps/api/src/routes/portals.ts`, `checkValues`) accepts only `MEAS_FIELDS`, and the Body view draws nothing
+   without a build (D48). Needs a build on the cast chart (a `build` column on `cast_measurement_sets`, or `build`
+   allowed in `values`), then the Body view placed on `/me/measurements` (Prompt 14c placement 4, which Prompt 14's
+   log also lists as waiting for this).
+2. **J.3 step 4, the Body view's provenance "Shared by <actor> on <date>".** `lib/body-view.ts` already prints it
+   (`Provenance.sharedBy`), but `POST /v1/characters/:id/shared-charts/:setId/copy` records nowhere that the team's
+   numbers came from a shared chart. Needs a column on `character_measurements` naming the shared set (e.g.
+   `shared_from_set_id` → `cast_measurement_sets`, `ON DELETE SET NULL`, plus when it was shared), written by the copy;
+   the character's measurements read returning `sharedBy {name, on}`; and `components/body/CharacterBody.tsx`
+   passing it into `provenance` (techcodie's body surface).
+3. **J.5 step 4, "The freelancer's Needs you shows the hire".** No source of `GET /v1/needs-me` lists a hired
+   application: `hires` counts Community hire requests to a published profile (`hire_requests`), a different act.
+   Needs a source in `apps/api/src/routes/needs-me.ts` reading `lead_applications` where `applicant_user_id` is the
+   caller and `status = 'hired'` (row-level security already shows them to the applicant's studio), e.g.
+   "<poster> hired you" with kind `lead` and id `public_lead_id`, and its entry in `NEED_SOURCES`
+   (`components/NeedsYou.tsx`). It also needs a rule for when the hire stops waiting, which is a product decision:
+   an application has no "seen" state once Hired (the `hires` source clears when a request leaves `new`), so
+   without one the item would stay in Needs you for ever. Not decided here for that reason.
+4. **J.6 step 3, "with a link back to the moodboard".** Nothing records which board a submission is: a submission holds
+   a production or a file (`PUT /v1/assignments/:id/submission`, `apps/api/src/routes/students.ts`) and a study board
+   names no assignment (0085). Needs `assignment_submissions.board_id` (a study board, `ON DELETE SET NULL`), the
+   submission route taking `boardId`, and the assignment's submission and feedback linking to
+   `/students/moodboards?board=<id>`. For the same reason the student submits the assignment, not the board.
+
+**Decisions.**
+
+- Seeded, because each is where its journey starts rather than a step of it: J.2's house and its contact (whom
+  "Send" mails), a character and a look; J.3's character and the designer's confirmed email (inviting waits for it);
+  J.6's student, a member of the teacher's studio with persona `student`.
+- J.2's house is seeded the way an accepted invitation leaves one (persona `production`, a `guest` membership,
+  `project_members.role = 'production_house'`, a real `sessions` row: `tests/journeys/people.ts`, `guestOf`). Its
+  sign-up is not a step of J.2; J.3 drives a real invitation sign-up from Mailpit's link.
+- J.3 "land in the cast portal": the invitation page sends a new account to `/home` (`next="/home"`), and
+  `accounts.spec.ts` pins that, so the walk lands on Home and opens the cast portal from the sidebar.
+- J.5 "then hires" is the application's own Hired (`gig-applicant-set`), the literal next click on the applicant.
+- J.5's freelancer has a 1680px window, where Community and Freelance gigs sit in the Menu bar itself; below
+  1600px they fold into More (Prompt 17.5), and More misbehaved on 1280px (below).
+- J.6: the API refuses a bare Submit ("submit a file or a production"), and the presented board is a printable
+  sheet, so the student hands that sheet in as a PDF — `page.pdf()` stands in for the browser's Print → Save as
+  PDF — then submits. It is a copy of the board, not a link to it.
+- J.6's teacher is the studio's owner and sets the assignment by clicking (the journey's step 0).
+- Every person's first page is the only address typed; the invitation link is the actor's first page.
+- Each journey asserts by identity — `data-project`, `data-look`, `data-identity`, `data-gig`, the palette's
+  `lead:<id>`, `data-assignment`, `data-board-id`, `data-submission` — and every text field is typed key by key.
+
+**Found, not fixed.**
+
+- The cast's Home tiles (`lib/roles.ts`, the HTML's `ROLE_TILES`) open studio pages a guest cannot open: Look reviews
+  (`/projects/<id>/looks`), Sizes & Measurements (`/measurements`), Mood board (`/moodboards`). The cast's own pages are
+  `/portal/cast`, `/me/measurements` and `/me/moodboards`. The crew's and director's tiles have the same shape.
+- A production house opening a production's own page (`/projects/<id>`) is shown "Cannot reach the breakdown service":
+  the guest refusal (403) is drawn as an outage (seen in J.2's mutation evidence).
+- Community: after "+ Add person", "Shared with every studio" (`SharedBoards.tsx`, `CommunityShared`) does not list the
+  new person until the page is opened again — it reads the studio's list once. J.5 leaves and comes back by the sidebar.
+- A `hires` item in Needs you has no chip (`kind` null): "<name> wants to hire you" with nothing to click.
+- The Menu bar's More, on a 1280px window: in J.5's first run it opened once (to Community), and on its second use
+  in a page — More clicked, then Freelance gigs inside it — the entry never became visible (475 retries of "element
+  is not visible" until the test's timeout; the screenshot shows More highlighted and no panel). Cause not
+  diagnosed. The trace was kept outside the repository.
+
+**Mutation checks** (break the connection, see the journey go red at that step, restore):
+
+- **J.2** — `components/NeedsYou.tsx`: the `proposals` entry removed from `OPENS_IN_PORTAL`, so the chip went back to
+  the production's own page. Red at step 2 (`house-decides.spec.ts:80`): `Expected pattern: /\/portal\/house\/<id>$/`,
+  `Received string: "http://localhost:3422/projects/<id>"`; `1 failed`. Restored from a copy; the final run is green.
+- **J.3** — `app/characters/[id]/page.tsx`: `<CastInvite …/>` removed. Red at step 1 (`cast-chart.spec.ts:60`, waiting for
+  `cast-invite-email`), but only at the test's 180 s timeout, so the spec now asserts the panel visible before typing and
+  fails there in 15 s. Restored from a copy; the final run is green.
+- **J.5** — `lib/entities.ts`: the lead's link sent to the board (`/gigs?from=<id>`) instead of the lead's page, so the
+  palette's result lands on the wrong page. Red at step 3 (`freelancer-hired.spec.ts:117`):
+  `Expected pattern: /\/gigs\/<id>$/`, `Received string: "http://localhost:3422/gigs?from=<id>"`.
+- **J.6** — `components/StudentsWorkspace.tsx`: `<AssignmentBoard …/>` removed. Red at step 2
+  (`student-assignment.spec.ts:68`): `waiting for getByTestId('assignment-make-board')`, `element(s) not found`.
+- J.5 and J.6 were broken together in one run, after the final green run: `2 failed`, each at its own step. Restored
+  with `git checkout` of the two files (`0 lines of diff left`), so the tree is again the one the final run passed.
+
+**Not run by me:** any Playwright spec but these four journeys and the two source guards (`links-from-registry`,
+`class-prefixes-are-registered`); the full web suite; the API and db suites (no API or db file changed). `pnpm typecheck`
+ran once for the whole repo at the start (9 of 9 tasks) and for `apps/web` after each change.
+
+**Runs** — copied from the runner.
+
+```
+apps/web  playwright — journeys/house-decides (first run, after ops/u5-19-launch a8227897 was merged)
+  ✓  1 tests/journeys/house-decides.spec.ts:31:1 › J.2 a production house decides: the proposal sent, accepted from Needs you, a look approved, by clicking (17.8s)
+  1 passed (1.8m)
+apps/web  playwright — journeys/cast-chart (first run)
+  ✓  1 tests/journeys/cast-chart.spec.ts:45:1 › J.3 an actor’s own chart: invited, signed up, shared, copied into the team’s chart, by clicking (8.9s)
+  1 passed (1.3m)
+apps/web  playwright — journeys/freelancer-hired, journeys/student-assignment (first run)
+  ✘  1 tests/journeys/freelancer-hired.spec.ts:47:1 › J.5 … (4.1m)      Test timeout of 240000ms exceeded (More, above)
+  ✘  2 tests/journeys/student-assignment.spec.ts:37:1 › J.6 … (20.0s)  assignment-mine-status stayed "Not started":
+                                                                       the API answered 400 "submit a file or a production"
+  2 failed
+          both the specs' own mistakes: a wide window for J.5, the presented sheet handed in as a PDF for J.6;
+          the trace kept outside the repository
+apps/web  playwright — the four journeys + links-from-registry + class-prefixes-are-registered
+          (final run, on 54980305: ops/u5-19-launch e74839ab merged)
+  ✓   3 tests/journeys/cast-chart.spec.ts:45:1 › J.3 an actor’s own chart: invited, signed up, shared, copied into the team’s chart, by clicking (10.3s)
+  ✓   4 tests/journeys/freelancer-hired.spec.ts:47:1 › J.5 a freelancer is hired: a profile published, a lead found from the palette, applied for, shortlisted and hired, by clicking (7.5s)
+  ✓   5 tests/journeys/house-decides.spec.ts:31:1 › J.2 a production house decides: the proposal sent, accepted from Needs you, a look approved, by clicking (15.9s)
+  ✓   6 tests/journeys/student-assignment.spec.ts:37:1 › J.6 a student’s assignment: opened, a moodboard made from it and presented, submitted, and graded with feedback, by clicking (3.1s)
+  13 passed (1.7m)
+```
+
+## Update 5 — integrating Prompts 11–19, finishing 19, and the release check
+
+Prompts 11 to 19 were built on 22 and 23 November 2026 by up to four workers at once, each in its own
+git worktree, on its own branch, with its own Docker stack and e2e ports, sharing one Playwright run at a
+time through a lock directory. Each branch was stacked on the one before it by a merge commit, in pack
+order where the order mattered, so migrations stay ascending (0128 … 0133). No history was rewritten and
+nothing was pushed. The release branch is `ops/u5-19-launch`.
+
+**The stack, by merge commit.**
+- `web/u5-12-care` ← `api/u5-11-plans` (98a1e4e). Prompt 12 had been cut from 0128 (24a720f) because it
+  needs `platform_settings`.
+- `web/u5-13-parity` ← 11 (1e86ff1), ← 12 (f412bbe), then a help fix (3752012).
+- `web/u5-14-body-and-fit` ← 13 (3f292a9): Prompts 10–14 in one tree, the base for the next wave, then
+  the five fixes from its full check (below).
+- `web/u5-16-run-the-studio` ← Prompt 15 at dbd5bbd4 (df31ff99); Prompt 16's agent connected the two
+  (514b998 … ab4a458); ← Prompt 15's last parts at 7a7298b9 (10bb7538).
+- `ops/u5-19-launch` (Prompt 19, from 3f292a9) ← 16 at df31ff99 (a18d4fc, by Prompt 19's agent), ← 16 at
+  10bb7538 (c57e5c76), then 19.1 (7dafded1, ba7fa642, 36c062bd), ← `web/u5-17-new-look` at 1066e655
+  (5258a32f: Prompts 17 and 18), then the fixes below, ← the journeys J.1, J.4, J.7 at 96aa4cb0
+  (cc701400) and J.2, J.3, J.5, J.6 at d1605735 (8d70ff82). The two journey branches were cut from
+  5258a32f in their own worktrees and merged `ops/u5-19-launch` in as it moved; both merges were clean.
+
+**What the merges taught.** Every conflict was two prompts adding beside each other, and each kept both
+sides — except where both added the same thing: Prompts 11 and 12 each added an `admin-settings` nav key
+and the same reachability route (Prompt 12's were kept). Joining two appended blocks drops any line both
+blocks shared at their edge — a closing `});`, a `/*`, a blank line — so every join's edges were read and
+the shared lines put back in the right block. Guides were regenerated after every merge
+(`pnpm guides:export`) and the lockfile installed frozen. The 17/18 merge's conflicts, each kept both:
+AccountForm (Prompt 18's roles-first form, with Prompt 16e's sign-ups switch in place of the create-account
+form), PageShell (Prompt 17's one-row Menu bar and notices row; Prompt 16's announcement its own row),
+the house and designer posters (Prompt 15's registry links with Prompt 17's content-type ground),
+`playwright.config.ts` (Prompt 19's policy origins and Prompt 18's hero video), the build log in pack
+order, and both what's-new blocks.
+
+**The full check of 3f292a9 (Prompts 10–14), 22–23 November** — every line the runner's own:
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db                        Tests  1704 passed (1704)
+apps/api                           Tests  1834 passed (1834)
+screenplay-parser / llm            Tests  296 passed (296) · Tests  240 passed (240)
+pnpm test:no-skips                 every test file produced a result, and nothing skipped
+pnpm corpus / corpus:lint          CORPUS GREEN … · CORPUS LINT CLEAN
+apps/web, 150 spec files           29 failed · 1 did not run · 1095 passed (34.6m)
+apps/web test:body, 40 files       1 failed · 476 passed (15.0m)
+```
+
+The 30 failures, and what each was:
+- **22 — one crash.** `unreadable-is-not-empty` cuts the database's connections on purpose; postgres.js
+  3.4.9 then wrote to a closed socket inside an Immediate (porsager/postgres#1133), the throw was
+  uncatchable, and the e2e API process exited. Every later spec failed against a dead API. Fixed by a pnpm
+  patch (0dc9b63) that fails the connection's queries instead; the same specs then passed with the API
+  alive. The walk itself then needed a larger time budget (1e25fb2): 316 s for 28 pages and their details,
+  past the old 300 s, every page passing its checks.
+- **5 — `accounts.spec`** kept its own copy of the sections every role sees; Prompt 13 added Size Universe
+  to `role-nav`'s list. The spec now imports the list (730e15f).
+- **1 — merchandise focus test:** the proposal picker's dialog (Prompt 13) kept its Cancel button in every
+  page while closed; its contents now render only while it is open (d668c2e).
+- **1 — body curves:** a click by coordinates landed below the window once the plan banner and the care
+  strip made the top of the page taller; the frame is scrolled into view first (70a6382). The taller top
+  went to Prompt 17, which made it one Menu bar row and one notices row.
+- **1 — chrome's context bar:** passed when re-run alone (load, not code).
+
+**Build first, test once.** From 23 November 00:50 the user asked that the remaining prompts be built
+first and every suite run once at the end, as their account time is limited. From then on each worker ran
+typecheck and only its own new or changed tests per part, with one mutation check per prompt; the release
+check below is the full run.
+
+### 19.1 Retire "Preview" (the lead, 23 November)
+
+Step 0, read on the merged tree rather than assumed from the pack: no screen keeps records in the browser
+any more — every one reads the server (`use-record`, `use-kept-collection`, `use-knowledge`,
+`use-server-list`). What was left of Update 4's store: 25 files imported `lib/preview-store.ts`, of which
+17 wanted only `newId` and six only a key builder for their import banner; `usePreviewDoc` had no caller
+(six files imported its `PreviewState` type); `PreviewNote` and `PreviewImage` had no caller; the knowledge
+page's `KeptVideo` had none; no nav item carried `preview: true`, though the flag, the Sidebar's tag and
+their styles remained; the "kept in this browser" counts had moved from the Library to the control room's
+Data tab (Prompt 16a) as the import bridge's state.
+
+- [x] `newId` → `lib/new-id.ts`; `PreviewState` → `ReadState` in `lib/read-state.ts`; `toast()` into
+  `Toast.tsx` beside the event it fires (7dafded1).
+- [x] The bridge re-exports the store keys, the control room's count and one plain read, so
+  `lib/import-bridge.ts` is the only importer of the store (7dafded1). Decision: the control room's count
+  stays while the bridge does — it is the bridge's state, and it goes with it.
+- [x] `usePreviewDoc`, `PreviewNote`, `PreviewImage` and `KeptVideo` deleted (7dafded1).
+- [x] nav.ts's `preview` flag, the Sidebar's tag and its tooltip variant, `.sidebar__preview` and
+  `.pvw__tag`/`.pvw__img-*` styles removed; three spec lines asserting the tag's absence could no longer
+  fail and went with it; comments that still said billing, gigs and the house's team were kept in this
+  browser now say where they are saved (ba7fa642).
+- [x] `apps/web/tests/import-bridge-expiry.test.ts` (36c062bd): fails from **21 February 2027** — 90 days
+  from the build on 23 November, as the merge date was not known (the test says whoever merges may set it
+  to 90 days after the merge, once) — and, until then, fails if any file outside the bridge imports the
+  store, after checking the walk read the app (> 300 files) and that its pattern finds the bridge's own
+  import.
+
+### Found and fixed after the merges
+
+- **The page policy and the hero video (5258a32f).** Prompt 18's e2e video is served by the suite's
+  stand-in; Prompt 19's `media-src` listed only self, blob: and the storage domain, so the test origin was
+  added there as it already was to script, img and connect. Production is unchanged: the video and poster
+  live on the storage domain (Appendix F item 9), which the policy lists.
+- **Google Fonts stay in the policy.** Prompt 17 kept the Google Fonts `<link>` rather than moving to
+  `next/font`, so `fonts.googleapis.com` and `fonts.gstatic.com` remain in `lib/csp.ts` (a deviation from
+  19.2's "fonts are self-hosted"; self-hosting is left).
+- **A failed refresh signed everybody out (abaa00b6).** Prompt 19's finding, confirmed in the code: the
+  middleware cleared the refresh cookie on any failed answer from `/v1/auth/refresh`, and the refresh
+  carried no forwarded address, so in production every visitor shared the web server's address in the
+  API's per-source backoff — a handful of expired sessions could have put it into backoff and turned every
+  visitor's refresh into a 429, and every 429 into a sign-out. Only a 401 is a refusal now; a 429 or 5xx
+  keeps the cookie; `x-forwarded-for` and `x-forwarded-proto` travel as with the sign-in
+  (`TRUSTED_PROXY_HOPS=1` in `docker-compose.prod.yml`). The rule is `lib/session-refresh.ts`, tested by
+  `tests/session-refresh.test.ts` (8 tests). Mutation: any failure as a refusal → `4 failed`, `1 passed`.
+- **accounts.spec and the root loading skeleton (a8227897).** Prompt 15j's root `app/loading.tsx` streams
+  every page in behind a skeleton; `accounts.spec` typed with `pressSequentially`, which checks no
+  visibility, so its keys were lost (6 of 6 red). On the same tree `sign-in.spec`'s keyboard test pressed
+  ArrowRight before React had attached the cards' handler. The account form now carries `data-hydrated`, as
+  the repo's other forms do, and both specs wait for it after every visit and before typing:
+  `accounts.spec` 6 passed, `sign-in.spec` 13 passed.
+- **The hand-written org filter guard (e74839ab).** `apps/api/test/api.test.ts`'s `/org_id\s*=/` matched
+  `poster_org_id = app.current_org()` in Prompt 15d's Needs you (8318cca2) — a side of a two-party row whose
+  own policy lets either studio read it (0126, `lead_applications_either_party`), not a second copy of the
+  tenancy rule. The guard now refuses only a bare or qualified `org_id` and pins its own pattern (catches
+  `org_id = $1` and `a.org_id = …`, passes `a.poster_org_id = …`). Mutation: the old pattern → `1 failed |
+  18 skipped`. This was the only failure in the early run of the non-browser suites on a8227897
+  (`Tests  1800 passed (1800)` db, `1 failed | 1977 passed (1978)` api, parser 296, llm 240, corpus green).
+- **The launch checklist names the sign-in video's four settings (300174e5)** now that Prompt 18 is merged,
+  and says they must be on the storage domain the page policy allows.
+- **JavaScript budget.** On the merged build: 205 routes, median 174.9 kB, one over: `/measurements/specs/[id]`
+  at 255.0 kB, 5 kB past 250 (Prompt 19 measured the largest at 244.2 kB before Prompts 15–18 merged). Its own
+  page chunk is 70.0 kB and holds the body figure; the next two are shared chunks (54.2 kB, which carries
+  react-dom, and 46.4 kB). Explained, not split: splitting the fitting workspace is a body-surface change that needs
+  the body suite's own pass, left for one.
+
+### The release check (19.5) — every suite, once, on `8d70ff82`, against a fresh database
+
+Run on 23 November from 04:03 to 05:37 by one script: the stack's volumes removed and started empty, the
+lockfile installed frozen, then every suite in turn, the browser suites under the shared e2e lock. Every line
+is the runner's own:
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db                        Tests  1800 passed (1800)
+apps/api                           Tests  1978 passed (1978)
+screenplay-parser / llm            Tests  296 passed (296) · Tests  240 passed (240)
+pnpm test:no-skips                 apps/web: 215 spec files, 1820 tests collected, 0 skipped
+                                   every test file produced a result, and nothing skipped
+pnpm corpus / corpus:lint          CORPUS GREEN — boundaries, characters, hard assertions and per-scene fields · CORPUS LINT CLEAN
+apps/web, 175 files                27 failed · 1316 passed (59.2m)
+apps/web test:body, 40 files       6 failed · 471 passed (21.1m)
+```
+
+The evidence of every red test was copied out of `test-results/` before anything was re-run. The 33, by
+cause:
+
+- **16 — the page streamed in, and the test acted before it could answer.** Prompt 15j's root `loading.tsx`
+  sent every route behind a skeleton, and React 19.2 holds a streamed page back for a moment before it swaps
+  it in, so `goto`'s load event no longer meant React was listening. Actions Playwright does not hold for
+  React — `setInputFiles`, `focus`, `selectOption`, `pressSequentially`, a one-shot `isVisible` — went
+  nowhere: an upload never sent (admin-care, designer-create ×2, transcription, proposal-figures,
+  scripts-tab), a question never typed (research ×2, pptx-export, no-model-claims), a status never saved
+  (sections), focus lost (students ×2). And for that moment the page had **two `<main id="main">`** — the
+  skeleton's and the page's — so `locator('main')` was refused in strict mode (the sideways walk, the tailor
+  library ×2). Fixed: the skeleton is a `div` (5f2dc4ca); PageShell's `<main>` carries `data-page-hydrated`
+  (`PageMain`, 8a8e5f85 — its own name, because 76 lookups in 52 specs find a form by a bare
+  `[data-hydrated="true"]`); the tests call `pageReady` before such an action, and the two walks wait for the
+  skeleton to go before they measure (a8084bf4). A seventeenth, designer-home's quick note, had passed in the
+  release check by timing and failed in a re-run (4cf4812a).
+- **2 — "not found" is a 200 once a page streams.** The costume sheet (two assertions in one test) and the
+  unknown specification expected a 404 status. Under a skeleton the status line is sent before the page learns
+  the record is missing; Next then renders its not-found page and marks it `noindex` (twice), as its
+  documentation says. Both routes sit under a hub's own skeleton (`characters/[id]`, `measurements/specs/[id]`),
+  so they answer 200 with the not-found page and `noindex`; the tests assert either form — a 404, or that page
+  and that mark — and still that neither the record nor "the API is unreachable" is shown (`expectNotFound`,
+  5d90129c).
+- **5 — the specification's figure drawn at half its width.** Prompt 15b's Connected panel took 300px beside
+  the fitting workspace from 1280px. The photograph's response, the three regions, the default bands, the
+  widening ratio and the one-task drag all measure the drawing by its pixels. The panel now sits beneath the
+  workspace on that page (`ConnectedLayout below`, e2b35c2a). Body code itself had not changed since
+  `3f292a9`.
+- **1 — a filter in the address, by a server round trip.** Prompt 15g wrote the characters list's `?q=` and
+  `?gender=` through `router.replace`, a request per keystroke for a list filtered in the browser; a reload
+  before the last one answered restored the filter before last. `history.replaceState` now (04f56261).
+- **1 — "No videos yet" before the list was read.** The transcription page said it while its collection was
+  still loading and its fields switched off; the test took it for ready and typed into a disabled field. It is
+  said only once the list is read (6ebf703c).
+- **4 — the tests had not followed a deliberate change.** keep-my-place signed in without choosing a role
+  (Prompt 18, 80c037c3); project-profile counted fourteen tabs (Prompt 15e added Activity, 12b07812);
+  no-hardcoded-colour met the sign-in reel's three night-sky stops (Prompt 18.3, recorded with the reason,
+  e7ac442f); the measurement halves were checked at 1440px, where the form is now narrower than the 820px they
+  need, and by two reads 48px apart while panels above filled in (37de9961).
+- **1 — tailor-sends unrouted under a held request** ("Route is already handled"; `unrouteAll` with `wait`,
+  04c0d058).
+- **1 — the merchandise customizer at 320px, 54px wide of the window.** Two layers, each named by the test's
+  new message (e6f141b8, 0bfefdba): below 900px the layout's one column was a bare `1fr`, never narrower than
+  its content (5a0fb710); then "Add to <production>'s plan", one line under the look's `white-space: nowrap`,
+  carrying a production's name (7ae076c1).
+- **1 — the Tailor Desk's links sometimes did nothing.** A status tile (`tailor-filters.spec.ts`; journey A
+  saw the same on a request reopened from the inbox): the router's page request was answered — 200,
+  `text/x-component`, in a few milliseconds — and the page and the address never changed. Red in all four runs
+  with the root skeleton. TailorShell had not changed since #48; the new thing above it was the root
+  `loading.tsx`. **Decision:** the root skeleton is removed (852111cf) — the experiment below — and the eight
+  hubs and Home keep the skeletons made for them (51cde0f7), where the server's reads are slow. Elsewhere the
+  last page stays on screen until the next is ready, so nothing goes blank; and a route without a skeleton
+  of its own no longer streams, so its not-found can be a 404 again (no test here asserts one). This narrows
+  Prompt 15j's "every route segment has a `loading.tsx`" to the hubs.
+- **1 — passed when re-run, unchanged:** the merchandise listing (a saved design's card opened, and its canvas
+  did not appear in 15s, in the release check and in the first re-run).
+
+Also fixed from the journeys' findings: **a guest's Home** opened studio pages a guest is refused (J.6); its
+tiles now open the guest's own portal pages, and a tile with no such page is not drawn (20a3b045, with
+`home-guest-tiles.spec.ts`).
+
+**Re-run, on the fixed tree** (each line the runner's own; the evidence of each red copied first):
+
+```
+apps/web — the 33 by file:line, on the first fixes (23 ran: ten had moved lines)
+  14 failed
+  9 passed (4.7m)
+apps/web — the 33 by title, and home-guest-tiles.spec.ts, on all but the last fixes
+  5 failed
+  30 passed (20.4m)
+apps/web — the specs the fixes touch, whole (24 files)
+  3 failed
+  142 passed (11.8m)
+          designer-home's quick note (then 4cf4812a), the 320px customizer (then 5a0fb710, 7ae076c1),
+          tailor-filters (then 852111cf)
+apps/web test:body, 40 files
+  1 failed
+  476 passed (20.8m)
+          measurement-drag-commits, the drag across a remount (below)
+apps/web — the experiment: the root loading.tsx removed, --repeat-each=3 over tailor-filters,
+           journeys/workshop-job, designer-home, measurement-drag-commits and the 320px customizer
+  3 failed
+  54 passed (2.2m)
+          the three: the 320px customizer, each time (then 7ae076c1); tailor-filters 3 of 3
+apps/web — the 320px customizer, on 7ae076c1
+  1 passed (46.3s)
+
+The last full run, on 0bfefdba (this log and what's-new not yet committed):
+pnpm typecheck                     Tasks:    9 successful, 9 total
+apps/api test/ask.test.ts          Tests  8 passed (8)
+apps/web, 176 files                1 failed · 1344 passed (49.2m)
+          merchandise-bundles.spec.ts:54 — after its item was saved (201, 377 ms) the browser made no
+          request for fifteen minutes, while the machine had about 70 MB of memory free
+apps/web — merchandise-bundles.spec.ts, --repeat-each=3
+  27 passed (1.3m)
+apps/web test:body, 40 files       477 passed (18.6m)
+```
+
+**Found, not fixed.**
+
+- **What a guest's sidebar offers.** `lib/role-nav.ts` shows crew and directors Scene Studio, Characters,
+  Sizes and Projects, which the API refuses a guest; hidden is not forbidden, but these are shown and refused.
+- **The look's one-line buttons.** `.button` is `white-space: nowrap` at a fixed 40px (Prompt 17): any label
+  longer than its row on a phone pushes the page sideways, as the plan button did. Fixed in that row only; a
+  rule for every button is a design-system decision.
+- **`measurement-drag-commits` — the drag across a remount** failed once in the body re-run (endY 48.5 for
+  43.6) and passed three times in the experiment: the page is still scrolling when the box is read, which its
+  own comment already describes.
+- The journeys' own findings are in their sections above.
