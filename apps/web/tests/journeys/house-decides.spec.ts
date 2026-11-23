@@ -24,7 +24,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, useSession } from '../fixtures';
+import { pageReady, seedOrg, useSession } from '../fixtures';
 import { withOwner } from '../moodboard-helpers';
 import { browserFor, guestOf } from './people';
 
@@ -52,6 +52,7 @@ test('J.2 a production house decides: the proposal sent, accepted from Needs you
   // 1 · The designer sends the proposal, from the production's Proposal tab.
   await useSession(context, org);
   await page.goto(`/projects/${org.projectId}`);
+  await pageReady(page);
   await page.getByTestId('project-tab-proposal').click();
   await expect(page).toHaveURL(new RegExp(`/projects/${org.projectId}/proposal$`));
   await expect(page.getByTestId('proposal-status')).toHaveAttribute('data-status', 'draft');
@@ -110,8 +111,10 @@ test('J.2 a production house decides: the proposal sent, accepted from Needs you
     await house.close();
   }
 
-  // …and on the designer's production, its Look reviews.
+  // …and on the designer's production, its Look reviews. Each step lands before the next is taken.
   await page.getByTestId('project-tab-looks').click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${org.projectId}/looks$`));
   await page.locator(`[data-testid="lrv-character"][data-character="${w.vesna}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`/looks\\?character=${w.vesna}$`));
   await expect(page.locator(`[data-testid="lrv-look"][data-look="${w.gown}"]`).getByTestId('lrv-look-status')).toHaveText('Approved');
 });

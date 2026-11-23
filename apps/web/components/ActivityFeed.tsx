@@ -13,7 +13,7 @@
  */
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
 import { ENTITY_KINDS, isEntityKey, nounFor, type EntityKey } from '../lib/entities';
@@ -31,10 +31,19 @@ type Read = { state: 'loading' } | { state: 'unreadable' } | { state: 'ok'; feed
 /** One production's feed, or — with no production (Prompt 16a: the control room's Activity tab) — the whole studio's. */
 export function ActivityFeed({ projectId }: { projectId?: string | undefined }): React.ReactElement {
   const params = useSearchParams();
-  const router = useRouter();
   const pathname = usePathname();
-  const person = params.get('person') ?? '';
-  const kind = params.get('kind') ?? '';
+  /*
+   * THE FILTERS ARE STATE HERE, AND THE URL FOLLOWS THEM (after the merge, 23 November 2026).
+   *
+   * The feed is filtered by this component's own read, so a filter needs no page from
+   * the server. It asked for one (`router.replace`), and in a production build React
+   * could leave that navigation waiting with nothing left to wake it: the URL kept its
+   * old filter and the controlled select snapped back (activity-feed.spec, three runs of
+   * three). As CharacterProfile does (Prompt 15g), the browser's own replaceState writes
+   * the choice, and Next's router follows it. Replace, never push: a filter refines this place.
+   */
+  const [person, setPerson] = useState(params.get('person') ?? '');
+  const [kind, setKind] = useState(params.get('kind') ?? '');
   const [read, setRead] = useState<Read>({ state: 'loading' });
   const [more, setMore] = useState<ActivityRow[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -66,11 +75,12 @@ export function ActivityFeed({ projectId }: { projectId?: string | undefined }):
   useEvents(['activity'], () => { void load(); });
 
   const setFilter = (key: 'person' | 'kind', value: string): void => {
-    const q = new URLSearchParams(params.toString());
+    if (key === 'person') setPerson(value); else setKind(value);
+    // The address as it is now: the control room keeps its own `?tab=` in it the same way.
+    const q = new URLSearchParams(window.location.search);
     if (value === '') q.delete(key); else q.set(key, value);
     const s = q.toString();
-    // replace, not push: a filter refines this place; it is not a new one to go Back to.
-    router.replace(s === '' ? pathname : `${pathname}?${s}`, { scroll: false });
+    window.history.replaceState(null, '', s === '' ? pathname : `${pathname}?${s}`);
   };
 
   const loadMore = async (): Promise<void> => {

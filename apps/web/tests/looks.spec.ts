@@ -15,7 +15,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
 /** A 64 × 32 picture, made for the image workspace's test. */
@@ -47,16 +47,21 @@ test('a look is reviewed in rounds numbered across the review, written as your o
   expect(made.wedding).not.toBe('');
   expect(made.market).not.toBe('');
   await page.reload();
+  // The page can answer: a choice is then made by the page itself, not by loading a new one.
+  await pageReady(page);
 
   const character = (id: string) => page.locator(`[data-testid="lrv-character"][data-character="${id}"]`);
   await expect(page.getByTestId('lrv-character')).toHaveCount(2);
   await expect(character(ids.hero)).toContainText('2 looks');
   await expect(character(ids.rival)).toContainText('0 looks');
   await character(ids.hero).click();
+  // Each choice lands in the address before the next is made: a reload or a shared link opens it.
+  await expect(page).toHaveURL(new RegExp(`/looks\\?character=${ids.hero}$`));
   const look = (id: string) => page.locator(`[data-testid="lrv-look"][data-look="${id}"]`);
   await expect(page.getByTestId('lrv-look')).toHaveCount(2);
   await expect(look(made.wedding).getByTestId('lrv-look-status')).toHaveText('Waiting for review');
   await look(made.wedding).click();
+  await expect(page).toHaveURL(new RegExp(`/looks\\?character=${ids.hero}&look=${made.wedding}$`));
   await expect(page.getByTestId('lrv-review')).toHaveAttribute('data-look', made.wedding);
   await expect(page.getByTestId('lrv-sent')).toContainText('Notes reach the people on this production in the roles they are for');
   await expect(page.getByTestId('lrv-as')).toHaveText('You write as Designer: your role on this production.');
@@ -109,8 +114,10 @@ test('a look is reviewed in rounds numbered across the review, written as your o
            (select count(*)::int from look_review_markers m join look_reviews v on v.id = m.review_id where v.costume_id = ${made.wedding}::uuid) as markers`);
   expect(stored[0]).toEqual({ rounds: 3, markers: 3 });
 
-  // Kept: all of it survives a reload, and the count goes on at 4.
+  // Kept: all of it survives a reload — the address reopens the same review — and the count goes on at 4.
   await page.reload();
+  await pageReady(page);
+  await expect(page.getByTestId('lrv-review')).toHaveAttribute('data-look', made.wedding);
   await expect(page.getByTestId('lrv-round')).toHaveCount(3);
   await expect(page.getByTestId('lrv-image')).toBeVisible();
   for (const n of [1, 2, 3]) await expect(pin(n)).toHaveCount(1);

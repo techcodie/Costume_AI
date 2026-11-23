@@ -1512,19 +1512,14 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
  * contrast (17.8), so text arrives by moving and only pictures, light and
  * scrims fade. */
 
-/* 1 · Pages glide into each other. Between documents, the browser's own View
-   Transition where it has one: the sidebar holds still and the page beside it
-   cross-fades as it rises. Inside the app, where a page is swapped without a
-   new document, the page's head and body rise into place as they mount. */
-@view-transition { navigation: auto; }
-.shell > .nav { view-transition-name: look-rail; }
-/* `main.main`, the page itself: a loading skeleton's `div.main` streams beside it, and a name must be unique. */
-main.main { view-transition-name: look-page; }
-::view-transition-group(look-rail) { animation: none; }
-::view-transition-old(look-page) { animation: look-vt-out var(--dur-2) var(--ease) both; }
-::view-transition-new(look-page) { animation: look-vt-in var(--dur-3) var(--ease) both; }
-@keyframes look-vt-out { to { opacity: 0; transform: translateY(-6px); } }
-@keyframes look-vt-in { from { opacity: 0; transform: translateY(12px); } }
+/* 1 · Pages glide into each other: the page's head and body rise into place as
+   they mount. NOT the browser's cross-document View Transition: with
+   `@view-transition { navigation: auto }` and `view-transition-name`s on the
+   page and the rail, the router's soft navigations were aborted on the
+   production Looks tab (the RSC answer came back 200 and was dropped, so a
+   clicked look never opened), and the named rail became its own stacking
+   context, so the narrow sidebar's menu button covered the study view's close
+   button. The rise below is the whole glide. */
 /* `backwards`, not `both`: once risen the page is its own style again, and no finished animation lingers on it. */
 .main > .pageshell__head { animation: look-rise var(--dur-2) var(--ease) backwards; }
 .main > .pageshell__head ~ * { animation: look-rise var(--dur-2) var(--ease) 40ms backwards; }
@@ -1666,8 +1661,6 @@ main.main { view-transition-name: look-page; }
  * Not only shorter (ux.css already caps every duration): turned off, so no
  * animation exists, no hover moves a card, and the figures are their digits. */
 @media (prefers-reduced-motion: reduce) {
-  @view-transition { navigation: none; }
-  ::view-transition-old(look-page), ::view-transition-new(look-page) { animation: none; }
   .main > .pageshell__head, .main > .pageshell__head ~ * { animation: none; }
   :is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile, .tlib__cell, .ledger-card, .dstudio-merch__card, .ctype__tile, .phw__card, .hws__look, .trq__card) {
     animation: none; transition: none;
