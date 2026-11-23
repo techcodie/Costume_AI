@@ -9,6 +9,12 @@ lines.
 
 ## November 2026
 
+- The app's frame — its sidebar, top menu, titles, buttons and tabs — now looks like the approved design. In the sidebar each item's colourful icon sits in a softly tinted square, the page you are on is a solid navy pill with its count in white, and counts are small ochre pills; + New Project is a slim navy pill, and the block at the foot shows your role, your plan and a Sign out button.
+- The top menu is the design's row of separate silver pills, each with its icon at the right; Costume AI Research is a violet-to-amber pill and Proposal a honey one. My Library and Design Studio open a strip under the menu with their pages as pills. At a 1440px window all nine fit in one row, as in the design; Search, notifications and Help now sit in the row under the menu, beside customer care, Post a lead and Library.
+- Each page's title reads like the design's: the page's name, then what it holds in gold italics — "Projects · All productions". A page that shows one record, such as a character, keeps that record's name.
+- A page's guide line ends with the design's three small tiles and their words, after "✦ Ask Costume AI" and Hide.
+- Tab bars are the design's green bar with the current tab in navy, buttons are the design's silver pills, filter chips its soft pills, and the figure tiles have a coloured strip down their left edge with a short line under each figure.
+- The Costume AI help button is the design's violet-to-amber pill with a dress and a microphone, and its tip ends with "Ask ✦", which opens it.
 - Designer House's Recent activity shows the latest eight events, with See all for the rest and Show fewer to go back; its dates are in the same type as the text.
 - A character's Overview no longer repeats the name, scenes and costumes shown above its tabs. How many scenes the character speaks in, how many they are only heard in, and the other names the script prints for them now head the Appearances list.
 - A workshop's page has one way back, its breadcrumb; the second "Back to Tailor Network" link under it is gone.
