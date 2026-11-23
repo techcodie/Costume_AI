@@ -31,6 +31,7 @@ import {
   type Moodboard, type MoodboardCapabilities, type MoodboardImage,
   type MoodboardImageCategory, type MoodboardListResponse,
 } from '../lib/api';
+import { SectionHead } from './SectionHead';
 import { PinterestLinkImport, type DropRequest } from './PinterestLinkImport';
 import { CreateDesignRequestPanel } from './CreateDesignRequestPanel';
 import { MoodboardStudio } from './MoodboardStudio';
@@ -93,7 +94,11 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
 }
 
 export function MoodboardsWorkspace(
-  { initial }: { initial: MoodboardListResponse | null },
+  { initial, projectTitle = null }: {
+    initial: MoodboardListResponse | null;
+    /** The production the boards are for, named in preview36's "Moodboard Studio" line. Absent: the line names none. */
+    projectTitle?: string | null;
+  },
 ): React.ReactElement {
   // See the header — a change event fired before this flips true is lost, not
   // queued, so the file input below must not accept one until it does.
@@ -406,8 +411,13 @@ export function MoodboardsWorkspace(
       .filter((board) => board.images.length > 0);
   }, [moodboards, categoryFilter]);
 
+  /* preview36's "Moodboard Studio" line: the pins across the boards, counted from what is kept. */
+  const pins = moodboards.reduce((n, b) => n + b.imagesTotal, 0);
   return (
     <div className="moodboards" data-testid="moodboards-page" data-hydrated={hydrated ? 'true' : 'false'}>
+      <SectionHead title="Moodboard Studio" testid="moodboards-head"
+        line={`${projectTitle === null ? 'Curated references' : `Curated references for ${projectTitle}`} — ${pins} pin${pins === 1 ? '' : 's'} across ${moodboards.length} board${moodboards.length === 1 ? '' : 's'}.`}
+        aside={view === 'boards' ? <a className="button button--sm" href="#moodboards-new-board" data-testid="moodboards-head-new">+ New Board</a> : undefined} />
       <nav className="moodboards__views" aria-label="Moodboards sections">
         {([['boards', 'Boards'], ['pinterest', 'Pinterest'], ['stock', 'Stock photos']] as const).map(([key, label]) => (
           <button
@@ -439,7 +449,7 @@ export function MoodboardsWorkspace(
       ) : null}
 
       {view === 'boards' ? (<>
-      <form className="moodboards__create" data-testid="moodboards-create" onSubmit={createBoard}>
+      <form className="moodboards__create" id="moodboards-new-board" data-testid="moodboards-create" onSubmit={createBoard}>
         <div className="sheet-bar">
           <span className="sheet-bar__label">NEW BOARD</span>
           <span className="sheet-bar__rule" />

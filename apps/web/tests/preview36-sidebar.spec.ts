@@ -19,9 +19,10 @@
  * THE DECIDED DIFFERENCES ARE WRITTEN HERE, AND ONLY HERE (`DECIDED`,
  * `DECIDED_THEMES`):
  *
- *   - "3D design & styling" — "3D Design & Styling" in the dropdown — is
- *     "Design & styling": the try-on is flat (D45), so the label does not
- *     promise 3D;
+ *   - (no longer "3D design & styling": the user overruled D45's label on
+ *     23–24 November 2026 — preview36 is the specification — and the try-on
+ *     now turns its figure to front, side and back and says it is drawn from
+ *     three sides);
  *   - a student's "Styling AI" is "Styles": no model makes anything on that
  *     page;
  *   - the swatches end with one more theme than preview36's six: Marigold,
@@ -57,10 +58,8 @@ interface Group { label: string; items: Item[] }
 interface Bar { label: string; key: string; entries: Item[] }
 interface Drawn { groups: Group[]; bar: Bar[]; home: string; themes: string[] }
 
-/** The two labels the app does not copy, and why (see the header). */
+/** The one label the app does not copy, and why (see the header). */
 const DECIDED: Readonly<Record<string, string>> = {
-  '3D design & styling': 'Design & styling',
-  '3D Design & Styling': 'Design & Styling',
   'Styling AI': 'Styles',
 };
 /** The theme the app's swatches add after preview36's (see the header). */

@@ -57,7 +57,7 @@ export function SizesTabs({ active, counts = {} }: {
   );
 }
 
-/** The description line, the tab's own actions, then the tabs. */
+/** The section head (preview36's title, pill and line), the tab's own actions, then the tabs. */
 export function SizesHeader({ active, counts, actions = null }: {
   active: SizesView;
   counts?: SizesCounts;
@@ -66,11 +66,14 @@ export function SizesHeader({ active, counts, actions = null }: {
   return (
     <div className="sizes-head">
       <div className="sizes-head__row">
-        <p className="sizes-head__lead">
-          <span className="sizes-head__chip">Production library</span>
-          Character measurements, families of actors and size analytics — every figure from what
-          your team measured.
-        </p>
+        {/* preview36's section head: "Sizes & Measurements" with its library pill, and one line under it. */}
+        <div className="sizes-head__text">
+          <h2 className="sizes-head__title">Sizes &amp; Measurements <span className="sizes-head__chip">Production library</span></h2>
+          <p className="sizes-head__lead">
+            Character measurements, families of actors and size analytics — every figure from what
+            your team measured.
+          </p>
+        </div>
         {actions === null ? null : <div className="sizes-head__actions">{actions}</div>}
       </div>
       <SizesTabs active={active} counts={counts} />

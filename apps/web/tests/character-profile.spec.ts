@@ -46,6 +46,14 @@ test.describe('the library', () => {
     await expect(v).toContainText('Lead — the widow');
     await expect(v).toContainText('period');
     await expect(page.locator(`[data-testid="character-card"][data-character="${dragutin}"]`)).not.toContainText('Female');
+    // preview36's tile: the gender mark on the picture, only where a gender is recorded.
+    await expect(v.locator('.cprof__card-gender.is-female')).toHaveCount(1);
+    await expect(page.locator(`[data-testid="character-card"][data-character="${dragutin}"] .cprof__card-gender`)).toHaveCount(0);
+    // preview36's dashed "Add New Character" tile closes the grid, and says where characters come from.
+    await page.getByTestId('characters-add-tile').click();
+    await expect(page.getByTestId('characters-new-dialog')).toContainText('Revise the script in Scene Studio');
+    await page.getByTestId('characters-new-dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByTestId('characters-new-dialog')).toHaveCount(0);
     await expect(page.getByTestId('characters-gender-female')).toContainText('1');
     await expect(page.getByTestId('characters-gender-none')).toContainText('1');
     await page.getByTestId('characters-gender-none').click();

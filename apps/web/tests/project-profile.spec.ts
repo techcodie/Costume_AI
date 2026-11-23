@@ -76,6 +76,18 @@ test.describe("a production's profile", () => {
     await expect(page.getByTestId('project-body-cast')).toHaveCount(0);
   });
 
+  test("the banner's Team hierarchy opens this production's hierarchy, as preview36's banner does", async ({ page, context }) => {
+    const org = await seedOrg('prj-banner-hierarchy');
+    await useSession(context, org);
+    await page.goto(`/projects/${org.projectId}`);
+    const link = page.getByTestId('project-team-hierarchy');
+    await expect(link).toHaveText('Team hierarchy →');
+    await expect(link).toHaveAttribute('href', `/designer/hierarchy/${org.projectId}`);
+    await link.click();
+    // Identity, not text: the workspace names the production it opened by its id.
+    await expect(page.getByTestId('hierarchy-workspace')).toHaveAttribute('data-project', org.projectId);
+  });
+
   test("the cast, the scenes and the script's places are the team's records", async ({ page, context }) => {
     const org = await seedOrg('prj-records');
     await useSession(context, org);

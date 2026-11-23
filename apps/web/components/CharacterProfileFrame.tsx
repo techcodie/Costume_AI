@@ -27,7 +27,8 @@ import { hrefFor, viewOptions } from '../lib/entities';
 export const CHARACTER_TABS = [
   { key: 'overview', label: 'Overview', path: '' },
   { key: 'identity', label: 'Identity & Contact', path: '/identity' },
-  { key: 'measurements', label: 'Measurements & body', path: '/measurements' },
+  /* preview36's label (`cp-tab` "Measurements"); the body view is on this tab. */
+  { key: 'measurements', label: 'Measurements', path: '/measurements' },
   { key: 'moodboard', label: 'Moodboard', path: '/moodboard' },
   { key: 'hair-makeup', label: 'Hair & Makeup', path: '/hair-makeup' },
   { key: 'palettes', label: 'Colour Palettes', path: '/palettes' },

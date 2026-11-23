@@ -69,13 +69,16 @@ test('Recent activity shows the latest eight; See all shows every event and Show
   expect(await order()).toEqual(asEvents(newestFirst.slice(0, 8)));
 });
 
-test('an event’s date is in the regular face, the one its kind label uses, not the monospaced one', async ({ page, context }) => {
+test('an event’s row is preview36’s: its kind said in words with who, and when in the monospaced face', async ({ page, context }) => {
   const org = await seedOrg('dh-date-face');
   await useSession(context, org);
   const [note] = await addNotes(org, [1]);
   await page.goto('/designer');
   const row = page.locator(`[data-testid="designer-event"][data-event="note:${note}"]`);
   await expect(row.locator('time')).toBeVisible();
+  // preview36's `.dw-act`: the label, then what kind of thing and who in the small line, and the time at the end in JetBrains Mono.
+  await expect(row.locator('.dhome__event-kind')).toContainText('Research note');
+  await expect(row.locator('time')).toHaveText(/ago$|^just now$/);
   // Distinct fallbacks, so a missing element can never make the two faces read as equal.
   const faces = await row.evaluate((li) => {
     const face = (selector: string, missing: string): string => {
@@ -84,6 +87,6 @@ test('an event’s date is in the regular face, the one its kind label uses, not
     };
     return { date: face('time', 'no date element'), kind: face('.dhome__event-kind', 'no kind label') };
   });
-  expect(faces.date, 'the date is monospaced').not.toMatch(/mono/i);
-  expect(faces.date).toBe(faces.kind);
+  expect(faces.date, 'the time is in preview36’s monospaced face').toMatch(/mono/i);
+  expect(faces.kind, 'the kind line is in the reading face').not.toMatch(/mono/i);
 });

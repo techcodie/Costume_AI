@@ -91,12 +91,12 @@ export default async function MoodboardsPage({ searchParams }: {
       ) : unreachable ? (
         <ApiUnreachable what="an empty board list looks exactly like a project with no boards yet." />
       ) : openHere && boardId !== null ? (
-        <ConnectedLayout kind="moodboard" id={boardId}><MoodboardsWorkspace initial={data} /></ConnectedLayout>
+        <ConnectedLayout kind="moodboard" id={boardId}><MoodboardsWorkspace initial={data} projectTitle={projectTitle} /></ConnectedLayout>
       ) : (
         <>
           {elsewhere === null || boardId === null ? null
             : <RecordElsewhere where={elsewhere} noun="Moodboard" href={hrefFor('moodboard', boardId)} />}
-          <MoodboardsWorkspace initial={data} />
+          <MoodboardsWorkspace initial={data} projectTitle={projectTitle} />
         </>
       )}
     </PageShell>

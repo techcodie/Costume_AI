@@ -9,12 +9,15 @@
  * nothing with a model: a logline is typed by a person.
  */
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
 import { money } from '../lib/money';
 import type { Scene } from '../lib/api';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
+import { FluentIcon } from './FluentIcon';
 import { Monogram } from './Monogram';
+import { SectionHead } from './SectionHead';
 import { ScriptBook } from './ScriptBook';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
@@ -43,35 +46,43 @@ export function ContentStudio({ currentProjectId }: { currentProjectId: string }
     const r = await fetch(`/api/script-logline/${id}/logline`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ logline: text }) });
     if (r.ok) { setEditing(null); toast('Logline saved'); await load(); }
   };
+  /* preview36's type pill colours, by the production's content type. */
+  const tone = (t: string | null): string => (t === 'feature' ? 'film' : t === 'series' || t === 'web_series' || t === 'ott' ? 'series' : t === 'music_video' ? 'song' : t === 'ad_film' ? 'serial' : 'plain');
   return (
-    <div className="dhome__stack" data-testid="content-studio">
-      <section className="tprof__panel" data-testid="content-studio-add">
-        <h3 className="tprof__panel-title">Add a script</h3>
-        <p className="tprof__muted">Upload a screenplay through Scene Studio: the parser reads its scenes, numbers, pages and speaking cast. Nothing here writes a script for you.</p>
-        <Link className="button button--primary button--sm" href="/scene" data-testid="content-studio-upload">Upload in Scene Studio</Link>
+    <div className="dhome__stack cstud" data-testid="content-studio">
+      {/* preview36's section head (its "AI Script Generation" pill is not copied: no script is written here, D1). */}
+      <SectionHead title="Content Studio" testid="content-studio-head"
+        line="Your scripts, read as an e-book — then opened in Scene Studio, scene by scene." />
+      {/* Where preview36 draws its Script Generator (parked, D1): the honest way a script comes in. */}
+      <section className="cstud__box" data-testid="content-studio-add">
+        <h3 className="cstud__box-title"><span className="cstud__box-icon" aria-hidden="true"><FluentIcon name="scroll" size={20} /></span>Add a script</h3>
+        <p className="cstud__box-line">Upload a screenplay through Scene Studio: the parser reads its scenes, numbers, pages and speaking cast. Nothing here writes a script for you.</p>
+        <Link className="button button--primary button--sm" href="/scene" data-testid="content-studio-upload">Upload in Scene Studio →</Link>
       </section>
-      <h3 className="tprof__panel-title">Saved scripts <span className="tprof__pill" data-testid="content-studio-count">{scripts?.length ?? 0}</span></h3>
+      <h3 className="dhome__title">Saved Scripts <span className="tprof__pill" data-testid="content-studio-count">{scripts?.length ?? 0}</span></h3>
       {scripts === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : scripts.length === 0 ? <p className="tlib__empty" data-testid="content-studio-empty">No scripts yet.</p> : (
-        <ul className="dbrand__grid">
+        <ul className="cstud__saved">
           {scripts.map((s) => (
-            <li key={s.id} className="dbrand__card" data-testid="studio-script" data-script={s.id}>
-              {s.contentLabel === null ? null : <span className="tprof__pill">{s.contentLabel}</span>}
-              <strong>{s.projectTitle}</strong>
-              <span className="tprof__muted">{s.filename ?? 'Untitled file'}</span>
+            <li key={s.id} className="cstud__script" data-testid="studio-script" data-script={s.id}>
+              {s.contentLabel === null ? null : <span className={`cstud__pill is-${tone(s.contentType)}`}>{s.contentLabel}</span>}
+              <h4 className="cstud__script-title">{s.projectTitle}</h4>
               {editing === s.id ? (
                 <div className="tlib__form-row">
                   <input className="phx__input" maxLength={300} value={text} aria-label="Logline" data-testid={`logline-input-${s.id}`} onChange={(e) => setText(e.target.value)} />
                   <button type="button" className="button button--ghost button--sm" data-testid={`logline-save-${s.id}`} onClick={() => { void save(s.id); }}>Save</button>
                 </div>
-              ) : <p data-testid={`logline-${s.id}`}>{s.logline ?? <span className="tprof__muted">No logline yet.</span>}</p>}
-              <span className="tprof__muted" data-testid={`studio-figures-${s.id}`}>
-                {s.genre.length === 0 ? '' : `${s.genre.join(', ')} · `}{s.sceneCount ?? '—'} scenes · {s.pageCount ?? '—'} pages · {s.createdAt.slice(0, 10)}
-              </span>
-              <div className="tlib__actions">
-                <Link className="button button--ghost button--sm" href={hrefFor('script', s.id)} data-testid={`studio-read-${s.id}`}>Read</Link>
-                {s.projectId === currentProjectId ? <Link className="button button--ghost button--sm" href="/scene">Open in Scene Studio</Link> : null}
-                <button type="button" className="button button--ghost button--sm" data-testid={`logline-edit-${s.id}`} onClick={() => { setEditing(s.id); setText(s.logline ?? ''); }}>Edit logline</button>
+              ) : <p className="cstud__tagline" data-testid={`logline-${s.id}`}>{s.logline ?? <span className="tprof__muted">No logline yet.</span>}</p>}
+              <p className="cstud__meta" data-testid={`studio-figures-${s.id}`}>
+                {s.genre.length === 0 ? null : <span>{s.genre.join(', ')}</span>}
+                <span><b>{s.sceneCount ?? '—'}</b> scenes</span>
+                <span><b>{s.pageCount ?? '—'}</b> pages</span>
+              </p>
+              <div className="cstud__actions">
+                <Link className="cstud__act is-primary" href={hrefFor('script', s.id)} data-testid={`studio-read-${s.id}`}>Read</Link>
+                {s.projectId === currentProjectId ? <Link className="cstud__act" href="/scene">→ To Scene Studio</Link> : null}
+                <button type="button" className="cstud__act" data-testid={`logline-edit-${s.id}`} onClick={() => { setEditing(s.id); setText(s.logline ?? ''); }}>✎ Edit logline</button>
               </div>
+              <small className="cstud__foot">{s.filename ?? 'Untitled file'} · added {s.createdAt.slice(0, 10)}</small>
             </li>
           ))}
         </ul>
@@ -101,40 +112,67 @@ export function ScriptReader({ script, scenes, houseName, current }: { script: S
 /* ── projects and houses ────────────────────────────────────────────────── */
 
 const STATUS_LABEL: Record<string, string> = { development: 'Development', pre_production: 'Pre-production', shooting: 'Shooting', post: 'Post', wrapped: 'Wrapped' };
-interface ProjectCard { id: string; title: string; status: string; director: string | null; contentLabel: string | null; houseName: string | null; scenes: number | null; coverUrl: string | null; progress: { done: number; of: number } | null }
 
-export function ProjectCards({ projects, currentProjectId }: { projects: ProjectCard[]; currentProjectId: string }): React.ReactElement {
-  const [rows, setRows] = useState(projects);
-  const setStatus = async (id: string, status: string): Promise<void> => {
-    const r = await fetch(`/api/project-status/${id}/status`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }) });
-    if (r.ok) setRows((rs) => rs.map((p) => (p.id === id ? { ...p, status } : p)));
+/**
+ * A production's status and cover, set from Projects' "Manage productions"
+ * (the designer's pages as preview36, 24 November 2026: preview36's project
+ * cards carry neither, so they moved from the old cards into the manage
+ * table). The page reads itself again after a change, so the cards above show
+ * the new status and cover.
+ */
+export function ProductionControls({ id, title, status }: { id: string; title: string; status: string | null }): React.ReactElement {
+  const router = useRouter();
+  const [value, setValue] = useState(status ?? '');
+  const [busy, setBusy] = useState(false);
+  const setStatus = async (next: string): Promise<void> => {
+    const r = await fetch(`/api/project-status/${id}/status`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: next }) });
+    if (r.ok) { setValue(next); router.refresh(); } else toast('The status was not saved.');
   };
-  const setCover = async (id: string, file: File): Promise<void> => {
-    const up = await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES);
-    if ('error' in up) { toast(up.error); return; }
-    const r = await fetch(`/api/project-status/${id}/cover`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(up) });
-    if (r.ok) { const { coverUrl } = (await r.json()) as { coverUrl: string }; setRows((rs) => rs.map((p) => (p.id === id ? { ...p, coverUrl } : p))); }
+  const setCover = async (file: File): Promise<void> => {
+    setBusy(true);
+    try {
+      const up = await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES);
+      if ('error' in up) { toast(up.error); return; }
+      const r = await fetch(`/api/project-status/${id}/cover`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(up) });
+      if (r.ok) router.refresh(); else toast('The cover was not saved.');
+    } finally {
+      setBusy(false);
+    }
   };
   return (
-    <ul className="cstud__cards cstud__cards--projects" data-testid="project-cards">
-      {rows.map((p) => (
-        <li key={p.id} className="cstud__card" data-testid="project-card" data-project={p.id}>
-          <div className="cstud__cover">{p.coverUrl === null ? <span className="cstud__type-cover">{p.title}</span> : <img src={p.coverUrl} alt="" />}</div>
-          <select className="pid__select" aria-label={`Status of ${p.title}`} value={p.status} data-testid={`project-status-${p.id}`} onChange={(e) => { void setStatus(p.id, e.target.value); }}>
-            {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <strong>{p.title}</strong>
-          <span className="tprof__muted">{[p.houseName, p.contentLabel, p.scenes === null ? null : `${p.scenes} scenes`].filter((x) => x !== null).join(' · ')}</span>
-          {p.director === null ? null : <span className="tprof__muted">Director: {p.director}</span>}
-          <span className="tprof__muted" data-testid={`project-progress-${p.id}`}>{p.progress === null ? 'Progress: no single script to measure' : `Stages ${p.progress.done} of ${p.progress.of}`}</span>
-          <div className="tlib__actions">
-            <label className="button button--ghost button--sm">Cover<input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void setCover(p.id, f); }} /></label>
-            <Link className="button button--ghost button--sm" href={hrefFor('production', p.id)} data-testid="project-card-profile">Profile</Link>
-            {p.id === currentProjectId ? <Link className="button button--primary button--sm" href="/scene">Open Studio</Link> : null}
-          </div>
-        </li>
-      ))}
-    </ul>
+    <span className="prj__controls">
+      <select className="pid__select" aria-label={`Status of ${title}`} value={value} data-testid={`project-status-${id}`} onChange={(e) => { void setStatus(e.target.value); }}>
+        {value === '' ? <option value="">Not set</option> : null}
+        {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>
+      <label className="button button--ghost button--sm" aria-disabled={busy}>
+        Cover<span className="visually-hidden"> for {title}</span>
+        <input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" disabled={busy} data-testid={`project-cover-${id}`}
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void setCover(f); }} />
+      </label>
+    </span>
+  );
+}
+
+/**
+ * preview36's "Open studio" (`openProjectInStudio`): this production becomes
+ * the one you are in, and Scene Studio opens on it. The production you are
+ * already in simply opens.
+ */
+export function OpenStudio({ projectId, current }: { projectId: string; current: boolean }): React.ReactElement {
+  const [busy, setBusy] = useState(false);
+  if (current) return <Link className="button button--sm" href="/scene" data-testid="project-open-studio" data-project={projectId}>Open studio</Link>;
+  const open = async (): Promise<void> => {
+    setBusy(true);
+    const r = await fetch('/api/projects/switch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId }) }).catch(() => null);
+    if (r !== null && r.ok) { window.location.assign('/scene'); return; }
+    setBusy(false);
+    toast('The production could not be opened. Try again.');
+  };
+  return (
+    <button type="button" className="button button--sm" disabled={busy} onClick={() => { void open(); }} data-testid="project-open-studio" data-project={projectId}>
+      {busy ? 'Opening…' : 'Open studio'}
+    </button>
   );
 }
 

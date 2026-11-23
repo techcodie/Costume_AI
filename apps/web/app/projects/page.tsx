@@ -11,19 +11,32 @@
  * `app/api/projects/switch/route.ts` for why a `?project=` parameter was the
  * wrong shape: it would have to be appended to all twenty-three routes and
  * would be half-honoured the moment one was missed.
+ *
+ * AS PREVIEW36 DRAWS IT (`renderProjects`; the designer's pages as preview36,
+ * 24 November 2026): "All Projects", how many across how many houses, "+ New
+ * project", and each production as preview36's project card with "Hierarchy"
+ * and "Open studio" (which makes it the production you are in and opens Scene
+ * Studio). Everything else this page did — the table, switching, renaming,
+ * what a production is and who it is for, its status and cover, the current
+ * production's scripts — is under "Manage productions", one line that opens,
+ * so the screen is preview36's and nothing it did is lost.
  */
 import Link from 'next/link';
 
 import { Why } from '../../components/Why';
 import { NoSession } from '../../components/StatePanels';
+import { ProjectCard, lookCounts } from '../../components/DesignerHouse';
+import { ProjectsManageFold } from '../../components/ProjectsManageFold';
+import { SectionHead } from '../../components/SectionHead';
 import { ProductionIdentity } from '../../components/ProductionIdentity';
 import { ProductionSwitcher } from '../../components/ProductionSwitcher';
 import { ProductionScripts, type ProductionScript } from '../../components/ProductionScripts';
 import { RenameProduction } from '../../components/RenameProduction';
 import { PageShell } from '../../components/PageShell';
-import { ProjectCards } from '../../components/Sections';
+import { OpenStudio, ProductionControls } from '../../components/Sections';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
-import { loadProjectRows } from '../../lib/project-profile';
+import { loadProjectRows, loadProjects } from '../../lib/project-profile';
+import { hierarchyHref } from '../../lib/designer-hierarchy';
 import { hrefFor } from '../../lib/entities';
 
 export const dynamic = 'force-dynamic';
@@ -50,6 +63,8 @@ export default async function Projects(): Promise<React.ReactElement> {
   let houses: { id: string; name: string; retired: boolean }[] = [];
   /** Null when the read FAILED — never "this production has no scripts". */
   let scripts: ProductionScript[] | null = null;
+  /** Each production's status, by id, for the manage table's select. */
+  let statusOf = new Map<string, string | null>();
   let unreachable = false;
   if (session !== null) {
     try {
@@ -73,6 +88,8 @@ export default async function Projects(): Promise<React.ReactElement> {
         session, `/v1/projects/${session.projectId}/scripts`,
       );
       scripts = s.ok ? s.body.scripts ?? [] : null;
+      const o = await apiFetch<{ projects?: { id: string; status: string | null }[] }>(session, '/v1/projects/overview');
+      statusOf = new Map(o.ok ? (o.body.projects ?? []).map((x) => [x.id, x.status]) : []);
     } catch {
       unreachable = true;
     }
@@ -81,13 +98,13 @@ export default async function Projects(): Promise<React.ReactElement> {
   return (
     <PageShell
       active="projects"
-      title={<>Produc<em>tions</em></>}
+      title={<>Pro<em>jects</em></>}
       crumb={session === null ? 'Not signed in'
               : unreachable ? 'Could not be read'
                 : `${projects.length} in this organisation`}
     >
       {session === null ? <NoSession /> : null}
-      {session === null ? null : <ProjectCardsLoader currentProjectId={session.projectId} />}
+      {session === null || unreachable ? null : <ProjectCardsLoader currentProjectId={session.projectId} />}
 
       {unreachable ? (
         <section className="panel panel--empty" data-testid="api-unreachable">
@@ -98,6 +115,11 @@ export default async function Projects(): Promise<React.ReactElement> {
       ) : null}
 
       {session !== null && !unreachable ? (
+        <ProjectsManageFold summary={(
+          <summary className="prj__manage-open" data-testid="projects-manage-open">
+            Manage productions <small>switch, rename, status and cover, what each is, scripts</small>
+          </summary>
+        )}>
         <section className="panel" data-testid="projects-page">
           <div className="panel__eyebrow">PRODUCTIONS</div>
           <h2 className="panel__headline">Every production in this organisation</h2>
@@ -129,7 +151,7 @@ export default async function Projects(): Promise<React.ReactElement> {
           <div className="table-scroll">
           <table className="summary__places" data-testid="projects-table">
             <thead>
-              <tr><th>Title</th><th>Production house</th><th>Type</th><th></th></tr>
+              <tr><th>Title</th><th>Production house</th><th>Type</th><th>Status and cover</th><th></th></tr>
             </thead>
             <tbody>
               {projects.map((project) => (
@@ -146,6 +168,7 @@ export default async function Projects(): Promise<React.ReactElement> {
                       <span className="summary__unset">not said</span>
                     )}
                   </td>
+                  <td><ProductionControls id={project.id} title={project.title} status={statusOf.get(project.id) ?? null} /></td>
                   <td>
                     {project.id === session.projectId ? (
                       <>
@@ -209,29 +232,43 @@ export default async function Projects(): Promise<React.ReactElement> {
             )}
           </div>
         </section>
+        </ProjectsManageFold>
       ) : null}
     </PageShell>
   );
 }
 
-/** The design's production cards, read from the overview and each single script's stages. */
+/**
+ * preview36's head and project cards: every production (every page of the
+ * list), each with its parser-read characters and its looks, as Designer
+ * House's Projects tab reads them.
+ */
 async function ProjectCardsLoader({ currentProjectId }: { currentProjectId: string }): Promise<React.ReactElement | null> {
   const session = await readSession();
   if (session === null) return null;
-  try {
-    const r = await apiFetch<{ projects?: { id: string; title: string; status: string; director: string | null; contentLabel: string | null; houseName: string | null; scenes: number | null; coverUrl: string | null; scriptIds: string[] }[] }>(session, '/v1/projects/overview');
-    if (!r.ok) return null;
-    const projects = await Promise.all((r.body.projects ?? []).map(async (p) => {
-      let progress: { done: number; of: number } | null = null;
-      // Progress only where there is exactly one script to measure — never a guess between two.
-      if (p.scriptIds.length === 1) {
-        const st = await apiFetch<{ stages?: { done: boolean }[] }>(session, `/v1/scripts/${p.scriptIds[0] ?? ''}/stages?projectId=${p.id}`).catch(() => null);
-        if (st?.ok === true) progress = { done: (st.body.stages ?? []).filter((x) => x.done).length, of: (st.body.stages ?? []).length };
-      }
-      return { ...p, progress };
-    }));
-    return <ProjectCards projects={projects} currentProjectId={currentProjectId} />;
-  } catch {
-    return null;
-  }
+  const read = await loadProjects(session);
+  if (!read.ok) return null;
+  const looks = await lookCounts(session);
+  const houses = new Set(read.value.map((p) => p.houseId).filter((h): h is string => h !== null)).size;
+  return (
+    <>
+      <SectionHead title="All Projects" testid="projects-head"
+        line={`${read.value.length} project${read.value.length === 1 ? '' : 's'} across ${houses} production house${houses === 1 ? '' : 's'}`}
+        aside={<Link className="button button--sm" href="/projects/new" data-testid="projects-new">+ New project</Link>} />
+      <ul className="dhp__cards" data-testid="project-cards">
+        {read.value.map((p) => (
+          <li key={p.id}>
+            <ProjectCard p={p} looks={looks?.get(p.id) ?? null} testid="project-card"
+              current={p.id === currentProjectId}
+              actions={(
+                <>
+                  <Link className="button button--ghost button--sm" href={hierarchyHref(p.id)} data-testid="project-hierarchy" data-project={p.id}>Hierarchy</Link>
+                  <OpenStudio projectId={p.id} current={p.id === currentProjectId} />
+                </>
+              )} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 }

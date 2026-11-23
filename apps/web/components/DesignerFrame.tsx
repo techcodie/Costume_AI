@@ -13,7 +13,7 @@
  * marks it current. A screen that is a sidebar item of its own takes its
  * breadcrumb from that item; a Menu-only screen reads "Designer House › …".
  * The screens that are Designer House itself — Overview, Projects, Team
- * hierarchy and Research notes — share its projects strip and tab row here
+ * hierarchy and AI Research — share its projects strip and tab row here
  * (`HouseHeader`, which Production Home shows too).
  *
  * ── THE COUNTS ──
@@ -63,7 +63,7 @@ const OWN_LABELS: Record<string, string> = { projects: 'Projects', hierarchy: 'T
 
 /**
  * The page key each Designer screen passes to PageShell. Overview, Projects,
- * Team hierarchy and Research notes are Designer House; "Prepare a proposal"
+ * Team hierarchy and AI Research are Designer House; "Prepare a proposal"
  * is a Menu bar link; Operations are sidebar items under their own keys; the
  * rest are Menu bar entries (`dh-…`, see `MENU_DROPDOWNS` in lib/nav.ts).
  */

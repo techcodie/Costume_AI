@@ -1,13 +1,13 @@
 /**
  * DESIGNER HOME'S RAIL (design 5880–5917) — the inventory, with no React in it.
  *
- * The design's groups and order. Labels follow the design except where its
- * label made a claim the screen does not: "AI Research" is Research notes
- * (decision D2 — the tab is your private notes; its "Ask Costume AI Research"
- * opens the Menu bar's research panel since preview36 completion), and "3D
- * Design & Styling" is Design & Styling (the preview is 2D and says so). The
- * board page is "Pinterest board", preview36's name for it (navigation as
- * preview36); it shows every production's boards and syncs with nothing.
+ * The design's groups and order, and its labels (the designer's pages as
+ * preview36, 23–24 November 2026): "AI Research" is the tab that holds the
+ * working Costume AI Research (the same panel as the Menu bar's pill) and your
+ * private research notes; "3D Design & Styling" turns the figure to front,
+ * side and back. The board page is "Pinterest board", preview36's name for it
+ * (navigation as preview36); it shows every production's boards and syncs
+ * with nothing.
  *
  * An entry gets its href in the commit that builds its route; until then it is
  * disabled. `count` names which figure the frame shows beside it.
@@ -18,7 +18,7 @@ export interface DesignerGroup { label: string; entries: DesignerEntry[] }
 export const DESIGNER_GROUPS: DesignerGroup[] = [
   { label: 'Designer Home', entries: [
     { key: 'overview', label: 'Overview', href: '/designer' },
-    { key: 'research', label: 'Research notes', href: '/designer/research' },
+    { key: 'research', label: 'AI Research', href: '/designer/research' },
   ] },
   { label: 'People', entries: [
     { key: 'clients', label: 'Clients', href: '/designer/clients', count: 'clients' },
@@ -34,7 +34,7 @@ export const DESIGNER_GROUPS: DesignerGroup[] = [
     { key: 'moodboards', label: 'Pinterest board', href: '/designer/moodboards' },
     { key: 'made-to-measure', label: 'Made to Measure', href: '/designer/made-to-measure' },
     { key: 'measurements', label: 'Measurements Library', href: '/designer/measurements' },
-    { key: 'styling', label: 'Design & Styling', href: '/designer/styling' },
+    { key: 'styling', label: '3D Design & Styling', href: '/designer/styling' },
     { key: 'tech-packs', label: 'Tech Pack Creator', href: '/designer/tech-packs' },
   ] },
   { label: 'Operations', entries: [
@@ -48,19 +48,18 @@ export const DESIGNER_GROUPS: DesignerGroup[] = [
 export const DESIGNER_BUILT = DESIGNER_GROUPS.flatMap((g) => g.entries.filter((e) => e.href !== undefined).map((e) => e.key));
 
 /**
- * DESIGNER HOUSE'S OWN TABS, in preview36's order (layer 23: Overview ·
- * Projects · Team hierarchy · AI Research). Production Home (`/dashboard`)
- * joined them when preview36 took Dashboard out of the designer's sidebar
- * (layer 26): the page lights Designer House, so it is reached from Designer
- * House's tab strip, which it also shows. Overview is across productions;
- * Production Home is the production you are in.
+ * DESIGNER HOUSE'S OWN TABS, exactly preview36's (layer 23: Overview ·
+ * Projects · Team hierarchy · AI Research). Production Home (`/dashboard`, the
+ * production you are in) was a fifth tab here; preview36 draws four, so it is
+ * the projects strip's "Production Home" link instead (components/
+ * DesignerHouse.tsx). It still lights Designer House and still shows this
+ * strip. Overview is across productions.
  */
 export const HOUSE_TABS = [
   { key: 'overview', label: 'Overview', href: '/designer' },
   { key: 'projects', label: 'Projects', href: '/designer/projects' },
   { key: 'hierarchy', label: 'Team hierarchy', href: '/designer/hierarchy' },
-  { key: 'home', label: 'Production Home', href: '/dashboard' },
-  { key: 'research', label: 'Research notes', href: '/designer/research' },
+  { key: 'research', label: 'AI Research', href: '/designer/research' },
 ] as const;
 
 /** The house tabs, with the Projects tab's count beside it only when it was read. */
@@ -93,10 +92,10 @@ export const KNOWLEDGE_TABS = [
  * Embroidery Studio left the Menu bar, which preview36 does not give it, for
  * the page it belongs to: it puts embroidery on a costume, as Design &
  * styling puts a print or a picture on one. Each tab is its own page; the
- * sidebar's Design & styling stays current on both (`also` in lib/nav.ts).
+ * sidebar's 3D design & styling stays current on both (`also` in lib/nav.ts).
  */
 export const STYLING_TABS = [
-  { key: 'styling', label: 'Design & styling', href: '/designer/styling' },
+  { key: 'styling', label: '3D design & styling', href: '/designer/styling' },
   { key: 'embroidery', label: 'Embroidery Studio', href: '/embroidery' },
 ] as const;
 

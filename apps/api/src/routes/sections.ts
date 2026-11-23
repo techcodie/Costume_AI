@@ -84,6 +84,9 @@ export function registerSections(app: FastifyInstance, orgRoute: OrgRouteWrapper
       select p.id, p.title, p.status, p.director, p.content_type, ct.label as content_label, p.cover_storage_key,
              h.name as house_name,
              (select max(s.scene_count) from scripts s where s.project_id = p.id) as scenes,
+             -- The production's characters, as its roster lists them (GET /v1/projects/:id/characters reads the same rows).
+             -- Preview36's project cards draw "Characters · scenes"; one count here, not one request per card.
+             (select count(*)::int from characters c where c.project_id = p.id) as characters,
              (select count(*)::int from scripts s where s.project_id = p.id) as scripts,
              (select array_agg(s.id::text order by s.id) from scripts s where s.project_id = p.id) as script_ids
       from projects p left join production_houses h on h.id = p.production_house_id left join content_types ct on ct.key = p.content_type
@@ -92,7 +95,7 @@ export function registerSections(app: FastifyInstance, orgRoute: OrgRouteWrapper
     return {
       projects: rows.map((r) => ({
         id: r['id'], title: r['title'], status: r['status'], director: r['director'], contentLabel: r['content_label'], houseName: r['house_name'],
-        scenes: r['scenes'], scripts: r['scripts'], scriptIds: r['script_ids'] ?? [],
+        scenes: r['scenes'], characters: r['characters'], scripts: r['scripts'], scriptIds: r['script_ids'] ?? [],
         coverUrl: r['cover_storage_key'] === null ? null : storage.presignDownload(r['cover_storage_key'] as string).url,
       })),
     };

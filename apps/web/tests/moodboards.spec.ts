@@ -149,6 +149,9 @@ test.describe('moodboards', () => {
     await expect(page.getByTestId('moodboards-board')).toHaveCount(0);
     await expect(page.getByTestId('moodboards-empty')).toBeVisible();
     await expect(page.getByTestId('moodboards-empty')).toContainText('Create a board');
+    // preview36's "Moodboard Studio" head, its line counted from what is kept: nothing yet.
+    await expect(page.getByTestId('moodboards-head').getByRole('heading', { level: 2 })).toHaveText('Moodboard Studio');
+    await expect(page.getByTestId('moodboards-head')).toContainText('0 pins across 0 boards.');
   });
 
   test('creates a character board, uploads an image, and lists it with a real count', async (
@@ -190,6 +193,8 @@ test.describe('moodboards', () => {
     // rendered count rather than reading it once.
     await expect(board.getByTestId('moodboards-image-count')).toHaveText('1 of 1 image available');
     await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+    // The head's line follows: one pin, on one board.
+    await expect(page.getByTestId('moodboards-head')).toContainText('1 pin across 1 board.');
     await expect(board.getByTestId('moodboards-upload-error')).toHaveCount(0);
 
     // THE ACCESSIBLE NAME SAYS THE SAME THING THE VISIBLE PAGE DOES. Nobody
