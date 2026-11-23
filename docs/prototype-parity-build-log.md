@@ -9138,5 +9138,46 @@ its unpublished leads.
 
 ### Runner output
 
-Not yet run when this section was written: the shared e2e lock was the lead's
-whole-suite run's from 02:02. The run and the mutation checks follow below.
+One lock session at `0cddc820`, after the lead's whole-suite run released the lock
+(03:19–03:27). Eighteen spec files: the specs of these screens (`designer-home`,
+`merch-studio`, `talent-market`, `shop`, `gigs`, `proposal-picker`,
+`designer-house-projects`, `design-studio-at-320`, `shared-boards`, `menu-more-opens`,
+`library`) and the guards (`class-prefixes-are-registered`, `no-hardcoded-colour`,
+`breakpoints-are-the-chosen-four`, `accessibility` in both themes,
+`no-page-scrolls-sideways`, `no-model-claims`, `help-guides-current`):
+
+```
+  3 failed
+    tests/breakpoints-are-the-chosen-four.spec.ts:96:3 › the stylesheet uses four breakpoints › no width query uses a value outside the chosen four
+    tests/menu-more-opens.spec.ts:61:3 › More, at 1280px › from a page scrolled down it opens and stays open, and its entry leads there
+    tests/menu-more-opens.spec.ts:90:3 › More, at 1280px › a scroll already on its way when More is pressed does not close the panel it opened
+  49 passed (4.4m)
+```
+
+The three are the base's, not these screens': the breakpoints guard names `1024px` and
+`640px`, from the students track's block (7cb4b4e0, 0c7de7fb, both in `5c531c40`), and the
+lead's whole-suite run on the integration branch fails the same test; the two More tests
+ask `/home` for more than 200px of scroll and get 171px, which `82db62fd` on
+`web/p36-parity` (after this branch's base) already fixes. Every test of the screens in
+this section, and every other guard, passed — `accessibility` ten pages in both themes,
+`no-page-scrolls-sideways` at its four widths, `no-model-claims` every reachable page.
+
+### Mutation checks
+
+Each screen's most important rule broken on purpose, all seven in one build, then the
+seven tests run — every one red at the assertion it targets — and the six files restored
+(`git status` clean afterwards):
+
+| screen | the break | red at |
+|---|---|---|
+| Closet | the head counts `items.length + 1` | `closet-count` expected "0 pieces", received "1 pieces" |
+| Merchandise | "Add to planner" drops `?design=` | `merch-template-plan-tshirt` href without the version |
+| Community | "Jobs with you" shows the portfolio count | `talent-jobs-…` expected "1", received "0" |
+| Marketplace | the search skips the title | `listing` count expected 1, received 0 |
+| Shop | the cart's total forgets quantities | `shop-cart-total` expected "₹1,350", received "₹450" |
+| Freelance gigs | "Applications to you" is a constant 0 | `gigs-kpi-applications` expected "1", received "0" |
+| Proposal | "＋ New project first" back in the grid | strict mode: two `proposal-new-project`, the grid's card and the foot's button |
+
+```
+  7 failed
+```
