@@ -659,7 +659,7 @@ input.phx__input, select.phx__input { max-height: 48px; }
 
 /* ══ Preview36 completion — My Space, Characters and who sees what (23 Nov 2026) ══
  * One block, appended, so it merges beside the other tracks' blocks.
- * @prefix ctype        hws          hmgen
+ * @prefix ctype        hws          hmgen        pair
  */
 
 /* Content Types as the design's tiles (preview36 10530–10586). */
@@ -777,3 +777,18 @@ input.phx__input, select.phx__input { max-height: 48px; }
 }
 .hmgen__preset:hover { border-color: var(--accent); color: var(--accent); }
 .hmgen__note { margin: 0; font-size: var(--size-meta); color: var(--ink-secondary); }
+
+/* Co-stars' style pairing (preview36 cp-costars), computed from saved palettes — no model. */
+.pair__pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; font-size: var(--size-meta); color: var(--ink-label); }
+.pair__title { margin: 4px 0 10px; font: 600 var(--size-body-lg) var(--font-serif); overflow-wrap: anywhere; }
+.pair__cols { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.pair__col { min-width: 0; padding: 10px 12px; border: 1px solid var(--rule-soft); border-radius: var(--radius-card); background: var(--surface); }
+.pair__who { display: block; margin-bottom: 6px; }
+.pair__palettes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pair__palettes small { display: block; color: var(--ink-secondary); }
+.pair__facts { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; }
+.pair__facts dt { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
+.pair__facts dd { margin: 2px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pair__chip { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: var(--size-meta); }
+.pair__scenes { margin-top: 12px; }
+.pair__scenes ul { margin: 4px 0 0; padding-left: 18px; }
