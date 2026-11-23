@@ -104,8 +104,23 @@ async function latestScript(tx: OrgTx, projectId: string): Promise<string | null
   return s?.id ?? null;
 }
 
+/**
+ * What a reader needs to set a scene as a screenplay page: the number the
+ * script PRINTS (null on a spec script — never our position), the parser's own
+ * classified lines with their pages, and the scene's page range as the parser
+ * and the script each number it. Returned only by a route that shows the text.
+ */
+export interface SceneLayout {
+  displayNumber: string | null;
+  bodyElements: { type: string; text: string; page?: number; blankBefore?: number; column?: string; dual?: string }[];
+  pageStart: number | null;
+  pageEnd: number | null;
+  printedPageStart: string | null;
+  printedPageEnd: string | null;
+}
+
 /** The breakdown's scenes for a production, keyed by their derived identity, with the characters in each (by cue). */
-export async function scenesOf(tx: OrgTx, projectId: string): Promise<{ key: string; label: string; heading: string; body: string; cues: string[] }[]> {
+export async function scenesOf(tx: OrgTx, projectId: string): Promise<({ key: string; label: string; heading: string; body: string; cues: string[] } & { layout: SceneLayout })[]> {
   const scriptId = await latestScript(tx, projectId);
   if (scriptId === null) return [];
   const breakdown = await loadBreakdown(tx, scriptId);
@@ -116,6 +131,12 @@ export async function scenesOf(tx: OrgTx, projectId: string): Promise<{ key: str
     heading: s.slug ?? '',
     body: typeof s.body === 'string' ? s.body : '',
     cues: (s.characters as { cue: string }[]).map((c) => c.cue.toUpperCase()),
+    layout: {
+      displayNumber: s.displayNumber,
+      bodyElements: Array.isArray(s.bodyElements) ? s.bodyElements : [],
+      pageStart: s.pageStart, pageEnd: s.pageEnd,
+      printedPageStart: s.printedPageStart, printedPageEnd: s.printedPageEnd,
+    },
   }));
 }
 

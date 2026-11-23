@@ -180,7 +180,9 @@ describe('the house a production linked reads it', () => {
     const r = await get('house', `/v1/portal/house/${ids.project}/scenes/${KEY(0)}`);
     expect(r.statusCode, r.body).toBe(200);
     const b = r.json() as { scene: { key: string; body: string; heading: string }; characters: { id: string; actor: string | null; looks: { costumeId: string; garments: string[] }[] }[] };
-    expect(b.scene).toEqual({ key: KEY(0), label: '#1 (position)', heading: 'INT. WAR ROOM - NIGHT', body: 'Maps on the table.' });
+    // displayNumber and bodyElements (23 Nov 2026): what the page sets the text from. This
+    // scene was written with no classified lines and no printed number, so both say so.
+    expect(b.scene).toEqual({ key: KEY(0), label: '#1 (position)', heading: 'INT. WAR ROOM - NIGHT', body: 'Maps on the table.', displayNumber: null, bodyElements: [] });
     expect(b.characters).toHaveLength(2);
     const byId = new Map(b.characters.map((c) => [c.id, c]));
     expect(byId.get(ids.vesna)?.looks.map((l) => l.costumeId)).toEqual([ids.gown]);
@@ -205,9 +207,12 @@ describe('the house a production linked reads it', () => {
   it('the script: every scene in order, with its text and who speaks', async () => {
     const r = await get('house', `/v1/portal/house/${ids.project}/script`);
     expect(r.statusCode, r.body).toBe(200);
-    const b = r.json() as { scenes: { key: string; body: string }[]; counts: Record<string, number> };
+    const b = r.json() as { scenes: { key: string; body: string; displayNumber?: unknown; bodyElements?: unknown; pageStart?: unknown }[]; counts: Record<string, number> };
     expect(b.scenes).toHaveLength(3);
     expect(b.scenes.map((s) => [s.key, s.body])).toEqual([[KEY(0), 'Maps on the table.'], [KEY(1), 'The water is high.'], [KEY(2), 'A clock ticks.']]);
+    // The layout fields travel with every scene (23 Nov 2026): present on each, and empty here
+    // because these scenes were written with no classified lines, no number and no pages.
+    expect(b.scenes.map((s) => [s.displayNumber, s.bodyElements, s.pageStart])).toEqual([[null, [], null], [null, [], null], [null, [], null]]);
     expect(b.counts).toEqual({ scenes: 3, characters: 2, looks: 3, garments: 4 });
   });
 });

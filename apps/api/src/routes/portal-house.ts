@@ -139,7 +139,8 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
     const [characters, looks] = [await charactersOf(tx, p.id), await looksOf(tx, p.id)];
     const byCue = new Map(characters.map((c) => [c.normalized, c]));
     return {
-      scene: { key: scene.key, label: scene.label, heading: scene.heading, body: scene.body },
+      // The text as the parser classified it, so the house reads it set as a screenplay (23 Nov 2026).
+      scene: { key: scene.key, label: scene.label, heading: scene.heading, body: scene.body, displayNumber: scene.layout.displayNumber, bodyElements: scene.layout.bodyElements },
       characters: scene.cues.map((cue) => {
         const c = byCue.get(cue);
         return {
@@ -181,6 +182,8 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
     return {
       scenes: scenes.map((s) => ({
         key: s.key, label: s.label, heading: s.heading, body: s.body,
+        // The parser's lines and pages, so the raw script reads as screenplay pages (23 Nov 2026).
+        ...s.layout,
         characters: s.cues.map((cue) => ({ id: byCue.get(cue)?.id ?? null, name: byCue.get(cue)?.name ?? cue })),
         garments: garmentsIn(looks.filter((l) => l.sceneKey === s.key)),
       })),
