@@ -31,6 +31,18 @@
  *                                   PINNER_DATA_ACCESS_DENIED, 429 or 500
  *   GET  /display/<id>.png          the picture the browser shows while browsing,
  *                                   so a test never reaches the real Pinterest
+ *
+ * Shiprocket's API, for Courier Partners (no X-Original-Host: the API's
+ * SHIPROCKET_API_BASE points here). Paths and fields from Shiprocket's
+ * documentation; every call but the sign-in needs a token this fake issued:
+ *
+ *   POST /v1/external/auth/login, /auth/logout
+ *   GET  /v1/external/settings/company/pickup
+ *   POST /v1/external/orders/create/adhoc, /courier/assign/awb, /courier/generate/pickup,
+ *        /manifests/generate, /courier/generate/label
+ *   GET  /v1/external/courier/track/awb/<awb>
+ *   POST /__fake/shiprocket/next     {path, status, body}: the next call to that path answers so
+ *   GET  /__fake/shiprocket/docs/<name>.pdf   the label and manifest a booking links to
  */
 import { createServer } from 'node:http';
 import { createHash, createHmac } from 'node:crypto';
@@ -233,6 +245,105 @@ async function razorpay(req: import('node:http').IncomingMessage, path: string, 
   return true;
 }
 
+/* ── Shiprocket (preview36 completion: Courier Partners' Shiprocket connection), faked ──
+ *
+ * The API's SHIPROCKET_API_BASE points here. The answers are the documented
+ * ones (https://apidocs.shiprocket.in/), the refusals that arrive as HTTP 200
+ * included; courier names and AWBs are plainly test values.
+ */
+const SR_EMAIL = process.env['FAKE_SHIPROCKET_EMAIL'] ?? 'api-user@e2e-studio.test';
+const SR_PASSWORD = process.env['FAKE_SHIPROCKET_PASSWORD'] ?? 'e2e-shiprocket-api-password';
+const sr = {
+  tokens: new Set<string>(),
+  orders: new Map<number, { srOrderId: number }>(),
+  awbs: new Map<number, string>(),
+  pickups: new Set<number>(),
+  next: new Map<string, { status: number; body: unknown }>(),
+  counter: 0,
+};
+
+async function shiprocket(req: import('node:http').IncomingMessage, path: string, json: (status: number, body: unknown) => void, send: (status: number, headers: Record<string, string>, body?: string | Buffer) => void): Promise<boolean> {
+  if (!path.startsWith('/v1/external/') && !path.startsWith('/__fake/shiprocket/')) return false;
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  let body: Record<string, unknown> = {};
+  try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<string, unknown>; } catch { body = {}; }
+  if (path.startsWith('/__fake/shiprocket/docs/')) { send(200, { 'content-type': 'application/pdf' }, '%PDF-1.4\n% e2e label\n'); return true; }
+  if (path === '/__fake/shiprocket/next' && req.method === 'POST') {
+    sr.next.set(String(body['path']), { status: Number(body['status']), body: body['body'] });
+    json(200, { armed: body['path'] });
+    return true;
+  }
+  const armed = sr.next.get(path);
+  if (armed !== undefined) { sr.next.delete(path); json(armed.status, armed.body); return true; }
+  if (req.method === 'POST' && path === '/v1/external/auth/login') {
+    if (body['email'] !== SR_EMAIL || body['password'] !== SR_PASSWORD) { json(400, { message: 'Invalid email and password combination', status_code: 400 }); return true; }
+    const token = `eyJe2e.${createHash('sha256').update(String(Math.random())).digest('hex').slice(0, 24)}.${(sr.counter += 1)}`;
+    sr.tokens.add(token);
+    json(200, { token });
+    return true;
+  }
+  if (!sr.tokens.has((req.headers.authorization ?? '').replace(/^Bearer /, ''))) { json(401, { message: 'Token has expired', status_code: 401 }); return true; }
+  const first = (v: unknown): number | null => (Array.isArray(v) && typeof v[0] === 'number' ? v[0] : typeof v === 'number' ? v : null);
+  if (req.method === 'POST' && path === '/v1/external/auth/logout') { json(200, {}); return true; }
+  if (req.method === 'GET' && path === '/v1/external/settings/company/pickup') {
+    json(200, { data: { shipping_address: [
+      { id: 101, pickup_location: 'E2E Workshop', address: 'Unit 4, Test Road', city: 'Mumbai', state: 'Maharashtra', country: 'India', pin_code: '400065', status: 2 },
+    ], allow_more: 'true', company_name: 'E2E STUDIO', recent_addresses: [] } });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/orders/create/adhoc') {
+    sr.counter += 1;
+    const srShipmentId = 5100 + sr.counter;
+    sr.orders.set(srShipmentId, { srOrderId: 8100 + sr.counter });
+    json(200, { order_id: 8100 + sr.counter, shipment_id: srShipmentId, status: 'NEW', status_code: 1, awb_code: null, courier_company_id: null, courier_name: null });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/courier/assign/awb') {
+    const id = first(body['shipment_id']);
+    if (id === null || !sr.orders.has(id)) { json(400, { message: 'Invalid shipment id', status_code: 400 }); return true; }
+    const awb = `E2E${id}`;
+    sr.awbs.set(id, awb);
+    json(200, { awb_assign_status: 1, response: { data: { courier_company_id: 1, awb_code: awb, shipment_id: id, order_id: sr.orders.get(id)?.srOrderId, courier_name: 'E2E Test Courier' } } });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/courier/generate/pickup') {
+    const id = first(body['shipment_id']);
+    if (id === null || !sr.awbs.has(id)) { json(400, { message: 'Invalid shipment id', status_code: 400 }); return true; }
+    sr.pickups.add(id);
+    json(200, { pickup_status: 1, response: { pickup_scheduled_date: '2026-11-24 12:00:00', pickup_token_number: `Reference No: E2E_${id}`, status: 3, data: 'Pickup is confirmed' } });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/manifests/generate') {
+    const id = first(body['shipment_id']);
+    json(200, id !== null && sr.pickups.has(id) ? { status: 1, manifest_url: `${ORIGIN}/__fake/shiprocket/docs/manifest-${id}.pdf` } : { status: 1, manifest_url: '' });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/courier/generate/label') {
+    const id = first(body['shipment_id']);
+    if (id === null || !sr.awbs.has(id)) { json(200, { label_created: 0, not_created: [], response: 'No valid shipment ids to print label' }); return true; }
+    json(200, { label_created: 1, label_url: `${ORIGIN}/__fake/shiprocket/docs/label-${id}.pdf`, response: 'Label has been created and uploaded successfully!', not_created: [] });
+    return true;
+  }
+  const track = /^\/v1\/external\/courier\/track\/awb\/([^/]+)$/.exec(path);
+  if (req.method === 'GET' && track?.[1] !== undefined) {
+    const awb = decodeURIComponent(track[1]);
+    if (![...sr.awbs.values()].includes(awb)) { json(200, { tracking_data: { track_status: 0, error: 'Aahh! There is no activities found in our DB. Please have some patience it will be updated soon.' } }); return true; }
+    json(200, { tracking_data: {
+      track_status: 1, shipment_status: 18,
+      shipment_track: [{ awb_code: awb, current_status: 'In Transit', courier_name: 'E2E Test Courier', delivered_date: null, edd: null }],
+      shipment_track_activities: [
+        { date: '2026-11-24 18:02:00', status: 'IT', activity: 'In Transit - Shipment added in bag', location: 'Mumbai hub', 'sr-status': '18', 'sr-status-label': 'IN TRANSIT' },
+        { date: '2026-11-24 13:50:00', status: 'PUD', activity: 'Picked up', location: 'Workshop', 'sr-status': '42', 'sr-status-label': 'PICKED UP' },
+      ],
+      etd: '2026-11-26 19:28:00',
+    } });
+    return true;
+  }
+  json(404, { message: '404 Not Found', status_code: 404 });
+  return true;
+}
+
 /**
  * THE BRAND FILES ON OBJECT STORAGE, FAKED (Update 5, Prompt 18.3). The
  * sign-in's video lives at `brand/hero-<version>.webm` on object storage,
@@ -287,6 +398,7 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
     send(status, { 'content-type': 'application/json', ...headers }, JSON.stringify(body));
 
   if (host === '') {
+    if (await shiprocket(req, path, json, send)) return;
     if (await razorpay(req, path, json, send)) return;
     if (await brandFile(req, path, send)) return;
     if (path === '/oauth/') {
