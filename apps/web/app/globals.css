@@ -4989,6 +4989,17 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .book__dialogue { margin: 0 calc(16.667% - .5em) 0 16.667%; }          /* 2.5in to 6.5in */
 .book__transition { margin: 0 0 0 50%; text-align: right; }             /* flush to 7.5in */
 .book__raw { white-space: pre-wrap; }
+/* A super is set where paper sets it — at the cue's margin — and it is not a
+   speaker. The page says so quietly, beside it, as the scene panel's ON SCREEN
+   box does: generated content, so the line's own text stays the parser's. */
+.book__super { position: relative; }
+.book__super::before {
+  content: 'on screen';
+  position: absolute; right: 100%; top: 0;
+  padding-right: 1em;
+  font: italic 500 .62em/1.6 var(--font-sans); letter-spacing: .02em;
+  color: var(--ink-tertiary); white-space: nowrap;
+}
 
 /* Dual dialogue: two speeches side by side across the block, each column set
    like a narrow page — the cue a third of the way in, the speech close to the
