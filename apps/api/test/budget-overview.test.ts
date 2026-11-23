@@ -4,13 +4,18 @@
  * PROPOSAL. `apps/api/**` is Ritik's area.
  *
  * Claims:
- *   1. Each production's figures are its plan's own: the overview's numbers for
- *      a parsed, planned production equal what its plan page reads.
- *   2. Over budget is the projected total over the allocation, OR money already
- *      paid over it; no allocation, no plan and no script are said as such.
- *   3. Totals are per currency, never across, and say how many plans each is
- *      from; the category split is the plan's lines, summed.
- *   4. An archived production is not listed; another org sees nothing.
+ *   1. A production is counted once, however many drafts it holds: its
+ *      allocation once; its projection, remaining and split by category from
+ *      its CURRENT draft — the newest, the first row of
+ *      GET /v1/projects/:id/scripts, which Scene Studio and the plan page open;
+ *      and paid so far from the invoices on every one of its drafts.
+ *   2. Otherwise a production's figures are its current draft's plan page's.
+ *   3. Over budget is the projected total over the allocation, OR money already
+ *      paid, on every draft, over it; no allocation, no plan and no script are
+ *      said as such.
+ *   4. Totals are per currency, never across, and say how many productions each
+ *      is from; the category split is the current plans' lines, summed.
+ *   5. An archived production is not listed; another org sees nothing.
  *
  * Every production and plan is matched by id, never by position.
  */
@@ -40,6 +45,7 @@ let owner: postgres.Sql;
 let userId = '';
 let outsider = '';
 const ids: Record<string, string> = {};
+/** Each production's CURRENT draft, by the production's key — plus `redraft-older`, the draft that is not. */
 const scriptOf: Record<string, string> = {};
 
 const auth = (sub = userId, org = ORG) => ({ authorization: `Bearer ${app.jwt.sign({ sub })}`, 'x-org-id': org });
@@ -49,10 +55,16 @@ interface PlanOut {
   remainingMinor: number | null; paidMinor: number; invoices: number; byCategory: Record<string, number> | null; state: string;
 }
 interface Overview {
-  productions: { id: string; title: string; house: string | null; plans: PlanOut[] }[];
-  totals: { currency: string; plans: number; allocatedMinor: number; allocatedFrom: number; projectedMinor: number; projectedFrom: number;
+  productions: { id: string; title: string; house: string | null; drafts: number; plan: PlanOut | null }[];
+  totals: { currency: string; productions: number; allocatedMinor: number; allocatedFrom: number; projectedMinor: number; projectedFrom: number;
     remainingMinor: number; remainingFrom: number; paidMinor: number; paidAgainstAllocationMinor: number; over: number; byCategory: Record<string, number> }[];
   unreadable: number;
+}
+interface PlanPage {
+  scriptId: string;
+  costumes: { changeKey: string }[];
+  totals: { currency: string | null; allocatedMinor: number | null; projectedMinor: number | null; remainingMinor: number | null; byCategory: Record<string, number> };
+  invoiced: { minor: number; rows: number };
 }
 
 async function overview(sub = userId, org = ORG): Promise<Overview> {
@@ -65,11 +77,18 @@ const production = (o: Overview, key: string) => {
   if (p === undefined) throw new Error(`production ${key} is not in the overview`);
   return p;
 };
+/** A production's plan, which must be its current draft's — by id, not merely some plan. */
 const planOf = (o: Overview, key: string): PlanOut => {
-  const p = production(o, key).plans.find((x) => x.scriptId === scriptOf[key]);
-  if (p === undefined) throw new Error(`the plan of ${key} is not in the overview`);
+  const p = production(o, key).plan;
+  if (p === null) throw new Error(`production ${key} has no plan in the overview`);
+  expect(p.scriptId, `${key}'s plan is its current draft's`).toBe(scriptOf[key]);
   return p;
 };
+async function planPage(key: string, draft = key): Promise<PlanPage> {
+  const r = await app.inject({ method: 'GET', url: `/v1/scripts/${scriptOf[draft] ?? ''}/budget-plan?projectId=${ids[key] ?? ''}`, headers: auth() });
+  expect(r.statusCode, r.body).toBe(200);
+  return r.json() as PlanPage;
+}
 
 async function project(key: string, title: string): Promise<void> {
   const [p] = await owner<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, ${title}) returning id`;
@@ -82,9 +101,24 @@ async function bareScript(key: string, n: number): Promise<void> {
     values (${ORG}, ${ids[key] ?? ''}, ${String(n).padStart(2, '0').repeat(32)}, 'fountain', 'test', ${`SCRIPT-${key}.fountain`}) returning id`;
   scriptOf[key] = s?.id ?? '';
 }
-async function invoice(key: string, amount: number, currency = 'INR'): Promise<void> {
+/** A corpus script uploaded and parsed into a production, through the real routes. */
+async function upload(key: string, draft: string, file: string, filename: string): Promise<void> {
+  const bytes = new Uint8Array(await readFile(path.join(CORPUS, file)));
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  const presigned = await app.inject({ method: 'POST', url: `/v1/projects/${ids[key] ?? ''}/uploads`, headers: auth(), payload: { sha256: digest } });
+  expect(presigned.statusCode, presigned.body).toBe(200);
+  const put = await fetch((presigned.json() as { url: string }).url, { method: 'PUT', body: bytes });
+  expect(put.ok, `storage PUT failed ${put.status}`).toBe(true);
+  const created = await app.inject({
+    method: 'POST', url: `/v1/projects/${ids[key] ?? ''}/scripts`,
+    headers: { ...auth(), 'idempotency-key': `overview-${draft}` }, payload: { sha256: digest, filename },
+  });
+  expect(created.statusCode, created.body).toBe(202);
+  scriptOf[draft] = created.json().scriptId as string;
+}
+async function invoice(draft: string, amount: number, currency = 'INR'): Promise<void> {
   await owner`insert into wardrobe_spend (org_id, script_id, change_key, amount_minor, currency, incurred_on, created_by)
-    values (${ORG}, ${scriptOf[key] ?? ''}, 'c:VESNA:p:k1', ${amount}, ${currency}, current_date, ${userId}::uuid)`;
+    values (${ORG}, ${scriptOf[draft] ?? ''}, 'c:VESNA:p:k1', ${amount}, ${currency}, current_date, ${userId}::uuid)`;
 }
 async function rateCard(key: string, totalBudget: number | null, currency = 'INR'): Promise<void> {
   const r = await app.inject({
@@ -93,9 +127,18 @@ async function rateCard(key: string, totalBudget: number | null, currency = 'INR
   });
   expect(r.statusCode, r.body).toBe(201);
 }
-async function setUpPlan(key: string, currency: string): Promise<void> {
-  const r = await app.inject({ method: 'PUT', url: `/v1/scripts/${scriptOf[key] ?? ''}/budget-plan?projectId=${ids[key] ?? ''}`, headers: auth(), payload: { currency } });
+async function setUpPlan(key: string, currency: string, draft = key): Promise<void> {
+  const r = await app.inject({ method: 'PUT', url: `/v1/scripts/${scriptOf[draft] ?? ''}/budget-plan?projectId=${ids[key] ?? ''}`, headers: auth(), payload: { currency } });
   expect(r.statusCode, r.body).toBe(200);
+}
+/** Planned lines on the draft's first costume (by its change key, which the plan page hands out). */
+async function planLines(key: string, draft: string, lines: Record<string, unknown>[]): Promise<void> {
+  const changeKey = (await planPage(key, draft)).costumes[0]?.changeKey;
+  expect(changeKey, `the fixture needs a costume on ${draft}`).toBeDefined();
+  for (const line of lines) {
+    const r = await app.inject({ method: 'POST', url: `/v1/scripts/${scriptOf[draft] ?? ''}/budget-lines?projectId=${ids[key] ?? ''}`, headers: auth(), payload: { changeKey, ...line } });
+    expect(r.statusCode, r.body).toBe(201);
+  }
 }
 
 beforeAll(async () => {
@@ -112,6 +155,7 @@ beforeAll(async () => {
   await owner`select set_config('app.current_org', ${ORG}, false)`;
 
   await project('harbour', 'Harbour Lights');
+  await project('redraft', 'Revised Feature');
   await project('second', 'Second Feature');
   await project('quiet', 'Quiet Hour');
   await project('night', 'Night Market');
@@ -126,31 +170,37 @@ beforeAll(async () => {
   await app.ready();
 
   // Harbour Lights: a real parse, so it has costumes, planned lines and a projection.
-  const bytes = new Uint8Array(await readFile(path.join(CORPUS, 'pdf-standard.pdf')));
-  const digest = createHash('sha256').update(bytes).digest('hex');
-  const presigned = await app.inject({ method: 'POST', url: `/v1/projects/${ids['harbour'] ?? ''}/uploads`, headers: auth(), payload: { sha256: digest } });
-  expect(presigned.statusCode, presigned.body).toBe(200);
-  const put = await fetch((presigned.json() as { url: string }).url, { method: 'PUT', body: bytes });
-  expect(put.ok, `storage PUT failed ${put.status}`).toBe(true);
-  const created = await app.inject({
-    method: 'POST', url: `/v1/projects/${ids['harbour'] ?? ''}/scripts`,
-    headers: { ...auth(), 'idempotency-key': 'overview-1' }, payload: { sha256: digest, filename: 'SCRIPT-A.pdf' },
-  });
-  expect(created.statusCode, created.body).toBe(202);
-  scriptOf['harbour'] = created.json().scriptId as string;
+  await upload('harbour', 'harbour', 'pdf-standard.pdf', 'SCRIPT-A.pdf');
   await setUpPlan('harbour', 'INR');
-  const plan = await app.inject({ method: 'GET', url: `/v1/scripts/${scriptOf['harbour'] ?? ''}/budget-plan?projectId=${ids['harbour'] ?? ''}`, headers: auth() });
-  const key = (plan.json() as { costumes: { changeKey: string }[] }).costumes[0]?.changeKey;
-  expect(key, 'the fixture needs a costume').toBeDefined();
-  for (const line of [
+  await planLines('harbour', 'harbour', [
     { category: 'material', description: 'Wool melton', quantity: 2, unit: 'm', unitRateMinor: 50_000 },
     { category: 'tailoring', description: 'Making up', quantity: 1, unit: 'pc', unitRateMinor: 30_000 },
-  ]) {
-    const r = await app.inject({ method: 'POST', url: `/v1/scripts/${scriptOf['harbour'] ?? ''}/budget-lines?projectId=${ids['harbour'] ?? ''}`, headers: auth(), payload: { changeKey: key, ...line } });
-    expect(r.statusCode, r.body).toBe(201);
-  }
+  ]);
   // ₹1,000 allocated: the rate card's figures for the unplanned costumes take the projection far over it.
   await rateCard('harbour', 100_000);
+
+  /*
+   * Revised Feature: TWO DRAFTS, both parsed, each planned differently and each
+   * with an invoice. The first is moved a day back, so which one is newest is
+   * a fact of the fixture rather than of two inserts' timing. ₹5,00,000
+   * allocated; ₹3,00,000 paid on the old draft and ₹2,50,000 on the new one —
+   * each under the allocation alone, over it together.
+   */
+  await upload('redraft', 'redraft-older', 'pdf-standard.pdf', 'SCRIPT-B1.pdf');
+  await setUpPlan('redraft', 'INR', 'redraft-older');
+  await planLines('redraft', 'redraft-older', [
+    { category: 'material', description: 'Cotton drill', quantity: 1, unit: 'm', unitRateMinor: 70_000 },
+    { category: 'overhead', description: 'Dyeing', quantity: 1, unit: 'lot', unitRateMinor: 20_000 },
+  ]);
+  await invoice('redraft-older', 30_000_000);
+  await owner`update scripts set created_at = created_at - interval '1 day' where id = ${scriptOf['redraft-older'] ?? ''}::uuid`;
+  await upload('redraft', 'redraft', 'pdf-numbered.pdf', 'SCRIPT-B2.pdf');
+  await setUpPlan('redraft', 'INR');
+  await planLines('redraft', 'redraft', [
+    { category: 'sourcing', description: 'Hired coat', quantity: 1, unit: 'pc', unitRateMinor: 45_000 },
+  ]);
+  await invoice('redraft', 25_000_000);
+  await rateCard('redraft', 50_000_000);
 
   // Second Feature: ₹5,000 allocated, nothing projected, ₹1,500 paid — on track.
   await bareScript('second', 2); await rateCard('second', 500_000); await invoice('second', 150_000);
@@ -165,7 +215,7 @@ beforeAll(async () => {
   // An archived production's plan is not listed. Archived last: an archived production refuses every change.
   await bareScript('gone', 6); await rateCard('gone', 999_900);
   await owner`update projects set archived_at = now() where id = ${ids['gone'] ?? ''}::uuid`;
-}, 180_000);
+}, 240_000);
 
 afterAll(async () => {
   await app?.close();
@@ -188,17 +238,57 @@ describe('the badge, as a pure rule', () => {
 describe('GET /v1/budget/overview', () => {
   it('lists every live production once, in no particular trust of order, and not the archived one', async () => {
     const o = await overview();
-    expect(o.productions.map((x) => x.id).sort()).toEqual(['harbour', 'second', 'quiet', 'night', 'dollar', 'blank', 'open'].map((k) => ids[k]).sort());
+    expect(o.productions.map((x) => x.id).sort()).toEqual(['harbour', 'redraft', 'second', 'quiet', 'night', 'dollar', 'blank', 'open'].map((k) => ids[k]).sort());
     expect(o.productions.some((x) => x.id === ids['gone'])).toBe(false);
     expect(production(o, 'harbour').house).toBe('Lantern Pictures');
-    expect(production(o, 'night').plans).toEqual([]);
+    expect(production(o, 'night')).toMatchObject({ drafts: 0, plan: null });
+    expect(production(o, 'second').drafts).toBe(1);
     expect(o.unreadable).toBe(0);
+  });
+
+  it('a production with two drafts is counted once: its allocation once, the newest draft’s plan, and paid on both drafts', async () => {
+    const o = await overview();
+    const p = production(o, 'redraft');
+    expect(p.drafts).toBe(2);
+
+    // The newest draft is the one Scene Studio and the plan page open: the first row of the production's draft list.
+    const listed = await app.inject({ method: 'GET', url: `/v1/projects/${ids['redraft'] ?? ''}/scripts`, headers: auth() });
+    expect(listed.statusCode, listed.body).toBe(200);
+    const drafts = (listed.json() as { scripts: { id: string }[] }).scripts;
+    expect(drafts.map((d) => d.id).sort()).toEqual([scriptOf['redraft'], scriptOf['redraft-older']].sort());
+    expect(drafts[0]?.id, 'the newest draft heads the list').toBe(scriptOf['redraft']);
+    const plan = planOf(o, 'redraft');
+    expect(o.productions.some((x) => x.plan?.scriptId === scriptOf['redraft-older'])).toBe(false);
+
+    const newer = await planPage('redraft');
+    const older = await planPage('redraft', 'redraft-older');
+    // Not vacuous: the two drafts' plans disagree, so agreeing with one of them says which one was read.
+    expect(newer.totals.projectedMinor).not.toBeNull();
+    expect(older.totals.projectedMinor).not.toBeNull();
+    expect(older.totals.projectedMinor).not.toBe(newer.totals.projectedMinor);
+    expect(older.totals.byCategory).toEqual({ material: 70_000, tailoring: 0, sourcing: 0, overhead: 20_000 });
+    expect(newer.totals.byCategory).toEqual({ material: 0, tailoring: 0, sourcing: 45_000, overhead: 0 });
+
+    // Allocated: the production's ₹5,00,000 — every draft's plan carries it, and the overview counts it once.
+    expect([newer.totals.allocatedMinor, older.totals.allocatedMinor]).toEqual([50_000_000, 50_000_000]);
+    // Projected, remaining and the split by category: the newest draft's plan, and only it.
+    expect(plan).toMatchObject({
+      currency: 'INR', allocatedMinor: 50_000_000,
+      projectedMinor: newer.totals.projectedMinor, remainingMinor: newer.totals.remainingMinor,
+    });
+    expect(plan.byCategory).toEqual(newer.totals.byCategory);
+    // Paid: both drafts' invoices. Each draft's plan page sees only its own.
+    expect([newer.invoiced.minor, older.invoiced.minor]).toEqual([25_000_000, 30_000_000]);
+    expect(plan).toMatchObject({ paidMinor: 25_000_000 + 30_000_000, invoices: 2 });
+    // Over by what was paid across the drafts: not by the projection, and by neither draft's invoices alone.
+    expect(newer.totals.projectedMinor ?? Number.POSITIVE_INFINITY).toBeLessThan(50_000_000);
+    expect(planState({ currency: 'INR', allocatedMinor: 50_000_000, projectedMinor: newer.totals.projectedMinor, paidMinor: newer.invoiced.minor })).toBe('on-track');
+    expect(plan.state).toBe('over');
   });
 
   it('a parsed, planned production carries exactly its plan page’s figures, and is over by projection', async () => {
     const o = await overview();
-    const page = await app.inject({ method: 'GET', url: `/v1/scripts/${scriptOf['harbour'] ?? ''}/budget-plan?projectId=${ids['harbour'] ?? ''}`, headers: auth() });
-    const t = (page.json() as { totals: { allocatedMinor: number; projectedMinor: number; remainingMinor: number; byCategory: Record<string, number> } }).totals;
+    const t = (await planPage('harbour')).totals;
     const plan = planOf(o, 'harbour');
     expect(plan).toMatchObject({ currency: 'INR', allocatedMinor: t.allocatedMinor, projectedMinor: t.projectedMinor, remainingMinor: t.remainingMinor, paidMinor: 0 });
     expect(plan.byCategory).toEqual(t.byCategory);
@@ -216,21 +306,24 @@ describe('GET /v1/budget/overview', () => {
     expect(planOf(o, 'open')).toMatchObject({ currency: 'INR', allocatedMinor: null, remainingMinor: null, paidMinor: 20_000, state: 'no-allocation' });
   });
 
-  it('totals per currency, each saying how many plans it is from; categories summed from the plans', async () => {
+  it('totals per currency, each saying how many productions it is from; categories summed from the current plans', async () => {
     const o = await overview();
     expect(o.totals.map((t) => t.currency)).toEqual(['INR', 'USD']);
     const harbour = planOf(o, 'harbour');
+    const redraft = planOf(o, 'redraft');
     const inr = o.totals.find((t) => t.currency === 'INR');
     expect(inr).toEqual({
-      currency: 'INR', plans: 4,
-      allocatedMinor: 100_000 + 500_000 + 100_000, allocatedFrom: 3,
-      projectedMinor: (harbour.projectedMinor ?? Number.NaN) + 0 + 0 + 0, projectedFrom: 4,
-      remainingMinor: (harbour.remainingMinor ?? Number.NaN) + 500_000 + 100_000, remainingFrom: 3,
-      // Open Tab's ₹200 is paid, but against no allocation, so it is not set against the ₹7,000.
-      paidMinor: 150_000 + 150_000 + 20_000, paidAgainstAllocationMinor: 150_000 + 150_000, over: 2,
-      byCategory: { material: 100_000, tailoring: 30_000, sourcing: 0, overhead: 0 },
+      // Harbour, Revised Feature (once, for its two drafts), Second, Quiet and Open Tab.
+      currency: 'INR', productions: 5,
+      allocatedMinor: 100_000 + 50_000_000 + 500_000 + 100_000, allocatedFrom: 4,
+      projectedMinor: (harbour.projectedMinor ?? Number.NaN) + (redraft.projectedMinor ?? Number.NaN) + 0 + 0 + 0, projectedFrom: 5,
+      remainingMinor: (harbour.remainingMinor ?? Number.NaN) + (redraft.remainingMinor ?? Number.NaN) + 500_000 + 100_000, remainingFrom: 4,
+      // Open Tab's ₹200 is paid, but against no allocation, so it is not set against the allocated total.
+      paidMinor: 55_000_000 + 150_000 + 150_000 + 20_000, paidAgainstAllocationMinor: 55_000_000 + 150_000 + 150_000, over: 3,
+      // Harbour's lines and the new draft's; the old draft's material and overhead are in no total.
+      byCategory: { material: 100_000, tailoring: 30_000, sourcing: 45_000, overhead: 0 },
     });
-    expect(o.totals.find((t) => t.currency === 'USD')).toMatchObject({ plans: 1, allocatedMinor: 0, allocatedFrom: 0, remainingFrom: 0, paidMinor: 0, paidAgainstAllocationMinor: 0, over: 0 });
+    expect(o.totals.find((t) => t.currency === 'USD')).toMatchObject({ productions: 1, allocatedMinor: 0, allocatedFrom: 0, remainingFrom: 0, paidMinor: 0, paidAgainstAllocationMinor: 0, over: 0 });
   });
 
   it('another org sees no production of this one', async () => {

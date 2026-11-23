@@ -2,9 +2,10 @@
  * Budgeting overview — preview36's `renderBA` (15868–15880, 17766): headline
  * totals, spend against allocation, paid so far by production, and a card per
  * production with an over-budget badge. Every figure is the API's
- * (`/v1/budget/overview`, which reads each production's own budget plan); a
- * failed read says so and draws no figure. The table of every plan, which this
- * page used to be, stays as the charts' table twin.
+ * (`/v1/budget/overview`, which reads each production once: its current
+ * draft's budget plan, and what was paid on every one of its drafts); a failed
+ * read says so and draws no figure. The table, which this page used to be,
+ * stays as the charts' table twin, one row per production.
  *
  * It used to read `/v1/scripts/:id/budget`, which carries no totals and no
  * invoices, so every cell of that table could only ever print a dash.

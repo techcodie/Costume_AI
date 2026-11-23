@@ -4,9 +4,10 @@
  * card per production with an over-budget badge.
  *
  * Every figure here was written by this file, and is asserted against the
- * arithmetic beside it. Cards and columns are found by their production's or
- * plan's id, never by position. The first touch of the page is an
- * auto-retrying expect.
+ * arithmetic beside it. A production is counted once however many drafts it
+ * holds, so cards, columns and rows are found by their production's id, and
+ * the plan a card opens by its draft's id — never by position. The first touch
+ * of the page is an auto-retrying expect.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
@@ -38,7 +39,7 @@ test('a fresh org: one production, nothing to chart yet, and its card says it ha
   await expect(card.getByTestId(`budget-card-production-${org.projectId}`)).toHaveAttribute('href', `/projects/${org.projectId}`);
 });
 
-test('plans with figures: over by what was paid, on track, no allocation — totals say what they are from, and a card opens its plan', async ({ page, context }) => {
+test('each production counted once: two drafts add one allocation and both drafts’ payments, totals say how many productions they are from, and the card opens the newest draft’s plan', async ({ page, context }) => {
   const org = await signedIn(page, context, 'bov-figures');
   const ids = await withSql(async (sql) => {
     const production = async (title: string): Promise<string> =>
@@ -55,14 +56,24 @@ test('plans with figures: over by what was paid, on track, no allocation — tot
       await sql`insert into wardrobe_spend (org_id, script_id, change_key, amount_minor, currency, incurred_on, created_by)
         values (${org.orgId}, ${scriptId}, 'c:VESNA:p:k1', ${amount}, 'INR', current_date, ${org.userId}::uuid)`;
     };
-    // Harbour Lights: ₹1,000 allocated and ₹1,500 already paid — over.
-    const harbour = await production('Harbour Lights'); const hs = await script(harbour, 61); await card(harbour, 100_000); await paid(hs, 150_000);
-    // Second Feature: ₹5,000 allocated, ₹200 paid — on track.
+    /*
+     * Harbour Lights: TWO DRAFTS of its script, and ₹1,000 allocated — the
+     * production's, once. ₹1,000 paid on the old draft and ₹500 on the new
+     * one: neither alone is over the allocation, together they are, by ₹500.
+     * The old draft is moved a day back, so which is newest is a fact of the
+     * fixture rather than of two inserts' timing.
+     */
+    const harbour = await production('Harbour Lights');
+    const hOld = await script(harbour, 60);
+    await sql`update scripts set created_at = created_at - interval '1 day' where id = ${hOld}`;
+    const hNew = await script(harbour, 61);
+    await card(harbour, 100_000); await paid(hOld, 100_000); await paid(hNew, 50_000);
+    // Second Feature: one draft, ₹5,000 allocated, ₹200 paid — on track.
     const second = await production('Second Feature'); const ss = await script(second, 62); await card(second, 500_000); await paid(ss, 20_000);
     // Open Tab: a rupee plan with ₹50 paid and no allocation.
     const open = await production('Open Tab'); const os = await script(open, 63); await paid(os, 5_000);
     await sql`insert into budget_plans (script_id, org_id, currency, updated_by) values (${os}, ${org.orgId}, 'INR', ${org.userId}::uuid)`;
-    return { harbour, hs, second, ss, open, os };
+    return { harbour, hOld, hNew, second, ss, open, os };
   });
 
   await page.goto('/budget/overview');
@@ -70,43 +81,64 @@ test('plans with figures: over by what was paid, on track, no allocation — tot
   // Four productions, three of them with a plan.
   await expect(page.getByTestId('budget-tile-productions')).toHaveText('4');
   await expect(page.getByTestId('budget-tiles')).toContainText('3 with a budget plan');
-  // Allocated: ₹1,000 + ₹5,000, from the two plans that have one. Paid: ₹1,500 + ₹200 + ₹50.
+  // Allocated: ₹1,000 + ₹5,000, Harbour's once for its two drafts, from the two productions that have one.
+  const tileOf = (testid: string) => page.locator('.dhome__tile', { has: page.getByTestId(testid) });
   await expect(page.getByTestId('budget-tile-allocated-INR')).toHaveText('₹6,000');
-  await expect(page.locator('.dhome__tile', { has: page.getByTestId('budget-tile-allocated-INR') })).toContainText('from 2 of 3 plans');
+  await expect(tileOf('budget-tile-allocated-INR')).toContainText('from 2 of 3 productions');
+  // Paid: ₹1,000 + ₹500 on Harbour's two drafts, ₹200 and ₹50.
   await expect(page.getByTestId('budget-tile-paid-INR')).toHaveText('₹1,750');
+  await expect(tileOf('budget-tile-paid-INR')).toContainText('invoices recorded on every draft');
+  await expect(page.getByTestId('budget-tile-projected-INR')).toHaveText('₹0');
+  await expect(tileOf('budget-tile-projected-INR')).toContainText('from 3 productions');
   await expect(page.getByTestId('budget-tile-remaining-INR')).toHaveText('₹6,000');
+  await expect(tileOf('budget-tile-remaining-INR')).toContainText('from 2 of 3 productions');
 
-  // Against the allocation: only what was paid on the two plans with a budget — ₹1,700 of ₹6,000, 28%.
+  // Against the allocation: only what was paid on the two productions with a budget — ₹1,700 of ₹6,000, 28%.
   const against = page.getByTestId('budget-against-INR');
-  await expect(against).toContainText('Paid so far, on the 2 plans with a budget');
+  await expect(against).toContainText('Paid so far, on the 2 productions with a budget');
   await expect(against).toContainText('₹1,700 of ₹6,000 allocated');
   await expect(against).toContainText('28% of the allocation');
   await expect(page.getByTestId('budget-categories-INR-empty')).toBeVisible();
 
-  // One column per plan, found by plan; Harbour's is drawn as over.
-  const columns = page.getByTestId('budget-columns-INR').locator('[data-plan]');
+  // One column per production, found by production; Harbour's is drawn as over and says it is two drafts' money.
+  const columns = page.getByTestId('budget-columns-INR').locator('[data-project]');
   await expect(columns).toHaveCount(3);
-  await expect(page.locator(`[data-plan="${ids.hs}"] .ledger-cols__bar`)).toHaveClass(/is-over/);
-  await expect(page.locator(`[data-plan="${ids.ss}"] .ledger-cols__bar`)).not.toHaveClass(/is-over/);
+  await expect(page.locator(`.ledger-cols__col[data-project="${ids.harbour}"] .ledger-cols__bar`)).toHaveClass(/is-over/);
+  await expect(page.locator(`.ledger-cols__col[data-project="${ids.harbour}"] > title`)).toHaveText('Harbour Lights: ₹1,500 paid across 2 drafts, of ₹1,000 allocated');
+  await expect(page.locator(`.ledger-cols__col[data-project="${ids.second}"] .ledger-cols__bar`)).not.toHaveClass(/is-over/);
+  await expect(page.locator(`.ledger-cols__col[data-project="${ids.second}"] > title`)).toHaveText('Second Feature: ₹200 paid, of ₹5,000 allocated');
 
-  // The cards, by production.
+  // One card per production, found by production. Harbour's is its newest draft's plan, with both drafts' payments.
   const cardOf = (projectId: string) => page.locator(`[data-testid="budget-card"][data-project="${projectId}"]`);
   await expect(page.getByTestId('budget-card')).toHaveCount(4);
-  await expect(cardOf(ids.harbour)).toHaveAttribute('data-state', 'over');
-  await expect(cardOf(ids.harbour).getByTestId('budget-card-state')).toHaveText('⚠ Over budget');
-  await expect(cardOf(ids.harbour).getByTestId(`budget-card-bullet-${ids.hs}`)).toContainText('⚠ Over by ₹500');
+  const harbour = cardOf(ids.harbour);
+  await expect(harbour).toHaveAttribute('data-plan', ids.hNew);
+  await expect(harbour).toHaveAttribute('data-drafts', '2');
+  await expect(harbour).toHaveAttribute('data-state', 'over');
+  await expect(harbour.getByTestId('budget-card-state')).toHaveText('⚠ Over budget');
+  await expect(harbour.locator('.ledger-card__sub')).toHaveText('SCRIPT-61.fountain');
+  const bullet = harbour.getByTestId(`budget-card-bullet-${ids.harbour}`);
+  await expect(bullet).toContainText('Paid so far, across 2 drafts');
+  await expect(bullet).toContainText('₹1,500 of ₹1,000 allocated');
+  await expect(bullet).toContainText('⚠ Over by ₹500');
+  await expect(harbour.locator('.ledger-card__figures')).toContainText('Paid so far, across 2 drafts');
+  // The old draft is no card's plan and no row's.
+  await expect(page.locator(`[data-plan="${ids.hOld}"]`)).toHaveCount(0);
   await expect(cardOf(ids.second)).toHaveAttribute('data-state', 'on-track');
   await expect(cardOf(ids.second).getByTestId('budget-card-state')).toHaveText('On track');
+  await expect(cardOf(ids.second)).not.toContainText('across');
   await expect(cardOf(ids.open)).toHaveAttribute('data-state', 'no-allocation');
   await expect(cardOf(org.projectId)).toHaveAttribute('data-state', 'no-script');
 
-  // The table twin carries every plan.
+  // The table twin: one row per production, Harbour's paid marked the same way.
   await page.getByTestId('budget-table').locator('summary').click();
-  await expect(page.locator(`[data-testid="budget-row"][data-plan="${ids.ss}"]`)).toContainText('₹5,000');
+  await expect(page.getByTestId('budget-row')).toHaveCount(4);
+  await expect(page.locator(`[data-testid="budget-row"][data-project="${ids.harbour}"]`)).toContainText('₹1,500 across 2 drafts');
+  await expect(page.locator(`[data-testid="budget-row"][data-project="${ids.second}"]`)).toContainText('₹5,000');
 
-  // Open budget on another production's card switches to it and opens that plan.
-  await cardOf(ids.second).getByTestId(`budget-card-open-${ids.ss}`).click();
-  await expect(page).toHaveURL(new RegExp(`/budget\\?script=${ids.ss}$`));
+  // Open budget on Harbour's card switches to it and opens its newest draft's plan.
+  await harbour.getByTestId(`budget-card-open-${ids.harbour}`).click();
+  await expect(page).toHaveURL(new RegExp(`/budget\\?script=${ids.hNew}$`));
 });
 
 test('at 320px nothing on the overview scrolls sideways', async ({ page, context }) => {
@@ -126,7 +158,7 @@ test('at 320px nothing on the overview scrolls sideways', async ({ page, context
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/budget/overview');
   await pageReady(page);
-  await expect(page.getByTestId('budget-columns-INR').locator('[data-plan]')).toHaveCount(5);
+  await expect(page.getByTestId('budget-columns-INR').locator('[data-project]')).toHaveCount(5);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'horizontal overflow on /budget/overview at 320px').toBeLessThanOrEqual(0);
 });
