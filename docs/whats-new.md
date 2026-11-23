@@ -9,6 +9,8 @@ lines.
 
 ## November 2026
 
+- A production house invited to a production now opens it as a workspace: the team and who reports to whom, the scenes and characters, each scene's text and who speaks in it, each character's scenes and looks with their garments, and the whole script, raw or formatted — all to read, not to change. The proposal to accept or decline and the looks to approve are on the same page.
+- A tailor with an account of their own can keep their workshop's desk on it: open the desk link a production sends while signed in, and choose Open and keep on my account. Afterwards Tailor Desk and the Workshop group in the sidebar open the desk, and Tailor Requests starts with what designers have sent your workshop. The link keeps working as before.
 - Content Types shows each format as a tile with how many of your productions use it; press one to list those productions. OTT Original, Music Video, Reality / Talk Show and Theatre / Stage are now formats a production can be set to.
 - Designer House's Team hierarchy: each production's card shows how many looks are waiting for review, and opens that production's own workspace — its team, scenes and characters, looks, reviews, script and chat in one place.
 - Designer House's research tab has Ask Costume AI Research, the same research the top menu opens.
