@@ -14,11 +14,13 @@
  */
 import Link from 'next/link';
 
+import { hierarchyHref } from '../lib/designer-hierarchy';
 import { houseTabs } from '../lib/designer-nav';
 import {
   PROJECT_STATUS_LABEL, loadCharacters, loadProjects, scenesLine, type Loaded, type ProjectSummary,
 } from '../lib/project-profile';
-import { readSession } from '../lib/proxy';
+import type { Session } from '../lib/api';
+import { apiFetch, readSession } from '../lib/proxy';
 import { KeptTeamTree } from './DesignerHouseKept';
 import { initials } from './Monogram';
 import { ProposalPickerButton } from './ProposalPicker';
@@ -128,10 +130,21 @@ export async function HouseProjectCards(): Promise<React.ReactElement> {
 
 /**
  * The Team hierarchy tab: for each production, its house, itself and the team
- * kept for it, top-level members with the people who report to them, and the
- * parser's counts. The design's "To review" count is not drawn: nothing here
- * records a look as in review yet.
+ * kept for it, top-level members with the people who report to them, the
+ * parser's counts, and "To review" — the looks waiting for review, counted by
+ * the API from the look reviews already saved (`/v1/designer-house/hierarchy`,
+ * the reviewer portal's rule). A card opens the production's team-hierarchy
+ * workspace (components/HierarchyWorkspace.tsx), as preview36's does.
  */
+async function toReviewCounts(session: Session): Promise<Map<string, number> | null> {
+  try {
+    const r = await apiFetch<{ productions?: { projectId: string; toReview: number }[] }>(session, '/v1/designer-house/hierarchy');
+    return r.ok && Array.isArray(r.body.productions) ? new Map(r.body.productions.map((x) => [x.projectId, x.toReview])) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function HierarchyCards(): Promise<React.ReactElement> {
   const session = await readSession();
   if (session === null) return <Unread />;
@@ -140,10 +153,13 @@ export async function HierarchyCards(): Promise<React.ReactElement> {
   if (read.value.length === 0) {
     return <p className="prj__empty" data-testid="designer-hierarchy-none">No productions yet. <Link href="/projects/new">Start one</Link> and its team is drawn here.</p>;
   }
-  const characters = new Map(await Promise.all(read.value.map(async (p) => [p.id, await loadCharacters(session, p.id)] as const)));
+  const [characters, toReview] = await Promise.all([
+    Promise.all(read.value.map(async (p) => [p.id, await loadCharacters(session, p.id)] as const)).then((rows) => new Map(rows)),
+    toReviewCounts(session),
+  ]);
   return (
     <>
-      <p className="prj__muted">Each production&rsquo;s team, by who reports to whom. Open one to see everyone and change it.</p>
+      <p className="prj__muted">Open a production&rsquo;s hierarchy to see the team, scenes &amp; characters, looks and reviews.</p>
       <ul className="dhp__hier" data-testid="designer-hierarchy">
         {read.value.map((p) => {
           const cast = characters.get(p.id);
@@ -153,8 +169,9 @@ export async function HierarchyCards(): Promise<React.ReactElement> {
               <dl className="dhp__counts">
                 <div><dt>Scenes</dt><dd>{p.scenes ?? '—'}</dd></div>
                 <div><dt>Characters</dt><dd data-testid="designer-hierarchy-characters">{cast?.ok === true ? cast.value.length : 'Not read'}</dd></div>
+                <div><dt>To review</dt><dd data-testid="designer-hierarchy-to-review">{toReview?.get(p.id) ?? 'Not read'}</dd></div>
               </dl>
-              <Link className="dhp__more" href={hrefFor('production', p.id)} data-testid="designer-hierarchy-open">Open the team</Link>
+              <Link className="dhp__more" href={hierarchyHref(p.id)} data-testid="designer-hierarchy-open">Open hierarchy</Link>
             </li>
           );
         })}

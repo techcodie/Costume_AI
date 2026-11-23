@@ -659,7 +659,7 @@ input.phx__input, select.phx__input { max-height: 48px; }
 
 /* ══ Preview36 completion — My Space, Characters and who sees what (23 Nov 2026) ══
  * One block, appended, so it merges beside the other tracks' blocks.
- * @prefix ctype
+ * @prefix ctype        hws
  */
 
 /* Content Types as the design's tiles (preview36 10530–10586). */
@@ -697,4 +697,53 @@ input.phx__input, select.phx__input { max-height: 48px; }
 .ctype__using { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
 @media (prefers-reduced-motion: reduce) {
   .ctype__tile, .ctype__tile:hover { transition: none; transform: none; }
+}
+
+/* Designer House — a production's team-hierarchy workspace (preview36 hierPW). */
+.hws { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
+.hws__head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); padding: var(--space-md);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-1);
+}
+.hws__head .dhp__poster--lg { width: 72px; height: 96px; flex: 0 0 auto; }
+.hws__title { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hws__kicker { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
+.hws__name { margin: 0; font: 600 var(--size-h2) var(--font-serif); overflow-wrap: anywhere; }
+.hws__badges, .hws__acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.hws__body { min-width: 0; }
+.hws__stack { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
+.hws__panel { min-width: 0; padding: var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius-card); background: var(--surface); }
+.hws__panel-title { margin: 0 0 10px; font: 600 var(--size-h3) var(--font-serif); display: flex; align-items: center; gap: 8px; }
+.hws__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.hws__chip {
+  padding: 6px 12px; border: 1px solid var(--rule); border-radius: var(--radius-pill); background: var(--surface);
+  color: var(--ink-body); font: 600 12.5px var(--font-sans); cursor: pointer;
+}
+.hws__chip.is-on { border-color: var(--accent); background: var(--panel); color: var(--accent); }
+.hws__looks {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+}
+.hws__look {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px; min-width: 0;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-card); background: var(--surface);
+  transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+}
+.hws__look:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.hws__art { display: grid; place-items: center; min-height: 128px; border-radius: 10px; background: var(--inset); overflow: hidden; }
+.hws__pic { display: block; width: 100%; height: 160px; object-fit: cover; }
+.hws__nopic { font-size: var(--size-meta); color: var(--ink-tertiary); }
+.hws__look-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.hws__look-body small { color: var(--ink-secondary); }
+.hws__notes {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+}
+.hws__note { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--rule-soft); border-radius: var(--radius-card); background: var(--surface); }
+.hws__note p { margin: 0; overflow-wrap: anywhere; }
+.hws__note-head { display: flex; flex-direction: column; gap: 2px; }
+.hws__note-head small { color: var(--ink-tertiary); }
+.hws__note-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .hws__look, .hws__look:hover { transition: none; transform: none; }
 }
