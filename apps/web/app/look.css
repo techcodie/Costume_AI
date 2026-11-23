@@ -674,6 +674,15 @@ input.phx__input, select.phx__input { max-height: 48px; }
 }
 .dstudio-board__link strong { overflow-wrap: anywhere; }
 
+/* Made to measure: pins that move by drag or by Earlier/Later (preview36 8441–8485). */
+.dstudio-pin { padding: var(--space-xs); border: 1px solid var(--rule-soft); border-radius: var(--radius); background: var(--surface); transition: transform var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease); }
+.dstudio-pin[draggable="true"] { cursor: grab; }
+.dstudio-pin.is-dragging { opacity: .5; transform: scale(.97); }
+.dstudio-pin__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.dstudio-addclient { align-self: flex-start; margin-top: var(--space-xs); }
+.dstudio-addclient__form { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: var(--space-xs); }
+
 @media (prefers-reduced-motion: reduce) {
   .dstudio-board, .dstudio-board:hover, .dstudio-board:focus-within { transition: none; transform: none; }
+  .dstudio-pin, .dstudio-pin.is-dragging { transition: none; transform: none; }
 }

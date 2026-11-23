@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { MERCH_PRODUCT_TYPES, PRODUCT_TYPE_LABEL, merchGarmentDataUrl, type MerchProductType } from '../lib/merch-garments';
 import { addedBy } from '../lib/tailors';
+import { arrange, moveBy, moveOnto } from '../lib/pin-order';
 import { MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
 import { COLOR } from '../lib/tokens';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
@@ -66,8 +67,10 @@ function usePeople(): { people: PersonRow[] | null; failed: boolean; reload: () 
 
 const GROUPS: readonly [Kind, string][] = [['character', 'Characters in this production'], ['performer', 'Actors'], ['client', 'Personal clients']];
 
-function PeopleList({ people, selected, onSelect, testid }: {
+function PeopleList({ people, selected, onSelect, testid, afterClients = null }: {
   people: PersonRow[]; selected: string | null; onSelect: (key: string) => void; testid: string;
+  /** Under the personal clients — Made to measure's "+ Add client" (preview36 8470). */
+  afterClients?: React.ReactNode;
 }): React.ReactElement {
   return (
     <nav className="dcreate__people" aria-label="People" data-testid={`${testid}-people`}>
@@ -82,10 +85,56 @@ function PeopleList({ people, selected, onSelect, testid }: {
                 <Monogram name={p.name} size="sm" /> <span>{p.name}</span>
               </button>
             ))}
+            {kind === 'client' ? afterClients : null}
           </div>
         );
       })}
     </nav>
+  );
+}
+
+/**
+ * "+ Add client" on the Made to measure board (preview36 8470). A personal
+ * client is the Clients page's own record (`/api/personal-clients`); this is
+ * the shortest way to one — a name — and the new client is opened at once.
+ * Everything else about them is edited on Clients.
+ */
+function AddClient({ onAdded }: { onAdded: (id: string) => Promise<void> }): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const add = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (name.trim() === '') { setError('Give the client a name.'); return; }
+    setBusy(true);
+    try {
+      const r = await fetch('/api/personal-clients', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name.trim() }),
+      });
+      if (!r.ok) { setError(await errorOf(r, 'Not added.')); return; }
+      const item = ((await r.json()) as { item: { id: string } }).item;
+      setName(''); setError(null); setOpen(false); toast('Client added');
+      await onAdded(item.id);
+    } finally { setBusy(false); }
+  };
+  if (!open) {
+    return (
+      <button type="button" className="button button--ghost button--sm dstudio-addclient" data-testid="m2m-add-client" onClick={() => setOpen(true)}>
+        + Add client
+      </button>
+    );
+  }
+  return (
+    <form className="dstudio-addclient__form" data-testid="m2m-add-client-form" onSubmit={(e) => { void add(e); }}>
+      <input className="phx__input" value={name} maxLength={120} aria-label="Client name" placeholder="Client name"
+        data-testid="m2m-add-client-name" onChange={(e) => setName(e.target.value)} />
+      {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
+      <div className="tlib__actions">
+        <button type="submit" className="button button--primary button--sm" disabled={busy} data-testid="m2m-add-client-save">Add</button>
+        <button type="button" className="button button--ghost button--sm" onClick={() => { setOpen(false); setError(null); }}>Cancel</button>
+      </div>
+    </form>
   );
 }
 
@@ -120,24 +169,49 @@ interface RefItem { id: string; title: string; imageUrl: string | null; createdA
 interface BoardImage { id: string; url: string | null; contentHash: string; mediaType: string; available: boolean }
 interface Board { id: string; name: string; characterId: string | null; subjectKind: string; images: BoardImage[]; imagesTotal: number }
 
+/** One pinned reference, whichever kind of person it belongs to. */
+interface Pin { id: string; url: string | null; title: string; caption: string; removable: boolean }
+
+/**
+ * PINNED REFERENCES, ARRANGED (preview36 8441–8485: "Pinned references for
+ * … — drag to reorder").
+ *
+ * An actor's or a client's pins are the reference images saved here, so they
+ * can be removed here. A character's pins are its moodboard images (0106), so
+ * they are arranged here and removed on Mood board, where they live.
+ *
+ * The order is saved as the pins' IDS (0135; `lib/pin-order.ts`): a drag names
+ * the pin dropped and the pin it landed on, and "Earlier" / "Later" — the same
+ * move from the keyboard — name the pin they move. A saved order that could
+ * not be read is not an empty one, so arranging waits for a reload rather than
+ * writing over it.
+ */
 function References({ person }: { person: PersonRow }): React.ReactElement {
   const [refs, setRefs] = useState<RefItem[] | null>(null);
   const [boards, setBoards] = useState<Board[] | null>(null);
+  const [order, setOrder] = useState<string[] | 'unread' | null>(null);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  /* The dragged pin, read by the drop: a ref, so it is current within one gesture. */
+  const draggingRef = useRef<string | null>(null);
   const base = person.kind === 'performer' ? `/api/actor-refs/${person.id}/references` : person.kind === 'client' ? `/api/personal-clients/${person.id}/references` : null;
+  const orderUrl = `/api/made-to-measure/${person.kind}/${person.id}/order`;
 
   const load = useCallback(async () => {
+    const saved = getJson<{ order: string[] }>(orderUrl).then((o) => o?.order ?? 'unread' as const);
     if (base === null) {
-      const b = await getJson<{ moodboards: Board[] }>('/api/moodboards');
+      const [b, o] = await Promise.all([getJson<{ moodboards: Board[] }>('/api/moodboards'), saved]);
       setBoards((b?.moodboards ?? []).filter((x) => x.characterId === person.id));
+      setOrder(o);
       return;
     }
-    const b = await getJson<{ items: RefItem[] }>(base);
+    const [b, o] = await Promise.all([getJson<{ items: RefItem[] }>(base), saved]);
     setRefs(b?.items ?? []);
-  }, [base, person.id]);
-  useEffect(() => { setRefs(null); setBoards(null); void load(); }, [load]);
+    setOrder(o);
+  }, [base, person.id, orderUrl]);
+  useEffect(() => { setRefs(null); setBoards(null); setOrder(null); void load(); }, [load]);
 
   const add = async (file: File): Promise<void> => {
     if (base === null) return;
@@ -153,42 +227,103 @@ function References({ person }: { person: PersonRow }): React.ReactElement {
     } finally { setBusy(false); }
   };
 
-  if (base === null) {
-    const images = (boards ?? []).flatMap((b) => b.images.filter((i) => i.available && i.url !== null).map((i) => ({ ...i, board: b.name })));
-    return (
-      <section className="tprof__panel" data-testid="references">
-        <h3 className="tprof__panel-title">Reference images — from this character&rsquo;s moodboards</h3>
-        {boards === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
-          : images.length === 0 ? <p className="tlib__empty" data-testid="references-empty">No moodboard images for this character yet. <Link href="/moodboards">Open Moodboards</Link></p>
-            : <ul className="dcreate__refs">{images.map((i) => <li key={i.id} data-testid="reference"><img src={i.url ?? ''} alt={`From ${i.board}`} /></li>)}</ul>}
-      </section>
-    );
-  }
+  const pins: Pin[] | null = base === null
+    ? (boards === null ? null : boards.flatMap((b) => b.images.filter((i) => i.available && i.url !== null)
+      .map((i) => ({ id: i.id, url: i.url, title: b.name, caption: `From ${b.name}`, removable: false }))))
+    : (refs === null ? null : refs.map((r) => ({ id: r.id, url: r.imageUrl, title: r.title, caption: addedBy(r.createdBy, r.createdAt), removable: true })));
+  const shown = pins === null || order === null ? null : arrange(pins, order === 'unread' ? [] : order);
+  const ids = (shown ?? []).map((p) => p.id);
+  const canArrange = order !== null && order !== 'unread' && !busy;
+
+  /**
+   * Save the whole arrangement, as ids, shown at once. Saves go ONE AT A TIME,
+   * in the order they were made: each carries the whole arrangement, so two in
+   * flight could land in the wrong order and keep the older one. A refused
+   * save re-reads what the server holds rather than guessing what to put back.
+   */
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const arrangeAs = (next: string[]): void => {
+    if (!canArrange || next.join(' ') === ids.join(' ')) return;
+    setOrder(next);
+    saving.current = saving.current.then(async () => {
+      const r = await fetch(orderUrl, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pinIds: next }) });
+      if (r.ok) { setError(null); return; }
+      setError(await errorOf(r, 'The order was not saved.'));
+      await load();
+    }).catch(async () => {
+      setError('The order was not saved.');
+      await load();
+    });
+  };
+  const remove = async (id: string): Promise<void> => {
+    const r = await fetch(`/api/library-items/${id}`, { method: 'DELETE' });
+    if (!r.ok) { setError(await errorOf(r, 'Not removed.')); return; }
+    toast('Pin removed');
+    await load();
+  };
+
   return (
     <section className="tprof__panel" data-testid="references">
-      <h3 className="tprof__panel-title">Reference images</h3>
-      <div className="tlib__form-row">
-        <input className="phx__input" placeholder="Title, e.g. Front, relaxed" value={title} maxLength={120} aria-label="Reference title"
-          data-testid="references-title" onChange={(e) => setTitle(e.target.value)} />
-        <label className="button button--ghost button--sm">
-          + Add reference
-          <input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" disabled={busy} data-testid="references-file"
-            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void add(f); }} />
-        </label>
-      </div>
+      <h3 className="tprof__panel-title">Pinned references for {person.name}</h3>
+      <p className="tprof__muted">
+        {base === null ? <>From this character&rsquo;s moodboards — drag to reorder.</> : 'Drag to reorder.'}
+      </p>
+      {base === null ? null : (
+        <div className="tlib__form-row">
+          <input className="phx__input" placeholder="Title, e.g. Front, relaxed" value={title} maxLength={120} aria-label="Reference title"
+            data-testid="references-title" onChange={(e) => setTitle(e.target.value)} />
+          <label className="button button--ghost button--sm">
+            + Add pin
+            <input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" disabled={busy} data-testid="references-file"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void add(f); }} />
+          </label>
+        </div>
+      )}
       {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
-      {refs === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
-        : refs.length === 0 ? <p className="tlib__empty" data-testid="references-empty">No reference images yet.</p>
-          : (
-            <ul className="dcreate__refs">
-              {refs.map((r) => (
-                <li key={r.id} data-testid="reference" data-item={r.id}>
-                  {r.imageUrl === null ? <Monogram name={r.title} /> : <img src={r.imageUrl} alt={r.title} />}
-                  <span className="tprof__muted">{r.title} · {addedBy(r.createdBy, r.createdAt)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+      {order === 'unread' ? <p className="tlib__error" role="alert" data-testid="pins-order-unread">The saved order could not be read — reload to arrange these pins.</p> : null}
+      {shown === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
+        : shown.length === 0 ? (
+          base === null
+            ? <p className="tlib__empty" data-testid="references-empty">No moodboard images for this character yet. <Link href="/moodboards">Open Moodboards</Link></p>
+            : <p className="tlib__empty" data-testid="references-empty">No reference images yet.</p>
+        ) : (
+          <ul className="dcreate__refs dstudio-pins" data-testid="pins" data-order={ids.join(' ')}>
+            {shown.map((p) => (
+              <li
+                key={p.id}
+                className={`dstudio-pin${dragging === p.id ? ' is-dragging' : ''}`}
+                data-testid="reference"
+                data-pin={p.id}
+                draggable={canArrange}
+                onDragStart={(e) => { draggingRef.current = p.id; setDragging(p.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', p.id); }}
+                onDragEnd={() => { draggingRef.current = null; setDragging(null); }}
+                onDragOver={(e) => { if (draggingRef.current !== null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
+                onDrop={(e) => {
+                  const moved = draggingRef.current;
+                  draggingRef.current = null; setDragging(null);
+                  if (moved === null) return;
+                  e.preventDefault();
+                  arrangeAs(moveOnto(ids, moved, p.id));
+                }}
+              >
+                {p.url === null ? <Monogram name={p.title} /> : <img src={p.url} alt={p.caption} draggable={false} />}
+                <span className="tprof__muted" id={`pin-${p.id}`}>{p.removable ? `${p.title} · ${p.caption}` : p.caption}</span>
+                <div className="dstudio-pin__actions">
+                  <button type="button" className="button button--ghost button--sm" aria-describedby={`pin-${p.id}`}
+                    disabled={!canArrange || ids[0] === p.id} data-testid={`pin-earlier-${p.id}`}
+                    onClick={() => arrangeAs(moveBy(ids, p.id, -1))}>Earlier</button>
+                  <button type="button" className="button button--ghost button--sm" aria-describedby={`pin-${p.id}`}
+                    disabled={!canArrange || ids[ids.length - 1] === p.id} data-testid={`pin-later-${p.id}`}
+                    onClick={() => arrangeAs(moveBy(ids, p.id, 1))}>Later</button>
+                  {p.removable ? (
+                    <ConfirmAction label="Remove" confirmLabel="Remove pin" consequence="This reference image is deleted."
+                      testid={`pin-remove-${p.id}`} className="button button--ghost button--sm" onConfirm={() => { void remove(p.id); }} />
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
     </section>
   );
 }
@@ -215,7 +350,7 @@ function MeasurementCard({ sheet }: { sheet: Sheet }): React.ReactElement {
 }
 
 export function MadeToMeasure(): React.ReactElement {
-  const { people, failed } = usePeople();
+  const { people, failed, reload } = usePeople();
   const [selected, setSelected] = useState<string | null>(null);
   const person = people?.find((p) => p.key === selected) ?? null;
   const { sheet } = useSheet(person);
@@ -223,7 +358,8 @@ export function MadeToMeasure(): React.ReactElement {
   if (people === null) return <p className="tprof__muted" aria-busy="true">Loading…</p>;
   return (
     <div className="dcreate__split" data-testid="m2m">
-      <PeopleList people={people} selected={selected} onSelect={setSelected} testid="m2m" />
+      <PeopleList people={people} selected={selected} onSelect={setSelected} testid="m2m"
+        afterClients={<AddClient onAdded={async (id) => { await reload(); setSelected(`client:${id}`); }} />} />
       <div className="dhome__stack">
         {person === null ? <p className="tlib__empty" data-testid="m2m-pick">Pick a person to see their measurements and references.</p> : (
           <>
