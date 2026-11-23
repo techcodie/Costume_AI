@@ -9,6 +9,7 @@ lines.
 
 ## November 2026
 
+- Courier Partners connects to Shiprocket. A studio's owner or an admin connects the studio's own Shiprocket account with its API user; then a shipment can be booked with Shiprocket from its own row — the courier Shiprocket assigns and the AWB, which becomes its tracking reference — and its pickup requested, its label opened and its tracking brought up to date. When Shiprocket refuses, its reason is shown on the shipment. Tracking can also arrive by itself once the address under Tracking updates is added in Shiprocket. Until the server is set up for it, Courier Partners says Shiprocket is not set up yet, and recording shipments by hand works as before.
 - Content Types shows each format as a tile with how many of your productions use it; press one to list those productions. OTT Original, Music Video, Reality / Talk Show and Theatre / Stage are now formats a production can be set to.
 - Designer House's Team hierarchy: each production's card shows how many looks are waiting for review, and opens that production's own workspace — its team, scenes and characters, looks, reviews, script and chat in one place.
 - Designer House's research tab has Ask Costume AI Research, the same research the top menu opens.
