@@ -50,11 +50,17 @@ const ROLE_WORD: Readonly<Record<string, string>> = {
 };
 const FILTERS: readonly ('all' | LookStatus)[] = ['all', 'waiting', 'changes', 'approved'];
 
-function reviewHref(projectId: string, l: WorkspaceLook): string {
+/**
+ * Where a look is reviewed: the production's review desk — or, given
+ * `deskHref`, that desk's address with the look's id after it (the production
+ * house's portal, whose token cannot open the team's desk). Default unchanged.
+ */
+function reviewHref(projectId: string, l: WorkspaceLook, deskHref?: string): string {
+  if (deskHref !== undefined) return `${deskHref}${encodeURIComponent(l.costumeId)}`;
   return hrefFor('production', projectId, { view: 'looks', query: { character: l.characterId, look: l.costumeId } });
 }
 
-function LookCard({ projectId, look }: { projectId: string; look: WorkspaceLook }): React.ReactElement {
+function LookCard({ projectId, look, deskHref }: { projectId: string; look: WorkspaceLook; deskHref?: string }): React.ReactElement {
   const markers = look.rounds.reduce((n, r) => n + r.markers.length, 0);
   return (
     <li className="hws__look" data-testid="hws-look" data-look={look.costumeId} data-status={look.status}>
@@ -67,13 +73,13 @@ function LookCard({ projectId, look }: { projectId: string; look: WorkspaceLook 
         <b>{look.name}</b>
         <small>{look.characterName}{markers === 0 ? '' : ` · ${markers} marker${markers === 1 ? '' : 's'}`}</small>
         <span className={`lrv__status is-${look.status}`} data-testid="hws-look-status">{STATUS_LABEL[look.status]}</span>
-        <Link className="button button--ghost button--sm" href={reviewHref(projectId, look)} data-testid="hws-look-review">Review</Link>
+        <Link className="button button--ghost button--sm" href={reviewHref(projectId, look, deskHref)} data-testid="hws-look-review">Review</Link>
       </div>
     </li>
   );
 }
 
-export function HierarchyLooks({ projectId, looks }: { projectId: string; looks: readonly WorkspaceLook[] }): React.ReactElement {
+export function HierarchyLooks({ projectId, looks, deskHref }: { projectId: string; looks: readonly WorkspaceLook[]; deskHref?: string }): React.ReactElement {
   const [filter, setFilter] = useState<'all' | LookStatus>('all');
   const count = (s: LookStatus): number => looks.filter((l) => l.status === s).length;
   const shown = filter === 'all' ? looks : looks.filter((l) => l.status === filter);
@@ -95,13 +101,13 @@ export function HierarchyLooks({ projectId, looks }: { projectId: string; looks:
         ))}
       </div>
       {shown.length === 0 ? <p className="prj__muted" data-testid="hws-looks-filtered-none">No look has this status.</p> : (
-        <ul className="hws__looks">{shown.map((l) => <LookCard key={l.costumeId} projectId={projectId} look={l} />)}</ul>
+        <ul className="hws__looks">{shown.map((l) => <LookCard key={l.costumeId} projectId={projectId} look={l} deskHref={deskHref} />)}</ul>
       )}
     </div>
   );
 }
 
-export function HierarchyReview({ projectId, looks }: { projectId: string; looks: readonly WorkspaceLook[] }): React.ReactElement {
+export function HierarchyReview({ projectId, looks, deskHref }: { projectId: string; looks: readonly WorkspaceLook[]; deskHref?: string }): React.ReactElement {
   const waiting = looks.filter((l) => l.awaitingNotes);
   /* Every note round, newest first by its time, then by its id so equal times keep one order. */
   const notes = looks.flatMap((l) => l.rounds.filter((r) => r.kind === 'notes').map((r) => ({ look: l, round: r })))
@@ -111,7 +117,7 @@ export function HierarchyReview({ projectId, looks }: { projectId: string; looks
       <section className="hws__panel">
         <h3 className="hws__panel-title">Looks waiting for review <span className="tprof__pill" data-testid="hws-waiting-count">{waiting.length}</span></h3>
         {waiting.length === 0 ? <p className="prj__muted" data-testid="hws-waiting-none">Nothing is waiting. A look waits once its picture is added and until it is approved.</p> : (
-          <ul className="hws__looks">{waiting.map((l) => <LookCard key={l.costumeId} projectId={projectId} look={l} />)}</ul>
+          <ul className="hws__looks">{waiting.map((l) => <LookCard key={l.costumeId} projectId={projectId} look={l} deskHref={deskHref} />)}</ul>
         )}
       </section>
       <section className="hws__panel">
@@ -125,7 +131,7 @@ export function HierarchyReview({ projectId, looks }: { projectId: string; looks
                 <div className="hws__note-foot">
                   <span className="tprof__chip">{look.name}</span>
                   {round.markers.length === 0 ? null : <span className="tprof__chip">{round.markers.length} marker{round.markers.length === 1 ? '' : 's'}</span>}
-                  <Link href={reviewHref(projectId, look)} data-testid="hws-note-open">Open look</Link>
+                  <Link href={reviewHref(projectId, look, deskHref)} data-testid="hws-note-open">Open look</Link>
                 </div>
               </li>
             ))}

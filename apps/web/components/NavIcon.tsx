@@ -113,6 +113,12 @@ const PATHS: Record<string, string> = {
   play: 'M8 5v14l11-7z',
 };
 
+/** A tailor account's Workshop group draws the desk's own icons (DeskNav) — preview36 completion. */
+const ALIAS: Record<string, string> = {
+  'tailor-desk': 'tailor-requests', 'desk-clientele': 'dh-clients', 'desk-gallery': 'library',
+  'desk-vendors': 'dh-vendors', 'desk-proposals': 'reports', 'desk-team': 'people',
+};
+
 export function NavIcon({ name, size = 16 }: {
   name: string;
   size?: 16 | 20;
@@ -131,7 +137,7 @@ export function NavIcon({ name, size = 16 }: {
       aria-hidden="true"
       focusable="false"
     >
-      <path d={PATHS[name] ?? PATHS['reports']} />
+      <path d={PATHS[name] ?? PATHS[ALIAS[name] ?? ''] ?? PATHS['reports']} />
     </svg>
   );
 }

@@ -1,5 +1,7 @@
 /**
  * TAILOR REQUESTS — what your team has sent to workshops, with their replies
+ * (and, on a tailor's own account, first what designers have sent the desks it
+ * keeps: components/WorkshopRequests.tsx, D34; preview36 completion)
  * (preview25's "Tailor Requests" under My Space; Update 3, Prompt 3b).
  *
  * Read on the client from one table. The filters are the address's:
@@ -11,6 +13,7 @@
  * costume's next step, "Send to a workshop"; Appendix J, J.1 step 5).
  */
 import { TailorRequestsInbox } from '../../components/TailorRequestsInbox';
+import { WorkshopRequests } from '../../components/WorkshopRequests';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
@@ -39,10 +42,13 @@ export default async function TailorRequestsPage({ searchParams }: {
     );
   }
   /* Names for the filter badges and the form, matched by id. A failed read leaves them unnamed, never wrong. */
-  const [vendors, projects] = await Promise.all([
+  const [vendors, projects, me] = await Promise.all([
     apiFetch<{ vendors?: { id: string; name: string }[] }>(session, '/v1/vendors').catch(() => null),
     loadProjectTitles(session),
+    apiFetch<{ persona?: string | null }>(session, '/v1/me').catch(() => null),
   ]);
+  /* A tailor's own account: what designers sent its workshop comes first (the tile's promise; D34). */
+  const tailor = me !== null && me.ok && me.body.persona === 'tailor';
   const vendorName = vendorId === null || vendors === null || !vendors.ok ? null
     : (vendors.body.vendors ?? []).find((v) => v.id === vendorId)?.name ?? null;
   const titleOf = (id: string | null): string | null => (id === null || !projects.ok ? null
@@ -50,6 +56,7 @@ export default async function TailorRequestsPage({ searchParams }: {
   return (
     <PageShell active="tailor-requests" title={<>Tailor <em>Requests</em></>}
       crumb={`${vendorId === null ? 'Every workshop' : (vendorName ?? 'One workshop')} · ${project === null ? 'every production' : (titleOf(project) ?? 'one production')}`}>
+      {tailor ? <WorkshopRequests session={session} /> : null}
       <TailorRequestsInbox vendorId={vendorId} vendorName={vendorName} project={project} projectTitle={titleOf(project)}
         productionTitle={titleOf(session.projectId)} openNew={q.new === '1'} likePieceId={like} carryChangeKey={change} />
     </PageShell>

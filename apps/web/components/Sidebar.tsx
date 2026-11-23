@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { CARRIES_SCRIPT, GROUPS, PORTAL_GROUP, sidebarKeyFor, type NavCounts } from '../lib/nav';
+import { CARRIES_SCRIPT, GROUPS, PORTAL_GROUP, WORKSHOP_GROUP, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
@@ -308,8 +308,9 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
           other unlabeled navigation region on the page. */}
       <nav className="nav__groups" aria-label="Designer sections">
         {/* A designer's sidebar is GROUPS; a role with a portal also gets PORTAL_GROUP (Update 5, Prompt 8).
-            The studio role decides a guest's: only what a guest's token can use (preview36 completion). */}
-        {[...GROUPS, ...(visibleNavKeys(me?.persona, me?.role) === null ? [] : [PORTAL_GROUP])].map((group) => {
+            The studio role decides a guest's: only what a guest's token can use (preview36 completion).
+            A tailor's own account also gets WORKSHOP_GROUP (D34), which no other role's list names. */}
+        {[...GROUPS, ...(visibleNavKeys(me?.persona, me?.role) === null ? [] : [PORTAL_GROUP, WORKSHOP_GROUP])].map((group) => {
           const visible = visibleNavKeys(me?.persona, me?.role);
           const shown = group.items.filter((item) => visible === null || visible.has(item.key));
           if (shown.length === 0) return null;

@@ -370,6 +370,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
   // Update 3, Prompt 3b: every send to a workshop is a request, read here.
   '/tailor-requests',
+  // preview36 completion (D34): the desk a tailor's own account keeps — a member's page, so the member's sign-in.
+  '/tailor/open',
   // Update 4, Phase 2: a new production's full-page setup.
   '/projects/new',
   // Update 4, Phase 2: Designer House's Projects and Team hierarchy tabs, and "Prepare a proposal".

@@ -175,7 +175,8 @@ test('the house portal counts what the database holds, and decides a sent propos
     await expect(h.page.getByTestId('portal-proposal')).toHaveAttribute('data-status', 'accepted');
     const [p] = await withOwner((sql) => sql<{ status: string }[]>`select status from proposals where project_id = ${w.org.projectId}::uuid`);
     expect(p?.status).toBe('accepted');
-    // The house approves a look too.
+    // The house approves a look too — on the Looks tab of its workspace (preview36 completion).
+    await h.page.getByTestId('house-tab-looks').click();
     await h.page.locator(`[data-testid="lrv-look"][data-look="${w.coat}"]`).click();
     await expect(h.page.getByTestId('lrv-approve')).toBeVisible();
   } finally {
