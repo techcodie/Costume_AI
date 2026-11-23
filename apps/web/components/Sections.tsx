@@ -15,7 +15,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { money } from '../lib/money';
 import type { Scene } from '../lib/api';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
+import { FluentIcon } from './FluentIcon';
 import { Monogram } from './Monogram';
+import { SectionHead } from './SectionHead';
 import { ScriptBook } from './ScriptBook';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
@@ -44,35 +46,43 @@ export function ContentStudio({ currentProjectId }: { currentProjectId: string }
     const r = await fetch(`/api/script-logline/${id}/logline`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ logline: text }) });
     if (r.ok) { setEditing(null); toast('Logline saved'); await load(); }
   };
+  /* preview36's type pill colours, by the production's content type. */
+  const tone = (t: string | null): string => (t === 'feature' ? 'film' : t === 'series' || t === 'web_series' || t === 'ott' ? 'series' : t === 'music_video' ? 'song' : t === 'ad_film' ? 'serial' : 'plain');
   return (
-    <div className="dhome__stack" data-testid="content-studio">
-      <section className="tprof__panel" data-testid="content-studio-add">
-        <h3 className="tprof__panel-title">Add a script</h3>
-        <p className="tprof__muted">Upload a screenplay through Scene Studio: the parser reads its scenes, numbers, pages and speaking cast. Nothing here writes a script for you.</p>
-        <Link className="button button--primary button--sm" href="/scene" data-testid="content-studio-upload">Upload in Scene Studio</Link>
+    <div className="dhome__stack cstud" data-testid="content-studio">
+      {/* preview36's section head (its "AI Script Generation" pill is not copied: no script is written here, D1). */}
+      <SectionHead title="Content Studio" testid="content-studio-head"
+        line="Your scripts, read as an e-book — then opened in Scene Studio, scene by scene." />
+      {/* Where preview36 draws its Script Generator (parked, D1): the honest way a script comes in. */}
+      <section className="cstud__box" data-testid="content-studio-add">
+        <h3 className="cstud__box-title"><span className="cstud__box-icon" aria-hidden="true"><FluentIcon name="scroll" size={20} /></span>Add a script</h3>
+        <p className="cstud__box-line">Upload a screenplay through Scene Studio: the parser reads its scenes, numbers, pages and speaking cast. Nothing here writes a script for you.</p>
+        <Link className="button button--primary button--sm" href="/scene" data-testid="content-studio-upload">Upload in Scene Studio →</Link>
       </section>
-      <h3 className="tprof__panel-title">Saved scripts <span className="tprof__pill" data-testid="content-studio-count">{scripts?.length ?? 0}</span></h3>
+      <h3 className="dhome__title">Saved Scripts <span className="tprof__pill" data-testid="content-studio-count">{scripts?.length ?? 0}</span></h3>
       {scripts === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : scripts.length === 0 ? <p className="tlib__empty" data-testid="content-studio-empty">No scripts yet.</p> : (
-        <ul className="dbrand__grid">
+        <ul className="cstud__saved">
           {scripts.map((s) => (
-            <li key={s.id} className="dbrand__card" data-testid="studio-script" data-script={s.id}>
-              {s.contentLabel === null ? null : <span className="tprof__pill">{s.contentLabel}</span>}
-              <strong>{s.projectTitle}</strong>
-              <span className="tprof__muted">{s.filename ?? 'Untitled file'}</span>
+            <li key={s.id} className="cstud__script" data-testid="studio-script" data-script={s.id}>
+              {s.contentLabel === null ? null : <span className={`cstud__pill is-${tone(s.contentType)}`}>{s.contentLabel}</span>}
+              <h4 className="cstud__script-title">{s.projectTitle}</h4>
               {editing === s.id ? (
                 <div className="tlib__form-row">
                   <input className="phx__input" maxLength={300} value={text} aria-label="Logline" data-testid={`logline-input-${s.id}`} onChange={(e) => setText(e.target.value)} />
                   <button type="button" className="button button--ghost button--sm" data-testid={`logline-save-${s.id}`} onClick={() => { void save(s.id); }}>Save</button>
                 </div>
-              ) : <p data-testid={`logline-${s.id}`}>{s.logline ?? <span className="tprof__muted">No logline yet.</span>}</p>}
-              <span className="tprof__muted" data-testid={`studio-figures-${s.id}`}>
-                {s.genre.length === 0 ? '' : `${s.genre.join(', ')} · `}{s.sceneCount ?? '—'} scenes · {s.pageCount ?? '—'} pages · {s.createdAt.slice(0, 10)}
-              </span>
-              <div className="tlib__actions">
-                <Link className="button button--ghost button--sm" href={hrefFor('script', s.id)} data-testid={`studio-read-${s.id}`}>Read</Link>
-                {s.projectId === currentProjectId ? <Link className="button button--ghost button--sm" href="/scene">Open in Scene Studio</Link> : null}
-                <button type="button" className="button button--ghost button--sm" data-testid={`logline-edit-${s.id}`} onClick={() => { setEditing(s.id); setText(s.logline ?? ''); }}>Edit logline</button>
+              ) : <p className="cstud__tagline" data-testid={`logline-${s.id}`}>{s.logline ?? <span className="tprof__muted">No logline yet.</span>}</p>}
+              <p className="cstud__meta" data-testid={`studio-figures-${s.id}`}>
+                {s.genre.length === 0 ? null : <span>{s.genre.join(', ')}</span>}
+                <span><b>{s.sceneCount ?? '—'}</b> scenes</span>
+                <span><b>{s.pageCount ?? '—'}</b> pages</span>
+              </p>
+              <div className="cstud__actions">
+                <Link className="cstud__act is-primary" href={hrefFor('script', s.id)} data-testid={`studio-read-${s.id}`}>Read</Link>
+                {s.projectId === currentProjectId ? <Link className="cstud__act" href="/scene">→ To Scene Studio</Link> : null}
+                <button type="button" className="cstud__act" data-testid={`logline-edit-${s.id}`} onClick={() => { setEditing(s.id); setText(s.logline ?? ''); }}>✎ Edit logline</button>
               </div>
+              <small className="cstud__foot">{s.filename ?? 'Untitled file'} · added {s.createdAt.slice(0, 10)}</small>
             </li>
           ))}
         </ul>

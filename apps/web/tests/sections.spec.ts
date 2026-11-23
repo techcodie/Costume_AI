@@ -55,7 +55,9 @@ test('content studio: the card shows the parser’s pages; a logline is written;
   });
   await page.goto('/content-studio');
   await expect(page.getByTestId('content-studio-count')).toHaveText('1');
-  await expect(page.getByTestId(`studio-figures-${scriptId}`)).toContainText('2 scenes · 3 pages');
+  // preview36's saved-script card: its facts row, each figure on its own.
+  await expect(page.getByTestId('content-studio-head').getByRole('heading', { level: 2 })).toHaveText('Content Studio');
+  await expect(page.getByTestId(`studio-figures-${scriptId}`).locator('span')).toHaveText(['2 scenes', '3 pages']);
   await page.getByTestId(`logline-edit-${scriptId}`).click();
   await page.getByTestId(`logline-input-${scriptId}`).fill('A widow returns to the harbour town.');
   await page.getByTestId(`logline-save-${scriptId}`).click();

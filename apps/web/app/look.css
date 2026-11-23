@@ -2026,6 +2026,43 @@ main.main { view-transition-name: look-page; }
 .ledger-tiles .dhome__tile:nth-child(5n + 4)::before { background: var(--warn-ink); }
 .ledger-sub { font: 400 12px var(--font-sans); color: var(--highlight-ink); }
 
+/* ── My Canvas (preview36 `sec-content-studio`: the `.ai-box` place, `.cs-saved-grid`, `.cs-script-card`) ── */
+/* The box where preview36's Script Generator sits (parked, D1): the honest way a script comes in. */
+.cstud__box {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 20px 22px; border-radius: 20px;
+  background: radial-gradient(600px 250px at 0% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 60%), var(--surface);
+  border: 1px solid var(--rule); border-left: 3px solid var(--highlight); box-shadow: 0 8px 30px rgba(0, 0, 0, .06);
+}
+.cstud__box-title { display: flex; align-items: center; gap: 10px; margin: 0; font: 600 24px/1.2 var(--font-serif); color: var(--ink-secondary); }
+.cstud__box-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--highlight-soft); }
+.cstud__box-line { max-width: 80ch; margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-body); }
+.cstud__saved { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cstud__script {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 14px; border-radius: 15px;
+  background: radial-gradient(300px 150px at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%), var(--surface);
+  border: 1px solid var(--rule);
+}
+.cstud__pill {
+  margin-bottom: 9px; padding: 3px 8px; border-radius: 5px; font: 700 9.5px var(--font-sans); letter-spacing: .05em; text-transform: uppercase;
+  color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 15%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.cstud__pill.is-film { color: var(--accent); background: color-mix(in srgb, var(--accent-hover) 14%, transparent); }
+.cstud__pill.is-series { color: var(--good-ink); background: color-mix(in srgb, var(--good-ink) 14%, transparent); border-color: color-mix(in srgb, var(--good-ink) 30%, transparent); }
+.cstud__pill.is-song, .cstud__pill.is-serial { color: var(--highlight-ink); background: color-mix(in srgb, var(--highlight) 14%, transparent); border-color: color-mix(in srgb, var(--highlight) 30%, transparent); }
+.cstud__script-title { margin: 0 0 4px; font: 600 17px/1.2 var(--font-serif); letter-spacing: -.01em; color: var(--ink-secondary); overflow-wrap: anywhere; }
+.cstud__tagline { margin: 0 0 10px; font-size: 11.5px; line-height: 1.4; color: var(--ink-label); }
+.cstud__meta { align-self: stretch; display: flex; flex-wrap: wrap; gap: 11px; margin: 0; padding-top: 9px; font-size: 11px; color: var(--ink-body); border-top: 1px dashed var(--rule); }
+.cstud__meta b { font: 600 11px var(--font-mono); color: var(--ink); }
+.cstud__actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.cstud__act {
+  padding: 5px 9px; border-radius: 6px; cursor: pointer; text-decoration: none; font: 600 10.5px var(--font-sans);
+  color: var(--ink-body); background: var(--surface); border: 1px solid var(--rule);
+}
+.cstud__act.is-primary { color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 15%, transparent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.cstud__act:is(:hover, :focus-visible) { border-color: var(--accent); color: var(--accent); }
+.cstud__foot { margin-top: 8px; font-size: 11px; color: var(--ink-tertiary); overflow-wrap: anywhere; }
+@media (max-width: 900px) { .cstud__saved { grid-template-columns: minmax(0, 1fr); } }
+
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
