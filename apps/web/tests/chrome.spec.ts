@@ -22,6 +22,7 @@ import postgres from 'postgres';
 
 import { BUILT_ITEM_KEYS, GROUPS, MENU_DROPDOWNS, MENU_LINKS, NAV_ITEM_COUNT } from '../lib/nav';
 import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { openProjectsManage } from './projects-helpers';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'app');
 
@@ -237,6 +238,8 @@ test.describe("the Menu bar's search, the breadcrumb and the context bar", () =>
     const org = await seedOrg('chrome-ctx');
     await useSession(context, org);
     await page.goto('/projects');
+    // The director is set under "Manage productions", which folds under preview36's project cards.
+    await openProjectsManage(page);
     await expect(page.getByTestId('pid-director')).toBeVisible();
     await expect(page.getByTestId('ctxbar')).toHaveCount(0);
 

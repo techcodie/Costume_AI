@@ -13,6 +13,7 @@
 import { expect, test } from '@playwright/test';
 
 import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { openProjectsManage } from './projects-helpers';
 
 /** preview36's eight, in its order (Web Series and TV Commercial are this product's series and ad_film). */
 const DESIGN_ORDER = ['feature', 'series', 'ad_film', 'ott', 'music_video', 'reality_show', 'theatre', 'documentary'];
@@ -45,6 +46,8 @@ test.describe('Content Types as preview36 draws them', () => {
 
   test('a tile counts the productions set to it, and pressing it lists them', async ({ page }) => {
     await page.goto('/projects');
+    // A production's format is set under "Manage productions", which folds under preview36's project cards.
+    await openProjectsManage(page);
     await page.getByTestId('pid-content-type').selectOption('music_video');
     await expect(page.getByTestId('project-content-type')).toContainText('music_video');
 
