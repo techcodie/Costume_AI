@@ -134,7 +134,7 @@ describe('the house a production linked reads it', () => {
     const r = await get('house', `/v1/portal/house/${ids.project}`);
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toEqual({
-      project: { id: ids.project, title: 'Monsoon Letters', contentLabel: 'Feature Film', house: 'Pravah Pictures' },
+      project: { id: ids.project, title: 'Monsoon Letters', contentType: 'feature', contentLabel: 'Feature Film', house: 'Pravah Pictures' },
       proposal: 'sent',
       counts: { team: 2, scenes: 3, looks: 3, awaitingNotes: 0 },
     });

@@ -41,13 +41,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** One answer for every production a house may not read, existing or not. */
 const NOT_FOUND = { error: 'production not found' } as const;
 
-interface HouseProduction { id: string; title: string; content_label: string | null; house: string | null }
+interface HouseProduction { id: string; title: string; content_type: string | null; content_label: string | null; house: string | null }
 
 /** The production, when the caller is the house it linked and it is not archived; null otherwise. */
 async function linkedProduction(tx: OrgTx, m: Membership, projectId: string): Promise<HouseProduction | null> {
   if (!UUID.test(projectId)) return null;
   const [p] = await tx<HouseProduction[]>`
-    select p.id, p.title, ct.label as content_label, coalesce(h.name, p.production_house) as house
+    select p.id, p.title, p.content_type, ct.label as content_label, coalesce(h.name, p.production_house) as house
     from projects p
     left join content_types ct on ct.key = p.content_type
     left join production_houses h on h.id = p.production_house_id
@@ -89,9 +89,10 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
     const scenes = script === undefined ? null : (await scenesOf(tx, p.id)).length;
     const costumes = await tx<{ id: string }[]>`select id from costumes where project_id = ${p.id}::uuid`;
     const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
-    const [proposal] = await tx<{ status: string }[]>`select status from proposals where project_id = ${p.id}::uuid`;
+    // A draft is the designer's own until it is sent: the house learns of a proposal when it is sent, and what it decided.
+    const [proposal] = await tx<{ status: string }[]>`select status from proposals where project_id = ${p.id}::uuid and status in ('sent', 'accepted', 'declined')`;
     return {
-      project: { id: p.id, title: p.title, contentLabel: p.content_label, house: p.house },
+      project: { id: p.id, title: p.title, contentType: p.content_type, contentLabel: p.content_label, house: p.house },
       proposal: proposal?.status ?? null,
       counts: { team: team?.n ?? 0, scenes, looks: costumes.length, awaitingNotes: costumes.filter((c) => awaitingNotes(reviews.get(c.id))).length },
     };
