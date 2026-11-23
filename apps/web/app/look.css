@@ -3121,10 +3121,11 @@ button.stucomm__action { cursor: pointer; }
 .pvr-kn .pv-head__icon { width: 48px; height: 48px; border-radius: 14px; background: var(--count-bg); border: 0; }
 .pvr-kn .pv-head__line { margin-top: 3px; color: var(--ink-body); }
 /* `.kn-tabs`: a row of text tabs on one rule; the current one underlined. preview36's ochre is #c48a2c, about 2.5:1 on
-   the page — the deeper ochre keeps it legible. */
+   the page — the deeper ochre keeps it legible. 10px a side (preview36's 14) keeps all seven on one row at 1440, where
+   preview36's own row runs off the page's edge. */
 .pvr-kn__tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--rule-soft); }
 .pvr-kn__tab {
-  display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px; white-space: nowrap; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 7px; padding: 10px; margin-bottom: -1px; white-space: nowrap; text-decoration: none;
   font: 600 13px var(--font-serif); color: var(--ink-body); border-bottom: 2px solid transparent;
   transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
@@ -3218,6 +3219,8 @@ button.stucomm__action { cursor: pointer; }
 .pvr-vend__card { min-width: 0; padding: 13px; background: var(--surface); border: 1px solid var(--rule); border-radius: 15px; }
 .pvr-vend__head { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 10px; }
 .pvr-vend__av { display: block; flex: 0 0 auto; width: 50px; height: 50px; overflow: hidden; border-radius: 12px; border: 1px solid var(--rule-strong); }
+/* The initials sized to the 50px square (a filled monogram is drawn for a 140px hero). */
+.pvr-vend__av .monogram { font-size: 17px; }
 .pvr-vend__who { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .pvr-vend__name { margin: 0; font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); overflow-wrap: anywhere; }
 .pvr-vend__who small { margin-top: 1px; font-size: 11px; color: var(--ink-label); }
