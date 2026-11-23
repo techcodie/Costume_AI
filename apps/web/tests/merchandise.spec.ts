@@ -1044,7 +1044,7 @@ test.describe('movie merchandise', () => {
         .filter((el) => el.getBoundingClientRect().right > vw + 1 && getComputedStyle(el).position !== 'fixed'
           && !clipped(el) && (el.parentElement?.getBoundingClientRect().right ?? 0) <= vw + 1)
         .slice(0, 6)
-        .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0] ?? ''}→${Math.round(el.getBoundingClientRect().right)}`);
+        .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0] ?? ''}${el.dataset['testid'] === undefined ? '' : `[${el.dataset['testid']}]`}→${Math.round(el.getBoundingClientRect().right)}`);
       return { overflowBefore: document.documentElement.scrollWidth - vw, past };
     });
     expect(overflowBefore, `horizontal overflow before opening the confirm state: ${past.join(', ')}`).toBeLessThanOrEqual(0);
