@@ -1,5 +1,6 @@
 {
   "artist-palette": "artist palette",
+  "balance-scale": "balance scale",
   "bar-chart": "bar chart",
   "books": "books",
   "busts-in-silhouette": "busts in silhouette",
@@ -29,8 +30,10 @@
   "light-bulb": "light bulb",
   "magnifying-glass-tilted-left": "magnifying glass tilted left",
   "megaphone": "megaphone",
+  "memo": "memo",
   "money-bag": "money bag",
   "movie-camera": "movie camera",
+  "newspaper": "newspaper",
   "office-building": "office building",
   "open-book": "open book",
   "package": "package",
