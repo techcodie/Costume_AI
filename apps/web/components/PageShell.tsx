@@ -288,9 +288,14 @@ export async function PageShell({
         <div className="pageshell__notices">
           {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
           {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
-          {/* Search, the bell and Help: the app's own, beside preview36's care button, Post a lead and Library rather than in its bar. */}
-          {students ? null : <MenuTools active={active} />}
-          <CareStrip persona={me?.persona ?? null} role={me?.role} />
+          {/* Search, the bell and Help — the app's own — beside preview36's care button, Post a lead and Library rather than in its bar,
+              one group at the row's right end that wraps as a whole (the Students workspace has neither). */}
+          {students ? null : (
+            <div className="pageshell__utils">
+              <MenuTools active={active} />
+              <CareStrip persona={me?.persona ?? null} role={me?.role} />
+            </div>
+          )}
         </div>
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
         <PageCrumbs

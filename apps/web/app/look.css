@@ -1928,8 +1928,9 @@ main.main { view-transition-name: look-page; }
 }
 /* The row under the bar (`#utilBar`): the app's Search, bell and Help, then preview36's care button, Post a lead and Library, right-aligned. */
 .pageshell__notices { min-height: 34px; margin: 0 0 10px; gap: 8px 8px; }
-.pageshell__notices > .menubar__tools { margin-left: auto; gap: 8px; }
-.pageshell__notices > .menubar__tools + .care-strip { margin-left: 0; }
+.pageshell__utils { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.pageshell__utils > .menubar__tools { gap: 8px; }
+.pageshell__utils > .care-strip { margin: 0; }
 .menubar__tools :is(.menubar__icon, .help__button, .bell__button) {
   width: 34px; height: 34px; min-width: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid var(--util-edge); border-radius: 50%; background: var(--post); color: var(--util-ink); font-size: 15px;
