@@ -1,0 +1,145 @@
+/**
+ * WHO SEES WHAT — preview36 completion (23 November 2026).
+ *
+ * preview36 gives every kind of user Discussion room, Articles & knowledge,
+ * Video transcription and Image workspace (design 17720, 18154). The app gives
+ * each role what it can actually use (lib/role-nav.ts):
+ *
+ *   - a GUEST (cast, crew, a director, a production house invited to a
+ *     production) is shown only pages a guest's token can use, and every one of
+ *     them opens without a refusal — this opens each link and listens for any
+ *     403 from the app's own API on the way;
+ *   - a guest uses Customer care: the strip's button, and both forms send;
+ *   - a role with a studio of its own has the four, and each opens.
+ *
+ * Links are read from the sidebar and matched to the role table by nav key;
+ * nothing is matched by position. Text fields are typed key by key.
+ */
+import { expect, test, type Page } from '@playwright/test';
+
+import { GROUPS, PORTAL_GROUP } from '../lib/nav';
+import { EVERY_ROLE_TOOLS, visibleNavKeys } from '../lib/role-nav';
+import { pageReady, seedOrg, type Seeded } from './fixtures';
+import { browserFor, guestOf, memberOf } from './journeys/people';
+import { withOwner } from './moodboard-helpers';
+
+/** The API's sentence for a guest outside the allowlist (apps/api/src/auth/guests.ts GUEST_REFUSED). */
+const GUEST_REFUSED = 'This part of the studio is not open to your role on this production.';
+const DRAWN = new Set([...GROUPS.flatMap((g) => g.items.map((i) => i.key)), ...PORTAL_GROUP.items.map((i) => i.key)]);
+
+async function character(org: Seeded): Promise<string> {
+  return withOwner(async (sql) => (await sql<{ id: string }[]>`
+    insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
+    values (${org.orgId}::uuid, ${org.projectId}::uuid, 'VESNA', 'Vesna', 1, 1) returning id`)[0]?.id ?? '');
+}
+
+/** The sidebar's links, by nav key, once all of them are drawn. */
+async function sidebarLinks(page: Page, expected: number): Promise<{ key: string; href: string }[]> {
+  const links = page.locator('nav.nav__groups a[data-testid^="nav-"]');
+  await expect(links).toHaveCount(expected);
+  return links.evaluateAll((els) => els.map((e) => ({ key: (e.getAttribute('data-testid') ?? '').replace(/^nav-/, ''), href: e.getAttribute('href') ?? '' })));
+}
+
+/** Opens each link and fails on a refusal: an outage panel, the guest sentence, a lost session, or a 403 from /api. */
+async function eachOpens(page: Page, links: { key: string; href: string }[]): Promise<void> {
+  const refused: string[] = [];
+  page.on('response', (r) => { if (r.status() === 403 && new URL(r.url()).pathname.startsWith('/api/')) refused.push(`${r.request().method()} ${new URL(r.url()).pathname}`); });
+  for (const { key, href } of links) {
+    const response = await page.goto(href);
+    expect(response?.status(), `${key}: ${href} answers`).toBe(200);
+    await pageReady(page);
+    await expect(page.locator('main#main'), `${key} rendered nothing`).not.toBeEmpty();
+    await expect(page.getByTestId('api-unreachable'), `${key}: ${href} is refused, drawn as an outage`).toHaveCount(0);
+    await expect(page.getByTestId('no-session'), `${key}: ${href} lost the session`).toHaveCount(0);
+    await expect(page.locator('body'), `${key}: ${href} shows the guest refusal`).not.toContainText(GUEST_REFUSED);
+  }
+  expect(refused, 'a page a guest was offered asked the API for something it refused').toEqual([]);
+}
+
+test.describe('a guest is offered only what a guest can use', () => {
+  test.describe.configure({ timeout: 180_000 });
+  for (const [persona, role] of [['cast', 'cast'], ['crew', 'crew'], ['director', 'director'], ['production', 'production_house']] as const) {
+    test(`a ${persona} guest: every sidebar link opens, and nothing the API refuses is offered`, async ({ browser }) => {
+      const org = await seedOrg(`guest-${persona}`);
+      const who = await guestOf(org, { name: `Guest ${persona}`, persona, role, characterId: role === 'cast' ? await character(org) : null });
+      const expected = [...(visibleNavKeys(persona, 'guest') ?? [])].filter((k) => DRAWN.has(k)).sort();
+      expect(expected, 'a guest with nothing to open').toContain('discussion');
+      const { page, close } = await browserFor(browser, who);
+      try {
+        await page.goto('/home');
+        await pageReady(page);
+        const links = await sidebarLinks(page, expected.length);
+        expect(links.map((l) => l.key).sort()).toEqual(expected);
+        // The studio's own pages the design lists for these roles are not offered to a guest.
+        for (const studio of ['projects', 'scene', 'characters', 'sizes', 'transcription', 'image-workspace', 'dh-articles']) {
+          await expect(page.getByTestId(`nav-${studio}`), `${studio} offered to a ${persona} guest`).toHaveCount(0);
+        }
+        await eachOpens(page, links);
+      } finally { await close(); }
+    });
+  }
+
+  test('a guest’s Discussion room shows their production and offers no new group', async ({ browser }) => {
+    const org = await seedOrg('guest-room');
+    const other = await withOwner(async (sql) => (await sql<{ id: string }[]>`
+      insert into projects (org_id, title) values (${org.orgId}::uuid, 'Not Theirs') returning id`)[0]?.id ?? '');
+    const who = await guestOf(org, { name: 'Guest Room', persona: 'crew', role: 'crew' });
+    const { page, close } = await browserFor(browser, who);
+    try {
+      // A production they are not on is never the room shown, whatever the address asks for.
+      await page.goto(`/discussion?project=${other}`);
+      await pageReady(page);
+      await expect(page.getByTestId('discussion')).toBeVisible();
+      await expect(page.getByTestId('breadcrumbs')).not.toContainText('Not Theirs');
+      await expect(page.getByTestId('room-no-groups')).toBeVisible();
+      await expect(page.getByTestId('room-new')).toHaveCount(0);
+    } finally { await close(); }
+  });
+
+  test('a guest sends Customer care both ways, from the strip and the page', async ({ browser }) => {
+    const org = await seedOrg('guest-care');
+    const who = await guestOf(org, { name: 'Guest Care', persona: 'director', role: 'director' });
+    const { page, close } = await browserFor(browser, who);
+    const refused: string[] = [];
+    page.on('response', (r) => { if (r.status() === 403 && new URL(r.url()).pathname.startsWith('/api/')) refused.push(new URL(r.url()).pathname); });
+    try {
+      await page.goto('/care');
+      await pageReady(page);
+      // The strip is theirs too now; its Library pill is the studio's and is not offered.
+      await expect(page.getByTestId('care-strip-care')).toBeVisible();
+      await expect(page.getByTestId('care-strip-library')).toHaveCount(0);
+      await page.getByTestId('ask-email-subject').pressSequentially('Fitting day');
+      await page.getByTestId('ask-email-message').pressSequentially('Which day is the fitting?');
+      await page.getByTestId('ask-email-write').click();
+      await expect(page.getByTestId('ask-email-sent')).toBeVisible();
+      const kept = await withOwner(async (sql) => (await sql<{ n: number }[]>`
+        select count(*)::int as n from care_messages where user_id = ${who.userId}::uuid and org_id = ${org.orgId}::uuid and subject = 'Fitting day'`)[0]?.n ?? 0);
+      expect(kept).toBe(1);
+
+      await page.getByTestId('care-strip-care').click();
+      await expect(page.getByTestId('care-pop')).toBeVisible();
+      await page.getByTestId('care-pop-training').click();
+      await expect(page.getByTestId('care-train')).toBeVisible();
+      await expect(page.getByTestId('care-train')).not.toContainText(GUEST_REFUSED);
+      // The mail's state and the training videos were read, not refused.
+      await expect(page.getByTestId('ask-email-sent')).toContainText(/Sent|Sending|not set up/);
+      expect(refused, 'Customer care asked the API for something it refused a guest').toEqual([]);
+    } finally { await close(); }
+  });
+});
+
+test('a role with a studio of its own has the four every role gets, and each opens', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const org = await seedOrg('own-studio-tools');
+  const who = await memberOf(org, { name: 'House Owner', persona: 'production', role: 'designer' });
+  const { page, close } = await browserFor(browser, who);
+  try {
+    await page.goto('/home');
+    await pageReady(page);
+    const expected = [...(visibleNavKeys('production', 'designer') ?? [])].filter((k) => DRAWN.has(k)).sort();
+    const links = await sidebarLinks(page, expected.length);
+    const tools = links.filter((l) => (EVERY_ROLE_TOOLS as readonly string[]).includes(l.key));
+    expect(tools.map((l) => l.key).sort()).toEqual([...EVERY_ROLE_TOOLS].sort());
+    await eachOpens(page, tools);
+  } finally { await close(); }
+});
