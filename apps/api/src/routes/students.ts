@@ -426,10 +426,11 @@ export function registerStudents(app: FastifyInstance, orgRoute: OrgRouteWrapper
     if (q.groupId !== undefined && !UUID.test(q.groupId)) return reply.code(400).send({ error: 'groupId must be a uuid' });
     const posts = await tx<Record<string, unknown>[]>`
       select p.id, p.group_id, g.name as group_name, p.kind, p.body, p.image_storage_key, p.created_at,
-             coalesce(nullif(btrim(u.display_name), ''), u.email) as author,
+             coalesce(nullif(btrim(u.display_name), ''), u.email) as author, mp.school as author_school, mp.programme as author_programme,
              (select count(*)::int from post_reactions r where r.post_id = p.id) as likes,
              exists (select 1 from post_reactions r where r.post_id = p.id and r.user_id = ${membership.userId}::uuid) as liked
       from community_posts p join users u on u.id = p.created_by left join community_groups g on g.id = p.group_id
+      left join member_profiles mp on mp.org_id = p.org_id and mp.user_id = p.created_by
       where (${q.kind ?? null}::text is null or p.kind = ${q.kind ?? null}) and (${q.groupId ?? null}::uuid is null or p.group_id = ${q.groupId ?? null}::uuid)
       order by p.created_at desc, p.id desc limit 100`;
     const comments = posts.length === 0 ? [] : await tx<{ id: string; post_id: string; body: string; created_at: Date | string; author: string }[]>`
@@ -439,6 +440,8 @@ export function registerStudents(app: FastifyInstance, orgRoute: OrgRouteWrapper
     return {
       posts: posts.map((p) => ({
         id: p['id'], groupId: p['group_id'], groupName: p['group_name'], kind: p['kind'], body: p['body'], author: p['author'],
+        // The author's school and programme, as they wrote them in their settings (optional fields; null when unset).
+        authorSchool: p['author_school'], authorProgramme: p['author_programme'],
         createdAt: iso(p['created_at']), likes: p['likes'], liked: p['liked'],
         imageUrl: p['image_storage_key'] === null ? null : storage.presignDownload(p['image_storage_key'] as string).url,
         comments: comments.filter((c) => c.post_id === p['id']).map((c) => ({ id: c.id, body: c.body, author: c.author, createdAt: iso(c.created_at) })),
