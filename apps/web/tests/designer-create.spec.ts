@@ -7,9 +7,11 @@
  * with more than one character.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
+
 import postgres from 'postgres';
 
-import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { OWNER_URL, pageReady, seedOrg, signToken, useSession, type Seeded } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -203,6 +205,70 @@ test('tech packs: a chosen design, assigned and sent; the flow moves forward; th
   await expect(page.getByTestId('tech-print-measurements')).toContainText('Measurements — Vesna');
   await expect(page.getByTestId('tech-print-measurements')).toContainText('92');
   await expect(page.getByTestId('tech-print-stamp')).toHaveCount(0);
+});
+
+/*
+ * preview36 (8711–8775): "send a Tech Pack request to Admin". Send tells
+ * somebody, and the confirmation says who — including when that is nobody.
+ * The assignee sees it on their bell and under Needs you, in their own browser.
+ */
+test('tech packs: Send tells the assignee, or the studio’s admins, and the confirmation names who was told', async ({ page, context, browser }) => {
+  const org = await signedIn(page, context, 'dcr-told');
+  const asha = await withSql(async (sql) => {
+    await sql`update users set display_name = 'Lead Designer' where id = ${org.userId}::uuid`;
+    const [u] = await sql<{ id: string }[]>`insert into users (email, display_name) values (${`asha-${org.orgId}@told.e2e`}, 'Asha Rao') returning id`;
+    await sql`insert into memberships (org_id, user_id, role) values (${org.orgId}, ${u?.id ?? ''}, 'designer')`;
+    const [s] = await sql<{ id: string }[]>`insert into sessions (user_id, org_id, secret_hash, expires_at)
+      values (${u?.id ?? ''}, ${org.orgId}, ${randomBytes(32).toString('hex')}, now() + interval '30 days') returning id`;
+    return { userId: u?.id ?? '', token: signToken(u?.id ?? '', s?.id ?? '') };
+  });
+  const send = async (title: string, assignee: string): Promise<void> => {
+    await page.getByTestId('tech-title').fill(title);
+    await page.getByTestId('tech-assign').selectOption(assignee);
+    await page.getByTestId('tech-send').click();
+  };
+
+  await page.goto('/designer/tech-packs');
+  await pageReady(page);
+  await expect(page.getByTestId('tech-packs')).toHaveAttribute('data-hydrated', 'true');
+  // Nobody assigned and no owner or admin to tell: sent, and the line says nobody was told.
+  await send('Sash, dyed twice', '');
+  await expect(page.getByTestId('tech-told')).toHaveText('Tech pack sent, but nobody was told: the studio has no other owner or admin. Assign it to someone.');
+  await expect(page.getByTestId('tech-pack')).toHaveCount(1);
+
+  // With an admin in the studio, an unassigned pack reaches them.
+  await withSql(async (sql) => { await sql`update memberships set role = 'admin' where user_id = ${asha.userId}::uuid and org_id = ${org.orgId}::uuid`; });
+  await send('Crown, repaired', '');
+  await expect(page.getByTestId('tech-told')).toHaveText('Tech pack sent — the studio’s admin was told: Asha Rao.');
+
+  // Assigned: the assignee by name.
+  await send('Cape for the finale', asha.userId);
+  await expect(page.getByTestId('tech-told')).toHaveText('Tech pack sent — Asha Rao was told.');
+  await expect(page.getByTestId('tech-pack')).toHaveCount(3);
+  const cape = await withSql(async (sql) => (await sql<{ id: string }[]>`
+    select id from tech_packs where org_id = ${org.orgId}::uuid and title = 'Cape for the finale'`)[0]?.id ?? '');
+  expect(cape).toMatch(/^[0-9a-f-]{36}$/);
+
+  // In Asha's own browser. Her bell has the two sends that told her (the crown as an admin, the cape as its assignee).
+  // Needs you is computed on read, so the sash sent before she was an admin waits for her too: three.
+  const other = await browser.newContext();
+  try {
+    await useSession(other, { ...org, userId: asha.userId, token: asha.token });
+    const her = await other.newPage();
+    await her.goto('/home');
+    await pageReady(her);
+    const waiting = her.getByTestId('needs-you').locator('[data-testid="needs-source"][data-source="techpacks"]');
+    await expect(waiting.getByTestId('needs-count')).toHaveText('3');
+    await expect(waiting.locator(`[data-testid="needs-item"][data-item="${cape}"]`)).toContainText('A tech pack was sent to you');
+    await expect(waiting.getByTestId('needs-item').filter({ hasText: 'A tech pack was sent to the studio' })).toHaveCount(2);
+    await expect(her.getByTestId('bell-count')).toHaveText('2');
+    await her.getByTestId('bell-button').click();
+    await expect(her.getByTestId('bell-item')).toHaveCount(2);
+    await expect(her.getByTestId('bell-panel')).toContainText('Tech pack for you: Cape for the finale');
+    await expect(her.getByTestId('bell-panel')).toContainText('Tech pack for the studio: Crown, repaired');
+  } finally {
+    await other.close();
+  }
 });
 
 test('at 390px nothing scrolls sideways on the Create screens', async ({ page, context }) => {
