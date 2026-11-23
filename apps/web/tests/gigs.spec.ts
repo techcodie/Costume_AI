@@ -11,7 +11,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { pageReady, seedOrg, useSession } from './fixtures';
 import { keep } from './preview-helpers';
 
 test('a lead posted by one studio is applied to by another, decided, and withdrawn', async ({ page, context, browser }) => {
@@ -36,6 +36,15 @@ test('a lead posted by one studio is applied to by another, decided, and withdra
   const publicId = await mine.getAttribute('data-gig') ?? '';
   expect(publicId).toMatch(/^[0-9a-f-]{36}$/);
   await expect(mine.getByTestId('gig-poster')).toHaveText('Your studio');
+  // preview36's figures, read for this studio (the board itself is every studio's, so its total proves nothing here).
+  await expect(page.getByTestId('gigs-kpi-posted')).toHaveText('1');
+  await expect(page.getByTestId('gigs-kpi-applications')).toHaveText('0');
+  await expect(mine.getByTestId('gig-applied-count')).toHaveText('0 applied');
+  // preview36's "★ My leads": only this studio's lead is left.
+  await page.getByTestId('gigs-mine').click();
+  await expect(page.getByTestId('gigs-mine')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-testid="gig"][data-mine="false"]')).toHaveCount(0);
+  await expect(mine).toHaveCount(1);
 
   const other = await browser.newContext();
   try {
@@ -70,6 +79,17 @@ test('a lead posted by one studio is applied to by another, decided, and withdra
 
     await bp.goto('/gigs');
     await expect(card.getByRole('link', { name: 'Applied · Shortlisted' })).toBeVisible();
+    await expect(bp.getByTestId('gigs-kpi-applied')).toHaveText('1');
+    // Another studio's lead does not show its applicant count to B.
+    await expect(card.getByTestId('gig-applied-count')).toHaveCount(0);
+
+    // A's board counts the application to A's lead, on the tile and on the card.
+    await page.goto('/gigs');
+    await expect(page.getByTestId('gigs-kpi-applications')).toHaveText('1');
+    await expect(page.locator(`[data-testid="gig"][data-gig="${publicId}"]`).getByTestId('gig-applied-count')).toHaveText('1 applied');
+    await page.goto(`/gigs/${publicId}`);
+    await pageReady(page);
+    await expect(page.getByTestId('gig-status')).toBeVisible();
 
     // Withdrawn: off B's board.
     await page.getByTestId('gig-withdraw').click();

@@ -58,13 +58,23 @@ test('talent: a person added, rated by the team, and Hire starts a job with them
   await expect(card).toHaveCount(1);
   const id = await card.getAttribute('data-talent');
   await expect(page.getByTestId(`talent-rating-${id}`)).toHaveText('No reviews yet');
-  await expect(page.getByTestId('talent-chip-surface_design')).toContainText('1');
+  // preview36's chips name the people, each with its real count.
+  await expect(page.getByTestId('talent-chip-surface_design')).toHaveText('Surface designers 1');
   await expect(page.getByTestId('talent')).not.toContainText(/verified/i);
+  // preview36's card, with the app's figures: no portfolio yet, no jobs yet, and the rate exactly as it was quoted.
+  await expect(card).toContainText('Surface designer');
+  await expect(page.getByTestId(`talent-portfolio-${id}`)).toHaveText('0');
+  await expect(page.getByTestId(`talent-jobs-${id}`)).toHaveText('0');
+  await expect(page.getByTestId(`talent-rate-${id}`)).toHaveText('₹4,000 / day, as quoted');
+  await expect(page.getByTestId(`talent-view-${id}`)).toHaveAttribute('href', `/graphic-designers/${id}`);
 
   await page.getByTestId(`talent-hire-${id}`).click();
   await page.getByTestId('job-title').fill('Border repeat for the lead');
   await page.getByTestId('job-save').click();
   await expect(page.getByTestId('jobs-in_progress').getByTestId('job')).toContainText('Wren Hollis');
+  // The job Hire started is counted on the person's card.
+  await page.getByTestId('talent-tab-talent').click();
+  await expect(page.getByTestId(`talent-jobs-${id}`)).toHaveText('1');
 
   await page.goto(`/graphic-designers/${id}`);
   await page.getByTestId('review-rating').selectOption('4');
@@ -102,6 +112,16 @@ test('marketplace: the price sort follows the stored price; ♥ is per person; a
     (${org.orgId}, 'Linen tunic', 120000, 'INR', 'modern', 'listed', ${org.userId}::uuid),
     (${org.orgId}, 'Zardozi lehenga', 950000, 'INR', 'bridal', 'listed', ${org.userId}::uuid)`);
   await page.goto('/marketplace');
+  await expect(page.getByTestId('listing')).toHaveCount(3);
+  // preview36's sort opens on "Price: Low to High", and the order follows the stored price from the start.
+  await expect(page.getByTestId('market-sort')).toHaveValue('price_asc');
+  await expect(page.getByTestId('listing').first()).toHaveAttribute('data-price', '120000');
+  // preview36's search: a word typed in narrows the pieces to those it names, and clearing it brings them back.
+  await pageReady(page);
+  await page.getByTestId('market-search').pressSequentially('brocade');
+  await expect(page.getByTestId('listing')).toHaveCount(1);
+  await expect(page.getByTestId('listing')).toHaveAttribute('data-price', '450000');
+  await page.getByTestId('market-search').fill('');
   await expect(page.getByTestId('listing')).toHaveCount(3);
   await page.getByTestId('market-sort').selectOption('price_asc');
   await expect(page.getByTestId('listing').first()).toHaveAttribute('data-price', '120000');

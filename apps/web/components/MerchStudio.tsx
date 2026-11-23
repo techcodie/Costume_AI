@@ -49,11 +49,18 @@ export interface StudioFigures {
   }[];
 }
 
-/** The category names the design's buttons use. */
+/** The category names the design's buttons use ("T-Shirts", "Tote Bags": the bag is a tote, as the plan files it). */
 const PLURAL: Record<MerchProductType, string> = {
-  tshirt: 'T-shirts', hoodie: 'Hoodies', sweatshirt: 'Sweatshirts', pyjama: 'Pyjamas',
-  bag: 'Bags', cap: 'Caps', mug: 'Mugs', poster: 'Posters',
+  tshirt: 'T-Shirts', hoodie: 'Hoodies', sweatshirt: 'Sweatshirts', pyjama: 'Pyjamas',
+  bag: 'Tote Bags', cap: 'Caps', mug: 'Mugs', poster: 'Posters',
 };
+
+/** preview36's six categories in its order, then the two the app makes beyond them. */
+const STUDIO_ORDER: readonly MerchProductType[] = ['tshirt', 'hoodie', 'cap', 'bag', 'mug', 'poster', 'sweatshirt', 'pyjama'];
+/* Every product type the studio can make is drawn: the order above must name each one exactly once. */
+if (STUDIO_ORDER.length !== MERCH_PRODUCT_TYPES.length || MERCH_PRODUCT_TYPES.some((t) => !STUDIO_ORDER.includes(t))) {
+  throw new Error('MerchStudio: STUDIO_ORDER must name every product type once');
+}
 
 /** A template with no saved design: the shape in the named "Stone" swatch, as the catalogue's product cards draw it. */
 const UNCUSTOMIZED_HEX = COLOR_SWATCHES.find((s) => s.name === 'Stone')?.hex ?? COLOR.inkTertiary;
@@ -85,15 +92,14 @@ export function MerchStudio({ figures, collections, boards, referenceImages }: {
     figures?.products.find((p) => p.productType === type) ?? null;
   const savedOf = (type: MerchProductType): number => figureOf(type)?.designs ?? 0;
   const total = MERCH_PRODUCT_TYPES.reduce((n, t) => n + savedOf(t), 0);
-  const shown = MERCH_PRODUCT_TYPES.filter((t) => category === 'all' || t === category);
+  const shown = STUDIO_ORDER.filter((t) => category === 'all' || t === category);
 
   return (
-    <section className="dstudio-merch" data-testid="merch-studio" aria-labelledby="merch-studio-title">
-      <div className="dstudio-merch__head">
+    <section className="dstudio-merch mpg-merch" data-testid="merch-studio" aria-labelledby="merch-studio-title">
+      <div className="dstudio-merch__head mpg-merch__head">
         <div>
-          <p className="dhome__label">Studio</p>
-          <h2 className="dstudio-merch__title" id="merch-studio-title">Movie Merchandise Studio</h2>
-          <p className="tprof__muted">Your artwork on garment templates, with every design saved on each.</p>
+          <h2 className="dstudio-merch__title mpg-merch__title" id="merch-studio-title">Movie Merchandise Studio</h2>
+          <p className="mpg-merch__line">Upload your brand, logo or artwork onto garment templates — create official movie merch instantly.</p>
         </div>
         <UploadArtwork boards={boards} />
       </div>
@@ -104,9 +110,9 @@ export function MerchStudio({ figures, collections, boards, referenceImages }: {
         </p>
       ) : null}
 
-      <div className="dstudio-merch__cats" role="group" aria-label="Categories">
-        {(['all', ...MERCH_PRODUCT_TYPES] as const).map((c) => (
-          <button key={c} type="button" className={`chip${category === c ? ' is-active' : ''}`} aria-pressed={category === c}
+      <div className="dstudio-merch__cats mpg-merch__cats" role="group" aria-label="Categories">
+        {(['all', ...STUDIO_ORDER] as const).map((c) => (
+          <button key={c} type="button" className={`mpg-merch__cat${category === c ? ' is-on' : ''}`} aria-pressed={category === c}
             data-testid={`merch-category-${c}`} onClick={() => setCategory(c)}>
             <span aria-hidden="true">{c === 'all' ? '🛍️' : PRODUCT_TYPE_ICON[c]}</span>
             {c === 'all' ? 'All' : PLURAL[c]}
@@ -116,7 +122,7 @@ export function MerchStudio({ figures, collections, boards, referenceImages }: {
         ))}
       </div>
 
-      <div className="dstudio-merch__grid" data-testid="merch-templates">
+      <div className="dstudio-merch__grid mpg-merch__grid" data-testid="merch-templates">
         {shown.map((type) => (
           <TemplateCard key={type} type={type} figure={figureOf(type)}
             versions={(figures?.versions ?? []).filter((v) => v.productType === type)}
@@ -139,21 +145,23 @@ function TemplateCard({ type, figure, versions, collections, imageUrlById }: {
   const version = versions.find((v) => v.design.id === picked) ?? versions[0] ?? null;
   const sizes = MERCH_SIZES.filter((s) => (figure?.sizes ?? []).includes(s));
   const from = figure?.from ?? [];
+  /* The version on show opens in the design editor: to edit it, or to plan its pieces and add it to the planner there. */
+  const editHref = version === null ? null
+    : hrefFor('merch-product', version.productId, { parent: version.collectionId, query: { design: version.design.id } });
   return (
-    <article className="dstudio-merch__card" data-testid="merch-template" data-type={type}
+    <article className="dstudio-merch__card mpg-merch__card" data-testid="merch-template" data-type={type}
       data-version={version?.design.id ?? undefined}>
-      <div className="dstudio-merch__top">
-        <div className="dstudio-merch__tags">
-          {version?.characterName == null ? null : <span className="chip" data-testid={`merch-template-tag-${type}`}>🎭 {version.characterName}</span>}
+      <div className="dstudio-merch__top mpg-merch__top">
+        <div className="dstudio-merch__tags mpg-merch__tags">
+          {version?.characterName == null ? null : <span className="mpg-merch__tag" data-testid={`merch-template-tag-${type}`}>🎭 {version.characterName}</span>}
         </div>
-        {version === null ? <StartDesign type={type} collections={collections} /> : (
-          <Link className="button button--ghost button--sm" data-testid={`merch-template-edit-${type}`}
-            href={hrefFor('merch-product', version.productId, { parent: version.collectionId, query: { design: version.design.id } })}>
+        {editHref === null ? <StartDesign type={type} collections={collections} /> : (
+          <Link className="mpg-merch__edit" data-testid={`merch-template-edit-${type}`} href={editHref}>
             ✎ Edit
           </Link>
         )}
       </div>
-      <div className="dstudio-merch__img">
+      <div className="dstudio-merch__img mpg-merch__img">
         {version === null
           ? <GarmentThumbnail productType={type} hex={UNCUSTOMIZED_HEX} className="dstudio-merch__thumb" testId={`merch-template-plain-${type}`} />
           : (
@@ -163,9 +171,9 @@ function TemplateCard({ type, figure, versions, collections, imageUrlById }: {
           )}
       </div>
       {versions.length === 0 ? null : (
-        <div className="dstudio-merch__versions" role="group" aria-label={`Saved versions of ${PRODUCT_TYPE_LABEL[type]}`}>
+        <div className="dstudio-merch__versions mpg-merch__versions" role="group" aria-label={`Saved versions of ${PRODUCT_TYPE_LABEL[type]}`}>
           {versions.map((v) => (
-            <button key={v.design.id} type="button" className={`dstudio-merch__version${version?.design.id === v.design.id ? ' is-on' : ''}`}
+            <button key={v.design.id} type="button" className={`dstudio-merch__version mpg-merch__version${version?.design.id === v.design.id ? ' is-on' : ''}`}
               aria-pressed={version?.design.id === v.design.id} aria-label={v.design.name} title={v.design.name}
               data-testid="merch-template-version" data-design={v.design.id} onClick={() => setPicked(v.design.id)}>
               <MerchandiseDesignThumbnail productType={type} hex={v.design.garmentColorHex} view={v.design.view}
@@ -175,20 +183,30 @@ function TemplateCard({ type, figure, versions, collections, imageUrlById }: {
           ))}
         </div>
       )}
-      <h3 className="dstudio-merch__name" data-testid={`merch-template-name-${type}`}>{version?.design.name ?? PRODUCT_TYPE_LABEL[type]}</h3>
-      <p className="dstudio-merch__cat">
-        {PLURAL[type]}{figure === null ? '' : ` · ${figure.designs} saved design${figure.designs === 1 ? '' : 's'}`}
-      </p>
+      <h3 className="dstudio-merch__name mpg-merch__name" data-testid={`merch-template-name-${type}`}>{version?.design.name ?? PRODUCT_TYPE_LABEL[type]}</h3>
+      <p className="dstudio-merch__cat mpg-merch__kind">{PLURAL[type]}</p>
+      {/* preview36's "Sizes": here the sizes a saved design has pieces planned in, and nothing when none has. */}
       {sizes.length === 0 ? null : (
-        <p className="dstudio-merch__sizes" data-testid={`merch-template-sizes-${type}`}>
-          <span>Sizes planned</span>{sizes.map((s) => <b key={s}>{s}</b>)}
+        <p className="dstudio-merch__sizes mpg-merch__sizes" data-testid={`merch-template-sizes-${type}`}>
+          <span>Sizes</span>{sizes.map((s) => <b key={s}>{s}</b>)}
         </p>
       )}
-      {from.length === 0 ? null : (
-        <p className="dstudio-merch__price" data-testid={`merch-template-from-${type}`}>
-          {from.map((f) => money(f.amountMinor, f.currency)).join(' · ')}
-          <small>from, per piece recorded</small>
-        </p>
+      {from.length === 0 && editHref === null ? null : (
+        <div className="mpg-merch__foot">
+          {/* preview36's "from" price: the lowest cost per piece recorded on a saved design; no recorded cost, no price. */}
+          {from.length === 0 ? <span /> : (
+            <p className="dstudio-merch__price mpg-merch__price" data-testid={`merch-template-from-${type}`}
+              title="The lowest cost per piece recorded on a saved design">
+              {from.map((f) => money(f.amountMinor, f.currency)).join(' · ')}
+              <small>from</small>
+            </p>
+          )}
+          {editHref === null ? null : (
+            <Link className="button button--secondary button--sm mpg-merch__plan" data-testid={`merch-template-plan-${type}`} href={editHref}>
+              ＋ Add to planner
+            </Link>
+          )}
+        </div>
       )}
     </article>
   );
@@ -206,11 +224,11 @@ function StartDesign({ type, collections }: { type: MerchProductType; collection
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (collections.length === 0) {
-    return <a className="button button--ghost button--sm" href="#merchandise-new-collection" data-testid={`merch-template-start-${type}`}>Start</a>;
+    return <a className="mpg-merch__edit" href="#merchandise-new-collection" data-testid={`merch-template-start-${type}`}>Start</a>;
   }
   if (!open) {
     return (
-      <button type="button" className="button button--ghost button--sm" data-testid={`merch-template-start-${type}`} onClick={() => setOpen(true)}>
+      <button type="button" className="mpg-merch__edit" data-testid={`merch-template-start-${type}`} onClick={() => setOpen(true)}>
         Start
       </button>
     );
@@ -241,10 +259,12 @@ function StartDesign({ type, collections }: { type: MerchProductType; collection
 }
 
 /**
- * "Upload artwork" (preview36's `.ms-up`). Prints come from mood boards, so
- * the picture goes onto one of this production's boards, filed under
- * Merchandise, and every design's print picker can use it from then on. The
- * design's "PNG, SVG or PDF" is not repeated: a board takes pictures only.
+ * "Upload artwork" (preview36's `.ms-up`: a dashed box, "📂 Upload artwork"
+ * over the kinds of file it takes). Prints come from mood boards, so the
+ * picture goes onto one of this production's boards, filed under Merchandise,
+ * and every design's print picker can use it from then on. The design's
+ * "PNG, SVG or PDF" is not repeated: a board takes pictures only, so the box
+ * names the pictures it takes, and the board it goes to.
  */
 function UploadArtwork({ boards }: { boards: { id: string; name: string }[] }): React.ReactElement {
   const [boardId, setBoardId] = useState<string>(boards[0]?.id ?? '');
@@ -267,24 +287,26 @@ function UploadArtwork({ boards }: { boards: { id: string; name: string }[] }): 
     } finally { setBusy(false); }
   };
   return (
-    <div className="panel dstudio-merch__upload" data-testid="merch-upload">
-      <p className="dhome__label">Upload artwork</p>
+    <div className="dstudio-merch__upload mpg-merch__up" data-testid="merch-upload">
       {boards.length === 0 ? (
-        <p className="tprof__muted" data-testid="merch-upload-no-board">Artwork lives on a mood board. <Link href="/moodboards">Make one on Mood board</Link></p>
+        <>
+          <span className="mpg-merch__up-title">📂 Upload artwork</span>
+          <small className="mpg-merch__up-note" data-testid="merch-upload-no-board">Artwork lives on a mood board. <Link href="/moodboards">Make one on Mood board</Link></small>
+        </>
       ) : (
         <>
-          <p className="tprof__muted">A picture, onto a mood board — any design can then print it.</p>
-          <div className="dstudio-merch__upload-row">
-            <select className="phx__input" aria-label="Mood board for the artwork" value={boardId} data-testid="merch-upload-board"
+          <label className="mpg-merch__up-title">
+            {busy ? 'Uploading…' : '📂 Upload artwork'}
+            <input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" disabled={busy || boardId === ''}
+              data-testid="merch-upload-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void upload(f); }} />
+          </label>
+          <small className="mpg-merch__up-note">
+            PNG, JPEG, WebP or GIF, onto{' '}
+            <select className="mpg-merch__up-board" aria-label="Mood board for the artwork" value={boardId} data-testid="merch-upload-board"
               onChange={(e) => setBoardId(e.target.value)}>
               {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
-            <label className="button button--primary button--sm">
-              {busy ? 'Uploading…' : 'Upload artwork'}
-              <input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" disabled={busy || boardId === ''}
-                data-testid="merch-upload-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void upload(f); }} />
-            </label>
-          </div>
+          </small>
         </>
       )}
       {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}

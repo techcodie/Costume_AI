@@ -31,6 +31,10 @@ interface Application { id: string; name: string; message: string; portfolioUrl:
 export interface MyLead { id: string; publicId: string | null; hidden: boolean; title: string; category: string; status: string; contact: { name: string; role: string; email: string; phone: string }; applications: Application[]; createdAt: string }
 
 const STATUS_WORD: Record<string, string> = { new: 'New', shortlisted: 'Shortlisted', declined: 'Declined', hired: 'Hired' };
+/** preview36's last chip: the leads your studio posted. Not a category a lead can have, so it cannot collide with one. */
+const MY_LEADS = '★ My leads';
+/** A poster's initials for the round mark beside their name (preview36's `.ld-by i`). */
+const initialsOf = (name: string): string => name.split(/\s+/).filter((w) => w !== '').slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '·';
 
 async function send(path: string, body?: unknown): Promise<{ ok: boolean; body: Record<string, unknown> }> {
   try {
@@ -65,13 +69,14 @@ export function GigsBoard({ orgId, me, startPosting = false }: {
   /* Prompt 16e: the public boards switched off by the platform team say so, in place of the board. */
   const features = useFeatures();
   const { board, mine, error, reload } = useLeads();
+  /* A category, or MY_LEADS — preview36's "★ My leads". */
   const [category, setCategory] = useState('All');
   const [q, setQ] = useState('');
   const [posting, setPosting] = useState(startPosting);
   useEffect(() => { if (startPosting) setPosting(true); }, [startPosting]);
   const needle = q.trim().toLowerCase();
   const shown = (board ?? [])
-    .filter((g) => category === 'All' || g.category === category)
+    .filter((g) => category === 'All' || (category === MY_LEADS ? g.mine : g.category === category))
     .filter((g) => needle === '' || `${g.title} ${g.brief} ${g.place} ${g.category} ${g.poster}`.toLowerCase().includes(needle));
   const unpublished = (mine ?? []).filter((l) => l.publicId === null);
   const importSpec: BridgeSpec<unknown> = { storeKey: orgKey(orgId, GIGS_COLLECTION), collection: 'leads', itemsOf: (d) => (Array.isArray(d) ? d as Record<string, unknown>[] : []) };
@@ -79,14 +84,31 @@ export function GigsBoard({ orgId, me, startPosting = false }: {
   if (isOff(features, 'publicBoards')) return <div className="gig" data-testid="gigs"><FeatureOff feature="publicBoards" /></div>;
   return (
     <div className="gig" data-testid="gigs">
-      <p className="gig__notice" data-testid="gigs-shared">
+      {/* preview36's head (`.u-head`): "Freelance gigs", its line, the search and "Post a lead". */}
+      <div className="mpg-head">
+        <div className="mpg-head__text">
+          <h3 className="mpg-head__title">Freelance gigs</h3>
+          <p className="mpg-head__line">Post what you need — freelancers, tailors and studios see it instantly.</p>
+        </div>
+        <div className="mpg-head__acts">
+          <input className="phx__input mpg-head__search" aria-label="Search leads" placeholder="Search leads…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="gigs-search" />
+          <button type="button" className="button mpg-gig__post" onClick={() => setPosting(!posting)} data-testid="gigs-post">
+            <span aria-hidden="true">📤</span>Post a lead <span className="mpg__go" aria-hidden="true">＋</span>
+          </button>
+        </div>
+      </div>
+      {/* preview36's four figures (`.ld-kpi`), each read from the board. Another studio's applicants are theirs to see,
+          so the second figure counts the applications to the leads your studio posted, and says so. */}
+      <dl className="mpg-gig__kpis" data-testid="gigs-kpis">
+        <div><dt>Open leads</dt><dd data-testid="gigs-kpi-open">{board === null ? '—' : board.filter((g) => g.status === 'open').length}</dd></div>
+        <div><dt>Applications to you</dt><dd data-testid="gigs-kpi-applications">{mine === null ? '—' : mine.reduce((n, l) => n + l.applications.length, 0)}</dd></div>
+        <div><dt>You applied</dt><dd data-testid="gigs-kpi-applied">{board === null ? '—' : board.filter((g) => g.myApplication !== null).length}</dd></div>
+        <div><dt>You posted</dt><dd data-testid="gigs-kpi-posted">{board === null ? '—' : board.filter((g) => g.mine).length}</dd></div>
+      </dl>
+      <p className="mpg-gig__shared" data-testid="gigs-shared">
         <b>Every studio sees this board.</b> A lead you post appears here for everyone at once. Your contact details stay with your studio: people reach you by applying.
       </p>
       <ImportBanner spec={importSpec} onMoved={() => { void reload(); }} />
-      <div className="know__bar">
-        <input className="phx__input know__search" aria-label="Search leads" placeholder="Search leads: a craft, a city, a studio, a word in the brief…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="gigs-search" />
-        <button type="button" className="button button--primary button--sm" onClick={() => setPosting(!posting)} data-testid="gigs-post">Post a lead</button>
-      </div>
       {posting ? <PostForm me={me} onCancel={() => setPosting(false)} onPosted={() => { setPosting(false); void reload(); }} /> : null}
       {unpublished.length === 0 ? null : (
         <section className="know__panel" aria-label="Not published" data-testid="gigs-unpublished">
@@ -102,12 +124,14 @@ export function GigsBoard({ orgId, me, startPosting = false }: {
           </ul>
         </section>
       )}
-      <div className="know__chips" role="group" aria-label="Looking for">
-        {['All', ...GIG_CATEGORIES].map((c) => {
-          const n = board === null ? null : c === 'All' ? board.length : board.filter((g) => g.category === c).length;
+      {/* preview36's chips (`.fchips`): every category with its real count, then "★ My leads". */}
+      <div className="mpg-chips" role="group" aria-label="Looking for">
+        {['All', ...GIG_CATEGORIES, MY_LEADS].map((c) => {
+          const n = board === null ? null : c === 'All' ? board.length : c === MY_LEADS ? null : board.filter((g) => g.category === c).length;
           return (
-            <button key={c} type="button" className={`know__chip${category === c ? ' is-on' : ''}`} aria-pressed={category === c} onClick={() => setCategory(c)} data-testid="gigs-category" data-category={c}>
-              {c} {n === null ? null : <span className="know__chip-n">{n}</span>}
+            <button key={c} type="button" className={`mpg-chips__chip${category === c ? ' is-on' : ''}`} aria-pressed={category === c} onClick={() => setCategory(c)}
+              data-testid={c === MY_LEADS ? 'gigs-mine' : 'gigs-category'} data-category={c === MY_LEADS ? undefined : c}>
+              {c} {n === null ? null : <span className="mpg-chips__n">{n}</span>}
             </button>
           );
         })}
@@ -116,24 +140,41 @@ export function GigsBoard({ orgId, me, startPosting = false }: {
         : board === null ? <p className="know__hint" aria-busy="true">Reading the board…</p>
           : board.length === 0 ? <p className="prj__empty" data-testid="gigs-empty">No leads on the board yet. Post what you need: a poster, a pattern, a stylist for two days.</p>
             : shown.length === 0 ? <p className="know__hint">No lead matches.</p> : (
-              <ul className="gig__grid">
-                {shown.map((g) => (
-                  <li key={g.id} className="gig__card" data-testid="gig" data-gig={g.id} data-mine={g.mine ? 'true' : 'false'}>
-                    <div className="gig__top"><span className="know__badge">{g.category}</span><small>{postedAgo(g.publishedAt, now)}</small></div>
-                    <h3 className="gig__title"><Link href={hrefFor('lead', g.id)} data-testid="gig-open">{g.title}</Link></h3>
-                    <p className="gig__poster" data-testid="gig-poster">{g.mine ? 'Your studio' : g.poster}{g.status === 'filled' ? ' · filled' : ''}</p>
-                    <p className="gig__brief">{g.brief === '' ? 'No brief written.' : g.brief}</p>
-                    <p className="gig__meta">
-                      <span>{g.budget === '' ? 'Budget open' : g.budget}</span>
-                      <span>{g.neededBy === null ? 'Date flexible' : `By ${g.neededBy}`}</span>
-                      <span>{g.place === '' ? 'Remote' : g.place}</span>
-                    </p>
-                    <div className="know__acts">
-                      <Link className="button button--ghost button--sm" href={hrefFor('lead', g.id)}>{g.mine ? 'Open, with applicants' : g.myApplication === null ? 'Open and apply' : `Applied · ${STATUS_WORD[g.myApplication] ?? g.myApplication}`}</Link>
-                      {g.mine ? null : <ReportPublic kind="lead" id={g.id} />}
-                    </div>
-                  </li>
-                ))}
+              <ul className="mpg-gig__grid">
+                {shown.map((g) => {
+                  /* Your own lead counts its applicants (they are yours to see); another studio's does not show theirs. */
+                  const applied = g.mine ? mine?.find((l) => l.publicId === g.id)?.applications.length ?? null : null;
+                  return (
+                    /* preview36's lead (`.ld-card`): the ochre edge, the category and when, the title and brief, the
+                       budget, date and place, then who posted it and the one action. */
+                    <li key={g.id} className="mpg-gig__card" data-testid="gig" data-gig={g.id} data-mine={g.mine ? 'true' : 'false'}>
+                      <div className="mpg-gig__top"><span className="mpg-gig__cat">{g.category}</span><small>{postedAgo(g.publishedAt, now)}</small></div>
+                      <h4 className="mpg-gig__title"><Link href={hrefFor('lead', g.id)} data-testid="gig-open">{g.title}</Link></h4>
+                      <p className="mpg-gig__brief">{g.brief === '' ? 'No brief written.' : g.brief}</p>
+                      <p className="mpg-gig__meta">
+                        <span>💰 {g.budget === '' ? 'Budget open' : g.budget}</span>
+                        <span>📅 {g.neededBy === null ? 'Date flexible' : g.neededBy}</span>
+                        <span>📍 {g.place === '' ? 'Remote' : g.place}</span>
+                      </p>
+                      <div className="mpg-gig__foot">
+                        <div className="mpg-gig__by">
+                          <i aria-hidden="true">{initialsOf(g.mine ? 'Your studio' : g.poster)}</i>
+                          <div>
+                            <b data-testid="gig-poster">{g.mine ? 'Your studio' : g.poster}{g.status === 'filled' ? ' · filled' : ''}</b>
+                            {applied === null ? null : <small data-testid="gig-applied-count">{applied} applied</small>}
+                          </div>
+                        </div>
+                        <div className="mpg-gig__acts">
+                          {g.mine ? null : <ReportPublic kind="lead" id={g.id} />}
+                          <Link className="button mpg-gig__go" href={hrefFor('lead', g.id)}>
+                            {g.mine ? 'Applicants' : g.myApplication === null ? 'Apply' : `Applied · ${STATUS_WORD[g.myApplication] ?? g.myApplication}`}
+                            <span className="mpg__go" aria-hidden="true">→</span>
+                          </Link>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
     </div>
