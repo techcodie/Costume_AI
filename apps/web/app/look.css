@@ -1809,3 +1809,126 @@ main.main { view-transition-name: look-page; }
   .shell > .nav .nav__group-label::after { display: block; }
   .shell > .nav .nav__item { padding: 6px 8px; }
 }
+
+/* ── the Menu bar (`.top-nav.tn-3`, design 6539–6716; `#tnSub`; `#utilBar`) ──
+ * A tray of separate steel pills at 1440px, each pill 107px in preview36 and
+ * shrinking here to share the row (the bar's own width is the app's, a little
+ * narrower than preview36's), the icon's white bubble at each pill's right
+ * end. Folds by width are the ones MenuBar.tsx lists. */
+.menubar {
+  min-height: 50px; margin: 14px 0 4px; padding: 8px; gap: 4px;
+  background: var(--tray); border: 1px solid var(--tray-edge); border-radius: 14px; box-shadow: none;
+}
+.menubar__items { gap: 6px; }
+.menubar__dd, .menubar__link { flex: 1 1 104px; min-width: 0; }
+.menubar__dd.menubar__more { flex: 0 0 auto; }
+.menubar__button, .menubar__link {
+  width: 100%; height: 34px; min-height: 34px; padding: 0 4px 0 9px; gap: 5px; justify-content: flex-start;
+  border: 1px solid var(--chrome-edge); border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--chrome-from), var(--chrome-to)); color: var(--chrome-ink);
+  box-shadow: 0 2px 5px rgba(20, 35, 59, .18), inset 0 1px 0 rgba(255, 255, 255, .7);
+  font: 700 11px/1 var(--font-serif); letter-spacing: .005em; white-space: nowrap; overflow: hidden;
+}
+/* preview36 sets its two dropdowns' words in Manrope (the root layout loads it). */
+.menubar__button { font-family: 'Manrope', var(--font-sans); letter-spacing: .01em; }
+.menubar__more .menubar__button { width: auto; padding: 0 12px; }
+.menubar__button > span:first-child, .menubar__link > span:first-child { min-width: 0; overflow: hidden; text-overflow: clip; }
+/* Pointed at, open, or the page you are on: preview36's lit pill (`filter: brightness(1.25)`). */
+.menubar__button:hover, .menubar__dd.is-open .menubar__button, .menubar__link:hover,
+.menubar__dd.is-current .menubar__button, .menubar__link.is-current {
+  border-color: var(--chrome-edge); background: linear-gradient(180deg, var(--chrome-from), var(--chrome-to));
+  box-shadow: 0 2px 5px rgba(20, 35, 59, .18), inset 0 1px 0 rgba(255, 255, 255, .7); filter: brightness(1.25);
+}
+.menubar__caret { order: 2; margin-left: 1px; font-size: 9px; color: inherit; opacity: .85; }
+.menubar__bubble {
+  order: 3; flex: 0 0 21px; width: 21px; height: 21px; margin-left: auto;
+  display: none; place-items: center; border-radius: 50%; background: var(--bubble);
+}
+.menubar__fluent { display: inline-block; width: 13px; height: 13px; }
+@media (min-width: 1280px) { .menubar__bubble { display: grid; } }
+/* The right four come back into the bar at 1440px, as preview36 draws them there. */
+.menubar__link--fold-1440 { display: none; }
+@media (min-width: 1440px) {
+  .menubar__link--fold-1440 { display: inline-flex; }
+  .menubar__entry--fold-1440, .menubar__more--to-1440 { display: none; }
+}
+/* The research pill: violet into magenta into amber, 2px of white edge and a magenta glow, its ✦ in a white bubble at the right. */
+.menubar__research {
+  flex: 0 0 auto; height: 40px; margin-inline: 4px; padding: 0 6px 0 20px; gap: 3px; justify-content: flex-start;
+  border: 2px solid rgba(255, 255, 255, .75); border-radius: var(--radius-pill); overflow: hidden;
+  background: linear-gradient(115deg, var(--pill-ai-deep), var(--pill-ai-mid) 60%, var(--pill-ai-to)); color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(192, 38, 211, .18), 0 6px 18px rgba(124, 58, 237, .45);
+  font: 700 13px/1 var(--font-serif); letter-spacing: .005em;
+}
+@media (min-width: 1280px) { .menubar__research { flex-basis: 184px; } }
+.menubar__research:hover { filter: brightness(1.08); }
+.menubar__research-icon {
+  order: 3; flex: 0 0 30px; width: 30px; height: 30px; margin-left: auto; display: grid; place-items: center;
+  border-radius: 50%; background: var(--bubble); color: var(--pill-ai-mid); font: 700 17px/1 var(--font-serif);
+}
+.menubar__research-caret { order: 2; margin-left: 5px; font-size: 10px; }
+/* The Proposal pill: honey, its writing hand in a bubble. */
+.menubar__proposal {
+  flex: 0 1 136px; min-width: 0; height: 34px; margin-left: 0; padding: 0 5px 0 12px; gap: 5px; justify-content: flex-start;
+  border: 1px solid var(--honey-edge); border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--honey-from), var(--honey-to)); color: var(--honey-ink);
+  box-shadow: 0 2px 5px rgba(20, 35, 59, .18), inset 0 1px 0 rgba(255, 255, 255, .7);
+  font: 700 12px/1 var(--font-serif); letter-spacing: .005em;
+}
+.menubar__proposal:hover { border-color: var(--honey-edge); filter: brightness(1.04); }
+/* Below 1024px the bar scrolls inside itself: each pill keeps its words whole. */
+@media (max-width: 1023px) {
+  .menubar__dd, .menubar__link { flex: 0 0 auto; }
+  .menubar__button, .menubar__link { width: auto; padding: 0 12px; }
+  .menubar__proposal { flex: 0 0 auto; }
+}
+/* A dropdown's sub-bar (`#tnSub`): cream with an ochre rule on its left, the kicker, white pills with their icons and counts, and a close button. */
+.menubar__panel {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0;
+  padding: 10px 14px; border: 0; border-left: 4px solid var(--highlight); border-radius: 14px;
+  background: var(--sub); box-shadow: var(--shadow-2);
+}
+.menubar__panel[hidden] { display: none; }
+.menubar__panel-head {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 12px 0 0; border-right: 1px solid var(--rule-soft);
+  font: 800 10.5px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--count-ink);
+}
+.menubar__panel-head > .menubar__bubble { order: 0; flex: 0 0 auto; width: auto; height: auto; margin: 0; background: none; }
+.menubar__entry {
+  width: auto; min-height: 0; gap: 9px; padding: 6px 14px 6px 7px;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--card); color: var(--ink);
+  font: 600 13px var(--font-sans);
+}
+.menubar__entry:hover { border-color: var(--accent); background: var(--card); }
+.menubar__entry.is-current { border-color: var(--accent); background: var(--card); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
+.menubar__entry-icon { flex: 0 0 30px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--card); }
+.menubar__entry-name { flex: 0 1 auto; }
+.menubar__count { margin-left: 0; padding: 0 7px; border-radius: var(--radius-pill); background: var(--count-strong); color: #ffffff; font: 600 10.5px/13px var(--font-sans); }
+.menubar__close {
+  flex: 0 0 28px; width: 28px; height: 28px; margin-left: auto; padding: 0; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--close-edge); border-radius: 7px; background: var(--close-bg); color: var(--close-ink);
+  font: 800 14px/1 var(--font-serif);
+}
+/* The row under the bar (`#utilBar`): the app's Search, bell and Help, then preview36's care button, Post a lead and Library, right-aligned. */
+.pageshell__notices { min-height: 34px; margin: 0 0 10px; gap: 8px 8px; }
+.pageshell__notices > .menubar__tools { margin-left: auto; gap: 8px; }
+.pageshell__notices > .menubar__tools + .care-strip { margin-left: 0; }
+.menubar__tools :is(.menubar__icon, .help__button, .bell__button) {
+  width: 34px; height: 34px; min-width: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--util-edge); border-radius: 50%; background: var(--post); color: var(--util-ink); font-size: 15px;
+}
+.menubar__tools :is(.menubar__icon, .help__button, .bell__button):hover { border-color: var(--accent); }
+.menubar__tools .menubar__kbd { display: none; }
+.care-strip { min-height: 34px; margin: 0; gap: 8px; }
+.care-strip__care {
+  width: 34px; height: 34px; border: 2px solid var(--bubble); color: #ffffff;
+  background: linear-gradient(135deg, var(--pill-ai-from), var(--pill-ai-mid) 60%, var(--pill-ai-to));
+  box-shadow: 0 3px 10px rgba(124, 58, 237, .4);
+}
+.care-strip__care:hover { background: linear-gradient(135deg, var(--pill-ai-from), var(--pill-ai-mid) 60%, var(--pill-ai-to)); filter: brightness(1.08); }
+.care-strip__pill {
+  height: 34px; padding: 4px 12px; gap: 6px; border: 1px solid var(--util-edge); border-radius: var(--radius-pill);
+  background: var(--post); color: var(--util-ink); font: 400 11.5px var(--font-serif);
+}
+.care-strip__pill--lib { background: var(--lib); }
+.care-strip__pill:hover { border-color: var(--accent); }

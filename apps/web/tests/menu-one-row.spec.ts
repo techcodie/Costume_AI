@@ -1,12 +1,13 @@
 /**
  * THE MENU BAR IS ONE ROW FROM 1024px UP, IN EVERY THEME (Update 5, Prompt
- * 17.5; decision D41).
+ * 17.5; decision D41) — AS PREVIEW36 DRAWS IT (23–24 November 2026).
  *
- * Measured beside the 260px sidebar, the bar's whole set needs 1,257px, so it
- * folds by width: everything from 1600px; the right four links into "More"
- * from 1440px; the left group's icons go from 1280px; Merchandise into More,
- * "✦ Research ▾", "Proposal" and an icon-only Search from 1024px. Below 1024px
- * it scrolls sideways inside itself.
+ * The bar holds preview36's nine pills; Search, the bell and Help live in the
+ * row under it (MenuBar.tsx's MenuTools). Measured beside the 260px sidebar,
+ * the nine share one row from a 1440px window, as preview36's do at 1440;
+ * narrower windows fold: the right four links into "More" from 1280px;
+ * Merchandise into More, the icons gone and "Research ▾" from 1024px. Below
+ * 1024px it scrolls sideways inside itself.
  *
  * ── WHAT IS MEASURED, AND WHY THIS WAY ──
  *
@@ -21,10 +22,11 @@
  *
  *   THE FOLDS THEMSELVES, by identity: which test ids show at which width.
  *
- * Fonts: the bar draws its labels in Inter in every theme (17.5's spec), the
- * root layout loads Inter for every theme, and each measurement waits for
- * `document.fonts.ready` and then CHECKS that Inter is loaded — a fallback
- * face has other widths, and a run on one would measure the wrong thing while
+ * Fonts: the bar draws its words in preview36's faces in every theme —
+ * Fraunces 700 for the links and pills, Manrope 700 for the two dropdowns —
+ * which the root layout loads for every theme; each measurement waits for
+ * `document.fonts.ready` and then CHECKS both are loaded — a fallback face
+ * has other widths, and a run on one would measure the wrong thing while
  * passing.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -34,16 +36,16 @@ import { seedOrg, useSession } from './fixtures';
 
 const WIDTHS = [1024, 1280, 1440, 1600, 1700] as const;
 
-interface Row { tops: number[]; labels: string[]; overflow: number; interLoaded: boolean }
+interface Row { tops: number[]; labels: string[]; overflow: number; facesLoaded: boolean; toolsBelow: boolean }
 
 async function measure(page: Page): Promise<Row> {
   await page.evaluate(() => document.fonts.ready);
   return page.evaluate(() => {
     const bar = document.querySelector('[data-testid="menubar"]');
     const items = bar?.querySelector('.menubar__items');
-    const tools = bar?.querySelector('.menubar__tools');
-    if (!bar || !items || !tools) return { tops: [], labels: [], overflow: -1, interLoaded: false };
-    const shown = [...items.children, ...tools.children].filter((e) => {
+    const tools = document.querySelector('[data-testid="menu-tools"]');
+    if (!bar || !items || !tools) return { tops: [], labels: [], overflow: -1, facesLoaded: false, toolsBelow: false };
+    const shown = [...items.children].filter((e) => {
       const r = e.getBoundingClientRect();
       return r.width > 0 && r.height > 0;
     });
@@ -51,7 +53,9 @@ async function measure(page: Page): Promise<Row> {
       tops: shown.map((e) => e.getBoundingClientRect().top),
       labels: shown.map((e) => e.getAttribute('data-testid') ?? e.className),
       overflow: items.scrollWidth - items.clientWidth,
-      interLoaded: document.fonts.check('600 12.5px Inter'),
+      facesLoaded: document.fonts.check('700 11px Fraunces') && document.fonts.check('700 11px Manrope'),
+      /* Search, the bell and Help: in the row under the bar, not in it. */
+      toolsBelow: !bar.contains(tools) && tools.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom,
     };
   });
 }
@@ -77,9 +81,10 @@ test.describe('the Menu bar', () => {
         const attr = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
         expect(attr, `${theme.key} is applied`).toBe(theme.key === 'prussian' ? null : theme.key);
         const row = await measure(page);
-        expect(row.interLoaded, `${theme.key} @${width}: Inter is not loaded, so the widths are a fallback's`).toBe(true);
-        // Non-vacuity: the two dropdowns, the two pills and the three tools at least.
-        expect(row.tops.length, `${theme.key} @${width}: ${row.labels.join(', ')}`).toBeGreaterThanOrEqual(7);
+        expect(row.facesLoaded, `${theme.key} @${width}: Fraunces or Manrope is not loaded, so the widths are a fallback's`).toBe(true);
+        expect(row.toolsBelow, `${theme.key} @${width}: Search, the bell and Help are not in the row under the bar`).toBe(true);
+        // Non-vacuity: the two dropdowns, the research pill, More and the Proposal pill at least; preview36's nine from 1440px.
+        expect(row.tops.length, `${theme.key} @${width}: ${row.labels.join(', ')}`).toBeGreaterThanOrEqual(width >= 1440 ? 9 : 5);
         const first = row.tops[0] ?? 0;
         const off = row.tops.map((t, i) => [row.labels[i], Math.round(t - first)] as const).filter(([, d]) => Math.abs(d) > 8);
         if (off.length > 0) failures.push(`${theme.key} @${width}: off the row ${JSON.stringify(off)}`);
@@ -91,7 +96,7 @@ test.describe('the Menu bar', () => {
     expect(failures).toEqual([]);
   });
 
-  test('folds by width, as measured: More, the left icons, the short labels', async ({ page, context }) => {
+  test('folds by width, as measured: More, the icons, the short labels', async ({ page, context }) => {
     const org = await seedOrg('menu-folds');
     await useSession(context, org);
     const shop = page.getByTestId('workspace-shop');
@@ -106,25 +111,29 @@ test.describe('the Menu bar', () => {
     await expect(icon).toBeVisible();
     await expect(page.getByTestId('workspace-ai-research')).toHaveText(/Costume AI Research/);
 
+    // preview36's nine, every one in the bar at 1440px, as preview36 draws them there.
     await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(shop).toBeVisible();
+    await expect(more).toBeHidden();
+    await expect(icon).toBeVisible();
+
+    await page.setViewportSize({ width: 1280, height: 900 });
     await expect(shop).toBeHidden();
     await expect(more).toBeVisible();
     await expect(icon).toBeVisible();
+    await expect(merch).toBeVisible();
     await more.click();
     // The folded links are in More, by identity, and lead where the bar's would.
     await expect(page.getByTestId('menu-more-shop')).toBeVisible();
     await expect(page.getByTestId('menu-more-shop')).toHaveAttribute('href', '/shop');
     await expect(page.getByTestId('menu-more-gigs')).toBeVisible();
-    // Merchandise is still in the bar at 1440, so not offered twice.
+    // Merchandise is still in the bar at 1280, so not offered twice.
     await expect(page.getByTestId('menu-more-merchandise')).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(more).toBeFocused();
 
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await expect(icon).toBeHidden();
-    await expect(merch).toBeVisible();
-
     await page.setViewportSize({ width: 1024, height: 900 });
+    await expect(icon).toBeHidden();
     await expect(merch).toBeHidden();
     // The short labels: what you see is the button's name.
     await expect(page.getByRole('button', { name: 'Research', exact: true })).toBeVisible();

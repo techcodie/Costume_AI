@@ -136,10 +136,10 @@ export function ProposalPickerButton({ variant, testid, label = 'Prepare a propo
         data-testid={testid}
       >
         {variant === 'pill' ? (
-          /* The Menu bar's gold pill reads "Proposal" from 1024 to 1279px (Update 5, Prompt 17.5);
-             the other label is display:none, so the button's name is the one on screen. */
+          /* The Menu bar's honey pill, with preview36's writing hand in a white bubble at its right end (the look, 23–24 November 2026).
+             It reads "Proposal" from 1024 to 1279px (Update 5, Prompt 17.5); the other label is display:none, so the button's name is the one on screen. */
           <>
-            <FluentIcon name="page-facing-up" size={16} className="menubar__proposal-icon" />
+            <span className="menubar__bubble" aria-hidden="true"><FluentIcon name="writing-hand" size={13} /></span>
             <span className="menubar__long">{label}</span>
             <span className="menubar__short">Proposal</span>
           </>

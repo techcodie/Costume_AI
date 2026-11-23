@@ -480,6 +480,15 @@ export const CHROME = {
   profile: '#f5f6f8',
   roleChip: '#e9eef8',
   roleChipEdge: '#c3d0e8',
+  /** The white of an icon's bubble on a Menu bar pill — white in every theme, as preview36 draws it. */
+  bubble: '#ffffff',
+  /** A dropdown's sub-bar (`#tnSub`): ochre 14% into the card ground; its counts white on preview36's ochre, darkened from 2.99:1 to 4.56:1. */
+  sub: '#f7efe1',
+  countStrong: '#9b6d23',
+  /** The sub-bar's close button (✕). */
+  closeBg: '#fde8e8',
+  closeInk: '#9b1c1c',
+  closeEdge: '#d98a8a',
 } as const;
 
 /** Elevation: a card's hairline lift, a hover or a menu, a dialog. */

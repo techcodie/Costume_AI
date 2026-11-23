@@ -370,7 +370,7 @@ html[data-theme="studio"]:not(:has(.print-sheet)) {
   --tray: #e9ecf0; --tray-edge: #c3cad6; --soft: #eef0f4; --soft-edge: #c5ccd8;
   --post: #e7eaef; --lib: #f8d8db; --util-edge: #cad0db; --util-ink: #0f2a5c;
   --nav-label: #b01e2d; --count-bg: #f3f5f8; --count-ink: #b01e2d;
-  --muted: #5d6678; --crumb-ink: #5d6678; --ask-ink: #b01e2d;
+  --muted: #5d6678; --crumb-ink: #5d6678; --ask-ink: #b01e2d; --sub: #f9e1e3;
 }
 html[data-theme="mist"]:not(:has(.print-sheet)) {
   --card: #fafbfc;
@@ -378,7 +378,7 @@ html[data-theme="mist"]:not(:has(.print-sheet)) {
   --post: #e7eaef; --lib: #f8d8db; --util-edge: #cad0db; --util-ink: #0f2a5c;
   --tabs: #e4edea; --tabs-edge: #b3cfc4;
   --nav-label: #a81c2a; --count-bg: #e9ecf1; --count-ink: #a81c2a;
-  --muted: #525b6c; --crumb-ink: #525b6c; --ask-ink: #a81c2a;
+  --muted: #525b6c; --crumb-ink: #525b6c; --ask-ink: #a81c2a; --sub: #f5dde1;
 }
 html[data-theme="atelier"]:not(:has(.print-sheet)) {
   --card: #fffdf8;
@@ -386,7 +386,7 @@ html[data-theme="atelier"]:not(:has(.print-sheet)) {
   --post: #edeae8; --lib: #ede3d8; --util-edge: #d7d1cd; --util-ink: #4a2c1a;
   --tabs: #e8efe7; --tabs-edge: #b6d0c1;
   --nav-label: #744a1c; --count-bg: #f6edda; --count-ink: #744a1c;
-  --muted: #76593f; --crumb-ink: #76593f; --ask-ink: #744a1c;
+  --muted: #76593f; --crumb-ink: #76593f; --ask-ink: #744a1c; --sub: #f1e8db;
 }
 html[data-theme="noir"]:not(:has(.print-sheet)) {
   --card: #182231;
@@ -398,7 +398,7 @@ html[data-theme="noir"]:not(:has(.print-sheet)) {
   --post: #edf2fc; --lib: #ffe2e5; --util-edge: #d8e3f8; --util-ink: #2762d9;
   --tabs: #1a2c36; --tabs-edge: #20423f;
   --nav-label: #ff8a96; --count-bg: #1d2838; --count-ink: #ff8a96;
-  --muted: #94a1b5; --crumb-ink: #94a1b5; --ask-ink: #ff8a96;
+  --muted: #94a1b5; --crumb-ink: #94a1b5; --ask-ink: #ff8a96; --sub: #382a3a;
   --delta-up: #6fd4a4; --delta-down: #ff9a9a;
   --profile: #1d2838; --role-chip: #263246; --role-chip-edge: #32415a;
 }
@@ -408,13 +408,13 @@ html[data-theme="pastel"]:not(:has(.print-sheet)) {
   --post: #f0eff6; --lib: #fae7ee; --util-edge: #dfdbec; --util-ink: #5f4f9c;
   --tabs: #e8edec; --tabs-edge: #b6cfc5;
   --nav-label: #a3416a; --count-bg: #f6ecf9; --count-ink: #a3416a;
-  --muted: #685d93; --crumb-ink: #685d93; --ask-ink: #a3416a;
+  --muted: #685d93; --crumb-ink: #685d93; --ask-ink: #a3416a; --sub: #fbe9f1;
 }
 html[data-theme="marigold"]:not(:has(.print-sheet)) {
   --tray: #f0eaf1; --tray-edge: #d6c6d7; --soft: #f4eff4; --soft-edge: #d8c8d9;
   --post: #efe8ef; --lib: #f9ecd6; --util-edge: #dbcddc; --util-ink: #5c1a5f;
   --nav-label: #a0123f; --count-bg: #f6e8d4; --count-ink: #a0123f;
-  --muted: #674061; --crumb-ink: #674061; --ask-ink: #a0123f;
+  --muted: #674061; --crumb-ink: #674061; --ask-ink: #a0123f; --sub: #fbf0df;
 }
 /* preview36's two themed current items (6307, 6364): Atelier's brown, Pastel's pink into lilac. */
 html[data-theme="atelier"]:not(:has(.print-sheet)) .nav__item.is-active {

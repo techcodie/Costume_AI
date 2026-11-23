@@ -99,7 +99,7 @@ import { CostumeAiHelper } from './CostumeAiHelper';
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
-import { MenuBar } from './MenuBar';
+import { MenuBar, MenuTools } from './MenuBar';
 import { VerifyBanner } from './VerifyBanner';
 import { NavIcon } from './NavIcon';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
@@ -283,6 +283,8 @@ export async function PageShell({
         <div className="pageshell__notices">
           {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
           {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
+          {/* Search, the bell and Help: the app's own, beside preview36's care button, Post a lead and Library rather than in its bar. */}
+          {students ? null : <MenuTools active={active} />}
           <CareStrip persona={me?.persona ?? null} role={me?.role} />
         </div>
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}

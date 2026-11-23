@@ -63,6 +63,8 @@ const PAIRS: readonly (readonly [string, string])[] = [
   ['--muted', '--card'], ['--ask-ink', '--card'], ['--delta-up', '--card'], ['--delta-down', '--card'], ['--ink', '--card'],
   ['--crumb-ink', '--ground'],
   ['--nav-text', '--profile'], ['--nav-text', '--role-chip'],
+  /* A dropdown's sub-bar: its kicker on its cream, an entry's words on its white pill, a count's white on its ochre, the close button. */
+  ['--count-ink', '--sub'], ['--ink', '--card'], ['--close-ink', '--close-bg'],
 ];
 
 /**
@@ -80,6 +82,8 @@ const GRADIENT_PAIRS: readonly (readonly [string, string])[] = [
   ] as const),
   /* preview36's AI pill: violet (the research pill starts deeper), magenta, and the amber darkened for white words. */
   ['#ffffff', '--pill-ai-deep'], ['#ffffff', '--pill-ai-from'], ['#ffffff', '--pill-ai-mid'], ['#ffffff', '--pill-ai-to'],
+  /* A sub-bar count: white on preview36's ochre, darkened (the same in every theme). */
+  ['#ffffff', '--count-strong'],
 ];
 
 /** Large text only (WCAG AA large: 3:1). `--highlight-title` is the italic
