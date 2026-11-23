@@ -1496,8 +1496,9 @@ main.main { view-transition-name: look-page; }
 ::view-transition-new(look-page) { animation: look-vt-in var(--dur-3) var(--ease) both; }
 @keyframes look-vt-out { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes look-vt-in { from { opacity: 0; transform: translateY(12px); } }
-.main > .pageshell__head { animation: look-rise var(--dur-2) var(--ease) both; }
-.main > .pageshell__head ~ * { animation: look-rise var(--dur-2) var(--ease) 40ms both; }
+/* `backwards`, not `both`: once risen the page is its own style again, and no finished animation lingers on it. */
+.main > .pageshell__head { animation: look-rise var(--dur-2) var(--ease) backwards; }
+.main > .pageshell__head ~ * { animation: look-rise var(--dur-2) var(--ease) 40ms backwards; }
 @keyframes look-rise { from { transform: translateY(10px); } }
 
 /* 2 · Posters lift under a soft spotlight: a warm light from above and a
