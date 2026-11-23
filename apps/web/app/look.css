@@ -1380,3 +1380,96 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 /* The palette arrives by moving, its scrim by fading: no words are ever half-transparent. */
 @keyframes look-scrim-in { from { opacity: 0; } }
 @keyframes look-dialog-in { from { transform: translateY(-8px) scale(.985); } }
+
+/* ── the record pages and the workshop's desk, in the look ───────────────────
+ * A production, a workshop, a character and the desk at /tailor were drawn
+ * with the earlier shapes (1px hard rules, filled navy tabs, monospaced
+ * figures). They take the look's: panels with the soft rule, the card radius
+ * and the first shadow; text tabs with the gold underline; kicker labels over
+ * figures in the body face; chips with a pill's corners. No markup changed. */
+
+/* A production: its banner is a panel, its poster a lit card. */
+.prj__banner { box-shadow: var(--shadow-1); }
+.prj__banner-in { padding: var(--space-2xl); }
+.prj__poster { border-radius: 14px; box-shadow: var(--shadow-2); }
+.prj__facts dt { font-size: 11px; letter-spacing: .12em; }
+.prj__facts dd { font-size: 13.5px; }
+.prj__cast-card, .prj__card { border-radius: var(--radius-card); box-shadow: var(--shadow-1); transition: border-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease); }
+.prj__cast-card:hover { transform: translateY(-2px); }
+
+/* A workshop's profile (and the desk, which shares its tabs and panels). */
+.tprof__hero { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1); padding: var(--space-2xl); }
+.tprof__cover { border-radius: 14px; }
+.tprof__play { box-shadow: var(--shadow-2); color: var(--accent); transition: transform var(--dur-2) var(--ease); }
+.tprof__play:hover { transform: scale(1.08); }
+.tprof__media-foot small, .tprof__media-note { font-family: var(--font-sans); }
+.tprof__name { font-weight: 600; color: var(--ink-secondary); letter-spacing: -.01em; }
+.tprof__standing, .tprof__pill {
+  display: inline-flex; align-items: center; min-height: 22px; padding: 0 10px; border-radius: var(--radius-pill);
+  font: 600 11.5px var(--font-sans); letter-spacing: .02em;
+}
+.tprof__pill { border-color: var(--rule-soft); color: var(--ink-secondary); background: var(--surface); }
+.tprof__stat dt { font: 700 11px var(--font-sans); letter-spacing: .12em; color: var(--ink-label); }
+.tprof__stat dd { font: 600 20px/1.2 var(--font-serif); font-variant-numeric: tabular-nums; color: var(--ink-secondary); }
+.tprof__save { font-family: var(--font-sans); }
+.tprof__panel { border-color: var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1); }
+.tprof__panel-title { font-weight: 600; color: var(--ink-secondary); }
+/* The profile's tabs: text tabs with the gold underline, as every page's tabs (17.6). */
+.tprof__tabs {
+  gap: 4px 22px; margin: var(--space-xl) 0; padding: 0; background: none; border: 0;
+  border-bottom: 1px solid var(--rule-soft); border-radius: 0;
+}
+.tprof__tab {
+  padding: 8px 0 11px; border-radius: 0; background: none; color: var(--ink-tertiary); font: 600 13.5px var(--font-sans);
+}
+.tprof__tab:hover { background: none; color: var(--ink-secondary); }
+.tprof__tab.is-current { background: none; color: var(--accent); box-shadow: inset 0 -2px 0 var(--highlight); }
+.tprof__tab .navicon { width: 15px; height: 15px; }
+.tprof__tab-num { background: var(--panel); border: 1px solid var(--rule-faint); color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.tprof__tab.is-current .tprof__tab-num { background: var(--panel); color: var(--accent); }
+/* "Working on": one quiet row, not a highlighted bar — it is a fact about the tabs, not an alert. */
+.tprof__ctx { background: var(--panel); border-color: var(--rule-soft); border-radius: var(--radius-card); padding: 8px 14px; }
+.tprof__ctx-label { font-size: 11px; letter-spacing: .12em; color: var(--ink-label); }
+
+/* The desk at /tailor: its frame. */
+.desk__topbar { justify-content: flex-end; min-height: 0; padding: 0; margin-bottom: var(--space-md); background: none; border: 0; box-shadow: none; }
+.desk__topbar .menubar__link { height: 34px; padding: 0 12px; border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--surface); }
+.desk__topbar .menubar__link > .navicon { display: inline-block; width: 15px; height: 15px; }
+.desk__topbar .menubar__items { gap: 6px; }
+.desk__hero { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1); padding: var(--space-2xl); }
+.desk__name { font-size: var(--size-h2); color: var(--ink-secondary); }
+.desk__chip { border-color: var(--rule-soft); border-radius: var(--radius-pill); padding: 2px 10px; font-weight: 600; color: var(--ink-secondary); }
+.desk__client, .desk__member { box-shadow: var(--shadow-1); }
+
+/* The status tiles (the desk's and Tailor Requests'): KPI cards, the status colour on the 3px top rule. */
+.trq__kpis { gap: var(--space-lg); }
+.trq__kpi {
+  padding: 14px 16px; border: 1px solid var(--rule-soft); border-top: 3px solid var(--accent);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+}
+.trq__kpi.is-in_progress { border-left-color: var(--rule-soft); border-top-color: var(--highlight); }
+.trq__kpi.is-quoted { border-left-color: var(--rule-soft); border-top-color: var(--good-ink); }
+.trq__kpi.is-done { border-left-color: var(--rule-soft); border-top-color: var(--warn-ink); }
+.trq__kpi.is-on { background: var(--panel); border-color: var(--accent); border-top-color: var(--accent); }
+.trq__kpi-hit::after { border-radius: var(--radius-card); }
+.trq__kpi dt { font-size: 11px; letter-spacing: .12em; color: var(--ink-label); }
+.trq__kpi dd { margin-top: 6px; font: 600 var(--size-display-3)/1.05 var(--font-serif); font-variant-numeric: tabular-nums; color: var(--ink-secondary); }
+.trq__card { box-shadow: var(--shadow-1); }
+
+/* A character: the hero is a panel, its figures in the body face, its tabs text tabs. */
+.cprof__hero { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1); padding: var(--space-2xl); }
+.cprof__name { font-weight: 600; color: var(--ink-secondary); letter-spacing: -.01em; }
+.cprof__stats { gap: 6px 22px; }
+.cprof__stats dt { font: 700 11px var(--font-sans); letter-spacing: .12em; color: var(--ink-label); }
+.cprof__stats dd { font: 600 14px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+.cprof__tabs { gap: 4px 22px; border-bottom: 1px solid var(--rule-soft); }
+.cprof__tabs .dhome__tab {
+  padding: 8px 0 11px; border-radius: 0; background: none; color: var(--ink-tertiary); font: 600 13.5px var(--font-sans);
+}
+.cprof__tabs .dhome__tab:hover { color: var(--ink-secondary); }
+.cprof__tabs .dhome__tab.is-current { background: none; color: var(--accent); box-shadow: inset 0 -2px 0 var(--highlight); }
+.cprof__card { border-color: var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1); }
+.cprof__card-photo { border-radius: 12px; }
+
+/* A garment specification: its header's character tag in the body face, as the look's chips (the fitting surface itself is untouched). */
+.spec-editor__mode-note { font: 600 11.5px var(--font-sans); letter-spacing: 0; color: var(--ink-secondary); }
