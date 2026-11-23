@@ -179,3 +179,42 @@ test('Courier Partners: preview36\'s head, the banner, then shipments as one-lin
     .every((el, i, all) => el !== null && (i === 0 || ((all[i - 1] as Element).compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)));
   expect(order, 'banner, then shipments, then couriers').toBe(true);
 });
+
+test('Inventory: Master Inventory with its count, every category tab counted, the status on each card, and the restock line', async ({ page, context }) => {
+  await signedIn(page, context, 'p36-inv');
+  await page.goto('/designer/inventory');
+  await pageReady(page);
+  for (const item of [
+    { name: 'Charcoal wool, 14 oz', category: 'fabric', unit: 'm', onHand: 18, reorderLevel: 5, note: 'Heavy 60in' },
+    { name: 'Oxblood lining silk', category: 'fabric', unit: 'm', onHand: 3, reorderLevel: 5, note: null },
+    { name: 'Domed brass buttons', category: 'button', unit: 'pc', onHand: 0, reorderLevel: 10, note: null },
+  ]) {
+    await post(page, '/api/inventory', { ...item, vendorId: null });
+  }
+  await page.reload();
+  await pageReady(page);
+
+  const head = page.getByTestId('inventory-head');
+  await expect(head.getByRole('heading', { level: 2 })).toHaveText('Master Inventory3 items');
+  await expect(head).toContainText('Every garment, fabric, trim, accessory and prop across all projects.');
+  // preview36's nine tabs, each with what the inventory holds — a tab with nothing in it reads 0, as read.
+  await expect(page.getByTestId('inventory-chip-all')).toContainText('3');
+  await expect(page.getByTestId('inventory-chip-fabric')).toHaveText('🧵 Fabrics 2');
+  await expect(page.getByTestId('inventory-chip-button')).toHaveText('🔘 Buttons 1');
+  await expect(page.getByTestId('inventory-chip-jewellery')).toHaveText('💍 Jewellery 0');
+  await expect(page.getByTestId('inventory-chip-other')).toHaveCount(0);
+
+  await expect(page.getByTestId('inventory-item')).toHaveCount(3);
+  await expect(page.locator('[data-testid="inventory-item"][data-status="out"] .pvo-inv__status')).toHaveText('Out');
+  await expect(page.locator('[data-testid="inventory-item"][data-status="low"] .pvo-inv__status')).toHaveText('Low Stock');
+  await expect(page.locator('[data-testid="inventory-item"][data-status="in_stock"]')).toContainText('18 m');
+  const restock = page.getByTestId('inventory-restock');
+  await expect(restock).toContainText('⚠ Restock needed:');
+  await expect(restock).toContainText('Domed brass buttons (out of stock)');
+  await expect(restock).toContainText('Oxblood lining silk (3 m left)');
+  await expect(restock).not.toContainText('Charcoal wool');
+
+  await page.getByTestId('inventory-chip-button').click();
+  await expect(page.getByTestId('inventory-item')).toHaveCount(1);
+  await expect(page.getByTestId('inventory-item')).toContainText('Domed brass buttons');
+});

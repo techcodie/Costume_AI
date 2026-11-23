@@ -2898,9 +2898,56 @@ button.stucomm__action { cursor: pointer; }
   .pvo-ship__acts { justify-content: flex-start; }
 }
 
+/* ── Inventory (preview36 `dw-inventory`, design 8252–8290: `.inv-master-tabs`, `.inv-grid`, `.inv-card`, the restock line) ── */
+.pvo-inv { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pvo-inv__tabs { display: flex; flex-wrap: wrap; gap: 5px; padding-bottom: 4px; }
+.pvo-inv__tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border: 1px solid var(--rule); border-radius: 9px; cursor: pointer;
+  font: 600 11.5px var(--font-serif); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); background: var(--panel);
+  transition: transform var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+}
+.pvo-inv__tab i { font-style: normal; }
+.pvo-inv__tab span { font: 600 11.5px var(--font-mono); font-variant-numeric: tabular-nums; }
+.pvo-inv__tab:is(:hover, :focus-visible) { border-color: var(--accent); transform: translateY(-1px); }
+/* The current tab: preview36 computes white on a 16% navy wash, about 1.6:1; the solid navy keeps it legible. */
+.pvo-inv__tab.is-on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.pvo-inv__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pvo-inv__card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--rule); border-radius: 13px; transition: transform var(--dur-2) var(--ease); }
+.pvo-inv__card:hover { transform: translateY(-2px); }
+.pvo-inv__img { position: relative; display: grid; place-items: center; height: 90px; overflow: hidden; background: var(--inset); }
+.pvo-inv__img img { width: 100%; height: 100%; object-fit: cover; }
+.pvo-inv__img .lineart { max-height: 70px; }
+.pvo-inv__status {
+  position: absolute; top: 8px; right: 8px; padding: 2px 6px; border-radius: 5px; font: 700 9px var(--font-sans); letter-spacing: .03em;
+  color: var(--ink); background: color-mix(in srgb, var(--good-ink) 30%, var(--surface));
+}
+.pvo-inv__status.is-low { background: color-mix(in srgb, var(--highlight) 45%, var(--surface)); }
+.pvo-inv__status.is-out { color: var(--on-accent); background: var(--warn-ink); }
+.pvo-inv__body { display: flex; flex-direction: column; flex: 1 1 auto; padding: 10px; min-width: 0; }
+.pvo-inv__body > b { font: 700 12px/1.2 var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
+.pvo-inv__body > small { margin-top: 2px; font-size: 10.5px; color: var(--ink-label); overflow-wrap: anywhere; }
+.pvo-inv__stock {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--rule);
+  font-size: 10.5px;
+}
+.pvo-inv__stock span { min-width: 0; color: var(--ink-label); overflow-wrap: anywhere; }
+.pvo-inv__stock b { flex: 0 0 auto; font: 700 11.5px var(--font-mono); color: var(--ink-secondary); }
+.pvo-inv__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 8px; }
+/* "⚠ Restock needed": a soft ochre note after the cards. */
+.pvo-inv__restock {
+  margin: 0; padding: 9px 12px; font-size: 11.5px; line-height: 1.55; color: var(--ink-label);
+  background: color-mix(in srgb, var(--highlight) 6%, transparent); border: 1px solid color-mix(in srgb, var(--highlight) 20%, transparent); border-radius: 9px;
+}
+.pvo-inv__restock b { color: var(--highlight-ink); }
+.pvo-inv__restock a { font-weight: 600; color: var(--accent-hover); }
+@media (max-width: 1100px) { .pvo-inv__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .pvo-inv__grid { grid-template-columns: minmax(0, 1fr); } }
+
 /* ── the block's last rule: nothing of it moves under reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .pvo-new__menu { animation: none; }
   .pvo-new__choice { transition: none; }
   .pvo-new__choice:is(:hover, :focus-visible) { transform: none; }
+  .pvo-inv__tab, .pvo-inv__card { transition: none; }
+  .pvo-inv__tab:is(:hover, :focus-visible), .pvo-inv__card:hover { transform: none; }
 }
