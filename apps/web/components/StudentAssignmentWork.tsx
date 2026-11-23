@@ -79,6 +79,8 @@ function DraftEditor({ rows, onChange, readOnly, status, title, onImport }: {
   const page = useRef<HTMLDivElement>(null);
   const focus = useRef<{ id: string; caret: number } | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
+  /* A move between lines changes nothing in the draft, so it asks for focus without a save. */
+  const [moved, setMoved] = useState(0);
   const words = useMemo(() => rows.reduce((n, r) => n + (r.text.match(/\S+/g)?.length ?? 0), 0), [rows]);
 
   // Each line grows with its text; then the line asked for gets the caret.
@@ -95,7 +97,7 @@ function DraftEditor({ rows, onChange, readOnly, status, title, onImport }: {
     el.focus();
     const at = Math.min(want.caret, el.value.length);
     el.setSelectionRange(at, at);
-  }, [rows]);
+  }, [rows, moved]);
 
   const set = (id: string, patch: Partial<Row>): void => onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const at = (id: string): number => rows.findIndex((r) => r.id === id);
@@ -133,13 +135,13 @@ function DraftEditor({ rows, onChange, readOnly, status, title, onImport }: {
       e.preventDefault();
       const prev = rows[i - 1] as Row;
       focus.current = { id: prev.id, caret: prev.text.length };
-      onChange([...rows]);
+      setMoved((m) => m + 1);
       return;
     }
     if (e.key === 'ArrowDown' && el.selectionEnd === el.value.length && i < rows.length - 1) {
       e.preventDefault();
       focus.current = { id: (rows[i + 1] as Row).id, caret: 0 };
-      onChange([...rows]);
+      setMoved((m) => m + 1);
     }
   };
 
@@ -162,7 +164,6 @@ function DraftEditor({ rows, onChange, readOnly, status, title, onImport }: {
           <select
             className="pid__select" data-testid="draft-line-style" disabled={readOnly || currentRow === null}
             value={currentRow?.type ?? 'action'}
-            onMouseDown={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
             onChange={(e) => {
               if (currentRow === null) return;
               focus.current = { id: currentRow.id, caret: currentRow.text.length };
@@ -314,7 +315,24 @@ export function AssignmentWork({ assignmentId, title, brief, read, setRead, read
     return true;
   }, [assignmentId, setRead]);
 
-  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+  /*
+   * Leaving the draft — opening a scene — sends what is still waiting to be
+   * saved, and hands those lines to the page, so the draft shown on the way
+   * back is the one typed, not the one last saved.
+   */
+  const latest = useRef(read);
+  latest.current = read;
+  useEffect(() => () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    const snapshot = pending.current;
+    if (snapshot === null || locked) return;
+    const lines = snapshot.map(({ type, text }) => ({ type, text }));
+    void fetch(`/api/assignments/${assignmentId}/draft`, {
+      method: 'PUT', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lines }),
+    }).catch(() => undefined);
+    const r = latest.current;
+    setRead({ ...r, draft: r.draft === null ? { lines, scenes: null, parsedAt: null, parserVersion: null, updatedAt: null } : { ...r.draft, lines } });
+  }, [assignmentId, locked, setRead]);
 
   const change = (next: Row[]): void => {
     setRows(next);
