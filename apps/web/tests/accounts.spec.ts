@@ -18,15 +18,16 @@
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { GROUPS, PORTAL_GROUP } from '../lib/nav';
+import { GROUPS, PORTAL_GROUP, WORKSHOP_GROUP } from '../lib/nav';
 import { visibleNavKeys } from '../lib/role-nav';
 import { withOwner } from './moodboard-helpers';
 
 const PASSWORD = 'tissue silk organza 2026';
 const MAILPIT = `http://localhost:${process.env['MAILPIT_UI_PORT'] ?? '8025'}`;
 const SIDEBAR_KEYS = new Set(GROUPS.flatMap((g) => g.items.map((i) => i.key)));
-/** A role with a portal also draws PORTAL_GROUP (Update 5, Prompt 8); a designer never does, so its count is still SIDEBAR_KEYS.size. */
-const DRAWN_KEYS = new Set([...SIDEBAR_KEYS, ...PORTAL_GROUP.items.map((i) => i.key)]);
+/** A role with a portal also draws PORTAL_GROUP (Update 5, Prompt 8), and a tailor's own account WORKSHOP_GROUP (D34);
+ *  a designer draws neither, so its count is still SIDEBAR_KEYS.size. */
+const DRAWN_KEYS = new Set([...SIDEBAR_KEYS, ...PORTAL_GROUP.items.map((i) => i.key), ...WORKSHOP_GROUP.items.map((i) => i.key)]);
 
 /**
  * What a role's sidebar draws, as far as the sidebar holds them: read from lib/role-nav.ts, never a copy.
