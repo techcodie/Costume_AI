@@ -13,8 +13,8 @@
  * floating helper show that the first set lacked — clipboard, coat, compass,
  * dress, factory, gear, handshake, house, ice, pencil, printer, rocket,
  * studio microphone, technologist, triangular ruler and writing hand (the
- * Default skin tone where an emoji has several) — and three for the tailor's
- * and the student's menus: newspaper, memo and balance scale.
+ * Default skin tone where an emoji has several) — and four for the menus'
+ * entries: newspaper, memo, balance scale and star.
  *
  * WHERE THEY GO: the Menu bar, the sidebar's items (each in a tinted tile, as
  * preview36 draws them), the sign-in's "Inside the studio" row, role cards,
