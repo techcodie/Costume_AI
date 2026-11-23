@@ -239,6 +239,30 @@
 }
 .button--gold:hover:not(:disabled) { background: var(--pill-gold-bg); filter: brightness(1.03); box-shadow: 0 10px 24px -10px rgba(196, 138, 44, .9); }
 
+/* ── a button on a phone (before the deploy, 23 November 2026) ─────────────
+ * Below 700px a label longer than its row wraps inside the button, which grows
+ * to hold it, instead of pushing the page sideways; a label that fits keeps its
+ * one line and the 40px (36px compact) above. Desktop widths are untouched: a
+ * wrapping button in a crowded desktop row would share the shrinking with its
+ * neighbours and break where it never had to. Placed here, before the screens'
+ * own rules, so a screen that sizes its buttons still wins. Undone for the two
+ * places that meant one line or a size: the file chooser's ellipsis, and the
+ * families' 40px actions (whose own 30px minimum predates the fixed height). */
+@media (max-width: 700px) {
+  .button { max-width: 100%; height: auto; min-height: 40px; padding-block: 8px; white-space: normal; }
+  .button--sm, .button--small { min-height: 36px; padding-block: 6px; }
+  .psu__file-btn { max-width: 160px; white-space: nowrap; }
+  .sizes-family__actions .button { min-height: 40px; }
+  /* Scene Studio's stale-parse banner: the words keep the first row, the two buttons wrap beneath them. */
+  .stale-banner { flex-wrap: wrap; }
+  .stale-banner__body { flex: 1 1 12rem; }
+  .stale-banner .button { white-space: normal; }
+}
+/* A finger keeps its 44px target (ux.css), which the minimum above would otherwise undercut. */
+@media (max-width: 700px) and (pointer: coarse) {
+  .button { min-height: var(--tap-target); }
+}
+
 /* ── chips and pills: 28px, a pill's corners, 12.5px Inter 600 ──────────── */
 .chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 11px;
