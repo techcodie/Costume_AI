@@ -499,18 +499,7 @@
 .pageshell__purpose { margin: var(--space-sm) 0 0; font-size: 13px; color: var(--ink-tertiary); max-width: 72ch; }
 .pageshell__actions { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
 
-/* The next step: a quiet text link at the foot. */
-.pageshell__next {
-  display: flex; align-items: center; gap: var(--space-md); justify-content: flex-end;
-  margin: var(--space-3xl) 0 var(--space-xl) auto; padding: var(--space-sm) 0;
-  color: var(--ink-secondary); text-decoration: none; width: fit-content; font-size: 13px;
-}
-.pageshell__next:hover { color: var(--accent-hover); text-decoration: underline; }
-.pageshell__next-label {
-  font-family: var(--font-sans); font-size: 10.5px; font-weight: 700; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--nav-meta-dim);
-}
-.pageshell__next-name { font-weight: 600; }
+/* The next step: moved to app/look.css ("The look, more cinematic and calmer", 23 Nov 2026). */
 
 /* ── help ───────────────────────────────────────────────────────────────── */
 .help__button { display: inline-flex; align-items: center; gap: var(--space-sm); }
@@ -556,44 +545,7 @@
 }
 .term:hover .term__tip, .term:focus .term__tip, .term:focus-within .term__tip { opacity: 1; visibility: visible; }
 
-/* ── command palette ──────────────────────────────────────────────────────── */
-.cmdk { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: center; align-items: flex-start; }
-.cmdk__scrim { position: absolute; inset: 0; background: var(--overlay-scrim); }
-.cmdk__dialog {
-  position: relative; margin-top: 12vh; width: min(640px, calc(100vw - 2 * var(--space-xl)));
-  background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--accent);
-  border-radius: var(--radius); box-shadow: var(--overlay-shadow); color: var(--ink-body);
-}
-.cmdk__field {
-  display: flex; align-items: center; gap: var(--space-md); padding: var(--space-md) var(--space-lg);
-  border-bottom: 1px solid var(--rule); color: var(--ink-tertiary);
-}
-.cmdk__input {
-  flex: 1; min-width: 0; border: 0; background: transparent; outline: none;
-  font-family: var(--font-sans); font-size: var(--size-title); color: var(--ink); padding: var(--space-md) 0;
-}
-.cmdk__kbd {
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
-  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp); padding: 0 var(--space-sm);
-}
-.cmdk__list { list-style: none; margin: 0; padding: var(--space-sm); max-height: min(420px, 55vh); overflow-y: auto; }
-.cmdk__option {
-  display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: var(--space-lg);
-  padding: var(--space-md) var(--space-lg); border-radius: var(--radius); cursor: pointer;
-}
-.cmdk__option.is-active { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--accent); }
-.cmdk__kind {
-  font-family: var(--font-sans); font-size: 10.5px; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--ink-label); font-weight: 700;
-}
-.cmdk__label { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmdk__detail { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); white-space: nowrap; }
-.cmdk__status { padding: var(--space-md) var(--space-lg); font-size: var(--size-meta); color: var(--ink-tertiary); border-top: 1px solid var(--rule); }
-.cmdk__status:empty { display: none; }
-@media (max-width: 767px) {
-  .cmdk__option { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
-  .cmdk__dialog { margin-top: var(--space-xl); }
-}
+/* ── command palette: moved to app/look.css ("The look, more cinematic and calmer", 23 Nov 2026) ── */
 
 /* ── home: first run, checklist, continue ─────────────────────────────────── */
 .home__start { border-top: 3px solid var(--accent); }

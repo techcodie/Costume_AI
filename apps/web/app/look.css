@@ -1211,3 +1211,172 @@ a.phw__card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
   .sguide__title { white-space: normal; }
   .sguide__line { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 }
+
+/* ── the connected pieces (Prompt 15), in the look's shapes ──────────────────
+ * Moved here from parity.css and ux.css, where they kept the earlier shapes
+ * and only took the new colours. Each is one of look.css's pieces: a record is
+ * a chip, the Connected rail and Needs you are panels with kicker headings and
+ * counts in pills, the next step is a pill with a navy arrow, and the ⌘K
+ * palette is a dialog — its current row lit with the gold bar, not the
+ * warning colour it used to borrow. */
+
+/* A record as a chip: its icon and its name, linked by identity; a removed one unlinked. */
+.echip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; min-height: 28px;
+  padding: 0 11px 0 8px; border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--surface);
+  color: var(--ink-secondary); font: 600 12.5px/1.25 var(--font-sans); text-decoration: none;
+  transition: border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.echip > .navicon { width: 14px; height: 14px; color: var(--highlight-ink); }
+a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(--accent); }
+.echip__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.echip--removed, .echip--unread, .echip--loading { color: var(--ink-muted); background: var(--inset); border-style: dashed; font-weight: 500; }
+.echip--removed > .navicon, .echip--unread > .navicon, .echip--loading > .navicon { color: var(--ink-muted); }
+
+/* The Connected rail: beside a hub page from 1280px, sticky, 300px; beneath it below that. */
+.conn { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
+.conn__main { min-width: 0; }
+.conn__rail {
+  display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; padding: var(--space-xl);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1);
+}
+@media (min-width: 1280px) {
+  .conn { grid-template-columns: minmax(0, 1fr) 300px; }
+  .conn__rail { position: sticky; top: var(--space-md); max-height: calc(100vh - 2 * var(--space-md)); overflow-y: auto; }
+}
+/* A wide workspace keeps its width: its rail stays beneath it at every width
+   (ConnectedLayout's `below` — the specification's fitting canvas). */
+@media (min-width: 1280px) {
+  .conn.conn--below { grid-template-columns: minmax(0, 1fr); }
+  .conn.conn--below > .conn__rail { position: static; max-height: none; overflow-y: visible; }
+}
+.conn__heading { margin: 0; font: 600 var(--size-h3)/1.2 var(--font-serif); color: var(--ink-secondary); }
+.conn__section { display: flex; flex-direction: column; gap: var(--space-md); padding-top: var(--space-lg); border-top: 1px solid var(--rule-faint); }
+.conn__title {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0;
+  font: 700 11px/1.2 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label);
+}
+.conn__count, .needs__count {
+  min-width: 22px; padding: 1px 8px; border-radius: var(--radius-pill); text-align: center;
+  background: var(--panel); border: 1px solid var(--rule-faint);
+  font: 600 11px/1.5 var(--font-sans); letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--ink-secondary);
+}
+.conn__items { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.conn__item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.conn__detail { font-size: var(--size-micro); color: var(--ink-tertiary); }
+.conn__fact { font-size: var(--size-meta); color: var(--ink); overflow-wrap: anywhere; }
+.conn__none, .conn__unread, .conn__loading { margin: 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.conn__unread--all { display: flex; align-items: center; gap: 8px; }
+.conn__all { align-self: flex-start; font: 600 var(--size-meta) var(--font-sans); color: var(--accent); text-decoration: none; }
+.conn__all:hover { text-decoration: underline; text-underline-offset: 3px; }
+.conn__totals { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.conn__total { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; font-size: var(--size-meta); }
+.conn__total dt { color: var(--ink-tertiary); }
+.conn__total dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+
+/* An actor's own page: what they play, their body, their families — one card each. */
+.actr { display: flex; flex-direction: column; gap: var(--space-xl); min-width: 0; }
+.actr__block {
+  display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-xl);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+}
+.actr__title { margin: 0; font: 600 var(--size-h3)/1.2 var(--font-serif); color: var(--ink-secondary); }
+.actr__list { display: flex; flex-direction: column; gap: var(--space-md); margin: 0; padding: 0; list-style: none; }
+.actr__detail { font-size: var(--size-meta); color: var(--ink-tertiary); }
+.actr__notes, .actr__hint, .actr__none { margin: 0; font-size: var(--size-meta); color: var(--ink-body); }
+
+/* Needs you: what is waiting, each with where and since when; a failed source says so in its place. */
+.needs {
+  display: flex; flex-direction: column; gap: var(--space-lg); padding: var(--space-xl);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1);
+}
+.needs--compact { gap: var(--space-md); padding: var(--space-md) 0; background: none; border-width: 0 0 1px; border-color: var(--rule-faint); border-radius: 0; box-shadow: none; }
+.needs__title { margin: 0; font: 600 var(--size-h3)/1.2 var(--font-serif); color: var(--ink-secondary); }
+.needs--compact .needs__title { font-size: var(--size-body); }
+.needs__source { display: flex; flex-direction: column; gap: 6px; }
+.needs__source-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0;
+  font: 700 11px/1.2 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label);
+}
+.needs__items { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.needs__item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--size-meta); }
+.needs__what { color: var(--ink); font-weight: 600; }
+.needs__where, .needs__since, .needs__label { color: var(--ink-tertiary); font-size: var(--size-micro); }
+.needs__nothing, .needs__unread, .needs__more { margin: 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.needs__link { font-weight: 600; color: var(--accent); }
+
+/* A production's activity: newest first, who and when, the record's chip — or "<Noun> removed". */
+.actv { display: flex; flex-direction: column; gap: var(--space-lg); }
+.actv__filters { display: flex; flex-wrap: wrap; gap: var(--space-lg); }
+.actv__filters label { display: flex; flex-direction: column; gap: 4px; font: 600 12px var(--font-sans); color: var(--ink-label); }
+.actv__list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.actv__row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 2px;
+  border-bottom: 1px solid var(--rule-faint); font-size: var(--size-meta);
+}
+.actv__at { min-width: 9.5rem; font: 500 var(--size-micro) var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink-tertiary); }
+.actv__who { font-weight: 600; color: var(--ink-secondary); }
+.actv__summary { color: var(--ink-body); overflow-wrap: anywhere; }
+.actv__none { margin: 0; color: var(--ink-tertiary); font-size: var(--size-meta); }
+
+/* Breadcrumbs from the registry: Production › Character › Costume, as the page's own crumbs. */
+.etrail__list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--space-md); padding: 0; list-style: none; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.etrail__step { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.etrail__sep { color: var(--rule-strong); }
+.etrail__here { color: var(--ink-secondary); font-weight: 600; }
+
+/* The next step: a pill at the foot — its kicker in the label ink, the page's name, a navy arrow. */
+.pageshell__next {
+  display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 44px;
+  margin: var(--space-3xl) 0 var(--space-xl) auto; padding: 0 6px 0 16px;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--surface); box-shadow: var(--shadow-1);
+  color: var(--ink-secondary); font: 600 13.5px var(--font-sans); text-decoration: none;
+  transition: border-color var(--dur-2) var(--ease);
+}
+.pageshell__next:hover { border-color: var(--accent); color: var(--accent); }
+.pageshell__next-label { font: 700 11px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
+.pageshell__next-name { font-weight: 600; }
+.pageshell__next > .navicon {
+  width: 32px; height: 32px; padding: 8px; border-radius: 50%; background: var(--accent); color: var(--on-accent);
+  transition: transform var(--dur-2) var(--ease);
+}
+.pageshell__next:hover > .navicon { transform: translateX(3px); }
+
+/* The ⌘K palette: one dialog in the look — a search field, results with kicker kinds, the current row lit gold. */
+.cmdk { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: center; align-items: flex-start; }
+.cmdk__scrim { position: absolute; inset: 0; background: var(--overlay-scrim); animation: look-scrim-in var(--dur-2) var(--ease) both; }
+.cmdk__dialog {
+  position: relative; margin-top: 12vh; width: min(640px, calc(100vw - 2 * var(--space-xl))); overflow: hidden;
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-3);
+  color: var(--ink-body); animation: look-dialog-in var(--dur-2) var(--ease) both;
+}
+.cmdk__field { display: flex; align-items: center; gap: 10px; padding: 4px var(--space-xl); border-bottom: 1px solid var(--rule-faint); color: var(--ink-tertiary); }
+/* The field is the dialog's one control: its focus is the rule under it turning navy, not a ring inside the dialog. */
+.cmdk__field:focus-within { border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
+.cmdk__input:focus-visible { box-shadow: none; }
+.cmdk__input {
+  flex: 1; min-width: 0; padding: 14px 0; border: 0; background: transparent; outline: none;
+  font: 400 var(--size-title) var(--font-sans); color: var(--ink);
+}
+.cmdk__kbd {
+  padding: 2px 7px; border: 1px solid var(--rule-soft); border-radius: 6px; background: var(--panel);
+  font: 600 11px var(--font-sans); color: var(--ink-tertiary);
+}
+.cmdk__list { list-style: none; margin: 0; padding: 6px; max-height: min(420px, 55vh); overflow-y: auto; }
+.cmdk__option {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: var(--space-lg);
+  min-height: 40px; padding: var(--space-md) var(--space-lg); border-radius: 10px; cursor: pointer;
+}
+.cmdk__option.is-active { background: var(--panel); box-shadow: inset 3px 0 0 var(--highlight); }
+.cmdk__kind { font: 700 10.5px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
+.cmdk__label { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk__detail { font-size: var(--size-micro); font-variant-numeric: tabular-nums; color: var(--ink-tertiary); white-space: nowrap; }
+.cmdk__status { padding: 10px var(--space-xl); font-size: var(--size-meta); color: var(--ink-tertiary); border-top: 1px solid var(--rule-faint); }
+.cmdk__status:empty { display: none; }
+@media (max-width: 767px) {
+  .cmdk__option { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+  .cmdk__dialog { margin-top: var(--space-xl); }
+}
+/* The palette arrives by moving, its scrim by fading: no words are ever half-transparent. */
+@keyframes look-scrim-in { from { opacity: 0; } }
+@keyframes look-dialog-in { from { transform: translateY(-8px) scale(.985); } }
