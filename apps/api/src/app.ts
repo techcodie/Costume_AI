@@ -126,6 +126,7 @@ import { registerBillingForms } from './routes/billing-forms.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
 import { registerStudents } from './routes/students.js';
+import { registerAssignmentDrafts } from './routes/assignment-drafts.js';
 import { registerTalentMarket } from './routes/talent-market.js';
 import { registerSections } from './routes/sections.js';
 import { registerProjects } from './routes/projects.js';
@@ -914,6 +915,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerBillingForms(app, orgRoute, storage);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
+  // The students section as preview36 draws it: an assignment's draft, its parsed scenes and the costume plan (0139).
+  registerAssignmentDrafts(app, orgRoute);
   registerTalentMarket(app, orgRoute, storage);
   registerSections(app, orgRoute, storage);
   // PROPOSAL — the one delete path, with its audit row. Migration 0078.
