@@ -92,7 +92,8 @@ test('J.2 a production house decides: the proposal sent, accepted from Needs you
     await expect(page.getByTestId('proposal-status')).toHaveAttribute('data-status', 'accepted');
     await expect(page.getByTestId('proposal-status')).toHaveText('Accepted by Harbourside Pictures');
 
-    // 4 · The house approves a look from the portal, as its own role.
+    // 4 · The house approves a look from the portal, as its own role — on its workspace's Looks tab (preview36 completion).
+    await house.page.getByTestId('house-tab-looks').click();
     const look = house.page.locator(`[data-testid="lrv-look"][data-look="${w.gown}"]`);
     await look.click();
     await expect(house.page.getByTestId('lrv-review')).toHaveAttribute('data-look', w.gown);
