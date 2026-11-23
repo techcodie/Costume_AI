@@ -20,10 +20,13 @@
  * appears on every production in the organisation. `apps/api` makes the same
  * argument for element categories.
  *
- * NO INVENTED NUMBERS. A type nothing uses renders "no productions yet" rather
- * than a zero, and a type the database has disabled says so rather than being
- * hidden — a term somebody may still see on an older production is not the
- * same as a term that was never offered.
+ * NO INVENTED NUMBERS. A type nothing uses says "none yet" on its tile rather
+ * than a zero, and a type the database has disabled says "No longer offered"
+ * rather than being hidden — a term somebody may still see on an older
+ * production is not the same as a term that was never offered.
+ *
+ * preview36 completion: the vocabulary is drawn as the design's tiles
+ * (components/ContentTypeTiles.tsx), and 0136 adds the design's four formats.
  */
 import { ContentTypeTiles } from '../../components/ContentTypeTiles';
 import { InspirationBoard } from '../../components/InspirationBoard';
