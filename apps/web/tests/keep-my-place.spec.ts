@@ -95,6 +95,10 @@ test('a sign-in opens on the production last switched to, on any device', async 
       values (${ORG}, ${USER}, 'context.project', ${sql.json({ projectId: second })}, ${USER})
       on conflict (org_id, user_id, key) do update set value = excluded.value`;
     await page.goto('/sign-in?next=%2Fprojects');
+    // Prompt 18: the sign-in asks who you are first, and the form follows the choice.
+    await expect(page.locator('[data-testid="account-form"][data-state="roles"][data-hydrated="true"]')).toBeVisible({ timeout: 30_000 });
+    await page.locator('[data-testid="account-role"][data-role="designer"]').click();
+    await expect(page.locator('[data-testid="account-form"][data-state="form"][data-hydrated="true"]')).toBeVisible();
     await page.getByTestId('sign-in-email').fill('e2e@costume.test');
     await page.getByTestId('sign-in-password').fill('e2e-sign-in-password');
     await page.getByTestId('sign-in-submit').click();
