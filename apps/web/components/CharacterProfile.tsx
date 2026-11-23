@@ -40,10 +40,13 @@ export function CharacterLibrary({ characters, profiles }: { characters: Charact
   /* Update 5, Prompt 15g: the search and the gender filter live in the URL
      (`?q=&gender=`), so Back returns to the same list and a filtered roster can
      be shared as a link. The field keeps its own state while typing; the URL
-     follows it (replace, never push: a filter refines this place). */
+     follows it (replace, never push: a filter refines this place). The
+     browser's own replaceState, which Next's router follows: the list is
+     filtered here, so a router navigation asked the server for the page again
+     on every keystroke, and a reload before it answered restored the filter
+     before last. */
   const params = useSearchParams();
   const pathname = usePathname();
-  const listRouter = useRouter();
   const startGender = params.get('gender');
   const [query, setQueryState] = useState(params.get('q') ?? '');
   const [gender, setGenderState] = useState<Gender | 'none' | 'all'>(
@@ -54,7 +57,7 @@ export function CharacterLibrary({ characters, profiles }: { characters: Charact
     if (q === '') next.delete('q'); else next.set('q', q);
     if (g === 'all') next.delete('gender'); else next.set('gender', g);
     const qs = next.toString();
-    listRouter.replace(qs === '' ? pathname : `${pathname}?${qs}`, { scroll: false });
+    window.history.replaceState(null, '', qs === '' ? pathname : `${pathname}?${qs}`);
   };
   const setQuery = (v: string): void => { setQueryState(v); writeUrl(v, gender); };
   const setGender = (g: Gender | 'none' | 'all'): void => { setGenderState(g); writeUrl(query, g); };
