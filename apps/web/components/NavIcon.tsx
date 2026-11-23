@@ -113,10 +113,12 @@ const PATHS: Record<string, string> = {
   play: 'M8 5v14l11-7z',
 };
 
-/** A tailor account's Workshop group draws the desk's own icons (DeskNav) — preview36 completion. */
+/** A tailor account's Workshop group draws the desk's own icons (DeskNav) — preview36 completion.
+ *  A freelancer's and crew's Home is the house (navigation as preview36). */
 const ALIAS: Record<string, string> = {
   'tailor-desk': 'tailor-requests', 'desk-clientele': 'dh-clients', 'desk-gallery': 'library',
   'desk-vendors': 'dh-vendors', 'desk-proposals': 'reports', 'desk-team': 'people',
+  'role-home': 'dashboard',
 };
 
 export function NavIcon({ name, size = 16 }: {

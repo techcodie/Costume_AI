@@ -12,27 +12,28 @@ import { seedOrg, useSession } from './fixtures';
 
 test.describe("the navigation is the design's", () => {
   /*
-   * MY SPACE / DESIGN STUDIO / OPERATIONS / RESOURCES / INSPIRATION are
-   * preview36's own groups for the costume designer, as the page draws them
-   * once every layer has run (layers 26, 30, 31 and 34). Dashboard left the
-   * designer's menu in layer 26 and is a tab page of Designer House; Clients,
-   * Vendors and the Create screens moved out of the Menu bar into Resources and
-   * Design Studio. Every page that left the sidebar is a tab on its parent
-   * (Cast & Mood, Costume Workspace, Summary, Revision History, Dashboard) or
-   * an entry in the Menu bar (Embroidery Studio, Design Requests), so nothing
-   * that existed became unreachable. Read from the inventory itself, so a
-   * regroup is reviewed here. Size Universe joined with its page (Update 5,
-   * Prompt 13f), right after Sizes & Measurements; the Discussion room
-   * joined with its page (Phase 3), and in Phase 7 the Image workspace and
-   * Video transcription with theirs, each last in its group as the design adds it.
+   * MY SPACE / DESIGN STUDIO / CREATE / OPERATIONS / RESOURCES / INSPIRATION
+   * are preview36's own groups for the costume designer, as the page draws
+   * them once every layer has run (layers 26, 30, 31 and 34) — labels
+   * included. Dashboard left the designer's menu in layer 26 and is a tab page
+   * of Designer House; Clients, Vendors and the Create screens moved out of the
+   * Menu bar into Resources and Design Studio. Every page that left the sidebar
+   * or the Menu bar is a tab on its parent (Cast & Mood, Costume Workspace,
+   * Summary, Revision History, Dashboard, Embroidery Studio under Design &
+   * styling, Design Requests under Mood board), so nothing that existed became
+   * unreachable. Read from the inventory itself, so a regroup is reviewed here;
+   * `preview36-sidebar.spec.ts` holds the rendered sidebar to the rendered
+   * preview, role by role. Video transcription is third in My Space, after
+   * Tailor Requests, where preview36's last layer puts it (18219–18221).
    */
-  test('the groups are My Space, Design Studio, Operations, Resources and Inspiration', async () => {
-    expect(GROUPS.map((g) => g.label)).toEqual(['My Space', 'Design Studio', 'Operations', 'Resources', 'Inspiration']);
+  test('the groups are My Space, Design Studio / Create, Operations, Resources and Inspiration', async () => {
+    expect(GROUPS.map((g) => g.label)).toEqual(['My Space', 'Design Studio / Create', 'Operations', 'Resources', 'Inspiration']);
+    // The label changed; the group's identity (its fold and its test ids) did not.
+    expect(GROUPS.map((g) => g.slug ?? null)).toEqual([null, 'design-studio', null, null, null]);
     const keysOf = (label: string): string[] =>
       GROUPS.find((g) => g.label === label)?.items.map((i) => i.key) ?? [];
-    // Size Universe right after Sizes & Measurements, as preview36 places it (Update 5, Prompt 13f).
-    expect(keysOf('My Space')).toEqual(['designer', 'tailor-requests', 'projects', 'scene', 'characters', 'sizes', 'size-universe', 'discussion', 'budget-overview', 'transcription']);
-    expect(keysOf('Design Studio')).toEqual([
+    expect(keysOf('My Space')).toEqual(['designer', 'tailor-requests', 'transcription', 'projects', 'scene', 'characters', 'sizes', 'size-universe', 'discussion', 'budget-overview']);
+    expect(keysOf('Design Studio / Create')).toEqual([
       'content-studio', 'merchandise', 'moodboard', 'dh-moodboards', 'dh-made-to-measure', 'dh-styling', 'dh-tech-packs', 'dh-measurements',
     ]);
     expect(keysOf('Operations')).toEqual(['billing', 'couriers', 'inventory', 'patterns', 'report-library']);
@@ -40,13 +41,13 @@ test.describe("the navigation is the design's", () => {
     expect(keysOf('Inspiration')).toEqual(['content', 'settings']);
     // No group starts folded: every page stays one click away until the viewer folds one.
     expect(GROUPS.filter((g) => g.collapsed === true)).toEqual([]);
-    // The design's labels, exactly, where they make no claim the app cannot keep.
+    // The design's labels, exactly, where they make no claim the app cannot keep — "Pinterest board" is the teacher's name for the board page.
     const nameOf = (key: string): string | undefined =>
       GROUPS.flatMap((g) => g.items).find((i) => i.key === key)?.name;
-    expect([nameOf('designer'), nameOf('content-studio'), nameOf('houses'), nameOf('report-library'), nameOf('vendors'), nameOf('dh-articles')])
-      .toEqual(['Designer House', 'My Canvas', 'Production House Directory', 'Reports', 'Tailor Network', 'Articles & knowledge']);
-    // And where they would make one: no Pinterest sync, no 3D render.
-    expect([nameOf('dh-moodboards'), nameOf('dh-styling')]).toEqual(['All boards', 'Design & styling']);
+    expect([nameOf('designer'), nameOf('content-studio'), nameOf('houses'), nameOf('report-library'), nameOf('vendors'), nameOf('dh-articles'), nameOf('dh-moodboards')])
+      .toEqual(['Designer House', 'My Canvas', 'Production House Directory', 'Reports', 'Tailor Network', 'Articles & knowledge', 'Pinterest board']);
+    // And the one place it would make one: no 3D render (D45).
+    expect(nameOf('dh-styling')).toBe('Design & styling');
   });
 
   /*
@@ -91,12 +92,14 @@ test.describe("the navigation is the design's", () => {
     ['/designer/clients', 'dh-clients'],
     ['/designer/vendors', 'dh-vendors'],
     ['/designer/articles', 'dh-articles'],
+    // Tabs of the page they belong to since navigation followed preview36: their parent is lit.
+    ['/embroidery', 'dh-styling'],
+    ['/design-requests', 'moodboard'],
+    ['/library', 'dh-articles'],
   ];
 
   /* Menu bar routes light their dropdown (by its current entry) or their link. */
   const MENU_LIT: readonly (readonly [string, string])[] = [
-    ['/design-requests', 'menu-create'],
-    ['/embroidery', 'menu-create'],
     ['/designer/closet', 'menu-library'],
     ['/designer/brands', 'menu-library'],
     ['/marketplace', 'workspace-marketplace'],

@@ -4,12 +4,12 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { CARRIES_SCRIPT, GROUPS, PORTAL_GROUP, WORKSHOP_GROUP, sidebarKeyFor, type NavCounts } from '../lib/nav';
+import { CARRIES_SCRIPT, GROUPS, currentIn, groupSlug, type NavCounts } from '../lib/nav';
 import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
 import { SidebarCareButton, SidebarCareLine } from './SidebarCare';
-import { visibleNavKeys } from '../lib/role-nav';
+import { ROLE_SIDEBARS, sidebarFor } from '../lib/role-nav';
 import { ThemePicker } from './ThemePicker';
 
 /**
@@ -41,26 +41,31 @@ import { ThemePicker } from './ThemePicker';
  *
  * ── preview36: SWATCHES, A RAIL ON DEMAND, GROUPS THAT FOLD ──
  *
- * The theme swatches sit above + New Project (layer 31). A wide screen can
- * fold the rail to icons with the button beside the brand (layer 33), and each
+ * The theme swatches sit above + New Project (layer 31), as preview36's
+ * rendered sidebar still draws them for every role: its six, and the app's
+ * seventh, Marigold, the new look (Update 4, Phase 9). A wide screen can fold
+ * the rail to icons with the button beside the brand (layer 33), and each
  * group folds under its label (layer 34). Both are this browser's preference:
  * `THEME_BOOT` in the root layout sets `data-nav` and `data-nav-folds` on
  * <html> before the first paint, and the CSS below hides a folded group's
  * items, so a folded group does not flash open on load. A folded group still
  * shows itself while you are on one of its pages: a fold never hides where
  * you are.
+ *
+ * ── WHOSE LIST ──
+ *
+ * The groups are the account's role's, from lib/role-nav.ts (`sidebarFor`):
+ * GROUPS for a designer, preview36's own list for every other role, cut down
+ * to what a guest's token reaches for a guest.
  */
 
-/** The slug a group is known by in `data-nav-folds` and in its test ids. */
-function slugOf(label: string): string {
-  return label.toLowerCase().replace(/[^a-z]+/g, '-');
-}
+/** Every group slug any role draws, once. */
+const ALL_SLUGS = [...new Set([...GROUPS, ...Object.values(ROLE_SIDEBARS).flat()].map(groupSlug))];
 
-/** Folded groups' items, hidden by CSS built from GROUPS, so no slug is spelled twice. */
-const FOLD_CSS = GROUPS.map((g) => {
-  const slug = slugOf(g.label);
-  return `html[data-nav-folds~="${slug}"] .nav__group[data-group="${slug}"]:not(:has(.is-active)) .nav__item{display:none}`;
-}).join('\n');
+/** Folded groups' items, hidden by CSS built from the groups themselves, so no slug is spelled twice. */
+const FOLD_CSS = ALL_SLUGS.map((slug) => (
+  `html[data-nav-folds~="${slug}"] .nav__group[data-group="${slug}"]:not(:has(.is-active)) .nav__item{display:none}`
+)).join('\n');
 
 function readFolds(): Set<string> {
   const raw = document.documentElement.getAttribute('data-nav-folds') ?? '';
@@ -238,7 +243,9 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
 }): React.ReactElement {
   const params = useSearchParams();
   const script = params.get('script');
-  const current = sidebarKeyFor(active);
+  /* The account's own list (lib/role-nav.ts). No profile read — signed out, or a failed `/v1/me` — draws the designer's. */
+  const groups = sidebarFor(me?.persona, me?.role);
+  const current = currentIn(groups, active);
   /* Folds and the rail are read from <html> once hydrated; until then every
      control here is disabled, so nothing is pressed before it can answer. */
   const [hydrated, setHydrated] = useState(false);
@@ -307,14 +314,11 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
           list would announce it with no way to tell it apart from any
           other unlabeled navigation region on the page. */}
       <nav className="nav__groups" aria-label="Designer sections">
-        {/* A designer's sidebar is GROUPS; a role with a portal also gets PORTAL_GROUP (Update 5, Prompt 8).
-            The studio role decides a guest's: only what a guest's token can use (preview36 completion).
-            A tailor's own account also gets WORKSHOP_GROUP (D34), which no other role's list names. */}
-        {[...GROUPS, ...(visibleNavKeys(me?.persona, me?.role) === null ? [] : [PORTAL_GROUP, WORKSHOP_GROUP])].map((group) => {
-          const visible = visibleNavKeys(me?.persona, me?.role);
-          const shown = group.items.filter((item) => visible === null || visible.has(item.key));
-          if (shown.length === 0) return null;
-          const items = shown.map((item) => {
+        {/* A designer's sidebar is GROUPS; every other role's is preview36's list for it, and a guest's is
+            that list cut down to what a guest's token can use (lib/role-nav.ts `sidebarFor`). */}
+        {groups.map((group) => {
+          if (group.items.length === 0) return null;
+          const items = group.items.map((item) => {
             const built = item.href !== undefined;
             if (!built) {
               return (
@@ -355,11 +359,11 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
             );
           });
 
-          const slug = slugOf(group.label);
+          const slug = groupSlug(group);
           if (group.collapsed === true) {
             const holdsActive = group.items.some((i) => i.key === current);
             return (
-              <details key={group.label} className="nav__group sidebar__fold" open={holdsActive}>
+              <details key={slug} className="nav__group sidebar__fold" open={holdsActive}>
                 <summary className="nav__group-label sidebar__fold-summary" data-testid={`sidebar-group-${slug}`}>
                   <span>{group.label}</span>
                   <span className="sidebar__fold-mark" aria-hidden="true"><NavIcon name="chevron" /></span>
@@ -370,7 +374,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
           }
           const folded = folds.has(slug) && !group.items.some((i) => i.key === current);
           return (
-            <div key={group.label} className="nav__group" data-group={slug} data-testid={`sidebar-group-${slug}`}>
+            <div key={slug} className="nav__group" data-group={slug} data-testid={`sidebar-group-${slug}`}>
               <div className="nav__group-label">
                 <span>{group.label}</span>
                 <button

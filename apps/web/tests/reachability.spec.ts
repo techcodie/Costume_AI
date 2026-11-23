@@ -46,15 +46,25 @@ test.describe('what a person can now reach', () => {
      * 2b). Summary, Revision History and the Master Breakdown are reports in
      * the Reports library; the Costume Workspace is Scene Studio's fourth tab;
      * Cast & Mood is a tab beside Characters; the budget plan is reached from
-     * Budgeting; Embroidery Studio, Design Requests and Movie Merchandise are
-     * in the Menu bar. Each is asserted where it now lives, so a page cannot
-     * fall out of reach without this going red.
+     * Budgeting; Movie Merchandise is in the Menu bar. Since navigation
+     * followed preview36, Embroidery Studio is a tab of Design & styling,
+     * Design Requests a tab of Mood board, and the Library (All folders) the
+     * care strip's pill, where preview36 draws it. Each is asserted where it
+     * now lives, so a page cannot fall out of reach without this going red.
      */
-    await page.getByTestId('menu-create').click();
-    await expect(page.getByTestId('menu-entry-embroidery')).toHaveAttribute('href', '/embroidery');
-    await expect(page.getByTestId('menu-entry-design-requests')).toHaveAttribute('href', '/design-requests');
-    await page.keyboard.press('Escape');
     await expect(page.getByTestId('workspace-merchandise')).toHaveAttribute('href', '/merchandise');
+    await expect(page.getByTestId('care-strip-library')).toHaveAttribute('href', '/library');
+    await page.goto('/designer/styling');
+    await expect(page.getByTestId('styling-tab-embroidery')).toHaveAttribute('href', '/embroidery');
+    await page.goto('/moodboards');
+    await expect(page.getByTestId('mood-tab-requests')).toHaveAttribute('href', '/design-requests');
+    // And back: each tab page names its parent's tab, and lights its parent in the sidebar.
+    await page.goto('/embroidery');
+    await expect(page.getByTestId('styling-tab-styling')).toHaveAttribute('href', '/designer/styling');
+    await expect(page.getByTestId('nav-dh-styling')).toHaveAttribute('aria-current', 'page');
+    await page.goto('/design-requests');
+    await expect(page.getByTestId('mood-tab-boards')).toHaveAttribute('href', '/moodboards');
+    await expect(page.getByTestId('nav-moodboard')).toHaveAttribute('aria-current', 'page');
 
     await page.goto('/reports');
     for (const href of ['/summary', '/history', '/breakdown/print']) {
@@ -602,13 +612,14 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     walk(appDir, '');
 
     /*
-     * `/` redirects to /dashboard and has no session branch of its own. The four
-     * parameterised routes cannot be visited without seeding a row first, so
-     * they are asserted in their own specs — named here so they are accounted
-     * for rather than silently missing.
+     * `/` redirects: signed out to the sign-in, signed in to the role's home
+     * (preview36-sidebar.spec.ts drives both). The parameterised routes cannot
+     * be visited without seeding a row first, so they are asserted in their
+     * own specs — named here so they are accounted for rather than silently
+     * missing.
      */
     const EXCEPTIONS = [
-      /* `/` redirects to Home (/dashboard) and has no session branch of its own. */
+      /* `/` redirects to the sign-in signed out, and to the role's own home signed in (lib/role-nav.ts `homeFor`). */
       '/',
       /* Parameterised, and covered above with a placeholder id — the walk
          yields the literal bracket form, which no `page.goto` ever uses. */

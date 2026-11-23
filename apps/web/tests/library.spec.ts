@@ -52,12 +52,18 @@ test('each folder counts what it holds, read from the API, and none says Preview
   await expect(folder('videos').getByTestId('library-folder-count')).toHaveText('0 videos');
   await expect(folder('saved-links')).toHaveAttribute('href', '/designer/articles?tab=links');
 
-  // The Menu bar's My Library reaches it.
+  // The care strip's 📁 Library pill reaches it, where preview36 draws it (#utilBar); preview36's My Library
+  // dropdown has no All folders entry, so the Menu bar's has none either (navigation as preview36).
   await page.goto('/designer');
   await page.getByTestId('menu-library').click();
-  await page.getByTestId('menu-entry-all-folders').click();
+  await expect(page.getByTestId('designer-entry-closet')).toBeVisible();
+  await expect(page.getByTestId('menu-entry-all-folders')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('care-strip-library').click();
   await expect(page).toHaveURL(/\/library$/);
   await expect(page.getByTestId('library')).toBeVisible();
+  // Inside Articles & knowledge: the sidebar lights it while the Library is open.
+  await expect(page.getByTestId('nav-dh-articles')).toHaveAttribute('aria-current', 'page');
 });
 
 test('a knowledge folder the server could not read says so, never a count of none', async ({ page, context }) => {

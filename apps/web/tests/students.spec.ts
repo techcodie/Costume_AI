@@ -38,11 +38,13 @@ test.describe('students workspace', () => {
 
   /*
    * THE CORNER BUTTON replaced the Workspaces bar (Update 2, Prompt 2b): an
-   * ochre pill reading "Students Workspace" on the designer pages and
-   * "Designer Workspace" inside Students. It is a link, which the keyboard
-   * already handles.
+   * ochre pill reading "Designer Workspace" inside Students. It is a link,
+   * which the keyboard already handles. Its "Students Workspace" twin left
+   * the designer pages when navigation followed preview36 ("Students
+   * Workspace only for student login", design 16774–16777): a student's way
+   * into the workspace is their own sidebar's Learn, Library and My work.
    */
-  test('the corner button moves between Students and the designer pages, both directions, with no console errors', async ({
+  test('the corner button leaves Students for Designer House, and no designer page offers it back, with no console errors', async ({
     page, context,
   }) => {
     const org = await seedOrg('students-switcher');
@@ -56,16 +58,12 @@ test.describe('students workspace', () => {
     await expect(page.getByTestId('workspace-switch-designer')).toHaveText('Designer Workspace');
 
     await page.getByTestId('workspace-switch-designer').click();
-    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page).toHaveURL(/\/designer$/);
     // THE DESIGNER SIDEBAR IS UNTOUCHED -- its own nav, unchanged.
     await expect(page.getByTestId('nav-sizes')).toBeVisible();
-    await expect(page.getByTestId('workspace-switch-students')).toHaveText('Students Workspace');
+    await expect(page.getByTestId('workspace-switch-students')).toHaveCount(0);
 
-    await page.getByTestId('workspace-switch-students').click();
-    await expect(page).toHaveURL(/\/students/);
-    await expect(page.getByTestId('students-page')).toBeVisible();
-
-    expect(consoleErrors, 'no uncaught page errors switching workspaces either direction').toEqual([]);
+    expect(consoleErrors, 'no uncaught page errors leaving the workspace').toEqual([]);
   });
 
 
@@ -185,9 +183,10 @@ test.describe('students workspace', () => {
     await useSession(context, org);
     await page.setViewportSize({ width: 320, height: 900 });
 
-    for (const route of ['/students', '/scene']) {
+    for (const route of ['/students']) {
       await page.goto(route);
-      const corner = page.getByTestId(route === '/students' ? 'workspace-switch-designer' : 'workspace-switch-students');
+      // Inside the Students workspace only, since navigation followed preview36.
+      const corner = page.getByTestId('workspace-switch-designer');
       await expect(corner).toBeVisible();
       const cbox = await corner.boundingBox();
       expect((cbox?.x ?? 999) + (cbox?.width ?? 999), `the corner button overflows on ${route}`).toBeLessThanOrEqual(320);
@@ -196,6 +195,8 @@ test.describe('students workspace', () => {
       ));
       expect(overflow, `horizontal page overflow on ${route}`).toBeLessThanOrEqual(0);
     }
+    // The Menu bar is the designer pages'.
+    await page.goto('/scene');
     const bar = page.getByTestId('menubar');
     await expect(bar).toBeVisible();
     const box = await bar.boundingBox();

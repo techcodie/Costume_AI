@@ -48,22 +48,26 @@
  *
  * The sidebar is the approved design's, for the costume designer, as
  * `preview36.html` draws it once every layer has run (layers 26, 30, 31 and
- * 34 regroup it): MY SPACE, DESIGN STUDIO, OPERATIONS, RESOURCES, INSPIRATION.
- * Dashboard left the designer's menu in layer 26; `/dashboard` lights
- * Designer House. An item the design lists whose page is not built yet is
- * added in the commit that builds the page, not before.
+ * 34 regroup it): MY SPACE, DESIGN STUDIO / CREATE, OPERATIONS, RESOURCES,
+ * INSPIRATION — item for item and in its order, with one deliberate label
+ * difference: "Design & styling", not "3D design & styling" (D45: the try-on
+ * is flat, and a label must not promise 3D). Dashboard left the designer's
+ * menu in layer 26; `/dashboard` lights Designer House. Every other role's
+ * sidebar is preview36's list for that role, in lib/role-nav.ts.
  *
  * ── THE MENU BAR CARRIES THE REST ──
  *
- * The design's Menu bar across the top of every Designer page (`MENU` below,
- * drawn by `MenuBar.tsx`) holds My Library and Design Studio as dropdowns,
- * then Merchandise, Community and Marketplace as links. preview36 lists some
- * pages in BOTH places — the Design Studio dropdown repeats the sidebar's
- * Design Studio group, and Merchandise is in both. Pages that left the sidebar
- * for a tab — Cast & Mood under Characters, Costume Workspace under Scene
- * Studio, Summary and Revision History under Reports, the budget plan under
- * Budgeting — are named in their parent's `also`, so the parent stays current
- * while you are on them.
+ * The design's Menu bar across the top of every page (`DESIGNER_MENU` below,
+ * drawn by `MenuBar.tsx`) is, for a designer, preview36's rendered bar: My
+ * Library and Design Studio as dropdowns, Merchandise, Community, the research
+ * pill, Marketplace, Shop, Freelance gigs and the proposal pill. preview36
+ * lists some pages in BOTH places — the Design Studio dropdown repeats the
+ * sidebar's Design Studio group, and Merchandise is in both. Pages that left
+ * the sidebar for a tab — Cast & Mood under Characters, Costume Workspace under
+ * Scene Studio, Summary and Revision History under Reports, the budget plan
+ * under Budgeting, Embroidery Studio under Design & styling, Design Requests
+ * under Mood board — are named in their parent's `also`, so the parent stays
+ * current while you are on them.
  *
  * EVERY ROUTE MARKS EXACTLY ONE ITEM CURRENT, in the sidebar or in the Menu
  * bar, never both. Where a page is in both, the sidebar's item is the one
@@ -88,7 +92,7 @@
  * changed from "Designer Home", the key did not.
  */
 
-interface NavItem {
+export interface NavItem {
   key: string;
   /** The old Unicode glyph. The sidebar draws `NavIcon` by `key` instead;
    *  this stays as data because the item list is also read where SVG is not. */
@@ -115,11 +119,23 @@ export interface NavCounts {
 }
 export type NavCountKey = keyof NavCounts;
 
-interface NavGroup {
+export interface NavGroup {
   label: string;
+  /**
+   * The group's identity in `data-nav-folds` and its test ids, when it must
+   * not follow the label: "Design Studio / Create" is still `design-studio`,
+   * so a fold kept in a browser and every test that names the group survive
+   * the label. Absent, the slug is derived from the label.
+   */
+  slug?: string;
   /** Closed until the active item is inside it. No group uses it today. */
   collapsed?: boolean;
   items: NavItem[];
+}
+
+/** The slug a group is known by in `data-nav-folds` and in its test ids. */
+export function groupSlug(group: Pick<NavGroup, 'label' | 'slug'>): string {
+  return group.slug ?? group.label.toLowerCase().replace(/[^a-z]+/g, '-');
 }
 
 /**
@@ -148,6 +164,9 @@ export const GROUPS: NavGroup[] = [
     items: [
       { key: 'designer', icon: '⌂', name: 'Designer House', href: '/designer', also: ['designer-research', 'dashboard', 'designer-projects', 'designer-hierarchy'] },
       { key: 'tailor-requests', icon: '✂', name: 'Tailor Requests', href: '/tailor-requests', count: 'tailorRequestsOpen' },
+      /* preview36 (18219–18221): Video transcription third in My Space, after Tailor Requests.
+         Saved for the team (Update 5, Prompt 5); transcribing automatically is not connected (D13). */
+      { key: 'transcription', icon: '▶', name: 'Video transcription', href: '/transcription' },
       { key: 'projects', icon: '▣', name: 'Projects', href: '/projects', count: 'projects', also: ['project', 'project-setup'] },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
@@ -157,25 +176,27 @@ export const GROUPS: NavGroup[] = [
       /* preview36 layer 29: groups, messages and picture approvals — on the server, reaching people (Update 5, Prompt 7). */
       { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion' },
       { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
-      /* preview36: Video transcription, last in My Space as the design adds it.
-         Saved for the team (Update 5, Prompt 5); transcribing automatically is not connected (D13). */
-      { key: 'transcription', icon: '▶', name: 'Video transcription', href: '/transcription' },
     ],
   },
   {
-    /* preview36 labels it "Design Studio / Create"; the slash is the design
-       tool's, and the Menu bar's dropdown of the same pages is "Design Studio". */
-    label: 'Design Studio',
+    /* preview36's label, exactly (layer 34). The slug stays `design-studio`,
+       so a fold a browser kept and the group's test ids survive the label. */
+    label: 'Design Studio / Create',
+    slug: 'design-studio',
     items: [
       { key: 'content-studio', icon: '▤', name: 'My Canvas', href: '/content-studio', count: 'scripts' },
       { key: 'merchandise', icon: '◫', name: 'Movie Merchandise', href: '/merchandise' },
-      { key: 'moodboard', icon: '⌘', name: 'Mood board', href: '/moodboards', count: 'moodboards' },
-      /* The design's "Pinterest board". Nothing here syncs with Pinterest:
-         the page is every production's boards, side by side. */
-      { key: 'dh-moodboards', icon: '⌘', name: 'All boards', href: '/designer/moodboards' },
+      /* Design Requests is a tab of Mood board: every request is made from a
+         mood-board picture, which is its reference (navigation as preview36). */
+      { key: 'moodboard', icon: '⌘', name: 'Mood board', href: '/moodboards', count: 'moodboards', also: ['design-requests'] },
+      /* preview36's label, the teacher's name for the board page. It shows
+         every production's boards side by side; it does not sync with Pinterest. */
+      { key: 'dh-moodboards', icon: '⌘', name: 'Pinterest board', href: '/designer/moodboards' },
       { key: 'dh-made-to-measure', icon: '◹', name: 'Made to measure', href: '/designer/made-to-measure' },
-      /* The design's "3D design & styling". The preview is drawn in 2D. */
-      { key: 'dh-styling', icon: '✎', name: 'Design & styling', href: '/designer/styling' },
+      /* THE ONE DELIBERATE LABEL DIFFERENCE: preview36 says "3D design &
+         styling". The try-on is flat (D45), so the label does not promise 3D.
+         Embroidery Studio is its tab: it puts embroidery on a costume. */
+      { key: 'dh-styling', icon: '✎', name: 'Design & styling', href: '/designer/styling', also: ['embroidery'] },
       { key: 'dh-tech-packs', icon: '▣', name: 'Tech pack creator', href: '/designer/tech-packs' },
       { key: 'dh-measurements', icon: '◹', name: 'Measurements library', href: '/designer/measurements' },
     ],
@@ -195,7 +216,10 @@ export const GROUPS: NavGroup[] = [
     items: [
       { key: 'houses', icon: '▤', name: 'Production House Directory', href: '/houses', count: 'houses' },
       { key: 'vendors', icon: '✂', name: 'Tailor Network', href: '/vendors', count: 'vendors' },
-      { key: 'dh-articles', icon: '▤', name: 'Articles & knowledge', href: '/designer/articles' },
+      /* The Library (every folder of what you save, `/library`) opens from the
+         care strip's 📁 Library pill, where preview36 draws it (#utilBar); it
+         lights Articles & knowledge, the knowledge it holds. */
+      { key: 'dh-articles', icon: '▤', name: 'Articles & knowledge', href: '/designer/articles', also: ['my-library'] },
       { key: 'dh-clients', icon: '▣', name: 'Clients', href: '/designer/clients' },
       { key: 'dh-vendors', icon: '▤', name: 'Vendors', href: '/designer/vendors' },
       /* preview36: the Image workspace, last in Resources as the design adds it.
@@ -213,30 +237,36 @@ export const GROUPS: NavGroup[] = [
 ];
 
 /**
- * YOUR PORTAL (preview36 `ph-portal`, `cast-portal` and the reviewer's view;
- * the cast's own space) — Update 5, Prompt 8. Drawn only for the roles that
- * have a portal (lib/role-nav.ts), never for a designer, whose sidebar is
- * GROUPS and whose item count `reachability.spec` reads from NAV_ITEM_COUNT.
+ * THE PORTALS (preview36 `ph-portal`, `cast-portal` and the reviewer's view;
+ * the cast's own space) — Update 5, Prompt 8. Items of the roles' own
+ * sidebars (lib/role-nav.ts), at the top of My Space where preview36 puts
+ * them; never a designer's, whose sidebar is GROUPS and whose item count
+ * `reachability.spec` reads from NAV_ITEM_COUNT.
+ *
+ * Named as preview36 names them for those roles. The house's portal keeps its
+ * full name here, where the command palette lists it for everyone; the
+ * production house's own sidebar calls it "Productions", as preview36 does.
  */
 export const PORTAL_GROUP: NavGroup = {
   label: 'Your portal',
   items: [
     { key: 'portal-house', icon: '▤', name: 'Production house portal', href: '/portal/house' },
-    { key: 'portal-cast', icon: '♙', name: 'Your projects', href: '/portal/cast' },
-    { key: 'portal-reviews', icon: '✓', name: 'Awaiting your notes', href: '/portal/reviews', also: ['portal-looks'] },
-    { key: 'me-gallery', icon: '▨', name: 'My gallery', href: '/me/gallery' },
-    { key: 'me-measurements', icon: '◹', name: 'My measurements', href: '/me/measurements' },
-    { key: 'me-moodboards', icon: '⌘', name: 'My mood boards', href: '/me/moodboards' },
+    { key: 'portal-cast', icon: '♙', name: 'My Projects', href: '/portal/cast' },
+    { key: 'portal-reviews', icon: '✓', name: 'Look Reviews', href: '/portal/reviews', also: ['portal-looks'] },
+    { key: 'me-gallery', icon: '▨', name: 'My Gallery', href: '/me/gallery' },
+    { key: 'me-measurements', icon: '◹', name: 'My Measurements', href: '/me/measurements' },
+    { key: 'me-moodboards', icon: '⌘', name: 'My Moodboards', href: '/me/moodboards' },
   ],
 };
 
 /**
  * A TAILOR'S WORKSHOP (preview36 `ROLE_NAV.tailor`, design 17045, and the base
- * markup's Workshop group, 6783–6788) — preview36 completion, D34. Drawn for a
- * tailor's own account only (lib/role-nav.ts): "Tailor Desk", then the
- * design's Clientele · My Gallery · Vendors · Proposals · Team. Each opens the
- * desk the account keeps through /tailor/open, which hands it to the desk's
- * own frame at /tailor; the desk itself has these same sections in its rail.
+ * markup's Workshop group, 6783–6788) — preview36 completion, D34. Items of a
+ * tailor's own sidebar only (lib/role-nav.ts): "Tailor Desk" first in My
+ * Space, and the Workshop group's Clientele · My Gallery · Vendors · Proposals
+ * · Team, as preview36 draws them. Each opens the desk the account keeps
+ * through /tailor/open, which hands it to the desk's own frame at /tailor; the
+ * desk itself has these same sections in its rail.
  */
 export const WORKSHOP_GROUP: NavGroup = {
   label: 'Workshop',
@@ -251,14 +281,49 @@ export const WORKSHOP_GROUP: NavGroup = {
 };
 
 /**
- * THE MENU BAR (preview36 markup 6856; layers 31, 33 and 35 reshape it). Two
- * dropdowns, then three links. Each entry's `key` is the page key that page
- * passes to `PageShell`. preview35 removed the People dropdown: Clients and
- * Vendors are in the sidebar's Resources group.
+ * THE OTHER ROLES' OWN ITEMS (navigation as preview36, 23 November 2026):
+ * preview36's `role-home` for a freelancer and crew, and a student's Learn,
+ * Library and My work groups. Each opens a page that already exists — the
+ * Students workspace's own pages for a student. Read by lib/role-nav.ts
+ * only, never drawn for a designer, and kept out of NAV_ITEMS so the command
+ * palette (which every role shares) does not offer a second "Community" or
+ * "Patterns".
  *
- * Labels are the design's except where a label claims something that does not
- * exist: "All boards", not "Pinterest Moodboard"; "Design & Styling", not "3D
- * Design & Styling".
+ * Keys are the pages' own: `student-*` are StudentNav's keys, so a page of
+ * the workspace and the student's sidebar name it alike.
+ */
+export const ROLE_ITEMS: readonly NavItem[] = [
+  /* `/home` passes the key `roles` (as `/account` does), so Home is current there. */
+  { key: 'role-home', icon: '⌂', name: 'Home', href: '/home', also: ['roles'] },
+  { key: 'student-assignments', icon: '▤', name: 'Assignments', href: '/students/assignments' },
+  { key: 'student-budgeting', icon: '₹', name: 'Budgeting', href: '/students/budgeting' },
+  { key: 'student-patterns', icon: '▦', name: 'Patterns', href: '/students/patterns' },
+  { key: 'student-prints', icon: '▦', name: 'Prints', href: '/students/prints' },
+  /* preview36 says "Styling AI". The page is the student's own styles, with
+     era and region; no model makes anything there, so the label claims none. */
+  { key: 'student-styles', icon: '▦', name: 'Styles', href: '/students/styles' },
+  { key: 'student-closet', icon: '▦', name: 'Closet', href: '/students/closet' },
+  /* The student's own study boards (0085), where an assignment's board is kept. */
+  { key: 'student-moodboards', icon: '⌘', name: 'Moodboard', href: '/students/moodboards' },
+  /* preview36's "Scene Studio" for a student: the one Scene Studio, in the student's studio. */
+  { key: 'student-scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['scene', 'costume'] },
+];
+
+/**
+ * THE MENU BAR (preview36 markup 6856; layers 31, 33, 34 and 35 reshape it),
+ * as the rendered preview draws it for each role once every layer has run.
+ * Each entry's `key` is the page key that page passes to `PageShell`.
+ * preview35 removed the People dropdown: Clients and Vendors are in the
+ * sidebar's Resources group.
+ *
+ * The dropdowns hold exactly preview36's entries (its `#tnSub` row, layer 30):
+ * My Library — Closet, Brands, E-Commerce, Articles, Glossary; Design Studio
+ * — Pinterest Moodboard, Made to Measure, Measurements Library, Design &
+ * Styling, Tech Pack Creator. "Design & Styling" is the one deliberate label
+ * difference, as in the sidebar (D45). What the Menu bar carried beyond
+ * preview36 lives inside the page it belongs to: the Library (All folders) is
+ * the care strip's 📁 Library pill, Embroidery Studio a tab of Design &
+ * styling, Design Requests a tab of Mood board.
  *
  * Test ids: a dropdown is `menu-<key>`, and the Design Studio dropdown keeps
  * `menu-create` from when it was called Create; a Designer House entry keeps
@@ -271,34 +336,38 @@ export interface MenuEntry { key: string; name: string; href: string; icon: stri
 export interface MenuDropdown { key: string; name: string; icon: string; entries: MenuEntry[] }
 export interface MenuLink { key: string; name: string; href: string; icon: string; testid: string; prefix: string }
 
+const LIBRARY_ENTRIES: Record<'closet' | 'brands' | 'shops' | 'articles' | 'glossary', MenuEntry> = {
+  closet: { key: 'dh-closet', name: 'Closet', href: '/designer/closet', icon: '◫', testid: 'designer-entry-closet' },
+  brands: { key: 'dh-brands', name: 'Brands', href: '/designer/brands', icon: '◇', testid: 'designer-entry-brands' },
+  shops: { key: 'dh-shops', name: 'E-Commerce', href: '/designer/shops', icon: '▢', testid: 'designer-entry-shops' },
+  articles: { key: 'dh-articles', name: 'Articles', href: '/designer/articles', icon: '▤', testid: 'designer-entry-articles' },
+  glossary: { key: 'dh-glossary', name: 'Glossary', href: '/designer/articles?tab=glossary', icon: '¶', testid: 'menu-entry-glossary' },
+};
+
 export const MENU_DROPDOWNS: MenuDropdown[] = [
   {
     key: 'library', name: 'My Library', icon: '▥',
-    entries: [
-      /* preview36 layer 36's Library: every folder of what you save, on one page.
-         The design also puts it in the care strip under the menu (Update 5,
-         Prompt 12), beside Customer care and Post a lead. */
-      { key: 'my-library', name: 'All folders', href: '/library', icon: '▥', testid: 'menu-entry-all-folders' },
-      { key: 'dh-closet', name: 'Closet', href: '/designer/closet', icon: '◫', testid: 'designer-entry-closet' },
-      { key: 'dh-brands', name: 'Brands', href: '/designer/brands', icon: '◇', testid: 'designer-entry-brands' },
-      { key: 'dh-shops', name: 'E-Commerce', href: '/designer/shops', icon: '▢', testid: 'designer-entry-shops' },
-      { key: 'dh-articles', name: 'Articles', href: '/designer/articles', icon: '▤', testid: 'designer-entry-articles' },
-      { key: 'dh-glossary', name: 'Glossary', href: '/designer/articles?tab=glossary', icon: '¶', testid: 'menu-entry-glossary' },
-    ],
+    entries: [LIBRARY_ENTRIES.closet, LIBRARY_ENTRIES.brands, LIBRARY_ENTRIES.shops, LIBRARY_ENTRIES.articles, LIBRARY_ENTRIES.glossary],
   },
   {
     key: 'create', name: 'Design Studio', icon: '✎',
     entries: [
-      { key: 'dh-moodboards', name: 'All boards', href: '/designer/moodboards', icon: '⌘', testid: 'designer-entry-moodboards' },
+      /* preview36's "Pinterest Moodboard" (the sidebar's "Pinterest board"): every production's boards. */
+      { key: 'dh-moodboards', name: 'Pinterest Moodboard', href: '/designer/moodboards', icon: '⌘', testid: 'designer-entry-moodboards' },
       { key: 'dh-made-to-measure', name: 'Made to Measure', href: '/designer/made-to-measure', icon: '◹', testid: 'designer-entry-made-to-measure' },
       { key: 'dh-measurements', name: 'Measurements Library', href: '/designer/measurements', icon: '◹', testid: 'designer-entry-measurements' },
+      /* preview36's "3D Design & Styling": the try-on is flat (D45). */
       { key: 'dh-styling', name: 'Design & Styling', href: '/designer/styling', icon: '✎', testid: 'designer-entry-styling' },
       { key: 'dh-tech-packs', name: 'Tech Pack Creator', href: '/designer/tech-packs', icon: '▣', testid: 'designer-entry-tech-packs' },
-      { key: 'embroidery', name: 'Embroidery Studio', href: '/embroidery', icon: '❋', testid: 'menu-entry-embroidery' },
-      { key: 'design-requests', name: 'Design Requests', href: '/design-requests', icon: '✎', testid: 'menu-entry-design-requests' },
     ],
   },
 ];
+
+/** A student's My Library (preview36, design 6884 as its layers leave it): Articles, Glossary, Brands. */
+export const STUDENT_LIBRARY: MenuDropdown = {
+  key: 'library', name: 'My Library', icon: '▥',
+  entries: [LIBRARY_ENTRIES.articles, LIBRARY_ENTRIES.glossary, LIBRARY_ENTRIES.brands],
+};
 
 export const MENU_LINKS: MenuLink[] = [
   { key: 'merchandise', name: 'Merchandise', href: '/merchandise', icon: '◫', testid: 'workspace-merchandise', prefix: '/merchandise' },
@@ -310,6 +379,24 @@ export const MENU_LINKS: MenuLink[] = [
   /* preview36 layers 34–36: Freelance gigs, shared through the server (`/v1/leads`) since Update 5. */
   { key: 'gigs', name: 'Freelance gigs', href: '/gigs', icon: '✦', testid: 'workspace-gigs', prefix: '/gigs' },
 ];
+
+/**
+ * A TAILOR'S AND A STUDENT'S OWN LINKS (preview36: `.tn-tl`, design 6051–6053
+ * and 16125; `.tn-st`, 5898–5899 and 6884). A tailor's bar is Articles ·
+ * Glossary · Notepad; a student's is Assignments · Community · Chat · Fashion
+ * Laws. Each opens a page that exists: Articles & knowledge and its glossary,
+ * the desk's Notepad through /tailor/open, the Students workspace's pages.
+ * Keyed by the page each opens, so it is marked current there.
+ */
+export const ROLE_MENU_LINKS: Record<'articles' | 'glossary' | 'notepad' | 'assignments' | 'community' | 'chat' | 'laws', MenuLink> = {
+  articles: { key: 'dh-articles', name: 'Articles', href: '/designer/articles', icon: '▤', testid: 'workspace-articles', prefix: '/designer/articles' },
+  glossary: { key: 'dh-glossary', name: 'Glossary', href: '/designer/articles?tab=glossary', icon: '¶', testid: 'workspace-glossary', prefix: '/designer/articles' },
+  notepad: { key: 'desk-notes', name: 'Notepad', href: '/tailor/open?next=%2Ftailor%2Fnotes', icon: '✎', testid: 'workspace-notepad', prefix: '/tailor/open' },
+  assignments: { key: 'student-assignments', name: 'Assignments', href: '/students/assignments', icon: '▤', testid: 'workspace-assignments', prefix: '/students/assignments' },
+  community: { key: 'student-community', name: 'Community', href: '/students/community', icon: '◎', testid: 'workspace-student-community', prefix: '/students/community' },
+  chat: { key: 'student-chat', name: 'Chat', href: '/students/chat', icon: '◎', testid: 'workspace-chat', prefix: '/students/chat' },
+  laws: { key: 'student-laws', name: 'Fashion Laws', href: '/students/laws', icon: '§', testid: 'workspace-laws', prefix: '/students/laws' },
+};
 
 /**
  * THE MENU BAR'S CENTRE (preview36 layer 31, `crBtn`): the gradient pill
@@ -333,6 +420,44 @@ export const MENU_PROPOSAL: MenuLink = {
   key: 'designer-proposal', name: 'Prepare a proposal', href: '/designer/proposal', icon: '✎', testid: 'workspace-proposal', prefix: '/designer/proposal',
 };
 
+/** One place on the Menu bar, in the order the bar draws it. */
+export type MenuItem =
+  | { kind: 'dropdown'; dropdown: MenuDropdown }
+  | { kind: 'link'; link: MenuLink }
+  | { kind: 'research'; link: MenuLink }
+  | { kind: 'proposal'; link: MenuLink };
+
+const linkOf = (key: string): MenuLink => {
+  const found = MENU_LINKS.find((l) => l.key === key);
+  if (found === undefined) throw new Error(`no Menu bar link "${key}"`);
+  return found;
+};
+const dropdownOf = (key: string): MenuDropdown => {
+  const found = MENU_DROPDOWNS.find((d) => d.key === key);
+  if (found === undefined) throw new Error(`no Menu bar dropdown "${key}"`);
+  return found;
+};
+
+/**
+ * THE DESIGNER'S MENU BAR, in preview36's rendered order (layer 31's three
+ * groups; layer 34 moves Community beside Merchandise): My Library ▾ ·
+ * Design Studio ▾ · Merchandise · Community | ✦ Costume AI Research ▾ |
+ * Marketplace · Shop · Freelance gigs · Prepare a proposal. preview36 gives
+ * the production house, freelancer, cast, crew and director the same bar; a
+ * tailor's and a student's are their own (lib/role-nav.ts).
+ */
+export const DESIGNER_MENU: readonly MenuItem[] = [
+  { kind: 'dropdown', dropdown: dropdownOf('library') },
+  { kind: 'dropdown', dropdown: dropdownOf('create') },
+  { kind: 'link', link: linkOf('merchandise') },
+  { kind: 'link', link: linkOf('graphic-designers') },
+  { kind: 'research', link: MENU_RESEARCH },
+  { kind: 'link', link: linkOf('marketplace') },
+  { kind: 'link', link: linkOf('shop') },
+  { kind: 'link', link: linkOf('gigs') },
+  { kind: 'proposal', link: MENU_PROPOSAL },
+];
+
 /**
  * Pages that are reached from a parent's tab strip, not from a navigation item
  * of their own. Listed so the breadcrumb and the command palette still find
@@ -342,6 +467,13 @@ const TAB_PAGES: NavItem[] = [
   /* Left the designer's sidebar in preview36 (layer 26); lights Designer House,
      and is the Production Home tab there. Named as its page is titled. */
   { key: 'dashboard', icon: '▦', name: 'Production Home', href: '/dashboard' },
+  /* Left the Menu bar for the page they belong to (navigation as preview36):
+     the Library is the care strip's 📁 Library pill and lights Articles &
+     knowledge; Embroidery Studio is Design & styling's tab; Design Requests is
+     Mood board's. */
+  { key: 'my-library', icon: '▥', name: 'Library', href: '/library' },
+  { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
+  { key: 'design-requests', icon: '✎', name: 'Design Requests', href: '/design-requests' },
   { key: 'cast', icon: '◑', name: 'Cast & Mood', href: '/cast' },
   { key: 'costume', icon: '◫', name: 'Costume Workspace', href: '/costume' },
   { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
@@ -391,9 +523,9 @@ const TAB_PAGES: NavItem[] = [
   { key: 'admin-audit', icon: '☰', name: 'Audit log', href: '/admin/audit' },
 ];
 
-/** The sidebar item a page key marks current, or undefined when it marks none. */
-export function sidebarKeyFor(active: string): string | undefined {
-  for (const g of [...GROUPS, PORTAL_GROUP]) {
+/** The item of `groups` a page key marks current — the item itself, or the one whose tabs include it — or undefined. */
+export function currentIn(groups: readonly NavGroup[], active: string): string | undefined {
+  for (const g of groups) {
     for (const i of g.items) {
       if (i.key === active || (i.also ?? []).includes(active)) return i.key;
     }
@@ -401,21 +533,37 @@ export function sidebarKeyFor(active: string): string | undefined {
   return undefined;
 }
 
-/** The Menu bar item (a dropdown's key or a link's key) a page key marks current. */
-export function menuKeyFor(active: string): string | undefined {
-  if (sidebarKeyFor(active) !== undefined) return undefined;
-  const dropdown = MENU_DROPDOWNS.find((d) => d.entries.some((e) => e.key === active));
-  if (dropdown !== undefined) return dropdown.key;
-  return [...MENU_LINKS, MENU_RESEARCH, MENU_PROPOSAL].find((l) => l.key === active)?.key;
+/** The designer's sidebar item a page key marks current (with the portals), for the breadcrumb, guides and Designer House. */
+export function sidebarKeyFor(active: string): string | undefined {
+  return currentIn([...GROUPS, PORTAL_GROUP], active);
+}
+
+/**
+ * The Menu bar item (a dropdown's key or a link's key) a page key marks
+ * current, on a bar drawn beside `groups`: a page the sidebar holds too is the
+ * sidebar's to mark, never the bar's. Defaults are the designer's.
+ */
+export function menuKeyFor(active: string, menu: readonly MenuItem[] = DESIGNER_MENU, groups: readonly NavGroup[] = GROUPS): string | undefined {
+  if (currentIn(groups, active) !== undefined) return undefined;
+  for (const item of menu) {
+    if (item.kind === 'dropdown') {
+      if (item.dropdown.entries.some((e) => e.key === active)) return item.dropdown.key;
+    } else if (item.link.key === active) {
+      return item.link.key;
+    }
+  }
+  return undefined;
 }
 
 /** The sidebar's items. The Menu bar is not counted here. */
 export const NAV_ITEM_COUNT = GROUPS.reduce((n, g) => n + g.items.length, 0);
 export const BUILT_ITEM_KEYS = GROUPS.flatMap((g) => g.items.filter((i) => i.href).map((i) => i.key));
-/** The Menu bar's destinations, checked against the filesystem like the sidebar's. */
+/** The Menu bar's destinations, every role's, checked against the filesystem like the sidebar's. */
 export const MENU_HREFS: readonly string[] = [
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => e.href)),
+  ...STUDENT_LIBRARY.entries.map((e) => e.href),
   ...MENU_LINKS.map((l) => l.href),
+  ...Object.values(ROLE_MENU_LINKS).map((l) => l.href),
   MENU_RESEARCH.href,
   MENU_PROPOSAL.href,
 ];
