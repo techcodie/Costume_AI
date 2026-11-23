@@ -8965,3 +8965,178 @@ integrating): the full web suite; the API, db, parser and llm suites (the one AP
 regenerated guides string, which `help-guides-current` checks); the body suite (no body file changed); the
 visual tour; the route budget (not measured: the client-side additions are `Term.tsx`'s ten-line function and
 one string in `AiApply.tsx`); `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).
+
+## Preview36 parity — the Menu bar's pages (24 November 2026)
+
+Wave 2. Branch `web/p36-menu-pages` from `5c531c40` (wave 1 merged), worktree
+`costume-ai-w2menu`, Docker project `w2b`. The page bodies a designer reaches from
+preview36's top menu, matched screen by screen to preview36 as it renders after every
+layer for `enterDemo('designer')`, opened the way preview36's own click opens each.
+
+### Step 0 — what exists, read from the tree
+
+- **The bar.** `lib/nav.ts` `DESIGNER_MENU` and `components/MenuBar.tsx`: My Library ▾
+  (Closet, Brands, E-Commerce, Articles, Glossary) · Design Studio ▾ · Merchandise ·
+  Community · ✦ Costume AI Research ▾ · Marketplace · Shop · Freelance gigs · Proposal.
+  Rendered preview36's final `.top-nav` — buttons as well as links — gives the same nine,
+  in the same order.
+- **What each preview36 click opens.** Closet: `topOpen('dw-closet')` (design 7704–7736,
+  15971). Brands, E-Commerce, Articles: layer 28 re-routes them into Articles &
+  knowledge's `brands`, `ecom` and `kb` tabs (17730); Glossary into its `glossary` tab
+  (17729). Merchandise: `renderMerch` (17947–17975). Community: `renderFreelancers` with
+  layer 34's card (17239, 18096–18100). Marketplace: `#sec-marketplace` (10265–). Shop:
+  layer 36's `renderShop` and `cartHTML` (17673, 18290–18298). Freelance gigs:
+  `renderLeads` (18073–18077). Proposal: `openProposalPicker` (16763), whose cards open
+  `openProjectWorkspace(id, 'proposal')`.
+- **The app already had every page, with real features**: the Closet (`LibraryGrid` over
+  `/api/closet`), the studio's front page (`MerchStudio`, real figures from
+  `/merchandise/studio`), Community and the Marketplace (`TalentMarket.tsx`), `ShopBoard`,
+  `GigsBoard` and `ProposalPicker`. Their titles and guide lines were already preview36's
+  (the look track's `lib/page-titles.ts`). Design Studio's five pages were matched in
+  wave 1 (013f8cff, 6f2b37a9, ad901ea9, b7830cab), and Costume AI Research lives in
+  Designer House's AI Research tab (wave 1).
+
+### Checklist
+
+- [x] My Library ▸ **Closet** (design 7704–7736) — 2132205a
+- [x] **Merchandise** (17947–17975) — 10fcc95e
+- [x] **Community** (17239, 18096–18100) — dd96048f
+- [x] **Marketplace** (10265–) — e8e5e00d
+- [x] **Shop** (17673, 18290–18298) — 74e964b1
+- [x] **Freelance gigs** (18073–18077) — 5025c000
+- [x] **Proposal** picker (16763) — a54a8c70
+- [ ] My Library ▸ **Brands, E-Commerce, Articles, Glossary** — in preview36 these open
+  tabs of Articles & knowledge (17730), the sidebar's Resources page, which the other
+  wave-2 builder matched (their aa9cb842). Not restyled here, so the page has one owner;
+  the Menu entries already open the right tab (`KNOWLEDGE_TABS`).
+- Follow-ups on the screens above: f977d72f (the Shop's sort accepts only a known
+  sort), 1ba5ec68 and d0928f36 (the heads' controls hold one row at 1440px), f2fe82ea
+  (small labels at 4.5:1), d026f224 (a comment), e77717b6 (what's new).
+- [ ] A production's **Proposal tab**, which a picked card opens — part of the
+  production's profile (Projects). Not started; see "Found, not fixed".
+
+### Each screen: matches, or what differs and why
+
+- **Closet — matches** preview36's head ("Personal Closet", the real count of pieces,
+  its line), the category select ("All categories", with its icons) and "+ Add Piece",
+  the four-up tall cards, the category on the picture, brand and year under the title,
+  and the dashed foot. **Differs:** the foot holds who added the piece and Delete, since
+  preview36's "Used as ref 3x" is not recorded; search and Export CSV stay, in the head's
+  controls.
+- **Merchandise — matches** the head and line, the dashed "Upload artwork" box, the
+  category pills (preview36's six in its order and names, with real counts), and the
+  card: tag and Edit, the garment, versions three across, name, category, Sizes, the
+  "from" price and "Add to planner". **Differs:** a version's tag is its character (no
+  scene is recorded on a version); "from" is the lowest cost per piece recorded on a saved
+  design; "Upload artwork" names the pictures a mood board takes and the board, not "PNG,
+  SVG or PDF"; Sweatshirts and Pyjamas, which the app makes, follow the six; a template
+  with no saved version shows Start in Edit's place, and no price or "Add to planner";
+  the collections workspace stays under the studio.
+- **Community — matches** the head with its ochre rule and line, the chips, and the
+  card: monogram, name, role and city, rating, headline, skill chips, three figures,
+  four portfolio squares, "View portfolio". **Differs:** preview36's years of experience
+  are not recorded, so the figures are portfolio pieces, jobs your team gave them, and
+  the rate as quoted; the rating reads "No reviews yet" until your team reviews; the
+  roles are the app's six; Hire sits beside "View portfolio"; the Freelancers / Jobs tabs
+  stay.
+- **Marketplace — matches** the navy hero with "Sell Your Pieces", the filter row
+  (search, categories, sort with preview36's three options, Low to High first) and the
+  card: picture, badge, heart, the reveal over the picture, title, maker and material,
+  price in figures, sizes. **Differs:** the hero's words say who lists here and how buying
+  works, not "curated by the CostumeAI team, film-production-tested"; "Customize →" is
+  the app's "Request custom →", revealed on hover or keyboard focus and always shown on
+  touch; the enquiries link sits under "Sell Your Pieces".
+- **Shop — matches** the head panel with search and sort, the chips with an icon in a
+  circle, the three-up grid beside the cart panel, and the card: picture with heart,
+  kind, title, vendor and city, price, "+ Add". **Differs:** the chips are vendor kinds
+  (named as preview36's where they are the same kind); no stock badges or stars, which
+  nothing records; the sort is by workshop or by price, not "Popular" or "Top rated";
+  the cart's button raises draft purchase orders and says so; its note says where they
+  land, not "Vendors and prices are sample data".
+- **Freelance gigs — matches** the head, the four figure tiles, the chips with "★ My
+  leads", and the card: ochre edge, category and age, title, brief, budget, date and
+  place, poster, Apply. **Differs:** the second figure is "Applications to you", because
+  another studio's applicants are not visible to yours; "N applied" shows on your own
+  leads only; a poster's role is not recorded; the board's sharing notice stays as one
+  line.
+- **Proposal — matches** the card, the productions two by two (type badge, title, house)
+  and the foot with Cancel and "＋ New project first". **Differs:** where each proposal
+  stands follows the house ("· Draft"), as preview36 adds a proposal's status there.
+
+### Decisions, and why
+
+1. **Articles & knowledge is left to the Resources builder.** Four of My Library's five
+   entries open its tabs, and it is a sidebar page in their scope; two builders restyling
+   one page would collide at the merge.
+2. **`LibraryGrid` takes opt-in props** (`heading`, `filter.select`, `badge`, `addLabel`)
+   for the Closet; every other list draws as before. **`ProposalPickerGrid` takes
+   `newCard`**, default true, so the grid keeps its last card for any other caller.
+3. **One new class family, `mpg`**, registered in my block at the end of `look.css`.
+4. **"Add to planner" opens the version on show in the design editor**, where its pieces,
+   cost and mockup are entered and it is added; adding from the card would add a design
+   with none of them.
+5. **"Applications to you", not every studio's total.** A cross-studio count needs a
+   column or a security-definer function in Ritik's schema, for a figure about other
+   studios' applicants; not done for a page's look.
+6. **The Shop's empty cart totals ₹0** in the currency its pieces are priced in (INR when
+   none is); a zero for an empty cart is a real figure.
+7. **Noir.** Colours come from tokens Noir redefines; the two reds that sit on constant
+   grounds (the heart pressed, the "Request custom" band) use the constant `--close-ink`.
+8. **Small words on the page's ground or a soft tile take `--ink-label`**, not preview36's
+   computed muted ochre (#8a6e3a), which reads at 3.94:1 on the ground and 4.24:1 on the
+   tiles; the label ink is the same ochre a shade darker and clears 4.5:1 (4.66 and 5.03).
+9. **"Before" screenshots exist for the Closet only.** The dev server was thrashing
+   (swap 11 GB of 12; `/merchandise` took 234 s and its API calls timed out), so it was
+   stopped and the work done from the code and preview36's computed values; the "before"
+   state is the base commit.
+
+### Proving parity
+
+Side by side, preview36's screen at 1440×900 beside the app's (and the app's "before" for
+the Closet), in the scratch folder only:
+`scratchpad/w2b/compare/<screen>-side-by-side.png` for closet, merchandise, community,
+marketplace, shop, gigs and proposal; the app's full pages in `scratchpad/w2b/app/`
+(`*-after*.png`, Noir in `*-noir.png`, 390px in `*-w390.png`). Every page measured no
+sideways scroll at 390px (`overflow=0` from the screenshot script).
+
+### Not in preview36, not built
+
+Nothing new was added to a screen. The app's own extras stay where they were, inside
+their page: the Closet's search and Export CSV; the merchandise collections; Community's
+Freelancers / Jobs tabs, + Add person and + Post a Job; the Marketplace's enquiries
+link; the Shop's Saved filter and "needed by" date; the gigs board's sharing notice and
+its unpublished leads.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` from the
+  new what's-new lines; no hand edit. Nothing else under `apps/api/` or `packages/`.
+
+### Shared surfaces changed
+
+- `apps/web/app/look.css` — one block at the end, "THE MENU BAR'S PAGES, AS PREVIEW36
+  DRAWS THEM", family `mpg`.
+- `components/LibraryGrid.tsx` — opt-in props only; default unchanged.
+- `components/ProposalPicker.tsx` — the dialog the Menu bar's pill and Designer House
+  open: "＋ New project first" moves to its foot (`NewProjectFirst`); the grid's last card
+  stays unless a caller passes `newCard={false}`.
+- Page components rendered by their own page only: `MerchStudio`, `TalentMarket`
+  (`TalentLibrary`, `Marketplace`), `ShopBoard`, `GigsBoard`.
+
+### Found, not fixed
+
+- `/designer/brands` and `/designer/shops` are titled "Brands · My Library" and
+  "E-Commerce · My Library" (`lib/page-titles.ts`); preview36 titles those tabs
+  "Articles & knowledge · Knowledge base · glossary · videos" under "Resources ›
+  Articles & knowledge". Chrome, the look track's.
+- A production's Proposal tab, which the picker opens, is close to preview36's builder
+  already — the same section toggles, Draft, Print, Send to the house, and a navy cover
+  over the same sections — and was left as it is, being the production profile's. What
+  differs: preview36 draws the document as one white sheet with ruled sections where the
+  app draws a panel per section, and its toggles read "✓ Cover"; the app's also carry
+  PowerPoint.
+
+### Runner output
+
+Not yet run when this section was written: the shared e2e lock was the lead's
+whole-suite run's from 02:02. The run and the mutation checks follow below.
