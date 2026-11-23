@@ -113,6 +113,7 @@ import { registerTailorRequests } from './routes/tailor-requests.js';
 import { registerTailorSends } from './routes/tailor-sends.js';
 import { registerDesignerHome } from './routes/designer-home.js';
 import { registerDesignerHouse } from './routes/designer-house.js';
+import { registerPortalProductions } from './routes/portal-productions.js';
 import { registerBilling } from './routes/billing.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
@@ -936,6 +937,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerPortals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   // preview36 completion: Designer House's team hierarchy counts (studio members only).
   registerDesignerHouse(app, orgRoute);
+  // preview36 completion: the productions a person is on, so a guest's pages can name theirs.
+  registerPortalProductions(app, orgRoute);
   registerPublicBoards(app, orgRoute);
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);
