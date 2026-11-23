@@ -19,12 +19,15 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { PRODUCT_TYPE_LABEL, WEARABLE_TYPES, merchGarmentDataUrl, type MerchProductType } from '../lib/merch-garments';
+import { PRODUCT_TYPE_LABEL, WEARABLE_TYPES, merchGarmentDataUrl, type MerchProductType, type WearableType } from '../lib/merch-garments';
+import { BODY_KIND_READING, BUILD_KIND, drawBody, type FigureBuild } from '../lib/body-figure';
+import { boxStyle, garmentBox } from '../lib/tryon';
 import { addedBy } from '../lib/tailors';
 import { arrange, moveBy, moveOnto } from '../lib/pin-order';
 import { MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
 import { COLOR } from '../lib/tokens';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
+import { BodyFigure } from './body/BodyFigure';
 import { ConfirmAction } from './ConfirmAction';
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
@@ -563,6 +566,67 @@ function GarmentPreview({ garment, hex, image, opacity, tiled, testid }: {
   );
 }
 
+/** The builds a person can be drawn on, as the Body view names them (D48: the build is chosen, never guessed). */
+const BUILDS: readonly [FigureBuild, string][] = [['woman', 'Woman'], ['man', 'Man'], ['child', 'Child']];
+
+/**
+ * THE TRY-ON, ON A PERSON (preview36 8571–8600; D45: flat 2D, never 3D).
+ *
+ * The garment and the picture laid on it, exactly as the flat preview draws
+ * them, placed over the croquis's own body figure — `drawBody` and
+ * `BodyFigure`, reused through their exports and props, never edited or
+ * redrawn. Where the garment sits is `lib/tryon.ts`: hung from the drawn
+ * shoulders, or from the hand for a bag. The body is a standard build, not a
+ * measured person, and the caption says so.
+ *
+ * A mood board picture can be dragged onto the figure (the design's "drag to
+ * canvas"); clicking it in the list does the same from the keyboard.
+ */
+function TryOnFigure({ garment, hex, image, opacity, build, dragged, onDrop }: {
+  garment: WearableType; hex: string; image: string | null; opacity: number; build: FigureBuild;
+  /** The mood board picture being dragged from this screen's list, by id — set on its drag start, read by the drop. */
+  dragged: React.MutableRefObject<string | null>;
+  onDrop: (imageId: string) => void;
+}): React.ReactElement {
+  const [shape, setShape] = useState('');
+  useEffect(() => { setShape(merchGarmentDataUrl(garment, hex, 'front')); }, [garment, hex]);
+  const body = useMemo(() => drawBody({ numbers: {}, build, view: 'front' }), [build]);
+  const place = boxStyle(garmentBox(garment, body.figure), body.viewBox);
+  const [, , vw = 200, vh = 250] = body.viewBox.split(/\s+/).map(Number);
+  const mask = shape === '' ? undefined : `url("${shape}")`;
+  return (
+    <figure className="dstudio-tryon" data-testid="styling-preview" data-garment={garment} data-build={build}>
+      <div
+        className="dstudio-tryon__stage"
+        style={{ aspectRatio: `${vw} / ${vh}` }}
+        data-testid="styling-tryon-stage"
+        onDragOver={(e) => { if (dragged.current !== null) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+        onDrop={(e) => {
+          const id = dragged.current;
+          dragged.current = null;
+          if (id === null) return;
+          e.preventDefault();
+          onDrop(id);
+        }}
+      >
+        <BodyFigure body={body} unit="cm" size="mini" />
+        <span className="dstudio-tryon__garment" style={place} data-testid="styling-tryon-garment">
+          {shape === '' ? null : <img className="dcreate__garment" src={shape} alt={`${PRODUCT_TYPE_LABEL[garment]} on the figure`} />}
+          {image === null || mask === undefined ? null : (
+            <span className="dcreate__layer" aria-hidden="true" data-testid="styling-preview-layer" style={{
+              backgroundImage: `url("${image}")`, backgroundRepeat: 'no-repeat', backgroundSize: 'cover', backgroundPosition: 'center',
+              opacity: opacity / 100,
+              WebkitMaskImage: mask, maskImage: mask, WebkitMaskSize: 'contain', maskSize: 'contain',
+              WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center',
+            }} />
+          )}
+        </span>
+      </div>
+      <figcaption className="tprof__muted">2D preview — not a 3D render, on a standard {BODY_KIND_READING[BUILD_KIND[build]]} build</figcaption>
+    </figure>
+  );
+}
+
 type Source = { kind: 'board'; image: BoardImage } | { kind: 'upload'; file: File; url: string };
 
 export function Styling(): React.ReactElement {
@@ -572,7 +636,8 @@ export function Styling(): React.ReactElement {
   const [saved, setSaved] = useState<StylingItem[] | null>(null);
   const [source, setSource] = useState<Source | null>(null);
   const [product, setProduct] = useState<string | null>(null);
-  const [garment, setGarment] = useState<MerchProductType>('tshirt');
+  const [garment, setGarment] = useState<WearableType>('tshirt');
+  const [build, setBuild] = useState<FigureBuild>('woman');
   const [hex, setHex] = useState<string>(COLOR.accent);
   const [opacity, setOpacity] = useState(80);
   const [title, setTitle] = useState('');
@@ -580,6 +645,8 @@ export function Styling(): React.ReactElement {
   const [busy, setBusy] = useState(false);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const urls = useRef<string[]>([]);
+  /* The mood board picture being dragged onto the try-on figure, by id: only a picture from this list is accepted. */
+  const dragged = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     const s = await getJson<{ items: StylingItem[] }>('/api/styling');
@@ -646,8 +713,10 @@ export function Styling(): React.ReactElement {
                     <li key={i.id}>
                       <button type="button" className={`dcreate__pick${source?.kind === 'board' && source.image.id === i.id ? ' is-current' : ''}`}
                         aria-pressed={source?.kind === 'board' && source.image.id === i.id} data-testid="styling-board-image" data-image={i.id}
+                        draggable onDragStart={(e) => { dragged.current = i.id; e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', i.board); }}
+                        onDragEnd={() => { dragged.current = null; }}
                         onClick={() => setSource({ kind: 'board', image: i })}>
-                        <img src={i.url ?? ''} alt={`From ${i.board}`} />
+                        <img src={i.url ?? ''} alt={`From ${i.board}`} draggable={false} />
                       </button>
                     </li>
                   ))}
@@ -668,10 +737,17 @@ export function Styling(): React.ReactElement {
               onChange={(e) => { const f = e.target.files?.[0]; if (f !== undefined) setSource({ kind: 'upload', file: f, url: local(f) }); }} />
           </label>
           <label className="dcreate__field"><span>Garment shape</span>
-            <select className="pid__select" value={garment} data-testid="styling-garment" onChange={(e) => setGarment(e.target.value as MerchProductType)}>
+            <select className="pid__select" value={garment} data-testid="styling-garment" onChange={(e) => setGarment(e.target.value as WearableType)}>
               {WEARABLE_TYPES.map((t) => <option key={t} value={t}>{PRODUCT_TYPE_LABEL[t]}</option>)}
             </select>
           </label>
+          {tab === 'tryon' ? (
+            <label className="dcreate__field"><span>Build</span>
+              <select className="pid__select" value={build} data-testid="styling-build" onChange={(e) => setBuild(e.target.value as FigureBuild)}>
+                {BUILDS.map(([b, label]) => <option key={b} value={b}>{label}</option>)}
+              </select>
+            </label>
+          ) : null}
           {tab === 'tryon' ? (
             <>
               <div className="dcreate__field">
@@ -701,8 +777,12 @@ export function Styling(): React.ReactElement {
           </div>
         </section>
         <div className="dhome__stack">
-          <GarmentPreview garment={garment} hex={tab === 'tryon' ? hex : COLOR.surface} image={preview} opacity={tab === 'tryon' ? opacity : 100}
-            tiled={tab === 'print'} testid="styling-preview" />
+          {tab === 'tryon' ? (
+            <TryOnFigure garment={garment} hex={hex} image={preview} opacity={opacity} build={build} dragged={dragged}
+              onDrop={(id) => { const picked = images.find((i) => i.id === id); if (picked !== undefined) setSource({ kind: 'board', image: picked }); }} />
+          ) : (
+            <GarmentPreview garment={garment} hex={COLOR.surface} image={preview} opacity={100} tiled testid="styling-preview" />
+          )}
           {tab === 'print' && product !== null ? <img className="dcreate__product" src={product} alt="Product photo" data-testid="styling-product-preview" /> : null}
         </div>
       </div>

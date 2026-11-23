@@ -716,7 +716,18 @@ input.phx__input, select.phx__input { max-height: 48px; }
   .dstudio-merch__head { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Design & styling: the try-on, on the croquis's own figure (preview36 8571–8600; D45, flat 2D).
+   The figure fills the stage; the garment is a layer placed in the figure's own coordinates. */
+.dstudio-tryon { margin: 0; display: flex; flex-direction: column; gap: var(--space-xs); width: 100%; max-width: 22rem; min-width: 0; }
+.dstudio-tryon__stage {
+  position: relative; width: 100%; overflow: hidden;
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius-card);
+}
+.dstudio-tryon__stage .bodyv__figure { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; }
+.dstudio-tryon__garment { position: absolute; pointer-events: none; transition: opacity var(--dur-2) var(--ease); }
+
 @media (prefers-reduced-motion: reduce) {
+  .dstudio-tryon__garment { transition: none; }
   .dstudio-board, .dstudio-board:hover, .dstudio-board:focus-within { transition: none; transform: none; }
   .dstudio-pin, .dstudio-pin.is-dragging { transition: none; transform: none; }
   .dstudio-merch__card, .dstudio-merch__card:hover { transition: none; transform: none; }
