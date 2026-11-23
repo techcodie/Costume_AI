@@ -992,8 +992,12 @@ input.phx__input, select.phx__input { max-height: 48px; }
   .sstudio-tabs__tab, .sstudio-tabs__tab:hover { transition: none; transform: none; }
 }
 
-/* The column: Budget Overview, then Quick Actions. */
-.sstudio-side { display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; }
+/* The column: Budget Overview, then Quick Actions. One card per row in the 320px column beside the studio,
+   as the design draws them; stacked under the studio, the two share a row where there is room. */
+.sstudio-side {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-lg); min-width: 0;
+}
 .sstudio-side__card { margin: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
 .sstudio-side__title { margin: 0; font: 700 11px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
 .sstudio-side__sub { margin: -4px 0 0; font-size: var(--size-micro); color: var(--ink-tertiary); overflow-wrap: anywhere; }
@@ -1002,9 +1006,9 @@ input.phx__input, select.phx__input { max-height: 48px; }
 .sstudio-side__figure { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0; font-size: var(--size-meta); color: var(--ink-body); }
 .sstudio-side__figure b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .sstudio-side__go { align-self: flex-start; font-size: var(--size-meta); font-weight: 600; color: var(--accent); text-underline-offset: 2px; }
-/* Quick actions: full width, the label at the left. */
+/* Quick actions: full width, the label at the left (two classes, to outweigh `a.button`'s centring in globals.css). */
 .sstudio-side__actions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.sstudio-side__action { width: 100%; justify-content: flex-start; text-decoration: none; }
+.sstudio-side__actions .sstudio-side__action { width: 100%; justify-content: flex-start; text-decoration: none; }
 .sstudio-side__mark { width: 16px; text-align: center; color: var(--accent); }
 
 /* The two columns. Beside only from 1700px, the chosen breakpoint above the arithmetic: the studio's own
