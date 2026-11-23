@@ -1705,3 +1705,205 @@ main.main { view-transition-name: look-page; }
  * printed names), one quiet line heading its Appearances list. The hero above
  * the tabs is the character's one header. */
 .appearances__facts { margin: 0 0 var(--space-md); font-size: var(--size-meta); color: var(--ink-secondary); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * THE DESIGNER'S PAGES, AS PREVIEW36 DRAWS THEM — MY SPACE AND DESIGN STUDIO
+ * (23–24 November 2026)
+ *
+ * One block, appended, for the page bodies of the designer's screens matched
+ * to preview36 screen by screen (its computed values, on this file's tokens).
+ * The shared chrome — tokens, themes, sidebar, Menu bar, page titles, the
+ * guide line, buttons, tabs, the floating helper — is the look track's and is
+ * not restyled here. `dhome` and `dhp` are registered in parity.css; the one
+ * new family is below.
+ *
+ * @prefix dhr
+ */
+
+/* ── Designer House · Overview (preview36 `dw-overview`) ── */
+/* The greeting card: preview36's `.dw-greet` — the greeting and its tasks
+   line on the left, three actions on the right. */
+.dhome__hello {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px;
+  padding: 20px 22px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-panel);
+}
+.dhome__hello-text { min-width: 0; }
+.dhome__greet { margin: 0 0 5px; font: 600 24px/1.2 var(--font-serif); letter-spacing: -.02em; color: var(--ink-secondary); flex-basis: auto; }
+.dhome__greet em { font-style: italic; font-weight: 500; color: var(--accent-hover); }
+.dhome__today { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-label); }
+.dhome__today a, .dhome__today b { font-weight: 700; color: var(--ink-secondary); text-decoration: none; }
+.dhome__today a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 2px; }
+.dhome__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
+/* The "Ask Costume AI" bar: preview36's `.ai-research-bar` and `.arch-btn`. */
+.dhome__ask {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 12px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 6%, transparent), color-mix(in srgb, var(--highlight) 3%, transparent));
+}
+.dhome__ask-input {
+  min-width: 0; height: 34px; padding: 8px 12px; font: 400 13px var(--font-sans); color: var(--ink-secondary);
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 9px;
+}
+.dhome__ask-input::placeholder { color: var(--ink-tertiary); }
+.dhome__ask-go {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 37px; padding: 8px 14px; border: 0; border-radius: 9px; cursor: pointer;
+  font: 700 12.5px var(--font-serif); color: var(--on-accent); background: linear-gradient(135deg, var(--accent), var(--highlight-ink));
+}
+/* The four KPI tiles: preview36's `.dw-stat`, a 3px bar down the left edge in the tile's colour. */
+.dhome__tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.dhome__tile {
+  position: relative; overflow: hidden; display: block; padding: 13px; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 14px; box-shadow: none;
+}
+.dhome__tile:nth-child(2) { border-color: var(--rule); }
+.dhome__tile::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--accent); }
+.dhome__tile--ochre::before { background: var(--highlight); }
+.dhome__tile--green::before { background: var(--good-ink); }
+.dhome__tile dt { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-label); }
+.dhome__tile dd, .dhome__tile strong { margin: 3px 0 0; font: 600 26px/1 var(--font-serif); color: var(--ink-secondary); }
+.dhome__tile dd.dhome__tile-note { margin-top: 5px; font: 600 11px/1.3 var(--font-mono); color: var(--good-ink); }
+.dhome__tile dd.dhome__tile-note.is-down { color: var(--warn-ink); }
+.dhome__tile :is(dd, strong):not(.dhome__tile-note):not(:has(.tally)) { font: 600 var(--size-h3)/1.2 var(--font-serif); padding-top: 4px; }
+/* The section titles: preview36's `h3.title`. */
+.dhome__title { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font: 600 18px/1.25 var(--font-serif); letter-spacing: -.015em; color: var(--ink-secondary); }
+/* Jump to: preview36's `.dw-q` — a coloured icon square, the place, one line. */
+.dhome__jump { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.dhome__jump-tile {
+  display: block; height: 100%; padding: 13px; text-align: left; text-decoration: none; color: var(--ink-secondary);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 13px;
+  transition: transform var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+}
+.dhome__jump-tile:is(:hover, :focus-visible) { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow-2); }
+.dhome__jump-icon {
+  display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 8px; border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.dhome__jump-tile[data-tone="teal"] .dhome__jump-icon { background: color-mix(in srgb, var(--good-ink) 16%, transparent); }
+.dhome__jump-tile[data-tone="ochre"] .dhome__jump-icon { background: color-mix(in srgb, var(--highlight) 16%, transparent); }
+.dhome__jump-tile[data-tone="blue"] .dhome__jump-icon { background: color-mix(in srgb, var(--accent-hover) 16%, transparent); }
+.dhome__jump-tile[data-tone="gold"] .dhome__jump-icon { background: color-mix(in srgb, var(--brand-gold) 16%, transparent); }
+.dhome__jump-tile b { display: block; font: 600 14px var(--font-serif); }
+.dhome__jump-tile small { display: block; margin-top: 3px; font: 400 11px/1.4 var(--font-serif); color: var(--ink-label); }
+/* Recent Activity: preview36's `.dw-act` rows — an icon in a circle, what and who, and when. */
+.dhome__activity { gap: 6px; }
+.dhome__event {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 9px 12px;
+  font-size: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px;
+}
+.dhome__event-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.dhome__event-what b { display: block; font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
+.dhome__event-what a { color: inherit; text-decoration: none; }
+.dhome__event-what a:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: 2px; }
+.dhome__event .dhome__event-kind { display: block; font: 400 11px var(--font-sans); letter-spacing: normal; text-transform: none; color: var(--ink-label); }
+.dhome__event-meta { font: 400 10.5px var(--font-mono); color: var(--ink-label); white-space: nowrap; }
+
+/* ── Designer House · the projects strip (preview36 `.proj-strip`, `.ps-card`) ── */
+.dhp__strip-links { display: inline-flex; gap: 14px; }
+.dhp__poster--sm { width: 34px; height: 44px; border-radius: 7px; }
+.dhp__strip-text b { font: 700 13px var(--font-serif); color: var(--ink-secondary); }
+.dhp__strip-text small { font: 400 11px var(--font-serif); color: var(--ink-tertiary); }
+.dhp__strip-card--add { font: 600 13px var(--font-serif); }
+
+/* ── Designer House · Projects (preview36 `projectCard`: `.u-card`, `.poster`, `.row`) ── */
+.dhp__cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.dhp__card { gap: 0; padding: 0; border-radius: var(--radius-card); border-color: var(--rule-soft); background: var(--surface); }
+/* The poster takes `.dhp__poster`'s ground for its content type (preview36's posterBG, above); laid out as preview36's `.poster`. */
+.dhp__poster.dhp__card-poster {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+  min-height: 144px; padding: 12px; overflow: hidden; border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
+  font-family: var(--font-sans); color: var(--on-accent);
+}
+.dhp__card-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dhp__card-poster:has(img)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--brand-navy-deep) 60%, transparent)); }
+.dhp__card-badge {
+  position: relative; z-index: 1; padding: 3px 9px; border-radius: var(--radius-pill);
+  font: 700 10.5px var(--font-sans); letter-spacing: .04em; color: var(--ink-secondary); background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+.dhp__card .dhp__card-title { position: relative; z-index: 1; margin-top: auto; font: 600 19px/1.25 var(--font-serif); color: var(--on-accent); overflow-wrap: anywhere; }
+.dhp__card-body { display: flex; flex-direction: column; gap: 0; padding: 12px 14px 14px; }
+.dhp__card-meta { margin: 0 0 8px; font-size: 12.5px; color: var(--ink-body); }
+.dhp__card-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 12px; color: var(--ink-tertiary); border-top: 1px dashed var(--rule-faint); }
+.dhp__card-row b { font-weight: 700; color: var(--ink-secondary); text-align: right; }
+.dhp__card-body .dhp__card-script { margin-top: 6px; font-size: 11.5px; color: var(--ink-tertiary); }
+.dhp__card--add { min-height: 150px; padding: 14px; gap: 6px; font: 600 14px var(--font-serif); color: var(--accent); border: 1px dashed var(--rule); border-radius: 14px; background: none; }
+.dhp__card--add small { font: 400 11.5px var(--font-serif); color: var(--ink-label); }
+
+/* ── Designer House · Team hierarchy (preview36 `.hier-grid`, `.mini-tree`, `.gm`, `.go`) ── */
+.dhp__hint { margin: 0 0 12px; font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
+.dhp__hier { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 0; }
+.dhp__hier-card { display: block; padding: 14px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; }
+.dhp__tree { display: flex; flex-direction: column; gap: 4px; padding-left: 2px; font: 400 12px var(--font-serif); color: var(--ink); }
+.dhp__tree-row {
+  display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 7px; font: 400 12px/1.35 var(--font-serif);
+  background: var(--surface); border: 1px solid var(--rule-faint);
+}
+.dhp__tree-row--house { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.dhp__tree-row--project { margin-left: 12px; background: var(--highlight-soft); border-color: color-mix(in srgb, var(--highlight) 35%, var(--highlight-soft)); }
+.dhp__tree-top { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.dhp__tree-row--lead { margin-left: 24px; }
+.dhp__tree-row--lead b { font-weight: 400; }
+.dhp__tree-row--lead small { color: var(--ink-tertiary); }
+.dhp__tree-row--under { flex-wrap: wrap; margin: 4px 0 0 36px; list-style: none; color: var(--ink-tertiary); }
+.dhp__tree-row--under li + li::before { content: ' · '; }
+.dhp__tree-note { margin-left: 24px; font: 400 12px var(--font-sans); color: var(--ink-tertiary); }
+.dhp__hier-card .dhp__counts {
+  display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 10px 0 0; padding-top: 10px; border-top: 1px dashed var(--rule-faint);
+}
+.dhp__hier-card .dhp__counts dt { font: 700 11px var(--font-serif); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-tertiary); }
+.dhp__hier-card .dhp__counts dd { margin: 0; font: 600 16px var(--font-sans); color: var(--ink-secondary); }
+.dhp__go { display: block; margin-top: 10px; font: 700 11.5px var(--font-sans); color: var(--highlight-ink); text-decoration: none; }
+.dhp__go:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ── Designer House · AI Research (preview36 `dw-research`: `.ai-box`, Recent Research) ── */
+.dhr { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.dhr__title { margin: 0; font: 600 20px/1.25 var(--font-serif); letter-spacing: -.015em; color: var(--ink-secondary); }
+.dhr__line { margin: 4px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
+/* The box: preview36's `.ai-box` — a warm card with the ochre edge at its left. */
+.dhr__box { padding: 20px 22px; background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--highlight); border-radius: var(--radius-panel); }
+.dhr__box .crp { margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.dhr__box .crp__title { font: 600 24px/1.2 var(--font-serif); color: var(--ink-secondary); }
+.dhr__recent { display: flex; flex-direction: column; gap: 6px; }
+.dhr__recent-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.dhr__search { flex: 0 1 260px; min-width: 0; }
+.dhr__quick {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 9px 12px;
+  background: var(--surface); border: 1px dashed var(--rule); border-radius: 10px;
+}
+.dhr__quick-title { min-width: 0; }
+.dhr__more { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+.dhr__more[hidden] { display: none; }
+.dhr__more-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.dhr__more-row .phx__input { flex: 1 1 200px; min-width: 0; }
+.dhr__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+/* A note: preview36's Recent Research row — an icon in a circle, what and where, and when. */
+.dhr__row {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: start; gap: 11px; padding: 9px 12px;
+  font-size: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px;
+}
+.dhr__row-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.dhr__row-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.dhr__row-what b { font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
+.dhr__row-what small { font-size: 11px; color: var(--ink-label); }
+.dhr__row-body { font-size: 12px; color: var(--ink-body); }
+.dhr__row-links { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; }
+.dhr__row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.dhr__row-side time { font: 400 10.5px var(--font-mono); color: var(--ink-label); white-space: nowrap; }
+
+@media (max-width: 1280px) {
+  .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .dhome__hello { grid-template-columns: minmax(0, 1fr); }
+  .dhome__actions { justify-content: flex-start; }
+  .dhome__tiles, .dhome__jump { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dhr__quick { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .dhome__ask { grid-template-columns: minmax(0, 1fr); }
+  .dhome__event, .dhr__row { grid-template-columns: 28px minmax(0, 1fr); }
+  .dhome__event-meta, .dhr__row-side { grid-column: 2; align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dhome__jump-tile { transition: none; }
+  .dhome__jump-tile:is(:hover, :focus-visible) { transform: none; }
+}

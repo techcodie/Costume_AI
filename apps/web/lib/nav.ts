@@ -480,7 +480,8 @@ const TAB_PAGES: NavItem[] = [
   { key: 'breakdown', icon: '▩', name: 'Breakdown Export', href: '/breakdown/print' },
   { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
   { key: 'budget', icon: '₹', name: 'Budget plan', href: '/budget' },
-  { key: 'designer-research', icon: '¶', name: 'Research notes', href: '/designer/research' },
+  /* preview36's "AI Research" tab: the working research and your private notes. */
+  { key: 'designer-research', icon: '¶', name: 'Designer House · AI Research', href: '/designer/research' },
   /* preview36 layer 23: Designer House's Projects and Team hierarchy tabs.
      Named for the palette, where "Projects" alone is the sidebar's list. */
   { key: 'designer-projects', icon: '⌂', name: 'Designer House · Projects', href: '/designer/projects' },

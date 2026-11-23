@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export default function Hierarchy(): React.ReactElement {
   return (
-    <DesignerFrame active="hierarchy" title={<>Team <em>hierarchy</em></>}>
+    <DesignerFrame active="hierarchy" title={<>Designer <em>House</em></>}>
       <HierarchyCards />
     </DesignerFrame>
   );

@@ -26,7 +26,7 @@ test.describe('first run', () => {
 
     await page.goto('/');
     await expect(page).toHaveURL(/\/designer$/);
-    await page.getByTestId('designer-entry-home').click();
+    await page.getByTestId('designer-production-home').click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByTestId('home-lede')).toBeVisible();
     await expect(page.getByTestId('home-steps').locator('li')).toHaveCount(3);

@@ -31,7 +31,9 @@ test.describe('the frame', () => {
    * notes are its tabs, and My Library is a Menu bar dropdown whose entries
    * kept the rail's `designer-entry-*` test ids (Prompt 2b). preview36 moved
    * Clients and Vendors from the Menu bar's People into the sidebar's
-   * Resources, and Production Home (/dashboard) became a Designer House tab.
+   * Resources. Its tab row is exactly four — Overview · Projects · Team
+   * hierarchy · AI Research — so Production Home (/dashboard) opens from the
+   * projects strip (the designer's pages as preview36, 24 November 2026).
    */
   test('the sidebar opens Designer House; its screens are its tabs, sidebar items and the Menu bar\'s entries, none disabled', async ({ page, context }) => {
     await signedIn(page, context, 'dh-frame');
@@ -40,8 +42,12 @@ test.describe('the frame', () => {
     await expect(page).toHaveURL(/\/designer$/);
     await expect(page.getByTestId('nav-designer')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('designer-entry-overview')).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByTestId('designer-entry-home')).toHaveAttribute('href', '/dashboard');
+    // preview36's four tabs, in its order and with its labels — and no fifth.
+    await expect(page.getByRole('navigation', { name: 'Designer House' }).locator('.ptabs__tab'))
+      .toHaveText(['Overview', /^Projects/, 'Team hierarchy', 'AI Research']);
+    await expect(page.getByTestId('designer-entry-home')).toHaveCount(0);
     await expect(page.getByTestId('designer-entry-research')).toHaveAttribute('href', '/designer/research');
+    await expect(page.getByTestId('designer-production-home')).toHaveAttribute('href', '/dashboard');
     await expect(page.getByTestId('nav-dh-clients')).toHaveAttribute('href', '/designer/clients');
     await expect(page.getByTestId('nav-dh-vendors')).toHaveAttribute('href', '/designer/vendors');
     await page.getByTestId('menu-library').click();
@@ -59,55 +65,82 @@ test.describe('the overview', () => {
     await withSql((sql) => sql`update users set display_name = 'Ines Calloway' where id = ${org.userId}::uuid`);
     await page.goto('/designer');
     await expect(page.getByTestId('designer-greeting')).toContainText('Ines Calloway');
-    await expect(page.getByTestId('designer-today')).toContainText('0 orders due this week');
-    await expect(page.getByTestId('designer-today')).toContainText('0 open material requests');
+    // preview36's tasks line, every part read: the tasks are what "Needs you" lists, summed.
+    const needs = await (await page.request.get('/api/needs-me')).json() as { sources: { count: number }[] };
+    expect(needs.sources.length, 'needs-me answered no sources — the sum below would be vacuous').toBeGreaterThan(0);
+    const tasks = needs.sources.reduce((t, x) => t + x.count, 0);
+    await expect(page.getByTestId('designer-today-tasks')).toHaveText(`${tasks} task${tasks === 1 ? '' : 's'}`);
+    await expect(page.getByTestId('designer-today')).toContainText('across 1 active project');
+    await expect(page.getByTestId('designer-today-invoices')).toHaveText('no pending vendor invoices');
+    await expect(page.getByTestId('designer-today-chats')).toHaveText('no tailor chats waiting');
+    // The four tiles, with preview36's labels and a real line under each.
+    await expect(page.getByTestId('designer-tiles').locator('dt')).toHaveText(['Active Projects', 'Cast & Characters', 'Open POs', 'This Month Revenue']);
     await expect(page.getByTestId('designer-tile-productions')).toHaveText('1');
-    await expect(page.getByTestId('designer-tile-spend')).toHaveText('None recorded');
+    await expect(page.getByTestId('designer-tile-productions-note')).toHaveText('+1 this month');
+    await expect(page.getByTestId('designer-tile-characters-note')).toHaveText('no production house set');
+    await expect(page.getByTestId('designer-tile-orders-note')).toHaveText('none overdue · 0 due this week');
+    await expect(page.getByTestId('designer-tile-revenue')).toHaveText('None billed');
+    await expect(page.getByTestId('designer-tile-revenue-note')).toHaveText('from sales bills sent or paid');
     await expect(page.getByTestId('designer-activity-empty')).toBeVisible();
   });
 
-  test('the quick-add bar saves a research note, and it appears in the feed and on Research', async ({ page, context }) => {
-    await signedIn(page, context, 'dh-quick');
+  test('This Month Revenue is the sales bills sent or paid this month, against last month', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'dh-revenue');
+    // Dates in the local calendar, as the page (rendered on this machine) reads "this month".
+    const now = new Date();
+    const day = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const today = day(now);
+    const lastMonth = day(new Date(now.getFullYear(), now.getMonth(), 0));
+    await withSql(async (sql) => {
+      const [house] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${org.orgId}, 'Lantern Reel', ${org.userId}::uuid) returning id`;
+      const bill = async (issued: string, status: string, rateMinor: number): Promise<void> => {
+        const [b] = await sql<{ id: string }[]>`insert into sales_bills (org_id, production_house_id, issued_on, status, paid_on, currency, created_by)
+          values (${org.orgId}, ${house?.id ?? ''}::uuid, ${issued}::date, ${status}, ${status === 'paid' ? issued : null}::date, 'INR', ${org.userId}::uuid) returning id`;
+        await sql`insert into sales_bill_lines (org_id, sales_bill_id, description, quantity, rate_minor, created_by)
+          values (${org.orgId}, ${b?.id ?? ''}::uuid, 'Fitting day', 1, ${rateMinor}, ${org.userId}::uuid)`;
+      };
+      // This month: 30,000 sent + 20,000 paid count; a draft and a void bill do not. Last month: 10,000 paid.
+      await bill(today, 'sent', 3_000_000);
+      await bill(today, 'paid', 2_000_000);
+      await bill(today, 'draft', 9_900_000);
+      await bill(today, 'void', 9_900_000);
+      await bill(lastMonth, 'paid', 1_000_000);
+    });
     await page.goto('/designer');
-    await pageReady(page);
-    await page.getByTestId('designer-quicknote-input').fill('Check brass button suppliers');
-    await page.getByTestId('designer-quicknote-save').click();
-    await expect(page.getByText('Note saved to Research')).toBeVisible();
-    await page.reload();
-    await expect(page.locator('[data-testid="designer-event"][data-kind="note"]')).toContainText('Check brass button suppliers');
-    await page.getByTestId('designer-entry-research').click();
-    await expect(page.getByTestId('research-note')).toContainText('Check brass button suppliers');
+    await expect(page.getByTestId('designer-tile-revenue')).toHaveText('₹50,000');
+    await expect(page.getByTestId('designer-tile-revenue-note')).toHaveText('+₹40,000 vs last');
   });
 });
 
-test.describe('research notes', () => {
-  /* preview36's "AI Research" tab: the button that was "Ask AI — not connected yet" opens the
-     research the Menu bar opens, which searches what you keep — this note among it. */
-  test('Ask Costume AI Research opens the working research, which finds a saved note; a note is private to its author', async ({ page, context, browser }) => {
+test.describe('AI research', () => {
+  /* preview36's "AI Research" tab: "Private AI Research", the working Costume AI Research (the
+     panel the Menu bar opens, which searches what you keep), and your notes under Recent Research. */
+  test('a note is written on AI Research; the Overview\'s "Ask Costume AI" bar asks the working research, which finds it; a note is private to its author', async ({ page, context, browser }) => {
     const org = await signedIn(page, context, 'dh-private');
     await page.goto('/designer/research');
     await pageReady(page);
-    await page.getByTestId('research-title').fill('Naval insignia, 1812');
-    await page.getByTestId('research-tags').fill('period, navy');
-    await page.getByTestId('research-save').click();
+    await expect(page.getByTestId('research-box').getByTestId('research-panel')).toBeVisible();
+    await expect(page.getByTestId('research-empty')).toBeVisible();
+    await page.getByTestId('research-note-title').pressSequentially('Naval insignia, 1812');
+    await page.getByTestId('research-note-more').click();
+    await page.getByTestId('research-note-tags').pressSequentially('period, navy');
+    await page.getByTestId('research-note-save').click();
+    await expect(page.getByText('Note saved to Research')).toBeVisible();
     await expect(page.getByTestId('research-note')).toHaveCount(1);
     const noteId = await page.getByTestId('research-note').getAttribute('data-note');
     expect(noteId).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(page.locator(`[data-testid="research-note"][data-note="${noteId}"]`)).toContainText('period · navy');
 
-    const open = page.getByTestId('research-open');
-    await expect(open).toBeEnabled();
-    await expect(open).toHaveAccessibleName('Ask Costume AI Research');
-    await expect(open).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByTestId('research-panel')).toHaveCount(0);
-    await open.click();
-    await expect(open).toHaveAttribute('aria-expanded', 'true');
-    const panel = page.getByTestId('research-panel');
-    await expect(panel).toBeVisible();
-    await panel.getByTestId('research-question').pressSequentially('naval insignia');
-    await panel.getByTestId('research-search').click();
+    // The Overview's research bar: the question goes to the working research on the AI Research tab, asked.
+    await page.goto('/designer');
+    await pageReady(page);
+    await page.getByTestId('designer-ask-input').pressSequentially('naval insignia');
+    await page.getByTestId('designer-ask-go').click();
+    await expect(page).toHaveURL(/\/designer\/research\?q=naval\+insignia$/);
+    await expect(page.getByTestId('designer-entry-research')).toHaveAttribute('aria-current', 'page');
+    const panel = page.getByTestId('research-box').getByTestId('research-panel');
+    await expect(panel.getByTestId('research-question')).toHaveValue('naval insignia');
     await expect(panel.locator(`[data-testid="research-point"][data-source="note:${noteId}"]`)).toContainText('Naval insignia, 1812');
-    await panel.getByTestId('research-panel-close').click();
-    await expect(page.getByTestId('research-panel')).toHaveCount(0);
 
     const second = randomUUID();
     await withSql(async (sql) => {
@@ -124,6 +157,18 @@ test.describe('research notes', () => {
     } finally {
       await other.close();
     }
+  });
+
+  test('the quick note sits on AI Research: one line becomes a note, and it appears in the Overview\'s feed', async ({ page, context }) => {
+    await signedIn(page, context, 'dh-quick');
+    await page.goto('/designer/research');
+    await pageReady(page);
+    await page.getByTestId('research-note-title').pressSequentially('Check brass button suppliers');
+    await page.getByTestId('research-note-save').click();
+    await expect(page.getByText('Note saved to Research')).toBeVisible();
+    await expect(page.getByTestId('research-note')).toContainText('Check brass button suppliers');
+    await page.goto('/designer');
+    await expect(page.locator('[data-testid="designer-event"][data-kind="note"]')).toContainText('Check brass button suppliers');
   });
 });
 

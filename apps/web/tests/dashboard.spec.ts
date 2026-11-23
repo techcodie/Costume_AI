@@ -317,8 +317,9 @@ test.describe('the dashboard', () => {
    * REACHABLE BY CLICKING. It was the first item in the sidebar and disabled
    * since the repo began; a visible item that is a dead link costs the trust of
    * the working part. preview36 took it out of the designer's sidebar (layer
-   * 26), so it is Designer House's "Production Home" tab now — and a page
-   * nothing links to is the same failure as a dead link.
+   * 26). It was Designer House's fifth tab; preview36's tab row has four, so
+   * it opens from Designer House's projects strip — and a page nothing links
+   * to is the same failure as a dead link.
    */
   test('the dashboard is reachable by clicking, not only by knowing the URL', async ({ page, context }) => {
     const org = await seedOrg('dash-nav');
@@ -327,13 +328,14 @@ test.describe('the dashboard', () => {
 
     await page.getByTestId('nav-designer').click();
     await expect(page).toHaveURL(/\/designer$/);
-    const tab = page.getByTestId('designer-entry-home');
-    await expect(tab).toHaveAttribute('href', '/dashboard');
-    await tab.click();
+    const link = page.getByTestId('designer-production-home');
+    await expect(link).toHaveAttribute('href', '/dashboard');
+    await link.click();
 
     await expect(page).toHaveURL(/\/dashboard/);
-    // The tab strip is on Production Home too, with this tab current, and the sidebar lights Designer House.
-    await expect(page.getByTestId('designer-entry-home')).toHaveAttribute('aria-current', 'page');
+    // Designer House's strip and tabs are on Production Home too, none of the four current, and the sidebar lights Designer House.
+    await expect(page.getByTestId('designer-entry-overview')).toBeVisible();
+    await expect(page.locator('[data-testid^="designer-entry-"][aria-current="page"]')).toHaveCount(0);
     await expect(page.getByTestId('nav-designer')).toHaveAttribute('aria-current', 'page');
     /* A signed-in user with no script lands on the empty state, which is the
        page rendering correctly rather than a failure. */
