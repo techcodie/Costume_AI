@@ -231,6 +231,26 @@ export const PORTAL_GROUP: NavGroup = {
 };
 
 /**
+ * A TAILOR'S WORKSHOP (preview36 `ROLE_NAV.tailor`, design 17045, and the base
+ * markup's Workshop group, 6783–6788) — preview36 completion, D34. Drawn for a
+ * tailor's own account only (lib/role-nav.ts): "Tailor Desk", then the
+ * design's Clientele · My Gallery · Vendors · Proposals · Team. Each opens the
+ * desk the account keeps through /tailor/open, which hands it to the desk's
+ * own frame at /tailor; the desk itself has these same sections in its rail.
+ */
+export const WORKSHOP_GROUP: NavGroup = {
+  label: 'Workshop',
+  items: [
+    { key: 'tailor-desk', icon: '✂', name: 'Tailor Desk', href: '/tailor/open' },
+    { key: 'desk-clientele', icon: '◎', name: 'Clientele', href: '/tailor/open?next=%2Ftailor%2Fclientele' },
+    { key: 'desk-gallery', icon: '▨', name: 'My Gallery', href: '/tailor/open?next=%2Ftailor%2Fgallery' },
+    { key: 'desk-vendors', icon: '▤', name: 'Vendors', href: '/tailor/open?next=%2Ftailor%2Fvendors' },
+    { key: 'desk-proposals', icon: '▥', name: 'Proposals', href: '/tailor/open?next=%2Ftailor%2Fproposals' },
+    { key: 'desk-team', icon: '♙', name: 'Team', href: '/tailor/open?next=%2Ftailor%2Fteam' },
+  ],
+};
+
+/**
  * THE MENU BAR (preview36 markup 6856; layers 31, 33 and 35 reshape it). Two
  * dropdowns, then three links. Each entry's `key` is the page key that page
  * passes to `PageShell`. preview35 removed the People dropdown: Clients and

@@ -42,7 +42,8 @@ export const ROLE_NAV: Record<string, readonly string[]> = {
   cast: ['portal-cast', 'me-gallery', 'me-measurements', 'me-moodboards'],
   director: ['portal-reviews', 'projects', 'scene', 'characters', 'moodboard', 'report-library'],
   crew: ['portal-reviews', 'scene', 'characters', 'sizes', 'vendors'],
-  tailor: ['tailor-requests', 'vendors'],
+  /* preview36 completion (D34): a tailor's own account gets the design's Tailor Desk and Workshop group (WORKSHOP_GROUP). */
+  tailor: ['tailor-requests', 'vendors', 'tailor-desk', 'desk-clientele', 'desk-gallery', 'desk-vendors', 'desk-proposals', 'desk-team'],
   freelancer: ['marketplace', 'graphic-designers', 'merchandise', 'moodboard', 'create', 'gigs'],
   student: ['moodboard', 'create', 'marketplace', 'graphic-designers'],
 };
