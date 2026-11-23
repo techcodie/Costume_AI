@@ -71,6 +71,8 @@ import { registerImageGenerations } from './routes/image-generations.js';
 import { registerHairstyles } from './routes/hairstyles.js';
 import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
+// PROPOSAL — Courier Partners' Shiprocket connection (preview36 completion). Migration 0138.
+import { registerShiprocket } from './routes/shiprocket.js';
 import { registerPlans } from './routes/plans.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
 import { registerAdminConsole } from './routes/admin-console.js';
@@ -92,6 +94,7 @@ import { registerDataHealth } from './routes/data-health.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
 import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
 import type { FreepikConfig } from './stock/freepik.js';
+import type { ShiprocketConfig } from './couriers/shiprocket.js';
 import { readTranscribeConfig, type TranscribeConfig } from './transcription/config.js';
 import { createTranscriptionRunner } from './transcription/runner.js';
 import type { MailConfig } from './mail/config.js';
@@ -225,6 +228,12 @@ export interface ServerOptions {
   freepik?: FreepikConfig | null | undefined;
   /** Razorpay Subscriptions (Update 5, Prompt 11). Null or absent: payments are not set up. */
   razorpay?: RazorpayConfig | null | undefined;
+  /**
+   * Courier Partners' Shiprocket connection (preview36 completion). Null or
+   * absent: SHIPROCKET_CREDENTIALS_KEY is not set, and the connection is
+   * unavailable — the screen says so, and nothing is stored.
+   */
+  shiprocket?: ShiprocketConfig | null | undefined;
   /**
    * Where provider keys are looked for, BY NAME ONLY (Update 5, Prompt 16: the
    * control room's Connections and the health checks). Absent: process.env.
@@ -981,6 +990,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerStockPictures(app, orgRoute, storage, {
     stock: options.stock ?? null, freepik: options.freepik ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}),
   });
+  // Preview36 completion: Courier Partners' Shiprocket connection — each studio's own account, its bookings and tracking updates.
+  registerShiprocket(app, orgRoute, sql, { config: options.shiprocket ?? null, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Update 5, Prompt 11: plans, payments through Razorpay, GST invoices, and the limits a plan holds.
   {
     const clock = options.now;

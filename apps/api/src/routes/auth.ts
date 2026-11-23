@@ -396,6 +396,10 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   // Update 5, Prompt 11: Razorpay's webhook has no session — its signature over the raw body is its credential —
   // and the policies are for anyone (Razorpay asks for them to be public). `:?` lets the route walk match `:doc`.
   if (method === 'POST' && path === '/v1/billing/webhooks/razorpay') return true;
+  // Preview36 completion: Shiprocket's tracking updates have no session either — the studio's token in x-api-key is
+  // their credential (routes/shiprocket.ts), and the route answers every refusal alike. One path segment, so the
+  // route walk's `:connectionId` matches too.
+  if (method === 'POST' && /^\/v1\/courier-updates\/[^/]+$/.test(path)) return true;
   if (method === 'GET' && /^\/v1\/legal\/:?[a-z]+$/.test(path)) return true;
   if (method !== 'POST') return false;
   return ['/v1/auth/login', '/v1/auth/signup', '/v1/auth/refresh', '/v1/auth/verify', '/v1/auth/forgot', '/v1/auth/reset', '/v1/auth/demo'].includes(path);

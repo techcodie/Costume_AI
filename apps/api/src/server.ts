@@ -7,6 +7,7 @@ import { PinterestConfigError, readPinterestConfig } from './moodboards/pinteres
 import { readStockConfig, StockConfigError, type StockConfig } from './moodboards/stock.js';
 import { FreepikConfigError, readFreepikConfig, type FreepikConfig } from './stock/freepik.js';
 import { RazorpayConfigError, readRazorpayConfig, type RazorpayConfig } from './billing/razorpay.js';
+import { ShiprocketConfigError, readShiprocketConfig, type ShiprocketConfig } from './couriers/shiprocket.js';
 import { MailConfigError, readMailConfig, type MailConfig } from './mail/config.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
@@ -67,16 +68,18 @@ let pinterest: ReturnType<typeof readPinterestConfig>;
 let stock: StockConfig | null;
 let freepik: FreepikConfig | null;
 let razorpay: RazorpayConfig | null;
+let shiprocket: ShiprocketConfig | null;
 try {
   moodboards = readMoodboardConfig(process.env);
   pinterest = readPinterestConfig(process.env);
   stock = readStockConfig(process.env);
   freepik = readFreepikConfig(process.env);
   razorpay = readRazorpayConfig(process.env);
+  shiprocket = readShiprocketConfig(process.env);
 } catch (error) {
   if (!(error instanceof MoodboardConfigError) && !(error instanceof PinterestConfigError)
     && !(error instanceof StockConfigError) && !(error instanceof FreepikConfigError)
-    && !(error instanceof RazorpayConfigError)) throw error;
+    && !(error instanceof RazorpayConfigError) && !(error instanceof ShiprocketConfigError)) throw error;
   process.stderr.write(`${error.message}\n`);
   process.exit(2);
 }
@@ -179,6 +182,7 @@ const app = await buildServer({
   stock,
   freepik,
   razorpay,
+  shiprocket,
   // Update 5, Prompt 16: exports every 30 s (and at once when asked), closures every 15 minutes, health every 5 minutes.
   schedules: { exportsMs: 30_000, closuresMs: 15 * 60_000, healthMs: 5 * 60_000 },
   storage: {
