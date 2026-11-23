@@ -8037,3 +8037,110 @@ apps/web  NOT RUN. The shared e2e lock was held from 14:50 by "lead (preview36 c
           budget-overview (changed), scene-studio-tab-row-and-column (imports Bullet; Bullet unchanged),
           no-model-claims (words on /budget/overview changed), help-guides-current (what's-new changed)
 ```
+
+## Preview36 completion — integrating the tracks, and the check (23 November 2026)
+
+**Scope (the user, 23 November).** Finish what preview36 shows and the app only partly did, deciding
+without waiting. Features we added from our own side are paused until the user has discussed them with
+their teacher: Size Universe's content and the control room were not extended. Nothing existing was
+hidden or removed.
+
+**The branch.** `web/preview-complete`, cut from `ac9cdfc0` (the Update 5 release check). Each track was
+merged in as it finished, with `--no-ff`:
+
+| merge or commit | what |
+|---|---|
+| `03b62baa` | My Space, Characters and who sees what |
+| `ae532177` | the Image workspace lists only sources that can be connected (lead; below) |
+| `03bdc6d9` | Operations & money |
+| `0010dae1` | Design Studio |
+| `ac106571` | Help panels and the control room no longer describe the old preview (lead; below) |
+| `0add758a` · `ec0a80f2` | Courier Partners' Shiprocket connection · its Help |
+| `625732cf` · `7d00e157` | the production house's views and the tailor's own desk · Tailor Requests' Help |
+| `332a995d` | Scene Studio's tab row and right column, **a proposal for Ritik** |
+| `b4737f6f` | the Budgeting overview counts each production once |
+| `f7767044` | the sign-in test follows who sees what |
+
+**What the merges taught.** Every conflict was two tracks appending at the same place: `look.css`, this
+log, `whats-new.md`, `schema.ts`, `constraints.test.ts`, and the generated guides. Each conflict kept both
+sides. Seven joins dropped a line that both blocks had shared at their edge, and each was put back:
+
+- this log's closing code fence, four times;
+- `schema.ts`'s comment opener;
+- the constraints test's closing `});` pair;
+- `look.css`'s closing brace, twice.
+
+After every merge:
+
+- the guides were regenerated (`pnpm guides:export`);
+- the CSS braces and this log's fences were counted;
+- the tree was typechecked.
+
+**Decisions made while integrating.**
+
+- **Envato is not listed.** Envato Elements offers no public API for searching or downloading its
+  catalogue, and its user terms forbid automated access (Envato's help centre, read 23 November 2026). The
+  greyed "Envato — Not available" source could never be switched on, so the sources answer names Pexels
+  and Freepik only. If a third source is wanted, Adobe Stock has an official API; that is the teacher's
+  call.
+- **Thirteen Help panels described the old preview** — "kept in this browser", "not connected yet",
+  "accounts for each role are not built yet" — none true since 19.1. Each now says what its page does.
+  The panels of every screen this completion changed were brought up to date, and the control room's
+  Branding tab no longer claims that printed pages use the printed name; they do not yet. These are
+  corrections, not new features.
+- **The Budgeting overview counted a production's allocation once per draft.** The Scene Studio track
+  found this, and a fix was built in its own branch. The allocation is read from the production's rate
+  card, while plans and payments are kept per draft. The overview now reads each production once:
+  - its allocation;
+  - its current draft's projection;
+  - every payment on any of its drafts.
+- **Scene Studio's tab row and right column** were Ritik's decision to skip (D6). They are merged as a
+  proposal: revert `2f46680f` together with the spec `e6a12c90` to drop them. Nothing about the breakdown
+  changed, and all ten existing Scene Studio specs passed on the merged tree.
+
+**The check, on `332a995d`, against a fresh database** (one script: the stack's volumes removed, every
+suite, then the browser suites under the shared lock; evidence copied before anything was re-run):
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db                        Tests  1822 passed (1822)
+apps/api                           Tests  2099 passed (2099)
+screenplay-parser / llm            Tests  296 passed (296) · Tests  240 passed (240)
+pnpm test:no-skips                 apps/web: 232 spec files, 1884 tests collected, 0 skipped
+pnpm corpus / corpus:lint          CORPUS GREEN — boundaries, characters, hard assertions and per-scene fields · CORPUS LINT CLEAN
+apps/web, 192 files                1 failed · 1406 passed (36.0m)
+apps/web test:body, 40 files       1 failed · 476 passed (19.0m)
+```
+
+- **`sign-in.spec.ts:214`**: choosing Scene Studio now lights only the designer. Crew and directors are
+  guests, and the "who sees what" track stopped offering them Scene Studio, which the API has always
+  refused them. The sign-in derives the lit roles from each role's sidebar. The test now expects the
+  designer alone, and reads with an auto-retrying assertion instead of a one-shot `evaluateAll`
+  (`f7767044`).
+- **`measurement-drag-commits.spec.ts:131`** (body): see "Found, not fixed".
+
+**Re-run on `f7767044`**, after the budget fix and the sign-in test:
+
+```
+apps/api: budget-overview, budget-plan, budget, ask, proposal-figures     Tests  102 passed (102)
+apps/web: sign-in, budget-overview, scene-studio-tab-row-and-column,
+          no-model-claims, help-guides-current                            27 passed (1.8m)
+apps/web: measurement-drag-commits, each test three times                 2 failed · 13 passed (1.3m)
+```
+
+**Found, not fixed.**
+
+- **`measurement-drag-commits.spec.ts:131`**, the drag that spans a remount of the canvas. It failed in
+  the check and in two of three repeats (endY 53.4 where 48.5 was expected). At the release check it
+  failed once in about five runs. The canvas is still moving after the test's stillness check, about five
+  grid squares by release. No file on that page changed in this completion: the route, the canvas and
+  the Connected panel are untouched. Body area: it is the owner's to look at.
+- **`/measurements/specs/[id]`** is 255 kB of JavaScript against the 250 kB budget. It was over at the base.
+- Purchase orders have no tax % field. Adding one changes every existing order's total, so that is
+  Ritik's call.
+- The tracks' own lists are in their sections above. In short:
+  - a guest's portal follows the account's persona, not their role on the production;
+  - Billing's summary counts only invoices recorded on budgets;
+  - the plan page and Scene Studio's column show one draft's payments against the whole allocation;
+  - `StaleBanner`'s buttons push `/scene` sideways at 320px;
+  - Shiprocket's sign-in answer has not been seen from a real account.
