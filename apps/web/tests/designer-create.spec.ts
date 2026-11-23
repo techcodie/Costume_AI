@@ -53,9 +53,22 @@ test('moodboards: every board in every production, with its image count and prod
   });
   await page.goto('/designer/moodboards');
   await expect(page.getByTestId('designer-moodboard')).toHaveCount(1);
-  await expect(page.getByTestId(`designer-moodboard-count-${ids.board}`)).toHaveText('2 images · Second Feature · Dragutin');
+  // preview36's board card: the collage, the name, its pin count (and here the production and character).
+  await expect(page.getByTestId(`designer-moodboard-count-${ids.board}`)).toHaveText('2 pins · Second Feature · Dragutin');
+  // preview36's panel: + Create board and + Save Pin open Mood board, where boards are made and pictures pinned; the New board tile too.
   await expect(page.getByTestId('designer-moodboards-new')).toHaveAttribute('href', '/moodboards');
+  await expect(page.getByTestId('designer-moodboards-save-pin')).toHaveAttribute('href', '/moodboards');
+  await expect(page.getByTestId('pin-board-new-tile')).toHaveAttribute('href', '/moodboards');
+  // Nothing syncs with Pinterest, and the panel does not say it does.
   await expect(page.getByTestId('designer-moodboards')).not.toContainText('Pinterest');
+  // The search is the address's: a board's character finds it, and a word nobody used finds nothing, said so.
+  await page.getByTestId('pin-board-search').pressSequentially('Dragutin');
+  await page.getByTestId('pin-board-search').press('Enter');
+  await expect(page).toHaveURL(/\/designer\/moodboards\?q=Dragutin$/);
+  await expect(page.getByTestId('designer-moodboard')).toHaveCount(1);
+  await page.goto('/designer/moodboards?q=velvet');
+  await expect(page.getByTestId('designer-moodboard')).toHaveCount(0);
+  await expect(page.getByTestId('pin-board-none')).toContainText('velvet');
 });
 
 test.describe('measurements library', () => {
