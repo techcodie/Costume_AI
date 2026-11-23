@@ -357,17 +357,7 @@
 /* ── skeletons: panel-coloured; the shimmer only without reduced motion ── */
 .sizes-skeleton__block { border-radius: 12px; }
 
-/* ── the guide band (Prompt 13g): calm, hideable ───────────────────────── */
-.sguide { border-color: var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1); }
-/* A step is clamped to two lines; its bottom padding used to show the top of a
-   third. A border in the step's own colour keeps the room without the peek. */
-.sguide__step { padding-bottom: 0; border-bottom: 6px solid var(--panel); }
-/* The HTML's banner variant, on a narrow window: one column — the title, its
-   sentence, its three tiles, then Ask and Hide — and a title that may wrap. */
-@media (max-width: 1023px) {
-  .sguide--banner { grid-template-columns: minmax(0, 1fr); }
-  .sguide__title { white-space: normal; }
-}
+/* ── the guide band: one line now — see "The look, more cinematic and calmer" at the end of this file ── */
 
 /* ── tables and figures: tabular numbers ──────────────────────────────── */
 table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tabular-nums; }
@@ -1180,3 +1170,520 @@ a.phw__card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
  * The hire request Needs you opened, marked where Community lists it
  * (components/HireRequests.tsx). */
 .gig__list > li[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
+
+/* ══ The look, more cinematic and calmer (23 November 2026) ═════════════════
+ * One block, appended, for the pass that makes the look calmer and adds its
+ * motion: the page guide as one line, the connected pieces and the record
+ * pages in the new shapes, and the cinematic layer. Tokens only; motion is
+ * `transform` and `opacity` only, and every piece of it stops under reduced
+ * motion (the block's own `prefers-reduced-motion` rules, near its end).
+ *
+ * @prefix tally        clap         cheer
+ */
+
+/* ── the page guide: one calm line (preview36's compact banner, 6388–6391) ──
+ * The section's name, one sentence cut to the row, Ask and Hide. The HTML's
+ * three tiles join the row as colour icons from 1440px and with their words
+ * from 1700px, where the sentence keeps room to be read. Under 768px the
+ * sentence takes a second line of its own, at most two lines long. */
+.sguide {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "title line acts";
+  align-items: center; gap: var(--space-lg);
+  margin: 0 0 var(--space-2xl); padding: 6px 8px 6px var(--space-xl); min-height: 46px;
+  background: linear-gradient(100deg, var(--surface), var(--panel));
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-pill);
+}
+.sguide__title { grid-area: title; font: 600 15px/1.2 var(--font-serif); color: var(--ink-secondary); white-space: nowrap; }
+.sguide__line {
+  grid-area: line; min-width: 0; margin: 0; font-size: 13px; line-height: 1.4; color: var(--ink-body);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sguide__tiles { grid-area: tiles; display: none; margin: 0; padding: 0; list-style: none; }
+.sguide__acts { grid-area: acts; display: flex; align-items: center; gap: 6px; }
+.sguide__hide {
+  display: inline-flex; align-items: center; height: 30px; padding: 0 12px; cursor: pointer;
+  border: 1px solid transparent; border-radius: var(--radius-pill); background: none;
+  font: 600 12.5px var(--font-sans); color: var(--ink-tertiary); text-decoration: none; white-space: nowrap;
+}
+.sguide__hide:hover:not(:disabled) { color: var(--ink-secondary); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.sguide__hide:disabled { opacity: .5; cursor: default; }
+.sguide__ask { border-color: var(--rule-soft); background: var(--surface); color: var(--ink-secondary); }
+.sguide__ask:hover { border-color: var(--accent); }
+.sguide__research { font: 600 12.5px var(--font-sans); color: var(--accent); white-space: nowrap; }
+@media (min-width: 1440px) {
+  .sguide--banner { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "title line tiles acts"; }
+  .sguide__tiles { display: flex; gap: 6px; }
+  .sguide__tile {
+    position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 2px;
+    border-radius: var(--radius-pill); border: 1px solid var(--rule-faint); background: var(--surface);
+  }
+  .sguide__tile-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--panel); }
+  /* Only the icon shows here; the words are the tile's tooltip, and stay in the page for a screen reader. */
+  .sguide__tile small {
+    position: absolute; top: calc(100% + 6px); left: 50%; z-index: 6; width: max-content; max-width: 200px;
+    padding: 5px 9px; border-radius: 8px; background: var(--ink); color: var(--ground);
+    font: 500 12px/1.3 var(--font-sans); text-align: center; pointer-events: none;
+    transform: translateX(-50%); opacity: 0; transition: opacity var(--dur-1) var(--ease);
+  }
+  .sguide__tile:hover small { opacity: 1; }
+}
+@media (min-width: 1700px) {
+  .sguide__tile { padding: 2px 11px 2px 2px; }
+  .sguide__tile small {
+    position: static; z-index: auto; max-width: none; padding: 0; background: none; color: var(--ink-secondary);
+    font: 600 12px/1.2 var(--font-sans); white-space: nowrap; transform: none; opacity: 1; transition: none;
+  }
+}
+@media (max-width: 767px) {
+  .sguide {
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title acts" "line line";
+    row-gap: 2px; padding: 8px 8px 10px 14px; border-radius: var(--radius-card);
+  }
+  .sguide__title { white-space: normal; }
+  .sguide__line { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+}
+
+/* ── the connected pieces (Prompt 15), in the look's shapes ──────────────────
+ * Moved here from parity.css and ux.css, where they kept the earlier shapes
+ * and only took the new colours. Each is one of look.css's pieces: a record is
+ * a chip, the Connected rail and Needs you are panels with kicker headings and
+ * counts in pills, the next step is a pill with a navy arrow, and the ⌘K
+ * palette is a dialog — its current row lit with the gold bar, not the
+ * warning colour it used to borrow. */
+
+/* A record as a chip: its icon and its name, linked by identity; a removed one unlinked. */
+.echip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; min-height: 28px;
+  padding: 0 11px 0 8px; border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--surface);
+  color: var(--ink-secondary); font: 600 12.5px/1.25 var(--font-sans); text-decoration: none;
+  transition: border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.echip > .navicon { width: 14px; height: 14px; color: var(--highlight-ink); }
+a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(--accent); }
+.echip__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.echip--removed, .echip--unread, .echip--loading { color: var(--ink-muted); background: var(--inset); border-style: dashed; font-weight: 500; }
+.echip--removed > .navicon, .echip--unread > .navicon, .echip--loading > .navicon { color: var(--ink-muted); }
+
+/* The Connected rail: beside a hub page from 1280px, sticky, 300px; beneath it below that. */
+.conn { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
+.conn__main { min-width: 0; }
+.conn__rail {
+  display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; padding: var(--space-xl);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1);
+}
+@media (min-width: 1280px) {
+  .conn { grid-template-columns: minmax(0, 1fr) 300px; }
+  .conn__rail { position: sticky; top: var(--space-md); max-height: calc(100vh - 2 * var(--space-md)); overflow-y: auto; }
+}
+/* A wide workspace keeps its width: its rail stays beneath it at every width
+   (ConnectedLayout's `below` — the specification's fitting canvas). */
+@media (min-width: 1280px) {
+  .conn.conn--below { grid-template-columns: minmax(0, 1fr); }
+  .conn.conn--below > .conn__rail { position: static; max-height: none; overflow-y: visible; }
+}
+.conn__heading { margin: 0; font: 600 var(--size-h3)/1.2 var(--font-serif); color: var(--ink-secondary); }
+.conn__section { display: flex; flex-direction: column; gap: var(--space-md); padding-top: var(--space-lg); border-top: 1px solid var(--rule-faint); }
+.conn__title {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0;
+  font: 700 11px/1.2 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label);
+}
+.conn__count, .needs__count {
+  min-width: 22px; padding: 1px 8px; border-radius: var(--radius-pill); text-align: center;
+  background: var(--panel); border: 1px solid var(--rule-faint);
+  font: 600 11px/1.5 var(--font-sans); letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--ink-secondary);
+}
+.conn__items { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.conn__item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.conn__detail { font-size: var(--size-micro); color: var(--ink-tertiary); }
+.conn__fact { font-size: var(--size-meta); color: var(--ink); overflow-wrap: anywhere; }
+.conn__none, .conn__unread, .conn__loading { margin: 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.conn__unread--all { display: flex; align-items: center; gap: 8px; }
+.conn__all { align-self: flex-start; font: 600 var(--size-meta) var(--font-sans); color: var(--accent); text-decoration: none; }
+.conn__all:hover { text-decoration: underline; text-underline-offset: 3px; }
+.conn__totals { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.conn__total { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; font-size: var(--size-meta); }
+.conn__total dt { color: var(--ink-tertiary); }
+.conn__total dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+
+/* An actor's own page: what they play, their body, their families — one card each. */
+.actr { display: flex; flex-direction: column; gap: var(--space-xl); min-width: 0; }
+.actr__block {
+  display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-xl);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+}
+.actr__title { margin: 0; font: 600 var(--size-h3)/1.2 var(--font-serif); color: var(--ink-secondary); }
+.actr__list { display: flex; flex-direction: column; gap: var(--space-md); margin: 0; padding: 0; list-style: none; }
+.actr__detail { font-size: var(--size-meta); color: var(--ink-tertiary); }
+.actr__notes, .actr__hint, .actr__none { margin: 0; font-size: var(--size-meta); color: var(--ink-body); }
+
+/* Needs you: what is waiting, each with where and since when; a failed source says so in its place. */
+.needs {
+  display: flex; flex-direction: column; gap: var(--space-lg); padding: var(--space-xl);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1);
+}
+.needs--compact { gap: var(--space-md); padding: var(--space-md) 0; background: none; border-width: 0 0 1px; border-color: var(--rule-faint); border-radius: 0; box-shadow: none; }
+.needs__title { margin: 0; font: 600 var(--size-h3)/1.2 var(--font-serif); color: var(--ink-secondary); }
+.needs--compact .needs__title { font-size: var(--size-body); }
+.needs__source { display: flex; flex-direction: column; gap: 6px; }
+.needs__source-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0;
+  font: 700 11px/1.2 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label);
+}
+.needs__items { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.needs__item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--size-meta); }
+.needs__what { color: var(--ink); font-weight: 600; }
+.needs__where, .needs__since, .needs__label { color: var(--ink-tertiary); font-size: var(--size-micro); }
+.needs__nothing, .needs__unread, .needs__more { margin: 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.needs__link { font-weight: 600; color: var(--accent); }
+
+/* A production's activity: newest first, who and when, the record's chip — or "<Noun> removed". */
+.actv { display: flex; flex-direction: column; gap: var(--space-lg); }
+.actv__filters { display: flex; flex-wrap: wrap; gap: var(--space-lg); }
+.actv__filters label { display: flex; flex-direction: column; gap: 4px; font: 600 12px var(--font-sans); color: var(--ink-label); }
+.actv__list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.actv__row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 2px;
+  border-bottom: 1px solid var(--rule-faint); font-size: var(--size-meta);
+}
+.actv__at { min-width: 9.5rem; font: 500 var(--size-micro) var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink-tertiary); }
+.actv__who { font-weight: 600; color: var(--ink-secondary); }
+.actv__summary { color: var(--ink-body); overflow-wrap: anywhere; }
+.actv__none { margin: 0; color: var(--ink-tertiary); font-size: var(--size-meta); }
+
+/* Breadcrumbs from the registry: Production › Character › Costume, as the page's own crumbs. */
+.etrail__list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--space-md); padding: 0; list-style: none; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.etrail__step { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.etrail__sep { color: var(--rule-strong); }
+.etrail__here { color: var(--ink-secondary); font-weight: 600; }
+
+/* The next step: a pill at the foot — its kicker in the label ink, the page's name, a navy arrow. */
+.pageshell__next {
+  display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 44px;
+  margin: var(--space-3xl) 0 var(--space-xl) auto; padding: 0 6px 0 16px;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--surface); box-shadow: var(--shadow-1);
+  color: var(--ink-secondary); font: 600 13.5px var(--font-sans); text-decoration: none;
+  transition: border-color var(--dur-2) var(--ease);
+}
+.pageshell__next:hover { border-color: var(--accent); color: var(--accent); }
+.pageshell__next-label { font: 700 11px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
+.pageshell__next-name { font-weight: 600; }
+.pageshell__next > .navicon {
+  width: 32px; height: 32px; padding: 8px; border-radius: 50%; background: var(--accent); color: var(--on-accent);
+  transition: transform var(--dur-2) var(--ease);
+}
+.pageshell__next:hover > .navicon { transform: translateX(3px); }
+
+/* The ⌘K palette: one dialog in the look — a search field, results with kicker kinds, the current row lit gold. */
+.cmdk { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: center; align-items: flex-start; }
+.cmdk__scrim { position: absolute; inset: 0; background: var(--overlay-scrim); animation: look-scrim-in var(--dur-2) var(--ease) both; }
+.cmdk__dialog {
+  position: relative; margin-top: 12vh; width: min(640px, calc(100vw - 2 * var(--space-xl))); overflow: hidden;
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-3);
+  color: var(--ink-body); animation: look-dialog-in var(--dur-2) var(--ease) both;
+}
+.cmdk__field { display: flex; align-items: center; gap: 10px; padding: 4px var(--space-xl); border-bottom: 1px solid var(--rule-faint); color: var(--ink-tertiary); }
+/* The field is the dialog's one control: its focus is the rule under it turning navy, not a ring inside the dialog. */
+.cmdk__field:focus-within { border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
+.cmdk__input:focus-visible { box-shadow: none; }
+.cmdk__input {
+  flex: 1; min-width: 0; padding: 14px 0; border: 0; background: transparent; outline: none;
+  font: 400 var(--size-title) var(--font-sans); color: var(--ink);
+}
+.cmdk__kbd {
+  padding: 2px 7px; border: 1px solid var(--rule-soft); border-radius: 6px; background: var(--panel);
+  font: 600 11px var(--font-sans); color: var(--ink-tertiary);
+}
+.cmdk__list { list-style: none; margin: 0; padding: 6px; max-height: min(420px, 55vh); overflow-y: auto; }
+.cmdk__option {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: var(--space-lg);
+  min-height: 40px; padding: var(--space-md) var(--space-lg); border-radius: 10px; cursor: pointer;
+}
+.cmdk__option.is-active { background: var(--panel); box-shadow: inset 3px 0 0 var(--highlight); }
+.cmdk__kind { font: 700 10.5px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-label); }
+.cmdk__label { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk__detail { font-size: var(--size-micro); font-variant-numeric: tabular-nums; color: var(--ink-tertiary); white-space: nowrap; }
+.cmdk__status { padding: 10px var(--space-xl); font-size: var(--size-meta); color: var(--ink-tertiary); border-top: 1px solid var(--rule-faint); }
+.cmdk__status:empty { display: none; }
+@media (max-width: 767px) {
+  .cmdk__option { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+  .cmdk__dialog { margin-top: var(--space-xl); }
+}
+/* The palette arrives by moving, its scrim by fading: no words are ever half-transparent. */
+@keyframes look-scrim-in { from { opacity: 0; } }
+@keyframes look-dialog-in { from { transform: translateY(-8px) scale(.985); } }
+
+/* ── the record pages and the workshop's desk, in the look ───────────────────
+ * A production, a workshop, a character and the desk at /tailor were drawn
+ * with the earlier shapes (1px hard rules, filled navy tabs, monospaced
+ * figures). They take the look's: panels with the soft rule, the card radius
+ * and the first shadow; text tabs with the gold underline; kicker labels over
+ * figures in the body face; chips with a pill's corners. No markup changed. */
+
+/* A production: its banner is a panel, its poster a lit card. */
+.prj__banner { box-shadow: var(--shadow-1); }
+.prj__banner-in { padding: var(--space-2xl); }
+.prj__poster { border-radius: 14px; box-shadow: var(--shadow-2); }
+.prj__facts dt { font-size: 11px; letter-spacing: .12em; }
+.prj__facts dd { font-size: 13.5px; }
+.prj__cast-card, .prj__card { border-radius: var(--radius-card); box-shadow: var(--shadow-1); transition: border-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease); }
+.prj__cast-card:hover { transform: translateY(-2px); }
+
+/* A workshop's profile (and the desk, which shares its tabs and panels). */
+.tprof__hero { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1); padding: var(--space-2xl); }
+.tprof__cover { border-radius: 14px; }
+.tprof__play { box-shadow: var(--shadow-2); color: var(--accent); transition: transform var(--dur-2) var(--ease); }
+.tprof__play:hover { transform: scale(1.08); }
+.tprof__media-foot small, .tprof__media-note { font-family: var(--font-sans); }
+.tprof__name { font-weight: 600; color: var(--ink-secondary); letter-spacing: -.01em; }
+.tprof__standing, .tprof__pill {
+  display: inline-flex; align-items: center; min-height: 22px; padding: 0 10px; border-radius: var(--radius-pill);
+  font: 600 11.5px var(--font-sans); letter-spacing: .02em;
+}
+.tprof__pill { border-color: var(--rule-soft); color: var(--ink-secondary); background: var(--surface); }
+.tprof__stat dt { font: 700 11px var(--font-sans); letter-spacing: .12em; color: var(--ink-label); }
+.tprof__stat dd { font: 600 20px/1.2 var(--font-serif); font-variant-numeric: tabular-nums; color: var(--ink-secondary); }
+.tprof__save { font-family: var(--font-sans); }
+.tprof__panel { border-color: var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1); }
+.tprof__panel-title { font-weight: 600; color: var(--ink-secondary); }
+/* The profile's tabs: text tabs with the gold underline, as every page's tabs (17.6). */
+.tprof__tabs {
+  gap: 4px 22px; margin: var(--space-xl) 0; padding: 0; background: none; border: 0;
+  border-bottom: 1px solid var(--rule-soft); border-radius: 0;
+}
+.tprof__tab {
+  padding: 8px 0 11px; border-radius: 0; background: none; color: var(--ink-tertiary); font: 600 13.5px var(--font-sans);
+}
+.tprof__tab:hover { background: none; color: var(--ink-secondary); }
+.tprof__tab.is-current { background: none; color: var(--accent); box-shadow: inset 0 -2px 0 var(--highlight); }
+.tprof__tab .navicon { width: 15px; height: 15px; }
+.tprof__tab-num { background: var(--panel); border: 1px solid var(--rule-faint); color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.tprof__tab.is-current .tprof__tab-num { background: var(--panel); color: var(--accent); }
+/* "Working on": one quiet row, not a highlighted bar — it is a fact about the tabs, not an alert. */
+.tprof__ctx { background: var(--panel); border-color: var(--rule-soft); border-radius: var(--radius-card); padding: 8px 14px; }
+.tprof__ctx-label { font-size: 11px; letter-spacing: .12em; color: var(--ink-label); }
+
+/* The desk at /tailor: its frame. */
+.desk__topbar { justify-content: flex-end; min-height: 0; padding: 0; margin-bottom: var(--space-md); background: none; border: 0; box-shadow: none; }
+.desk__topbar .menubar__link { height: 34px; padding: 0 12px; border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--surface); }
+.desk__topbar .menubar__link > .navicon { display: inline-block; width: 15px; height: 15px; }
+.desk__topbar .menubar__items { gap: 6px; }
+.desk__hero { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1); padding: var(--space-2xl); }
+.desk__name { font-size: var(--size-h2); color: var(--ink-secondary); }
+.desk__chip { border-color: var(--rule-soft); border-radius: var(--radius-pill); padding: 2px 10px; font-weight: 600; color: var(--ink-secondary); }
+.desk__client, .desk__member { box-shadow: var(--shadow-1); }
+
+/* The status tiles (the desk's and Tailor Requests'): KPI cards, the status colour on the 3px top rule. */
+.trq__kpis { gap: var(--space-lg); }
+.trq__kpi {
+  padding: 14px 16px; border: 1px solid var(--rule-soft); border-top: 3px solid var(--accent);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+}
+.trq__kpi.is-in_progress { border-left-color: var(--rule-soft); border-top-color: var(--highlight); }
+.trq__kpi.is-quoted { border-left-color: var(--rule-soft); border-top-color: var(--good-ink); }
+.trq__kpi.is-done { border-left-color: var(--rule-soft); border-top-color: var(--warn-ink); }
+.trq__kpi.is-on { background: var(--panel); border-color: var(--accent); border-top-color: var(--accent); }
+.trq__kpi-hit::after { border-radius: var(--radius-card); }
+.trq__kpi dt { font-size: 11px; letter-spacing: .12em; color: var(--ink-label); }
+.trq__kpi dd { margin-top: 6px; font: 600 var(--size-display-3)/1.05 var(--font-serif); font-variant-numeric: tabular-nums; color: var(--ink-secondary); }
+.trq__card { box-shadow: var(--shadow-1); }
+
+/* A character: the hero is a panel, its figures in the body face, its tabs text tabs. */
+.cprof__hero { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1); padding: var(--space-2xl); }
+.cprof__name { font-weight: 600; color: var(--ink-secondary); letter-spacing: -.01em; }
+.cprof__stats { gap: 6px 22px; }
+.cprof__stats dt { font: 700 11px var(--font-sans); letter-spacing: .12em; color: var(--ink-label); }
+.cprof__stats dd { font: 600 14px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+.cprof__tabs { gap: 4px 22px; border-bottom: 1px solid var(--rule-soft); }
+.cprof__tabs .dhome__tab {
+  padding: 8px 0 11px; border-radius: 0; background: none; color: var(--ink-tertiary); font: 600 13.5px var(--font-sans);
+}
+.cprof__tabs .dhome__tab:hover { color: var(--ink-secondary); }
+.cprof__tabs .dhome__tab.is-current { background: none; color: var(--accent); box-shadow: inset 0 -2px 0 var(--highlight); }
+.cprof__card { border-color: var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1); }
+.cprof__card-photo { border-radius: 12px; }
+
+/* A garment specification: its header's character tag in the body face, as the look's chips (the fitting surface itself is untouched). */
+.spec-editor__mode-note { font: 600 11.5px var(--font-sans); letter-spacing: 0; color: var(--ink-secondary); }
+
+/* ══ the cinematic layer ══════════════════════════════════════════════════
+ * Seven touches, each `transform` or `opacity` only, no script library, and
+ * all of them off under reduced motion (the last rules of this block). Moving
+ * words never fade: a half-transparent sentence is one axe measures as low
+ * contrast (17.8), so text arrives by moving and only pictures, light and
+ * scrims fade. */
+
+/* 1 · Pages glide into each other. Between documents, the browser's own View
+   Transition where it has one: the sidebar holds still and the page beside it
+   cross-fades as it rises. Inside the app, where a page is swapped without a
+   new document, the page's head and body rise into place as they mount. */
+@view-transition { navigation: auto; }
+.shell > .nav { view-transition-name: look-rail; }
+/* `main.main`, the page itself: a loading skeleton's `div.main` streams beside it, and a name must be unique. */
+main.main { view-transition-name: look-page; }
+::view-transition-group(look-rail) { animation: none; }
+::view-transition-old(look-page) { animation: look-vt-out var(--dur-2) var(--ease) both; }
+::view-transition-new(look-page) { animation: look-vt-in var(--dur-3) var(--ease) both; }
+@keyframes look-vt-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes look-vt-in { from { opacity: 0; transform: translateY(12px); } }
+/* `backwards`, not `both`: once risen the page is its own style again, and no finished animation lingers on it. */
+.main > .pageshell__head { animation: look-rise var(--dur-2) var(--ease) backwards; }
+.main > .pageshell__head ~ * { animation: look-rise var(--dur-2) var(--ease) 40ms backwards; }
+@keyframes look-rise { from { transform: translateY(10px); } }
+
+/* 2 · Posters lift under a soft spotlight: a warm light from above and a
+   deeper shadow fade in on a layer of their own while the card rises. */
+:is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile) {
+  position: relative; isolation: isolate; transition: transform var(--dur-3) var(--ease), border-color var(--dur-2) var(--ease);
+}
+:is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile)::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(85% 65% at 50% -12%, color-mix(in srgb, var(--brand-chip-ink) 58%, transparent), transparent 72%);
+  opacity: 0; transition: opacity var(--dur-3) var(--ease);
+}
+.tlib__cell::before, :is(.dhp__card, .dhp__strip-card, .cprof__card)::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius-card); pointer-events: none;
+  box-shadow: 0 26px 48px -24px color-mix(in srgb, var(--brand-navy-deep) 55%, transparent);
+  opacity: 0; transition: opacity var(--dur-3) var(--ease);
+}
+:is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile):is(:hover, :focus-visible) { transform: translateY(-4px); }
+:is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile):is(:hover, :focus-visible)::after,
+:is(.dhp__card, .dhp__strip-card, .cprof__card):is(:hover, :focus-visible)::before,
+.tlib__cell:hover::before, .tlib__cell:focus-within::before { opacity: 1; }
+.tlib__cell:hover > .tlib__tile, .tlib__cell:focus-within > .tlib__tile { transform: translateY(-4px); }
+.tlib__cell:hover::before, .tlib__cell:focus-within::before { transform: translateY(-4px); }
+.tlib__cell::before { transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease); }
+/* The cell holds its shadow layer behind the tile, so it keeps its own stacking; the tile takes the card's corners. */
+.tlib__cell { isolation: isolate; }
+.tlib__tile { border-color: var(--rule-soft); border-radius: var(--radius-card); }
+
+/* 3 · A gold shimmer crosses the primary button (and the gold pill) when it is
+   pointed at or reached by the keyboard: a band of light sweeping once. */
+:is(.button:not(.button--ghost, .button--danger, .button--secondary), .sidebar__new-project, .menubar__proposal) {
+  position: relative; overflow: hidden; isolation: isolate;
+}
+:is(.button:not(.button--ghost, .button--danger, .button--secondary), .sidebar__new-project, .menubar__proposal)::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 46%; z-index: -1; pointer-events: none;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--brand-gold) 60%, transparent), transparent);
+  transform: translateX(-130%) skewX(-18deg); opacity: 0;
+}
+:is(.button--gold, .menubar__proposal)::after {
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent);
+}
+:is(.button:not(.button--ghost, .button--danger, .button--secondary), .sidebar__new-project, .menubar__proposal):is(:hover, :focus-visible):not(:disabled)::after {
+  animation: look-shimmer 1100ms cubic-bezier(.45, .05, .25, 1) both;
+}
+@keyframes look-shimmer {
+  from { opacity: 1; transform: translateX(-130%) skewX(-18deg); }
+  to { opacity: 1; transform: translateX(330%) skewX(-18deg); }
+}
+
+/* 4 · Gentle reveals as you scroll: a card below the fold rises a little as it
+   comes into view (scroll-driven, so the compositor runs it; a browser without
+   scroll timelines simply shows the card). Cards only — never a panel that may
+   hold a fixed overlay. */
+@supports (animation-timeline: view()) {
+  :is(.dhp__card, .cprof__card, .tlib__cell, .ledger-card, .dstudio-merch__card, .ctype__tile, .phw__card, .hws__look, .trq__card) {
+    animation: look-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 70%;
+  }
+}
+@keyframes look-reveal { from { transform: translateY(26px) scale(.985); } }
+
+/* 5 · KPI figures count up (components/Tally.tsx). The real digits are the
+   text; a column of digits drawn here rolls up to each one and hands over
+   when it lands. A figure never wraps, and shrinks to fit its tile. */
+.tally { white-space: nowrap; }
+.tally__d { position: relative; display: inline-block; }
+:is(.dhome__tile, .trq__kpi) { container-type: inline-size; }
+:is(.dhome__tile, .trq__kpi) .tally { font-size: min(1em, 17cqi); }
+/* A tile whose answer is words ("None recorded", "Not set") says them at a reading size, not as a headline figure. */
+.dhome__tile :is(dd, strong):not(.dhome__tile-note):not(:has(.tally)) { font: 600 var(--size-h3)/1.3 var(--font-serif); padding-top: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The digit's own box clips its rolling column; clip-path keeps the digit on the text's baseline, as overflow would not. */
+  .tally__d { clip-path: inset(0); }
+  .tally__d::before {
+    content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9" / "";
+    position: absolute; top: 0; left: 0; right: 0; white-space: pre; text-align: center; pointer-events: none;
+    animation: tally-roll 1100ms var(--ease) calc(var(--i, 0) * 70ms) both;
+  }
+  .tally__g { animation: tally-land 1100ms steps(1, end) calc(var(--i, 0) * 70ms) both; }
+}
+@keyframes tally-roll {
+  from { opacity: 1; transform: translateY(0); }
+  99% { opacity: 1; }
+  to { opacity: 0; transform: translateY(calc(var(--d, 0) * -1lh)); }
+}
+@keyframes tally-land { from { opacity: 0; } to { opacity: 1; } }
+
+/* 6 · A clapperboard while a hub page is read (components/PageSkeleton.tsx):
+   a navy slate, its striped arm clapping, three bars where the lines will be. */
+.clap { gap: var(--space-lg); }
+.clap__board { position: relative; display: block; width: 92px; height: 66px; margin-top: 14px; }
+.clap__slate {
+  position: absolute; inset: 14px 0 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 12px;
+  border-radius: 6px; background: var(--brand-navy);
+}
+.clap__line { display: block; height: 4px; border-radius: 2px; background: var(--brand-chip-ink); opacity: .55; }
+.clap__line + .clap__line { width: 60%; }
+.clap__arm {
+  position: absolute; top: 0; left: 0; right: 0; height: 14px; border-radius: 4px 4px 2px 2px; transform-origin: 3px 100%;
+  background: repeating-linear-gradient(-45deg, var(--brand-navy-deep) 0 9px, var(--brand-chip-ink) 9px 18px);
+}
+.clap__bars { display: flex; flex-direction: column; gap: 10px; width: min(520px, 100%); }
+.clap__bar { position: relative; display: block; height: 12px; overflow: hidden; border-radius: 6px; background: var(--inset); }
+.clap__bar:nth-child(2) { width: 82%; }
+.clap__bar:nth-child(3) { width: 64%; }
+.clap__bar::after {
+  content: ''; position: absolute; inset: 0; width: 40%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 80%, transparent), transparent);
+  transform: translateX(-100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .clap__arm { animation: clap-snap 1.4s var(--ease) infinite; }
+  .clap__bar::after { animation: clap-sheen 1.6s var(--ease) infinite; }
+}
+@keyframes clap-snap { 0%, 55%, 100% { transform: rotate(0deg); } 20%, 35% { transform: rotate(-24deg); } }
+@keyframes clap-sheen { to { transform: translateX(260%); } }
+
+/* 7 · A short celebration when a look is approved (components/Cheer.tsx):
+   bits of gold, ochre and navy burst from the status pill, which gives one pop. */
+.lrv__status { position: relative; }
+.lrv__status:has(> .cheer) { animation: cheer-pop 520ms var(--ease) both; }
+.cheer { position: absolute; top: 50%; left: 50%; width: 0; height: 0; pointer-events: none; animation: cheer-life 1000ms linear both; }
+.cheer__bit {
+  position: absolute; top: -5px; left: -3px; width: 6px; height: 10px; border-radius: 2px; background: var(--pill-gold-bg);
+  animation: cheer-burst 900ms var(--ease) both;
+}
+.cheer__bit:nth-child(3n + 2) { background: var(--highlight); }
+.cheer__bit:nth-child(3n) { background: var(--accent); }
+@keyframes cheer-life { to { opacity: 1; } }
+@keyframes cheer-pop { 40% { transform: scale(1.14); } }
+@keyframes cheer-burst {
+  from { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(.6); }
+  to { opacity: 0; transform: rotate(var(--a)) translateY(calc(-34px - var(--k) * 9px)) rotate(160deg) scale(1); }
+}
+
+/* ── under reduced motion: nothing glides, rises, lifts, sweeps, rolls, claps or bursts ──
+ * Not only shorter (ux.css already caps every duration): turned off, so no
+ * animation exists, no hover moves a card, and the figures are their digits. */
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  ::view-transition-old(look-page), ::view-transition-new(look-page) { animation: none; }
+  .main > .pageshell__head, .main > .pageshell__head ~ * { animation: none; }
+  :is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile, .tlib__cell, .ledger-card, .dstudio-merch__card, .ctype__tile, .phw__card, .hws__look, .trq__card) {
+    animation: none; transition: none;
+  }
+  :is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile):is(:hover, :focus-visible),
+  .tlib__cell:hover > .tlib__tile, .tlib__cell:focus-within > .tlib__tile { transform: none; }
+  :is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile)::after,
+  :is(.dhp__card, .dhp__strip-card, .cprof__card)::before, .tlib__cell::before { transition: none; transform: none; }
+  :is(.button, .sidebar__new-project, .menubar__proposal)::after { animation: none; display: none; }
+  .tally__d::before { content: none; animation: none; }
+  .tally__g { animation: none; }
+  .clap__arm, .clap__bar::after { animation: none; }
+  .lrv__status:has(> .cheer) { animation: none; }
+  .cheer { display: none; }
+  .pageshell__next > .navicon, .pageshell__next:hover > .navicon { transition: none; transform: none; }
+  .prj__cast-card, .prj__cast-card:hover, .tprof__play, .tprof__play:hover { transition: none; transform: none; }
+  .cmdk__scrim, .cmdk__dialog { animation: none; }
+  .sguide__tile small { transition: none; }
+}

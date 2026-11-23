@@ -16,6 +16,7 @@ import { ApiUnreachable } from '../../components/StatePanels';
 import { money } from '../../lib/money';
 import { navItem, type NavCounts } from '../../lib/nav';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { Tally } from '../../components/Tally';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,13 +89,13 @@ export default async function DesignerOverview(): Promise<React.ReactElement> {
 
       {overview === null ? <ApiUnreachable what="the overview" /> : (
         <dl className="dhome__tiles" data-testid="designer-tiles">
-          <div className="dhome__tile"><dt>Active productions</dt><dd data-testid="designer-tile-productions">{overview.tiles.productions}</dd><dd className="dhome__tile-note">in this organisation</dd></div>
-          <div className="dhome__tile"><dt>Characters</dt><dd data-testid="designer-tile-characters">{overview.tiles.characters}</dd><dd className="dhome__tile-note">across them, from the parser</dd></div>
-          <div className="dhome__tile"><dt>Open orders</dt><dd data-testid="designer-tile-orders">{overview.tiles.openOrders}</dd>
+          <div className="dhome__tile"><dt>Active productions</dt><dd data-testid="designer-tile-productions"><Tally value={overview.tiles.productions} /></dd><dd className="dhome__tile-note">in this organisation</dd></div>
+          <div className="dhome__tile"><dt>Characters</dt><dd data-testid="designer-tile-characters"><Tally value={overview.tiles.characters} /></dd><dd className="dhome__tile-note">across them, from the parser</dd></div>
+          <div className="dhome__tile"><dt>Open orders</dt><dd data-testid="designer-tile-orders"><Tally value={overview.tiles.openOrders} /></dd>
             <dd className="dhome__tile-note">{overview.tiles.overdueOrders === 0 ? 'none overdue' : `${overview.tiles.overdueOrders} overdue`}</dd></div>
           <div className="dhome__tile"><dt>Spend this month</dt>
             <dd data-testid="designer-tile-spend">{overview.tiles.spendThisMonth.length === 0 ? 'None recorded'
-              : overview.tiles.spendThisMonth.map((s) => money(s.totalMinor, s.currency)).join(' + ')}</dd>
+              : <Tally value={overview.tiles.spendThisMonth.map((s) => money(s.totalMinor, s.currency)).join(' + ')} />}</dd>
             <dd className="dhome__tile-note">from recorded invoices</dd></div>
         </dl>
       )}

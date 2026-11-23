@@ -28,6 +28,7 @@ import { RequestsComingUp } from './RequestsComingUp';
 import { TailorCatalogue } from './TailorCatalogue';
 import { TailorRequestCard } from './TailorRequestCard';
 import { hrefFor } from '../lib/entities';
+import { Tally } from './Tally';
 
 type Phase = 'loading' | 'ready' | 'failed';
 type Tab = 'requests' | 'gallery' | 'board';
@@ -304,7 +305,7 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
                   {STATUS_LABEL[s]}<span className="visually-hidden"> — show only these</span>
                 </button>
               </dt>
-              <dd>{data === null ? '—' : data.statusCounts[s]}</dd>
+              <dd>{data === null ? '—' : <Tally value={data.statusCounts[s]} />}</dd>
             </div>
           );
         })}

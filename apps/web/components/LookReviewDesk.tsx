@@ -26,6 +26,7 @@ import { LOOK_REVIEWS, REVIEW_ROLES, STATUS_LABEL, type LookStatus, type LookRev
 import { projectKey, readKept } from '../lib/import-bridge';
 import { newId } from '../lib/new-id';
 import type { LookSummary } from '../lib/project-profile';
+import { Cheer } from './Cheer';
 import { LookSketch } from './LookSketch';
 import { useFileUrl } from './ServerMedia';
 import { hrefFor } from '../lib/entities';
@@ -175,6 +176,8 @@ export function Review({ look, character, director, review, read, reload, projec
   const [shown, setShown] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /* A short celebration once an approval is kept (decoration; see Cheer.tsx). Bumped, so a second approval celebrates again. */
+  const [cheer, setCheer] = useState(0);
   const teamMember = read.myRole === 'designer' || read.myRole === 'assistant';
   const hasPicture = current.pictureFileId !== '';
 
@@ -212,6 +215,7 @@ export function Review({ look, character, director, review, read, reload, projec
       if (!r.ok) { setProblem(b.error ?? `The studio answered ${r.status}.`); return; }
       setProblem(null); setDraft([]); setNote(''); setShown(b.id ?? null);
       await reload();
+      if (kind === 'approved') setCheer((n) => n + 1);
     } catch { setProblem('The studio could not be reached; nothing was kept.'); } finally { setBusy(false); }
   };
 
@@ -223,7 +227,10 @@ export function Review({ look, character, director, review, read, reload, projec
     <div className="lrv__desk" data-testid="lrv-review" data-look={look.id}>
       <div className="lrv__head">
         <h3 className="iws__title">{look.name} · {character.name}</h3>
-        <span className={`lrv__status is-${current.status}`} data-testid="lrv-status">{STATUS_LABEL[current.status]}</span>
+        <span className={`lrv__status is-${current.status}`} data-testid="lrv-status">
+          {STATUS_LABEL[current.status]}
+          {cheer === 0 ? null : <Cheer key={cheer} onDone={() => setCheer(0)} />}
+        </span>
       </div>
       <p className="know__hint">
         {character.actor === null ? 'Nobody is linked as playing them yet.' : `Played by ${character.actor}.`}
