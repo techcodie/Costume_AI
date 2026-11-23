@@ -2102,6 +2102,10 @@ a.sidebar__new-project { text-decoration: none; }
 .mpp__sizes label { display: flex; flex-direction: column; gap: 2px; width: 60px; font-size: 11px; color: var(--ink-muted); }
 .mpp__total { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
 .mpp__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+/* "Add to <production>'s plan" carries a production's name: on a narrow screen it
+   wraps inside its button, where the look's one-line buttons pushed the page
+   sideways (54px at 320px). */
+.mpp__acts .button { max-width: 100%; white-space: normal; height: auto; min-height: 40px; padding-block: 8px; text-align: center; }
 .mpp__sheet { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--rule-soft); }
 .mpp__sheet-title { margin: 0; font-family: var(--font-serif); font-size: 18px; color: var(--ink); }
 .mpp__sheet-img { width: 100%; max-width: 360px; border-radius: 10px; background: var(--panel); }
