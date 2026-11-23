@@ -38,8 +38,8 @@ export interface TailorEnterOptions {
   now?: () => number;
 }
 
-/** An HS256 token like a member's (routes/auth.ts), carrying the workshop instead of a user. */
-function mintWorkshopToken(claims: Omit<WorkshopToken, 'sub'> & { sub: string }, secret: string, issuedAtSeconds: number): string {
+/** An HS256 token like a member's (routes/auth.ts), carrying the workshop instead of a user. Also minted for a desk a tailor's account keeps (routes/workshop-account.ts). */
+export function mintWorkshopToken(claims: Omit<WorkshopToken, 'sub'> & { sub: string }, secret: string, issuedAtSeconds: number): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const data = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
     ...claims, iat: issuedAtSeconds, exp: issuedAtSeconds + WORKSHOP_TOKEN_TTL_SECONDS,

@@ -129,6 +129,8 @@ import { registerSpend } from './routes/spend.js';
 import { registerStudyBoards } from './routes/study-boards.js';
 import { registerTailorDesk } from './routes/tailor-desk.js';
 import { registerTailorEnter } from './routes/tailor-enter.js';
+import { registerWorkshopAccount } from './routes/workshop-account.js';
+import { claimDesk, desksOf, requestsOf, touchLink } from './tailor/desk-claims.js';
 import { registerVendorAccess } from './routes/vendor-access.js';
 import {
   createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
@@ -866,6 +868,26 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const throttleConfig = options.throttle ?? { trustedProxyHops: undefined };
     registerTailorEnter(app, {
       enter: (orgId, secret) => enterByLink(sql, orgId, secret),
+      jwtSecret: options.jwtSecret,
+      throttle: new LoginThrottle(throttleConfig),
+      throttleConfig,
+      trustProxy: throttleConfig.trustedProxyHops !== undefined && throttleConfig.trustedProxyHops > 0,
+      ...(options.now === undefined ? {} : { now: options.now }),
+    });
+  }
+  {
+    /*
+     * preview36 completion (D34, migration 0137): a tailor's own account keeps the desk a studio's link opens,
+     * once, and its sign-in opens it afterwards. Keeping one takes a link's secret, so it has its own throttle
+     * with the login's configuration, as the way in above does.
+     */
+    const throttleConfig = options.throttle ?? { trustedProxyHops: undefined };
+    registerWorkshopAccount(app, {
+      claim: (userId, orgId, secret) => claimDesk(sql, userId, orgId, secret),
+      desks: (userId) => desksOf(sql, userId),
+      touch: (desk) => touchLink(sql, desk),
+      requests: (desk) => requestsOf(sql, desk),
+      persona: async (userId) => (await sql<{ persona: string | null }[]>`select persona from app.auth_me(${userId}::uuid)`)[0]?.persona ?? null,
       jwtSecret: options.jwtSecret,
       throttle: new LoginThrottle(throttleConfig),
       throttleConfig,
