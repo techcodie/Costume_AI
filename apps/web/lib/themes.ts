@@ -114,6 +114,45 @@ var f=ls.getItem(${JSON.stringify(NAV_FOLDS_STORAGE_KEY)});if(f&&/^[a-z -]+$/.te
 var g=ls.getItem(${JSON.stringify(GUIDES_HIDDEN_STORAGE_KEY)});if(g&&/^[a-z0-9 -]+$/.test(g))d.setAttribute('data-guides-hidden',g);
 }catch(e){}})();`;
 
+/**
+ * Puts back what THEME_BOOT set on <html>, wherever it is missing — the theme
+ * (with its faces), the folded rail, the folded groups, the hidden guides.
+ *
+ * WHY THIS EXISTS (24 November 2026): when hydration fails, React rebuilds the
+ * whole document on the client, and the rebuilt <html> carries none of the
+ * attributes the boot script set before the first paint, so the viewer's theme
+ * is gone for that page view. It was seen in menu-one-row's traces (React #418,
+ * twice in about 45 loads, the page different only in <head>'s links). Called
+ * from NavFrame's layout effect, which runs once React is up and before any
+ * child reads these attributes; on every load without such a rebuild the
+ * attributes are there and this changes nothing. Applied only in the shapes
+ * THEME_BOOT accepts.
+ */
+export function restoreBootAttributes(): void {
+  const d = document.documentElement;
+  try {
+    const ls = window.localStorage;
+    const theme = themeByKey(ls.getItem(THEME_STORAGE_KEY));
+    if (theme !== undefined && theme.fonts !== null && d.getAttribute('data-theme') === null) {
+      d.setAttribute('data-theme', theme.key);
+      if (document.getElementById(THEME_FONT_LINK_ID) === null) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.id = THEME_FONT_LINK_ID;
+        link.href = theme.fonts;
+        document.head.appendChild(link);
+      }
+    }
+    if (ls.getItem(NAV_RAIL_STORAGE_KEY) === '1' && d.getAttribute('data-nav') === null) d.setAttribute('data-nav', 'rail');
+    const folds = ls.getItem(NAV_FOLDS_STORAGE_KEY);
+    if (folds !== null && /^[a-z -]+$/.test(folds) && d.getAttribute('data-nav-folds') === null) d.setAttribute('data-nav-folds', folds);
+    const guides = ls.getItem(GUIDES_HIDDEN_STORAGE_KEY);
+    if (guides !== null && /^[a-z0-9 -]+$/.test(guides) && d.getAttribute('data-guides-hidden') === null) d.setAttribute('data-guides-hidden', guides);
+  } catch {
+    /* Storage refused: the page shows the defaults, as the boot script would have. */
+  }
+}
+
 /** Applies a theme now and remembers it; returns false when storage refused it. */
 export function applyTheme(key: string): boolean {
   const theme = themeByKey(key);
