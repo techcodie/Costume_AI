@@ -306,7 +306,10 @@ test.describe('measurements', () => {
     const org = await seedOrg('measure-sections');
     await useSession(context, org);
     const { characterId } = await seedCast(org);
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    /* 1920, not 1440: since Prompt 15 the character's hub has its Connected rail
+       beside the form, and at 1440 the form is narrower than the 820px the
+       halves need — globals.css measures against the form, not the window. */
+    await page.setViewportSize({ width: 1920, height: 1000 });
     await page.goto(`/characters/${characterId}`);
 
     const titles = page.locator('[data-testid^="measure-section-"] > h3');
@@ -333,9 +336,15 @@ test.describe('measurements', () => {
     await expect(page.getByRole('region', { name: 'Upper body' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Lower body' })).toBeVisible();
 
-    const upper = await page.getByTestId('measure-section-upper').boundingBox();
-    const lower = await page.getByTestId('measure-section-lower').boundingBox();
-    if (upper === null || lower === null) throw new Error('sections not laid out');
+    /* All three boxes in ONE read, in one frame: the panels above the form fill
+       in from their own reads, and two separate reads either side of one of
+       them disagree by however far it pushed the form down. */
+    const boxes = await page.evaluate(() => ['.measure__body', '[data-testid="measure-section-upper"]', '[data-testid="measure-section-lower"]']
+      .map((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r === undefined ? null : { x: r.x, y: r.y, width: r.width }; }));
+    const [form, upper, lower] = boxes;
+    if (form == null || upper == null || lower == null) throw new Error('the form is not laid out');
+    // The premise first: the form is wide enough for the halves to sit side by side.
+    expect(form.width, 'the form is wider than the 820px the halves need').toBeGreaterThan(820);
     expect(lower.x).toBeGreaterThan(upper.x + upper.width - 1);
     expect(Math.abs(lower.y - upper.y)).toBeLessThan(2);
   });
