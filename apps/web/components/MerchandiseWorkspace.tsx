@@ -86,7 +86,8 @@ export function MerchandiseWorkspace({ initial, printImageId, printLabel }: {
         </section>
       ) : null}
 
-      <form className="merchandise__create" data-testid="merchandise-create" onSubmit={createCollection}>
+      {/* `id`: the studio front page's "Start" points here when there is no collection yet. */}
+      <form className="merchandise__create" id="merchandise-new-collection" data-testid="merchandise-create" onSubmit={createCollection}>
         <div className="sheet-bar">
           <span className="sheet-bar__label">NEW COLLECTION</span>
           <span className="sheet-bar__rule" />

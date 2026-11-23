@@ -682,7 +682,42 @@ input.phx__input, select.phx__input { max-height: 48px; }
 .dstudio-addclient { align-self: flex-start; margin-top: var(--space-xs); }
 .dstudio-addclient__form { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: var(--space-xs); }
 
+/* Movie Merchandise Studio: the front page (preview36 17928–17975). */
+.dstudio-merch { display: flex; flex-direction: column; gap: var(--space-md); margin: 0 0 var(--space-xl); min-width: 0; }
+.dstudio-merch__head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: var(--space-md); align-items: start; }
+.dstudio-merch__title { margin: 2px 0 4px; font: 600 var(--size-h3) var(--font-serif); color: var(--ink); }
+.dstudio-merch__upload { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-md); min-width: 0; }
+.dstudio-merch__upload-row { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+.dstudio-merch__upload-row .phx__input { flex: 1 1 10rem; min-width: 0; }
+.dstudio-merch__cats { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.dstudio-merch__count { margin-left: 2px; font-variant-numeric: tabular-nums; color: var(--ink-tertiary); }
+.dstudio-merch__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--space-md); }
+.dstudio-merch__card {
+  display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; padding: var(--space-md);
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+  transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+}
+.dstudio-merch__card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.dstudio-merch__top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-xs); min-height: 36px; }
+.dstudio-merch__tags { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.dstudio-merch__start { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 100%; }
+.dstudio-merch__start .phx__input { flex: 1 1 8rem; min-width: 0; }
+.dstudio-merch__img { min-width: 0; }
+.dstudio-merch__versions { display: flex; gap: 6px; }
+.dstudio-merch__version { flex: 0 0 auto; width: 44px; padding: 2px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius); cursor: pointer; }
+.dstudio-merch__version.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.dstudio-merch__name { margin: 4px 0 0; font: 600 15px var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
+.dstudio-merch__cat { margin: 0; font-size: 12.5px; color: var(--ink-tertiary); }
+.dstudio-merch__sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; font-size: 12px; color: var(--ink-tertiary); }
+.dstudio-merch__sizes b { padding: 1px 7px; border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); color: var(--ink-secondary); font-weight: 600; }
+.dstudio-merch__price { display: flex; align-items: baseline; gap: 6px; margin: auto 0 0; font: 700 16px var(--font-sans); color: var(--ink); font-variant-numeric: tabular-nums; }
+.dstudio-merch__price small { font: 400 11.5px var(--font-sans); color: var(--ink-tertiary); }
+@media (max-width: 767px) {
+  .dstudio-merch__head { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dstudio-board, .dstudio-board:hover, .dstudio-board:focus-within { transition: none; transform: none; }
   .dstudio-pin, .dstudio-pin.is-dragging { transition: none; transform: none; }
+  .dstudio-merch__card, .dstudio-merch__card:hover { transition: none; transform: none; }
 }
