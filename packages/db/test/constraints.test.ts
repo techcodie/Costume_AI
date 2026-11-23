@@ -5049,7 +5049,7 @@ describe('merchandise_collections: named, project-scoped', () => {
   });
 });
 
-describe('merchandise_products: a closed five-type catalogue, a sane pack size', () => {
+describe('merchandise_products: a closed catalogue, a sane pack size', () => {
   let collectionId = '';
   beforeAll(async () => {
     const rows = await sql<{ id: string }[]>`
@@ -5071,8 +5071,16 @@ describe('merchandise_products: a closed five-type catalogue, a sane pack size',
     await expect(insert()()).resolves.toBeDefined();
   });
 
-  it('rejects a product type outside the five-value catalogue', async () => {
-    await expectCheckViolation('merchandise_products_type_valid', insert({ product_type: 'cap' }));
+  // 0135 added preview36's caps, mugs and posters, so the refused type is one no
+  // migration has named — 'cap' was this test's example until it became real.
+  it('rejects a product type outside the catalogue', async () => {
+    await expectCheckViolation('merchandise_products_type_valid', insert({ product_type: 'jacket' }));
+  });
+
+  it('accepts the three types 0135 added: cap, mug, poster', async () => {
+    for (const productType of ['cap', 'mug', 'poster']) {
+      await expect(insert({ product_type: productType, name: `A ${productType}` })()).resolves.toBeDefined();
+    }
   });
 
   it('rejects a blank name', async () => {
@@ -9074,6 +9082,51 @@ describe("billing's create forms (0134): every CHECK refuses its bad row, by nam
   });
 });
 
+describe('Design Studio (0135): every CHECK refuses its bad row, by name', () => {
+  let performerId = '';
+  let clientId = '';
+  beforeAll(async () => {
+    const [p] = await sql<{ id: string }[]>`insert into performers (org_id, name, created_by) values (${ORG}, 'Pin Order Actor', ${userId}::uuid) returning id`;
+    performerId = p?.id ?? '';
+    const [c] = await sql<{ id: string }[]>`insert into personal_clients (org_id, name, created_by) values (${ORG}, 'Pin Order Client', ${userId}::uuid) returning id`;
+    clientId = c?.id ?? '';
+  });
+
+  const order = (row: { character?: string | null; performer?: string | null; client?: string | null; pins?: string }) => () => sql`
+    insert into m2m_pin_orders (org_id, character_id, performer_id, personal_client_id, pin_ids, updated_by)
+    values (${ORG}, ${row.character ?? null}, ${row.performer ?? null}, ${row.client ?? null},
+            ${row.pins ?? '{}'}::uuid[], ${userId}::uuid)`;
+  const uuids = (n: number): string => `{${Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`).join(',')}}`;
+
+  it('accepts one person with their pins in order', async () => {
+    await expect(order({ client: clientId, pins: uuids(3) })()).resolves.toBeDefined();
+  });
+
+  it('refuses an order that names no person', async () => {
+    await expectCheckViolation('m2m_pin_orders_one_person', order({}));
+  });
+
+  it('refuses an order that names two people', async () => {
+    await expectCheckViolation('m2m_pin_orders_one_person', order({ character: characterId, performer: performerId }));
+  });
+
+  it('refuses a NULL among the pins — a hole in an order is not an identity', async () => {
+    await expectCheckViolation('m2m_pin_orders_pins_usable', order({ performer: performerId, pins: '{NULL}' }));
+  });
+
+  it('refuses more than 500 pins', async () => {
+    await expectCheckViolation('m2m_pin_orders_pins_usable', order({ performer: performerId, pins: uuids(501) }));
+  });
+
+  it('keeps one order per person (the partial unique index, by name)', async () => {
+    let caught: unknown;
+    try { await order({ client: clientId, pins: uuids(1) })(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second order for the same client was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('m2m_pin_orders_client_once');
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -11821,6 +11874,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'purchase_orders_issued_to_valid', 'purchase_orders_counterparty_is_one', 'purchase_orders_category_named',
       'purchase_orders_scene_key_is_derived',
       'sales_bill_sends_to_shape',
+      /*
+       * 0135 (Design Studio). `m2m_pin_orders_one_person` reads only
+       * `IS [NOT] NULL`, which is total. `m2m_pin_orders_pins_usable` decides
+       * NULL first (`pin_ids IS NOT NULL`), and `cardinality` of a non-null
+       * array and `array_position(…) IS NULL` are both total. Each has a test
+       * above that watches it refuse a row, by name.
+       */
+      'm2m_pin_orders_one_person',
+      'm2m_pin_orders_pins_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

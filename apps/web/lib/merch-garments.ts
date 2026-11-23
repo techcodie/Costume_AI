@@ -30,16 +30,31 @@
  * a demo needs.
  */
 
-export const MERCH_PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const;
+/* Caps, mugs and posters joined the brief's five in the preview36 completion
+   (23 Nov 2026; preview36 17928–17975 lists them; migration 0135). */
+export const MERCH_PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag', 'cap', 'mug', 'poster'] as const;
 export type MerchProductType = (typeof MERCH_PRODUCT_TYPES)[number];
 
 export const PRODUCT_TYPE_LABEL: Record<MerchProductType, string> = {
   tshirt: 'T-Shirt', hoodie: 'Hoodie', sweatshirt: 'Sweatshirt', pyjama: 'Pyjama', bag: 'Bag',
+  cap: 'Cap', mug: 'Mug', poster: 'Poster',
 };
 
 export const PRODUCT_TYPE_ICON: Record<MerchProductType, string> = {
-  tshirt: '👕', hoodie: '🧥', sweatshirt: '🎽', pyjama: '🥼', bag: '👜',
+  tshirt: '👕', hoodie: '🧥', sweatshirt: '🎽', pyjama: '🥼', bag: '👜', cap: '🧢', mug: '☕', poster: '🖼️',
 };
+
+/**
+ * WHAT A PERSON WEARS — the products a styling try-on can dress a body in
+ * (Design & styling; 0106's `library_items_styling_is_whole` lists exactly
+ * these five). A mug or a poster is not worn, and a cap is not one of the
+ * garments a styling save records, so the try-on offers only these.
+ */
+export const WEARABLE_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const satisfies readonly MerchProductType[];
+export type WearableType = (typeof WEARABLE_TYPES)[number];
+
+/** Products with no sleeves, where a sleeve placement would land on the body of the thing. */
+export const HAS_NO_SLEEVES: ReadonlySet<MerchProductType> = new Set<MerchProductType>(['bag', 'cap', 'mug', 'poster']);
 
 export type MerchView = 'front' | 'back';
 
@@ -65,7 +80,7 @@ export type MerchView = 'front' | 'back';
  * the same mechanism the "Garment colour" swatch already uses, generalised
  * from one region (the whole garment) to several.
  */
-export const GARMENT_REGION_KEYS = ['collar', 'hood', 'pocket', 'cuffs', 'hem', 'handle'] as const;
+export const GARMENT_REGION_KEYS = ['collar', 'hood', 'pocket', 'cuffs', 'hem', 'handle', 'brim'] as const;
 export type GarmentRegionKey = (typeof GARMENT_REGION_KEYS)[number];
 export type RegionColors = Partial<Record<GarmentRegionKey, string>>;
 
@@ -90,6 +105,11 @@ export const GARMENT_REGIONS: Record<MerchProductType, { key: GarmentRegionKey; 
   ],
   pyjama: [{ key: 'collar', label: 'Collar' }],
   bag: [{ key: 'handle', label: 'Handle' }],
+  /* The cap's brim and the mug's handle are drawn as their own shapes; a poster
+     is one sheet, so it offers no region. */
+  cap: [{ key: 'brim', label: 'Brim (front view only)' }],
+  mug: [{ key: 'handle', label: 'Handle' }],
+  poster: [],
 };
 
 /** Width×height every template is drawn against — the frame `composeOnGarment`
@@ -168,10 +188,10 @@ function fabricOverlayDefs(): string {
  * standalone SVG document (loaded as a separate `data:` URL `<img>`), never
  * inlined alongside another one, so there is no cross-document id to clash
  * with — the same reason `id="body"` on the gradient below is also fixed. */
-function fabricOverlay(bodyPath: string): string {
+function fabricOverlay(bodyPath: string, surface: 'fabric' | 'smooth' = 'fabric'): string {
   return `<clipPath id="bodyClip"><path d="${bodyPath}"/></clipPath>
     <g clip-path="url(#bodyClip)">
-      <rect width="${MERCH_FRAME.w}" height="${MERCH_FRAME.h}" filter="url(#fabricWeave)"/>
+      ${surface === 'fabric' ? `<rect width="${MERCH_FRAME.w}" height="${MERCH_FRAME.h}" filter="url(#fabricWeave)"/>` : ''}
       <rect width="${MERCH_FRAME.w}" height="${MERCH_FRAME.h}" fill="url(#sheen)" style="mix-blend-mode:screen"/>
     </g>`;
 }
@@ -190,6 +210,13 @@ interface TemplateParts {
   lines: string;
   /** Front-only or back-only trim (collar rib, cuffs, placket, pocket). */
   trim?: string;
+  /**
+   * The surface's texture. `fabric` (every garment, and the default, so the
+   * existing five draw exactly as before) adds the woven-cotton weave and the
+   * sheen; `smooth` — glazed ceramic, printed paper — keeps the sheen only,
+   * because a weave on a mug would be a texture the thing does not have.
+   */
+  surface?: 'fabric' | 'smooth';
 }
 
 /** `bodyHex` drives the body gradient and the fold-line colour — both are
@@ -215,7 +242,7 @@ function wrapSvg(bodyHex: string, parts: TemplateParts): string {
     </defs>
     <rect width="${w}" height="${h}" fill="none"/>
     ${parts.body}
-    ${fabricOverlay(parts.bodyPath)}
+    ${fabricOverlay(parts.bodyPath, parts.surface)}
     <g stroke="${shade(bodyHex, -0.3)}" fill="none" opacity="0.3">${parts.lines}</g>
     ${parts.trim ?? ''}
   </svg>`;
@@ -397,8 +424,90 @@ function bag(hex: string, view: MerchView, regions?: RegionColors): string {
   });
 }
 
+/*
+ * ── CAP, MUG, POSTER (preview36 completion, 23 Nov 2026) ──
+ *
+ * Drawn for this repository in the same discipline as the five above: one
+ * base hex, a body path the texture is clipped to, separate shapes for the
+ * parts that can take their own colour, and a back view that is a different
+ * drawing. Each product's printable face sits under the default print
+ * placement (centre, 42% down the frame), so a print lands on the cap's front
+ * panel, the mug's side and the poster's sheet without being moved.
+ */
+
+/** The crown, seen from the front: six panels meeting at a button. */
+const CAP_CROWN = 'M136 470 C136 300 214 168 320 168 C426 168 504 300 504 470 Z';
+/** The brim, curving toward the viewer below the crown (front view only). */
+const CAP_BRIM = 'M112 468 C112 520 204 566 320 566 C436 566 528 520 528 468 '
+  + 'C468 496 398 508 320 508 C242 508 172 496 112 468 Z';
+
+function cap(hex: string, view: MerchView, regions?: RegionColors): string {
+  const regionHex = regionHexReader(hex, regions);
+  const brimHex = regionHex('brim');
+  return wrapSvg(hex, {
+    bodyPath: CAP_CROWN,
+    body: `<path d="${CAP_CROWN}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>
+      <circle cx="320" cy="170" r="11" fill="${shade(hex, -0.14)}" stroke="${shade(hex, -0.3)}" stroke-width="2"/>`,
+    lines: `<path d="M320 182 L320 470" stroke-width="2.5"/>
+            <path d="M318 184 C250 262 212 362 204 470" stroke-width="2.5"/>
+            <path d="M322 184 C390 262 428 362 436 470" stroke-width="2.5"/>`,
+    trim: view === 'front'
+      ? `<path d="${CAP_BRIM}" fill="${shade(brimHex, -0.12)}" stroke="${shade(brimHex, -0.3)}" stroke-width="2"/>
+         <path d="M150 484 C210 520 430 520 490 484" fill="none" stroke="${shade(brimHex, -0.32)}" stroke-width="2" stroke-dasharray="6 6"/>`
+      /* The back: the strap opening above an adjustable strap, and no brim. */
+      : `<path d="M266 470 C266 426 290 404 320 404 C350 404 374 426 374 470 Z" fill="${shade(hex, -0.42)}"/>
+         <rect x="262" y="452" width="116" height="18" rx="5" fill="${shade(hex, -0.2)}" stroke="${shade(hex, -0.34)}" stroke-width="2"/>`,
+  });
+}
+
+/** The mug's body, centred on the frame so the print sits on its side. */
+const MUG_BODY = 'M192 212 C192 198 202 192 216 192 L424 192 C438 192 448 198 448 212 '
+  + 'L448 588 C448 604 438 612 422 612 L218 612 C202 612 192 604 192 588 Z';
+/** The handle, drawn as a stroke (like the bag's) — on the right from the front, the left from the back. */
+const MUG_HANDLE_FRONT = 'M448 272 C536 272 556 326 556 402 C556 478 536 532 448 532';
+const MUG_HANDLE_BACK = 'M192 272 C104 272 84 326 84 402 C84 478 104 532 192 532';
+
+function mug(hex: string, view: MerchView, regions?: RegionColors): string {
+  const regionHex = regionHexReader(hex, regions);
+  const handleHex = regionHex('handle');
+  const handle = view === 'front' ? MUG_HANDLE_FRONT : MUG_HANDLE_BACK;
+  return wrapSvg(hex, {
+    surface: 'smooth',
+    bodyPath: MUG_BODY,
+    body: `<path d="${handle}" fill="none" stroke="${shade(handleHex, -0.3)}" stroke-width="40" stroke-linecap="round"/>
+      <path d="${handle}" fill="none" stroke="${shade(handleHex, 0.06)}" stroke-width="28" stroke-linecap="round"/>
+      <path d="${MUG_BODY}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`,
+    lines: `<path d="M206 230 L206 590" stroke-width="2" opacity="0.5"/>
+            <path d="M434 230 L434 590" stroke-width="2" opacity="0.5"/>`,
+    trim: `<ellipse cx="320" cy="194" rx="128" ry="16" fill="${shade(hex, -0.34)}"/>
+           <ellipse cx="320" cy="192" rx="128" ry="12" fill="none" stroke="${shade(hex, 0.2)}" stroke-width="3"/>
+           <rect x="192" y="588" width="256" height="24" fill="url(#hem)"/>`,
+  });
+}
+
+/** One sheet at the A-series ratio (1 : 1.414). */
+const POSTER_SHEET = 'M120 100 L520 100 L520 666 L120 666 Z';
+
+function poster(hex: string, view: MerchView): string {
+  return wrapSvg(hex, {
+    surface: 'smooth',
+    bodyPath: POSTER_SHEET,
+    body: `<path d="${POSTER_SHEET}" fill="url(#body)" stroke="${shade(hex, -0.26)}" stroke-width="2"/>`,
+    lines: view === 'front'
+      /* The printable area's margin, dashed: where a print shop trims. */
+      ? `<rect x="146" y="126" width="348" height="514" stroke-width="2" stroke-dasharray="8 6"/>`
+      : `<path d="M120 383 L520 383" stroke-width="1.5" opacity="0.5"/>`,
+    trim: view === 'front'
+      ? `<path d="M520 640 L494 666 L520 666 Z" fill="${shade(hex, -0.22)}"/>`
+      /* The back of a sheet: plain, with the four strips that hang it. */
+      : [[112, 92], [488, 92], [112, 638], [488, 638]].map(([x, y]) => (
+        `<rect x="${x}" y="${y}" width="40" height="36" rx="3" fill="${shade(hex, 0.3)}" opacity="0.85" stroke="${shade(hex, -0.2)}" stroke-width="1.5"/>`
+      )).join(''),
+  });
+}
+
 const TEMPLATES: Record<MerchProductType, (hex: string, view: MerchView, regions?: RegionColors) => string> = {
-  tshirt, hoodie, sweatshirt, pyjama, bag,
+  tshirt, hoodie, sweatshirt, pyjama, bag, cap, mug, poster,
 };
 
 /** `{x,y,width,height}` turned into an SVG path `d` — so a rect-shaped
@@ -453,6 +562,12 @@ export function garmentRegionPath(type: MerchProductType, region: GarmentRegionK
       return region === 'collar' ? PYJAMA_COLLAR : null;
     case 'bag':
       return null;
+    case 'cap':
+      return region === 'brim' && view === 'front' ? CAP_BRIM : null;
+    /* The mug's handle is a stroke, like the bag's: colour only, no print. */
+    case 'mug':
+    case 'poster':
+      return null;
     default:
       return null;
   }
@@ -506,6 +621,11 @@ export function garmentRegionDefaultPlacement(type: MerchProductType, region: Ga
     case 'pyjama':
       return region === 'collar' ? { x: 0.5, y: 0.14, scale: 0.18 } : null;
     case 'bag':
+      return null;
+    case 'cap':
+      return region === 'brim' && view === 'front' ? { x: 0.5, y: 0.7, scale: 0.3 } : null;
+    case 'mug':
+    case 'poster':
       return null;
     default:
       return null;

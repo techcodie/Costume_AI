@@ -3136,9 +3136,10 @@ export const merchandiseCollections = pgTable('merchandise_collections', {
     sql`${t.description} is null or length(${t.description}) <= 2000`),
 ]);
 
-/** The five product types the brief named — closed, so a web-layer lookup
- * (icon, template garment) can never miss a case silently. */
-export const MERCHANDISE_PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const;
+/** The product types — closed, so a web-layer lookup (icon, template
+ * garment) can never miss a case silently. The brief's five, and since 0135
+ * preview36's caps, mugs and posters. */
+export const MERCHANDISE_PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag', 'cap', 'mug', 'poster'] as const;
 
 export const merchandiseProducts = pgTable('merchandise_products', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -3154,7 +3155,7 @@ export const merchandiseProducts = pgTable('merchandise_products', {
   index('merchandise_products_org_idx').on(t.orgId),
   index('merchandise_products_collection_idx').on(t.collectionId),
   check('merchandise_products_type_valid',
-    sql`${t.productType} in ('tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag')`),
+    sql`${t.productType} is not null and ${t.productType} in ('tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag', 'cap', 'mug', 'poster')`),
   check('merchandise_products_name_present',
     sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
   check('merchandise_products_pack_size_positive', sql`${t.packSize} > 0 and ${t.packSize} <= 24`),
@@ -6265,3 +6266,25 @@ export const salesBillSends = pgTable('sales_bill_sends', {
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [index('sales_bill_sends_by_bill').on(t.salesBillId)]);
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Preview36 completion, Design Studio (0135).
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/**
+ * Made to measure: the order a designer arranged one person's pinned
+ * references in — their ids, in order, never positions. Exactly one person
+ * (`m2m_pin_orders_one_person`); one row each (the three partial unique
+ * indexes). A character's pins are its moodboard images; an actor's or a
+ * client's are their `m2m` library items. See the migration's header.
+ */
+export const m2mPinOrders = pgTable('m2m_pin_orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
+  performerId: uuid('performer_id').references(() => performers.id, { onDelete: 'cascade' }),
+  personalClientId: uuid('personal_client_id').references(() => personalClients.id, { onDelete: 'cascade' }),
+  pinIds: uuid('pin_ids').array().notNull(),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+});

@@ -456,4 +456,109 @@ export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteW
     return reply.code(204).send(undefined);
   }));
 
+  /* ── Made to measure: the order of a person's pins (0135) ── */
+
+  /**
+   * GET /v1/made-to-measure/:kind/:id/order — the pins' ids in the order a
+   * designer arranged them, for one character, actor or client. Ids of pins
+   * deleted since are dropped (the pin is gone); a pin added since is not in
+   * the list, and the screen shows it first.
+   */
+  app.get('/v1/made-to-measure/:kind/:id/order', orgRoute(async ({ tx, request, reply }) => {
+    const person = pinPersonOf(request.params);
+    if (typeof person === 'string') return reply.code(400).send({ error: person });
+    const pins = await pinsOf(tx, person);
+    if (pins === null) return reply.code(404).send({ error: `${PIN_PERSON[person.kind].noun} not found` });
+    const current = new Set(pins);
+    const saved = await savedPinOrder(tx, person);
+    return { order: saved.filter((pin) => current.has(pin)) };
+  }));
+
+  /**
+   * PUT /v1/made-to-measure/:kind/:id/order `{ pinIds }` — arrange the pins.
+   * Ids, in order: never an index. Every id must be one of this person's own
+   * pins — a 409 names the ones that are not, so a screen that is behind (a pin
+   * deleted elsewhere) reloads instead of writing an order about pins that do
+   * not exist. Pins left out are allowed: they read first, as new ones do.
+   */
+  app.put('/v1/made-to-measure/:kind/:id/order', orgRoute(async ({ tx, membership, request, reply }) => {
+    const person = pinPersonOf(request.params);
+    if (typeof person === 'string') return reply.code(400).send({ error: person });
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const unknown = unknownFields(body, ['pinIds']);
+    if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
+    const raw = body['pinIds'];
+    if (!Array.isArray(raw) || raw.some((v) => typeof v !== 'string' || !UUID.test(v))) {
+      return reply.code(400).send({ error: 'pinIds must be a list of pin ids' });
+    }
+    const pinIds = (raw as string[]).map((v) => v.toLowerCase());
+    if (pinIds.length > MAX_PINS) return reply.code(400).send({ error: `at most ${MAX_PINS} pins` });
+    if (new Set(pinIds).size !== pinIds.length) return reply.code(400).send({ error: 'a pin appears twice in the order' });
+    const pins = await pinsOf(tx, person);
+    if (pins === null) return reply.code(404).send({ error: `${PIN_PERSON[person.kind].noun} not found` });
+    const current = new Set(pins);
+    const strangers = pinIds.filter((pin) => !current.has(pin));
+    if (strangers.length > 0) {
+      return reply.code(409).send({ error: `not this ${PIN_PERSON[person.kind].noun}'s pins — reload and arrange again`, pinIds: strangers });
+    }
+    const column = PIN_PERSON[person.kind].column;
+    await tx.unsafe(
+      `insert into m2m_pin_orders (org_id, ${column}, pin_ids, updated_by)
+       values ($1::uuid, $2::uuid, $3::uuid[], $4::uuid)
+       on conflict (${column}) where ${column} is not null
+       do update set pin_ids = excluded.pin_ids, updated_by = excluded.updated_by, updated_at = now()`,
+      [membership.orgId, person.id, pinIds, membership.userId] as never[]);
+    return { order: pinIds };
+  }));
+
+}
+
+/** Whose pins: the URL's kind names the person's table, and the column of their order. Constants only. */
+const PIN_PERSON = {
+  character: { column: 'character_id', noun: 'character' },
+  performer: { column: 'performer_id', noun: 'actor' },
+  client: { column: 'personal_client_id', noun: 'client' },
+} as const;
+type PinPerson = { kind: keyof typeof PIN_PERSON; id: string };
+/** `m2m_pin_orders_pins_usable` holds the same ceiling. */
+const MAX_PINS = 500;
+
+function pinPersonOf(params: unknown): PinPerson | string {
+  const { kind, id } = params as { kind?: string; id?: string };
+  if (kind !== 'character' && kind !== 'performer' && kind !== 'client') return 'kind must be character, performer or client';
+  if (id === undefined || !UUID.test(id)) return `${PIN_PERSON[kind].noun} id must be a uuid`;
+  return { kind, id: id.toLowerCase() };
+}
+
+/**
+ * Every pin of one person, by id — or null when the person is not visible
+ * (another org's id reads exactly like one that does not exist). A character's
+ * pins are the images on its moodboards (0106: a character owns no `m2m`
+ * items); an actor's or a client's are their `m2m` reference images.
+ */
+async function pinsOf(tx: OrgTx, person: PinPerson): Promise<string[] | null> {
+  if (person.kind === 'character') {
+    const [c] = await tx<{ id: string }[]>`select id from characters where id = ${person.id}::uuid`;
+    if (c === undefined) return null;
+    const rows = await tx<{ id: string }[]>`
+      select i.id from moodboard_images i join moodboards b on b.id = i.moodboard_id
+      where b.character_id = ${person.id}::uuid`;
+    return rows.map((r) => r.id);
+  }
+  if (person.kind === 'performer') {
+    const [p] = await tx<{ id: string }[]>`select id from performers where id = ${person.id}::uuid`;
+    if (p === undefined) return null;
+    const rows = await tx<{ id: string }[]>`select id from library_items where library = 'm2m' and performer_id = ${person.id}::uuid`;
+    return rows.map((r) => r.id);
+  }
+  const [k] = await tx<{ id: string }[]>`select id from personal_clients where id = ${person.id}::uuid`;
+  if (k === undefined) return null;
+  const rows = await tx<{ id: string }[]>`select id from library_items where library = 'm2m' and personal_client_id = ${person.id}::uuid`;
+  return rows.map((r) => r.id);
+}
+
+async function savedPinOrder(tx: OrgTx, person: PinPerson): Promise<string[]> {
+  const rows = await tx.unsafe<{ pin_ids: string[] }[]>(
+    `select pin_ids from m2m_pin_orders where ${PIN_PERSON[person.kind].column} = $1::uuid`, [person.id]);
+  return rows[0]?.pin_ids ?? [];
 }

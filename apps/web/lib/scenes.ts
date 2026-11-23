@@ -9,10 +9,16 @@ import { pageThroughScenes, scenePageQuery } from './scene-listing';
 
 type Session = NonNullable<Awaited<ReturnType<typeof readSession>>>;
 
-/** Straight to the API with the session, as every page loader does. Throws `SceneListingFailed`. */
-export function loadAllScenes(session: Session, scriptId: string): Promise<Scene[]> {
+/**
+ * Straight to the API with the session, as every page loader does. Throws `SceneListingFailed`.
+ *
+ * `projectId` defaults to the session's production, which is every caller's
+ * case but one: My Canvas's reader opens a script of ANOTHER production by its
+ * id, and the listing is scoped by the script's own production.
+ */
+export function loadAllScenes(session: Session, scriptId: string, projectId: string = session.projectId): Promise<Scene[]> {
   return pageThroughScenes((cursor) => apiFetch<unknown>(
     session,
-    `/v1/scripts/${scriptId}/scenes?${scenePageQuery(cursor)}&projectId=${session.projectId}`,
+    `/v1/scripts/${scriptId}/scenes?${scenePageQuery(cursor)}&projectId=${projectId}`,
   ));
 }

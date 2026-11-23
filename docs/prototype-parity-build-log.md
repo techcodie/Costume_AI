@@ -7080,3 +7080,192 @@ apps/web, first run (10 files)     4 failed · 247 passed (5.1m)
 apps/web, the rerun (5 files)      215 passed (3.2m)
           billing-forms, reachability, budget-overview, class-prefixes-are-registered, help-guides-current
 ```
+
+## Preview36 completion — Design Studio (23 November 2026)
+
+Branch `web/pv-design-studio`, from `ac9cdfc0`. Five Design Studio items the audit marked partly built,
+finished as preview36 draws them after all its script layers run. Nothing was removed or hidden.
+
+### Step 0 — what the tree held at `ac9cdfc0`
+
+- **All boards** (`apps/web/app/designer/moodboards/page.tsx`): each board was an `<li>` with no link. Mood
+  board already opened one board by id (`/moodboards?board=<id>`, `data-open="true"`), and a board of another
+  production already landed on the "in another production" panel with its switch (Update 5, 15b; D53).
+- **My Canvas's reader** (`apps/web/app/content-studio/[scriptId]/page.tsx`): one request for `limit=500`;
+  the API caps a page at 200 (`MAX_LIMIT`, `apps/api/src/routes/scripts.ts`) and returns `nextCursor`, which
+  the reader never read. The shared walk already existed (`lib/scene-listing.ts`, `lib/scenes.ts`
+  `loadAllScenes`), scoped to the session's production only.
+- **Made to measure** (`components/DesignerCreate.tsx`, `References`): add only. An actor's or a client's pins
+  are `m2m` library items, listed newest first; a character's are its moodboard images (0106 decided a
+  character owns no `m2m` items). `DELETE /v1/library-items/:id` already reached any library item; no order
+  was stored anywhere; no way to add a client from the board.
+- **Movie Merchandise** (`/merchandise`): the collections list only. Five product types in
+  `lib/merch-garments.ts`, the API and the 0080 CHECK. Saved designs carry their production details in
+  `merch_design_production` (cost per piece in paise, pieces per size, the character). Prints come from the
+  studio's mood boards.
+- **Design & styling** (`Styling`): the try-on drew the garment flat, on no body (`GarmentPreview`). The body
+  figure's exports: `drawBody` (`lib/body-figure.ts`) and `BodyFigure` (`components/body/BodyFigure.tsx`).
+
+### Checklist
+
+- [x] **All boards — each card opens its board** (preview36 8382–8440; the cards 8394–8431).
+- [x] **My Canvas — the book reads every scene** (the bug is the app's; preview36's My Canvas is 10592–10690).
+- [x] **Made to measure — remove pins, drag to reorder (and from the keyboard), + Add client** (preview36
+  8441–8485: "+ Add Pin" 8448, "+ Add Client" 8471, "Pinned references for … — drag to reorder" 8476; the pin
+  grid `renderM2mBoard` 14322).
+- [x] **Movie Merchandise — the studio front page; caps, mugs and posters** (preview36 17928–17975, layer G:
+  `MS`, `msSVG`, `renderMerch` 17947).
+- [x] **Design & styling — the try-on on a person** (preview36 8570–8676: the drop target 8601, the model and
+  its garment overlay 8604–8610, Garment Controls 8617–8645; `tddDrop` 14344; D45).
+
+### Decisions, and why
+
+1. **All boards** links each card to `hrefFor('moodboard', id)`. A board of another production lands on Mood
+   board's existing switch-and-open panel rather than switching production silently (D53).
+2. **My Canvas**: `loadAllScenes` gains an optional `projectId` (default: the session's, so every other caller
+   is unchanged) because the reader opens scripts of other productions. A page that fails fails the whole book
+   (the page's existing "could not be read"), never a shorter book.
+3. **Made to measure — the order is ids, never positions.** One row per person (`m2m_pin_orders`, 0135) holds
+   the pins' ids in order; the API refuses any id that is not that person's own pin (409, naming it). A pin
+   not in the order (added later) shows first, as an unarranged board reads newest first; a deleted pin drops
+   out of the read. Saves go one at a time, in order, so two quick moves cannot land in the wrong order. An
+   order that could not be read is said, and arranging waits for a reload rather than writing over it.
+4. **Removing** applies to an actor's or a client's pins, which this board stores. A character's pins are its
+   mood board pictures (0106): arranged here, removed on Mood board, and the panel says so.
+5. **Reordering from the keyboard** is "Earlier" / "Later" on every pin (named by the pin's caption through
+   `aria-describedby`, not a rebuilt label); dragging is native HTML drag, no library.
+6. **"+ Add client"** asks for a name only and opens the new client; everything else about a client is edited
+   on Clients, which already has the full form. The panel's add control now reads **"+ Add pin"** and its title
+   **"Pinned references for <name>"**, as the design labels them (they read "+ Add reference" and "Reference
+   images").
+7. **The merchandise templates are product types, not the design's sixteen sample records.** Every figure on
+   a card is a record of this production: the newest three saved designs as versions (by id), the lowest cost
+   per piece recorded on one of them as "from" (per currency; no price at all when none is recorded), the sizes
+   a saved design has pieces planned in, and the character a version was made for. A category's count is its
+   saved designs.
+8. **The card's Edit** opens the shown version in the design editor; a template with no saved design offers
+   **Start**, which makes that product in a chosen collection and opens it (a design belongs to a product of a
+   collection). **"+ Add to planner" stays on each saved design** (Edit reaches it): adding from the card would
+   need the design's rendered mockup and production details, a second copy of that panel's logic.
+9. **Upload artwork** puts the picture on one of the production's existing mood boards, filed under
+   Merchandise, where every design's print picker already looks (the design's print library is Parked). It
+   cannot make a board: a board needs a character, a costume or a study. Pictures only, so the design's
+   "PNG, SVG or PDF" is not repeated.
+10. **Caps, mugs and posters** are drawn like the other five: front and back are different drawings, the cap's
+    brim and the mug's handle are their own colour regions, the printable face sits under the default print
+    placement. Ceramic and paper take the sheen without the woven-cotton texture (`surface: 'smooth'`; the
+    five draw exactly as before). None has a sleeve, so neither the editor nor the server offers or accepts a
+    sleeve placement on them. A styling save is not widened: the try-on offers only what is worn
+    (`WEARABLE_TYPES`, the five 0106 lists).
+11. **The try-on** draws the garment and the picture on it, exactly as the flat preview did, over the croquis's
+    own figure (`drawBody` + `BodyFigure`, through their exports and props; no body file changed). A top hangs
+    from the drawn shoulders at one uniform scale (never stretched); the bag hangs from the right hand
+    (`lib/tryon.ts`). The figure is a standard build the designer chooses (D48), and the caption says so. A mood
+    board picture can be dragged onto the figure (the design's "drag to canvas"); clicking it does the same.
+
+### Mutation checks
+
+| Item | What was broken on purpose | What went red |
+|---|---|---|
+| 1 | the moodboards page back to `ac9cdfc0` (no link) | `all-boards-open.spec.ts`: `element(s) not found` at the card's link |
+| 2 | the reader back to `ac9cdfc0` (`limit=500`, no cursor) | `canvas-reader-long-script.spec.ts`: `Expected: 230` / `Received: 200` |
+| 3 | the API never reads the saved order back | `made-to-measure-pins.spec.ts`, the actor test, at the reload: the default order came back |
+| 4 | `min(unit_cost_minor)` → `max(…)` | `merchandise-studio.test.ts`: `amountMinor` expected 29900, received 34900 |
+| 5 | `garmentBox` gives a top the whole stage (a garment on no body) | `styling-tryon.spec.ts`: "stops short of the feet" — `Expected: < 707.96`, `Received: 789.28` |
+
+Each was restored from git or a kept copy straight after, and the restored tree is what the runs below tested.
+
+### Not in preview36, not built
+
+- Nothing was added beyond the five items. Two small pieces exist only to make preview36's own controls work:
+  **Start** on a template with no saved design (a design needs a product to belong to), and the **Build**
+  choice on the try-on (a body cannot be drawn without one — D48).
+
+### preview36 shows it, deliberately not built
+
+- The try-on's **Size grade** (S/M/L/XL): sizing a garment honestly needs a size chart, and Size Universe's
+  tables are empty. Its **garment types** (coat, jacket, shirt, dress, trouser, saree) and its **Patterns
+  Library** (named patterns with DXF downloads) are sample records; the five drawn shapes and the Patterns page
+  stand.
+- The merchandise card's **scene tags** ("Sc 12"): a version's scene would need the breakdown read on this
+  page; its character is shown. **"+ Add to planner"** on the card: see decision 8.
+- The design's **print library** (Parked, item 14).
+
+### Changes to Ritik's areas, for his review
+
+- `packages/db/migrations/0135_design_studio_pins_and_products.sql` (new): `m2m_pin_orders`, with RLS forced
+  and WITH CHECK; `merchandise_products_type_valid` gains `cap`, `mug`, `poster`.
+- `packages/db/src/schema.ts`: `m2mPinOrders`; `MERCHANDISE_PRODUCT_TYPES` and its check.
+- `packages/db/test/constraints.test.ts`: the 0135 block (each CHECK refused by name, the one-row-per-person
+  index); two names in `AUDITED`; the merchandise type test's refused example moves from `'cap'` to `'jacket'`.
+- `apps/api/src/routes/designer-create.ts`: new `GET/PUT /v1/made-to-measure/:kind/:id/order`.
+- `apps/api/src/routes/merchandise.ts`: `PRODUCT_TYPES` gains the three; the sleeve refusal covers every
+  product without sleeves (the bag's message is unchanged); new `GET /v1/projects/:id/merchandise/studio`
+  (its planned-sizes query decides a size's type in a `CASE` before casting, so a size stored as a string
+  cannot fail the page). No existing route's response shape changed.
+- `apps/api/test/m2m-pin-order.test.ts`, `apps/api/test/merchandise-studio.test.ts` (new);
+  `apps/api/test/merchandise.test.ts`: the same `'cap'` → `'jacket'` move.
+- `apps/api/src/help/guides.generated.ts`: regenerated by `pnpm guides:export` after `docs/whats-new.md`.
+
+Shared surfaces: `apps/web/app/look.css` (one block at the end, `@prefix dstudio`);
+`apps/web/components/MerchandiseWorkspace.tsx` (an `id` on its form, nothing else);
+`apps/web/components/MerchandiseCustomizer.tsx` (no sleeve placement on the three new products; the five
+behave as before); `apps/web/lib/merch-garments.ts`
+(additive: three types, `WEARABLE_TYPES`, `HAS_NO_SLEEVES`, an optional `surface`); `apps/web/lib/scenes.ts`
+(an optional parameter, default unchanged); `docs/whats-new.md`. No body file, no Scene Studio file.
+
+### Found, not fixed
+
+- **Docker's address pools are full on this machine.** 32 networks, most from stopped projects;
+  `docker compose up` for a new project failed with "all predefined address pools have been fully subnetted".
+  The `pvb` stack was started with a compose override giving it its own subnet (`10.211.43.0/24`, kept in the
+  worker's scratch folder) rather than pruning anybody's networks. Pruning the unused ones is the owner's call.
+- **Playwright's `dragTo` scrolls its target into view with the mouse button held, and Chromium then abandons
+  the drag**: the drop never happens and nothing errors. Any drag test whose drop target is partly below the
+  fold is exposed to it. `styling-tryon.spec.ts` asserts both ends fully in view before it drags.
+- **The merchandise editor's placement presets are worded for garments** ("Left chest", "Centre chest",
+  "Back"). On a cap, a mug or a poster they still place the print inside the product's frame, and read oddly.
+  A preset vocabulary per product is its own change.
+- **A saved try-on is drawn flat in the Saved list**: a styling save does not record the build it was tried
+  on, so it is not redrawn on a figure it may not have been tried on.
+- **`/measurements/specs/[id]` is over the 250 kB route budget at the base commit already** (255.1 kB built
+  from `ac9cdfc0`; `perf:budget` says 255.2 kB, `over budget: 1`). It is the body specification page,
+  techcodie's area, and imports no file this branch changed. Not touched.
+- **`/merchandise` grew 44.6 kB** (169.6 → 214.2 kB, under the budget): the version thumbnails are
+  `MerchandiseDesignThumbnail`, which imports the editor's own compositor, as the designs index already does.
+  Loading the thumbnails lazily would take that off the page's first load.
+- **Help text, for the lead:** Design & styling's Help (`dh-styling` in `lib/help.ts`) still reads "a flat
+  preview on the merchandise garment shapes" — still true, but it could now say the preview is on a figure;
+  Merchandise's Help does not mention the studio front page. Not edited: the lead owns help text.
+
+### Runner output
+
+```
+pnpm typecheck (root)              Tasks:    9 successful, 9 total
+packages/db — pnpm --filter @costume/db test
+                                    Test Files  9 passed (9)
+                                         Tests  1807 passed (1807)
+apps/api — m2m-pin-order, merchandise-studio, merchandise, designer-create, guest-allowlist, ways-in, ask
+                                    Test Files  7 passed (7)
+                                         Tests  146 passed (146)
+apps/api — merchandise-studio again, after the planned-sizes CASE fix (c05613fa)
+                                         Tests  5 passed (5)
+apps/web — the last pass, 16 files: the six this track added, designer-create, merchandise,
+           sections, long-script-loads-whole, accessibility, class-prefixes-are-registered,
+           no-hardcoded-colour, no-model-claims, help-guides-current, links-from-registry
+                                    72 passed (3.5m)
+apps/web — the item 4 run, with merchandise-quality's two every-product tests (each product
+           renders and exports; each recolouring region changes a bounded part of the canvas)
+                                    11 passed (1.3m)
+perf:budget on this branch's e2e build
+                                    JavaScript per route (gzipped, kB of 1,000 bytes), budget 250 kB — 205 routes
+                                      largest  /measurements/specs/[id] 255.2 kB
+                                      over budget: 1
+Route JavaScript, the same method (Python's gzip, so 0.1 kB apart), ac9cdfc0 built in this worktree → this branch:
+  /measurements/specs/[id]       255.1 kB → 255.1 kB   over at the base already; imports no file this branch changed
+  /designer/styling              184.7 kB → 199.0 kB   the body figure, for the try-on
+  /designer/made-to-measure      184.7 kB → 199.0 kB   the same page bundle (DesignerCreate)
+  /designer/moodboards           170.2 kB → 170.2 kB
+  /merchandise                   169.6 kB → 214.2 kB   the version thumbnails reuse the editor's compositor
+  /content-studio/[scriptId]     173.1 kB → 173.1 kB
+```
