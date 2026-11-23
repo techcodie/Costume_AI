@@ -2833,6 +2833,8 @@ button.stucomm__action { cursor: pointer; }
 }
 .pvo-bill .phx__table td { padding: 10px; font-size: 12.5px; color: var(--ink); border-bottom: 1px dashed var(--rule-faint); vertical-align: middle; }
 .pvo-no { font: 700 11.5px var(--font-mono); color: var(--ink-secondary); letter-spacing: -.01em; }
+/* A bill's number and date stay on one line; the party and the tags take the width. */
+.pvo-no, .pvo-bill .phx__table .pvo-date { white-space: nowrap; }
 .pvo-tag { font-size: 11.5px; line-height: 1.55; color: var(--muted); }
 .pvo-bill .phx__table .pvo-num, .pvo-num { text-align: right; font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; }
 /* `.u-badge`: a small pill in its meaning's colour — prussian, ochre (pending), ok (paid), bad (overdue). */

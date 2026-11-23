@@ -293,7 +293,7 @@ export function PurchaseBills(): React.ReactElement {
               {shown.map((b) => (
                 <tr key={b.id} data-testid="purchase-bill" data-bill={b.id} data-status={b.payStatus} data-state={b.state}>
                   <td><b className="pvo-no">{b.reference ?? '—'}</b></td>
-                  <td>{day(b.incurredOn)}</td>
+                  <td className="pvo-date">{day(b.incurredOn)}</td>
                   <td>
                     {b.vendorId === null ? (b.payee ?? 'No payee recorded') : <Link href={hrefFor('vendor', b.vendorId)}>{b.vendorName}</Link>}
                     <br /><span className="tprof__muted">{addedBy(b.createdBy, b.createdAt)}</span>
@@ -451,7 +451,7 @@ export function SalesBills({ projects }: { projects: readonly { id: string; titl
               {(rows ?? []).map((b) => (
                 <tr key={b.id} data-testid="sales-bill" data-bill={b.id} data-status={b.status}>
                   <td><b className="pvo-no">{b.reference}</b></td>
-                  <td>{day(b.issuedOn)}</td>
+                  <td className="pvo-date">{day(b.issuedOn)}</td>
                   <td>{b.client.name}<br /><span className="tprof__muted">{addedBy(b.createdBy, b.createdAt)}</span></td>
                   <td className="pvo-tag">{b.projectTitle ?? '—'}</td>
                   <td>
@@ -523,7 +523,7 @@ export function PurchaseOrders({ productions = [] }: { productions?: readonly Pr
               {(rows ?? []).map((o) => (
                 <tr key={o.id} data-testid="purchase-order" data-order={o.id}>
                   <td><b className="pvo-no">{o.reference}</b><br /><span className="tprof__muted">{o.title}</span></td>
-                  <td>{day(o.orderedOn)}</td>
+                  <td className="pvo-date">{day(o.orderedOn)}</td>
                   <td data-testid={`purchase-order-party-${o.id}`}>
                     {o.vendorId === null ? orderParty(o).name : <Link href={hrefFor('vendor', o.vendorId)}>{o.vendorName}</Link>}
                     {orderParty(o).kind === null ? null : <> <span className="pvo-badge is-ochre">{orderParty(o).kind}</span></>}
