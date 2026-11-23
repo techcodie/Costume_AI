@@ -31,13 +31,23 @@ import { pageReady, seedOrg, useSession } from './fixtures';
 
 const WINDOW = { width: 1280, height: 640 };
 
+/**
+ * Scrolls the page until More is out of view. Its premise, not a number standing in for it: the page must scroll
+ * further than the bar's own foot, or no scroll takes the bar out of view. (It read "more than 200px", which the
+ * page cleared until the look as preview36 draws it made the page's head shorter, 24 November 2026.)
+ */
 async function scrolledDown(page: Page): Promise<void> {
   // The page's own content arrives after it loads, so its height is polled, never read once (CLAUDE.md).
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), {
+  const room = (): Promise<number> => page.evaluate(() => {
+    const bar = document.querySelector('[data-testid="menubar"]');
+    if (bar === null) return -1;
+    const foot = bar.getBoundingClientRect().bottom + window.scrollY;
+    return document.documentElement.scrollHeight - window.innerHeight - foot;
+  });
+  await expect.poll(room, {
     message: 'the page does not scroll far enough to take the bar out of view, so this proves nothing about a scrolled page',
-  }).toBeGreaterThan(200);
+  }).toBeGreaterThan(0);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
   await expect(page.getByTestId('menu-more')).not.toBeInViewport();
 }
 
