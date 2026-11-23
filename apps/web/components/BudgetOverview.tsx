@@ -96,7 +96,8 @@ export function OverviewTiles({ o }: { o: Overview }): React.ReactElement {
 
 /* ── a bullet: paid against an allocation ───────────────────────────────── */
 
-function Bullet({ label, value, of, currency, testid }: { label: string; value: number; of: number; currency: string; testid: string }): React.ReactElement {
+/* Exported for Scene Studio's right column (preview36 completion), which draws the same figure. */
+export function Bullet({ label, value, of, currency, testid }: { label: string; value: number; of: number; currency: string; testid: string }): React.ReactElement {
   const over = value > of;
   const pct = of > 0 ? Math.min(100, (value / of) * 100) : value > 0 ? 100 : 0;
   return (
