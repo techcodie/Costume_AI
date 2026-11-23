@@ -25,6 +25,23 @@ import { hrefFor } from '../lib/entities';
 
 type Result = { vendorId: string; currency: string; ok: true; orderId: string; reference: string } | { vendorId: string; currency: string; ok: false; error: string };
 
+/*
+ * preview36's chips (`.sh-cats`) are kinds of goods, each with its icon in a circle. The shop's are the kinds of
+ * vendor in your network; where one is the same as a preview36 chip it takes preview36's name ("Embroidery & zari",
+ * "Costume rentals"), and the rest keep their own. Shown in this order, only the kinds that have pieces.
+ */
+const SHOP_KINDS: readonly { kind: string; label: string; icon: string }[] = [
+  { kind: 'fabric', label: 'Fabrics', icon: '🧵' }, { kind: 'embroidery', label: 'Embroidery & zari', icon: '✨' },
+  { kind: 'rental', label: 'Costume rentals', icon: '👗' }, { kind: 'tailor', label: 'Tailors', icon: '✂️' },
+  { kind: 'dyer', label: 'Dyeing', icon: '🎨' }, { kind: 'raw_material', label: 'Raw material', icon: '🧶' },
+  { kind: 'factory', label: 'Factories', icon: '🏭' }, { kind: 'other', label: 'Other', icon: '📦' },
+];
+const kindOf = (k: string): { label: string; icon: string } => SHOP_KINDS.find((x) => x.kind === k) ?? { label: KIND_LABEL[k] ?? k, icon: '📦' };
+
+/* preview36's sort. Its "Popular" and "Top rated" need figures nothing records, so the shop sorts by workshop or by price. */
+const SORTS = [['vendor', 'By workshop'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low']] as const;
+type Sort = (typeof SORTS)[number][0];
+
 export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }: {
   orgId: string;
   pieces: ShopPiece[];
@@ -36,6 +53,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
   const { state, value: kept, save, error, reload } = useKeptCollection<ShopKept>(SHOP_COLLECTION, null, EMPTY_SHOP);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('All');
+  const [sort, setSort] = useState<Sort>('vendor');
   const [onlySaved, setOnlySaved] = useState(false);
   const [projectId, setProjectId] = useState(productions.some((p) => p.id === current) ? current : productions[0]?.id ?? '');
   const [dueOn, setDueOn] = useState('');
@@ -44,12 +62,19 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
   const [problem, setProblem] = useState<string | null>(null);
   const ready = state === 'ready';
   const byId = new Map(pieces.map((p) => [p.id, p]));
-  const kinds = [...new Set(pieces.map((p) => p.vendor.kind))];
+  const present = new Set(pieces.map((p) => p.vendor.kind));
+  const kinds = [...SHOP_KINDS.map((k) => k.kind).filter((k) => present.has(k)), ...[...present].filter((k) => !SHOP_KINDS.some((x) => x.kind === k))];
   const needle = q.trim().toLowerCase();
-  const shown = pieces
+  const filtered = pieces
     .filter((p) => kind === 'All' || p.vendor.kind === kind)
     .filter((p) => !onlySaved || kept.saved.includes(p.id))
     .filter((p) => needle === '' || `${p.title} ${p.category ?? ''} ${p.vendor.name} ${p.vendor.city ?? ''}`.toLowerCase().includes(needle));
+  /* A price sort compares stored charges; a piece with none ("Price on request") goes last either way. */
+  const shown = sort === 'vendor' ? filtered : [...filtered].sort((x, y) => {
+    if (x.priceMinor === null || y.priceMinor === null) return (x.priceMinor === null ? 1 : 0) - (y.priceMinor === null ? 1 : 0);
+    return sort === 'price_asc' ? x.priceMinor - y.priceMinor : y.priceMinor - x.priceMinor;
+  });
+  const inCart = kept.cart.reduce((n, l) => n + l.quantity, 0);
 
   const qtyOf = (id: string): number => kept.cart.find((l) => l.pieceId === id)?.quantity ?? 0;
   const setQty = (id: string, n: number): void => {
@@ -71,6 +96,14 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
     g.lines.push({ piece, quantity: line.quantity });
     groups.set(k, g);
   }
+
+  /* The cart's total, per currency, from the groups above; and the currency an empty cart's zero is shown in. */
+  const byCurrency = new Map<string, number>();
+  for (const g of groups.values()) {
+    byCurrency.set(g.currency, (byCurrency.get(g.currency) ?? 0) + g.lines.reduce((sum, l) => sum + l.quantity * (l.piece.priceMinor ?? 0), 0));
+  }
+  const totals = [...byCurrency.entries()];
+  const shopCurrency = pieces.find((p) => p.currency !== null)?.currency ?? 'INR';
 
   const order = async (): Promise<void> => {
     if (projectId === '') { setProblem('Choose the production these orders are for.'); return; }
@@ -105,62 +138,83 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
       <RecordNote state={state} what="Your saved pieces and your cart" />
       {error === null ? null : <p className="prj__note" role="alert" data-testid="shop-save-error">Not saved: {error}</p>}
       <KeptImports orgId={orgId} collection="shop" onMoved={reload} />
-      <p className="know__hint">
-        Pieces from the catalogues of the workshops and suppliers in your <Link href="/vendors">Tailor Network</Link>, at
-        the charge each one recorded. A cart goes out as draft purchase orders, one per vendor.
-      </p>
       {unreadVendors === 0 ? null : (
         <p className="prj__note" role="alert" data-testid="shop-unread">
           {unreadVendors} vendor{unreadVendors === 1 ? '’s' : 's’'} catalogue could not be read, so {unreadVendors === 1 ? 'its' : 'their'} pieces are missing here.
         </p>
       )}
-      <div className="shop__layout">
-        <div className="shop__main">
-          <div className="know__bar">
-            <input className="phx__input know__search" aria-label="Search the shop" placeholder="Search a piece, a vendor or a city" value={q} onChange={(e) => setQ(e.target.value)} data-testid="shop-search" />
-            <button type="button" className={`know__chip${onlySaved ? ' is-on' : ''}`} aria-pressed={onlySaved} onClick={() => setOnlySaved(!onlySaved)} data-testid="shop-saved-only">
-              Saved <span className="know__chip-n">{kept.saved.filter((id) => byId.has(id)).length}</span>
+      {/* preview36's head panel (`.sh-hero`): what the shop holds, and the search and sort on the right. Its "from
+          verified vendors" is not said: nothing verifies a workshop; the pieces are your network's. */}
+      <div className="mpg-shop__hero">
+        <div className="mpg-shop__hero-text">
+          <h3 className="mpg-shop__title">Shop</h3>
+          <p className="mpg-shop__line">
+            Fabrics, trims, embroidery, accessories and costume rentals — from the workshops in your <Link href="/vendors">Tailor Network</Link>, at
+            the charge each one recorded, straight to a purchase order.
+          </p>
+        </div>
+        <div className="mpg-shop__hs">
+          <input className="mpg-shop__input" aria-label="Search the shop" placeholder="Search products, vendors, cities…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="shop-search" />
+          <select className="mpg-shop__input mpg-shop__sort" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} data-testid="shop-sort">
+            {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+      </div>
+      {/* preview36's chips, each with its icon in a circle and the real count; the app's "Saved" filter last. */}
+      <div className="mpg-shop__cats" role="group" aria-label="Kinds of vendor">
+        {['All', ...kinds].map((k) => {
+          const look = k === 'All' ? { label: 'All', icon: '🛍️' } : kindOf(k);
+          return (
+            <button key={k} type="button" className={`mpg-shop__cat${kind === k ? ' is-on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)} data-testid="shop-kind" data-kind={k}>
+              <i aria-hidden="true">{look.icon}</i>{look.label} <span className="mpg-shop__n">{k === 'All' ? pieces.length : pieces.filter((p) => p.vendor.kind === k).length}</span>
             </button>
-          </div>
-          <div className="know__chips" role="group" aria-label="Kinds of vendor">
-            {['All', ...kinds].map((k) => (
-              <button key={k} type="button" className={`know__chip${kind === k ? ' is-on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)} data-testid="shop-kind" data-kind={k}>
-                {k === 'All' ? 'All' : KIND_LABEL[k] ?? k} <span className="know__chip-n">{k === 'All' ? pieces.length : pieces.filter((p) => p.vendor.kind === k).length}</span>
-              </button>
-            ))}
-          </div>
+          );
+        })}
+        <button type="button" className={`mpg-shop__cat${onlySaved ? ' is-on' : ''}`} aria-pressed={onlySaved} onClick={() => setOnlySaved(!onlySaved)} data-testid="shop-saved-only">
+          <i aria-hidden="true">♡</i>Saved <span className="mpg-shop__n">{kept.saved.filter((id) => byId.has(id)).length}</span>
+        </button>
+      </div>
+      <div className="mpg-shop__wrap">
+        <div className="shop__main">
           {pieces.length === 0 ? (
             <p className="prj__empty" data-testid="shop-empty">
               No catalogue pieces yet. A workshop&rsquo;s pieces appear here once they are added to its catalogue in the <Link href="/vendors">Tailor Network</Link>.
             </p>
           ) : shown.length === 0 ? <p className="know__hint">No piece matches.</p> : (
-            <ul className="shop__grid">
+            <ul className="mpg-shop__grid">
               {shown.map((p) => {
                 const n = qtyOf(p.id);
                 const saved = kept.saved.includes(p.id);
+                const look = kindOf(p.vendor.kind);
+                /* preview36's piece (`.shc`). Its stock badge and star ratings are figures nothing records, so neither is drawn. */
                 return (
-                  <li key={p.id} className="shop__card" data-testid="shop-piece" data-piece={p.id}>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- a presigned catalogue picture, not a page asset */}
-                    {p.imageUrl === null ? <span className="shop__img shop__img--none" aria-hidden="true">{KIND_LABEL[p.vendor.kind] ?? p.vendor.kind}</span> : <img className="shop__img" src={p.imageUrl} alt={p.title} />}
-                    <b className="shop__title">{p.title}</b>
-                    {p.category === null ? null : <small>{p.category}</small>}
-                    <small><Link href={hrefFor('vendor', p.vendor.id)}>{p.vendor.name}</Link>{p.vendor.city === null ? '' : ` · ${p.vendor.city}`}</small>
-                    <span className="shop__price" data-testid="shop-price">{p.priceMinor === null || p.currency === null ? 'Price on request' : money(p.priceMinor, p.currency)}</span>
-                    <div className="know__acts">
-                      <button type="button" className={`know__chip${saved ? ' is-on' : ''}`} aria-pressed={saved} disabled={!ready} onClick={() => toggleSaved(p.id)} data-testid="shop-save">
-                        {saved ? 'Saved' : 'Save'}
+                  <li key={p.id} className="mpg-shop__card" data-testid="shop-piece" data-piece={p.id}>
+                    <div className="mpg-shop__img">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a presigned catalogue picture, not a page asset */}
+                      {p.imageUrl === null ? <span className="mpg-shop__img-none" aria-hidden="true">{look.icon}</span> : <img src={p.imageUrl} alt={p.title} />}
+                      <button type="button" className="mpg-shop__wish" aria-pressed={saved} aria-label={saved ? `Saved — unsave ${p.title}` : `Save ${p.title}`}
+                        disabled={!ready} onClick={() => toggleSaved(p.id)} data-testid="shop-save">
+                        {saved ? '♥' : '♡'}
                       </button>
-                      {p.priceMinor === null || p.currency === null ? (
-                        <Link className="button button--ghost button--sm" href={hrefFor('vendor', p.vendor.id)}>Ask the workshop</Link>
-                      ) : n === 0 ? (
-                        <button type="button" className="button button--primary button--sm" disabled={!ready} onClick={() => setQty(p.id, 1)} data-testid="shop-add">Add to cart</button>
-                      ) : (
-                        <span className="shop__qty" data-testid="shop-qty">
-                          <button type="button" className="button button--ghost button--sm" aria-label={`One fewer ${p.title}`} onClick={() => setQty(p.id, n - 1)}>−</button>
-                          <span aria-live="polite">{n} in cart</span>
-                          <button type="button" className="button button--ghost button--sm" aria-label={`One more ${p.title}`} onClick={() => setQty(p.id, n + 1)} data-testid="shop-more">+</button>
-                        </span>
-                      )}
+                    </div>
+                    <div className="mpg-shop__body">
+                      <small className="mpg-shop__kind">{p.category ?? look.label}</small>
+                      <h5 className="mpg-shop__name">{p.title}</h5>
+                      <div className="mpg-shop__vendor"><Link href={hrefFor('vendor', p.vendor.id)}>{p.vendor.name}</Link>{p.vendor.city === null ? '' : ` · ${p.vendor.city}`}</div>
+                      <div className="mpg-shop__foot">
+                        <span className="mpg-shop__price" data-testid="shop-price">{p.priceMinor === null || p.currency === null ? 'Price on request' : money(p.priceMinor, p.currency)}</span>
+                        {p.priceMinor === null || p.currency === null ? (
+                          <Link className="button button--secondary button--sm" href={hrefFor('vendor', p.vendor.id)}>Ask the workshop</Link>
+                        ) : n === 0 ? (
+                          <button type="button" className="button button--sm" aria-label={`＋ Add ${p.title}`} disabled={!ready} onClick={() => setQty(p.id, 1)} data-testid="shop-add">＋ Add</button>
+                        ) : (
+                          <span className="mpg-shop__qty" data-testid="shop-qty">
+                            <button type="button" className="button button--secondary button--sm" aria-label={`One fewer ${p.title}`} onClick={() => setQty(p.id, n - 1)}>−</button>
+                            <span aria-live="polite">{n} in cart</span>
+                            <button type="button" className="button button--secondary button--sm" aria-label={`One more ${p.title}`} onClick={() => setQty(p.id, n + 1)} data-testid="shop-more">+</button>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </li>
                 );
@@ -169,12 +223,13 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
           )}
         </div>
 
-        <aside className="shop__cart" aria-label="Cart" data-testid="shop-cart">
-          <h3 className="know__h">Cart</h3>
-          {kept.cart.length === 0 ? <p className="know__hint" data-testid="shop-cart-empty">Nothing in the cart.</p> : (
+        {/* preview36's cart panel (`.sh-cart`): the count, the lines by vendor, the total, the production and the order. */}
+        <aside className="mpg-shop__cart" aria-label="Cart" data-testid="shop-cart">
+          <h4 className="mpg-shop__cart-title">Cart <span className="mpg-shop__badge" data-testid="shop-cart-count">{inCart}</span></h4>
+          {kept.cart.length === 0 ? <p className="mpg-shop__empty" data-testid="shop-cart-empty">Your cart is empty.</p> : (
             <>
               {[...groups.entries()].map(([k, g]) => {
-                const total = g.lines.reduce((s, l) => s + l.quantity * (l.piece.priceMinor ?? 0), 0);
+                const total = g.lines.reduce((sum, l) => sum + l.quantity * (l.piece.priceMinor ?? 0), 0);
                 return (
                   <section key={k} className="shop__group" data-testid="shop-cart-group" data-vendor={g.vendor.id}>
                     <b>{g.vendor.name}</b>
@@ -199,22 +254,25 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
                   }}>Remove {gone.length === 1 ? 'it' : 'them'}</button>
                 </p>
               )}
-              {groups.size === 0 ? null : (
-                <div className="shop__order">
-                  <label className="gig__field"><span>For the production</span>
-                    <select className="phx__input" value={projectId} onChange={(e) => setProjectId(e.target.value)} data-testid="shop-order-project">
-                      {productions.length === 0 ? <option value="">No productions could be read</option> : null}
-                      {productions.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-                    </select></label>
-                  <label className="gig__field"><span>Needed by (optional)</span>
-                    <input className="phx__input" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} data-testid="shop-order-due" /></label>
-                  <button type="button" className="button button--primary button--sm" disabled={ordering || !ready} onClick={() => { void order(); }} data-testid="shop-order">
-                    {ordering ? 'Raising the orders…' : `Raise ${groups.size} purchase order${groups.size === 1 ? '' : 's'}`}
-                  </button>
-                </div>
-              )}
             </>
           )}
+          {/* The total: this page's own sum of the lines' charges, one figure per currency; an empty cart totals zero. */}
+          <p className="mpg-shop__total"><span>Total</span><b data-testid="shop-cart-total">{totals.length === 0 ? money(0, shopCurrency) : totals.map(([c, v]) => money(v, c)).join(' · ')}</b></p>
+          <div className="mpg-shop__order">
+            <label className="mpg-shop__field"><span>For project</span>
+              <select className="mpg-shop__select" value={projectId} onChange={(e) => setProjectId(e.target.value)} data-testid="shop-order-project">
+                {productions.length === 0 ? <option value="">No productions could be read</option> : null}
+                {productions.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+              </select></label>
+            <label className="mpg-shop__field"><span>Needed by (optional)</span>
+              <input className="mpg-shop__select" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} data-testid="shop-order-due" /></label>
+            <button type="button" className="button mpg-shop__go" disabled={ordering || !ready || groups.size === 0} onClick={() => { void order(); }} data-testid="shop-order">
+              <span aria-hidden="true">📤</span>
+              {ordering ? 'Raising the orders…' : groups.size === 0 ? 'Raise as purchase order' : `Raise ${groups.size} purchase order${groups.size === 1 ? '' : 's'}`}
+              <span className="mpg__go" aria-hidden="true">→</span>
+            </button>
+            <small className="mpg-shop__note">One draft purchase order per vendor, in Billing.</small>
+          </div>
           {problem === null ? null : <p className="prj__note" role="alert" data-testid="shop-order-problem">{problem}</p>}
           {results === null ? null : (
             <ul className="shop__results" data-testid="shop-results">
