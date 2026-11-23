@@ -1175,3 +1175,8 @@ a.phw__card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
   .sstudio { grid-template-columns: minmax(0, 1fr) 320px; }
   .sstudio-side { position: sticky; top: var(--space-xl); }
 }
+
+/* ══ Before the deploy — the user-visible fixes (23 November 2026) ═════════
+ * The hire request Needs you opened, marked where Community lists it
+ * (components/HireRequests.tsx). */
+.gig__list > li[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
