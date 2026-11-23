@@ -41,6 +41,7 @@ export const NOTIFICATION_KINDS: Record<string, string> = {
   discussion: 'A message in one of your Discussion room groups',
   'look-note': 'A note on a look review for your role',
   proposal: 'A proposal sent to your house',
+  'tech-pack': 'A tech pack sent to you, or to the studio when nobody is assigned',
 };
 
 let importersRegistered = false;

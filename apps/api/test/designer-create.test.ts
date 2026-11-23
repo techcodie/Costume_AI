@@ -28,6 +28,10 @@ let app: FastifyInstance;
 let owner: postgres.Sql;
 let ana = '';
 let ben = '';
+/** The studio's owner, an admin, and an admin who was disabled: who an unassigned tech pack reaches. */
+let olu = '';
+let ada = '';
+let dee = '';
 let outsider = '';
 let projectId = '';
 let otherProjectId = '';
@@ -63,6 +67,11 @@ beforeAll(async () => {
   const [b] = await owner<{ id: string }[]>`insert into users (email, display_name) values ('ben@c.test', 'Ben Hale') returning id`;
   ana = a?.id ?? ''; ben = b?.id ?? '';
   await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${ana}::uuid, 'designer'), (${ORG}, ${ben}::uuid, 'designer')`;
+  const [o1] = await owner<{ id: string }[]>`insert into users (email, display_name) values ('olu@c.test', 'Olu Reyes') returning id`;
+  const [a1] = await owner<{ id: string }[]>`insert into users (email, display_name) values ('ada@c.test', 'Ada Lin') returning id`;
+  const [d1] = await owner<{ id: string }[]>`insert into users (email, display_name, disabled_at, disabled_reason) values ('dee@c.test', 'Dee Gone', now(), 'Left the studio') returning id`;
+  olu = o1?.id ?? ''; ada = a1?.id ?? ''; dee = d1?.id ?? '';
+  await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${olu}::uuid, 'owner'), (${ORG}, ${ada}::uuid, 'admin'), (${ORG}, ${dee}::uuid, 'admin')`;
   const [p] = await owner<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Harbour Lights') returning id`;
   projectId = p?.id ?? '';
   const [p2] = await owner<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Second Feature') returning id`;
@@ -216,5 +225,94 @@ describe('tech packs', () => {
     expect((await call('DELETE', `/v1/tech-packs/${id}/items/${item}`)).statusCode).toBe(204);
     expect((await call('DELETE', `/v1/tech-packs/${id}`)).statusCode).toBe(204);
     expect((await call('GET', `/v1/projects/${projectId}/tech-packs`)).json().count).toBe(1);
+  });
+});
+
+/*
+ * preview36 (8711–8775): "send a Tech Pack request to Admin". Sending writes a
+ * bell notification for the person the pack is assigned to, or — with nobody
+ * assigned — for the studio's owners and admins; `told` names exactly the
+ * people a row was written for; and "Needs you" lists the pack for them until
+ * it is put in review. Matched on ids throughout, never on position.
+ */
+describe('sending a tech pack tells somebody', () => {
+  const noticesFor = async (packId: string): Promise<string[]> => (await owner<{ user_id: string }[]>`
+    select user_id from notifications where kind = 'tech-pack' and link = ${`/designer/tech-packs/${packId}/print`}`).map((r) => r.user_id).sort();
+  const waiting = async (who: string): Promise<string[]> => {
+    const r = await call('GET', '/v1/needs-me', undefined, as(who));
+    expect(r.statusCode, r.body).toBe(200);
+    const body = r.json() as { sources: { key: string; items: { id: string | null }[] }[]; failed: string[] };
+    expect(body.failed).toEqual([]);
+    return (body.sources.find((s) => s.key === 'techpacks')?.items ?? []).map((i) => i.id ?? '').sort();
+  };
+
+  it('sent on create to an assignee: only they get the bell notification, and it waits for them until it is in review', async () => {
+    const r = await call('POST', `/v1/projects/${projectId}/tech-packs`, { title: 'Cape for the finale', assignedTo: ben, priority: 'urgent', send: true });
+    expect(r.statusCode, r.body).toBe(201);
+    const id = r.json().pack.id as string;
+    expect(r.json().told).toEqual({ audience: 'assignee', people: [{ id: ben, name: 'Ben Hale' }] });
+    expect(await noticesFor(id)).toEqual([ben]);
+    const [notice] = await owner<{ title: string; body: string }[]>`select title, body from notifications where user_id = ${ben}::uuid and kind = 'tech-pack' and link = ${`/designer/tech-packs/${id}/print`}`;
+    expect(notice).toMatchObject({ title: 'Tech pack for you: Cape for the finale', body: 'Ana Brook sent it (urgent).' });
+    expect(await waiting(ben)).toContain(id);
+    for (const other of [ana, olu, ada]) expect(await waiting(other)).not.toContain(id);
+    expect((await call('PATCH', `/v1/tech-packs/${id}`, { status: 'in_review' }, as(ben))).statusCode).toBe(200);
+    expect(await waiting(ben)).not.toContain(id);
+  });
+
+  it('a draft saved is nobody’s business; its own Send then tells the assignee', async () => {
+    const d = await call('POST', `/v1/projects/${projectId}/tech-packs`, { title: 'Waistcoat, second fitting', assignedTo: ben });
+    const id = d.json().pack.id as string;
+    expect(d.json().told).toBeUndefined();
+    expect(await noticesFor(id)).toEqual([]);
+    expect(await waiting(ben)).not.toContain(id);
+    const sent = await call('PATCH', `/v1/tech-packs/${id}`, { status: 'sent' });
+    expect(sent.statusCode, sent.body).toBe(200);
+    expect(sent.json().told).toEqual({ audience: 'assignee', people: [{ id: ben, name: 'Ben Hale' }] });
+    expect(await noticesFor(id)).toEqual([ben]);
+    expect(await waiting(ben)).toContain(id);
+    // Moving it on again is not another send: nobody is told twice.
+    const review = await call('PATCH', `/v1/tech-packs/${id}`, { status: 'in_review' }, as(ben));
+    expect(review.json().told).toBeUndefined();
+    expect(await noticesFor(id)).toEqual([ben]);
+  });
+
+  it('with nobody assigned it reaches the studio’s owner and admins — not the sender, not a disabled admin, not other designers', async () => {
+    const r = await call('POST', `/v1/projects/${projectId}/tech-packs`, { title: 'Crown, repaired', send: true }, as(ada));
+    expect(r.statusCode, r.body).toBe(201);
+    const id = r.json().pack.id as string;
+    expect(r.json().told).toEqual({ audience: 'admins', people: [{ id: olu, name: 'Olu Reyes' }] });
+    expect(await noticesFor(id)).toEqual([olu]);
+    expect(await waiting(olu)).toContain(id);
+    for (const other of [ada, ana, ben]) expect(await waiting(other)).not.toContain(id);
+    // A designer's unassigned send reaches both the owner and the admin.
+    const s = await call('POST', `/v1/projects/${projectId}/tech-packs`, { title: 'Sash, dyed', send: true }, as(ana));
+    const sid = s.json().pack.id as string;
+    expect(s.json().told.audience).toBe('admins');
+    expect((s.json().told.people as { id: string }[]).map((p) => p.id).sort()).toEqual([ada, olu].sort());
+    expect(await noticesFor(sid)).toEqual([ada, olu].sort());
+    expect(await waiting(ada)).toContain(sid);
+    expect(await noticesFor(sid)).not.toContain(dee);
+  });
+
+  it('assigned to its own sender, it is sent and nobody is told — and the answer says so', async () => {
+    const r = await call('POST', `/v1/projects/${projectId}/tech-packs`, { title: 'Gloves', assignedTo: ana, send: true });
+    expect(r.statusCode, r.body).toBe(201);
+    const id = r.json().pack.id as string;
+    expect(r.json().pack.status).toBe('sent');
+    expect(r.json().told).toEqual({ audience: 'assignee', people: [] });
+    expect(await noticesFor(id)).toEqual([]);
+    expect(await waiting(ana)).not.toContain(id);
+  });
+
+  it('another org’s members are never told and never see it waiting', async () => {
+    const r = await call('POST', `/v1/projects/${projectId}/tech-packs`, { title: 'Belt', send: true });
+    const id = r.json().pack.id as string;
+    const leaked = await owner<{ n: number }[]>`
+      select count(*)::int as n from notifications where kind = 'tech-pack' and org_id <> ${ORG}::uuid`;
+    expect(leaked[0]?.n).toBe(0);
+    const theirs = await call('GET', '/v1/needs-me', undefined, as(outsider, OTHER));
+    expect(theirs.statusCode).toBe(200);
+    expect(((theirs.json() as { sources: { key: string; items: { id: string | null }[] }[] }).sources.find((s) => s.key === 'techpacks')?.items ?? []).map((i) => i.id)).not.toContain(id);
   });
 });

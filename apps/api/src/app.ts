@@ -872,7 +872,6 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerTailorDesk(app, workshopRoute, storage);
   registerDesignerHome(app, orgRoute, storage);
   registerBilling(app, orgRoute);
-  registerDesignerCreate(app, orgRoute, storage);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
   registerTalentMarket(app, orgRoute, storage);
@@ -928,6 +927,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // Designer Home's Create section, after the event bus: sending a tech pack tells somebody (preview36 completion).
+  registerDesignerCreate(app, orgRoute, storage, { events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Update 5, Prompt 12: the care details (for every page, signed out, and for administrators) and the platform's training videos.
   registerCareSettings(app, orgRoute, sql);
   registerTrainingVideos(app, orgRoute, storage, { ffprobePath: options.ffprobePath ?? ((process.env['FFPROBE_PATH'] ?? '').trim() || 'ffprobe') });

@@ -30,6 +30,9 @@
  *   proposals     proposals sent to a production you are the house of, waiting
  *                 for your decision (Appendix J, J.2)
  *   hires         hire requests to your published profile (Appendix J, J.5)
+ *   techpacks     tech packs sent to you and not yet put in review; with nobody
+ *                 assigned, to the studio's owners and admins (preview36: "send a
+ *                 Tech Pack request to Admin") — never your own send
  *
  * Each item says what it is, where (the production) and since when, with the
  * record its chip opens.
@@ -243,6 +246,28 @@ async function proposals(tx: OrgTx, m: Membership): Promise<NeedSource> {
   return toSource('proposals', rows);
 }
 
+/**
+ * A tech pack that was sent and not yet picked up. Putting it "in review" is
+ * picking it up, so it stops waiting; a pack sent back from review waits
+ * again. It waits for the person it is assigned to, or — with nobody assigned
+ * — for the studio's owners and admins, the same people the send told
+ * (routes/designer-create.ts `tellSent`). Never for the sender.
+ */
+async function techPacks(tx: OrgTx, m: Membership): Promise<NeedSource> {
+  const admin = m.role === 'owner' || m.role === 'admin';
+  const rows = await tx.unsafe<Row[]>(`
+    with mine as (${myProjects(m)})
+    select t.id::text as key,
+      case when t.assigned_to is null then 'A tech pack was sent to the studio' else 'A tech pack was sent to you' end as what,
+      t.title as label, 'tech-pack' as kind, t.id::text as id, null::text as parent,
+      p.title as "where", coalesce(t.sent_at, t.updated_at) as since, count(*) over ()::int as total
+    from tech_packs t join projects p on p.id = t.project_id
+    where t.status = 'sent' and t.project_id in (select * from mine) and t.created_by <> $1::uuid
+      and (t.assigned_to = $1::uuid or (t.assigned_to is null and $2::boolean))
+    order by since desc, t.id desc limit ${NEED_LIMIT}`, [m.userId, admin]);
+  return toSource('techpacks', rows);
+}
+
 async function hires(tx: OrgTx): Promise<NeedSource> {
   const rows = await tx<Row[]>`
     select h.id::text as key, h.requester_name || ' wants to hire you' as what, h.profile_name as label, null::text as kind,
@@ -265,6 +290,7 @@ export function registerNeedsMe(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       ['plan', (sp) => plan(sp, membership, now())],
       ['proposals', (sp) => proposals(sp, membership)],
       ['hires', (sp) => hires(sp)],
+      ['techpacks', (sp) => techPacks(sp, membership)],
     ];
     const sources: NeedSource[] = [];
     const failed: string[] = [];
