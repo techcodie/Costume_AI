@@ -8402,6 +8402,9 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--surface); border-left: 1px solid var(--rule-soft);
   padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
   overflow-y: auto; z-index: 20; box-shadow: -8px 0 24px rgba(0, 0, 0, .08);
+  /* The floating helper (.caih: 54px tall, 14px up) covers this panel's bottom-right corner. Room at the foot lets
+     the last actions — "Create Design Request →" — scroll clear of it, and scrolling to a control stops above it. */
+  padding-bottom: calc(var(--space-lg) + 80px); scroll-padding-bottom: 80px;
 }
 .moodboards__detail-head { display: flex; align-items: center; justify-content: space-between; }
 .moodboards__detail-eyebrow {
