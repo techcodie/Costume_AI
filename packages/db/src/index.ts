@@ -7,6 +7,7 @@ export {
   ensureDatabase, withDatabaseName, databaseNameOf,
 } from './preflight.js';
 export { migrate, resetSchema, MIGRATIONS_DIR } from './migrate.js';
+export { ensureBootstrapIdentity, BootstrapRefused, type BootstrapIdentity, type BootstrapCreated } from './bootstrap.js';
 export {
   migrationDrift, assertNoMigrationDrift, describeDrift,
   MigrationDriftError, LedgerUnreadableError,
