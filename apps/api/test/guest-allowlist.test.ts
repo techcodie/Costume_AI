@@ -61,6 +61,13 @@ const GUEST_ROUTES = [
   'GET /v1/portal/cast/:projectId',
   'GET /v1/portal/cast/:projectId/scenes/:sceneKey',
   'GET /v1/portal/house',
+  // preview36 completion: one production as its house reads it (routes/portal-house.ts) — only the house it linked.
+  'GET /v1/portal/house/:projectId',
+  'GET /v1/portal/house/:projectId/breakdown',
+  'GET /v1/portal/house/:projectId/characters/:characterId',
+  'GET /v1/portal/house/:projectId/scenes/:sceneKey',
+  'GET /v1/portal/house/:projectId/script',
+  'GET /v1/portal/house/:projectId/team',
   'GET /v1/portal/me/boards',
   'GET /v1/portal/me/gallery',
   'GET /v1/portal/me/measurements',
