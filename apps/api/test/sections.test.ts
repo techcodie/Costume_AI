@@ -90,6 +90,13 @@ describe('reports, projects, houses, content types, dashboard', () => {
     expect(houses[0]).toMatchObject({ name: 'Lantern Pictures', city: 'Mumbai', foundedYear: 1998, productions: 1, wrapped: 1 });
     const projects = (await call('GET', '/v1/projects/overview', undefined, as(ana))).json().projects as Record<string, unknown>[];
     expect(projects.find((p) => p['id'] === projectId)).toMatchObject({ status: 'wrapped', scenes: 84, houseName: 'Lantern Pictures', scripts: 1 });
+    // Its characters: the rows its roster lists (preview36's "Characters · scenes" on a project card) — none yet, then two.
+    expect(projects.find((p) => p['id'] === projectId)?.['characters']).toBe(0);
+    await owner`insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${ORG}, ${projectId}::uuid, 'VESNA', 'Vesna'), (${ORG}, ${projectId}::uuid, 'DRAGUTIN MILOSAVLJEVIC', 'Dragutin Milosavljevic')`;
+    const again = (await call('GET', '/v1/projects/overview', undefined, as(ana))).json().projects as Record<string, unknown>[];
+    expect(again.find((p) => p['id'] === projectId)?.['characters']).toBe(2);
+    expect(again.find((p) => p['id'] !== projectId)?.['characters']).toBe(0);
   });
 
   it('content types count productions; the dashboard tiles count rows', async () => {
