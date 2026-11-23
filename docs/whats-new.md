@@ -9,6 +9,10 @@ lines.
 
 ## November 2026
 
+- Sending a tech pack now tells somebody. The person it is assigned to gets a notice on their bell and sees it under Needs you until they put it in review; with nobody assigned, the studio's owners and admins do. The confirmation names who was told, or says that nobody was.
+- Clients shows what each client was billed this financial year, from 1 April: sent and paid bills only, and only for a client who has some. A production house's name now opens that house's own page.
+- Budgeting's overview now shows totals across your productions, what has been paid against the allocated budget with the plans split by category, what each production has paid, and a card for each production marked Over budget, On track, or what its plan is missing. Every figure comes from that production's own budget plan.
+- Billing: log a cash expense with where it was spent, what for, its category, how it was paid and a photo or PDF of the receipt; write a voucher for a payment that has no bill, such as an auto fare or a street stall, with how it was paid, and print it; issue a purchase order to a tailor, a freelancer, a vendor or a category you name; and send a sales bill by email, with the bill saying whether the mail went.
 - A guest's Home opens the guest's own pages: an actor's Start here opens their projects, their measurements and their mood boards, and a reviewer's opens the looks awaiting their notes. A tile for a page a guest cannot open is not shown.
 - Nothing is marked "Preview" any more: every screen saves to the server for your whole team.
 - You stay signed in when the server is briefly busy; only a session the server refuses signs you out.
