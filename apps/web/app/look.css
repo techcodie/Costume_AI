@@ -2397,7 +2397,9 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .ledger-tiles .dhome__tile:nth-child(5n + 2)::before { background: var(--highlight); }
 .ledger-tiles .dhome__tile:nth-child(5n + 3)::before { background: var(--good-ink); }
 .ledger-tiles .dhome__tile:nth-child(5n + 4)::before { background: var(--warn-ink); }
-.ledger-sub { font: 400 12px var(--font-sans); color: var(--highlight-ink); }
+/* The cards' caption ("Projects — open one for its full budget analytics") is a sentence, not a kicker: only the
+ * one inside the panel title loses `.ledger-sub`'s capitals; the kickers elsewhere ("Tag to") keep them. */
+.tprof__panel-title > .ledger-sub { margin: 0; font: 400 12px var(--font-sans); letter-spacing: normal; text-transform: none; color: var(--highlight-ink); }
 
 /* ── My Canvas (preview36 `sec-content-studio`: the `.ai-box` place, `.cs-saved-grid`, `.cs-script-card`) ── */
 /* The box where preview36's Script Generator sits (parked, D1): the honest way a script comes in. */
