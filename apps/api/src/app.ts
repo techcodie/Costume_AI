@@ -66,6 +66,7 @@ import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
+import { registerHairstyles } from './routes/hairstyles.js';
 import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
 import { registerPlans } from './routes/plans.js';
@@ -956,6 +957,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAsk(app, orgRoute);
   // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
   registerImageGenerations(app, orgRoute, storage);
+  // preview36 completion: the AI hairstyle generator, through the same image generation and monthly allowance.
+  registerHairstyles(app, orgRoute, storage);
   // Update 5, Prompt 10: automatic transcription of uploaded videos, run after the request that queues it.
   {
     const config = options.transcription ?? readTranscribeConfig(process.env);
