@@ -9,6 +9,7 @@ lines.
 
 ## November 2026
 
+- Scene Studio has a row of tabs under the studio — Characters, Cost Table, Budget Calc, Tailors, Sizes, Moodboard, Shot Flow and Report — each opening that page for your production and the script on screen. Beside the studio on a wide screen, and under it on a narrower one, Budget Overview shows what has been paid against the costume budget of the script's plan, and Quick Actions preview the scene costume report, open the mood board, start a tailor request and open the Discussion room.
 - Content Types shows each format as a tile with how many of your productions use it; press one to list those productions. OTT Original, Music Video, Reality / Talk Show and Theatre / Stage are now formats a production can be set to.
 - Designer House's Team hierarchy: each production's card shows how many looks are waiting for review, and opens that production's own workspace — its team, scenes and characters, looks, reviews, script and chat in one place.
 - Designer House's research tab has Ask Costume AI Research, the same research the top menu opens.
