@@ -2788,7 +2788,7 @@ button.stucomm__action { cursor: pointer; }
  * `pvt` is the workspace screens' title head (preview36 `h3.title` + `p.mini`
  * + `span.pill`), `pvo` Operations, `pvr` Resources, `pvi` Inspiration.
  *
- * @prefix pvo
+ * @prefix pvo          pvt
  */
 
 /* ── Billing (preview36 renderBilling, design 17223–17227: the u-head, kpis(), .pw-tabs, .u-panel .u-table) ── */
@@ -2846,6 +2846,56 @@ button.stucomm__action { cursor: pointer; }
 @media (max-width: 1100px) { .pvo-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) {
   .pvo-new__menu { position: static; width: auto; grid-template-columns: minmax(0, 1fr); margin-top: 8px; }
+}
+
+/* ── the workspace screens' title head (preview36 `.dw-screen`'s first row: `h3.title`, `span.pill`, `p.mini`) ── */
+.pvt { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 12px; }
+.pvt__text { min-width: 0; }
+.pvt__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font: 600 20px/1.25 var(--font-serif); letter-spacing: -.015em; color: var(--ink-secondary); }
+.pvt--lg .pvt__title { font-size: 22px; }
+.pvt__pill {
+  padding: 2px 8px; border: 1px solid var(--rule); border-radius: var(--radius-pill); background: var(--surface);
+  font: 600 10.5px var(--font-sans); letter-spacing: normal; color: var(--ink-secondary); font-variant-numeric: tabular-nums;
+}
+/* `p.mini`: preview36 computes #8a6e3a, which misses AA on the page ground; the label ink is the nearest that passes. */
+.pvt__line { margin: 2px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
+.pvt__aside { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* ── Courier Partners (preview36 `dw-courier`, design 7834–7860: `.integration-banner`, `.ship-table-row`) ── */
+.pvo-ship { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* The banner, as preview36 tints it: a green wash and rule (the logo keeps the navy: no token holds its blue). */
+.pvo-ship .shiprocket {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--good-ink) 8%, transparent), color-mix(in srgb, var(--good-ink) 2%, transparent));
+  border-color: color-mix(in srgb, var(--good-ink) 30%, transparent); border-radius: 14px; box-shadow: none;
+}
+.pvo-ship .shiprocket__title { font-size: 14px; }
+.pvo-ship__shipments { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pvo-ship__rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pvo-ship__row {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr) minmax(0, 130px) minmax(0, 90px) 110px auto; align-items: center; gap: 10px;
+  padding: 10px 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 11px;
+}
+.pvo-ship__icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; font-size: 16px; background: color-mix(in srgb, var(--good-ink) 15%, transparent); }
+.pvo-ship__name { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.pvo-ship__name b { font: 700 12.5px var(--font-sans); color: var(--ink); }
+.pvo-ship__name small { font-size: 10.5px; color: var(--ink-label); }
+.pvo-ship__name .pvo-ship__who { color: var(--ink-tertiary); }
+.pvo-ship__txt { min-width: 0; font: 400 11px/1.3 var(--font-mono); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); overflow-wrap: anywhere; }
+/* `.ship-status-pill`: a square-cornered pill in the status's colour. */
+.pvo-ship__pill {
+  justify-self: start; padding: 3px 8px; border: 1px solid; border-radius: 5px; font: 700 10px var(--font-sans); letter-spacing: .04em; white-space: nowrap;
+  color: var(--ink-secondary); background: color-mix(in srgb, var(--accent-hover) 15%, transparent); border-color: color-mix(in srgb, var(--accent-hover) 30%, transparent);
+}
+.pvo-ship__pill.is-pickup_pending { color: var(--highlight-ink); background: color-mix(in srgb, var(--highlight) 15%, transparent); border-color: color-mix(in srgb, var(--highlight) 30%, transparent); }
+.pvo-ship__pill.is-delivered { color: var(--delta-up); background: color-mix(in srgb, var(--good-ink) 12%, transparent); border-color: color-mix(in srgb, var(--good-ink) 30%, transparent); }
+.pvo-ship__pill.is-cancelled { color: var(--ink-tertiary); background: var(--inset); border-color: var(--rule-soft); text-decoration: line-through; }
+.pvo-ship__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.pvo-ship__more { grid-column: 1 / -1; min-width: 0; }
+.pvo-ship__more:empty, .pvo-ship__more:has(> .shiprocket-ship:empty) { display: none; }
+@media (max-width: 1100px) {
+  .pvo-ship__row { grid-template-columns: 38px minmax(0, 1fr) auto; }
+  .pvo-ship__row > :is(.pvo-ship__txt, .pvo-ship__acts) { grid-column: 2 / -1; }
+  .pvo-ship__acts { justify-content: flex-start; }
 }
 
 /* ── the block's last rule: nothing of it moves under reduced motion ── */

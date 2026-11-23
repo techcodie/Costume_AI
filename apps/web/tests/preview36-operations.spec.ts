@@ -147,3 +147,35 @@ test.describe('Billing, as preview36 draws it', () => {
     await expect(page.getByTestId('billing-tab-purchase-count')).toHaveText('0');
   });
 });
+
+test('Courier Partners: preview36\'s head, the banner, then shipments as one-line rows, then the couriers', async ({ page, context }) => {
+  await signedIn(page, context, 'p36-courier');
+  await page.goto('/designer/couriers');
+  await pageReady(page);
+  const courier = await post(page, '/api/couriers', { name: 'Swift Parcel', service: 'Express', usualDays: '1–2 days', trackingUrlPattern: null, usualCostMinor: null, currency: null });
+  const courierId = String((courier['courier'] as { id?: string } | undefined)?.id ?? courier['id'] ?? '');
+  const shipment = await post(page, '/api/project-shipments', {
+    title: 'Greatcoat for approval', fromLabel: 'Workshop', toLabel: 'Production office', vendorId: null, courierId,
+    trackingRef: 'SP2851', costMinor: 25_000, currency: 'INR', shippedOn: '2026-11-20', dueOn: null,
+  });
+  const shipmentId = String((shipment['shipment'] as { id?: string } | undefined)?.id ?? shipment['id'] ?? '');
+  await page.reload();
+  await pageReady(page);
+
+  await expect(page.getByTestId('courier-head').getByRole('heading', { level: 2 })).toHaveText('Courier Partners & Tracking');
+  await expect(page.getByTestId('courier-head')).toContainText('Manage shipments across partners and connect Shiprocket for unified tracking.');
+  const row = page.locator(`[data-testid="shipping-row"][data-shipment="${shipmentId}"]`);
+  await expect(row).toContainText('Greatcoat for approval');
+  await expect(row).toContainText('Workshop → Production office');
+  await expect(row).toContainText('Swift Parcel · SP2851');
+  await expect(row).toContainText('₹250');
+  await expect(row.locator('.pvo-ship__pill')).toHaveText('Pickup pending');
+  await expect(page.getByTestId('shipping-shipments').getByRole('heading', { level: 2 })).toHaveText('Active Shipments');
+
+  // preview36's order: the banner, the shipments, and (kept, under them) the couriers.
+  await expect(page.getByTestId('shipping-couriers')).toBeVisible();
+  const order = await page.evaluate(() => ['shipping-shiprocket', 'shipping-shipments', 'shipping-couriers']
+    .map((id) => document.querySelector(`[data-testid="${id}"]`))
+    .every((el, i, all) => el !== null && (i === 0 || ((all[i - 1] as Element).compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)));
+  expect(order, 'banner, then shipments, then couriers').toBe(true);
+});
