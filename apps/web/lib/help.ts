@@ -138,7 +138,7 @@ export const HELP: Record<string, PageHelp> = {
   },
   'tailor-requests': {
     purpose: 'Everything your team has sent to workshops, with their replies.',
-    about: 'Every guide, glossary, moodboard pick, pattern, raw-material list, inventory dispatch, budget and shipment sent from a workshop’s profile is a request here, with its conversation. Counts are of the requests listed; nothing is estimated.',
+    about: 'Every guide, glossary, moodboard pick, pattern, raw-material list, inventory dispatch, budget and shipment sent from a workshop’s profile is a request here, with its conversation. A tailor who keeps their workshop’s desk on their own account sees what designers sent that workshop first. Counts are of the requests listed; nothing is estimated.',
     steps: [
       'Open a workshop in the Tailor Network and send from one of its tabs, or start a new request here.',
       'Open a request to read the conversation and reply, with images or PDFs attached.',
