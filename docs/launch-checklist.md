@@ -72,6 +72,31 @@ It prints only what it made (`demo studio: …`, `demo sign-in: <email> signs in
 password. The demo account is an admin of the demo studio, so it can use every screen; anything it saves
 lands in the demo studio only.
 
+### The student demo (to show the students section)
+
+The students section shows only to a student — preview36 draws it for the student role alone — so the
+designer demo never sees it. The same script makes a **student** sign-in when `DEMO_STUDENT_EMAIL` is set:
+a class's studio ("Demo class studio") with an invented teacher and two invented classmates, every student
+screen filled (assignments not started, in progress with a parsed draft and a plan, submitted, and graded
+with feedback; chat threads; community groups and posts; ten laws with official sources; prints, styles,
+closet pieces, study boards and gallery pictures), the whole studio marked as sample data. It has the same
+rules: twelve characters or more, it waits for the bootstrap owner, and it refuses an email that belongs to
+anybody outside the class studio (or the designer demo's address). `DEMO_STUDENT_PASSWORD` falls back to
+`DEMO_PASSWORD` when it is not set. Either demo can be made alone, or both in one run:
+
+```bash
+set -a; . ./.env; set +a
+docker compose -f docker-compose.prod.yml run --rm \
+  -e DEMO_STUDENT_EMAIL=student@costumeai.studio -e DEMO_STUDENT_PASSWORD='<twelve or more characters>' \
+  -e S3_ENDPOINT="$S3_ENDPOINT" -e S3_BUCKET="$S3_BUCKET" \
+  -e S3_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" -e S3_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" \
+  migrate node_modules/.bin/tsx scripts/demo-login.mts
+```
+
+Locally, against a development stack: `DEMO_FIRST=1 DEMO_STUDENT_EMAIL=student.demo@costume.dev
+DEMO_STUDENT_PASSWORD='<twelve or more characters>' pnpm demo:login` (with the stack's `POSTGRES_PORT` and
+`MINIO_PORT` exported). Sign in at `/sign-in`, choose **Student**, and the app opens on Assignments.
+
 ## Checking on the server, by name
 
 The variables, inside the API's container — each name and whether it is set,
