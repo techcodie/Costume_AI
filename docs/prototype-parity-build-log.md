@@ -7269,3 +7269,226 @@ Route JavaScript, the same method (Python's gzip, so 0.1 kB apart), ac9cdfc0 bui
   /merchandise                   169.6 kB → 214.2 kB   the version thumbnails reuse the editor's compositor
   /content-studio/[scriptId]     173.1 kB → 173.1 kB
 ```
+
+## Preview36 completion — Courier Partners' Shiprocket connection (23 November 2026)
+
+Branch `web/pv-courier-shiprocket`, from `0010dae1` (the integration branch with three finished tracks
+merged). One item from the audit's Operations table: Courier Partners' courier-service connection, which the
+app showed as a greyed-out button. preview36 draws Shiprocket connected; it is built so, switched off until the
+server holds a key, and each studio brings its own Shiprocket account. Nothing was removed or hidden: couriers
+and shipments recorded by hand work exactly as before.
+
+### Step 0 — what the tree held at `0010dae1`
+
+- **The screen**: `/designer/couriers` renders `ShippingBoard` and `ShipmentsAcross`. `ShippingBoard`
+  (`apps/web/components/ShippingBoard.tsx`) kept couriers and shipments by hand; Track opened the courier's own
+  page from a `{ref}` pattern; the Shiprocket card (lines 117–121) said "Not connected — shipments are recorded
+  by hand" beside a disabled "Connect — not connected yet". The audit's references (1–14, 119–120) matched.
+- **The data**: `shipments` (0103) with its tracking reference, status and dates, and the box and pickup
+  columns 0113 added; the routes in `apps/api/src/routes/tailor-network-2.ts` (`/v1/couriers`,
+  `/v1/projects/:id/shipments`, `/v1/shipments/:id`). No Shiprocket code, table or variable anywhere.
+- **The patterns followed**: the Freepik and Pexels connectors (a key read by name, never returned or logged;
+  a `*_API_BASE` for tests that production refuses) and Pinterest connect's tokens at rest (AES-256-GCM,
+  `v1:<nonce>:<ciphertext>:<tag>`, a CHECK refusing anything else — 0089). The e2e suite's fakes live in
+  `apps/web/tests/fake-sources.mts`.
+
+### Shiprocket's documentation, as read
+
+**Source:** https://apidocs.shiprocket.in/ — read on **23 November 2026**. The page draws itself in the
+browser from a Postman collection, which was read whole at
+`https://apidocs.shiprocket.in/api/collections/8407119/SzYW1zB2` (the request the page makes). Every endpoint
+and field below is from it; nothing was guessed.
+
+| What | Endpoint | Fields relied on |
+|---|---|---|
+| Authentication | `POST https://apiv2.shiprocket.in/v1/external/auth/login` | body `email`, `password` of an **API user** (Settings → API → Add New API User; "a unique email address … different from the one used for your main Shiprocket login"). "Shiprocket API uses JWT tokens … The validity of this token is 10 days." Every other call: `Authorization: Bearer <token>`. |
+| | `POST /v1/external/auth/logout` | the token, on disconnect (best effort) |
+| Pickup addresses | `GET /v1/external/settings/company/pickup` | `data.shipping_address[].pickup_location` (the name an order must use — "This cannot be a new location"), `city`, `pin_code` |
+| Creating the order and shipment | `POST /v1/external/orders/create/adhoc` | sent: `order_id` (ours; "Max char: 50 … Avoid passing character values"), `order_date` (yyyy-mm-dd), `pickup_location`, `billing_customer_name`, `billing_address`, `billing_city` ("Max char: 30"), `billing_pincode`, `billing_state`, `billing_country`, `billing_email`, `billing_phone`, `shipping_is_billing`, `order_items[]` (`name`, `sku`, `units`, `selling_price`), `payment_method` (COD or Prepaid), `sub_total`, `length`/`breadth`/`height` (cm, "more than 0.5"), `weight` (kg, "more than 0"). Answer: `order_id` (Shiprocket's), `shipment_id`. |
+| Assigning the courier (AWB) | `POST /v1/external/courier/assign/awb` | `shipment_id`; no `courier_id` ("The default courier is selected in case no id is specified"). Answer: `awb_assign_status` (1), `response.data.awb_code`, `response.data.courier_name`; a refusal can be HTTP 200 with `awb_assign_status: 0` and `response.data.awb_assign_error` |
+| Requesting the pickup | `POST /v1/external/courier/generate/pickup` | `shipment_id: [id]`, optional `pickup_date: [YYYY-MM-DD]`. Answer: `pickup_status` (1), `response.pickup_scheduled_date`, `response.pickup_token_number`, `response.data`. "The AWB must be already generated." "You will have to call the 'Generate Manifest' API after the successful response of this API." |
+| The manifest | `POST /v1/external/manifests/generate` | `shipment_id: [id]` → `status`, `manifest_url`; 400 with `already_manifested_shipment_ids` |
+| The label | `POST /v1/external/courier/generate/label` | `shipment_id: [id]` → `label_created` (1), `label_url`, `response`; a refusal can be HTTP 200 with `label_created: 0` |
+| Tracking by AWB | `GET /v1/external/courier/track/awb/{awb_code}` | `tracking_data.track_status` (1, or 0 with `error`), `shipment_status` (the documented status codes), `shipment_track[0].current_status`, `.delivered_date`, `.edd`, `etd`, `shipment_track_activities[]` (`date`, `activity`, `location`, `sr-status-label`) |
+| Tracking webhooks | set in Shiprocket: Settings → API → Webhooks | "a POST request is made to the callback URL"; Content-Type application/json; "Add the security token (not mandatory)" — "Security token should be an x-api-key"; "Please do not use keywords like shiprocket, kartrocket, sr, or kr in your webhook URL"; "The URL should be set to send only code 200 in response". Body used: `awb`, `shipment_status`, `shipment_status_id`, `current_status`, `etd`, `scans[]` (the same fields as tracking's activities). |
+| Errors | — | 401 "check your token or credentials"; 400/422 with `message` and `errors`; 429 "exceeded the API call rate limit"; 5xx server errors |
+
+**The one field not in the documentation's own examples:** the sign-in has no example answer. The token is
+read from its `token` field, as Shiprocket's own MCP server reads it (`github.com/bfrs/shiprocket-mcp`,
+`src/transports/stdio.ts` and `src/oauth/router.ts`, read the same day; the documentation links to it). That
+server also sends undocumented fields (`oid`, `medium`); they are not used here.
+
+### Checklist
+
+- [x] **The Shiprocket banner** — Connected or Not connected, and Open Dashboard (preview36 7842–7850; the
+  status line 7847, the button 7849). Without a server key it says Shiprocket is not set up on this server
+  yet; not connected, it says in one sentence what the studio must provide.
+- [x] **Connecting the studio's own account** (the design's "Connect your Shiprocket account", 7846): the API
+  user's email and password, checked by signing in to Shiprocket; owner or admin only; disconnect too.
+- [x] **Booking a shipment** — the courier Shiprocket assigns and its AWB, stored on that shipment (the
+  design's "Blue Dart · BD2851" on each row, 7853–7856). The AWB becomes the shipment's tracking reference.
+- [x] **Requesting its pickup** (the design's "Schedule" on a Pickup Pending row, 7855; the section guide's
+  "Book pickup", 17769), then the manifest Shiprocket asks for after it.
+- [x] **Opening its label** (the banner's "labels", 7846; the guide's "Labels", 17769).
+- [x] **Its tracking** (the design's "Track" — "Live tracking", 7853–7854): the scans, the status, the
+  expected date; the shipment's own status follows the documented codes.
+- [x] **Tracking updates** arriving by themselves (the design's "auto-sync" and "Last sync", 7846–7847), with
+  the documented `x-api-key` verification.
+- [x] **Every Shiprocket refusal shown on the shipment, in words.**
+
+### Decisions, and why
+
+1. **A connection per studio, not one platform account.** The design connects "your Shiprocket account", and
+   on Shiprocket the account's wallet pays for every booking and the pickup addresses belong to the account:
+   one platform account would bill the platform for every studio's parcels and offer every studio's pickup
+   addresses to every other. So each studio's owner or admin connects its own API user.
+2. **The secret, at rest and in transit.** The API user's email and password are stored AES-256-GCM encrypted
+   (`shiprocket_connections.login_secret_enc`, the 0089 shape, refused by a CHECK otherwise), and so is
+   Shiprocket's token (`session_token_enc`, kept nine days of its ten). The key is
+   `SHIPROCKET_CREDENTIALS_KEY`, read by name; two keys are derived from it (HKDF), one to encrypt and one for
+   the update token's HMAC. Without it the connection is simply unavailable and the banner says so; a
+   malformed key stops the API at start, as Pinterest's does. No response, error or log line carries the
+   password, a token, the update token or the key (tested). The column names carry "secret" and "token", so a
+   studio export leaves them out (`apps/api/src/org/jobs.ts`).
+3. **The update token is required**, although Shiprocket calls it "not mandatory": an address that accepted
+   unsigned updates would let anyone move a studio's shipments. The owner chooses it and types it into both
+   Shiprocket and Connect; it is kept only as an HMAC and never shown back.
+4. **The updates' address** is `/v1/courier-updates/<connection id>` on the site's origin — free of the words
+   Shiprocket asks webhook addresses to avoid (tested). A missing server key, an unknown connection, no token,
+   a wrong token and another studio's token all get the same 401 answer, so the refusal confirms nothing; a
+   verified update is answered 200 whether or not it names a booking here, as Shiprocket asks. An update can
+   reach only a booking in the studio whose address it arrived at (the AWB is unique within a studio).
+5. **The courier is Shiprocket's default.** The AWB call is made without a courier, so the screen never lists
+   courier names or rates Shiprocket did not return. The design's courier grid with prices is on the
+   workshop's shipping tab, and its prices are invented.
+6. **Prepaid.** A studio pays for its own parcel; cash on delivery would ask the receiver for the costume's
+   value.
+7. **The order reference** is the first fifteen hex digits of the shipment's id, as a decimal number — digits
+   only and at most 19 of them, as the documentation asks. An order is made once per shipment and its ids are
+   kept; a booking that stopped after the order only asks for the courier again.
+8. **Only a shipment waiting for pickup, with no tracking reference, can be booked** — one that already has a
+   reference is already with a courier. The AWB then becomes its tracking reference, so every list that shows
+   a reference shows the AWB.
+9. **Pickup, then the manifest**, as the documentation says. A manifest Shiprocket does not make is kept as a
+   refusal in words, but the pickup stands. The pickup's date is written to the shipment's pickup date.
+10. **Tracking moves the shipment's own status** by the documented codes (Delivered → delivered; Canceled and
+    Cancelled-before-dispatch → cancelled; Shipped, Picked up, In transit, Out for delivery and the like → in
+    transit); any other code leaves it, with Shiprocket's words beside it. **Delivered only with Shiprocket's
+    delivery date**: the on-time count reads that date, and the day the app heard of it is not it.
+11. **The label opens from Shiprocket's own address** (https, or the test origin), through a link the person
+    clicks after it is made — a window opened after a request is a popup a browser may block.
+12. **The booking form asks what Shiprocket requires** (the receiver's name, phone, email, address, city, state
+    and PIN code; the box; a declared value) and nothing else. The shipment's "To" fills the receiver's name and
+    its recorded box fills the box. A pickup address is chosen by the person — unless the account has exactly
+    one, which is then the only answer, not a guess by position.
+13. **The banner's words.** Three states: not set up on this server; not connected ("To connect, the studio
+    needs a Shiprocket account and its API user." — for a member who cannot connect, "the studio's owner or an
+    admin needs …"); needs connecting again. The design's "across 17 couriers" and "Last sync 4 min ago" are
+    not copied: the last sync is the real time of the last tracking or update, or nothing. The section guide's
+    text (`lib/help.ts`) is the lead's and was not touched.
+14. **Disconnecting keeps the bookings** — the AWBs, scans and refusals stay on their shipments; asking anything
+    more needs Shiprocket connected again.
+
+### Mutation checks
+
+| Part | What was broken on purpose | What went red |
+|---|---|---|
+| Database | `shiprocket_connections_secret_encrypted` weakened to `login_secret_enc <> ''` | `constraints.test.ts` "refuses a secret in the clear": `got undefined: accepted` |
+| API | the booking's tracking-reference write without `id = <the shipment>` | `shiprocket.test.ts` "stores the AWB Shiprocket returned on THIS shipment, by id": `expected '77160902011' to be null` (the neighbour got it), and five tests after it |
+| Screen | the row's booking looked up by position (`[...bookings.values()][0]`) instead of by the shipment's id | `courier-shiprocket.spec.ts` "an owner connects…": the other shipment's row showed an AWB — `Expected: 0`, `Received: 1` |
+
+Each was restored from a kept copy straight after; the restored tree is what the runs below tested.
+
+### Not in preview36, not built
+
+- Choosing among couriers with their rates (Shiprocket's serviceability), cancelling a booking, reassigning
+  a courier, returns, and a list of Shiprocket orders not booked from here. None is drawn on Courier Partners.
+- A row for Shiprocket in the control room's Connections and in the health checks: those list platform
+  services, and this connection is each studio's own.
+
+### preview36 shows it, deliberately not built
+
+- **"Receipt" on a delivered row** (7856): nothing in the brief asks for it, and Shiprocket's proof of
+  delivery is a picture link the courier may or may not supply.
+- The design's sample rows ("Alexei's Military Coat", "$28", "Blue Dart · BD2851") are sample records; rows
+  are the studio's own shipments.
+
+### Changes to Ritik's areas, for his review
+
+- `packages/db/migrations/0138_shiprocket.sql` (new): `shiprocket_connections` and `shiprocket_bookings`,
+  RLS forced with WITH CHECK; the SECURITY DEFINER `app.courier_update_target(uuid)` (org, a member to act as,
+  the HMAC), revoked from PUBLIC and granted to `costume_app`.
+- `packages/db/src/schema.ts`: `shiprocketConnections`, `shiprocketBookings`.
+- `packages/db/test/constraints.test.ts`: the 0138 block (17 CHECKs each refused by name, the two unique
+  constraints) and 17 names in `AUDITED`.
+- `apps/api/src/couriers/shiprocket.ts` (new): the adapter, the key, the sealing.
+- `apps/api/src/routes/shiprocket.ts` (new): the routes and the updates' webhook.
+- `apps/api/src/app.ts`: an optional `shiprocket` server option; the routes registered.
+- `apps/api/src/server.ts`: `readShiprocketConfig` at start, beside Freepik's and Razorpay's.
+- `apps/api/src/routes/auth.ts`: `isPublicAuthPath` lets `POST /v1/courier-updates/<one segment>` through
+  without a session (the route refuses everything unverified, alike).
+- `apps/api/test/shiprocket.test.ts`, `apps/api/test/fake-shiprocket.ts` (new); `apps/api/test/ways-in.test.ts`
+  names the new unauthenticated write.
+- `apps/api/src/help/guides.generated.ts`: regenerated by `pnpm guides:export` after `docs/whats-new.md`.
+- No existing route's response shape changed.
+
+Shared surfaces: `apps/web/app/look.css` (one block at the end, `@prefix shiprocket`);
+`apps/web/components/ShippingBoard.tsx` (rendered only by Courier Partners: the greyed-out card replaced by the
+banner across both columns, and the Shiprocket block on each shipment row; recording by hand unchanged);
+`apps/web/playwright.config.ts` (the fake API user and the test server key); `apps/web/tests/fake-sources.mts`
+(Shiprocket, faked); `docker-compose.prod.yml` (`SHIPROCKET_CREDENTIALS_KEY` passed to the API);
+`docs/launch-checklist.md`; `docs/whats-new.md`. New: `apps/web/components/Shiprocket.tsx`,
+`apps/web/app/api/shiprocket/[[...rest]]/route.ts`, `apps/web/tests/courier-shiprocket.spec.ts`. No body file,
+no Scene Studio file.
+
+### Found, not fixed
+
+- **The sign-in's answer is the one field not shown in Shiprocket's documentation.** Its example answer is
+  missing; `token` is read as Shiprocket's own MCP server reads it. If a real account answers otherwise,
+  Connect says "Shiprocket answered the sign-in without a token." Nothing here could check it against a real
+  account: there is none yet. The first real connection is the check.
+- **A booking cancelled inside Shiprocket's own panel stays booked here**: the shipment keeps its AWB and its
+  last tracking, and it cannot be booked again (one order per shipment). Cancelling and re-booking are not in
+  preview36; the tracking shows Shiprocket's "Canceled" once refreshed, and the shipment's status follows.
+- **`.tship__shiprocket` in `apps/web/app/parity.css` is no longer rendered** (the greyed-out card it styled
+  is gone). Left in place: the parity stylesheet is a shared surface and this branch only adds to shared CSS.
+- **Headless Chromium saves a PDF rather than showing it**, so a new tab opened on one stays at `about:blank`
+  and a test of its address fails on correct behaviour. `courier-shiprocket.spec.ts` asserts the request for
+  the label's address instead. The first run went red on exactly this; its evidence was copied before the
+  re-run.
+- **`/measurements/specs/[id]` is over the 250 kB budget** (255.3 kB on this branch's build), as the Design
+  Studio track recorded at the base; the body specification page, techcodie's area, imports nothing this
+  branch changed. `/designer/couriers` is 203.3 kB.
+- **Docker's address pools are full on this machine** (as before): the `pvf` stack ran with a compose override
+  giving it `10.231.91.0/24`, kept in the worker's scratch folder and not committed.
+
+### The runners' own lines
+
+```
+pnpm typecheck (the last run, after every commit)
+ Tasks:    9 successful, 9 total
+packages/db — pnpm --filter @costume/db test (after the 0138 block's two test-side fixes)
+ Test Files  9 passed (9)
+      Tests  1822 passed (1822)
+apps/api — shiprocket, ways-in, guest-allowlist, security-pass (the last run, after every commit)
+ ✓ test/shiprocket.test.ts (37 tests)
+ ✓ test/ways-in.test.ts (7 tests)
+ ✓ test/security-pass.test.ts (10 tests)
+ ✓ test/guest-allowlist.test.ts (3 tests)
+ Test Files  4 passed (4)
+      Tests  57 passed (57)
+apps/web — courier-shiprocket (4), class-prefixes-are-registered (2), no-hardcoded-colour (2),
+           designer-operations' couriers and 390px tests, tailor-profile-2's courier board test
+  11 passed (1.0m)
+apps/web — the first run of the same set, before the label assertion was corrected (evidence kept)
+  1 failed
+  2 did not run
+  8 passed (1.8m)
+apps/web — courier-shiprocket alone, after the correction
+  4 passed (1.2m)
+perf:budget on this branch's e2e build
+JavaScript per route (gzipped, kB of 1,000 bytes), budget 250 kB — 207 routes
+  largest  /measurements/specs/[id] 255.3 kB
+  over budget: 1
+/designer/couriers 203.3 kB   (the same method in Python's gzip)
+```
