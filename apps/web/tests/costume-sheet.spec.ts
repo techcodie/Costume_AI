@@ -14,7 +14,7 @@
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { expectNotFound, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 test.use({ viewport: { width: 1400, height: 1200 } });
 
@@ -232,7 +232,7 @@ test.describe('the costume sheet', () => {
     await expect(page.getByTestId('costume-sheet')).toBeVisible();
 
     const mismatched = await page.goto(sheetUrl(rivalId, costumeId));
-    expect(mismatched?.status(), 'a costume opened under another character').toBe(404);
+    await expectNotFound(page, mismatched, 'a costume opened under another character');
 
     const other = await seedOrg('costume-sheet-other');
     const theirs = await browser.newContext({ viewport: { width: 1400, height: 1200 } });
@@ -240,7 +240,7 @@ test.describe('the costume sheet', () => {
       await useSession(theirs, other);
       const theirPage = await theirs.newPage();
       const response = await theirPage.goto(sheetUrl(characterId, costumeId));
-      expect(response?.status(), 'another organisation opened the sheet').toBe(404);
+      await expectNotFound(theirPage, response, 'another organisation opened the sheet');
     } finally {
       await theirs.close();
     }
