@@ -31,6 +31,7 @@ const ROUTE: Record<string, string> = {
   discussion: '/discussion',
   'graphic-designers': '/graphic-designers',
   marketplace: '/marketplace',
+  content: '/content',
 };
 
 test('each kept banner shows the HTML’s title, sentence and three tiles; the rest keep their steps', async ({ page, context }) => {

@@ -33,6 +33,8 @@ const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 const PLATFORM_LABEL: Record<Platform, string> = {
   YouTube: 'YouTube', Instagram: 'Instagram', LinkedIn: 'LinkedIn', Facebook: 'Facebook', Other: 'Other links', Upload: 'My uploads',
 };
+/* preview36's sign for each site, on its card (`.in-ph b`) and its pill (`.in-pl`). */
+const PLATFORM_SIGN: Record<Platform, string> = { YouTube: '▶', Instagram: '◎', LinkedIn: 'in', Facebook: 'f', Other: '↗', Upload: '⬆' };
 
 export function InspirationBoard({ orgId }: { orgId: string }): React.ReactElement {
   const { state, value: items, save, error, reload } = useKnowledge<InspirationItem[]>(KNOWLEDGE_COLLECTIONS.inspiration, []);
@@ -59,11 +61,10 @@ export function InspirationBoard({ orgId }: { orgId: string }): React.ReactEleme
   };
 
   return (
-    <div className="insp" data-testid="inspiration">
+    <div className="insp pvi-board" data-testid="inspiration">
       <RecordNote state={state} what="Your saved links and videos" />
       {error === null ? null : <p className="prj__note" role="alert" data-testid="inspiration-save-error">Not saved: {error}</p>}
       <KnowledgeImports orgId={orgId} collection={KNOWLEDGE_COLLECTIONS.inspiration} onMoved={reload} />
-      <p className="know__hint">Save videos and links by category. YouTube plays right here; anything else opens from its card.</p>
       <div className="insp__add" data-testid="inspiration-form">
         <input className="phx__input insp__link" aria-label="Link" placeholder="Paste a link: YouTube, Instagram, LinkedIn, Facebook or any page" value={link} onChange={(e) => setLink(e.target.value)} data-testid="inspiration-link" />
         <input className="phx__input" aria-label="Caption" placeholder="A caption, e.g. Instagram reel — angarkha cut" value={caption} onChange={(e) => setCaption(e.target.value)} data-testid="inspiration-caption" />
@@ -139,20 +140,25 @@ export function InspirationBoard({ orgId }: { orgId: string }): React.ReactEleme
               <li key={i.id} className="know__media" data-testid="inspiration-item" data-item={i.id} data-platform={i.platform}>
                 {i.platform === 'Upload' ? <ServerVideo fileId={i.fileId} title={i.caption} className="know__player" />
                   : yt !== null ? <YouTubeCard id={yt} title={i.caption === '' ? i.url : i.caption} />
-                    : <span className="know__thumb know__thumb--link insp__site" aria-hidden="true">{PLATFORM_LABEL[i.platform]}</span>}
-                <span className="know__badge">{i.platform === 'Upload' ? 'My upload' : PLATFORM_LABEL[i.platform]}</span>
-                <b>{i.caption === '' ? i.url : i.caption}</b>
-                <small>{i.category}</small>
+                    : (
+                      /* preview36's `.in-ph`: the site's sign, large, over its name, on the site's tint. */
+                      <span className="know__thumb know__thumb--link insp__site pvi-ph" aria-hidden="true"><b>{PLATFORM_SIGN[i.platform]}</b><small>{PLATFORM_LABEL[i.platform]}</small></span>
+                    )}
+                <div className="pvi-card__body">
+                  <span className="know__badge pvi-pill">{i.platform === 'Upload' ? 'My upload' : `${PLATFORM_SIGN[i.platform]} ${PLATFORM_LABEL[i.platform]}`}</span>
+                  <b>{i.caption === '' ? i.url : i.caption}</b>
+                  <small>{i.category}</small>
                 <div className="know__acts">
-                  {i.url === '' ? null : <a className="button button--ghost button--sm" href={i.url} target="_blank" rel="noopener noreferrer">Open the link ↗</a>}
+                  {i.url === '' ? null : <a className="button button--ghost button--sm" href={i.url} target="_blank" rel="noopener noreferrer">Open link ↗</a>}
                   <button
                     type="button"
                     className="button button--ghost button--sm"
                     onClick={() => { void save(items.filter((x) => x.id !== i.id)); }}
                     data-testid="inspiration-remove"
                   >
-                    Remove
+                    Remove <span aria-hidden="true">🗑</span>
                   </button>
+                </div>
                 </div>
               </li>
             );

@@ -13,6 +13,12 @@
  * Connected or Not connected, the studio's own account connected by an owner
  * or admin, and on each shipment booking, pickup, label and tracking through
  * it (components/Shiprocket.tsx). Recording by hand stays as it was.
+ *
+ * Two layouts. `board` (the default, a workshop's Shipping tab): couriers and
+ * shipments side by side. `p36` (the designer's Courier Partners, as preview36
+ * draws `dw-courier`, design 7834–7860): the banner, then "Active Shipments"
+ * as one-line rows — the parcel, what and its route, courier and reference,
+ * cost, a status pill and the row's actions — then the couriers under them.
  */
 import { useCallback, useEffect, useState } from 'react';
 
@@ -20,6 +26,7 @@ import { money } from '../lib/money';
 import { addedBy, dueText } from '../lib/tailors';
 import { ConfirmAction } from './ConfirmAction';
 import { ShiprocketBanner, ShiprocketShipment, useShiprocket } from './Shiprocket';
+import { TitleHead } from './TitleHead';
 import { TOAST_EVENT } from './Toast';
 
 interface Courier {
@@ -36,8 +43,10 @@ interface Shipment {
 
 const STATUS_LABEL: Record<string, string> = { pickup_pending: 'Pickup pending', in_transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled' };
 
-export function ShippingBoard({ vendorId = null, vendorName = null, testid = 'shipping' }: {
+export function ShippingBoard({ vendorId = null, vendorName = null, testid = 'shipping', layout = 'board' }: {
   vendorId?: string | null; vendorName?: string | null; testid?: string;
+  /** `p36`: preview36's Courier Partners rows (see above). The default keeps the board. */
+  layout?: 'board' | 'p36';
 }): React.ReactElement {
   const [couriers, setCouriers] = useState<Courier[] | null>(null);
   const [shipments, setShipments] = useState<Shipment[] | null>(null);
@@ -112,9 +121,7 @@ export function ShippingBoard({ vendorId = null, vendorName = null, testid = 'sh
     }
   };
 
-  return (
-    <div className="tship" data-testid={testid}>
-      <ShiprocketBanner sr={sr} testid={testid} />
+  const couriersPanel = (
       <section className="tprof__panel" data-testid={`${testid}-couriers`}>
         <div className="tprof__panel-head">
           <h3 className="tprof__panel-title">Couriers {couriers === null ? null : <span className="tprof__pill">{couriers.length}</span>}</h3>
@@ -153,13 +160,25 @@ export function ShippingBoard({ vendorId = null, vendorName = null, testid = 'sh
           ))}
         </ul>
       </section>
+  );
 
-      <section className="tprof__panel" data-testid={`${testid}-shipments`}>
-        <div className="tprof__panel-head">
-          <h3 className="tprof__panel-title">Shipments {shipments === null ? null : <span className="tprof__pill">{shipments.length}</span>}</h3>
-          <button type="button" className="button button--sm" data-testid={`${testid}-record`}
-            onClick={() => setShip((s) => ({ ...s, open: !s.open }))}>{ship.open ? 'Close' : '+ Record shipment'}</button>
-        </div>
+  const recordButton = (
+    <button type="button" className="button button--sm" data-testid={`${testid}-record`}
+      onClick={() => setShip((s) => ({ ...s, open: !s.open }))}>{ship.open ? 'Close' : '+ Record shipment'}</button>
+  );
+  const p36 = layout === 'p36';
+
+  const shipmentsPanel = (
+      <section className={p36 ? 'pvo-ship__shipments' : 'tprof__panel'} data-testid={`${testid}-shipments`}>
+        {p36 ? (
+          /* preview36's `h3.title` "Active Shipments" — recording one by hand stays, as the row's action. */
+          <TitleHead title="Active Shipments" aside={recordButton} />
+        ) : (
+          <div className="tprof__panel-head">
+            <h3 className="tprof__panel-title">Shipments {shipments === null ? null : <span className="tprof__pill">{shipments.length}</span>}</h3>
+            {recordButton}
+          </div>
+        )}
         {month.length === 0 ? null : (
           <p className="tship__spend tprof__mono" data-testid={`${testid}-spend`}>
             {month.map((m) => `Courier spend this month ${money(m.totalMinor, m.currency)} · Average per shipment ${money(m.averageMinor, m.currency)}`).join(' · ')}
@@ -190,9 +209,45 @@ export function ShippingBoard({ vendorId = null, vendorName = null, testid = 'sh
         {error === null ? null : <p className="tprof__error" role="alert" data-testid={`${testid}-error`}>{error}</p>}
         {failed ? <p className="tprof__error" role="alert">Shipping could not be read. That is a failed request, not an empty list.</p> : null}
         {shipments !== null && shipments.length === 0 ? <p className="tprof__muted" data-testid={`${testid}-empty`}>No shipments recorded in this production yet.</p> : null}
-        <ul className="tprof__orders">
+        <ul className={p36 ? 'pvo-ship__rows' : 'tprof__orders'}>
           {(shipments ?? []).map((s) => {
             const due = dueText(s.dueInDays);
+            const actions = (
+              <>
+                {s.trackingUrl !== null ? (
+                  <a className="button button--ghost button--small" href={s.trackingUrl} target="_blank" rel="noopener noreferrer" data-testid={`${testid}-track-${s.id}`}>Track</a>
+                ) : s.trackingRef !== null ? (
+                  <button type="button" className="button button--ghost button--small" data-testid={`${testid}-copy-${s.id}`}
+                    onClick={() => { void copy(s.trackingRef ?? ''); }}>Copy reference</button>
+                ) : null}
+                {s.status === 'pickup_pending' ? <button type="button" className="button button--ghost button--small" onClick={() => { void move(s.id, 'in_transit'); }}>Mark in transit</button> : null}
+                {s.status === 'in_transit' || s.status === 'pickup_pending' ? (
+                  <button type="button" className="button button--ghost button--small" data-testid={`${testid}-deliver-${s.id}`}
+                    onClick={() => { void move(s.id, 'delivered'); }}>Mark delivered</button>
+                ) : null}
+                <ConfirmAction label="Delete" confirmLabel="Delete shipment" consequence={`Remove “${s.title}”? It cannot be undone.`}
+                  onConfirm={() => { void fetch(`/api/shipments/${s.id}`, { method: 'DELETE' }).then(load); }}
+                  testid={`${testid}-delete-${s.id}`} className="button button--ghost button--small" />
+              </>
+            );
+            if (p36) {
+              /* preview36's `.ship-table-row`: 📦 · what and its route · courier and reference · cost · status · actions. */
+              return (
+                <li key={s.id} className="pvo-ship__row" data-testid={`${testid}-row`} data-shipment={s.id} data-status={s.status}>
+                  <span className="pvo-ship__icon" aria-hidden="true">📦</span>
+                  <div className="pvo-ship__name">
+                    <b>{s.title}</b>
+                    <small>{s.fromLabel} → {s.toLabel}</small>
+                    <small className="pvo-ship__who">{addedBy(s.createdBy, s.createdAt)}{due === null ? null : <span className={`tprof__due${(s.dueInDays ?? 0) < 0 ? ' is-late' : ''}`}> · {due}</span>}</small>
+                  </div>
+                  <div className="pvo-ship__txt">{[s.courierName, s.trackingRef].filter((x): x is string => x !== null).join(' · ') || 'No courier recorded'}</div>
+                  <div className="pvo-ship__txt">{s.costMinor === null || s.currency === null ? '—' : money(s.costMinor, s.currency)}</div>
+                  <span className={`pvo-ship__pill is-${s.status}`}>{STATUS_LABEL[s.status] ?? s.status}</span>
+                  <div className="pvo-ship__acts">{actions}</div>
+                  <div className="pvo-ship__more"><ShiprocketShipment shipment={s} sr={sr} testid={testid} onShipmentChanged={load} /></div>
+                </li>
+              );
+            }
             return (
               <li key={s.id} className="tprof__order" data-testid={`${testid}-row`} data-shipment={s.id} data-status={s.status}>
                 <div className="tprof__order-main">
@@ -206,28 +261,26 @@ export function ShippingBoard({ vendorId = null, vendorName = null, testid = 'sh
                   {s.costMinor === null || s.currency === null ? null : <span className="tprof__mono">{money(s.costMinor, s.currency)}</span>}
                   <span className="tprof__who">{addedBy(s.createdBy, s.createdAt)}</span>
                 </div>
-                <div className="tprof__order-actions">
-                  {s.trackingUrl !== null ? (
-                    <a className="button button--ghost button--small" href={s.trackingUrl} target="_blank" rel="noopener noreferrer" data-testid={`${testid}-track-${s.id}`}>Track</a>
-                  ) : s.trackingRef !== null ? (
-                    <button type="button" className="button button--ghost button--small" data-testid={`${testid}-copy-${s.id}`}
-                      onClick={() => { void copy(s.trackingRef ?? ''); }}>Copy reference</button>
-                  ) : null}
-                  {s.status === 'pickup_pending' ? <button type="button" className="button button--ghost button--small" onClick={() => { void move(s.id, 'in_transit'); }}>Mark in transit</button> : null}
-                  {s.status === 'in_transit' || s.status === 'pickup_pending' ? (
-                    <button type="button" className="button button--ghost button--small" data-testid={`${testid}-deliver-${s.id}`}
-                      onClick={() => { void move(s.id, 'delivered'); }}>Mark delivered</button>
-                  ) : null}
-                  <ConfirmAction label="Delete" confirmLabel="Delete shipment" consequence={`Remove “${s.title}”? It cannot be undone.`}
-                    onConfirm={() => { void fetch(`/api/shipments/${s.id}`, { method: 'DELETE' }).then(load); }}
-                    testid={`${testid}-delete-${s.id}`} className="button button--ghost button--small" />
-                </div>
+                <div className="tprof__order-actions">{actions}</div>
                 <ShiprocketShipment shipment={s} sr={sr} testid={testid} onShipmentChanged={load} />
               </li>
             );
           })}
         </ul>
       </section>
+  );
+
+  return p36 ? (
+    <div className="pvo-ship" data-testid={testid}>
+      <ShiprocketBanner sr={sr} testid={testid} />
+      {shipmentsPanel}
+      {couriersPanel}
+    </div>
+  ) : (
+    <div className="tship" data-testid={testid}>
+      <ShiprocketBanner sr={sr} testid={testid} />
+      {couriersPanel}
+      {shipmentsPanel}
     </div>
   );
 }

@@ -37,6 +37,7 @@ import { useKnowledge } from '../lib/use-knowledge';
 import { toast } from './Toast';
 import { KeptImports } from './KeptImports';
 import { RecordNote } from './RecordNote';
+import { SectionHead } from './SectionHead';
 import { ServerImage } from './ServerMedia';
 import { FeatureOff } from './FeatureOff';
 import { isOff, useFeatures } from '../lib/features';
@@ -408,18 +409,23 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
   };
 
   return (
-    <div className="iws" data-testid="image-workspace">
+    <div className="iws pvr-iw" data-testid="image-workspace">
       <RecordNote state={briefs.state} what="Image briefs" />
       {briefs.error === null ? null : <p className="prj__note" role="alert" data-testid="iws-save-error">Not saved: {briefs.error}</p>}
       <KeptImports orgId={orgId} collection={IMAGE_BRIEFS} onMoved={briefs.reload} />
-      <div className="iws__head">
-        <p className="know__hint">Pick or upload a reference, drop markers, describe what you want — or just dictate it — and generate.</p>
-        <div className="iws__cred" data-testid="iws-credits">
-          {plan === null ? <small>Reading…</small>
-            : plan === 'unread' ? <small>The plan&rsquo;s generations could not be read</small>
-              : <><b data-testid="iws-credits-count">{plan.left.toLocaleString('en-IN')}</b><small>generations left on {plan.name}</small></>}
-        </div>
-      </div>
+      {/* preview36's u-head: the title and its line, the plan's generations left at the right (`.iw-cred`). */}
+      <SectionHead
+        title="Image workspace"
+        line="Pick or upload a reference, drop markers, describe what you want — or just dictate it — and generate."
+        aside={(
+          <div className="iws__cred" data-testid="iws-credits">
+            {plan === null ? <small>Reading…</small>
+              : plan === 'unread' ? <small>The plan&rsquo;s generations could not be read</small>
+                : <><b data-testid="iws-credits-count">{plan.left.toLocaleString('en-IN')}</b><small>generations left on {plan.name}</small></>}
+          </div>
+        )}
+        testid="iws-head"
+      />
       <div className="iws__wrap">
         <section className="iws__panel iws__lib" aria-label="Image library">
           <h3 className="iws__title">Image library</h3>
@@ -630,6 +636,23 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
           </section>
         </div>
 
+        <section className="iws__panel iws__out" aria-label="Generated" id="generated" data-testid="iws-generated">
+          <h3 className="iws__title">Generated</h3>
+          {made === null ? <p className="know__hint">Reading…</p>
+            : made === 'unread' ? <p className="prj__note" role="alert" data-testid="iws-generated-unread">Generated pictures could not be read. Refresh to try again.</p>
+              : made.generations.length === 0 ? <p className="know__hint" data-testid="iws-generated-empty">Your generated images appear here and in Library › Generated images.</p> : (
+                <ul className="iws__gen">
+                  {made.generations.map((g) => (
+                    <li key={g.id} className="iws__g" data-testid="iws-generation" data-generation={g.id}>
+                      <ServerImage fileId={g.fileId} alt={`Generated from: ${g.caption.slice(0, 80)}`} className="iws__gen-img" />
+                      <small>{g.caption.slice(0, 46) || 'Untitled'} · {g.size} px</small>
+                      <small className="know__hint" data-testid="iws-generation-by">Drawn by {g.modelLabel}</small>
+                      <button type="button" className="button button--ghost button--sm" onClick={() => { void downloadMade(g); }} data-testid="iws-generation-download">Download ⬇</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+        </section>
         <section className="iws__panel iws__briefs" aria-label="Your briefs">
           <h3 className="iws__title">Your briefs</h3>
           {briefs.value.length === 0 ? <p className="know__hint" data-testid="iws-no-briefs">Briefs you save appear here and in your Library.</p> : (
@@ -649,23 +672,6 @@ export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement
               ))}
             </ul>
           )}
-        </section>
-        <section className="iws__panel iws__out" aria-label="Generated" id="generated" data-testid="iws-generated">
-          <h3 className="iws__title">Generated</h3>
-          {made === null ? <p className="know__hint">Reading…</p>
-            : made === 'unread' ? <p className="prj__note" role="alert" data-testid="iws-generated-unread">Generated pictures could not be read. Refresh to try again.</p>
-              : made.generations.length === 0 ? <p className="know__hint" data-testid="iws-generated-empty">Your generated images appear here and in Library › Generated images.</p> : (
-                <ul className="iws__gen">
-                  {made.generations.map((g) => (
-                    <li key={g.id} className="iws__g" data-testid="iws-generation" data-generation={g.id}>
-                      <ServerImage fileId={g.fileId} alt={`Generated from: ${g.caption.slice(0, 80)}`} className="iws__gen-img" />
-                      <small>{g.caption.slice(0, 46) || 'Untitled'} · {g.size} px</small>
-                      <small className="know__hint" data-testid="iws-generation-by">Drawn by {g.modelLabel}</small>
-                      <button type="button" className="button button--ghost button--sm" onClick={() => { void downloadMade(g); }} data-testid="iws-generation-download">Download ⬇</button>
-                    </li>
-                  ))}
-                </ul>
-              )}
         </section>
       </div>
     </div>

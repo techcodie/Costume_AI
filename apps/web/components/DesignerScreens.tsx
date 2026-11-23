@@ -26,8 +26,9 @@ import { ConfirmAction } from './ConfirmAction';
 import { FluentIcon } from './FluentIcon';
 import { LibraryGrid } from './LibraryGrid';
 import { LineArt } from './LineArt';
-import { Monogram } from './Monogram';
+import { Monogram, initials } from './Monogram';
 import { ResearchPanel } from './ResearchPanel';
+import { TitleHead } from './TitleHead';
 import { TOAST_EVENT } from './Toast';
 
 /* ── research notes ─────────────────────────────────────────────────────── */
@@ -201,6 +202,14 @@ function BilledThisYear({ totals, from, testid }: { totals: BilledTotal[]; from:
   );
 }
 
+/**
+ * CLIENTS, AS PREVIEW36 DRAWS `dw-clients` (design 7632–7660): "Clients" and its line with
+ * "+ Add Client"; the two sub-tabs with their counts; each production house as a card — its
+ * initials, its name, the productions linked to it, the "Production House" pill and, where
+ * there are bills, what it was billed this financial year (preview36's "YTD revenue": here
+ * it says what it is, billed, not received). "+ Add Client" opens the personal clients with
+ * their form showing; a house is added on the directory.
+ */
 export function DesignerClients(): React.ReactElement {
   const [sub, setSub] = useState<'houses' | 'personal'>('houses');
   const [houses, setHouses] = useState<House[] | null>(null);
@@ -208,6 +217,8 @@ export function DesignerClients(): React.ReactElement {
   const [failed, setFailed] = useState(false);
   const [personalCount, setPersonalCount] = useState<number | null>(null);
   const [billed, setBilled] = useState<Billed | null>(null);
+  /** Bumped by "+ Add Client": the personal list is drawn afresh with its add form open. */
+  const [adds, setAdds] = useState(0);
 
   useEffect(() => {
     void Promise.all([fetch('/api/production-houses'), fetch('/api/projects'), fetch('/api/personal-clients')]).then(async ([h, p, c]) => {
@@ -223,13 +234,19 @@ export function DesignerClients(): React.ReactElement {
     billed?.clients.find((c) => c.kind === kind && c.id === id)?.totals;
 
   return (
-    <section className="tprof__panel" data-testid="designer-clients">
-      <div className="tprof__subtabs" role="group" aria-label="Which clients">
-        <button type="button" aria-pressed={sub === 'houses'} data-testid="clients-sub-houses" onClick={() => setSub('houses')}>
-          Production houses {houses === null ? null : <span className="tprof__tab-num">{houses.length}</span>}
+    <div className="pvr-clients" data-testid="designer-clients">
+      <TitleHead
+        title="Clients"
+        line="Production house relationships and your personal clientele."
+        aside={<button type="button" className="button button--primary button--sm" data-testid="clients-add" onClick={() => { setSub('personal'); setAdds((n) => n + 1); }}>+ Add Client</button>}
+        testid="clients-head"
+      />
+      <div className="pvr-clients__tabs" role="group" aria-label="Which clients">
+        <button type="button" className={`pvr-clients__tab${sub === 'houses' ? ' is-on' : ''}`} aria-pressed={sub === 'houses'} data-testid="clients-sub-houses" onClick={() => { setSub('houses'); setAdds(0); }}>
+          <i aria-hidden="true">🎬</i> Production Houses {houses === null ? null : <span className="pvr-clients__num">{houses.length}</span>}
         </button>
-        <button type="button" aria-pressed={sub === 'personal'} data-testid="clients-sub-personal" onClick={() => setSub('personal')}>
-          Personal clients {personalCount === null ? null : <span className="tprof__tab-num">{personalCount}</span>}
+        <button type="button" className={`pvr-clients__tab${sub === 'personal' ? ' is-on' : ''}`} aria-pressed={sub === 'personal'} data-testid="clients-sub-personal" onClick={() => setSub('personal')}>
+          <i aria-hidden="true">🔒</i> Personal Clients {personalCount === null ? null : <span className="pvr-clients__num">{personalCount}</span>}
         </button>
       </div>
       {sub === 'houses' ? (
@@ -238,16 +255,17 @@ export function DesignerClients(): React.ReactElement {
           {houses !== null && houses.length === 0 ? (
             <p className="tprof__muted" data-testid="clients-houses-empty">No production houses yet. <Link href="/houses">Add one on Production Houses.</Link></p>
           ) : null}
-          <ul className="tprof__clients">
+          <ul className="pvr-clients__grid">
             {(houses ?? []).map((h) => {
               const linked = projects.filter((p) => p.productionHouseId === h.id);
               const totals = billedFor('house', h.id);
               return (
-                <li key={h.id} className="tprof__client" data-testid="clients-house" data-house={h.id}>
-                  <Monogram name={h.name} size="sm" />
-                  <Link href={hrefFor('house', h.id)} className="tprof__client-name" data-testid={`clients-house-open-${h.id}`}>{h.name}</Link>
-                  <span className="tprof__client-meta">
-                    {linked.length === 0 ? 'No productions linked' : linked.map((p) => p.title).join(', ')}
+                <li key={h.id} className="pvr-client" data-testid="clients-house" data-house={h.id}>
+                  <span className="pvr-client__av" aria-hidden="true">{initials(h.name)}</span>
+                  <span className="pvr-client__who">
+                    <Link href={hrefFor('house', h.id)} className="pvr-client__name" data-testid={`clients-house-open-${h.id}`}>{h.name}</Link>
+                    <small>{linked.length === 0 ? 'No productions linked' : linked.map((p) => p.title).join(', ')}</small>
+                    <span className="pvr-client__pill">Production House</span>
                   </span>
                   {totals === undefined || billed === null ? null
                     : <BilledThisYear totals={totals} from={billed.financialYear.from} testid={`clients-billed-${h.id}`} />}
@@ -257,26 +275,29 @@ export function DesignerClients(): React.ReactElement {
           </ul>
         </div>
       ) : (
-        <LibraryGrid listUrl="/api/personal-clients" itemBase="/api/personal-clients" noun="client" layout="list" monogram search
-          testid="personal-clients" exportName="personal-clients.csv"
-          empty={{ line: 'People you design for outside a production go here.', lineArt: 'garment' }}
-          fields={[
-            { key: 'name', label: 'Name', kind: 'text', required: true, max: 120 },
-            { key: 'focus', label: 'Focus', kind: 'text', max: 120 },
-            { key: 'city', label: 'City', kind: 'text', max: 120 },
-            { key: 'email', label: 'Email', kind: 'text', max: 200 },
-            { key: 'phone', label: 'Phone', kind: 'text', max: 60 },
-            { key: 'note', label: 'Note', kind: 'textarea', max: 1000 },
-          ]}
-          metaKeys={['focus', 'city', 'email', 'phone']}
-          // The per-row slot carries the billed figure (preview36's per-client money); LibraryGrid itself is unchanged.
-          itemAction={(it) => {
-            const totals = billedFor('personal', it.id);
-            return totals === undefined || billed === null ? null
-              : <BilledThisYear totals={totals} from={billed.financialYear.from} testid={`clients-billed-${it.id}`} />;
-          }} />
+        <section className="tprof__panel pvr-clients__personal">
+          <LibraryGrid key={`personal-${adds}`} startAdding={adds > 0}
+            listUrl="/api/personal-clients" itemBase="/api/personal-clients" noun="client" layout="list" monogram search
+            testid="personal-clients" exportName="personal-clients.csv"
+            empty={{ line: 'People you design for outside a production go here.', lineArt: 'garment' }}
+            fields={[
+              { key: 'name', label: 'Name', kind: 'text', required: true, max: 120 },
+              { key: 'focus', label: 'Focus', kind: 'text', max: 120 },
+              { key: 'city', label: 'City', kind: 'text', max: 120 },
+              { key: 'email', label: 'Email', kind: 'text', max: 200 },
+              { key: 'phone', label: 'Phone', kind: 'text', max: 60 },
+              { key: 'note', label: 'Note', kind: 'textarea', max: 1000 },
+            ]}
+            metaKeys={['focus', 'city', 'email', 'phone']}
+            // The per-row slot carries the billed figure (preview36's per-client money); LibraryGrid itself is unchanged.
+            itemAction={(it) => {
+              const totals = billedFor('personal', it.id);
+              return totals === undefined || billed === null ? null
+                : <BilledThisYear totals={totals} from={billed.financialYear.from} testid={`clients-billed-${it.id}`} />;
+            }} />
+        </section>
       )}
-    </section>
+    </div>
   );
 }
 

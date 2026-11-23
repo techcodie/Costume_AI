@@ -23,6 +23,16 @@
  * counted on the client — `apps/web/README.md` rule 4, nothing on screen is
  * inferred by the frontend.
  *
+ * ── UNDER THE CARDS, AS PREVIEW36 HAS NO TABLE ──
+ *
+ * preview36's directory is its cards (components/Sections.tsx, `HouseCards`).
+ * The table that renames, retires and removes a house, and the retired list,
+ * fold under them into "Manage the directory", closed until opened — the way
+ * Projects folds its own management. The fold's open state is held here, so
+ * the reload after each change (which redraws this component) leaves it open.
+ * What a person must see stays outside it: a failed read, the empty state,
+ * the count, the duplicates prompt and the add field.
+ *
  * ── PREFIX ──
  *
  * `phx-`, checked free before it was chosen. `production-house` was not used,
@@ -74,6 +84,7 @@ export function ProductionHouses(): React.ReactElement {
   const [failure, setFailure] = useState<string | null>(null);
 
   const [name, setName] = useState('');
+  const [manage, setManage] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<{ error: string; detail?: string } | null>(null);
 
@@ -230,6 +241,41 @@ export function ProductionHouses(): React.ReactElement {
         </p>
       ) : null}
 
+      {/*
+        * SUSPECTED DUPLICATES — REPORTED, NEVER APPLIED.
+        *
+        * There is no merge control here and none in the API. The reason is
+        * printed on the page rather than left in a comment, because the person
+        * reading it is the one being asked to decide.
+        */}
+      {duplicates.length > 0 ? (
+        <div className="phx__dupes" data-testid="phx-duplicates">
+          <b className="phx__dupes-head">These might be the same house</b>
+          <p className="phx__note">
+            Nothing here has been merged, and nothing will merge them. A wrong merge
+            looks exactly like an intended one afterwards, so this is a prompt rather
+            than a decision. If two of these are one house, rename one of them.
+          </p>
+          <ul className="phx__dupe-list">
+            {duplicates.map((group) => (
+              <li
+                key={group.houses.map((h) => h.id).join('+')}
+                className="phx__dupe" data-testid="phx-duplicate"
+              >
+                {group.houses.map((h) => h.name).join('  ·  ')}
+                <span className="phx__dupe-why" data-testid="phx-duplicate-why">
+                  share {group.sharedTokens.join(', ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {live.length > 0 || retired.length > 0 ? (
+      <details className="prj__manage pvr-phx" open={manage} onToggle={(e) => setManage(e.currentTarget.open)} data-testid="phx-manage">
+        <summary className="prj__manage-open">Manage the directory <small>rename, retire or remove a house</small></summary>
+        <div className="pvr-phx__body">
       {live.length > 0 ? (
         /* Wide content scrolls inside its own container, never the page. */
         <div className="phx__table-wrap">
@@ -277,37 +323,6 @@ export function ProductionHouses(): React.ReactElement {
         </div>
       ) : null}
 
-      {/*
-        * SUSPECTED DUPLICATES — REPORTED, NEVER APPLIED.
-        *
-        * There is no merge control here and none in the API. The reason is
-        * printed on the page rather than left in a comment, because the person
-        * reading it is the one being asked to decide.
-        */}
-      {duplicates.length > 0 ? (
-        <div className="phx__dupes" data-testid="phx-duplicates">
-          <b className="phx__dupes-head">These might be the same house</b>
-          <p className="phx__note">
-            Nothing here has been merged, and nothing will merge them. A wrong merge
-            looks exactly like an intended one afterwards, so this is a prompt rather
-            than a decision. If two of these are one house, rename one of them.
-          </p>
-          <ul className="phx__dupe-list">
-            {duplicates.map((group) => (
-              <li
-                key={group.houses.map((h) => h.id).join('+')}
-                className="phx__dupe" data-testid="phx-duplicate"
-              >
-                {group.houses.map((h) => h.name).join('  ·  ')}
-                <span className="phx__dupe-why" data-testid="phx-duplicate-why">
-                  share {group.sharedTokens.join(', ')}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
       {retired.length > 0 ? (
         <div className="phx__retired" data-testid="phx-retired">
           <b className="phx__dupes-head">Retired</b>
@@ -333,6 +348,9 @@ export function ProductionHouses(): React.ReactElement {
             ))}
           </ul>
         </div>
+      ) : null}
+        </div>
+      </details>
       ) : null}
 
       <form className="phx__add" onSubmit={(e) => { void add(e); }}>

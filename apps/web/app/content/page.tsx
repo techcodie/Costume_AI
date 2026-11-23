@@ -27,10 +27,19 @@
  *
  * preview36 completion: the vocabulary is drawn as the design's tiles
  * (components/ContentTypeTiles.tsx), and 0136 adds the design's four formats.
+ *
+ * ── THE INSPIRATION BOARD OPENS FIRST (preview36 parity, 24 November 2026) ──
+ *
+ * preview36's final layer (36) turned Content Types into its "Content types ·
+ * Inspiration board" (`sec-content`): the head, the add row, the sites and
+ * categories, the cards. That is what the sidebar item opens on now, as the
+ * design shows it; the formats and the productions using each — the app's own,
+ * which preview36 no longer draws — are the second tab (`?tab=types`).
  */
 import { ContentTypeTiles } from '../../components/ContentTypeTiles';
 import { InspirationBoard } from '../../components/InspirationBoard';
 import { PageShell } from '../../components/PageShell';
+import { SectionHead } from '../../components/SectionHead';
 import { SectionTabs } from '../../components/SectionTabs';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { loadProjectRows } from '../../lib/project-profile';
@@ -40,12 +49,13 @@ export const dynamic = 'force-dynamic';
 
 /*
  * preview36 (layer 36) turned Content Types into an Inspiration board. Both
- * are kept, as two tabs of this page (decision D18's recommendation, not yet
- * answered). Content types stays the first view, as it was.
+ * are kept, as two tabs of this page (decision D18's recommendation); the
+ * board is first, as preview36 draws the screen, and `?tab=inspiration` still
+ * opens it for a link sent before.
  */
 const CONTENT_TABS = [
-  { key: 'types', label: 'Content types', href: '/content' },
-  { key: 'inspiration', label: 'Inspiration board', href: '/content?tab=inspiration' },
+  { key: 'inspiration', label: 'Inspiration board', href: '/content' },
+  { key: 'types', label: 'Content types', href: '/content?tab=types' },
 ] as const;
 
 interface ContentType {
@@ -89,14 +99,20 @@ async function load(): Promise<{
 export default async function ContentTypes({ searchParams }: { searchParams: Promise<{ tab?: string }> }): Promise<React.ReactElement> {
   const { tab } = await searchParams;
   const session = await readSession();
-  if (tab === 'inspiration') {
+  if (tab !== 'types') {
     return (
-      <PageShell active="content" title={<>Inspiration <em>board</em></>} crumb={session === null ? 'Not signed in' : 'Videos and links you bookmark'}>
+      <PageShell active="content" title={<>Content <em>types</em></>} crumb={session === null ? 'Not signed in' : 'Videos and links you bookmark'}>
         {session === null ? <NoSession /> : (
-          <>
+          <div className="dhome__stack">
+            {/* preview36's u-head for `sec-content`. */}
+            <SectionHead
+              title="Content types · Inspiration board"
+              line="Bookmark videos and links — YouTube plays right here; Instagram, LinkedIn, Facebook and anything else opens from its card. Or upload a video of your own."
+              testid="content-head"
+            />
             <SectionTabs tabs={CONTENT_TABS} active="inspiration" label="Content types and inspiration" testid="content-tab" />
             <InspirationBoard orgId={session.orgId} />
-          </>
+          </div>
         )}
       </PageShell>
     );

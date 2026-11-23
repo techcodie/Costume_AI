@@ -2783,3 +2783,568 @@ button.stucomm__action { cursor: pointer; }
 .student-board-tile { width: auto; min-width: 0; flex: 1 1 auto; padding: 14px; border-radius: 14px; }
 .student-board-tile.is-selected { padding: 13px; }
 .student-board-tile__cover { height: 184px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * PREVIEW36 PARITY — OPERATIONS, RESOURCES AND INSPIRATION (24 November 2026)
+ *
+ * One block, appended, for the page bodies of the designer's last three
+ * sidebar groups matched to preview36 screen by screen — Billing, Courier
+ * Partners, Inventory, Patterns, Reports; Production House Directory, Tailor
+ * Network, Articles & knowledge, Clients, Vendors, Image workspace; Content
+ * Types — with preview36's computed values on this file's tokens. The shared
+ * chrome is the look track's and is not restyled here. Motion is `transform`
+ * and `opacity` only, and the block's last rule stops it under reduced motion.
+ *
+ * `pvt` is the workspace screens' title head (preview36 `h3.title` + `p.mini`
+ * + `span.pill`), `pvo` Operations, `pvr` Resources, `pvi` Inspiration.
+ *
+ * @prefix pvo          pvt          pvr          pvi
+ */
+
+/* ── Billing (preview36 renderBilling, design 17223–17227: the u-head, kpis(), .pw-tabs, .u-panel .u-table) ── */
+/* The head's action slot: the tab's own toggle, laid out as the head's button. */
+.pvo-slot { display: contents; }
+/* kpis(): four `.u-stat`s — ivory, one soft rule, a 14px corner, the colour down the left edge (prussian, ochre, ok, bad). */
+.pvo-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.pvo-stats__tile {
+  min-width: 0; padding: 14px 16px; background: var(--surface);
+  border: 1px solid var(--rule-soft); border-left: 3px solid var(--accent); border-radius: 14px;
+}
+.pvo-stats__tile:nth-child(2) { border-left-color: var(--highlight); }
+.pvo-stats__tile:nth-child(3) { border-left-color: var(--good-ink); }
+.pvo-stats__tile:nth-child(4) { border-left-color: var(--warn-ink); }
+.pvo-stats__tile dt { font: 700 10.5px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-tertiary); }
+.pvo-stats__tile dd { margin: 4px 0 0; font: 600 26px/1.2 var(--font-serif); color: var(--ink-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pvo-stats__tile dd.is-quiet { padding-top: 7px; font: 500 15px/1.3 var(--font-sans); color: var(--ink-tertiary); }
+/* "＋ New purchase bill": preview36's chooser (`bd-choose`) — upload, or create. */
+.pvo-new { position: relative; }
+.pvo-new > summary { list-style: none; cursor: pointer; }
+.pvo-new > summary::-webkit-details-marker { display: none; }
+.pvo-new__menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  width: 360px; padding: 10px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; box-shadow: var(--shadow-2);
+  animation: pvo-rise var(--dur-2) var(--ease);
+}
+.pvo-new__choice {
+  display: flex; flex-direction: column; gap: 3px; padding: 14px; text-decoration: none; color: var(--ink-secondary);
+  background: var(--panel); border: 1px dashed var(--rule); border-radius: 12px; transition: transform var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+}
+.pvo-new__choice:is(:hover, :focus-visible) { transform: translateY(-2px); border-color: var(--accent); }
+.pvo-new__choice b { font: 600 14px var(--font-serif); }
+.pvo-new__choice small { font-size: 11.5px; line-height: 1.4; color: var(--ink-tertiary); }
+@keyframes pvo-rise { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* The tab's panel: preview36's `.u-panel` — ivory, one soft rule, an 18px corner, no shadow. */
+.pvo-bill .tprof__panel { padding: 18px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); box-shadow: none; }
+/* Its table: preview36's `.u-table` as it computes — a white sheet, the head row on a cool tint in small caps, dashed rules. */
+.pvo-bill .phx__table { background: var(--card); font-size: 13px; }
+.pvo-bill .phx__table th {
+  padding: 8px 10px; background: color-mix(in srgb, var(--accent) 4%, var(--card));
+  color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); border-bottom: 1px solid var(--rule-soft);
+}
+.pvo-bill .phx__table td { padding: 10px; font-size: 12.5px; color: var(--ink); border-bottom: 1px dashed var(--rule-faint); vertical-align: middle; }
+.pvo-no { font: 700 11.5px var(--font-mono); color: var(--ink-secondary); letter-spacing: -.01em; }
+/* A bill's number and date stay on one line; the party and the tags take the width. */
+.pvo-no, .pvo-bill .phx__table .pvo-date { white-space: nowrap; }
+.pvo-tag { font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.pvo-bill .phx__table .pvo-num, .pvo-num { text-align: right; font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; }
+/* `.u-badge`: a small pill in its meaning's colour — prussian, ochre (pending), ok (paid), bad (overdue). */
+.pvo-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: var(--radius-pill); white-space: nowrap;
+  font: 700 10.5px var(--font-sans); letter-spacing: .04em; color: var(--ink-secondary); background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.pvo-badge.is-ochre { color: var(--highlight-ink); background: var(--highlight-soft); }
+.pvo-badge.is-ok { color: var(--good-ink); background: color-mix(in srgb, var(--good-ink) 12%, transparent); }
+.pvo-badge.is-bad { color: var(--warn-ink); background: color-mix(in srgb, var(--warn-ink) 10%, transparent); }
+@media (max-width: 1100px) { .pvo-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .pvo-new__menu { position: static; width: auto; grid-template-columns: minmax(0, 1fr); margin-top: 8px; }
+}
+
+/* ── the workspace screens' title head (preview36 `.dw-screen`'s first row: `h3.title`, `span.pill`, `p.mini`) ── */
+.pvt { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 12px; }
+.pvt__text { min-width: 0; }
+.pvt__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font: 600 20px/1.25 var(--font-serif); letter-spacing: -.015em; color: var(--ink-secondary); }
+.pvt--lg .pvt__title { font-size: 22px; }
+.pvt__pill {
+  padding: 2px 8px; border: 1px solid var(--rule); border-radius: var(--radius-pill); background: var(--surface);
+  font: 600 10.5px var(--font-sans); letter-spacing: normal; color: var(--ink-secondary); font-variant-numeric: tabular-nums;
+}
+/* `p.mini`: preview36 computes #8a6e3a, which misses AA on the page ground; the label ink is the nearest that passes. */
+.pvt__line { margin: 2px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
+.pvt__aside { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* ── Courier Partners (preview36 `dw-courier`, design 7834–7860: `.integration-banner`, `.ship-table-row`) ── */
+.pvo-ship { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* The banner, as preview36 tints it: a green wash and rule (the logo keeps the navy: no token holds its blue). */
+.pvo-ship .shiprocket {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--good-ink) 8%, transparent), color-mix(in srgb, var(--good-ink) 2%, transparent));
+  border-color: color-mix(in srgb, var(--good-ink) 30%, transparent); border-radius: 14px; box-shadow: none;
+}
+.pvo-ship .shiprocket__title { font-size: 14px; }
+.pvo-ship__shipments { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pvo-ship__rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pvo-ship__row {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr) minmax(0, 130px) minmax(0, 90px) 110px auto; align-items: center; gap: 10px;
+  padding: 10px 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 11px;
+}
+.pvo-ship__icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; font-size: 16px; background: color-mix(in srgb, var(--good-ink) 15%, transparent); }
+.pvo-ship__name { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.pvo-ship__name b { font: 700 12.5px var(--font-sans); color: var(--ink); }
+.pvo-ship__name small { font-size: 10.5px; color: var(--ink-label); }
+.pvo-ship__name .pvo-ship__who { color: var(--ink-tertiary); }
+.pvo-ship__txt { min-width: 0; font: 400 11px/1.3 var(--font-mono); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); overflow-wrap: anywhere; }
+/* `.ship-status-pill`: a square-cornered pill in the status's colour. */
+.pvo-ship__pill {
+  justify-self: start; padding: 3px 8px; border: 1px solid; border-radius: 5px; font: 700 10px var(--font-sans); letter-spacing: .04em; white-space: nowrap;
+  color: var(--ink-secondary); background: color-mix(in srgb, var(--accent-hover) 15%, transparent); border-color: color-mix(in srgb, var(--accent-hover) 30%, transparent);
+}
+.pvo-ship__pill.is-pickup_pending { color: var(--highlight-ink); background: color-mix(in srgb, var(--highlight) 15%, transparent); border-color: color-mix(in srgb, var(--highlight) 30%, transparent); }
+.pvo-ship__pill.is-delivered { color: var(--delta-up); background: color-mix(in srgb, var(--good-ink) 12%, transparent); border-color: color-mix(in srgb, var(--good-ink) 30%, transparent); }
+.pvo-ship__pill.is-cancelled { color: var(--ink-tertiary); background: var(--inset); border-color: var(--rule-soft); text-decoration: line-through; }
+.pvo-ship__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.pvo-ship__more { grid-column: 1 / -1; min-width: 0; }
+.pvo-ship__more:empty, .pvo-ship__more:has(> .shiprocket-ship:empty) { display: none; }
+@media (max-width: 1100px) {
+  .pvo-ship__row { grid-template-columns: 38px minmax(0, 1fr) auto; }
+  .pvo-ship__row > :is(.pvo-ship__txt, .pvo-ship__acts) { grid-column: 2 / -1; }
+  .pvo-ship__acts { justify-content: flex-start; }
+}
+
+/* ── Inventory (preview36 `dw-inventory`, design 8252–8290: `.inv-master-tabs`, `.inv-grid`, `.inv-card`, the restock line) ── */
+.pvo-inv { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pvo-inv__tabs { display: flex; flex-wrap: wrap; gap: 5px; padding-bottom: 4px; }
+.pvo-inv__tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border: 1px solid var(--rule); border-radius: 9px; cursor: pointer;
+  font: 600 11.5px var(--font-serif); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); background: var(--panel);
+  transition: transform var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+}
+.pvo-inv__tab i { font-style: normal; }
+.pvo-inv__tab span { font: 600 11.5px var(--font-mono); font-variant-numeric: tabular-nums; }
+.pvo-inv__tab:is(:hover, :focus-visible) { border-color: var(--accent); transform: translateY(-1px); }
+/* The current tab: preview36 computes white on a 16% navy wash, about 1.6:1; the solid navy keeps it legible. */
+.pvo-inv__tab.is-on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.pvo-inv__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pvo-inv__card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--rule); border-radius: 13px; transition: transform var(--dur-2) var(--ease); }
+.pvo-inv__card:hover { transform: translateY(-2px); }
+.pvo-inv__img { position: relative; display: grid; place-items: center; height: 90px; overflow: hidden; background: var(--inset); }
+.pvo-inv__img img { width: 100%; height: 100%; object-fit: cover; }
+.pvo-inv__img .lineart { max-height: 70px; }
+.pvo-inv__status {
+  position: absolute; top: 8px; right: 8px; padding: 2px 6px; border-radius: 5px; font: 700 9px var(--font-sans); letter-spacing: .03em;
+  color: var(--ink); background: color-mix(in srgb, var(--good-ink) 30%, var(--surface));
+}
+.pvo-inv__status.is-low { background: color-mix(in srgb, var(--highlight) 45%, var(--surface)); }
+.pvo-inv__status.is-out { color: var(--on-accent); background: var(--warn-ink); }
+.pvo-inv__body { display: flex; flex-direction: column; flex: 1 1 auto; padding: 10px; min-width: 0; }
+.pvo-inv__body > b { font: 700 12px/1.2 var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
+.pvo-inv__body > small { margin-top: 2px; font-size: 10.5px; color: var(--ink-label); overflow-wrap: anywhere; }
+.pvo-inv__stock {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--rule);
+  font-size: 10.5px;
+}
+.pvo-inv__stock span { min-width: 0; color: var(--ink-label); overflow-wrap: anywhere; }
+.pvo-inv__stock b { flex: 0 0 auto; font: 700 11.5px var(--font-mono); color: var(--ink-secondary); }
+.pvo-inv__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 8px; }
+/* "⚠ Restock needed": a soft ochre note after the cards. */
+.pvo-inv__restock {
+  margin: 0; padding: 9px 12px; font-size: 11.5px; line-height: 1.55; color: var(--ink-label);
+  background: color-mix(in srgb, var(--highlight) 6%, transparent); border: 1px solid color-mix(in srgb, var(--highlight) 20%, transparent); border-radius: 9px;
+}
+.pvo-inv__restock b { color: var(--highlight-ink); }
+.pvo-inv__restock a { font-weight: 600; color: var(--accent-hover); }
+@media (max-width: 1100px) { .pvo-inv__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .pvo-inv__grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Patterns (preview36 `dw-patterns`, design 8291–8330: `.patterns-grid`, `.pattern-card`, `.dlbtn`) ── */
+.pvo-pat { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pvo-pat .pvt__aside .tlib__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.pvo-pat .pvt__aside select { min-height: 33px; padding: 7px 11px; font: 400 12px var(--font-sans); color: var(--ink); background: var(--card); border: 1px solid var(--rule-soft); border-radius: 9px; }
+.pvo-pat__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin: 0; padding: 0; list-style: none; }
+/* The card: preview36's body sits on a dark wash that leaks through, putting its ochre line near 2:1 — kept on the ivory instead. */
+.pvo-pat__card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; transition: transform var(--dur-2) var(--ease); }
+.pvo-pat__card:hover { transform: translateY(-2px); }
+/* The drawing on grid paper (`.ph-img`). */
+.pvo-pat__img {
+  display: grid; place-items: center; height: 140px; overflow: hidden; background-color: var(--inset);
+  background-image: linear-gradient(color-mix(in srgb, var(--rule) 45%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--rule) 45%, transparent) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+.pvo-pat__img img { width: 100%; height: 100%; object-fit: cover; }
+.pvo-pat__img .lineart { max-height: 110px; }
+.pvo-pat__body { display: flex; flex-direction: column; gap: 2px; padding: 11px 12px; min-width: 0; }
+.pvo-pat__body b { font: 600 13.5px/1.25 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; }
+.pvo-pat__body small { font-size: 11px; color: var(--ink-label); overflow-wrap: anywhere; }
+.pvo-pat__foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding: 8px 12px;
+  font-size: 10.5px; color: var(--ink-label); border-top: 1px dashed var(--rule);
+}
+.pvo-pat__acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* `.dlbtn`: the green download chip. */
+.pvo-pat__dl {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 6px; text-decoration: none;
+  font: 700 10.5px var(--font-serif); color: var(--delta-up); background: color-mix(in srgb, var(--good-ink) 12%, transparent); border: 1px solid color-mix(in srgb, var(--good-ink) 30%, transparent);
+}
+.pvo-pat__dl:is(:hover, :focus-visible) { border-color: var(--good-ink); }
+@media (max-width: 1100px) { .pvo-pat__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .pvo-pat__grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Reports (preview36 `sec-report-page`, design 12081, 17767: `.g-grid` of `.g-card`s) — the card family the Resources screens reuse ── */
+.pvo-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pvo-cards > li { display: flex; min-width: 0; }
+/* `.g-card`: white, one soft rule, a 14px corner; the prussian edge on hover. */
+.pvo-card {
+  display: flex; flex-direction: column; align-items: flex-start; flex: 1 1 auto; min-width: 0; padding: 14px; text-align: left; text-decoration: none;
+  color: var(--ink); background: var(--card); border: 1px solid var(--rule-soft); border-radius: 14px;
+  transition: transform var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+}
+.pvo-card:is(:hover, :focus-visible) { border-color: var(--accent); transform: translateY(-2px); }
+.pvo-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; align-self: stretch; margin-bottom: 8px; }
+/* `.g-av.ochre`: the ochre disc with the report's sign. */
+.pvo-card__disc { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; font: 700 14px var(--font-sans); color: var(--on-accent); background: var(--highlight); }
+.pvo-card__title { font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.pvo-card__line { margin-top: 2px; font: 400 12px/1.4 var(--font-serif); color: var(--ink-tertiary); overflow-wrap: anywhere; }
+.pvo-card__line--quiet { font-family: var(--font-sans); font-size: 11px; }
+.pvo-card__go { margin-top: auto; padding-top: 10px; font: 700 11.5px var(--font-sans); color: var(--highlight-ink); }
+@media (max-width: 1100px) { .pvo-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pvo-cards { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Production House Directory (preview36 `sec-houses`, its final `houseCard` at 18049–18058: `.hc2`, `.hc-stats`, `.hc-pj`, `.hd-formats`) ── */
+.pvr-houses { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* The head's search (`.u-select`): the cool tint, one rule, a 10px corner. */
+.pvr-search {
+  width: 230px; max-width: 100%; min-height: 34px; padding: 8px 10px; font: 600 13px var(--font-sans); color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--accent) 4%, var(--card)); border: 1px solid var(--rule); border-radius: 10px;
+}
+.pvr-search::placeholder { color: var(--ink-tertiary); font-weight: 500; }
+.pvr-house__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
+.pvr-house__grid > li { display: flex; min-width: 0; }
+/* `.hc2`: white, a soft rule, an 18px corner, the prussian-to-ochre bar across the top; it lifts on hover. */
+.pvr-house {
+  position: relative; display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-width: 0; padding: 18px; overflow: hidden;
+  background: var(--card); border: 1px solid var(--rule-soft); border-radius: 18px; box-shadow: 0 2px 10px rgba(20, 35, 59, .06);
+  transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+}
+.pvr-house::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 5px; background: linear-gradient(90deg, var(--accent), var(--highlight)); }
+.pvr-house:hover { transform: translateY(-3px); box-shadow: 0 10px 26px rgba(20, 35, 59, .14); }
+.pvr-house__corner {
+  position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; text-decoration: none;
+  font: 800 13px var(--font-serif); color: var(--ink-secondary); border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--card));
+}
+.pvr-house__corner small { font-size: 10.5px; font-weight: 700; }
+.pvr-house__top { display: flex; align-items: center; gap: 12px; padding-right: 84px; min-width: 0; }
+.pvr-house__logo { display: grid; place-items: center; flex: 0 0 auto; width: 56px; height: 56px; border-radius: 16px; font: 700 19px var(--font-serif); color: var(--on-accent); background: var(--accent); }
+.pvr-house__who { min-width: 0; }
+.pvr-house__name { margin: 0 0 2px; font: 700 18px/1.25 var(--font-serif); overflow-wrap: anywhere; }
+.pvr-house__name a { color: var(--ink-secondary); text-decoration: none; }
+.pvr-house__name a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.pvr-house__place { margin: 0 0 2px; font-size: 12px; color: var(--muted); }
+.pvr-house__edit { padding: 0; border: 0; background: none; cursor: pointer; font: 600 11px var(--font-sans); color: var(--accent-hover); }
+.pvr-house__edit:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 2px; }
+/* `.hc-stats`: four figures on a prussian tint. */
+.pvr-house__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pvr-house__stat {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 8px 4px; text-align: center; border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--card));
+}
+.pvr-house__stat i { font-style: normal; font-size: 14px; }
+.pvr-house__stat b { font: 400 14px var(--font-sans); color: var(--ink-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pvr-house__stat small { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+/* `.hc-pj`: each production on an ochre edge; the house's count under them. */
+.pvr-house__projects { display: flex; flex-direction: column; gap: 6px; min-height: 52px; }
+.pvr-house__project {
+  display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: 12px; text-decoration: none; color: var(--ink);
+  background: color-mix(in srgb, var(--highlight) 9%, var(--card)); border-left: 3px solid var(--highlight); border-radius: 0 9px 9px 0;
+}
+.pvr-house__project b { font-weight: 700; overflow-wrap: anywhere; }
+.pvr-house__project span { flex: 0 1 auto; color: var(--muted); text-align: right; }
+.pvr-house__project:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: 2px; }
+.pvr-house__projects em { font-size: 12px; color: var(--ink-tertiary); }
+.pvr-house__count { font-size: 11px; color: var(--ink-tertiary); }
+.pvr-house__formats { display: flex; flex-wrap: wrap; gap: 4px; }
+.pvr-house__formats span { padding: 2px 7px; border-radius: 6px; font-size: 10.5px; color: var(--ink-body); background: var(--ground); }
+.pvr-house__acts { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; margin-top: auto; }
+.pvr-house__btn { justify-content: space-between; min-height: 36px; }
+/* `.go`: the arrow in a white disc. */
+.pvr-house__go { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 800 12px var(--font-serif); color: var(--ink-secondary); background: var(--card); }
+/* The add card (`.g-card.add`): dashed, the serif, centred. */
+.pvr-house__add {
+  display: grid; place-content: center; gap: 4px; width: 100%; min-height: 150px; padding: 14px; cursor: pointer; text-align: center;
+  font: 600 14px var(--font-serif); color: var(--ink-secondary); background: none; border: 1px dashed var(--rule); border-radius: 14px;
+  transition: border-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+}
+.pvr-house__add:is(:hover, :focus-visible) { border-color: var(--accent); transform: translateY(-2px); }
+.pvr-house__add small { font: 600 11.5px/1.55 var(--font-serif); color: var(--muted); }
+/* The directory's own table, folded under the cards. */
+.pvr-phx__body { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; }
+@media (max-width: 1100px) { .pvr-house__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .pvr-house__grid { grid-template-columns: minmax(0, 1fr); }
+  .pvr-house__top { padding-right: 0; flex-wrap: wrap; }
+  .pvr-house__corner { position: static; align-self: flex-end; }
+}
+@media (max-width: 400px) { .pvr-house__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ── Tailor Network (preview36 `sec-vendors-page`: `.char-lib-toolbar`, `.char-search`, `.tl-lib-grid`, `.tl-tile`) ── */
+.pvr-tlib .tlib__title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 600 22px/1.25 var(--font-serif); letter-spacing: -.015em; color: var(--ink-secondary); }
+.pvr-tlib .tlib__count { padding: 2px 8px; font: 600 10.5px var(--font-sans); color: var(--ink-secondary); background: var(--surface); border: 1px solid var(--rule); }
+.pvr-tlib .tlib__lede { margin-top: 2px; font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
+.pvr-tlib .tlib__search { min-height: 34px; padding: 7px 12px; gap: 6px; background: var(--panel); border-color: var(--rule); border-radius: 11px; }
+.pvr-tlib .tlib__search input { font-size: 13px; color: var(--ink-secondary); }
+.pvr-tlib .tlib__grid { gap: 13px; }
+.pvr-tlib .tlib__tile { background: var(--card); border-color: var(--rule); border-radius: 16px; }
+/* The kind where preview36 prints "✓ Verified" (`.tlt-verified`), with the standing a person set beside it. */
+.pvr-tile__badges { position: absolute; top: 10px; left: 10px; z-index: 1; display: flex; flex-wrap: wrap; gap: 5px; max-width: calc(100% - 140px); }
+.pvr-tile__kind { padding: 3px 8px; border-radius: 5px; font: 700 10px var(--font-sans); letter-spacing: .04em; color: var(--on-accent); background: color-mix(in srgb, var(--good-ink) 85%, transparent); }
+.pvr-tile__badges .tlib__standing { position: static; padding: 3px 8px; border-radius: 5px; font: 700 10px var(--font-sans); }
+.pvr-tlib .tlib__video {
+  width: 32px; height: 32px; font-size: 11px; color: var(--brand-ivory);
+  background: color-mix(in srgb, var(--brand-navy-deep) 60%, transparent); border: 1px solid color-mix(in srgb, var(--brand-ivory) 20%, transparent);
+}
+.pvr-tlib .tlib__name b { font: 600 17px/1.1 var(--font-serif); }
+.pvr-tlib .tlib__name small { margin-top: 2px; font-size: 11px; }
+.pvr-tlib .tlib__body { gap: 0; padding: 11px 13px; }
+/* The team's rating: the figure, then whose — no stars. */
+.pvr-tlib .tlib__rating { margin: 3px 0 6px; font: 400 10.5px var(--font-sans); color: var(--ink-label); }
+.pvr-tlib .tlib__rating b { font: 700 11px var(--font-mono); color: var(--ink-secondary); }
+.pvr-tlib .tlib__tagline { margin-bottom: 7px; font-size: 11.5px; line-height: 1.4; color: var(--ink-label); }
+/* `.tlt-meta`: Active · Done · days, spread across the tile. */
+.pvr-tile__meta { display: flex; justify-content: space-between; gap: 8px; font: 400 10.5px var(--font-sans); color: var(--ink-label); }
+.pvr-tile__meta b { font: 700 10.5px var(--font-mono); color: var(--ink-secondary); }
+/* `.svc-row.sm`: the workshop's services. */
+.pvr-tile__services { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.pvr-tile__services span { padding: 2px 7px; font-size: 11px; color: var(--ink-body); background: var(--card); border: 1px solid var(--rule); border-radius: 6px; }
+/* `.cat-tag`: its categories, each with a dot. */
+.pvr-tlib .tlib__tags { gap: 5px; padding: 0 13px 11px; }
+.pvr-tlib .tlib__tags span {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; font: 600 10px var(--font-sans); color: var(--ink-secondary);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-pill);
+}
+.pvr-tlib .tlib__tags span::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.pvr-tlib .tlib__tags span:nth-child(2)::before { background: var(--good-ink); }
+.pvr-tlib .tlib__tags span:nth-child(3)::before { background: var(--warn-ink); }
+.pvr-tlib .tlib__tags span:nth-child(4)::before { background: var(--highlight); }
+
+/* ── Articles & knowledge (preview36 layer 29: `.kn-head`, `.kn-tabs`, `.kn-bar`, `.kn-sub`, `.kn-az`, `.kn-fold`) ── */
+.pvr-kn { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* `.kn-head`: the sign on the soft ochre ground, the 26px title, one line. */
+.pvr-kn .pv-head__icon { width: 48px; height: 48px; border-radius: 14px; background: var(--count-bg); border: 0; }
+.pvr-kn .pv-head__line { margin-top: 3px; color: var(--ink-body); }
+/* `.kn-tabs`: a row of text tabs on one rule; the current one underlined. preview36's ochre is #c48a2c, about 2.5:1 on
+   the page — the deeper ochre keeps it legible. 9px a side and a 6px gap (preview36's 14 and 7) keep all seven on one
+   row at 1440; like preview36's own row, a narrower window scrolls the row inside itself rather than the page. */
+.pvr-kn__tabs { display: flex; flex-wrap: nowrap; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--rule-soft); }
+.pvr-kn__tab {
+  display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 10px 9px; margin-bottom: -1px; white-space: nowrap; text-decoration: none;
+  font: 600 13px var(--font-serif); color: var(--ink-body); border-bottom: 2px solid transparent;
+  transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+}
+.pvr-kn__tab i { font-style: normal; }
+.pvr-kn__tab b { padding: 0 7px; border-radius: var(--radius-pill); font: 900 11px var(--font-serif); color: var(--highlight-ink); background: var(--count-bg); font-variant-numeric: tabular-nums; }
+.pvr-kn__tab:is(:hover, :focus-visible) { color: var(--highlight-ink); }
+.pvr-kn__tab.is-on { color: var(--highlight-ink); border-bottom-color: var(--highlight); }
+/* `.kn-search`: one white pill across the page. */
+.pvr-kn__search { display: flex; align-items: center; gap: 8px; min-height: 43px; padding: 0 16px; background: var(--card); border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); }
+.pvr-kn__search input { flex: 1 1 auto; min-width: 0; padding: 12px 0; border: 0; background: transparent; font: 500 14px var(--font-sans); color: var(--ink-secondary); }
+.pvr-kn__search input:focus { outline: none; }
+.pvr-kn__search:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring); }
+/* `.kn-sub`: "Your collection", its counts, and the one action. */
+.pvr-kn__sub { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 16px 0 0; }
+.pvr-kn__sub h3 { margin: 0; font: 700 19px var(--font-sans); color: var(--ink); }
+.pvr-kn__sub small { font-size: 11.5px; color: var(--ink-body); }
+/* `.kn-az`: round letters; a letter with no folder is dimmed (and not pressable). */
+.pvr-kn__az { gap: 6px; margin: 6px 0 4px; }
+.pvr-kn__az .know__letter { min-width: 30px; height: 30px; padding: 1px 6px; border: 0; border-radius: var(--radius-pill); font: 600 12px var(--font-serif); color: var(--ink); background: var(--count-bg); }
+.pvr-kn__az .know__letter.is-on { color: var(--on-accent); background: var(--accent); }
+/* `.kn-fold`: a folder as a `.g-card` — white, the sign on the soft ochre, the serif name. */
+.pvr-kn__fold { gap: 0; padding: 14px; background: var(--card); border-color: var(--rule-soft); border-radius: 14px; transition: transform var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease); }
+.pvr-kn__fold:is(:hover, :focus-visible) { transform: translateY(-2px); }
+.pvr-kn__fi { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 10px; border-radius: 12px; font-size: 21px; background: var(--count-bg); }
+.know__card.pvr-kn__fold b { font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); }
+.know__card.pvr-kn__fold small { margin-top: 2px; font-size: 12px; color: var(--ink-tertiary); }
+.know__card.pvr-kn__fold small:last-child { font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
+
+/* ── Articles & knowledge · the folders, four to a row (`.g-grid`) ── */
+.pvr-kn__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1100px) { .pvr-kn__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pvr-kn__grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Clients (preview36 `dw-clients`, design 7632–7660: `.client-sub-tabs`, `.client-grid`, `.client-row`) ── */
+.pvr-clients { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* `.client-sub-tabs`: two tabs in a panel-coloured tray. The current one is solid green: preview36's is white on a faint
+   green wash, about 1.5:1. */
+.pvr-clients__tabs { display: inline-flex; flex-wrap: wrap; align-self: flex-start; gap: 3px; padding: 4px; background: var(--panel); border: 1px solid var(--rule); border-radius: 11px; }
+.pvr-clients__tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border: 0; border-radius: 8px; cursor: pointer;
+  font: 600 12px var(--font-serif); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); background: transparent;
+}
+.pvr-clients__tab i { font-style: normal; }
+.pvr-clients__tab.is-on { color: var(--on-accent); background: var(--good-ink); }
+.pvr-clients__num { padding: 1px 6px; border-radius: var(--radius-pill); font: 700 10px var(--font-serif); background: color-mix(in srgb, currentColor 14%, transparent); }
+.pvr-clients__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+/* `.client-row`: the initials on the ochre-to-prussian square, the name and its line, the pill, the figure at the right. */
+.pvr-client {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 11px;
+}
+.pvr-client__av {
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 11px; font: 800 13px var(--font-sans); color: var(--on-accent);
+  background: linear-gradient(135deg, var(--highlight), var(--accent)); border: 1px solid var(--rule-strong);
+}
+.pvr-client__who { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.pvr-client__name { font: 600 13px var(--font-serif); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.pvr-client__name:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 2px; }
+.pvr-client__who small { margin-top: 1px; font-size: 11px; line-height: 1.3; color: var(--ink-label); overflow-wrap: anywhere; }
+.pvr-client__pill {
+  margin-top: 3px; padding: 1px 6px; border-radius: 4px; font: 700 9px var(--font-sans); letter-spacing: .04em; text-transform: uppercase;
+  color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+/* The billed figure in `.cmeta`'s place: a small label over the figure in mono. */
+.pvr-client .ledger-figure { margin-left: 0; }
+.pvr-client .ledger-figure__label { font-size: 10.5px; color: var(--ink-label); }
+.pvr-client .ledger-figure__value { font: 700 11px var(--font-mono); color: var(--ink-secondary); }
+.pvr-client .ledger-figure__sub { font-size: 10px; color: var(--ink-tertiary); }
+@media (max-width: 1100px) { .pvr-clients__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .pvr-clients__grid { grid-template-columns: minmax(0, 1fr); }
+  .pvr-client { grid-template-columns: 46px minmax(0, 1fr); }
+  .pvr-client .ledger-figure { grid-column: 2; align-items: flex-start; text-align: left; }
+}
+
+/* ── Vendors (preview36 `dw-vendors`, design 8095–8250: `.vendor-cats-tabs`, `.vendor-detailed-grid`, `.vendor-detailed`) ── */
+.pvr-vend { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* `.vct`: each category a small panel-coloured tab with its sign and count; the current one solid navy (preview36's white
+   on a 16% navy wash is about 1.6:1). */
+.pvr-vend__tabs { display: flex; flex-wrap: wrap; gap: 5px; }
+.pvr-vend__tab {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid var(--rule); border-radius: 10px; cursor: pointer;
+  font: 600 12px var(--font-serif); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); background: var(--panel);
+  transition: border-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+}
+.pvr-vend__tab i { font-style: normal; }
+.pvr-vend__tab:is(:hover, :focus-visible) { border-color: var(--accent); transform: translateY(-1px); }
+.pvr-vend__tab.is-on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.pvr-vend__ct { padding: 1px 6px; border-radius: var(--radius-pill); font: 700 10px var(--font-serif); background: color-mix(in srgb, currentColor 12%, transparent); font-variant-numeric: tabular-nums; }
+.pvr-vend__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pvr-vend__card { min-width: 0; padding: 13px; background: var(--surface); border: 1px solid var(--rule); border-radius: 15px; }
+.pvr-vend__head { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 10px; }
+.pvr-vend__av { display: block; flex: 0 0 auto; width: 50px; height: 50px; overflow: hidden; border-radius: 12px; border: 1px solid var(--rule-strong); }
+/* The initials sized to the 50px square (a filled monogram is drawn for a 140px hero). */
+.pvr-vend__av .monogram { font-size: 17px; }
+.pvr-vend__who { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.pvr-vend__name { margin: 0; font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.pvr-vend__who small { margin-top: 1px; font-size: 11px; color: var(--ink-label); }
+.pvr-vend__pill {
+  margin-top: 5px; padding: 2px 7px; border-radius: 5px; font: 700 9.5px var(--font-sans); letter-spacing: .05em; text-transform: uppercase;
+  color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+/* `.vd-contact`: two columns between dashed rules. */
+.pvr-vend__contact {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 9px; padding: 9px 0;
+  font-size: 11px; color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); border-block: 1px dashed var(--rule);
+}
+.pvr-vend__contact > span { min-width: 0; overflow-wrap: anywhere; }
+.pvr-vend__contact a { color: inherit; }
+/* `.vd-history`: three small figures. */
+.pvr-vend__history { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.pvr-vend__h { min-width: 0; padding: 8px; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; }
+.pvr-vend__h span { display: block; font: 700 9.5px var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-label); }
+.pvr-vend__h b { display: block; margin-top: 2px; font: 600 13px var(--font-mono); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.pvr-vend__h b.is-green { color: var(--delta-up); }
+.pvr-vend__h b.is-none { font: 500 11px var(--font-sans); color: var(--ink-tertiary); }
+.pvr-vend__h small { display: block; font-size: 10px; color: var(--ink-tertiary); }
+.pvr-vend__acts { display: flex; gap: 5px; margin-top: 9px; }
+.pvr-vend__act {
+  flex: 1 1 0; padding: 6px 8px; text-align: center; text-decoration: none; border-radius: 7px;
+  font: 600 11px var(--font-serif); color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); border: 1px solid var(--rule);
+}
+.pvr-vend__act.is-primary { color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 15%, transparent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.pvr-vend__act:is(:hover, :focus-visible) { border-color: var(--accent); }
+@media (max-width: 900px) { .pvr-vend__grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) {
+  .pvr-vend__contact { grid-template-columns: minmax(0, 1fr); }
+  .pvr-vend__history { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── Image workspace (preview36 `sec-imgws`, design 18238–18270: the `.u-head` with `.iw-cred`, `.iw-wrap`, its `.u-panel`s) ── */
+/* Two columns — the library and the work — with what was made, and the saved briefs, across the page under them. */
+.pvr-iw .iws__wrap { grid-template-columns: 270px minmax(0, 1fr); gap: 14px; }
+.pvr-iw .iws__briefs, .pvr-iw .iws__out { grid-column: 1 / -1; }
+.pvr-iw .iws__panel { padding: 18px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); }
+/* The panels' titles (`.u-panel h4`): small caps in Inter, a quiet hint beside. "Generated" keeps the serif, as preview36's. */
+.pvr-iw .iws__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font: 400 14px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-secondary); }
+.pvr-iw .iws__title small { font: 500 11.5px var(--font-sans); letter-spacing: normal; text-transform: none; color: var(--ink-label); }
+.pvr-iw :is(.iws__out, .iws__briefs) .iws__title { font: 600 16px var(--font-serif); letter-spacing: -.01em; text-transform: none; }
+/* `.iw-cred`: a white card, the figure over its words. */
+.pvr-iw .iws__cred { flex-direction: column; align-items: center; gap: 0; padding: 8px 16px; background: var(--card); border: 0; border-radius: 14px; }
+.pvr-iw .iws__cred b { font: 400 14px var(--font-sans); color: var(--ink-secondary); }
+.pvr-iw .iws__cred small { font-size: 11.5px; color: var(--ink-label); }
+/* `.iw-ref`: a quiet rounded area to drop a picture on; the edge shows only while one is dragged over. */
+.pvr-iw .iws__ref { min-height: 260px; border-radius: 16px; border-color: transparent; background: color-mix(in srgb, var(--card) 70%, var(--inset)); }
+.pvr-iw .iws__ref.is-over { border-color: var(--accent); }
+.pvr-iw .iws__final { font-size: 12px; background: var(--inset); }
+@media (max-width: 900px) { .pvr-iw .iws__wrap { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Content Types (preview36 `sec-content`, layer 36: `.in-add`, `.kn-chips`, `.in-grid`, `.in-card`, `.in-ph`, `.in-pl`) ── */
+.pvi-board { gap: 10px; }
+/* `.in-add`: the add row on one white card. */
+.pvi-board .insp__add { padding: 10px; background: var(--card); border: 0; border-radius: 14px; }
+.pvi-board .insp__add .phx__input {
+  min-height: 33px; padding: 8px 10px; font-size: 12.5px; color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--accent) 4%, var(--card)); border-color: transparent; border-radius: 10px;
+}
+/* `.kn-chips`: white pills, the chosen one navy; the search at the row's end. */
+.pvi-board .know__chip { padding: 6px 13px; font: 600 12px var(--font-serif); color: var(--ink-body); background: var(--card); border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); }
+.pvi-board .know__chip.is-on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.pvi-board .know__chip-n { opacity: 1; }
+.pvi-board .insp__search {
+  flex: 0 1 180px; min-height: 34px; padding: 8px 10px; font: 600 13px var(--font-sans); color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--accent) 4%, var(--card)); border: 1px solid var(--rule); border-radius: 10px;
+}
+/* `.in-grid` of `.in-card`s: four to a row, white, a 16px corner, the media on top. */
+.pvi-board .know__grid--media { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.pvi-board .know__media {
+  gap: 0; padding: 0; overflow: hidden; background: var(--card); border: 0; border-radius: 16px; box-shadow: var(--shadow-1);
+  transition: transform var(--dur-2) var(--ease);
+}
+.pvi-board .know__media:hover { transform: translateY(-2px); }
+/* Each site its tint — from the app's own colours, as the design system holds no brand colours. */
+.pvi-board .know__media { --pvi-tint: var(--ink-tertiary); }
+.pvi-board .know__media:is([data-platform="Instagram"], [data-platform="YouTube"]) { --pvi-tint: var(--warn-ink); }
+.pvi-board .know__media:is([data-platform="LinkedIn"], [data-platform="Facebook"]) { --pvi-tint: var(--accent-hover); }
+.pvi-board .know__media[data-platform="Upload"] { --pvi-tint: var(--good-ink); }
+/* `.in-ph`: the sign, large, over the site's name. */
+.pvi-board .pvi-ph {
+  display: grid; place-content: center; justify-items: center; gap: 4px; width: 100%; height: 153px; border-radius: 0;
+  color: var(--pvi-tint); background: color-mix(in srgb, var(--pvi-tint) 12%, var(--card));
+}
+.pvi-ph b { font: 700 34px/1.2 var(--font-sans); }
+.pvi-ph small { font: 700 11.5px var(--font-sans); color: inherit; }
+.pvi-card__body { display: flex; flex-direction: column; gap: 6px; padding: 12px; min-width: 0; }
+.pvi-card__body > b { font: 400 14px/1.25 var(--font-sans); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.pvi-card__body > small { font-size: 11.5px; color: var(--ink-label); }
+/* `.in-pl`: the site's pill. */
+.pvi-board .pvi-pill { padding: 2px 10px; border: 0; border-radius: var(--radius-pill); font: 800 10.5px var(--font-sans); color: var(--pvi-tint); background: color-mix(in srgb, var(--pvi-tint) 12%, var(--card)); }
+@media (max-width: 1100px) { .pvi-board .know__grid--media { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pvi-board .know__grid--media { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── the block's last rule: nothing of it moves under reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  .pvo-new__menu { animation: none; }
+  .pvo-new__choice { transition: none; }
+  .pvo-new__choice:is(:hover, :focus-visible) { transform: none; }
+  .pvo-inv__tab, .pvo-inv__card { transition: none; }
+  .pvo-inv__tab:is(:hover, :focus-visible), .pvo-inv__card:hover { transform: none; }
+  .pvo-pat__card { transition: none; }
+  .pvo-pat__card:hover { transform: none; }
+  .pvo-card { transition: none; }
+  .pvo-card:is(:hover, :focus-visible) { transform: none; }
+  .pvr-house, .pvr-house__add { transition: none; }
+  .pvr-house:hover, .pvr-house__add:is(:hover, :focus-visible) { transform: none; }
+  .pvr-kn__tab, .pvr-kn__fold { transition: none; }
+  .pvr-kn__fold:is(:hover, :focus-visible) { transform: none; }
+  .pvr-vend__tab { transition: none; }
+  .pvr-vend__tab:is(:hover, :focus-visible) { transform: none; }
+  .pvi-board .know__media { transition: none; }
+  .pvi-board .know__media:hover { transform: none; }
+}

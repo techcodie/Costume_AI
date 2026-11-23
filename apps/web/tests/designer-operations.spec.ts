@@ -69,9 +69,12 @@ test.describe('billing', () => {
   test('a fresh org: the summary, the lists and expenses say nothing is recorded — no zeros', async ({ page, context }) => {
     await signedIn(page, context, 'dop-fresh');
     await page.goto('/designer/billing');
-    await expect(page.getByTestId('billing-summary-empty')).toBeVisible();
+    // preview36's tiles head every tab; a money tile with nothing recorded says so.
+    await expect(page.getByTestId('billing-tile-money-out')).toContainText('None yet');
     await expect(page.getByTestId('purchase-bills-empty')).toBeVisible();
     await page.getByTestId('billing-tab-expenses').click();
+    // The year's billed, expenses and net moved to the Expenses tab when preview36's tiles took their place.
+    await expect(page.getByTestId('billing-summary-empty')).toBeVisible();
     await expect(page.getByTestId('expenses-invoices-empty')).toBeVisible();
     await expect(page.getByTestId('expenses-cashflow-empty')).toBeVisible();
   });
@@ -84,8 +87,8 @@ test.describe('billing', () => {
     await expect(page.locator(`[data-testid="purchase-bill"][data-bill="${overdueId}"]`)).toHaveAttribute('data-status', 'overdue');
     await expect(page.locator(`[data-testid="purchase-bill"][data-bill="${pendingId}"]`)).toHaveAttribute('data-status', 'pending');
     await expect(page.getByTestId('purchase-bills-filter-overdue')).toContainText('1');
-    // 20,000 + 100,000 minor = ₹1,200 expenses this year
-    await expect(page.getByTestId('billing-expenses-INR')).toContainText('₹1,200');
+    // 20,000 + 100,000 minor = ₹1,200 paid out: preview36's Money out tile.
+    await expect(page.getByTestId('billing-tile-money-out')).toContainText('₹1,200');
 
     await page.getByTestId(`purchase-bill-pay-${pendingId}`).click();
     await expect(page.locator(`[data-testid="purchase-bill"][data-bill="${pendingId}"]`)).toHaveAttribute('data-status', 'paid');
@@ -98,6 +101,8 @@ test.describe('billing', () => {
     await expect(page.getByTestId(`voucher-open-${pendingId}`)).toHaveAttribute('href', `/budget/voucher/${pendingId}?script=${scriptId}`);
 
     await page.getByTestId('billing-tab-expenses').click();
+    // The year's expenses, beside the quarter's (moved here from the head).
+    await expect(page.getByTestId('billing-expenses-INR')).toContainText('₹1,200');
     await expect(page.locator('[data-testid="expenses-invoices"] [data-category="tailor"]')).toContainText('₹1,000');
     await expect(page.locator('[data-testid="expenses-invoices"] [data-category="unassigned"]')).toContainText('₹200');
   });
@@ -225,7 +230,7 @@ test('at 390px nothing scrolls sideways on the Operations screens', async ({ pag
     '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns']) {
     await page.goto(route);
     await expect(page.getByTestId('designer-home')).toBeVisible();
-    await expect(page.getByTestId('billing-summary').or(page.getByTestId('designer-vendors')).or(page.getByTestId('shipments-across'))
+    await expect(page.getByTestId('billing-tiles').or(page.getByTestId('designer-vendors')).or(page.getByTestId('shipments-across'))
       .or(page.getByTestId('inventory')).or(page.getByTestId('patterns')).first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(0);
