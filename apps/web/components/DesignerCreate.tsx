@@ -465,7 +465,11 @@ export function MeasurementsLibrary(): React.ReactElement {
   if (people === null) return <p className="tprof__muted" aria-busy="true">Loading…</p>;
   return (
     <div className="dcreate__split" data-testid="mlib" data-hydrated={hydrated ? 'true' : 'false'}>
-      <PeopleList people={people} selected={selected} onSelect={(k) => { setSelected(k); setError(null); }} testid="mlib" />
+      {/* preview36's "Measurement Profiles" card (`dw-mlib`): its navy head over the people. */}
+      <div className="dstudio-mlib__profiles">
+        <h3 className="dstudio-mlib__head">Measurement Profiles</h3>
+        <PeopleList people={people} selected={selected} onSelect={(k) => { setSelected(k); setError(null); }} testid="mlib" />
+      </div>
       <div className="dhome__stack">
         {categories.length === 0 ? null : (
           <div className="tlib__chips" aria-label="Spec categories" data-testid="mlib-categories">

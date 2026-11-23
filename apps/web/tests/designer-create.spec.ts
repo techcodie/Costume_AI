@@ -77,6 +77,9 @@ test.describe('measurements library', () => {
     const { characterId, performerId } = await people(org);
     await page.goto('/designer/measurements');
     await expect(page.getByTestId('mlib')).toHaveAttribute('data-hydrated', 'true');
+    // preview36's "Measurement Profiles" card holds the people.
+    await expect(page.locator('.dstudio-mlib__profiles').getByRole('heading', { level: 3 })).toHaveText('Measurement Profiles');
+    await expect(page.locator(`.dstudio-mlib__profiles [data-testid="mlib-person"][data-person="character:${characterId}"]`)).toHaveCount(1);
 
     await page.locator(`[data-testid="mlib-person"][data-person="character:${characterId}"]`).click();
     await expect(page.getByTestId('mlib-updated')).toContainText('Never measured');
