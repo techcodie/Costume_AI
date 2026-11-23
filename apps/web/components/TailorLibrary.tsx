@@ -11,11 +11,17 @@
  *
  * Today's directory table is one toggle away, unchanged, with its standing and
  * retirement controls; the choice is remembered in this browser.
+ *
+ * Drawn as preview36's Tailor Network (`sec-vendors-page`: `.char-lib-toolbar`,
+ * `.tl-tile`): the kind on the picture where preview36 prints "✓ Verified" (a
+ * badge nobody earned is not printed), the team's rating as a figure — no stars:
+ * Update 3 took star ratings out everywhere — then "Active · Done · days", the
+ * workshop's services and its categories.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { CATEGORIES, KIND_LABEL, downloadCsv, teamRating, type TailorVendor } from '../lib/tailors';
+import { CATEGORIES, KIND_LABEL, downloadCsv, type TailorVendor } from '../lib/tailors';
 import { COMPARE_MAX, CompareBar, CompareDialog } from './CompareWorkshops';
 import { LineArt } from './LineArt';
 import { Monogram } from './Monogram';
@@ -107,7 +113,7 @@ export function TailorLibrary({ assigned }: {
       v.stats.deliveredOrders, v.stats.avgTurnaroundDays, v.stats.reviewAverage, v.stats.reviewCount, v.tags.join('; ')]));
 
   return (
-    <div className="tlib" data-testid="tailor-library">
+    <div className="tlib pvr-tlib" data-testid="tailor-library">
       <div className="tlib__toolbar">
         <div className="tlib__heading">
           <h2 className="tlib__title">
@@ -183,12 +189,8 @@ export function TailorLibrary({ assigned }: {
 
           <div className="tlib__grid">
             {shown.map((v) => {
-              const rating = teamRating(v.stats);
-              const meta = [
-                v.stats.activeOrders > 0 ? `Active ${v.stats.activeOrders}` : null,
-                v.stats.deliveredOrders > 0 ? `Delivered ${v.stats.deliveredOrders}` : null,
-                v.stats.avgTurnaroundDays === null ? null : `~${Math.round(v.stats.avgTurnaroundDays)} days`,
-              ].filter((x): x is string => x !== null);
+              const reviews = v.stats.reviewAverage === null || v.stats.reviewCount === 0 ? null : v.stats.reviewCount;
+              const days = v.stats.avgTurnaroundDays === null ? null : Math.round(v.stats.avgTurnaroundDays);
               const cover = covers[v.id] ?? null;
               const standing = v.standing === 'preferred'
                 ? `Preferred — set by ${v.standingSetBy ?? 'a member'}` : null;
@@ -207,24 +209,39 @@ export function TailorLibrary({ assigned }: {
                       {cover === null ? <Monogram name={v.name} size="fill" /> : (
                         <img src={cover} alt="" className="tlib__cover" />
                       )}
-                      {standing === null ? null : (
-                        <span className="tlib__standing" title={standing} aria-label={standing}>Preferred</span>
-                      )}
+                      <span className="pvr-tile__badges">
+                        <span className="pvr-tile__kind">{KIND_LABEL[v.kind] ?? v.kind}</span>
+                        {standing === null ? null : (
+                          <span className="tlib__standing" title={standing} aria-label={standing}>Preferred</span>
+                        )}
+                      </span>
                       {v.videoUrl === null ? null : (
                         <span className="tlib__video" title="Workshop video linked" aria-label="Workshop video linked">▶</span>
                       )}
                       <div className="tlib__name">
                         <b>{v.name}</b>
-                        {v.city === null ? null : <small>{v.city}</small>}
+                        {v.city === null ? null : <small><span aria-hidden="true">📍 </span>{v.city}</small>}
                       </div>
                     </div>
                     <div className="tlib__body">
-                      <p className="tlib__rating" data-testid="tlib-rating">{rating ?? 'No reviews yet'}</p>
+                      <p className="tlib__rating" data-testid="tlib-rating">
+                        {reviews === null || v.stats.reviewAverage === null ? 'No reviews yet' : (
+                          <><b>{v.stats.reviewAverage.toFixed(1)} of 5</b><span> · {reviews} review{reviews === 1 ? '' : 's'} by your team</span></>
+                        )}
+                      </p>
                       {v.tagline === null ? null : <p className="tlib__tagline">{v.tagline}</p>}
-                      {meta.length === 0 ? null : <p className="tlib__meta" data-testid="tlib-meta">{meta.join(' · ')}</p>}
+                      {/* preview36's `.tlt-meta`: Active · Done · days, each a figure read from the workshop's orders. */}
+                      <p className="tlib__meta pvr-tile__meta" data-testid="tlib-meta">
+                        <span>Active <b>{v.stats.activeOrders}</b></span>
+                        <span>Done <b>{v.stats.deliveredOrders}</b></span>
+                        {days === null ? null : <span>{days} day{days === 1 ? '' : 's'}</span>}
+                      </p>
+                      {v.services.length === 0 ? null : (
+                        <div className="pvr-tile__services">{v.services.slice(0, 4).map((x) => <span key={x}>{x}</span>)}</div>
+                      )}
                     </div>
                     {v.tags.length === 0 ? null : (
-                      <div className="tlib__tags">{v.tags.slice(0, 3).map((t) => <span key={t}>{t}</span>)}</div>
+                      <div className="tlib__tags">{v.tags.slice(0, 4).map((t) => <span key={t}>{t}</span>)}</div>
                     )}
                   </Link>
                 </div>

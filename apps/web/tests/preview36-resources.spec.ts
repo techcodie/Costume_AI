@@ -79,3 +79,22 @@ test('Production House Directory: the head and search, and a card\'s four figure
   await expect(page.getByTestId('phx-manage')).not.toHaveAttribute('open', '');
   await expect(page.getByTestId('phx-table')).not.toBeVisible();
 });
+
+test('Tailor Network: each tile carries its kind, the team\'s rating as a figure, Active · Done, services and categories', async ({ page, context }) => {
+  const org = await signedIn(page, context, 'p36-tailors');
+  const vendorId = await withSql(async (sql) => {
+    const [v] = await sql<{ id: string }[]>`
+      insert into vendors (org_id, name, kind, city, tagline, created_by)
+      values (${org.orgId}, 'Needle Row', 'tailor', 'Mumbai', 'Period coats and ageing', ${org.userId}::uuid) returning id`;
+    return v?.id ?? '';
+  });
+  await page.goto('/vendors');
+  const tile = page.locator(`[data-testid="tlib-tile"][data-vendor="${vendorId}"]`);
+  await expect(tile).toContainText('Needle Row');
+  await expect(tile.locator('.pvr-tile__kind')).toHaveText('Tailor');
+  await expect(tile.getByTestId('tlib-rating')).toHaveText('No reviews yet');
+  // Orders read as figures — none yet is 0, as counted.
+  await expect(tile.getByTestId('tlib-meta')).toHaveText('Active 0Done 0');
+  // No star glyphs: Update 3 took star ratings out everywhere.
+  await expect(page.getByTestId('tailor-library')).not.toContainText('★');
+});
