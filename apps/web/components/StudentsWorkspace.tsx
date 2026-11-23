@@ -35,18 +35,36 @@ async function getJson<T>(url: string): Promise<T | null> {
 
 export interface Overview { displayName: string | null; email: string; school: string | null; programme: string | null; activeAssignments: number; studyBoards: number; unread: number }
 
+/**
+ * preview36's hero over a student's Budgeting, Community, Chat and Fashion
+ * Laws (`.sw-hero`, design 9330; its student layer fills it at 16414–16417):
+ * a welcome by first name, one line, badges, and the student's name and
+ * programme. Only what is saved: the school and programme from the student's
+ * settings, real counts of active assignments and study boards — no GPA, no
+ * photograph, nothing claimed about a model.
+ */
 export function StudentHero(): React.ReactElement {
   const [o, setO] = useState<Overview | null>(null);
   useEffect(() => { void getJson<Overview>('/api/students/overview').then(setO); }, []);
-  if (o === null) return <section className="shero" aria-busy="true" data-testid="student-hero"><p className="tprof__muted">Loading…</p></section>;
+  if (o === null) return <section className="stuhero" aria-busy="true" data-testid="student-hero"><p className="stuhero__line">Loading…</p></section>;
+  const name = o.displayName ?? o.email.split('@')[0] ?? o.email;
+  const first = name.trim().split(/\s+/)[0] ?? name;
+  const where = [o.school, o.programme].filter((x): x is string => x !== null);
   return (
-    <section className="shero" data-testid="student-hero">
-      <h2 className="shero__hello">Welcome back, <em data-testid="student-hero-name">{o.displayName ?? o.email.split('@')[0]}</em></h2>
-      <p className="tprof__muted">Your coursework, references and class in one place — built on the same tools productions use.</p>
-      {o.school === null && o.programme === null ? null : <p data-testid="student-hero-school">{[o.programme, o.school].filter((x) => x !== null).join(' · ')}</p>}
-      <div className="tlib__chips">
-        <span className="tprof__chip" data-testid="student-hero-assignments">{plural(o.activeAssignments, 'active assignment')}</span>
-        <span className="tprof__chip" data-testid="student-hero-boards">{plural(o.studyBoards, 'study board')}</span>
+    <section className="stuhero" data-testid="student-hero">
+      <div className="stuhero__text">
+        <h2 className="stuhero__hello">Welcome back, <em data-testid="student-hero-first">{first}</em></h2>
+        <p className="stuhero__line">Your costume design learning space — assignments from your teachers, study boards, libraries to explore, and your class to talk to.</p>
+        <div className="stuhero__badges">
+          {where.length === 0 ? null : <span className="stuhero__badge" data-testid="student-hero-school"><span aria-hidden="true">🎓</span> {where.join(' · ')}</span>}
+          <span className="stuhero__badge"><span aria-hidden="true">📚</span> <span data-testid="student-hero-assignments">{plural(o.activeAssignments, 'active assignment')}</span></span>
+          <span className="stuhero__badge"><span aria-hidden="true">📌</span> <span data-testid="student-hero-boards">{plural(o.studyBoards, 'study board')}</span></span>
+        </div>
+      </div>
+      <div className="stuhero__who">
+        <Monogram name={name} size="lg" />
+        <b data-testid="student-hero-name">{name}</b>
+        {o.programme === null ? null : <small>{o.programme}</small>}
       </div>
     </section>
   );
@@ -452,22 +470,74 @@ export function StudyLibrary({ kind }: { kind: 'prints' | 'styles' }): React.Rea
 /* ── community ──────────────────────────────────────────────────────────── */
 
 interface Group { id: string; name: string; description: string | null; members: number; joined: boolean; posts: number }
-interface Post { id: string; groupId: string | null; groupName: string | null; kind: string; body: string; author: string; createdAt: string; likes: number; liked: boolean; imageUrl: string | null; comments: { id: string; body: string; author: string }[] }
+interface Post {
+  id: string; groupId: string | null; groupName: string | null; kind: string; body: string; author: string; createdAt: string;
+  authorSchool?: string | null; authorProgramme?: string | null;
+  likes: number; liked: boolean; imageUrl: string | null; comments: { id: string; body: string; author: string }[];
+}
+type Discover = 'recommended' | 'trending' | 'mine';
+type Feed = 'recent' | 'hot' | 'question' | 'showcase';
+/* "Your groups", not preview36's "Your Schools": a group here is a class's own, and nothing ties a group to a school. */
+const DISCOVER_LABEL: Record<Discover, string> = { recommended: 'Recommended', trending: 'Trending', mine: 'Your groups' };
+const FEED_LABEL: Record<Feed, string> = { recent: 'Recent', hot: 'Hot 🔥', question: 'Question', showcase: 'Showcase' };
+const KIND_LABEL: Record<string, string> = { showcase: 'Showcase', question: 'Question', discussion: 'Discussion' };
+/** "Recent" activity is the last fortnight's: what Trending and Hot are counted over. */
+const RECENT_MS = 14 * 86_400_000;
 
+/** "2 hours ago", as preview36's feed writes it, from the post's own time. */
+function ago(iso: string, now: number): string {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60); if (m < 60) return `${plural(m, 'minute')} ago`;
+  const h = Math.round(m / 60); if (h < 24) return `${plural(h, 'hour')} ago`;
+  const d = Math.round(h / 24); if (d === 1) return 'Yesterday';
+  return d < 30 ? `${d} days ago` : new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+const isRecent = (p: Post, now: number): boolean => now - new Date(p.createdAt).getTime() <= RECENT_MS;
+const heat = (p: Post): number => p.likes + p.comments.length;
+
+/** The groups a Discover chip shows: every group, the ones you have not joined first (most members first); the fortnight's busiest; or your own. */
+function discoverGroups(groups: readonly Group[], posts: readonly Post[], chip: Discover, now: number): Group[] {
+  if (chip === 'mine') return groups.filter((g) => g.joined);
+  if (chip === 'recommended') return [...groups].sort((a, b) => Number(a.joined) - Number(b.joined) || b.members - a.members || a.name.localeCompare(b.name));
+  const recentIn = (g: Group): number => posts.filter((p) => p.groupId === g.id && isRecent(p, now)).length;
+  return groups.filter((g) => recentIn(g) > 0).sort((a, b) => recentIn(b) - recentIn(a) || a.name.localeCompare(b.name));
+}
+
+/** The posts a feed chip shows: newest first, the fortnight's most liked and answered, or one kind. */
+function feedPosts(posts: readonly Post[], chip: Feed, now: number): Post[] {
+  if (chip === 'question' || chip === 'showcase') return posts.filter((p) => p.kind === chip);
+  if (chip === 'hot') return posts.filter((p) => isRecent(p, now) && heat(p) > 0).sort((a, b) => heat(b) - heat(a));
+  return [...posts];
+}
+
+/**
+ * Community as preview36 draws it (`#sw-community`, design 9789): Discover
+ * Communities — Recommended, Trending, Your groups — then From Your
+ * Communities — Recent, Hot, Question, Showcase. Every figure is a count of
+ * real rows: members, posts, likes, comments. Recommended lists every group,
+ * the ones you have not joined first; Trending and Hot rank by the last fortnight's posts,
+ * likes and comments; nothing is labelled "active" or verified.
+ */
 export function Community(): React.ReactElement {
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
-  const [kind, setKind] = useState<'recent' | 'question' | 'showcase'>('recent');
+  const [discover, setDiscover] = useState<Discover>('recommended');
+  const [feed, setFeed] = useState<Feed>('recent');
   const [draft, setDraft] = useState({ kind: 'discussion', body: '', groupId: '' });
   const [file, setFile] = useState<File | null>(null);
   const [newGroup, setNewGroup] = useState('');
   const [comment, setComment] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
   const load = useCallback(async () => {
-    const [g, p] = await Promise.all([getJson<{ groups: Group[] }>('/api/community/groups'), getJson<{ posts: Post[] }>(`/api/community/posts${kind === 'recent' ? '' : `?kind=${kind}`}`)]);
+    const [g, p] = await Promise.all([getJson<{ groups: Group[] }>('/api/community/groups'), getJson<{ posts: Post[] }>('/api/community/posts')]);
     setGroups(g?.groups ?? []); setPosts(p?.posts ?? []);
-  }, [kind]);
+  }, []);
   useEffect(() => { void load(); }, [load]);
+  const discovered = useMemo(() => discoverGroups(groups ?? [], posts ?? [], discover, now), [groups, posts, discover, now]);
+  const shown = useMemo(() => feedPosts(posts ?? [], feed, now), [posts, feed, now]);
   const post = async (): Promise<void> => {
     if (draft.body.trim() === '') { setError('Write something first.'); return; }
     const body: Record<string, unknown> = { kind: draft.kind, body: draft.body.trim(), groupId: draft.groupId || null };
@@ -480,10 +550,54 @@ export function Community(): React.ReactElement {
     const r = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
     if (!r.ok) setError(await errorOf(r, 'Not saved.')); else await load();
   };
+  const emptyDiscover = discover === 'mine' ? 'You have not joined a group yet.' : discover === 'trending' ? 'No group has a post from the last two weeks.'
+    : 'No groups yet — start one below.';
   return (
-    <div className="dcreate__split dcreate__split--wide" data-testid="community">
-      <div className="dhome__stack">
-        <section className="tprof__panel" data-testid="community-composer">
+    <div className="stu" data-testid="community">
+      <section className="stucomm__section" data-testid="community-groups">
+        <div className="stucomm__bar">
+          <h3 className="stucomm__title">Discover Communities</h3>
+          <div className="stucomm__chips" role="group" aria-label="Discover communities">
+            {(Object.keys(DISCOVER_LABEL) as Discover[]).map((k) => (
+              <button key={k} type="button" className={`stucomm__chip${discover === k ? ' is-current' : ''}`} aria-pressed={discover === k}
+                data-testid={`community-discover-${k}`} onClick={() => setDiscover(k)}>{DISCOVER_LABEL[k]}</button>
+            ))}
+          </div>
+        </div>
+        {groups === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : discovered.length === 0 ? <p className="stu__empty" data-testid="community-discover-empty">{emptyDiscover}</p> : (
+          <ul className="stucomm__groups">
+            {discovered.map((g) => (
+              <li key={g.id} className="stucomm__group" data-testid="community-group" data-group={g.id}>
+                <strong className="stucomm__group-name">{g.name}</strong>
+                {g.description === null ? null : <p className="stucomm__group-desc">{g.description}</p>}
+                <div className="stucomm__group-foot">
+                  <span className="stucomm__count" data-testid={`group-members-${g.id}`}>{plural(g.members, 'member')}</span>
+                  <span className="stucomm__count" data-testid={`group-posts-${g.id}`}>{plural(g.posts, 'post')}</span>
+                  {g.joined ? <span className="stu__badge stu__badge--ok" data-testid={`group-joined-${g.id}`}>Joined</span> : null}
+                  <button type="button" className="button button--ghost button--sm stucomm__join" data-testid={`group-join-${g.id}`}
+                    onClick={() => { void act(`/api/community/groups/${g.id}/join`, g.joined ? 'DELETE' : 'POST'); }}>{g.joined ? 'Leave' : 'Join'}</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="tlib__form-row stucomm__new">
+          <input className="phx__input" placeholder="Start a group" aria-label="New group name" maxLength={80} value={newGroup} data-testid="group-new-name" onChange={(e) => setNewGroup(e.target.value)} />
+          <button type="button" className="button button--ghost button--sm" data-testid="group-new" onClick={() => { void act('/api/community/groups', 'POST', { name: newGroup }).then(() => setNewGroup('')); }}>Create</button>
+        </div>
+      </section>
+
+      <section className="stucomm__section" data-testid="community-feed">
+        <div className="stucomm__bar">
+          <h3 className="stucomm__title">From Your Communities</h3>
+          <div className="stucomm__chips" role="group" aria-label="Feed">
+            {(Object.keys(FEED_LABEL) as Feed[]).map((k) => (
+              <button key={k} type="button" className={`stucomm__chip${feed === k ? ' is-current' : ''}`} aria-pressed={feed === k}
+                data-testid={`community-chip-${k}`} onClick={() => setFeed(k)}>{FEED_LABEL[k]}</button>
+            ))}
+          </div>
+        </div>
+        <div className="stucomm__post stucomm__composer" data-testid="community-composer">
           <textarea className="phx__input" rows={3} maxLength={4000} placeholder="Share work, ask the class, start a discussion" aria-label="Post" value={draft.body}
             data-testid="community-body" onChange={(e) => setDraft((d) => ({ ...d, body: e.target.value }))} />
           <div className="tlib__form-row">
@@ -497,54 +611,45 @@ export function Community(): React.ReactElement {
             <button type="button" className="button button--primary button--sm" data-testid="community-post" onClick={() => { void post(); }}>Post</button>
           </div>
           {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
-        </section>
-        <div className="tlib__chips" role="group" aria-label="Feed">
-          {(['recent', 'question', 'showcase'] as const).map((k) => (
-            <button key={k} type="button" className={`tlib__chip${kind === k ? ' is-current' : ''}`} aria-pressed={kind === k} data-testid={`community-chip-${k}`} onClick={() => setKind(k)}>
-              {k === 'recent' ? 'Recent' : k === 'question' ? 'Questions' : 'Showcase'}
-            </button>
-          ))}
         </div>
-        {posts === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : posts.length === 0 ? <p className="tlib__empty" data-testid="community-empty">No posts yet.</p> : (
-          <ul className="dhome__stack scomm__feed">
-            {posts.map((p) => (
-              <li key={p.id} className="tprof__panel" data-testid="community-post-item" data-post={p.id}>
-                <p className="tprof__muted">{p.author} · {p.kind}{p.groupName === null ? '' : ` · ${p.groupName}`} · {p.createdAt.slice(0, 10)}</p>
-                <p>{p.body}</p>
-                {p.imageUrl === null ? null : <img className="scomm__image" src={p.imageUrl} alt="" />}
-                <div className="tlib__actions">
-                  <button type="button" className="button button--ghost button--sm" aria-pressed={p.liked} data-testid={`like-${p.id}`} onClick={() => { void act(`/api/community/posts/${p.id}/react`); }}>
-                    {p.liked ? 'Liked' : 'Like'} · <span data-testid={`likes-${p.id}`}>{p.likes}</span>
-                  </button>
-                  <span className="tprof__muted" data-testid={`comments-${p.id}`}>{plural(p.comments.length, 'comment')}</span>
-                </div>
-                <ul>{p.comments.map((c) => <li key={c.id}><strong>{c.author}</strong> {c.body}</li>)}</ul>
-                <div className="tlib__form-row">
-                  <input className="phx__input" placeholder="Comment" aria-label="Comment" value={comment[p.id] ?? ''} data-testid={`comment-${p.id}`} onChange={(e) => setComment((c) => ({ ...c, [p.id]: e.target.value }))} />
-                  <button type="button" className="button button--ghost button--sm" data-testid={`comment-send-${p.id}`}
-                    onClick={() => { void act(`/api/community/posts/${p.id}/comments`, 'POST', { body: comment[p.id] ?? '' }).then(() => setComment((c) => ({ ...c, [p.id]: '' }))); }}>Comment</button>
-                </div>
-              </li>
-            ))}
+        {posts === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : shown.length === 0 ? (
+          <p className="stu__empty" data-testid="community-empty">{feed === 'hot' ? 'Nothing has been liked or answered in the last two weeks.' : 'No posts yet.'}</p>
+        ) : (
+          <ul className="stucomm__feed">
+            {shown.map((p) => {
+              const where = [p.authorSchool, p.authorProgramme].filter((x): x is string => x !== null && x !== undefined && x !== '');
+              return (
+                <li key={p.id} className="stucomm__post" data-testid="community-post-item" data-post={p.id}>
+                  <div className="stucomm__post-head">
+                    <Monogram name={p.author} size="sm" />
+                    <div className="stucomm__post-who">
+                      <span><strong>{p.author}</strong>{where.length === 0 ? null : <span className="stucomm__school" data-testid={`post-school-${p.id}`}>{where.join(' · ')}</span>}</span>
+                      <span className="stucomm__post-meta">{ago(p.createdAt, now)} · {KIND_LABEL[p.kind] ?? p.kind}{p.groupName === null ? '' : ` · ${p.groupName}`}</span>
+                    </div>
+                  </div>
+                  <p className="stucomm__post-body">{p.body}</p>
+                  {p.imageUrl === null ? null : <img className="stucomm__post-image" src={p.imageUrl} alt="" />}
+                  <div className="stucomm__post-actions">
+                    <button type="button" className={`stucomm__action${p.liked ? ' is-on' : ''}`} aria-pressed={p.liked} aria-label={`${p.liked ? 'Unlike' : 'Like'} — ${plural(p.likes, 'like')}`}
+                      data-testid={`like-${p.id}`} onClick={() => { void act(`/api/community/posts/${p.id}/react`); }}>
+                      <span aria-hidden="true">{p.liked ? '♥' : '♡'}</span> <span data-testid={`likes-${p.id}`}>{p.likes}</span>
+                    </button>
+                    <span className="stucomm__action"><span aria-hidden="true">💬</span> <span data-testid={`comments-${p.id}`}>{plural(p.comments.length, 'comment')}</span></span>
+                  </div>
+                  {p.comments.length === 0 ? null : (
+                    <ul className="stucomm__comments">{p.comments.map((c) => <li key={c.id}><strong>{c.author}</strong> {c.body}</li>)}</ul>
+                  )}
+                  <div className="tlib__form-row">
+                    <input className="phx__input" placeholder="Comment" aria-label={`Comment on ${p.author}’s post`} value={comment[p.id] ?? ''} data-testid={`comment-${p.id}`} onChange={(e) => setComment((c) => ({ ...c, [p.id]: e.target.value }))} />
+                    <button type="button" className="button button--ghost button--sm" data-testid={`comment-send-${p.id}`}
+                      onClick={() => { void act(`/api/community/posts/${p.id}/comments`, 'POST', { body: comment[p.id] ?? '' }).then(() => setComment((c) => ({ ...c, [p.id]: '' }))); }}>Comment</button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
-      </div>
-      <aside className="tprof__panel" data-testid="community-groups">
-        <h3 className="tprof__panel-title">Groups</h3>
-        {(groups ?? []).length === 0 ? <p className="tprof__muted">No groups yet.</p> : (
-          <ul className="dhome__activity">{(groups ?? []).map((g) => (
-            <li key={g.id} className="dhome__event" data-testid="community-group" data-group={g.id}>
-              <span className="dhome__event-what"><strong>{g.name}</strong><br /><span className="tprof__muted" data-testid={`group-members-${g.id}`}>{plural(g.members, 'member')}</span></span>
-              <button type="button" className="button button--ghost button--sm" data-testid={`group-join-${g.id}`}
-                onClick={() => { void act(`/api/community/groups/${g.id}/join`, g.joined ? 'DELETE' : 'POST'); }}>{g.joined ? 'Leave' : 'Join'}</button>
-            </li>
-          ))}</ul>
-        )}
-        <div className="tlib__form-row">
-          <input className="phx__input" placeholder="New group" aria-label="New group name" maxLength={80} value={newGroup} data-testid="group-new-name" onChange={(e) => setNewGroup(e.target.value)} />
-          <button type="button" className="button button--ghost button--sm" data-testid="group-new" onClick={() => { void act('/api/community/groups', 'POST', { name: newGroup }).then(() => setNewGroup('')); }}>Create</button>
-        </div>
-      </aside>
+      </section>
     </div>
   );
 }
@@ -625,18 +730,29 @@ export function Chat(): React.ReactElement {
 interface Law { id: string; title: string; jurisdiction: string; topics: string[]; year: number | null; summary: string | null; sourceUrl: string; addedBy: string; createdAt: string }
 const JURIS: Record<string, string> = { india: 'India', international: 'International', eu: 'EU', usa: 'USA', uk: 'UK', france: 'France', other: 'Other' };
 const TOPIC: Record<string, string> = { ip: 'IP & Trademark', labor: 'Labor', trade: 'Trade', sustainability: 'Sustainability', labelling: 'Labelling', heritage: 'Heritage' };
-const LAW_TABS: readonly { key: string; label: string; test: (l: Law) => boolean }[] = [
-  { key: 'all', label: 'All', test: () => true },
-  { key: 'india', label: 'India', test: (l) => l.jurisdiction === 'india' },
-  { key: 'international', label: 'International', test: (l) => l.jurisdiction !== 'india' },
+/* preview36's tabs (design 9604): All Laws, Indian Laws, International, IP & Trademark, Labor & Trade, Sustainability. */
+const LAW_TABS: readonly { key: string; label: string; mark?: string; test: (l: Law) => boolean }[] = [
+  { key: 'all', label: 'All Laws', test: () => true },
+  { key: 'india', label: 'Indian Laws', mark: '🇮🇳', test: (l) => l.jurisdiction === 'india' },
+  { key: 'international', label: 'International', mark: '🌍', test: (l) => l.jurisdiction !== 'india' },
   { key: 'ip', label: 'IP & Trademark', test: (l) => l.topics.includes('ip') },
   { key: 'labor', label: 'Labor & Trade', test: (l) => l.topics.includes('labor') || l.topics.includes('trade') },
   { key: 'sustainability', label: 'Sustainability', test: (l) => l.topics.includes('sustainability') },
 ];
 
+/**
+ * Fashion Laws as preview36 draws it (`#sw-laws`, design 9604): the library's
+ * panel with its search and topics, the tabs, and a numbered row per law. A
+ * law's number is its place in the list being shown — an ordered list's own
+ * count, never stored — and every law carries its OFFICIAL source. A summary
+ * is shown only when a person wrote one ("No summary yet — add one"); the
+ * search finds words in titles and written summaries, and nothing here
+ * answers a question for you.
+ */
 export function Laws(): React.ReactElement {
   const [laws, setLaws] = useState<Law[] | null>(null);
   const [tab, setTab] = useState('all');
+  const [topic, setTopic] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const blank = { title: '', jurisdiction: 'india', year: '', sourceUrl: '', topics: [] as string[], summary: '' };
@@ -646,7 +762,8 @@ export function Laws(): React.ReactElement {
   const load = useCallback(async () => { const b = await getJson<{ laws: Law[] }>('/api/laws'); setLaws(b?.laws ?? []); }, []);
   useEffect(() => { void load(); }, [load]);
   const q = query.trim().toLowerCase();
-  const searched = useMemo(() => (laws ?? []).filter((l) => q === '' || `${l.title} ${l.summary ?? ''}`.toLowerCase().includes(q)), [laws, q]);
+  const searched = useMemo(() => (laws ?? []).filter((l) => (q === '' || `${l.title} ${l.summary ?? ''}`.toLowerCase().includes(q))
+    && (topic === null || l.topics.includes(topic))), [laws, q, topic]);
   const shown = searched.filter((l) => LAW_TABS.find((t) => t.key === tab)?.test(l) ?? true);
   const add = async (): Promise<void> => {
     const r = await fetch('/api/laws', { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -660,20 +777,39 @@ export function Laws(): React.ReactElement {
     await load();
   };
   return (
-    <div className="dhome__stack" data-testid="laws">
-      <div className="tlib__toolbar">
-        <input className="phx__input tlib__search" type="search" placeholder="Search laws" aria-label="Search laws" value={query} data-testid="laws-search" onChange={(e) => setQuery(e.target.value)} />
-        <button type="button" className="button button--primary button--sm" data-testid="laws-add" onClick={() => setAdding((a) => !a)}>+ Add law</button>
-      </div>
-      <div className="tlib__chips" role="group" aria-label="Laws">
+    <div className="stu" data-testid="laws">
+      <section className="stulaw__library">
+        <div className="stulaw__head">
+          <span className="stulaw__icon" aria-hidden="true">⚖️</span>
+          <div className="stulaw__intro">
+            <h3 className="stulaw__title">Fashion Laws Library</h3>
+            <p className="stu__lede">Indian and international laws — IP, sustainability, labour, trade — each with its official source.</p>
+          </div>
+          <button type="button" className="button button--ghost button--sm" data-testid="laws-add" onClick={() => setAdding((a) => !a)}>+ Add law</button>
+        </div>
+        <label className="stulaw__search">
+          <span className="studoc__sr">Search laws</span>
+          <input className="phx__input" type="search" placeholder="Search the laws — a word from a title or a summary" value={query} data-testid="laws-search" onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <div className="stulaw__topics" role="group" aria-label="Topics">
+          {Object.entries(TOPIC).map(([k, v]) => {
+            const n = (laws ?? []).filter((l) => l.topics.includes(k)).length;
+            return (
+              <button key={k} type="button" className={`stulaw__topic${topic === k ? ' is-current' : ''}`} aria-pressed={topic === k} data-testid={`laws-topic-filter-${k}`}
+                onClick={() => setTopic((t) => (t === k ? null : k))}>{v} <span className="stulaw__topic-n">{n}</span></button>
+            );
+          })}
+        </div>
+      </section>
+      <div className="stulaw__tabs" role="group" aria-label="Laws">
         {LAW_TABS.map((t) => (
-          <button key={t.key} type="button" className={`tlib__chip${tab === t.key ? ' is-current' : ''}`} aria-pressed={tab === t.key} data-testid={`laws-tab-${t.key}`} onClick={() => setTab(t.key)}>
-            {t.label} <span className="tlib__chip-count">{searched.filter(t.test).length}</span>
+          <button key={t.key} type="button" className={`stulaw__tab${tab === t.key ? ' is-current' : ''}`} aria-pressed={tab === t.key} data-testid={`laws-tab-${t.key}`} onClick={() => setTab(t.key)}>
+            {t.mark === undefined ? null : <span aria-hidden="true">{t.mark}</span>} {t.label} <span className="stulaw__tab-n">{searched.filter(t.test).length}</span>
           </button>
         ))}
       </div>
       {adding ? (
-        <section className="tprof__panel" data-testid="laws-form">
+        <section className="stu__panel" data-testid="laws-form">
           <div className="dcreate__fields">
             <label className="dcreate__field"><span>Title</span><input className="phx__input" value={form.title} maxLength={200} data-testid="laws-title" onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} /></label>
             <label className="dcreate__field"><span>Jurisdiction</span>
@@ -692,26 +828,33 @@ export function Laws(): React.ReactElement {
           <div className="tlib__dialog-actions"><button type="button" className="button button--primary button--sm" data-testid="laws-save" onClick={() => { void add(); }}>Save</button></div>
         </section>
       ) : null}
-      {laws === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : shown.length === 0 ? <p className="tlib__empty" data-testid="laws-empty">No laws here yet.</p> : (
-        <ol className="slaw__list">
+      {laws === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : shown.length === 0 ? <p className="stu__empty" data-testid="laws-empty">No laws here yet.</p> : (
+        <ol className="stulaw__list">
           {shown.map((l, n) => (
-            <li key={l.id} className="tprof__panel" data-testid="law" data-law={l.id}>
-              <p className="slaw__num" aria-hidden="true">{String(n + 1).padStart(2, '0')}</p>
-              <strong>{l.title}</strong>
-              <div className="tlib__chips"><span className="tprof__chip">{JURIS[l.jurisdiction] ?? l.jurisdiction}</span>{l.topics.map((t) => <span key={t} className="tprof__chip">{TOPIC[t] ?? t}</span>)}{l.year === null ? null : <span className="tprof__chip">{l.year}</span>}</div>
-              {l.summary !== null ? <p>{l.summary}</p> : (
-                <div className="tlib__form-row" data-testid={`law-nosummary-${l.id}`}>
-                  <span className="tprof__muted">No summary yet — add one</span>
-                  <input className="phx__input" aria-label={`Summary of ${l.title}`} maxLength={4000} value={summaries[l.id] ?? ''} onChange={(e) => setSummaries((s) => ({ ...s, [l.id]: e.target.value }))} />
-                  <button type="button" className="button button--ghost button--sm" onClick={() => { void saveSummary(l.id); }}>Save summary</button>
+            <li key={l.id} className="stulaw__row" data-testid="law" data-law={l.id}>
+              <span className="stulaw__num" aria-hidden="true">§{n + 1}</span>
+              <div className="stulaw__body">
+                <strong className="stulaw__name">{l.title}</strong>
+                {l.summary !== null ? <p className="stulaw__summary">{l.summary}</p> : (
+                  <div className="tlib__form-row stulaw__nosummary" data-testid={`law-nosummary-${l.id}`}>
+                    <span className="tprof__muted">No summary yet — add one</span>
+                    <input className="phx__input" aria-label={`Summary of ${l.title}`} maxLength={4000} value={summaries[l.id] ?? ''} onChange={(e) => setSummaries((s) => ({ ...s, [l.id]: e.target.value }))} />
+                    <button type="button" className="button button--ghost button--sm" onClick={() => { void saveSummary(l.id); }}>Save summary</button>
+                  </div>
+                )}
+                <div className="stulaw__chips">
+                  <span className="stulaw__chip stulaw__chip--where"><span aria-hidden="true">{l.jurisdiction === 'india' ? '🇮🇳' : '🌍'}</span> {JURIS[l.jurisdiction] ?? l.jurisdiction}</span>
+                  {l.topics.map((t) => <span key={t} className="stulaw__chip">{TOPIC[t] ?? t}</span>)}
+                  {l.year === null ? null : <span className="stulaw__chip">{l.year}</span>}
                 </div>
-              )}
-              <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid={`law-source-${l.id}`}>Official source ↗</a>
-              <span className="tprof__muted">{addedBy(l.addedBy, l.createdAt)}</span>
+                <span className="stulaw__by">{addedBy(l.addedBy, l.createdAt)}</span>
+              </div>
+              <a className="stulaw__source" href={l.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid={`law-source-${l.id}`}>Official source <span aria-hidden="true">↗</span></a>
             </li>
           ))}
         </ol>
       )}
+      {error !== null && !adding ? <p className="tlib__error" role="alert">{error}</p> : null}
     </div>
   );
 }

@@ -158,7 +158,8 @@ test('fashion laws: tabs count correctly, numbers are positions, and an unsummar
   }
   await page.getByTestId('laws-tab-india').click();
   await expect(page.getByTestId('law')).toHaveCount(2);
-  await expect(page.getByTestId('law').first().locator('.slaw__num')).toHaveText('01');
+  // preview36's §n: the law's place in the list being shown, an ordered list's own count.
+  await expect(page.getByTestId('law').first().locator('.stulaw__num')).toHaveText('§1');
   await expect(page.getByTestId('law').first()).toContainText('No summary yet — add one');
 });
 
