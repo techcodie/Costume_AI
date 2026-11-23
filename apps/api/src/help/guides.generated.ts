@@ -568,7 +568,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   },
   "graphic-designers": {
     "purpose": "Freelancers your team works with.",
-    "about": "Graphic designers, stylists, pattern makers and editors your team has worked with, the jobs you post, and the reviews your team wrote.",
+    "about": "Graphic designers, stylists, pattern makers and editors your team has worked with, the jobs you post, and the reviews your team wrote. When another studio wants to hire one of your freelancers, the request is listed at the top.",
     "steps": [
       "Find a freelancer, or add one.",
       "Open their profile and past work.",
