@@ -416,7 +416,7 @@ function Branding({ studio }: { studio: string }): React.ReactElement {
   if (load.state !== 'ok') return <Unread load={load} />;
   return (
     <div data-testid="ops-branding">
-      <p className="know__hint">The name printed on sheets, fit cards, proposals and invoices. Empty prints the studio’s name, “{studio}”.</p>
+      <p className="know__hint">The name to print on sheets, fit cards, proposals and invoices. The printed pages do not use it yet: they print the studio’s name, “{studio}”.</p>
       <div className="ops__form">
         <label>Printed name
           <input className="phx__input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} data-testid="ops-printed-name" />
