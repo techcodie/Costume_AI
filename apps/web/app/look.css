@@ -1970,7 +1970,8 @@ main.main { view-transition-name: look-page; }
 .prj__banner .prj__kept { border-color: color-mix(in srgb, var(--on-accent) 22%, transparent); }
 .prj__banner .prj__acts .button { color: var(--ink-secondary); background: color-mix(in srgb, var(--surface) 94%, transparent); border-color: transparent; }
 .prj__banner .prj__acts .button:is(:hover, :focus-visible) { background: var(--surface); }
-.prj__banner .prj__poster { box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .5); }
+/* A light ring, so a dark cover (the demo's is the navy itself) keeps its edge on the navy banner. */
+.prj__banner .prj__poster { box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-accent) 34%, transparent), 0 10px 30px -12px rgba(0, 0, 0, .5); }
 
 /* ── Characters library (preview36 `renderCharLib`: `.gender-filter`, `.char-tile`, `.char-tile-add`) ── */
 .cprof__bar { align-items: center; }
