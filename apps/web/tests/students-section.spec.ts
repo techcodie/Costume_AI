@@ -94,6 +94,12 @@ test.describe('the students section, as a student sees it', () => {
       await expect(page.getByTestId(identity), `${item} opens its page`).toBeVisible();
       await expect(page.getByTestId(item), `${item} is lit on its page`).toHaveAttribute('aria-current', 'page');
     }
+    // The walk ends on My Gallery, a student's: preview36's chips — All, My work, Inspiration — and a student's field names.
+    await expect(page).toHaveURL(/\/me\/gallery$/);
+    await expect(page.getByTestId('student-gallery-head')).toBeVisible();
+    await expect(page.getByTestId('gallery-chip')).toHaveCount(3);
+    await expect(page.locator('[data-testid="gallery-chip"][data-kind="My work"]')).toContainText('My work');
+    await expect(page.locator('[data-testid="gallery-field"][data-field="role"]').locator('xpath=..')).toContainText('Character or brief');
 
     // The Menu bar: preview36's student links, each to its page and marked there — Assignments by the sidebar,
     // which holds that page too (a page the sidebar holds is the sidebar's to mark, lib/nav.ts menuKeyFor).

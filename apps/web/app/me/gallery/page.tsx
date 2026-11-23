@@ -22,7 +22,7 @@ export default async function Page(): Promise<React.ReactElement> {
           </div>
         </header>
       ) : null}
-      <MyGallery kinds={student ? ['My work', 'Inspiration'] : ['My role', 'Favourite look']} />
+      <MyGallery kinds={student ? ['My work', 'Inspiration'] : ['My role', 'Favourite look']} student={student} />
     </PageShell>
   );
 }
