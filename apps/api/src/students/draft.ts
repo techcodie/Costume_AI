@@ -91,6 +91,36 @@ export function linesToFountain(lines: readonly DraftLine[]): string {
   return out.join('\n');
 }
 
+/** The parser's element types, as the editor's line styles. Page furniture and a title page are not script lines. */
+const LINE_OF: Readonly<Record<string, LineType | null>> = {
+  slugline: 'scene', action: 'action', character: 'character', dialogue: 'dialogue', parenthetical: 'parenthetical',
+  transition: 'transition', super: 'action', shot: 'action', unknown: 'action', page_furniture: null, title_page: null,
+};
+
+/**
+ * An uploaded script (plain text or Fountain) as the editor's lines: each
+ * line's style is the PARSER'S classification of it, never a second rule in
+ * the browser. `empty` when the file holds no text.
+ */
+export async function importLines(text: string): Promise<{ ok: true; lines: DraftLine[] } | { ok: false; empty: true }> {
+  if (text.trim() === '') return { ok: false, empty: true };
+  try {
+    const result = await parseScreenplay(text, { format: 'fountain' });
+    const lines: DraftLine[] = [];
+    for (const line of result.lines) {
+      const type = LINE_OF[line.type] ?? null;
+      const t = line.text.replace(/\s+/g, ' ').trim();
+      if (type === null || t === '') continue;
+      lines.push({ type, text: t.slice(0, MAX_LINE_TEXT) });
+      if (lines.length === MAX_LINES) break;
+    }
+    return lines.length === 0 ? { ok: false, empty: true } : { ok: true, lines };
+  } catch (error) {
+    if (error instanceof ParseError && error.code === 'EMPTY_DOCUMENT') return { ok: false, empty: true };
+    throw error;
+  }
+}
+
 /**
  * Parse the draft with the screenplay parser. `empty` when the draft has no
  * text at all; a draft with text but no scene heading parses to no scenes,

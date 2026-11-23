@@ -129,6 +129,26 @@ describe("an assignment's draft", () => {
     expect(renamed?.key).not.toBe(ghat.key);
     expect(after.plans[courtyard.key]).toMatchObject({ plan: 'Whites and one red.', characters: [{ character: 'VESNA', changes: 2 }] });
     expect(after.plans[renamed?.key ?? '']).toBeUndefined();
+    // The card's counts: two scenes, one planned — the renamed scene's old plan belongs to no scene and is not counted.
+    const list = (await call('GET', '/v1/assignments', undefined, as(student))).json().assignments as { id: string; myWork: unknown }[];
+    expect(list.find((a) => a.id === assignmentId)?.myWork).toEqual({ scenes: 2, notes: 1 });
+    const theirs = (await call('GET', '/v1/assignments', undefined, as(classmate))).json().assignments as { id: string; myWork: unknown }[];
+    expect(theirs.find((a) => a.id === assignmentId)?.myWork).toEqual({ scenes: null, notes: 0 });
+  });
+
+  it('an uploaded script is styled line by line by the parser, then saved as the draft', async () => {
+    const text = 'INT. DRAWING ROOM - NIGHT\n\nDUBROV enters.\n\nVESNA\n(softly)\nYou are late.\n\nCUT TO:\n';
+    const r = await call('POST', `/v1/assignments/${assignmentId}/draft/import`, { text }, as(classmate));
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().draft.lines).toEqual([
+      { type: 'scene', text: 'INT. DRAWING ROOM - NIGHT' },
+      { type: 'action', text: 'DUBROV enters.' },
+      { type: 'character', text: 'VESNA' },
+      { type: 'parenthetical', text: '(softly)' },
+      { type: 'dialogue', text: 'You are late.' },
+      { type: 'transition', text: 'CUT TO:' },
+    ]);
+    expect((await call('POST', `/v1/assignments/${assignmentId}/draft/import`, { text: '   ' }, as(classmate))).statusCode).toBe(400);
   });
 
   it('marks a character the student added, refuses a bad key and a bad count', async () => {
@@ -148,9 +168,14 @@ describe("an assignment's draft", () => {
   });
 
   it('a graded submission is final: the draft and the plan refuse changes', async () => {
-    const [sub] = await owner<{ id: string }[]>`select id from assignment_submissions where assignment_id = ${assignmentId}::uuid and student_id = ${student}::uuid`;
-    await owner`update assignment_submissions set status = 'submitted', submitted_at = now() where id = ${sub?.id ?? ''}::uuid`;
-    expect((await call('POST', `/v1/submissions/${sub?.id ?? ''}/grade`, { grade: '27/30' }, as(teacher))).statusCode).toBe(200);
+    // The draft is the submission: no file and no production are needed beside it.
+    // A member with no draft, no file and no production has nothing to hand in (the classmate imported one above).
+    expect((await call('PUT', `/v1/assignments/${assignmentId}/submission`, { status: 'submitted' }, as(teacher))).statusCode).toBe(400);
+    const submitted = await call('PUT', `/v1/assignments/${assignmentId}/submission`, { status: 'submitted' }, as(student));
+    expect(submitted.statusCode, submitted.body).toBe(200);
+    const sub = submitted.json().submission as { id: string; status: string };
+    expect(sub.status).toBe('submitted');
+    expect((await call('POST', `/v1/submissions/${sub.id}/grade`, { grade: '27/30' }, as(teacher))).statusCode).toBe(200);
     const read = (await call('GET', `/v1/assignments/${assignmentId}/draft`, undefined, as(student))).json();
     expect(read.locked).toBe(true);
     expect((await call('PUT', `/v1/assignments/${assignmentId}/draft`, { lines: DRAFT }, as(student))).statusCode).toBe(409);

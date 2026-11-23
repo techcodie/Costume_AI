@@ -175,9 +175,33 @@ export function registerStudents(app: FastifyInstance, orgRoute: OrgRouteWrapper
       order by a.due_on asc nulls last, a.created_at desc, a.id desc`, [membership.userId]);
     const subs = rows.length === 0 ? [] : await tx.unsafe<SubmissionRow[]>(`${SUBMISSION_SELECT} where s.student_id = $1::uuid and s.assignment_id = any($2::uuid[])`,
       [membership.userId, rows.map((r) => r.id)]);
+    /*
+     * The caller's own work on each (0139; the students section as preview36
+     * draws it): how many scenes their last parse found — null before any
+     * parse, never a 0 standing in for "not parsed" — and how many of THOSE
+     * scenes carry a plan. A plan left behind by a renamed heading is not
+     * counted: it belongs to no scene the student can open.
+     */
+    const work = rows.length === 0 ? [] : await tx<{ assignment_id: string; scenes: number | null; notes: number }[]>`
+      select d.assignment_id,
+             case when d.scenes is null then null else jsonb_array_length(d.scenes) end as scenes,
+             (select count(distinct k)::int from (
+                select sp.scene_key as k from assignment_scene_plans sp
+                 where sp.assignment_id = d.assignment_id and sp.student_id = d.student_id and sp.plan is not null
+                union
+                select cp.scene_key from assignment_character_plans cp
+                 where cp.assignment_id = d.assignment_id and cp.student_id = d.student_id
+              ) planned
+              where d.scenes is not null and planned.k in (select s->>'key' from jsonb_array_elements(d.scenes) s)) as notes
+      from assignment_drafts d
+      where d.student_id = ${membership.userId}::uuid and d.assignment_id = any(${rows.map((r) => r.id)}::uuid[])`;
     const assignments = rows.map((r) => {
       const mine = subs.find((s) => s['assignment_id'] === r.id);
-      return toAssignment(r, mine === undefined ? null : toSubmission(mine, storage), membership.userId);
+      const w = work.find((x) => x.assignment_id === r.id);
+      return {
+        ...toAssignment(r, mine === undefined ? null : toSubmission(mine, storage), membership.userId),
+        myWork: { scenes: w?.scenes ?? null, notes: w?.notes ?? 0 },
+      };
     });
     return { assignments, count: assignments.length };
   }));
@@ -297,7 +321,11 @@ export function registerStudents(app: FastifyInstance, orgRoute: OrgRouteWrapper
       file = { key, sha, type, size: head.size, name };
     }
     if (status === 'submitted' && project === null && file === null && (existing?.file_storage_key ?? null) === null) {
-      return reply.code(400).send({ error: 'submit a file or a production' });
+      // The draft written on the assignment's own screen is a submission too (0139; the students section as preview36 draws it).
+      const [draft] = await tx<{ id: string }[]>`
+        select id from assignment_drafts
+        where assignment_id = ${id}::uuid and student_id = ${membership.userId}::uuid and jsonb_array_length(lines) > 0`;
+      if (draft === undefined) return reply.code(400).send({ error: 'submit a file, a production or your draft' });
     }
     const submittedAt = status === 'submitted' ? new Date().toISOString() : null;
     await tx`

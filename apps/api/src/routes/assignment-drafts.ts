@@ -5,6 +5,7 @@
  *   GET  /v1/assignments/:id/draft                     the caller's draft, scenes and plans
  *        ?student=<uuid>                               the assignment's author reads a student's
  *   PUT  /v1/assignments/:id/draft                     { lines }  save the lines as typed
+ *   POST /v1/assignments/:id/draft/import              { text }  an uploaded script as lines, styled by the parser
  *   POST /v1/assignments/:id/draft/parse               parse the saved lines (the screenplay parser)
  *   PUT  /v1/assignments/:id/scenes/:key/plan          { plan }   a scene's overall costume plan
  *   PUT  /v1/assignments/:id/scenes/:key/characters    { character, changes?, garments?, idea?, added? }
@@ -20,7 +21,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { UUID } from '../library.js';
 import type { OrgTx } from '../org-context.js';
-import { SCENE_KEY, parseDraft, readLines, type DraftScene } from '../students/draft.js';
+import { SCENE_KEY, importLines, parseDraft, readLines, type DraftScene } from '../students/draft.js';
 
 const iso = (v: unknown): string | null => (v === null || v === undefined ? null : v instanceof Date ? v.toISOString() : String(v));
 
@@ -110,6 +111,28 @@ export function registerAssignmentDrafts(app: FastifyInstance, orgRoute: OrgRout
     await tx`
       insert into assignment_drafts (org_id, assignment_id, student_id, lines)
       values (${membership.orgId}::uuid, ${id}::uuid, ${membership.userId}::uuid, ${tx.json(read.lines as never)})
+      on conflict (assignment_id, student_id) do update set lines = excluded.lines, updated_at = now()`;
+    return readDraft(tx, id, membership.userId);
+  }));
+
+  /** An uploaded .txt or .fountain script becomes the draft's lines, each styled by the parser's own reading of it. */
+  app.post('/v1/assignments/:id/draft/import', orgRoute(async ({ tx, membership, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'assignment id must be a uuid' });
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const extra = Object.keys(body).filter((k) => k !== 'text');
+    if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
+    const text = body['text'];
+    if (typeof text !== 'string') return reply.code(400).send({ error: 'text must be the script as text' });
+    if (text.length > 400_000) return reply.code(400).send({ error: 'a script up to 400,000 characters is accepted' });
+    const row = await visible(tx, id, membership.userId);
+    if (row === undefined || row.published_at === null) return reply.code(404).send({ error: 'assignment not found' });
+    if (await graded(tx, id, membership.userId)) return reply.code(409).send({ error: 'this submission is graded' });
+    const imported = await importLines(text);
+    if (!imported.ok) return reply.code(400).send({ error: 'That file holds no script text.' });
+    await tx`
+      insert into assignment_drafts (org_id, assignment_id, student_id, lines)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${membership.userId}::uuid, ${tx.json(imported.lines as never)})
       on conflict (assignment_id, student_id) do update set lines = excluded.lines, updated_at = now()`;
     return readDraft(tx, id, membership.userId);
   }));
