@@ -39,7 +39,7 @@ function problemOf(status: number, body: Record<string, unknown>): Problem {
   return { code, message: MESSAGES[code] ?? `Pinterest could not be read (${code}).` };
 }
 
-export function PinterestBrowser({ connectAvailable, missing, linkFetch, boards, outcome, onAdded }: {
+export function PinterestBrowser({ connectAvailable, linkFetch, boards, outcome, onAdded }: {
   connectAvailable: boolean;
   /** Development only: the variables to set. */
   missing: readonly string[];
@@ -114,10 +114,8 @@ export function PinterestBrowser({ connectAvailable, missing, linkFetch, boards,
     return (
       <section className="panel panel--empty" data-testid="pinterest-not-set-up">
         <div className="panel__eyebrow">PINTEREST</div>
-        <h2 className="panel__headline">Pinterest connection isn&apos;t set up on this server</h2>
-        {missing.length > 0 ? (
-          <p className="panel__detail">To set it up, add {missing.join(', ')} to .env and restart the API.</p>
-        ) : null}
+        <h2 className="panel__headline">Pinterest import isn&apos;t set up for this studio yet</h2>
+        <p className="panel__detail">Pictures from Pinterest can be added here once it is connected.</p>
       </section>
     );
   }
