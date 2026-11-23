@@ -6288,3 +6288,101 @@ export const m2mPinOrders = pgTable('m2m_pin_orders', {
   updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   updatedAt,
 });
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Preview36 completion, Courier Partners' Shiprocket connection (0138).
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/**
+ * One studio's own Shiprocket account, by its API user. The email and
+ * password are AES-256-GCM encrypted with SHIPROCKET_CREDENTIALS_KEY
+ * (`v1:<nonce>:<ciphertext>:<tag>`), as is the ten-day token Shiprocket
+ * issues; the tracking-update token is kept only as an HMAC under the same
+ * key. See the migration's header.
+ */
+export const shiprocketConnections = pgTable('shiprocket_connections', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  loginSecretEnc: text('login_secret_enc').notNull(),
+  sessionTokenEnc: text('session_token_enc'),
+  sessionExpiresAt: timestamp('session_expires_at', { withTimezone: true }),
+  updatesTokenHmac: text('updates_token_hmac'),
+  status: text('status').notNull().default('active'),
+  connectedBy: uuid('connected_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  connectedAt: timestamp('connected_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('shiprocket_connections_org_once').on(t.orgId),
+  check('shiprocket_connections_secret_encrypted',
+    sql`${t.loginSecretEnc} is not null and ${t.loginSecretEnc} ~ '^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$'`),
+  check('shiprocket_connections_session_whole', sql`(${t.sessionTokenEnc} is null and ${t.sessionExpiresAt} is null)
+    or (${t.sessionTokenEnc} is not null and ${t.sessionExpiresAt} is not null
+        and ${t.sessionTokenEnc} ~ '^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$')`),
+  check('shiprocket_connections_updates_hmac_shape', sql`${t.updatesTokenHmac} is null or ${t.updatesTokenHmac} ~ '^[0-9a-f]{64}$'`),
+  check('shiprocket_connections_status_valid', sql`${t.status} is not null and ${t.status} in ('active', 'needs_reconnect')`),
+]);
+
+/**
+ * One shipment booked through the studio's Shiprocket account: Shiprocket's
+ * order and shipment ids, the AWB and the courier it assigned, the pickup,
+ * the manifest and label addresses, the latest tracking, and the last
+ * refusal in words with the step it stopped at. One per shipment; matched by
+ * AWB within the studio for tracking updates.
+ */
+export const shiprocketBookings = pgTable('shiprocket_bookings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  shipmentId: uuid('shipment_id').notNull().references(() => shipments.id, { onDelete: 'cascade' }),
+  srOrderId: bigint('sr_order_id', { mode: 'number' }),
+  srShipmentId: bigint('sr_shipment_id', { mode: 'number' }),
+  awbCode: text('awb_code'),
+  courierName: text('courier_name'),
+  pickupScheduledFor: text('pickup_scheduled_for'),
+  pickupReference: text('pickup_reference'),
+  manifestUrl: text('manifest_url'),
+  labelUrl: text('label_url'),
+  statusCode: integer('status_code'),
+  statusLabel: text('status_label'),
+  etd: text('etd'),
+  activities: jsonb('activities'),
+  trackedAt: timestamp('tracked_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  lastErrorStep: text('last_error_step'),
+  lastErrorAt: timestamp('last_error_at', { withTimezone: true }),
+  bookedBy: uuid('booked_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('shiprocket_bookings_shipment_once').on(t.shipmentId),
+  unique('shiprocket_bookings_awb_once').on(t.orgId, t.awbCode),
+  index('shiprocket_bookings_org_idx').on(t.orgId),
+  check('shiprocket_bookings_ids_whole', sql`(${t.srOrderId} is null and ${t.srShipmentId} is null)
+    or (${t.srOrderId} is not null and ${t.srShipmentId} is not null and ${t.srOrderId} > 0 and ${t.srShipmentId} > 0)`),
+  check('shiprocket_bookings_awb_after_order',
+    sql`${t.awbCode} is null or (${t.srShipmentId} is not null and ${t.awbCode} ~ '^[A-Za-z0-9-]{4,40}$')`),
+  check('shiprocket_bookings_courier_usable',
+    sql`${t.courierName} is null or (${t.awbCode} is not null and btrim(${t.courierName}) <> '' and length(${t.courierName}) <= 120)`),
+  check('shiprocket_bookings_pickup_usable', sql`${t.pickupScheduledFor} is null
+    or (${t.awbCode} is not null and btrim(${t.pickupScheduledFor}) <> '' and length(${t.pickupScheduledFor}) <= 40)`),
+  check('shiprocket_bookings_pickup_reference_usable', sql`${t.pickupReference} is null
+    or (${t.awbCode} is not null and btrim(${t.pickupReference}) <> '' and length(${t.pickupReference}) <= 200)`),
+  check('shiprocket_bookings_manifest_url_shape', sql`${t.manifestUrl} is null
+    or (${t.awbCode} is not null and ${t.manifestUrl} ~ '^https?://[^[:space:]]+$' and length(${t.manifestUrl}) <= 1000)`),
+  check('shiprocket_bookings_label_url_shape', sql`${t.labelUrl} is null
+    or (${t.awbCode} is not null and ${t.labelUrl} ~ '^https?://[^[:space:]]+$' and length(${t.labelUrl}) <= 1000)`),
+  check('shiprocket_bookings_status_code_range',
+    sql`${t.statusCode} is null or (${t.awbCode} is not null and ${t.statusCode} between 0 and 999)`),
+  check('shiprocket_bookings_status_label_usable',
+    sql`${t.statusLabel} is null or (${t.awbCode} is not null and btrim(${t.statusLabel}) <> '' and length(${t.statusLabel}) <= 120)`),
+  check('shiprocket_bookings_etd_usable',
+    sql`${t.etd} is null or (${t.awbCode} is not null and btrim(${t.etd}) <> '' and length(${t.etd}) <= 40)`),
+  check('shiprocket_bookings_activities_array',
+    sql`${t.activities} is null or (${t.awbCode} is not null and jsonb_typeof(${t.activities}) = 'array')`),
+  check('shiprocket_bookings_tracked_after_awb', sql`${t.trackedAt} is null or ${t.awbCode} is not null`),
+  check('shiprocket_bookings_error_whole', sql`(${t.lastError} is null and ${t.lastErrorStep} is null and ${t.lastErrorAt} is null)
+    or (${t.lastError} is not null and ${t.lastErrorStep} is not null and ${t.lastErrorAt} is not null
+        and btrim(${t.lastError}) <> '' and length(${t.lastError}) <= 500
+        and ${t.lastErrorStep} in ('book', 'pickup', 'label', 'track'))`),
+]);
