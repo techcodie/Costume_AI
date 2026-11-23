@@ -148,9 +148,33 @@ export function applyBuffers(
 }
 
 /**
+ * What was actually paid on these drafts, in one currency: every invoice still
+ * standing — not superseded by a correction, not voided.
+ *
+ * The one spelling of that rule. The plan page reads one draft through it; the
+ * Budgeting overview reads every draft of a production through it, because
+ * money paid on a production is paid whichever draft it was recorded against.
+ */
+export async function invoicedOn(
+  tx: OrgTx, scriptIds: readonly string[], currency: string,
+): Promise<{ minor: number; rows: number }> {
+  if (scriptIds.length === 0) return { minor: 0, rows: 0 };
+  const [row] = await tx<{ total: string; rows: number }[]>`
+    select coalesce(sum(amount_minor), 0)::text as total, count(*)::int as rows
+    from wardrobe_spend
+    where script_id = any(${scriptIds}::uuid[]) and superseded_by is null and voided_reason is null
+      and currency = ${currency}`;
+  // An aggregate with no GROUP BY always returns one row; "nothing paid" from no row would be a guess.
+  if (row === undefined) throw new Error('impossible: the invoice sum returned no row');
+  return { minor: Number(row.total), rows: row.rows };
+}
+
+/**
  * The whole plan for one script, computed once and returned as one object.
  * Exported for the Budgeting overview (routes/budget-overview.ts), which reads
- * every plan through this, so the overview and a plan page cannot disagree.
+ * each production's current draft through this, so the overview and that
+ * draft's plan page cannot disagree about anything but what was paid — which
+ * the overview sums across every draft (see `invoicedOn`).
  */
 export async function planView(tx: OrgTx, scriptId: string, projectId: string) {
   const { costumes, budget, rateCard, scenes } = await budgetFor(tx, { scriptId, projectId });
@@ -163,11 +187,7 @@ export async function planView(tx: OrgTx, scriptId: string, projectId: string) {
   const lines = lineRows.map(toLine);
 
   const currency = plan?.currency ?? rateCard?.currency ?? null;
-  const [invoiced] = currency === null ? [] : await tx<{ total: string; rows: number }[]>`
-    select coalesce(sum(amount_minor), 0)::text as total, count(*)::int as rows
-    from wardrobe_spend
-    where script_id = ${scriptId}::uuid and superseded_by is null and voided_reason is null
-      and currency = ${currency}`;
+  const invoiced = currency === null ? { minor: 0, rows: 0 } : await invoicedOn(tx, [scriptId], currency);
 
   const live = new Set(costumes.map((c) => c.changeKey));
   const sceneById = new Map(scenes.map((s) => [s.id, s]));
@@ -274,8 +294,8 @@ export async function planView(tx: OrgTx, scriptId: string, projectId: string) {
     /** ACTUAL money, beside the plan and never added to it. */
     invoiced: {
       kind: 'actual' as const,
-      minor: Number(invoiced?.total ?? 0),
-      rows: invoiced?.rows ?? 0,
+      minor: invoiced.minor,
+      rows: invoiced.rows,
     },
   };
 }
