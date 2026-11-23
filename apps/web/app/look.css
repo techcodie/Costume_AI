@@ -2943,6 +2943,39 @@ button.stucomm__action { cursor: pointer; }
 @media (max-width: 1100px) { .pvo-inv__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .pvo-inv__grid { grid-template-columns: minmax(0, 1fr); } }
 
+/* ── Patterns (preview36 `dw-patterns`, design 8291–8330: `.patterns-grid`, `.pattern-card`, `.dlbtn`) ── */
+.pvo-pat { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pvo-pat .pvt__aside .tlib__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.pvo-pat .pvt__aside select { min-height: 33px; padding: 7px 11px; font: 400 12px var(--font-sans); color: var(--ink); background: var(--card); border: 1px solid var(--rule-soft); border-radius: 9px; }
+.pvo-pat__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin: 0; padding: 0; list-style: none; }
+/* The card: preview36's body sits on a dark wash that leaks through, putting its ochre line near 2:1 — kept on the ivory instead. */
+.pvo-pat__card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; transition: transform var(--dur-2) var(--ease); }
+.pvo-pat__card:hover { transform: translateY(-2px); }
+/* The drawing on grid paper (`.ph-img`). */
+.pvo-pat__img {
+  display: grid; place-items: center; height: 140px; overflow: hidden; background-color: var(--inset);
+  background-image: linear-gradient(color-mix(in srgb, var(--rule) 45%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--rule) 45%, transparent) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+.pvo-pat__img img { width: 100%; height: 100%; object-fit: cover; }
+.pvo-pat__img .lineart { max-height: 110px; }
+.pvo-pat__body { display: flex; flex-direction: column; gap: 2px; padding: 11px 12px; min-width: 0; }
+.pvo-pat__body b { font: 600 13.5px/1.25 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; }
+.pvo-pat__body small { font-size: 11px; color: var(--ink-label); overflow-wrap: anywhere; }
+.pvo-pat__foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding: 8px 12px;
+  font-size: 10.5px; color: var(--ink-label); border-top: 1px dashed var(--rule);
+}
+.pvo-pat__acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* `.dlbtn`: the green download chip. */
+.pvo-pat__dl {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 6px; text-decoration: none;
+  font: 700 10.5px var(--font-serif); color: var(--delta-up); background: color-mix(in srgb, var(--good-ink) 12%, transparent); border: 1px solid color-mix(in srgb, var(--good-ink) 30%, transparent);
+}
+.pvo-pat__dl:is(:hover, :focus-visible) { border-color: var(--good-ink); }
+@media (max-width: 1100px) { .pvo-pat__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .pvo-pat__grid { grid-template-columns: minmax(0, 1fr); } }
+
 /* ── the block's last rule: nothing of it moves under reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .pvo-new__menu { animation: none; }
@@ -2950,4 +2983,6 @@ button.stucomm__action { cursor: pointer; }
   .pvo-new__choice:is(:hover, :focus-visible) { transform: none; }
   .pvo-inv__tab, .pvo-inv__card { transition: none; }
   .pvo-inv__tab:is(:hover, :focus-visible), .pvo-inv__card:hover { transform: none; }
+  .pvo-pat__card { transition: none; }
+  .pvo-pat__card:hover { transform: none; }
 }

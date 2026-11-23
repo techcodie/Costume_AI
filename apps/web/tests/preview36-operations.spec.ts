@@ -218,3 +218,31 @@ test('Inventory: Master Inventory with its count, every category tab counted, th
   await expect(page.getByTestId('inventory-item')).toHaveCount(1);
   await expect(page.getByTestId('inventory-item')).toContainText('Domed brass buttons');
 });
+
+const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0L10 10"/></svg>\n');
+
+test('Patterns: the Master Pattern Library head, the tailor filter, and a card with its drawing, line and download', async ({ page, context }) => {
+  const org = await signedIn(page, context, 'p36-pat');
+  await withSql((sql) => sql`insert into vendors (org_id, name, kind, created_by) values (${org.orgId}, 'Needle Row', 'tailor', ${org.userId}::uuid)`);
+  await page.goto('/designer/patterns');
+  await expect(page.getByTestId('patterns')).toHaveAttribute('data-hydrated', 'true');
+  await expect(page.getByTestId('patterns-head').getByRole('heading', { level: 2 })).toHaveText('Master Pattern Library0 patterns');
+  await expect(page.getByTestId('patterns-filter-tailor').locator('option').first()).toHaveText('All tailors');
+  await expect(page.getByTestId('patterns-head').getByTestId('patterns-add')).toHaveText('+ Upload Pattern');
+
+  await page.getByTestId('patterns-add').click();
+  await page.getByTestId('patterns-name').fill('Greatcoat block');
+  await page.getByTestId('patterns-garment').selectOption('coat');
+  await page.getByTestId('patterns-version').fill('3.2');
+  await page.getByTestId('patterns-file').setInputFiles({ name: 'greatcoat.svg', mimeType: 'image/svg+xml', buffer: SVG });
+  await page.getByTestId('patterns-save').click();
+  const card = page.getByTestId('patterns-card');
+  await expect(card).toHaveCount(1);
+  await expect(page.getByTestId('patterns-head-count')).toHaveText('1 pattern');
+  await expect(card.locator('.pvo-pat__body b')).toHaveText('Greatcoat block');
+  await expect(card.locator('.pvo-pat__body small')).toHaveText('v3.2');
+  await expect(card.locator('svg[data-lineart="coat"]')).toHaveCount(1);
+  const id = await card.getAttribute('data-pattern') ?? '';
+  await expect(page.getByTestId(`patterns-download-${id}`)).toHaveText('⇩ SVG');
+  await expect(page.getByTestId(`patterns-download-${id}`)).toHaveAttribute('href', `/api/pattern-file/${id}`);
+});
