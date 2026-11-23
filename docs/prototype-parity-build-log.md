@@ -8965,3 +8965,207 @@ integrating): the full web suite; the API, db, parser and llm suites (the one AP
 regenerated guides string, which `help-guides-current` checks); the body suite (no body file changed); the
 visual tour; the route budget (not measured: the client-side additions are `Term.tsx`'s ten-line function and
 one string in `AiApply.tsx`); `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).
+
+## Preview36 parity — Operations, Resources and Inspiration (24 November 2026)
+
+**Scope.** Wave 2 of the parity work: the designer's last three sidebar groups made to look and work as
+preview36 draws them — Operations (Billing, Courier Partners, Inventory, Patterns, Reports), Resources
+(Production House Directory, Tailor Network, Articles & knowledge, Clients, Vendors, Image workspace) and
+Inspiration (Content Types, Settings). Page bodies only: the shared chrome (the look track's) is untouched.
+
+**The branch.** `web/p36-ops-resources`, from `5c531c40` (wave 1 merged into `web/p36-parity`), in its own
+worktree (`costume-ai-w2ops`). Docker project `w2a` (Postgres 5721), Playwright on 3540–3542, every browser
+run under the shared lock, after the lead's flag. Not pushed, not merged.
+
+### Step 0 — what the tree had, and what preview36 draws
+
+preview36 was rendered as the designer (`enterDemo('designer')`, then a click on each sidebar link) at
+1440×900 after all its script layers, and each screen's outline and computed styles were read from that render
+(scratch: `p36-capture.mjs`, `p36-css.mjs`). Clients and Vendors have no `data-section`: their links (layer 35,
+18146–18148) call `topOpen('dw-clients' | 'dw-vendors')`, the workspace's tabs. Settings (6834) only calls
+`notify('Settings opened')`: preview36 draws no Settings page.
+
+| item (sidebar) | app route, as found | what preview36 draws (its layer) |
+|---|---|---|
+| Billing | `/designer/billing` + 5 tab routes and `upload`: a per-currency year summary, plain tabs, "Keep a bill from paper", tables | `renderBilling` (17223–17227): `u-head` with "＋ New <tab>", `kpis()` Money out · Sales · Open POs · Statements, `.pw-tabs` with counts, a `u-panel` `u-table` (No. · Date · Party · Tagged to · Status · Amount) |
+| Courier Partners | `/designer/couriers`: the Shiprocket banner, couriers beside shipments, shipments across productions | `dw-courier` (7834–7860): `h3.title` + `p.mini`, the integration banner, "Active Shipments" as `.ship-table-row`s |
+| Inventory | `/designer/inventory`: a panel with chips and cards | `dw-inventory` (8252–8290): "Master Inventory" + count pill, nine `.imt` tabs with icons and counts, `.inv-card`s, the restock line after them |
+| Patterns | `/designer/patterns`: a panel with filters and cards | `dw-patterns` (8291–8330): "Master Pattern Library" + count, "All tailors", `.pattern-card`s with `.dlbtn` |
+| Reports | `/reports`: twelve cards in two columns | `sec-report-page` (12081, 17767): `u-head` "Reports Library", `.g-grid` of `.g-card`s |
+| Production House Directory | `/houses`: cards with a count line, then the management table | `sec-houses`, final `houseCard` (18049–18058): `u-head` with search and add, `.hc2` cards with four figures, `.hc-pj`, `.hd-formats`, the add card |
+| Tailor Network | `/vendors`: the library toolbar and tiles | `sec-vendors-page`: `.char-lib-toolbar`, `.tl-tile`s |
+| Articles & knowledge | `/designer/articles` (+ `/designer/shops`, `/designer/brands`): green tabs | layer 29 (17719–17727): `.kn-head` with 📖, `.kn-tabs` with icons and counts, `.kn-bar`, `.kn-sub`, `.kn-az`, `.kn-fold` cards |
+| Clients | `/designer/clients`: a panel with sub-tabs and rows | `dw-clients` (7632): "Clients" + "+ Add Client", `.client-sub-tabs`, `.client-row` cards |
+| Vendors | `/designer/vendors`: chips and cards | `dw-vendors` (8095): "Vendor Network" + count, Import Contacts, + Add Vendor, `.vct` tabs, `.vendor-detailed` cards |
+| Image workspace | `/image-workspace`: three columns | `sec-imgws` (18238–18270): `u-head` with `.iw-cred`, two columns, "Generated" |
+| Content Types | `/content`: format tiles first, the Inspiration board second | layer 36: "Content types · Inspiration board" (`.in-add`, `.kn-chips`, `.in-card`) |
+| Settings | `/settings`: the control room | no page (a toast) |
+
+### The checklist (each screen; see "Per screen" for what still differs)
+
+- [x] Billing (17223–17227)
+- [x] Courier Partners (7834–7860)
+- [x] Inventory (8252–8290)
+- [x] Patterns (8291–8330)
+- [x] Reports (12081, 17767)
+- [x] Production House Directory (18049–18058)
+- [x] Tailor Network (sec-vendors-page)
+- [x] Articles & knowledge (17719–17727)
+- [x] Clients (7632)
+- [x] Vendors (8095)
+- [x] Image workspace (18238–18270)
+- [x] Content Types (layer 36)
+- [x] Settings — nothing to match: preview36 draws no page; the control room is unchanged
+
+### Per screen — matches, or what still differs and why
+
+| screen | matches | what still differs, and why |
+|---|---|---|
+| Billing | the head ("Billing", preview36's line, the tab's one "＋ New …" in it), the four tiles with their colours down the left edge, the green tab bar with counts, the panel and table (No. · Date · Party · Tagged to · Status · Amount, the badges) | the toolbar inside each tab (filter chips, Export CSV) stays, being the app's; preview36's tiles hold sample sums, the app's are the saved rows' (Decisions 1–3) |
+| Courier Partners | "Courier Partners & Tracking" and its line, the banner's green wash, "Active Shipments" as one-line rows (parcel, what and route, courier · reference, cost, status pill, actions) | the banner's logo stays navy — preview36's is a blue gradient no token holds; "+ Record shipment" sits in the row head; the couriers and shipments across productions stay under the rows (the app's) |
+| Inventory | "Master Inventory" + count pill + line, Export and "+ Add Item", nine tabs with icons and counts, cards (picture with the status, name, line, place and quantity under a dashed rule), the restock line after them | the current tab is solid navy (preview36's is about 1.6:1); a card keeps who added it and Delete in a foot (the app's) |
+| Patterns | "Master Pattern Library" + count + line, "All tailors", "+ Upload Pattern", cards (drawing on grid paper, name, line, foot with the green download) | the card body is ivory — preview36's sits on a leaking dark wash (its ochre line near 2:1); preview36's "3 reuses" is not recorded anywhere, so the foot says who updated it and when; the character filter and CSV export stay |
+| Reports | "Reports Library" + its line, cards four to a row (ochre disc, badge, name, line, "Open →"), each card the link | the badge carries the report's real count, not "PDF · XLSX" (most have neither); twelve reports, not preview36's six (the app has twelve) |
+| Production House Directory | the head with search and "＋ Add production house", three cards a row (Details corner, logo, name, city · Est., four figures, up to two productions with format · scenes, formats, Profile / Open project), the dashed add card | no "✓ Verified" (invented); the house's count line ("1 production · 0 wrapped") stays under its productions; rename/retire/remove fold into "Manage the directory" |
+| Tailor Network | the toolbar (22px title, count pill, line, search), tiles (kind badge, name and city over the picture, rating row, line, Active · Done · days, services, categories with dots) | no stars (Decision 6); the kind is printed where preview36 prints "✓ Verified"; Cards/Table, Export CSV and the category chips stay (the app's) |
+| Articles & knowledge | the 📖 head, the seven underlined tabs with signs and counts, the search pill, "Your collection" with counts and "＋ New folder", round letters, folder cards four to a row | the current tab is the deeper ochre (preview36's about 2.5:1); E-commerce and brands keep their own pages, with the same head and tabs |
+| Clients | "Clients" + line + "+ Add Client", the sub-tabs with signs and counts, house cards (initials square, name, productions, "Production House" pill, the billed figure) | the current sub-tab is solid green (preview36's about 1.5:1); the figure says "Billed this financial year", not "YTD revenue" (it is billed, not received); personal clients keep their list |
+| Vendors | "Vendor Network" + count + line, Import Contacts and "+ Add Vendor", signed category tabs with counts, detailed cards (monogram, name, city · since, kind pill, contacts, POs · Spent · Avg Delivery, View History / + Create PO) | the current tab is solid navy; the line says the import is a spreadsheet (there is no Contacts API); Export CSV stays; a monogram where preview36 has a stock photo |
+| Image workspace | the head with the white credits card, two columns (library, the work), the small-caps panel titles, "Generated" across the page | "Your briefs" (the app's) sits after "Generated" instead of a third column; the library keeps your pictures and the licensed stock search in place of preview36's sample tiles |
+| Content Types | opens on "Content types · Inspiration board": preview36's guide band for it ("Inspiration board · Save videos and links by category — watch YouTube here, open the rest in one click", YouTube · Instagram · Upload), the head and line, the add row card, site and category pills with counts, cards (sign on the site's tint, pill, caption, category, "Open link ↗", Remove) | a small tab strip under the head reaches the formats (the app's); the formats tab shows the page's band too, as both share the page's key; the sites' tints come from the app's colours (no brand colours in the design system) |
+| Settings | — | preview36 has no page (a toast); the control room is unchanged |
+
+### Decisions, and why
+
+1. **Money out is what was paid** — purchase bills, vouchers for payments with no bill, cash expenses — and
+   not purchase orders. preview36 adds orders in; here an order becomes a purchase bill when it is invoiced,
+   so adding both would count the same money twice. Open POs are orders sent and not delivered or cancelled.
+2. **Per currency, never across.** A tile with two currencies reads "₹4,700 · $50"; the figure is the app's
+   summary form (`approx`, two significant figures with lakh and crore), close to preview36's "₹2.46 L".
+3. **Nothing recorded reads "None yet"; a count read as nothing reads 0; a list that could not be read says
+   so** ("Could not be read"), and a tab's count is left off rather than shown as 0.
+4. **The tab's one action sits in the head through a slot, not a moved form.** Each Billing tab's own toggle
+   (`sales-bills-new`, `po-new`, `no-bill-new`, `cash-expenses-new`) renders into the head (`HeadSlot`), so
+   its state stays with its form; where no slot is on the page it renders in place, as before. Purchase bills'
+   "＋ New purchase bill" is preview36's chooser: upload a paper bill, or record one on a costume's budget line
+   (where every purchase bill is recorded). The year's billed / expenses / net moved to the Expenses tab.
+5. **Shared boards take preview36's layout as an opt-in** (`layout="p36"` on ShippingBoard, InventoryBoard and
+   PatternsLibrary): a workshop's Shipping, Inventory and Patterns tabs keep their boards unchanged.
+6. **No stars on the Tailor Network.** preview36 draws ★★★★★; Update 3 took star ratings out everywhere and
+   `tailor-profile.spec.ts` holds it. The team's average stays a figure ("5.0 of 5 · 1 review by your team"),
+   laid out as preview36's rating row. For the user to decide if preview36 should win here.
+7. **House figures joined by production id.** The houses overview gives each house's productions; the
+   projects overview gives each one's format, scenes and characters, the budget overview its allocation.
+   No API change. A figure is "—" when a production is missing from a read or its plan was unreadable — a sum
+   missing a production would undercount and still look exact. A house with no productions reads 0 scenes;
+   productions with no script read "—".
+8. **Content Types opens on the Inspiration board** (preview36's final layer 36). D18 recommended keeping both
+   as two tabs; preview36 decides which is first. `?tab=types` holds the formats; `?tab=inspiration` still
+   opens the board. Six specs that opened `/content` for the formats now open `?tab=types`.
+9. **Legibility over a computed value, five times.** preview36's current-tab states compute white on a 12–25%
+   wash (Inventory, Vendors ~1.6:1; Clients ~1.5:1), ochre #c48a2c text on the page (~2.5:1), and a pattern
+   card's ochre line on a leaking dark wash (~2:1). Each took the nearest token that passes AA, said beside the
+   rule in look.css. `p.mini`'s #8a6e3a misses AA on the page ground; `--ink-label` is used, as the pages track did.
+10. **Folding the directory's table** under the cards (as Projects folds its management): the fold's open state
+    is React state in `ProductionHouses`, so the reload after each change does not close it; the failed read,
+    empty state, duplicates prompt and add field stay outside.
+11. **One new optional prop on a shared component**: `LibraryGrid`'s `startAdding` (closed by default), so
+    Clients' "+ Add Client" opens the personal client form.
+
+### Mutation checks
+
+One mutation per screen, each breaking the rule its test guards, applied together in one build (each test reads
+only its own screen, so every red is attributable), run against the two parity specs, then restored with
+`git checkout` (tree clean at `9462f13b` again). The runner: `12 failed`, `3 passed (4.1m)` — the three
+passes are the Billing tests the batch did not target. What each test reported:
+
+| screen | the mutation | the test's own failure |
+|---|---|---|
+| Billing | Money out adds purchase orders | expected "₹4,700 · $50", received "Money out₹30,000 · $50" |
+| Courier Partners | the row drops the shipment's reference | expected "Swift Parcel · SP2851"; the row read "…Swift Parcel₹250…" |
+| Inventory | every tab shows the whole inventory's count | expected "🧵 Fabrics 2", received "🧵 Fabrics 3" |
+| Patterns | the download skips the attachment route | expected `/api/pattern-file/<id>`, received `/api/patterns/<id>` |
+| Reports | the badge prints preview36's formats | expected "1 exists", received "PDF · XLSX" |
+| Production House Directory | Characters joined from the scenes figure | expected "2", received "12" |
+| Tailor Network | preview36's stars come back | expected no "★"; the library contained it |
+| Articles & knowledge | the knowledge base's tab counts articles | expected "1", received "0" |
+| Clients | "+ Add Client" no longer opens the form | expected "Close", received "+ Add client" |
+| Vendors | a vendor with no invoices prints ₹0 | expected "Spent No invoices linked", received "Spent ₹0" |
+| Image workspace | the briefs go back before "Generated" | "the briefs come after what was generated": expected true, received false |
+| Content Types | the formats open first again | "Content types · Inspiration board" not found |
+
+### Shared surfaces touched
+
+- `apps/web/app/look.css`: one block at the end, "PREVIEW36 PARITY — OPERATIONS, RESOURCES AND INSPIRATION",
+  families `pvo`, `pvt`, `pvr`, `pvi` registered in its own `@prefix` line. Nothing above it changed.
+- `apps/web/components/` (shared): `LibraryGrid` (+ optional `startAdding`, default closed); `ShippingBoard`,
+  `InventoryBoard`, `PatternsLibrary` (+ optional `layout`, default the board); `BillingForms` (its three
+  toggles render into the head's slot when one is on the page, in place otherwise; "＋ New …" labels);
+  `BillingPreview` (an id on the statement form). New: `HeadSlot`, `TitleHead`, `KnowledgeTabs`.
+- Screen-only components changed: `DesignerOperations` (Billing head, tables, Vendors), `Sections`
+  (`HouseCards`), `ProductionHouses`, `TailorLibrary`, `KnowledgeBase`, `DesignerScreens` (Clients),
+  `ImageWorkspace`, `InspirationBoard`.
+- `apps/web/lib/billing-forms.ts`: `BILLING_ACTION_SLOT`.
+- `apps/web/lib/section-banners.ts`: Content Types' entry (preview36's final `SB.content`), and its route in
+  `section-banners.spec.ts` — the file's own rule, a banner shown wherever it is now true of the page.
+- Not touched: tokens, `globals.css`, `Sidebar`, `MenuBar`, `PageShell`, `lib/nav.ts`, `lib/role-nav.ts`,
+  `lib/help.ts`.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` for the what's-new lines
+  (generated; no hand edit). No route, no migration, no `packages/` change.
+
+### Not in preview36, not built
+
+- preview36's sample figures and records: "386 items", "82 patterns", ratings and review counts, "Verified"
+  badges, "YTD revenue $284K", stock photos, "3 reuses", "Last sync 4 min ago".
+- A Contacts API import (the import is a spreadsheet), and preview36's image library's sample tiles.
+- An Envato connection (still "Not available", as before).
+
+### Found, not fixed
+
+- `content-type-tiles.spec.ts:46` fails at this branch's base `5c531c40`, before any change here: it sets a
+  production's format on `/projects` without opening "Manage productions", which wave 1 folded under the
+  cards (`locator.selectOption: Test timeout of 90000ms exceeded`, waiting for `pid-content-type`). The pages
+  track's `6a797819` (on `web/p36-pages-a`, after the merge into `5c531c40`) adds the missing
+  `openProjectsManage(page)`; it reaches the integration with that branch, so it is not repeated here.
+- My Docker stack's MinIO container would not stop at first (`docker compose stop`: "PID … is zombie and can
+  not be killed"); it exited on its own some minutes later, and the stack started cleanly for the runs.
+- The dev server took 145 s to compile `/content` on this machine (swap near full), past the screenshot
+  script's timeout; the before-shots of `/content` and `/settings` were not taken.
+- preview36's stars vs Update 3's "no stars anywhere" (Decision 6) — a choice for the user.
+- The help text for these screens is still true, so `lib/help.ts` is untouched; the lead owns it.
+
+### Runner output (this session)
+
+Every run under the shared lock, after the lead's flag cleared, on this branch's own stack; each Playwright
+run builds first (the config's `next build`), after a pre-build with the config's environment.
+
+- `pnpm typecheck` (the repo's, after the last commit): `Tasks:    9 successful, 9 total`.
+- The production build's first-load JS for these routes, all under the 250 kB budget: the largest is
+  `/designer/couriers` at `216 kB`; Billing's tabs `209 kB`, `/settings` `211 kB`, `/houses` `186 kB`.
+- **Run 1** (`9462f13b`): the two parity specs; the changed and affected specs (`designer-operations`,
+  `billing-preview`, `billing-forms`, `courier-shiprocket`, `tailor-profile-2`, `tailor-profile`,
+  `tailor-compare`, `production-houses`, `house-profile`, `sections`, `reports-unread`, `knowledge`,
+  `designer-home`, `content-type-tiles`, `inspiration`, `every-production-listed`, `unreadable-is-not-empty`,
+  `reachability`); the guards (`class-prefixes-are-registered`, `no-hardcoded-colour`,
+  `no-page-scrolls-sideways`, `accessibility`, `help-guides-current`, `no-model-claims`); and a throwaway
+  screenshot spec (never committed): `1 failed` · `338 passed (12.1m)`. The one failure is
+  `content-type-tiles.spec.ts:46`, present at the base (see "Found, not fixed"); its results were copied to
+  scratch before anything re-ran.
+- **The mutation run** (twelve mutations, then restored): `12 failed` · `3 passed (4.1m)` (see "Mutation checks").
+- **Run 2** (`50715de1`, after the four look fixes found in the screenshots — bill numbers and dates on one
+  line, the vendor's initials, the knowledge tabs, Content Types' band): the two parity specs,
+  `section-banners`, `designer-operations`, `knowledge`, `no-page-scrolls-sideways`,
+  `class-prefixes-are-registered`, screenshots: `35 passed (2.4m)`.
+- **Run 3** (`0823fbc0`, the last commit before this log): the two parity specs, `knowledge`, `section-banners`,
+  `no-page-scrolls-sideways`, `accessibility` (both themes), `class-prefixes-are-registered`,
+  `help-guides-current`, `no-hardcoded-colour`, screenshots: `32 passed (4.2m)`.
+- Not run here: the rest of the suite (the lead runs it once after integrating), and `link-integrity` (no route
+  was added or removed; the paper-bill link moved into the chooser, which is server-rendered while closed).
+
+**Proving parity.** For each screen, preview36 at 1440×900 beside the app before and after, in this track's
+scratch folder only (never committed): `w2a/shots/compare-<screen>.png` for billing, couriers, inventory,
+patterns, reports, houses, tailors, articles, clients, vendors, imgws and content.
+The "before" of Content Types was not captured: the dev server took 145 s to compile `/content` on this machine.
