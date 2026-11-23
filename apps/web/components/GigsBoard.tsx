@@ -69,7 +69,7 @@ export function GigsBoard({ orgId, me, startPosting = false }: {
   /* Prompt 16e: the public boards switched off by the platform team say so, in place of the board. */
   const features = useFeatures();
   const { board, mine, error, reload } = useLeads();
-  /* A category, or "mine" — preview36's "★ My leads". */
+  /* A category, or MY_LEADS — preview36's "★ My leads". */
   const [category, setCategory] = useState('All');
   const [q, setQ] = useState('');
   const [posting, setPosting] = useState(startPosting);

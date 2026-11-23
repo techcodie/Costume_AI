@@ -155,7 +155,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
         </div>
         <div className="mpg-shop__hs">
           <input className="mpg-shop__input" aria-label="Search the shop" placeholder="Search products, vendors, cities…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="shop-search" />
-          <select className="mpg-shop__input mpg-shop__sort" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} data-testid="shop-sort">
+          <select className="mpg-shop__input mpg-shop__sort" aria-label="Sort" value={sort} onChange={(e) => { const picked = SORTS.find(([value]) => value === e.target.value); if (picked !== undefined) setSort(picked[0]); }} data-testid="shop-sort">
             {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
