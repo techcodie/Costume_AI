@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 
+import { TALENT_CHANGED_EVENT } from '../lib/talent-events';
 import { ReportPublic } from './ReportPublic';
 import { AdminReason } from './admin/AdminReason';
 
@@ -91,6 +92,12 @@ interface PublicProfile { id: string; name: string; role: string; headline: stri
 
 export function CommunityShared(): React.ReactElement {
   const { data, error, reload } = useRead<Json>(['/api/talent', '/api/published/profile', '/api/public-profiles']);
+  // A person added on this page (Creative Talent) is listed here at once, not when the page is next opened.
+  useEffect(() => {
+    const again = (): void => { void reload(); };
+    window.addEventListener(TALENT_CHANGED_EVENT, again);
+    return () => window.removeEventListener(TALENT_CHANGED_EVENT, again);
+  }, [reload]);
   if (error !== null) return <p className="prj__note" role="alert" data-testid="shared-unread">What is shared could not be read: {error}</p>;
   if (data === null) return <p className="know__hint" aria-busy="true">Reading what is shared…</p>;
   const [own, mine, pub] = data as [{ talent: Json[] }, { published: Published[] }, { profiles: PublicProfile[] }];
