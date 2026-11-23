@@ -56,6 +56,9 @@ test('the gold pill opens a dialog of every production — 205 of 205 — and ch
   await expect(dialog.locator(`[data-testid="proposal-pick"][data-project="${newest}"]`).getByTestId('proposal-standing')).toHaveText('Not started');
   await expect(dialog.getByTestId('proposal-new-project')).toHaveAttribute('href', '/projects/new');
   await expect(dialog.getByTestId('proposal-new-project')).toHaveText(/＋ New project first/);
+  // preview36 puts it in the foot beside Cancel, not among the productions.
+  await expect(dialog.getByTestId('proposal-picker').getByTestId('proposal-new-project')).toHaveCount(0);
+  await expect(dialog.getByTestId('proposal-new-project')).toHaveCount(1);
 
   // Escape closes it and gives focus back to the pill.
   await page.keyboard.press('Escape');
@@ -73,4 +76,6 @@ test('the gold pill opens a dialog of every production — 205 of 205 — and ch
   await page.goto('/designer/proposal');
   await expect(page.getByTestId('proposal-pick')).toHaveCount(205);
   await expect(page.locator(`[data-testid="proposal-pick"][data-project="${newest}"]`)).toBeVisible();
+  await expect(page.getByTestId('proposal-picker').getByTestId('proposal-new-project')).toHaveCount(0);
+  await expect(page.getByTestId('proposal-new-project')).toHaveAttribute('href', '/projects/new');
 });
