@@ -249,9 +249,12 @@ test.describe("a page's guide", () => {
     await page.goto('/designer/billing');
     const guide = page.getByTestId('section-guide');
     await expect(guide).toBeVisible();
-    // One line (preview36's compact banner): the first step here, all three in the Help panel.
+    // One line (preview36's compact banner): the first step here, all three in the Help panel. The band's only
+    // list is preview36's three fallback tiles (the look as preview36 draws it) — no numbered step is in it.
     await expect(guide.getByTestId('section-guide-line')).toHaveText(HELP['billing']?.steps[0] ?? '(no first step)');
-    await expect(guide.locator('li')).toHaveCount(0);
+    await expect(guide.locator('li')).toHaveCount(3);
+    await expect(guide.locator('li')).toHaveText([/Learn/, /Explore/, /Get going/]);
+    await expect(guide.locator('ol')).toHaveCount(0);
     await page.getByTestId('section-guide-hide').click();
     await expect(guide).toBeHidden();
     await page.reload();

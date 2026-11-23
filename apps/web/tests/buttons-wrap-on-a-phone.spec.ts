@@ -59,9 +59,10 @@ test.describe('the shared button', () => {
     const edit = page.getByTestId('project-edit');
     await expect(edit).toBeVisible();
 
-    // A short label still fits on one line, so nothing about it changes.
+    // A short label still fits on one line, so nothing about it changes. Rounded: measured while the page
+    // head's rise is still translating it, a box reads 26.99997px — a float's error, not another height.
     const short = await edit.boundingBox();
-    expect(short?.height ?? -1, 'a short label on a phone is no longer 27px tall').toBe(27);
+    expect(Math.round(short?.height ?? -1), 'a short label on a phone is no longer 27px tall').toBe(27);
 
     await addLongButton(page);
     const long = page.getByTestId('long-label-button');
@@ -84,15 +85,15 @@ test.describe('the shared button', () => {
     const compact = page.getByTestId('project-research');
     await expect(edit).toBeVisible();
     await expect(compact).toBeVisible();
-    expect((await edit.boundingBox())?.height ?? -1, 'a normal button is no longer 27px on a desktop').toBe(27);
-    expect((await compact.boundingBox())?.height ?? -1, 'a soft (ghost) button is no longer 29px on a desktop').toBe(29);
+    expect(Math.round((await edit.boundingBox())?.height ?? -1), 'a normal button is no longer 27px on a desktop').toBe(27);
+    expect(Math.round((await compact.boundingBox())?.height ?? -1), 'a soft (ghost) button is no longer 29px on a desktop').toBe(29);
     expect(await edit.evaluate((el) => getComputedStyle(el).whiteSpace), 'a desktop button may now wrap').toBe('nowrap');
 
     // And the same long label, on a desktop, stays one line at 27px: the phone rule does not reach here.
     await addLongButton(page);
     const long = page.getByTestId('long-label-button');
     await expect(long).toBeVisible();
-    expect((await long.boundingBox())?.height ?? -1, 'the phone rule changed a desktop button').toBe(27);
+    expect(Math.round((await long.boundingBox())?.height ?? -1), 'the phone rule changed a desktop button').toBe(27);
   });
 
   test('at 320px Scene Studio’s stale-parse banner fits, both its buttons inside the window', async ({ page, context }) => {

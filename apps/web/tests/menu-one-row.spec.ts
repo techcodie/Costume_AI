@@ -22,12 +22,12 @@
  *
  *   THE FOLDS THEMSELVES, by identity: which test ids show at which width.
  *
- * Fonts: the bar draws its words in preview36's faces in every theme —
- * Fraunces 700 for the links and pills, Manrope 700 for the two dropdowns —
- * which the root layout loads for every theme; each measurement waits for
- * `document.fonts.ready` and then CHECKS both are loaded — a fallback face
- * has other widths, and a run on one would measure the wrong thing while
- * passing.
+ * Fonts: the bar draws its words in preview36's faces — the theme's serif for
+ * the links and pills (Fraunces in the default theme, Manrope in Studio, as
+ * preview36's themes swap it) and Manrope for the two dropdowns. Each
+ * measurement waits for `document.fonts.ready` and then CHECKS that every face
+ * the bar's pills compute to is loaded — a fallback face has other widths, and
+ * a run on one would measure the wrong thing while passing.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -53,7 +53,12 @@ async function measure(page: Page): Promise<Row> {
       tops: shown.map((e) => e.getBoundingClientRect().top),
       labels: shown.map((e) => e.getAttribute('data-testid') ?? e.className),
       overflow: items.scrollWidth - items.clientWidth,
-      facesLoaded: document.fonts.check('700 11px Fraunces') && document.fonts.check('700 11px Manrope'),
+      /* Every face the pills actually compute to, as the page has it: loaded, or the widths are a fallback's. */
+      facesLoaded: ((faces) => faces.length > 0 && faces.every((f) => document.fonts.check(`700 11px "${f}"`)))(
+        [...new Set([...items.querySelectorAll('.menubar__link, .menubar__button')]
+          .map((e) => (getComputedStyle(e).fontFamily.split(',')[0] ?? '').trim().replace(/["']/g, ''))
+          .filter((f) => f !== ''))],
+      ),
       /* Search, the bell and Help: in the row under the bar, not in it. */
       toolsBelow: !bar.contains(tools) && tools.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom,
     };
@@ -81,7 +86,7 @@ test.describe('the Menu bar', () => {
         const attr = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
         expect(attr, `${theme.key} is applied`).toBe(theme.key === 'prussian' ? null : theme.key);
         const row = await measure(page);
-        expect(row.facesLoaded, `${theme.key} @${width}: Fraunces or Manrope is not loaded, so the widths are a fallback's`).toBe(true);
+        expect(row.facesLoaded, `${theme.key} @${width}: a face the bar's pills use is not loaded, so the widths are a fallback's`).toBe(true);
         expect(row.toolsBelow, `${theme.key} @${width}: Search, the bell and Help are not in the row under the bar`).toBe(true);
         // Non-vacuity: the two dropdowns, the research pill, More and the Proposal pill at least; preview36's nine from 1440px.
         expect(row.tops.length, `${theme.key} @${width}: ${row.labels.join(', ')}`).toBeGreaterThanOrEqual(width >= 1440 ? 9 : 5);
