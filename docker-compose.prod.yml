@@ -73,6 +73,16 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/costume
       DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?set DATABASE_APP_PASSWORD, the costume_app role's own password (hex, 16+ characters)}
+      # The bootstrap owner, the same four the API checks at boot: on a fresh
+      # database the migration step creates their organisation, user,
+      # membership and first production, once (packages/db/src/bootstrap.ts).
+      AUTH_EMAIL: ${AUTH_EMAIL:?set AUTH_EMAIL}
+      AUTH_USER_ID: ${AUTH_USER_ID:?set AUTH_USER_ID}
+      AUTH_ORG_ID: ${AUTH_ORG_ID:?set AUTH_ORG_ID}
+      AUTH_PROJECT_ID: ${AUTH_PROJECT_ID:?set AUTH_PROJECT_ID}
+      # Names used only when those rows are first created; rename them in the app afterwards.
+      STUDIO_NAME: ${STUDIO_NAME:-My studio}
+      FIRST_PRODUCTION_TITLE: ${FIRST_PRODUCTION_TITLE:-First production}
 
   redis:
     image: redis:7-alpine
