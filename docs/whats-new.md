@@ -9,6 +9,16 @@ lines.
 
 ## November 2026
 
+- Billing opens like the approved design: "Billing" with the tab's one button beside it, four tiles — Money out, Sales, Open POs and Statements, from your recorded bills — and the six tabs, each showing how many it holds. "+ New purchase bill" lets you upload a paper bill or record one on a costume's budget line. This year's billed, expenses and net figures are now on the Expenses tab.
+- Courier Partners shows the Shiprocket connection, then your shipments one per line — what, from where to where, courier and reference, cost, status — with your couriers under them.
+- Inventory is the Master Inventory: every category as a tab with its count, the stock status on each picture, and "⚠ Restock needed" under the cards with how much is left. Patterns is the Master Pattern Library, with a green download on each card.
+- Reports is a library of cards; each opens where the report lives and shows how many there are.
+- The Production House Directory has a search, and each house card shows its projects, characters, scenes and budget, its productions with their type and scenes, and Profile and Open project. Renaming, retiring and removing a house are under "Manage the directory".
+- Tailor Network tiles show each workshop's kind, your team's rating, its active and finished orders, its services and its categories.
+- Articles & knowledge, E-commerce bookmarks and Favourite brands share the design's head and tabs, each tab with how many it holds; the knowledge base shows "Your collection" with its folders as cards.
+- Clients shows each production house as a card with what it was billed this financial year; "+ Add Client" opens the personal client form. Vendors is the Vendor Network: each vendor's contacts, purchase orders, what was paid and the average delivery, with View History and "+ Create PO".
+- The Image workspace has the design's heading with your remaining generations beside it, and its library and work side by side.
+- Content Types now opens on the Inspiration board, as in the design; the list of formats and the productions using each is its second tab.
 - The app's frame — its sidebar, top menu, titles, buttons and tabs — now looks like the approved design. In the sidebar each item's colourful icon sits in a softly tinted square, the page you are on is a solid navy pill with its count in white, and counts are small ochre pills; + New Project is a slim navy pill, and the block at the foot shows your role, your plan and a Sign out button.
 - The top menu is the design's row of separate silver pills, each with its icon at the right; Costume AI Research is a violet-to-amber pill and Proposal a honey one. My Library and Design Studio open a strip under the menu with their pages as pills. At a 1440px window all nine fit in one row, as in the design; Search, notifications and Help now sit in the row under the menu, beside customer care, Post a lead and Library.
 - Each page's title reads like the design's: the page's name, then what it holds in gold italics — "Projects · All productions". A page that shows one record, such as a character, keeps that record's name.
