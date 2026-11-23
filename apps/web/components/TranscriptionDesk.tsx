@@ -128,7 +128,9 @@ function Videos({ doc, write, ready }: { doc: TranscriptionDoc; write: (next: Tr
         </label>
       </section>
       {problem === null ? null : <p className="tlib__error" role="alert" data-testid="vtr-problem">{problem}</p>}
-      {doc.videos.length === 0 ? <p className="know__hint" data-testid="vtr-no-videos">No videos yet: paste a YouTube link or upload a video above.</p> : (
+      {/* "No videos yet" only once the list has been read: before that it is not known, and
+          the fields above are still switched off (unreadable is not empty). */}
+      {doc.videos.length === 0 ? (ready ? <p className="know__hint" data-testid="vtr-no-videos">No videos yet: paste a YouTube link or upload a video above.</p> : null) : (
         <ul className="vtr__videos">
           {doc.videos.map((v) => {
             const yt = v.url === '' ? null : youTubeId(v.url);
