@@ -4,7 +4,9 @@
  * The hero shows what the team recorded (photo, gender only when recorded,
  * casting note, age as written) beside the parser's facts (scenes, costumes)
  * and the measurement record's own date. Looks are the character's costumes,
- * each a Monogram linking to it — no image is invented for a costume.
+ * each linking to it: the look's picture where its review has one, otherwise
+ * the look sketch the cast portal draws (CharacterLookThumbs, D43) — no image
+ * is invented for a costume, and a sketch says it is one.
  *
  * Tabs are URLs. Overview is today's page, unchanged below this frame.
  */
@@ -14,8 +16,10 @@ import { GENDER_LABEL, type Profile } from '../lib/character-types';
 import type { CharacterDetail } from '../lib/api';
 import { toDisplay } from '../lib/units';
 import { formatDay } from '../lib/sizes';
+import type { LookSketchFacts } from '../lib/look-sketch';
+import { apiFetch, readSession } from '../lib/proxy';
 import { HeroActions, HeroPhoto } from './CharacterProfile';
-import { Monogram } from './Monogram';
+import { CharacterLookThumbs, type HeroLook } from './CharacterLookThumbs';
 import { ConnectedLayout } from './ConnectedPanel';
 import { NextStep } from './NextStep';
 import { hrefFor, viewOptions } from '../lib/entities';
@@ -29,6 +33,29 @@ export const CHARACTER_TABS = [
   { key: 'palettes', label: 'Colour Palettes', path: '/palettes' },
   { key: 'co-stars', label: 'Co-stars', path: '/co-stars' },
 ] as const;
+
+/**
+ * The hero's looks: each costume with its review's picture and sketch, read from
+ * the look reviews the cast portal reads (`/v1/look-reviews/projects/:id`). A
+ * failed read leaves each look's picture unknown, said by its initials as before.
+ */
+async function CharacterLooks({ character }: { character: CharacterDetail }): Promise<React.ReactElement | null> {
+  const known = new Map<string, { pictureFileId: string; sketch: LookSketchFacts | null }>();
+  const session = await readSession();
+  if (session !== null) {
+    try {
+      const r = await apiFetch<{ reviews?: { costumeId: string; pictureFileId: string; sketch?: LookSketchFacts }[] }>(
+        session, `/v1/look-reviews/projects/${character.projectId}`);
+      if (r.ok) for (const x of r.body.reviews ?? []) known.set(x.costumeId, { pictureFileId: x.pictureFileId, sketch: x.sketch ?? null });
+    } catch {
+      /* The looks still link to their costumes; what they look like is unknown. */
+    }
+  }
+  const looks: HeroLook[] = character.costumes.map((c) => ({
+    costumeId: c.id, name: c.name, pictureFileId: known.get(c.id)?.pictureFileId ?? '', sketch: known.get(c.id)?.sketch ?? null,
+  }));
+  return <CharacterLookThumbs characterId={character.id} looks={looks} />;
+}
 
 export function CharacterProfileFrame({ character, profile, tab, children }: {
   character: CharacterDetail; profile: Profile | null; tab: (typeof CHARACTER_TABS)[number]['key']; children: React.ReactNode;
@@ -55,15 +82,7 @@ export function CharacterProfileFrame({ character, profile, tab, children }: {
             {/* Update 5, Prompt 15h: the shared day format, never a raw ISO date. */}
             <div><dt>Measured</dt><dd data-testid="profile-measured">{m === null ? '—' : `on ${formatDay(m.updatedAt)}`}</dd></div>
           </dl>
-          {character.costumes.length === 0 ? null : (
-            <ul className="cprof__looks" aria-label="Looks" data-testid="profile-looks">
-              {character.costumes.map((c) => (
-                <li key={c.id}>
-                  <Link href={hrefFor('character', character.id, { query: { costume: c.id } })} title={c.name}><Monogram name={c.name} size="sm" /></Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          {character.costumes.length === 0 ? null : <CharacterLooks character={character} />}
           <HeroActions characterId={character.id} />
         </div>
       </section>
