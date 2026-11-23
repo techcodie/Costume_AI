@@ -49,6 +49,8 @@ test('Size Universe: after Sizes & Measurements for every role; its tables name 
   await expect(page.getByTestId('size-universe')).toBeVisible();
   // preview36's own card opens the page, and the three parts follow it.
   await expect(page.getByTestId('size-universe-hero').getByRole('heading', { level: 2 })).toHaveText('Size Universe');
+  // Both are waited on first: the order read below is one-shot.
+  await expect(page.getByTestId('size-systems')).toBeAttached();
   expect(await page.evaluate(() => {
     const hero = document.querySelector('[data-testid="size-universe-hero"]');
     const systems = document.querySelector('[data-testid="size-systems"]');

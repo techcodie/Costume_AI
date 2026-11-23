@@ -59,6 +59,8 @@ test('a group reaches its people: live in a second browser, on the bell, and by 
   await expect(page.getByTestId('room-connected')).toContainText('A message reaches the group');
   // preview36's head opens the room; how a message reaches people sits under it, after the groups.
   await expect(page.getByTestId('room-head').getByRole('heading', { level: 2 })).toHaveText('Discussion room');
+  // Both are waited on first: the order read below is one-shot.
+  await expect(page.getByTestId('room-new')).toBeAttached();
   expect(await page.evaluate(() => {
     const groups = document.querySelector('[data-testid="room-new"]');
     const notice = document.querySelector('[data-testid="room-connected"]');

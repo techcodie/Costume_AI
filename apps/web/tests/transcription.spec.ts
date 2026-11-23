@@ -42,6 +42,9 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await expect(page.getByTestId('vtr-no-videos')).toBeVisible();
   // preview36's order: the section head, the add row, then the tabs with their counts.
   await expect(page.getByTestId('vtr-head').getByRole('heading', { level: 2 })).toHaveText('Video transcription');
+  // Both are waited on first: the order read below is one-shot.
+  await expect(page.getByTestId('vtr-link')).toBeAttached();
+  await expect(page.getByTestId('transcription-tab-videos')).toBeAttached();
   expect(await page.evaluate(() => {
     const add = document.querySelector('[data-testid="vtr-link"]');
     const tab = document.querySelector('[data-testid="transcription-tab-videos"]');
