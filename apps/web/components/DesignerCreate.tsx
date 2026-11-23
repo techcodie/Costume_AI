@@ -960,7 +960,7 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
           <section className="tprof__panel dstudio-pack__designs" data-testid="tech-designs">
             <h3 className="tprof__panel-title">Select Designs from Library <span className="tprof__pill">{picked.length} chosen</span></h3>
             {designs === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
-              : designs.length === 0 ? <p className="tlib__empty" data-testid="tech-designs-empty">No designs yet — save one in <Link href="/designer/styling">Design &amp; Styling</Link> or add images to a moodboard.</p> : (
+              : designs.length === 0 ? <p className="tlib__empty" data-testid="tech-designs-empty">No designs yet — save one in <Link href="/designer/styling">3D Design &amp; Styling</Link> or add images to a moodboard.</p> : (
                 <ul className="dcreate__picks">
                   {designs.map((d) => (
                     <li key={d.key}>
