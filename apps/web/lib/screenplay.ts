@@ -104,6 +104,38 @@ export function blankBefore(element: BodyElement, previous: Previous, atTop: boo
   return ruleBlank(roleOf(element.type), previous);
 }
 
+/**
+ * HOW MANY CHARACTERS FIT FROM EACH ROLE'S MARGIN TO THE PAGE'S EDGE (8.5in),
+ * at 10 to the inch: action 1.5in → 70, dialogue 2.5in → 60, parenthetical
+ * 3.0in → 55, cue and super 3.7in → 48. No printed line can be longer than
+ * the paper it was printed on.
+ */
+const ROOM: Record<Role, number> = { action: 70, shot: 70, transition: 70, dialogue: 60, paren: 55, cue: 48, super: 48 };
+
+/**
+ * ARE THESE THE PAGE'S OWN PRINTED LINES, OR UNWRAPPED PARAGRAPHS?
+ *
+ * From a PDF or a text file the parser gives one element per printed line,
+ * already wrapped by whoever typed the script — and not always at the
+ * standard 60 characters: the corpus's text fixtures run action to 62, its A4
+ * PDF to 70, dialogue to 48. Wrapping those again at the standard margin
+ * breaks a sentence the page did not break (the teacher's "lines wrap
+ * awkwardly"). A Final Draft or Fountain file gives whole paragraphs — 152 and
+ * 123 characters of action in the corpus — which must wrap.
+ *
+ * The test is the paper itself: if every line fits between its margin and the
+ * page's edge, they are printed lines and are set as they are; if any line is
+ * longer than the page could hold, they are paragraphs and wrap at the
+ * standard margins. A short paragraph-format script whose every paragraph fits
+ * the page reads as printed lines — the one case this cannot tell apart.
+ */
+export function setAsPrinted(elements: Iterable<BodyElement>): boolean {
+  for (const element of elements) {
+    if (element.text.length > ROOM[roleOf(element.type)]) return false;
+  }
+  return true;
+}
+
 /** One block of dual dialogue: its lines, column by column, in the parser's order. */
 export interface DualGroup {
   kind: 'dual';

@@ -83,6 +83,7 @@ import { createPortal, flushSync } from 'react-dom';
 import type { Scene } from '../lib/api';
 import { folio, indicator, labelOf, printedLabels, type PageLabel } from '../lib/page-labels';
 import { paginate, spreads, type BookPage } from '../lib/paginate';
+import { setAsPrinted } from '../lib/screenplay';
 import { PageText, ScreenplayFace } from './ScreenplayText';
 
 /** How long the leaf takes to turn. Matches the CSS transition exactly. */
@@ -119,8 +120,10 @@ const SPREAD_NEEDS_PX = PAGE_MAX_PX * 2;
  * parser's is an invented one.
  */
 function Face(
-  { page, marked, printed, showMoods }: {
+  { page, marked, printed, showMoods, asPrinted }: {
     page: BookPage | null; marked: ReadonlySet<string>; printed: ReadonlyMap<number, string>; showMoods: boolean;
+    /** The lines are the page's own printed lines: never re-wrapped (lib/screenplay.ts). */
+    asPrinted: boolean;
   },
 ): React.ReactElement {
   if (page === null) {
@@ -132,7 +135,7 @@ function Face(
       {/* The text block. Its box spans the page and holds the margins as
           padding, so a scene number printed in either margin, and the span
           marker, sit inside it rather than being clipped by its scroll. */}
-      <div className="book__column">
+      <div className={asPrinted ? 'book__column is-printed' : 'book__column'} data-set-as={asPrinted ? 'printed' : 'paragraphs'}>
         <PageText blocks={page.blocks} marked={marked} showMoods={showMoods} />
       </div>
       {/* The page's number, printed as a page number is printed: top right —
@@ -223,6 +226,8 @@ export function ScriptBook(
   }, []);
 
   const pagination = useMemo(() => paginate(scenes), [scenes]);
+  /** Printed lines are set as printed; unwrapped paragraphs wrap (lib/screenplay.ts). */
+  const asPrinted = useMemo(() => setAsPrinted(scenes.flatMap((s) => s.bodyElements)), [scenes]);
   /** Physical page → the label the script prints on it, where the parser read one. */
   const printed = useMemo(() => printedLabels(scenes), [scenes]);
   const pages = useMemo(
@@ -460,12 +465,13 @@ export function ScriptBook(
             marked={marked}
             printed={printed}
             showMoods={showMoods}
+            asPrinted={asPrinted}
           />
         </div>
         {leaves === 2 ? (
           <>
             <div className="book__leaf book__leaf--right">
-              <Face page={turning === 1 ? under : R} marked={marked} printed={printed} showMoods={showMoods} />
+              <Face page={turning === 1 ? under : R} marked={marked} printed={printed} showMoods={showMoods} asPrinted={asPrinted} />
             </div>
             <div className="book__gutter" aria-hidden="true" />
           </>
@@ -482,8 +488,8 @@ export function ScriptBook(
                 : 'rotateY(0deg)',
             }}
           >
-            <div className="book__turning-front"><Face page={leafFront} marked={marked} printed={printed} showMoods={showMoods} /></div>
-            <div className="book__turning-back"><Face page={leafBack} marked={marked} printed={printed} showMoods={showMoods} /></div>
+            <div className="book__turning-front"><Face page={leafFront} marked={marked} printed={printed} showMoods={showMoods} asPrinted={asPrinted} /></div>
+            <div className="book__turning-back"><Face page={leafBack} marked={marked} printed={printed} showMoods={showMoods} asPrinted={asPrinted} /></div>
           </div>
         )}
       </div>
@@ -517,7 +523,7 @@ export function ScriptBook(
           {pagination.pages.map((p) => (
             // The PARSER'S page number, which is unique per page — not a position.
             <div key={p.page} className="book__sheet" data-testid="book-sheet" data-page={p.page}>
-              <Face page={p} marked={marked} printed={printed} showMoods={false} />
+              <Face page={p} marked={marked} printed={printed} showMoods={false} asPrinted={asPrinted} />
             </div>
           ))}
         </div>,

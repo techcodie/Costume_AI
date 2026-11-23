@@ -9097,3 +9097,172 @@ R3+R4  looks.spec with one wait reverted (restored after), and students-moodboar
 
 **Not run on this branch:** the full web suite; the API, db, parser and llm suites (nothing under `apps/api/` or
 `packages/` changed); the body suite (no body file changed). CI did not run (the workflow is disabled on GitHub).
+
+## Scripts that read like a screenplay (23–24 November 2026)
+
+The teacher's note: "when generating the script, its text is not good or properly aligned". Branch `web/p36-script-pages` in `costume-ai-p36script`, from main `eae3f1ce`; stack `p36c` (5663 / 6609 / 9230–9231 / 1265 / 8265), e2e 3462–3464.
+
+### Step 0 — what was there, read from the tree at `eae3f1ce`
+
+- **One book, four screens.** `components/ScriptBook.tsx` is My Canvas's reader (`/content-studio/<id>`, `ScriptReader` in `Sections.tsx`), the team-hierarchy workspace's Script tab (`HierarchyWorkspace.tsx` renders the same `ScriptReader`), the 📜 Scripts viewer (`ScriptsTab.tsx`) and the costume sheet (`CostumeDetail.tsx`). Its pages are the parser's (`lib/paginate.ts`, one parser page per leaf) and its margins in `globals.css` were already the industry's, as percentages of the text column.
+- **Why it read badly — each traced to a line, not guessed.** (1) Every scene heading was the first child of its own `.book__block`, so `.book__heading:first-child { margin-top: 0 }` removed the space before EVERY heading, not only a page's first: the heading sat directly under the last line of dialogue. (2) The page filled the width it was given: 1115px at 1440, so 21.9px type (the type is the page width / 51). (3) Every heading carried its mood, or "no mood — declined", as a grey italic label. (4) A printed scene number sat inline before the slug with a 4ch minimum width, moving the slug off the 1.5in margin. (5) The face was JetBrains Mono at line-height 1, which is cramped; Courier's small x-height is what line-height 1 is drawn for.
+- **"Download A4 PDF" printed the screen.** `window.print()` on the reader gave 3 landscape Letter sheets (the breakdown sheet's `@page { size: landscape }` in `globals.css` applies to every print that names no page) holding the sidebar, the banners and the one page that was open (`pdfinfo`: `Pages: 3`, `Page size: 792 x 612 pts (letter)`).
+- **The production house's Script tab did not reuse the book** (the brief assumed it did). Raw script was each scene's stored `body` in a `<pre>`: the parser keeps `body` left-trimmed, so every cue, speech and transition sat at the left margin. The scene panel was the same, and so was the cast portal's scene (`Portals.tsx`). Their routes returned no classified lines.
+- **Persist dropped two things the parser knows.** `apps/api/src/persist.ts` stored `type`, `text`, `page` per line. The parser also measures `blankBefore` (PDF: baseline gaps over each page's modal leading; text and Fountain: blank runs; FDX: a constant 0) and marks dual dialogue with `column` and `dualGroupId`. A PDF's dual block is stored in reading order, so the two speakers interleave line by line (census of `pdf-dual-dialogue.pdf`: `left, right, left, right, …`).
+- **One added scene stopped the book.** An added scene's single line has no page, and `paginate()` refuses the whole script for any page-less line.
+- **A heading at the foot of a page moved overleaf.** The book printed a scene's heading with its first line. In `pdf-standard.pdf` the fifth scene's slugline (and the parser's `pageStart`) is on page 1 and its first line on page 2, so the heading was drawn at the top of page 2. The old collapsed spacing hid it; once the spacing was honest, page 2 ran one line past the parser's 55 and scrolled — found by both page-fit assertions in the first run below.
+- **Printed lines were re-wrapped.** The book wrapped every line at the standard 60-character margin, but printed scripts run past it: the corpus's text fixtures to 62 characters of action, its A4 PDF to 70 action and 48 dialogue. Such a line broke a word before the margin — "lines wrap awkwardly".
+- **Scene Studio's own renderers** — Character Scripts (`/scene/character`, `CharacterScript.tsx`), `ScenePanel.tsx`, and the hover quick-look `SceneQuickLook.tsx` (rendered only by `SceneCard`) — set lines their own way. Ritik's area: not touched, listed below.
+
+### preview36, read for the page frame and the controls
+
+- **The e-book** (CSS 2513–2642, markup 12304–12328, `openEbook` / `renderEbookPage` 14209–14255): `.ebook-page` is `min(680px, 100vw − 50px)` wide, cream `#fdfaf2 → #f6efde`, a 3px gold gradient rule along its top, 4px corners, a deep shadow; `.ebook-pager` is a dark pill with 32px round ‹ › buttons and "Page N / M" in JetBrains Mono 12px. **Its text is not screenplay format** — Georgia 14px, cues and parentheticals centred, dialogue at 78% width centred (2593–2611) — so the frame and pager were followed and the text was not.
+- **Both workspaces' Script tab** is `pwScript` (15718–15726): Raw script / Formatted script. Raw is `.raw-script` (5609–5613): a white card, 1px border, 12px corners, at most 760px, Courier New 13.5px. Its `.sh` heading sits directly under the last line of dialogue — the teacher's very fault, in the design.
+
+### Checklist
+
+- [x] Every script view in the industry layout from the parser's own line types — heading, action, cue with its extension as printed, parenthetical, dialogue, transition, super, shot, dual dialogue, page breaks: `lib/screenplay.ts` decides margins and blank lines, `components/ScreenplayText.tsx` renders them (no hooks, so server and client screens share it).
+- [x] A monospaced 12-point-equivalent face on a US Letter page: Courier Prime (Courier's metrics) at the page width / 51; a page at most 680px (preview36's), scaling down below that, never sideways. 13.3px type at 1440, where it was 21.9px.
+- [x] The standard indents, from the inches the parser and its fixtures use: action and headings 1.5in, dialogue 2.5in, parentheticals 3.0in, cues 3.7in, transitions flush to 7.5in; the text block 1.0in down, 55 lines (`extract/text.ts` 7.2pt columns, `parse.ts` 612pt, `scenes.ts` 72pt margins and 55 lines, `test/tools/render-pdf.ts` and `text-standard.txt` columns 0/10/15/22).
+- [x] The standard blank lines: the parser's measured `blankBefore` where it is stored, the format's rule where it is not, two before a scene heading (one after a transition, none at a page's top).
+- [x] Page boundaries with the page number at the top right; "(our count)" kept, quieter (smaller, sans, tertiary ink), in the same words as the line under the book and on the printed sheet.
+- [x] Scene numbers in both margins (0.5in and 7.5in) when the script prints them, and only then; the right copy is hidden from screen readers so the number is heard once.
+- [x] The mood off the heading: "Show moods", off by default, as a note in the blank line above each heading.
+- [x] My Canvas's book and its Download A4 PDF: a cover (the reader's letterhead), then every parser page on its own A4 portrait sheet.
+- [x] The hierarchy's Script tab, the Scripts viewer and the costume sheet: the same book.
+- [x] The production house's Raw script and scene panel, and the cast's scene: the same renderer as one sheet in preview36's raw-script card, with a dashed rule and the page number where the parser's page turns.
+- [x] Print routes checked: no other route prints script text (`/breakdown/print`, `/breakdown/print/scene`, `/breakdown/print/character` are breakdown tables).
+- [x] preview36's page frame and pager.
+- [x] A heading prints on the page the parser says its scene begins, alone at the foot of a page when its first line is overleaf.
+- [x] A script's printed lines are set exactly as printed; unwrapped paragraphs (Final Draft, Fountain) wrap at the standard edges.
+- [x] A super, set at the cue's margin as on paper, says "on screen" quietly beside it, once per card.
+- [x] A scene added in Scene Studio leaves the book standing and is counted, not dropped.
+- [x] Specs by identity and count, guards, and mutation checks (below).
+
+### Decisions, and why
+
+1. **One renderer, in two forms.** A page of the book (`PageText`) and the script as one sheet (`ScreenplayFlow`) share the line rendering and the spacing code, so the house, the cast and My Canvas cannot drift apart again.
+2. **680px pages.** preview36's own page width; a whole Letter page is then about 880px tall — one page, one screen. Below it the page scales (7.2px type at 390, 5.8px at 320).
+3. **Two pages only where two whole pages fit** (1360px of book). The old rule (1120px) shrank both pages; now a spread is never smaller than a single page. The costume sheet's book is a spread from about 1800px wide.
+4. **The parser's spacing first.** A body line's blank lines are the parser's measurement where stored; the format's rule only where no measurement exists. Measured spacing keeps two action paragraphs apart, which a rule cannot (the stored lines are printed lines, and a paragraph break leaves no other trace).
+5. **Two blank lines before a heading.** The corpus's own convention (two before 71 of the text fixtures' 97 headings, one before 22, nearly all straight after a transition); one after a transition.
+6. **A printed line is never re-wrapped; a paragraph wraps at the standard edges.** The test is the paper: if every line fits between its margin and the page's edge (action 70 characters, dialogue 60, parenthetical 55, cue 48), the lines are the page's own and are set as printed — a long one runs on into the margin, as it did on paper. If any line is longer than a page could hold, the script is paragraphs (Final Draft and Fountain: 152 and 123 characters of action in the corpus) and they wrap at action 7.5in, dialogue 2.5–6.0in, parenthetical 3.0–5.5in. One case cannot be told apart: a paragraph-format script whose every paragraph fits the page reads as printed lines.
+7. **The print copy exists only while printing.** Mounted on `beforeprint` with `flushSync` (the browser lays out sheets as soon as the handler returns), removed on `afterprint`. A permanent hidden copy would double every count of pages and headings on the screen (`canvas-reader-long-script.spec.ts` counts every heading).
+8. **An A4 sheet is the Letter page at 97.3%** (11.7pt): the same page as on screen, margins in proportion, rather than true 12pt with Letter's right margin cut to 0.77in. Sheets name their own `@page screenplay { size: A4 portrait; margin: 0 }`, so the breakdown sheet's landscape rule does not reach them.
+9. **The pager sits under the page.** preview36's pill floats at the foot of its overlay, where its page fits the screen; this reader's page starts below the page head, and the floating pill covered lines of script.
+10. **Moods in the line above the heading.** That line is always blank (two before a heading), so the note costs no line of the parser's page; at a page's top the text block's one line of padding holds it. Words: the mood itself in its colour, "no mood — declined", or "mood not analysed".
+11. **An added scene is on no page.** The book leaves it off and says how many are left off; the house's sheet keeps it, marked "Added in Scene Studio — not in the script".
+12. **Persist stores `blankBefore` except for Final Draft,** whose lines are a constant 0: a constant is not a measurement, and storing it would tell the reader the script prints with no spacing.
+13. **The house's sheet keeps a scene's stored text where it has no classified lines** (written before they were stored, or by hand), rather than showing nothing.
+14. **The cast's scene prints no heading inside the sheet:** the screen's title above already names the scene.
+15. **A heading on its scene's own page.** `paginate()` places a heading alone on `pageStart` when the scene's first line is on a later page, and the scene continues overleaf without one, as the printed page does; the house's sheet turns its page there too. This also corrects what "open at this scene" opens.
+16. **"on screen" beside a super, as generated content** (`::before`), so the line's text stays the parser's and a count of lines or a comparison with the parser is unaffected; it is visible, so the screen reader hears what a sighted reader sees.
+17. **The book's stylesheet rewritten in place** in `globals.css` rather than as a new block at the end of `look.css`: the book's rules already lived there as one block, and a second set overriding them would leave two truths for the same classes. All classes stay in the registered `book` family.
+
+### Conventions not in the repo, or that I am unsure of — said, not guessed
+
+- **Dual-dialogue column positions** are not in the repo (the fixture sets both columns flat at columns 8 and 38). Each column is half the block; the cue sits 30% in, a parenthetical 15%, dialogue at the column's edge — proportional to the single-column margins, not an industry figure.
+- **One or two blank lines before a heading:** the corpus says two; templates differ. Followed the corpus.
+- **The left scene number:** `render-pdf-adversarial.ts` sets it at 0.5in in code and says 0.75in in its comment; `layout/lines.ts` agrees with 0.5in. Followed the code.
+- **A page number on page one:** some formats print none on the first page. Kept on every page, as a reading aid and because it is the parser's page.
+- **Bold headings:** the classic format prints them in plain capitals; kept bold, as preview36 and the old book do.
+- **Dialogue's right edge:** 6.0in is the common standard and some templates use 6.5in; a paragraph wraps at 6.5in.
+
+### Mutation checks
+
+Each rule broken on purpose, the test watched going red, the code restored (`grep -c MUTATION` → 0 afterwards).
+
+| | broken | caught by | the red line |
+|---|---|---|---|
+| API | persist stores no `blankBefore` | `body-elements-carry-layout.test.ts` | `scene 0: stored spacing differs from the parser's: expected [ undefined, undefined, …(8) ] to deeply equal [ 1, +0, 1, +0, 1, +0, +0, 1, +0, +0 ]` — `Tests 2 failed \| 3 passed (5)` |
+| M1a | no blank line before a heading (`blankBeforeHeading` → 0) | `script-pages`, the book test | `page 1: a heading after a dialogue claims 0 blank lines` — `Expected: 2 Received: 0` |
+| M1b | an added scene treated as a stale row again | `script-pages`, the added-scene test | `expect(locator).toBeVisible() failed … element(s) not found` (the book never rendered) |
+| M2 | a heading back on its first line's page | `script-pages` and `book-paginates-from-the-parser` | `page 2 is 13px taller than its leaf, so it scrolls` — `Expected: 0 Received: 13` (both specs) |
+| M3 | every script treated as paragraphs | `script-pages`, the printed-lines test | `expect(locator).toHaveAttribute(expected) failed` — `Expected: "printed" Received: "paragraphs"` (the page's claim; the no-line-wraps measurement follows it in the same test) |
+
+### Not in preview36, not built
+
+- preview36 prints its letterhead inside every page; not built — it would take lines from the parser's page. On screen the letterhead stays above the book; in print it is the cover.
+- preview36's ⚙ Letterhead and ↗ Share only show a notice; still not drawn.
+- preview36's e-book overlay is near-black; the app's Scripts viewer keeps its light ground (the page and pager follow preview36). Changing it is the shared chrome's call.
+- "Show moods" is not in preview36, whose pages carry no moods; it is the app's existing mood, moved off the heading into the reader's own control.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/persist.ts` (commit `44c8748c`): each stored line also carries `blankBefore` (not for fdx) and, on dual lines only, `column` + `dual`. Layout inputs only; no page break, boundary or cue changes. Re-parse an existing script to get them; until then the web uses the format's rule.
+- `apps/api/src/scene-dto.ts`, `apps/api/src/breakdown/types.ts`: the line type names the new optional fields.
+- `apps/api/src/routes/portals.ts` (`915e2a79`, `9036de5f`): `scenesOf` returns each scene's layout (printed number, lines, pages); the cast scene route returns `displayNumber` and `bodyElements`.
+- `apps/api/src/routes/portal-house.ts` (`915e2a79`): the script route returns each scene's layout; the scene route `displayNumber` and `bodyElements`. Additive.
+- `apps/api/test/portal-house.test.ts`: the pinned scene shape gains the two fields; a new assertion that the script route carries the layout fields.
+- `apps/api/test/body-elements-carry-layout.test.ts` (new): what persist stores, compared with `parseScreenplay`'s own lines.
+- `apps/api/src/help/guides.generated.ts`: regenerated by `pnpm guides:export` for the new lines in `docs/whats-new.md`.
+- **For the parser, not changed:** in `pdf-dual-dialogue.pdf` the parser reads the dual block's left-hand cue as `super`, not `character` (census: `left:super:<cue>`, then `right:character:<cue>`). The book sets it at the cue's margin either way, but a `super` is not a speaker, so that speech's speaker may be missing from the scene's speaking cast.
+- **Scene Studio, not changed:** `ScenePanel.tsx`, `SceneQuickLook.tsx` and Character Scripts (`CharacterScript.tsx`, `/scene/character`) still set the script's lines their own way, not as a screenplay page; they could use `ScreenplayText`.
+
+### Found, not fixed
+
+- The breakdown sheet's `@page { size: landscape; margin: 12mm }` in `globals.css` is unnamed, so it governs every print in the app whose page does not name its own — any other screen printed from the browser comes out landscape.
+- preview36's hierarchy Script tab is Raw script / Formatted script (`pwScript`); the app's hierarchy shows My Canvas's book instead. Not changed here: that is the tab's structure, not the script's layout.
+- A Final Draft or Fountain script is one parser page (the parser paginates neither), so its book is one long page that scrolls inside its frame — as before.
+- A mood is coloured with the light-ground mood palette (`MOOD` in `lib/tokens.ts`), on the page's paper; in a dark theme (Noir) the paper is dark and a coloured mood note may read faintly. As before; the moods are now off by default.
+- `body` stays left-trimmed in the database, so any screen still showing it shows a script with no indents.
+
+### Screens, before and after (scratch only, never committed)
+
+Side by side at 1440×900, in this track's scratch folder, `…/scratchpad/p36script/shots/compare/` (not committed):
+
+| screen | file | verdict |
+|---|---|---|
+| My Canvas's reader | `1-my-canvas-reader.png` (before · after · preview36 e-book) | Frame and pager match preview36 (680px paper page, gold rule, 4px corners, round-button pill). The text differs from preview36 on purpose: preview36 sets Georgia with centred cues; the brief asks for the industry screenplay layout. |
+| Hierarchy → Script | `2-hierarchy-script-tab.png` (before · after · preview36 `pwScript` raw) | The book, laid out as above. Differs in structure from preview36, whose tab is Raw/Formatted — not this track's (Found, not fixed). |
+| House → Script → Raw | `3-house-raw-script.png` (after · preview36) | Matches preview36's raw-script card, with the screenplay layout inside and a rule at each page turn. No "before" shot was taken: the House was first shot after the change (before, it was each scene's left-trimmed text in a `<pre>`, per the code). |
+| Download A4 PDF | `4-download-a4-pdf.png` (two "before" sheets · "after" cover and page 1) | Before: landscape Letter, the app's chrome, one page. After: A4 portrait, a cover, then one parser page per sheet (`Pages: 5`, `Page size: 594.96 x 841.92 pts (A4)`). |
+| Scripts viewer | `5-scripts-viewer.png` (after · preview36) | Page and pager as preview36; a two-page spread where it fits. The overlay keeps the app's light ground (Not in preview36, not built). |
+| Moods, phone, printed lines, Final Draft | `6-moods-phone-printed-dual.png` | Moods only when asked; the page scales at 390px; a text script's 62-character lines unwrapped with "on screen" beside a super; a Final Draft file's paragraphs wrapped and its dual dialogue side by side. |
+
+### Runner output (pasted from the runs, this session)
+
+API, one file at a time against this stack's database (`pnpm --filter @costume/api exec vitest run test/<file>`):
+
+```
+ ✓ test/portal-house.test.ts (13 tests) 4641ms
+      Tests  13 passed (13)
+ ✓ test/body-elements-carry-layout.test.ts (5 tests) 6882ms
+      Tests  5 passed (5)
+ ✓ test/portals.test.ts (16 tests) 36018ms
+      Tests  16 passed (16)
+```
+
+(An earlier attempt ran `portals` and `portal-house` together: both reset the same test database, and `portals`' setup failed — `Tests 13 passed | 16 skipped (29)`. My command, not the code; run alone, it passed as above.)
+
+Web, under the e2e lock (`pnpm exec playwright test <specs>`, which builds first):
+
+- Run 1 — `script-pages`, `book-paginates-from-the-parser`, `scripts-tab`, `canvas-reader-long-script`, `sections`, `house-workspace`, `portals`, `costume-detail`, `designer-hierarchy-workspace`, `no-hardcoded-colour`, `class-prefixes-are-registered`, `help-guides-current`, `accessibility`:
+  ```
+    2 failed
+    42 passed (3.1m)
+  ```
+  Both failures were one finding: `page 2 is 13px taller than its leaf, so it scrolls` (`book-paginates-from-the-parser`) and `page 2 is taller than its page and scrolls` (`script-pages`) — the heading moved overleaf (Step 0). Fixed by decision 15.
+- Run 2 — the same minus `accessibility` and `designer-hierarchy-workspace` (unchanged by the fix; both green in run 1):
+  ```
+  [script-pages] 4 pages, 116 lines at their margins, 14 heading gaps, 2 transitions
+  [book] type by viewport: 1280->13.33px (1 leaf), 1366->13.33px (1 leaf), 1440->13.33px (1 leaf)
+    36 passed (2.1m)
+  ```
+  then mutation runs M1 (`2 failed`) and M2 (`2 failed`), as in the table above.
+- Run 3 — after the printed-lines rule, the run 2 list:
+  ```
+    1 failed
+    36 passed (2.6m)
+  ```
+  The one failure was the guard doing its job: `globals.css defines a class family the registry does not name` — `"is"`, from a bare `.is-printed` selector. Fixed by attaching it to its family (`.book__column.is-printed`).
+- Run 4 — after the selector fix: `script-pages`, `book-paginates-from-the-parser`, `house-workspace`, `class-prefixes-are-registered`, `no-hardcoded-colour`:
+  ```
+  [script-pages] 4 pages, 116 lines at their margins, 14 heading gaps, 2 transitions
+    16 passed (2.8m)
+  ```
+  then mutation run M3 (`1 failed`), as in the table above. Its first attempt never reached a test: this stack's Postgres had stalled (`write CONNECT_TIMEOUT localhost:5663`; `pg_isready` inside the container: no response) while 33 containers shared the Docker VM's 2.85GiB. Restarted the container (mine), confirmed `connect ok`, and re-ran.
+
+`pnpm typecheck` (this turn): exit 0, `Tasks:    9 successful, 9 total`.
+
+**Not run on this branch:** the full web suite, the parser, db and llm suites (none changed), the body suite (no body file changed), `no-page-scrolls-sideways` (its 26 routes do not include a reader; the reader and the house's raw script are checked at 390 and 320 in `script-pages` instead), `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).

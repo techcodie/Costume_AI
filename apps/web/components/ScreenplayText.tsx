@@ -23,7 +23,7 @@
 import { MOOD, type MoodTag } from '../lib/tokens';
 import type { BodyElement } from '../lib/api';
 import type { PageBlock } from '../lib/paginate';
-import { blankBefore, blankBeforeHeading, gatherDual, roleOf, ruleBlank, type Previous, type Role } from '../lib/screenplay';
+import { blankBefore, blankBeforeHeading, gatherDual, roleOf, ruleBlank, setAsPrinted, type Previous, type Role } from '../lib/screenplay';
 
 /**
  * THE SCREENPLAY FACE. Courier Prime is drawn for screenplays and is metric-
@@ -226,8 +226,9 @@ export function ScreenplayFlow(
   return (
     <div className="book__flow" data-testid={testId}>
       <ScreenplayFace />
-      {/* The card is the page's width; this box holds the page's margins. */}
-      <div className="book__flow-text">
+      {/* The card is the page's width; this box holds the page's margins. Printed
+          lines are set as printed; unwrapped paragraphs wrap (lib/screenplay.ts). */}
+      <div className={setAsPrinted(scenes.flatMap((x) => x.elements)) ? 'book__flow-text is-printed' : 'book__flow-text'}>
       {scenes.map((scene) => {
         const out: React.ReactElement[] = [];
         const breakAt = (next: number | null | undefined): void => {

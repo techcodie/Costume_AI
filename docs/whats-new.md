@@ -31,6 +31,12 @@ lines.
 - Community shows Discover Communities — Recommended, Trending and Your groups — above From Your Communities — Recent, Hot, Question and Showcase — with each author's school beside their name.
 - Fashion Laws is a library: search and topics at the top, tabs for Indian, international and each subject, and a numbered row per law with its official source.
 - A student's Moodboard, Closet, Prints, Styles and My Gallery open with a short title and line saying what each is for; the study library is one click from Moodboard.
+- Scripts read like real screenplay pages wherever you read them: My Canvas, a production's Script tab, the Scripts panel, a costume's page, the production house's Raw script and a cast member's scene. They use the screenplay typeface and layout — speakers' names and their lines indented as in a printed script, transitions at the right, space before every scene heading — on pages the size of a page, each numbered at the top right.
+- A script's own scene numbers are printed in both margins when the script has them; a script without numbers shows none.
+- Each scene's mood is no longer written on every heading. Tick Show moods above the page to see it.
+- Download A4 PDF prints the script itself — a cover, then every page, one to an A4 sheet — instead of the screen it was pressed on.
+- Two characters speaking at once are set side by side, as in the printed script, and the spacing between paragraphs is the script's own, for scripts read in Scene Studio from now on; a script read earlier gets them when it is read again.
+- A scene added in Scene Studio no longer stops My Canvas from showing a script's pages; the page says the added scene is not in the script.
 - Designer House's Recent activity shows the latest eight events, with See all for the rest and Show fewer to go back; its dates are in the same type as the text.
 - A character's Overview no longer repeats the name, scenes and costumes shown above its tabs. How many scenes the character speaks in, how many they are only heard in, and the other names the script prints for them now head the Appearances list.
 - A workshop's page has one way back, its breadcrumb; the second "Back to Tailor Network" link under it is gone.
