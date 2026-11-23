@@ -11,6 +11,7 @@
  * subject and note ("a piece like this", from the catalogue's lightbox) — or
  * `&change=` a costume's change key, which the form starts with chosen (a
  * costume's next step, "Send to a workshop"; Appendix J, J.1 step 5).
+ * `?tab=gallery` or `?tab=board` opens on preview36's Gallery or Orders board.
  */
 import { TailorRequestsInbox } from '../../components/TailorRequestsInbox';
 import { WorkshopRequests } from '../../components/WorkshopRequests';
@@ -26,7 +27,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANGE_KEY = /^c:[^:]+:(p|m|a):[0-9a-z]+$/;
 
 export default async function TailorRequestsPage({ searchParams }: {
-  searchParams: Promise<{ vendorId?: string; project?: string; new?: string; like?: string; change?: string }>;
+  searchParams: Promise<{ vendorId?: string; project?: string; new?: string; like?: string; change?: string; tab?: string }>;
 }): Promise<React.ReactElement> {
   const session = await readSession();
   const q = await searchParams;
@@ -34,6 +35,8 @@ export default async function TailorRequestsPage({ searchParams }: {
   const project = typeof q.project === 'string' && UUID.test(q.project) ? q.project : null;
   const like = vendorId !== null && typeof q.like === 'string' && UUID.test(q.like) ? q.like : null;
   const change = typeof q.change === 'string' && CHANGE_KEY.test(q.change) ? q.change : null;
+  /* `?tab=`: preview36's three tabs — Requests (the default), Gallery, Orders board. */
+  const tab = q.tab === 'gallery' ? 'gallery' : q.tab === 'board' ? 'board' : 'requests';
   if (session === null) {
     return (
       <PageShell active="tailor-requests" title={<>Tailor <em>Requests</em></>} crumb="Not signed in">
@@ -58,7 +61,7 @@ export default async function TailorRequestsPage({ searchParams }: {
       crumb={`${vendorId === null ? 'Every workshop' : (vendorName ?? 'One workshop')} · ${project === null ? 'every production' : (titleOf(project) ?? 'one production')}`}>
       {tailor ? <WorkshopRequests session={session} /> : null}
       <TailorRequestsInbox vendorId={vendorId} vendorName={vendorName} project={project} projectTitle={titleOf(project)}
-        productionTitle={titleOf(session.projectId)} openNew={q.new === '1'} likePieceId={like} carryChangeKey={change} />
+        productionTitle={titleOf(session.projectId)} openNew={q.new === '1'} likePieceId={like} carryChangeKey={change} initialTab={tab} />
     </PageShell>
   );
 }

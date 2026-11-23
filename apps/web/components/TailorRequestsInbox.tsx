@@ -12,6 +12,15 @@
  *
  * Filters come from the address: `?vendorId=` for one workshop and `?project=`
  * for one production, each shown as a badge with a way back to everything.
+ *
+ * AS PREVIEW36 DRAWS IT (the designer's pages as preview36, 24 November 2026):
+ * the section head "Tailor requests" with its one line (and here "+ New
+ * request" at its right), the four status tiles, then the three tabs —
+ * Requests · Gallery · Orders board. The Gallery is a workshop's catalogue: one
+ * workshop chosen (`?vendorId=`), it shows that workshop's pieces; none chosen,
+ * it asks which, listing your workshops. "Coming up" folds into one line at the
+ * head of the Requests tab, so the cards sit under the tabs as preview36 has
+ * them. `?tab=gallery` or `?tab=board` opens on that tab.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -25,6 +34,7 @@ import { Monogram } from './Monogram';
 import { RequestBoard } from './RequestBoard';
 import { RequestFilterBar } from './RequestFilterBar';
 import { RequestsComingUp } from './RequestsComingUp';
+import { SectionHead } from './SectionHead';
 import { TailorCatalogue } from './TailorCatalogue';
 import { TailorRequestCard } from './TailorRequestCard';
 import { hrefFor } from '../lib/entities';
@@ -203,7 +213,7 @@ function NewRequest({ vendorId, vendors, productionTitle, likePieceId, carry, on
   );
 }
 
-export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitle, productionTitle, openNew, likePieceId = null, carryChangeKey = null }: {
+export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitle, productionTitle, openNew, likePieceId = null, carryChangeKey = null, initialTab = 'requests' }: {
   vendorId: string | null;
   vendorName: string | null;
   /** The `?project=` filter, or null for every production. */
@@ -216,10 +226,12 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
   likePieceId?: string | null;
   /** `&change=`: the costume a new request starts with, by its change key. */
   carryChangeKey?: string | null;
+  /** `?tab=`: the tab it opens on. */
+  initialTab?: Tab;
 }): React.ReactElement {
   const [phase, setPhase] = useState<Phase>('loading');
   const [data, setData] = useState<RequestList | null>(null);
-  const [tab, setTab] = useState<Tab>('requests');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [creating, setCreating] = useState(openNew);
   const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
   const [galleryCount, setGalleryCount] = useState<number | null>(null);
@@ -279,19 +291,28 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
   const shown = requests.filter((c) => matchesFilter(c, filter));
   return (
     <div className="trq" data-testid="tailor-requests" data-phase={phase}>
-      <div className="trq__filters">
-        {vendorId === null ? null : (
-          <span className="tsend__badge" data-testid="trq-filter-vendor">{vendorName ?? 'This workshop'} <Link href={clear('vendorId')} aria-label="Show every workshop">×</Link></span>
-        )}
-        {project === null ? null : (
+      <SectionHead
+        title="Tailor requests"
+        testid="trq-head"
+        line={(
           <>
-            <span className="tsend__badge is-ochre" data-testid="trq-filter-project">{projectTitle ?? 'This production'}</span>
-            <Link href={clear('project')} data-testid="trq-all-projects">all projects</Link>
+            Requests your team has sent to tailors, with their replies.
+            {vendorId === null ? null : (
+              <> <span className="tsend__badge" data-testid="trq-filter-vendor">{vendorName ?? 'This workshop'} <Link href={clear('vendorId')} aria-label="Show every workshop">×</Link></span></>
+            )}
+            {project === null ? null : (
+              <>
+                {' '}<span className="tsend__badge is-ochre" data-testid="trq-filter-project">{projectTitle ?? 'This production'}</span>
+                {' '}<Link href={clear('project')} data-testid="trq-all-projects">all projects</Link>
+              </>
+            )}
           </>
         )}
-        <button type="button" className="button trq__new" disabled={!hydrated} aria-expanded={creating} data-testid="new-request-open"
-          onClick={() => setCreating((v) => !v)}>+ New request</button>
-      </div>
+        aside={(
+          <button type="button" className="button trq__new" disabled={!hydrated} aria-expanded={creating} data-testid="new-request-open"
+            onClick={() => setCreating((v) => !v)}>+ New request</button>
+        )}
+      />
       {creating ? <NewRequest vendorId={vendorId} vendors={vendors} productionTitle={productionTitle} likePieceId={likePieceId} carry={carryChangeKey} onClose={() => setCreating(false)} /> : null}
       <dl className="trq__kpis" data-testid="trq-kpis">
         {STATUSES.map((s) => {
@@ -310,25 +331,40 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
           );
         })}
       </dl>
-      {data === null || tab === 'gallery' ? null : (
-        <RequestsComingUp requests={requests} hrefOf={(c) => hrefFor('tailor-request', c.id)} showVendor={vendorId === null}
-          partialOf={data.count > requests.length ? requests.length : null} />
-      )}
       <div className="tsend__subtabs" role="tablist" aria-label="Views">
         <button type="button" role="tab" aria-selected={tab === 'requests'} className={`tsend__subtab${tab === 'requests' ? ' is-on' : ''}`}
           data-testid="trq-tab-requests" onClick={() => setTab('requests')}>
           Requests <span className="tsend__n" data-testid="trq-count">{data === null ? '…' : data.count}</span>
         </button>
-        {vendorId === null ? null : (
-          <button type="button" role="tab" aria-selected={tab === 'gallery'} className={`tsend__subtab${tab === 'gallery' ? ' is-on' : ''}`}
-            data-testid="trq-tab-gallery" onClick={() => setTab('gallery')}>
-            Gallery {galleryCount === null ? null : <span className="tsend__n">{galleryCount}</span>}
-          </button>
-        )}
+        <button type="button" role="tab" aria-selected={tab === 'gallery'} className={`tsend__subtab${tab === 'gallery' ? ' is-on' : ''}`}
+          data-testid="trq-tab-gallery" onClick={() => setTab('gallery')}>
+          Gallery {vendorId === null || galleryCount === null ? null : <span className="tsend__n" data-testid="trq-gallery-count">{galleryCount}</span>}
+        </button>
         <button type="button" role="tab" aria-selected={tab === 'board'} className={`tsend__subtab${tab === 'board' ? ' is-on' : ''}`}
           data-testid="trq-tab-board" onClick={() => setTab('board')}>Orders board</button>
       </div>
       {tab === 'gallery' && vendorId !== null ? <TailorCatalogue vendorId={vendorId} vendorName={vendorName ?? 'This workshop'} /> : null}
+      {tab === 'gallery' && vendorId === null ? (
+        /* preview36's Gallery is one workshop's catalogue; with none chosen, it asks which. */
+        <section className="trq__pick" aria-labelledby="trq-pick-title" data-testid="trq-gallery-pick">
+          <h3 id="trq-pick-title" className="trq__pick-title">Whose gallery?</h3>
+          {vendors.length === 0 ? (
+            <p className="tsend__hint" data-testid="trq-gallery-none">No workshops in your Tailor Network yet. <Link href="/vendors">Add one</Link> and its catalogue shows here.</p>
+          ) : (
+            <ul className="trq__pick-list">
+              {vendors.map((v) => (
+                <li key={v.id}>
+                  <Link className="tsend__chip" href={`/tailor-requests?vendorId=${v.id}&tab=gallery`} data-testid="trq-gallery-workshop" data-vendor={v.id}>{v.name}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+      {tab === 'requests' && data !== null ? (
+        <RequestsComingUp requests={requests} hrefOf={(c) => hrefFor('tailor-request', c.id)} showVendor={vendorId === null}
+          partialOf={data.count > requests.length ? requests.length : null} folded />
+      ) : null}
       {tab === 'requests' && phase === 'ready' && requests.length > 0 ? (
         <RequestFilterBar requests={requests} shown={shown.length} filter={filter} onChange={setFilter}
           clearStatus={() => setFilter((f) => ({ ...f, status: null }))} placeholder="Search subject, production, workshop, messages…" />

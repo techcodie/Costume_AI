@@ -122,3 +122,23 @@ test('a production’s tiles narrow Tailor Requests, and pressing one on the boa
   await page.getByTestId('trq-kpi-done-toggle').click();
   expect(await cardIds(page, 3)).toEqual(sorted(ids.coat, ids.vest, ids.rain));
 });
+
+test('Tailor Requests has preview36’s head and three tabs; the Gallery asks whose, then opens that workshop’s catalogue', async ({ page, context }) => {
+  const w = await workshopIn(context, 'trq-gallery');
+  await page.goto('/tailor-requests');
+  await expect(page.getByTestId('tailor-requests')).toHaveAttribute('data-phase', 'ready');
+  await expect(page.getByTestId('trq-head').getByRole('heading', { level: 2 })).toHaveText('Tailor requests');
+  await expect(page.getByRole('tablist', { name: 'Views' }).getByRole('tab')).toHaveText([/^Requests/, 'Gallery', 'Orders board']);
+
+  await page.getByTestId('trq-tab-gallery').click();
+  await expect(page.getByTestId('trq-tab-gallery')).toHaveAttribute('aria-selected', 'true');
+  const pick = page.locator(`[data-testid="trq-gallery-workshop"][data-vendor="${w.vendorId}"]`);
+  await expect(pick).toHaveText(w.vendorName);
+  await pick.click();
+  await expect(page).toHaveURL(new RegExp(`/tailor-requests\\?vendorId=${w.vendorId}&tab=gallery$`));
+  await expect(page.getByTestId('trq-tab-gallery')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('trq-filter-vendor')).toContainText(w.vendorName);
+  await expect(page.getByTestId('catalogue')).toHaveAttribute('data-phase', 'ready');
+  await expect(page.getByTestId('trq-gallery-pick')).toHaveCount(0);
+});
+

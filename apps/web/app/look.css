@@ -1715,9 +1715,9 @@ main.main { view-transition-name: look-page; }
  * The shared chrome — tokens, themes, sidebar, Menu bar, page titles, the
  * guide line, buttons, tabs, the floating helper — is the look track's and is
  * not restyled here. `dhome` and `dhp` are registered in parity.css; the one
- * new family is below.
+ * new families are below.
  *
- * @prefix dhr
+ * @prefix dhr          pv
  */
 
 /* ── Designer House · Overview (preview36 `dw-overview`) ── */
@@ -1889,6 +1889,38 @@ main.main { view-transition-name: look-page; }
 .dhr__row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .dhr__row-side time { font: 400 10.5px var(--font-mono); color: var(--ink-label); white-space: nowrap; }
 
+/* ── preview36's section head (`.u-head`, components/SectionHead.tsx) ── */
+.pv-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.pv-head__text { min-width: 0; }
+.pv-head__title { margin: 0; font: 600 24px/1.25 var(--font-serif); color: var(--ink-secondary); }
+.pv-head__title::after { content: ''; display: block; width: 46px; height: 3px; margin-top: 6px; border-radius: 3px; background: var(--highlight); }
+.pv-head__line { margin: 4px 0 0; font-size: 13px; color: var(--ink-tertiary); }
+.pv-head__aside { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* ── Tailor Requests (preview36 `renderTD`: `.u-stats`, `.req-grid`) ── */
+/* The tiles: preview36's `.u-stat` — the colour down the left edge (prussian, ochre, ok, bad), not across the top. */
+.trq__kpi { padding: 14px 16px; background: var(--surface); border: 1px solid var(--rule-soft); border-left: 3px solid var(--accent); border-radius: 14px; box-shadow: none; }
+.trq__kpi.is-in_progress { border-top-color: var(--rule-soft); border-left-color: var(--highlight); }
+.trq__kpi.is-quoted { border-top-color: var(--rule-soft); border-left-color: var(--good-ink); }
+.trq__kpi.is-done { border-top-color: var(--rule-soft); border-left-color: var(--warn-ink); }
+.trq__kpi.is-on { border-color: var(--accent); border-left-color: var(--accent); }
+.trq__kpi dt { font: 700 10.5px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-tertiary); }
+.trq__kpi dd { margin-top: 4px; font: 600 26px/1.2 var(--font-serif); color: var(--ink-secondary); }
+/* Four cards a row at 1440, as preview36's request grid. */
+.trq__grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+/* Coming up, folded to one line at the head of the Requests tab. */
+.trq__soon.is-folded { display: block; }
+.trq__soon.is-folded > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
+.trq__soon.is-folded > summary::-webkit-details-marker { display: none; }
+.trq__soon.is-folded > summary::before { content: '▸'; color: var(--ink-tertiary); transition: transform var(--dur-2) var(--ease); }
+.trq__soon.is-folded[open] > summary::before { transform: rotate(90deg); }
+.trq__soon.is-folded[open] > summary { margin-bottom: 10px; }
+/* Gallery, with no workshop chosen: which workshop's catalogue to open. */
+.trq__pick { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; }
+.trq__pick-title { margin: 0; font: 600 17px var(--font-serif); color: var(--ink-secondary); }
+.trq__pick-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.trq__pick-list .tsend__chip { display: inline-block; text-decoration: none; }
+
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -1904,6 +1936,6 @@ main.main { view-transition-name: look-page; }
   .dhome__event-meta, .dhr__row-side { grid-column: 2; align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dhome__jump-tile { transition: none; }
+  .dhome__jump-tile, .trq__soon.is-folded > summary::before { transition: none; }
   .dhome__jump-tile:is(:hover, :focus-visible) { transform: none; }
 }
