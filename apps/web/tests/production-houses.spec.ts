@@ -7,7 +7,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession, type Seeded } from './fixtures';
+import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 
 /** Match a row by its name attribute, never by position. */
 const houseNamed = (page: Page, name: string) =>
@@ -188,17 +188,18 @@ test.describe('what this production is', () => {
     async ({ page }) => {
       const response = await page.goto('/content');
       expect(response?.status(), '/content should be a route now').toBe(200);
-      await expect(page.getByTestId('content-types-table')).toBeVisible();
+      await expect(page.getByTestId('content-type-tiles')).toBeVisible();
 
-      const rows = page.getByTestId('content-type-row');
-      await expect(rows, 'the vocabulary came back empty').not.toHaveCount(0);
+      const tiles = page.getByTestId('content-type-tile');
+      await expect(tiles, 'the vocabulary came back empty').not.toHaveCount(0);
 
-      /* THE CONSUMER COLUMN IS THE POINT. Every row says either which
-         productions use the term or that none do — and "none" is a sentence
-         rather than a zero, because a zero reads as a measurement. */
-      const usage = page.getByTestId('content-type-usage');
-      await expect(usage).toHaveCount(await rows.count());
-      await expect(usage.first()).not.toBeEmpty();
+      /* THE CONSUMER FIGURE IS THE POINT. Every tile says how many productions
+         use the term or that none do — and "none" is words rather than a zero,
+         because a zero reads as a measurement. preview36 draws the vocabulary
+         as tiles; the figure moved from a table column onto each tile. */
+      const counts = page.getByTestId('content-type-count');
+      await expect(counts).toHaveCount(await tiles.count());
+      await expect(page.getByTestId('content-type-usage')).not.toBeEmpty();
     });
 
   test('a production that has said what it is appears against that term', async ({ page }) => {
@@ -207,12 +208,15 @@ test.describe('what this production is', () => {
     await expect(page.getByTestId('project-content-type')).toContainText('ad_film');
 
     await page.goto('/content');
-    const row = page.locator('[data-testid="content-type-row"][data-content-type="ad_film"]');
-    await expect(row, 'no row for the term just chosen').toHaveCount(1);
-    /* Matched on the term, never on a row position — the table is ordered by a
-       `sort` column the page does not control. */
-    await expect(row.getByTestId('content-type-usage'))
-      .not.toContainText('no productions yet');
+    await pageReady(page);
+    const tile = page.locator('[data-testid="content-type-tile"][data-content-type="ad_film"]');
+    await expect(tile, 'no tile for the term just chosen').toHaveCount(1);
+    /* Matched on the term, never on a tile position — the tiles are ordered by
+       a `sort` column the page does not control. */
+    await expect(tile.getByTestId('content-type-count')).not.toHaveText('none yet');
+    await tile.click();
+    await expect(page.locator('[data-testid="content-type-selected"][data-content-type="ad_film"] [data-testid="content-type-usage"]'))
+      .not.toContainText('No production is set');
   });
 });
 
