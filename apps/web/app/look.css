@@ -1954,6 +1954,53 @@ main.main { view-transition-name: look-page; }
 .prj__manage > .panel { margin: 0; border: 0; border-top: 1px solid var(--rule-soft); border-radius: 0 0 14px 14px; box-shadow: none; }
 .prj__controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
+/* ── Characters library (preview36 `renderCharLib`: `.gender-filter`, `.char-tile`, `.char-tile-add`) ── */
+.cprof__bar { align-items: center; }
+.cprof__count {
+  display: inline-grid; place-items: center; min-width: 22px; margin-left: 6px; padding: 1px 7px; vertical-align: middle;
+  font: 700 11px var(--font-sans); color: var(--ink-secondary); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-pill);
+}
+.cprof__line { margin: 2px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
+.cprof__seg { display: inline-flex; flex-wrap: wrap; padding: 3px; background: var(--panel); border: 1px solid var(--rule); border-radius: 9px; }
+.cprof__seg-btn {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border: 0; border-radius: 6px; cursor: pointer;
+  font: 600 11.5px var(--font-sans); color: var(--ink-body); background: transparent;
+}
+.cprof__seg-btn.is-on { color: var(--on-accent); background: var(--accent); }
+.cprof__seg-btn.is-female.is-on { background: var(--highlight-ink); }
+.cprof__seg-n { font-weight: 500; color: var(--ink-tertiary); }
+.cprof__seg-btn.is-on .cprof__seg-n { color: inherit; opacity: .8; }
+.cprof__cards { gap: 13px; }
+.cprof__card { gap: 0; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--surface); }
+.cprof__card-photo { height: 170px; aspect-ratio: auto; border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0; }
+.cprof__card-photo img { object-position: center top; }
+.cprof__card-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, .7), transparent 50%); pointer-events: none; }
+.cprof__card-gender {
+  position: absolute; top: 10px; left: 10px; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px;
+  font-size: 14px; font-weight: 800; color: var(--on-accent); background: color-mix(in srgb, var(--accent-hover) 90%, transparent);
+}
+.cprof__card-gender.is-female { background: color-mix(in srgb, var(--highlight-ink) 92%, transparent); }
+.cprof__card-gender:is(.is-non_binary, .is-other) { color: var(--ink); background: color-mix(in srgb, var(--brand-gold) 92%, transparent); }
+.cprof__card-over { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 1; display: block; padding: 0; background: none; opacity: 1; color: var(--on-accent); }
+.cprof__card-over strong { display: block; font: 600 18px/1.1 var(--font-serif); color: var(--on-accent); overflow-wrap: anywhere; }
+.cprof__card-over small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--on-accent); opacity: .85; }
+.cprof__card-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin: 0; padding: 11px 13px; font-size: 11px; color: var(--ink-label); }
+.cprof__card-facts b { font: 600 11px var(--font-mono); color: var(--ink); }
+.cprof__card-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0 13px 11px; }
+.cprof__card-tags span {
+  padding: 2px 7px; border-radius: var(--radius-pill); font-size: 10px; font-weight: 600; color: var(--accent-hover);
+  background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.cprof__card-add {
+  display: grid; place-items: center; align-content: center; gap: 3px; width: 100%; height: 100%; min-height: 300px; padding: 16px; cursor: pointer;
+  text-align: center; color: var(--ink-body); background: color-mix(in srgb, var(--accent) 4%, transparent);
+  border: 2px dashed var(--rule-strong); border-radius: var(--radius-card);
+}
+.cprof__card-add:is(:hover, :focus-visible) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.cprof__card-add-big { font-size: 38px; font-weight: 300; line-height: 1; color: var(--accent-hover); }
+.cprof__card-add b { font: 600 16px var(--font-serif); color: var(--ink-secondary); }
+.cprof__card-add small { max-width: 30ch; font-size: 11.5px; line-height: 1.5; color: var(--ink-label); }
+
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
