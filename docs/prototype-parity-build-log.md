@@ -9746,3 +9746,232 @@ Refused: Set DEMO_EMAIL (the designer demo), DEMO_STUDENT_EMAIL (the student dem
 
 CI did not run (the workflow is disabled on GitHub). Not run here: the whole e2e suite (the lead's), `accessibility.spec.ts`
 (designer pages only, none changed; the new spec runs axe on the student screens in both themes).
+
+## The look, as preview36 draws it (23–24 November 2026)
+
+Branch `web/p36-look`, from main `eae3f1ce`. The shared chrome and the shared pieces, made to be preview36's —
+`design/uploads/preview36.html` as it renders after all of its script layers run, read by computed style
+(`enterDemo('designer')` and every other role, 1440×900 and 390×844), not by reading its CSS: its last layers
+overwrite the same rules many times over with `!important`, so only the computed value is the design.
+
+### Step 0 — what was there (read from the tree at `eae3f1ce`)
+
+- Tokens (`lib/tokens.ts`, `globals.css` `:root`): preview22's colours, which preview36's default theme shares
+  (ground #efe8d8, ink #1b2a3a, panel #faf5e8, rule #d9c9a3, prussian #1b3a5c, ochre #c48a2c); no values for
+  preview36's chrome (steel pills, tile tints, honey pill, tray, green tabs). Page title 34px; AI pill navy → bronze.
+- Sidebar: line icons (`NavIcon`), the current item a raised white row with a 3px gold bar, counts in grey pills,
+  an italic gold "C", + New Project a 40px navy button, no Sign out.
+- Menu bar: text links with 19px icons on the left group only, the research pill navy → bronze, a flat gold
+  Proposal pill, Search/bell/Help at the bar's right end, folds from 1600px.
+- Page head: title 34px "Designer *House*" style, a purpose line and the crumb under it.
+- Guide band: one line; tiles icon-only from 1440px, words from 1700px, none where the HTML's banner is not kept.
+- Tabs: text tabs with a gold underline. Buttons: navy 40px (36px compact). KPI tiles: a 3px top border, 34px figure.
+- Helper: "✦ Costume AI" navy → bronze; the tip "— Need a hand? … email or schedule a call …".
+
+### Checklist (preview36 line numbers; every value read by computed style)
+
+- [x] **Colours and type** — CHROME and PILL in `lib/tokens.ts` / `:root` (design 11–31, 5235–5242; the
+  theme blocks 6295–6299, 6360): the default theme ("Prussian & Ochre") is preview36's; the other themes are
+  the same recipes written out for their own colours (`themes.css`), Marigold kept as an optional theme.
+- [x] **Sidebar items** (6318–6324, 6415): each icon in a 32px tile, radius 10, of preview36's six tints —
+  the tint per item written in `lib/nav-tiles.ts`, because preview36 picks it by an item's place among
+  hidden items too; the current item a solid navy pill, white words and tile, a white-on-navy count, the
+  4px ochre bar at the rail's edge; counts 13px/600 ochre pills; labels 800 10.5px .14em with a hairline to
+  the "−" fold disc (6592–6595, 6653–6658).
+- [x] **Brand, care, swatches, + New Project, profile** (6290–6315 `#themePill`, 6496, 6653–6654, 5294–5297,
+  6718): an upright ivory C, a white care disc, one row of swatches, + New Project the slim navy pill, the
+  profile block on its own ground with the role chip, the plan chip and **Sign out**.
+- [x] **The top menu** (6539–6625, 6580–6586, 6610–6617): a tray of separate steel pills, icons at the right
+  in white bubbles, the research pill violet → magenta → amber with its ✦ bubble, the Proposal pill honey with
+  the writing hand; a dropdown opens preview36's sub-bar (6328–6334 `#tnSub`).
+- [x] **The second row** (6646–6648, 6700–6716 `#utilBar`): the care gradient disc, "+ Post a lead", "Library".
+- [x] **Titles** (15252 `SECTION_META`, 15585–15590, 5255): "<name> · <descriptor>" in preview36's words on
+  every page it has (`lib/page-titles.ts`, by route), the same form for the app's own pages.
+- [x] **The guide line** (6337–6342, 6388–6391, 6589; `SB` 17756, `SB_FALLBACK` 17781): name, sentence,
+  "✦ Ask Costume AI" and Hide, then three tinted tiles with their words; preview36's fallback tiles where its
+  banner is not kept.
+- [x] **Tabs** (5586–5591, 6512): the green tray, its 4px rule, serif tabs, the current one a navy pill.
+- [x] **The floating helper** (6348–6349, 6666–6668): "Costume AI help", dress and microphone discs, the tip
+  with "Ask ✦".
+- [x] **Buttons, chips, KPI tiles, cards, crumbs, Back, Scripts tab** (6393, 6535, 6610–6615; `.kn-chips`;
+  192/2715–2724 `.dw-stat`; 6475–6477, 6507; 6344 `#scriptTab`).
+
+### Decisions, and why
+
+1. **Computed values, not preview36's CSS.** Its last layers rewrite the same selectors many times with
+   `!important` (between 6539 and 6699 the steel pills' width is declared 10 times and the research pill's
+   17), so each value
+   here is read with `getComputedStyle` from the rendered page, and its own colour mixes (prussian 9% into
+   white, and so on) are written out as the colours they compute to.
+2. **AA, only by darkening (on Noir, by lightening).** preview36's ochre-dk on the rail is 4.21:1 → `#95671e`
+   (4.55); on a count pill 4.00:1 → `#90641d` (4.54); its muted crumbs on the ground 3.94:1 → `#7f6535`
+   (4.51); the tip's "Ask ✦" in ochre on white 2.99:1 → `#9b6d23` (4.56); white on the AI pill's amber end
+   `#f59e0b` 2.15:1 → `#a56a07` (4.50); white on the sub-bar's ochre count 2.99:1 → `#9b6d23`. Noir: the
+   utility row's blue words on their light pills 3.17:1 → `#2762d9`; white on preview36's Noir blue is
+   3.86:1, so the current item and the current tab take Noir's own accent and dark ink. Every pair is in
+   `tests/themes.spec.ts` and measured in all seven themes.
+3. **A tint per item, written down.** preview36 tints a sidebar tile by `a:nth-of-type(6n+k)` counting the
+   hidden items of its full list, so the tint an item shows depends on items nobody sees; by position the app
+   would show other tints. `lib/nav-tiles.ts` holds each item's tint as preview36 renders it for every role
+   (a home item read with another item current); the Students workspace's own items, which preview36 does
+   not have, take preview36's rule (their place in the group).
+4. **Fluent icons for preview36's emoji.** Nineteen more were copied from the same pinned fluentui-emoji
+   commit as the first 43 (MIT, Default skin tone): gear, triangular ruler, ice, factory, clipboard, printer,
+   coat, pencil, handshake, technologist, writing hand, compass, rocket, dress, studio microphone, newspaper,
+   memo, balance scale, star. Where preview36 draws a plain symbol (◐ ⌂ ✦ ▧) the tile carries that symbol.
+5. **Search, the bell and Help move to the row under the menu.** At 1440px preview36's nine fill its tray
+   (each steel pill 107px, Proposal 136px, research 184px, read by computed style); the app's bar is a little
+   narrower, and with its three tools as well the nine could not share one row there. preview36 keeps its
+   utilities (care, Post a lead, Library) in that row, so the app's three join them. The folds move from
+   1600/1440 to 1440/1280.
+6. **The current menu link.** preview36 marks no current pill in its top bar. The app keeps `aria-current` and
+   draws the current page's pill as preview36 draws an open one (`filter: brightness(1.25)`).
+7. **The sub-bar stays `fixed`.** preview36's dropdown opens a sub-bar in the flow under the tray. Drawn
+   `fixed` at the bar's own rectangle it looks the same and keeps what MenuBar.tsx guarantees: a scrolling
+   bar never clips it, and it closes when its button moves (menu-more-opens).
+8. **Fonts.** The root layout now loads Fraunces 800 and Manrope 700, which preview36's chrome renders.
+   preview36 never loads Fraunces' italic, so its italics are synthesized; the app keeps its true italic.
+9. **Titles by route.** `lib/page-titles.ts` keys each title by the route, so a page showing one record keeps
+   its own title and two routes sharing a page key are titled apart; Scene Studio is not listed (Ritik's).
+   Replaced where preview36's words are untrue of the app: "Verified workshops" (nothing verifies a
+   workshop; the badges are parked), "Coming soon" (Patterns is built), "Marketplace of prints" (your own
+   prints), "Styling AI · … generated look" (no model makes anything there), "Per-scene & project budgets"
+   (a per-scene budget is parked). The purpose line under a title shows only where the page keeps its own
+   title: preview36 has none, and Help keeps it.
+10. **Guide tiles.** Shown with their words from 1280px (preview36 draws them at 1440). Where preview36's
+    banner is not kept, its own fallback tiles (💡 Learn, 🧭 Explore, 🚀 Get going), which claim nothing.
+11. **Buttons at preview36's sizes everywhere.** The steel pill is 27px and the soft button 29px on every
+    screen; a phone still wraps a long label, a finger still gets 44px, and the sign-in keeps its own gold
+    primary. A compact button only tightens its sides (preview36 has one size).
+12. **KPI tiles.** The left strip runs navy, navy, ochre, green by position, as preview36's `.dw-stat`,
+    `.b`, `.p`, `.g` do; the line under each figure is preview36's green monospace. A line that went the
+    wrong way can take `dhome__tile-note--down` (rust), which the screens' own markup has to add.
+13. **Motion.** preview36's ✦ turns and its dress sways — kept, transform only, inside controls that do not
+    move, off under reduced motion. Its float of the whole helper pill and its glow pulse (a box-shadow) are
+    not: a moving button makes a click wait on it, and only transform and opacity animate here.
+14. **Small fidelity calls.** + New Project is preview36's 20px-tall pill. The swatches are 27px so the
+    seventh (Marigold, the app's) keeps preview36's single row. preview36's Proposal pill runs past its tray
+    at 1440px (its right edge at 1426px, the tray's at 1414px); the app's fits inside. preview36's Noir hover turns a steel pill light under light
+    words; the app's Noir hover is a lighter slate.
+
+### Not in preview36, not built
+
+- Nothing was added to a screen that preview36 does not show. The app's own pieces stay where preview36 keeps
+  that kind of thing: Search, the bell and Help in the row under the menu (with its care button, Post a lead
+  and Library); the plan's banner at the left of that row; the production switcher as the first crumb; the
+  button that folds the sidebar to a rail; the crumb line of per-page state under a title.
+- Not copied: preview36's "AI Pipeline — six steps, fully automated" box and its "Online" dot (parked,
+  untrue); its invented counts and figures beside items and in tiles (the app shows real counts or none);
+  its helper float and research-pill glow (see decision 13).
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` from `docs/whats-new.md`
+  (six new lines); generated, not hand-edited. Nothing else under `apps/api/` or `packages/`.
+- Scene Studio's files are untouched. It inherits the shared pieces through their classes, as Prompt 17's
+  restyle did: its buttons are now the steel and soft pills and its tabs the green bar. No title or guide is
+  drawn on it from here (`lib/page-titles.ts` does not list it; the guide skips it as before).
+
+### Shared surfaces changed (for the lead's merge)
+
+- Tokens and themes: `lib/tokens.ts` (CHROME, PILL's new stops, SIZE.pageTitle 30px and SIZE.figure),
+  `app/globals.css` (the first `:root` only), `app/themes.css` (one block appended), `lib/themes.ts`
+  (`restoreBootAttributes`).
+- `app/look.css`: the shared component section rewritten in place (buttons, chips, tabs, panels, KPI tiles;
+  the sign-in's primary pinned to its own gold) and one block appended at the end for the chrome.
+- `app/layout.tsx`: the root font link (Fraunces 800, Manrope 700).
+- Components: `Sidebar.tsx` (tiles, Sign out, the restore), `MenuBar.tsx` (bubbles, sub-bar, `MenuTools`),
+  `PageShell.tsx` (titles, the utilities row, the Students workspace's band), `SectionGuide.tsx`,
+  `SidebarCare.tsx`, `CareStrip.tsx`, `ProposalPicker.tsx` (its pill's icon), `CostumeAiHelper.tsx`,
+  `StudentNav.tsx` (two lines: the tiles), `FluentIcon.tsx` (its header); new: `NavTile.tsx`,
+  `PageTitles.tsx`, `lib/nav-tiles.ts`, `lib/page-titles.ts`; `public/icons/fluent/` (19 SVGs, the
+  manifest).
+- `docs/whats-new.md` (six lines at the top of November).
+
+### Found, not fixed
+
+- Designer House's "N overdue" KPI line carries no marker in its markup (`app/designer/page.tsx`, a page
+  body), so it is green like the others; `dhome__tile-note--down` (rust, preview36's `.delta.down`) is ready
+  for the page to add when its count is above zero.
+- The Students workspace's sidebar (`components/StudentNav.tsx`) took the tiles in a two-line change; the
+  students track may be editing the same file — a small merge.
+- preview36's crumbs read "<group> › <section>"; the app's read "<production> › <section>", because its
+  first crumb is the production switcher, a working control. Left as the app's.
+- preview36's student menu wraps its five pills onto two rows; the app keeps every bar to one row (D41,
+  menu-one-row).
+- preview36 synthesizes its italics (it loads no Fraunces italic); the app keeps the true italic.
+- **An intermittent hydration mismatch on `/designer` (React #418) — its effect fixed here, its cause not.**
+  Run R's menu-one-row failed at "noir is applied — received null" on its last load of `/designer` (the
+  25th: Noir, 1600px), and run R3's at "atelier is applied" (the 20th load, Atelier, 1600px). Each trace holds
+  one page error, React #418 (hydration failed, "HTML"), and in each the page after that load differs from the
+  load before it only in `<head>`'s `<link>`s (one more or fewer, and reordered). When hydration fails React
+  rebuilds the document, and the rebuilt `<html>` carried none of the attributes `THEME_BOOT` set before the
+  first paint: the viewer's theme, the folded rail and groups and the hidden guides were gone for that page
+  view. **Fixed in this branch:** `restoreBootAttributes()` (`lib/themes.ts`), called from NavFrame's layout
+  effect, puts back whatever the boot script had set from storage and is missing (nothing, on a normal
+  load); the themes spec makes the rebuild's loss by hand and expects the next page to restore the theme and
+  its faces. **Not found:** which element mismatches. This branch's only change in `<head>` is the root
+  font link's `href`, and its metadata is static, so the mismatch is most likely older than this branch — not
+  verified on main, where the same three-times run of menu-one-row would settle it. Both traces are in the
+  scratch folder, copied before any re-run.
+
+### Side by side (1440×900 and 390×844; app before, app after, preview36 — screenshots in the scratch folder, not committed)
+
+Each screen was captured before (main `eae3f1ce`), after (this branch) and in preview36 (`enterDemo`, the same
+section), at 1440×900 and 390×844, and looked at side by side.
+
+| Screen | The chrome against preview36 |
+|---|---|
+| Designer House `/designer` | **Matches**: sidebar (tiles and tints, the navy current item with its white tile and ochre bar, ochre count pills, labels with hairline and fold disc, + New Project, swatches, profile with Sign out), the tray of steel pills with icons at the right, the research and Proposal pills, the row under the bar, Back and crumbs, the title "Designer House · *Overview · projects · team hierarchy*", the guide band and its tiles, the green tab tray, the KPI tiles, the helper and its tip. **Differs**: the app's Search, bell and Help and its plan banner sit in the row under the bar (decision 5); the crumb line "Your work across productions" under the title is the page's own; the tabs' names, the greeting, the research box and the Jump-to cards are the page's body (the designer pages track); the tab row's "Prepare a proposal" sits outside the tray where preview36 puts it inside — the page's markup. |
+| Projects `/projects` | **Matches** (title "Projects · *All productions*", band with Scenes & looks · Approvals · Budgets). The project cards are the page's body. |
+| Characters, Tailor Network, Reports, Settings | **Matches** for the chrome; "Tailor Network · *Workshops you work with*" replaces preview36's "Verified workshops" (decision 9). |
+| Billing `/designer/billing` | **Matches** for the chrome and the fallback tiles. Billing's own sub-tabs and filters are the page's components, not the shared tab bar, so they keep the page's look (the designer pages track). preview36 orders its Billing tiles' strips navy, ochre, green, rust; the shared tile follows Designer House's order. |
+| Students workspace `/students/assignments` | **Matches** for the sidebar items (tiles), the title "Assignments · *Draft · parse scenes · plan costumes*", the band with Learn · Explore · Get going, the steel "+ New assignment". The workspace's own sidebar (StudentNav) and its filter pills are the students track's. |
+| 390×844 | **Matches**: the navy ☰ square, the tray scrolling inside itself with the research pill, the row of care pills, the title on two lines, the band with Ask and Hide on their own row, the helper as a round button. preview36's ☰ square sits over its tray and covers its first pills; the app's sits above it. |
+
+### Mutation check — the current sidebar item
+
+`look.css`'s current-item rule was put back to the old look (`background: var(--surface)`, `color:
+var(--nav-text)`) and only the spec's sidebar test run: it went red where it should —
+
+```
+Error: expect(locator).toHaveCSS(expected) failed
+Locator:  getByTestId('nav-projects')
+Expected: "rgb(27, 58, 92)"
+Received: "rgb(255, 253, 245)"
+  1 failed
+```
+
+— and the rule was restored by the same script, which checked the file was identical to the commit
+(`git diff --quiet`) before the full run went on.
+
+### Runs (each under the e2e lock; the runner's own lines)
+
+The suite's own config with one change, kept out of the tree: the web server's build was given 20 minutes
+instead of 3, because on this machine at the time (load average 8–14, ~80 MB free) a build did not finish in
+3 — the first attempt timed out before any test ran.
+
+- Run F — the after-screenshots, the new spec, every spec changed, and the guards named in the task
+  (accessibility in both themes, no-hardcoded-colour, class-prefixes, no-page-scrolls-sideways, breakpoints,
+  menu-one-row, narrow-window, sign-in, themes, section-banners, cinematic) with reachability,
+  preview36-sidebar, chrome, preview22-look, tokens-mirror, fluent-icons, help-guides-current, size-universe,
+  ai-helper, buttons-wrap-on-a-phone, students-workspace and students:
+  `3 failed` / `304 passed (10.3m)`. The three were specs still holding the old truth or a proxy: a height
+  read mid-rise (26.99997px), a font check that assumed Fraunces in every theme, a band "with no list".
+- Run M — the mutation check above: `1 failed`.
+- Run R — the same set plus menu-more-opens, on the final code: `3 failed` / `309 passed (8.2m)`.
+  menu-more-opens ×2: its precondition was a number (">200px of scroll") standing in for its premise (the
+  bar can scroll out of view); the shorter page head now scrolls 171px. menu-one-row: see Found, not fixed.
+
+- Run R2 — menu-more-opens and menu-one-row: did not start. Postgres on this track's stack stopped answering
+  (the Docker VM's 2.8 GB is shared by eight stacks; its log shows broken pipes and autovacuum workers that
+  could not start), so the API's database step timed out. The container was restarted and answered again.
+- Run R3 — menu-more-opens and menu-one-row, each three times (`--repeat-each=3`): `1 failed` /
+  `20 passed (2.0m)`. menu-more-opens passed all fifteen with its premise as the precondition; menu-one-row's
+  one-row test passed twice and failed once at "atelier is applied" — the trace again holds React #418 on a
+  1600px load and the page again differs only in `<head>`'s links (Found, not fixed). Its effect is fixed in
+  this branch: see the next run.
+- Run R4 — after `restoreBootAttributes` (Found, not fixed): themes (with the new restore test),
+  look-preview36, accessibility in both themes, narrow-window, chrome and cinematic: `34 passed (7.4m)`;
+  then menu-one-row three times (`--repeat-each=3`): `6 passed (3.7m)`. (Three passes do not show the
+  restore was needed in them; the themes spec's restore test is what shows it works.)

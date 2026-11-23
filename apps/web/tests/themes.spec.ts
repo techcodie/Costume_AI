@@ -14,7 +14,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { HELP } from '../lib/help';
 import { THEMES, THEME_STORAGE_KEY } from '../lib/themes';
-import { seedOrg, useSession } from './fixtures';
+import { pageReady, seedOrg, useSession } from './fixtures';
 
 /** Text token on ground token: every pair a screen paints body-size text with (4.5:1). */
 const PAIRS: readonly (readonly [string, string])[] = [
@@ -154,6 +154,29 @@ test.describe('the themes', () => {
     // Every theme its own ground: had a theme not taken, two would match.
     expect(grounds.size).toBe(THEMES.length);
     expect(failures).toEqual([]);
+  });
+
+  /*
+   * A hydration failure makes React rebuild the document, and the rebuilt <html> has none of the attributes the
+   * boot script set before the first paint (menu-one-row's traces caught it: React #418, the theme gone). The
+   * sidebar's frame puts them back from storage when it mounts (lib/themes.ts `restoreBootAttributes`), so the
+   * stored theme is lost for one page view at most. Here the rebuild's loss is made by hand, and the next page
+   * React draws must bring the theme and its faces back.
+   */
+  test('a stored theme comes back when the page is drawn again without it', async ({ page, context }) => {
+    const org = await seedOrg('themes-restore');
+    await useSession(context, org);
+    await page.goto('/settings');
+    await page.evaluate(([key]) => { window.localStorage.setItem(key, 'noir'); }, [THEME_STORAGE_KEY] as const);
+    await page.goto('/designer');
+    await pageReady(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'noir');
+    await page.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.getElementById('theme-fonts')?.remove(); });
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+    await page.getByTestId('nav-projects').click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'noir');
+    await expect(page.locator('#theme-fonts')).toHaveCount(1);
   });
 
   test('a swatch applies its theme at once, and the choice survives a reload', async ({ page, context }) => {

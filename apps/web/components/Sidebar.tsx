@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { CARRIES_SCRIPT, GROUPS, currentIn, groupSlug, type NavCounts } from '../lib/nav';
-import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
+import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY, restoreBootAttributes } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
 import { NavTile } from './NavTile';
@@ -125,6 +125,9 @@ export function NavFrame({ label, children, persona = null }: {
      button is disabled until it can answer, so nothing presses a dead button. */
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
+  /* A hydration failure rebuilds <html> without what THEME_BOOT set (the theme, the folds, hidden guides): put it
+     back before any child's effect reads it — a layout effect runs ahead of every passive one (lib/themes.ts). */
+  useLayoutEffect(() => { restoreBootAttributes(); }, []);
 
   // Navigating closes the drawer: a link inside it was the way out.
   useEffect(() => { setOpen(false); }, [pathname]);
