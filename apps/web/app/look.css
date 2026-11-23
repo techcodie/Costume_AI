@@ -656,3 +656,24 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
 input.phx__input, select.phx__input { max-height: 48px; }
 .iws__size { min-width: 0; max-width: 100%; }
 .iws__size > select { width: 100%; max-width: 100%; }
+
+/* ══ Preview36 completion — Design Studio (23 November 2026) ══════════════
+ * All boards, Made to measure, Movie Merchandise's studio front page and the
+ * try-on on a person. Tokens only; motion is transform and opacity, and
+ * nothing moves under reduced motion (the block's last rule).
+ *
+ * @prefix dstudio
+ */
+
+/* All boards: the whole card is the link to its board (preview36 8393–8432). */
+.dstudio-board { padding: 0; transition: transform var(--dur-2) var(--ease); }
+.dstudio-board:hover, .dstudio-board:focus-within { transform: translateY(-2px); }
+.dstudio-board__link {
+  display: flex; flex-direction: column; gap: var(--space-xs); height: 100%; padding: var(--space-md);
+  color: inherit; text-decoration: none; border-radius: var(--radius); min-width: 0;
+}
+.dstudio-board__link strong { overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dstudio-board, .dstudio-board:hover, .dstudio-board:focus-within { transition: none; transform: none; }
+}
