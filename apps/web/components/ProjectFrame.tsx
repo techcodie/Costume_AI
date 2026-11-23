@@ -19,6 +19,7 @@ import {
   type CastActor, type Loaded, type ProjectScript, type ProjectSummary, type RosterCharacter,
 } from '../lib/project-profile';
 import type { Session } from '../lib/api';
+import { hierarchyHref } from '../lib/designer-hierarchy';
 import { projectTabs } from '../lib/project-tabs';
 import { researchHref } from '../lib/research-tags';
 import { apiFetch, readSession } from '../lib/proxy';
@@ -149,6 +150,8 @@ function ProjectBanner({ project: p, script, scripts, current, research }: {
           {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
         <div className="prj__acts">
+          {/* preview36's banner action: this production's team hierarchy. */}
+          <Link className="button button--ghost button--sm" href={hierarchyHref(p.id)} data-testid="project-team-hierarchy">Team hierarchy →</Link>
           {script === undefined ? (
             <span className="tprof__muted" data-testid="project-no-script">
               {!scripts.ok ? 'Its scripts could not be read.' : scripts.value.length === 0 ? 'No script yet.' : 'Its script is still being read.'}
