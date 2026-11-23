@@ -2110,6 +2110,8 @@ main.main { view-transition-name: look-page; }
 .dstudio-m2m { display: flex; flex-direction: column; gap: 16px; padding: 18px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); }
 .dstudio-m2m__clients { align-self: start; min-width: 0; padding: 14px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; }
 .dstudio-m2m__title { margin: 0 0 8px; font: 600 17px var(--font-serif); color: var(--ink-secondary); }
+/* preview36's "+ Add Client": the card's full-width primary action, under the people. */
+.dstudio-m2m__clients .dstudio-addclient { align-self: stretch; justify-content: center; width: 100%; margin-top: 10px; }
 
 /* ── Tech pack creator (preview36 `dw-techpack`: Request Summary's rows, the two full-width actions) ── */
 .dstudio-pack__summary { display: flex; flex-direction: column; gap: 4px; margin: 0 0 6px; padding: 10px 12px; background: var(--inset); border-radius: 10px; }

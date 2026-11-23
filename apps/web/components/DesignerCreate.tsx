@@ -125,7 +125,7 @@ function AddClient({ onAdded }: { onAdded: (id: string) => Promise<void> }): Rea
   };
   if (!open) {
     return (
-      <button type="button" className="button button--ghost button--sm dstudio-addclient" data-testid="m2m-add-client" onClick={() => setOpen(true)}>
+      <button type="button" className="button button--primary button--sm dstudio-addclient" data-testid="m2m-add-client" onClick={() => setOpen(true)}>
         + Add client
       </button>
     );
