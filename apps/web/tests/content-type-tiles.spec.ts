@@ -70,6 +70,15 @@ test.describe('Content Types as preview36 draws them', () => {
       .toContainText('No production is set to Theatre / Stage yet.');
   });
 
+  test('at 320px wide the tiles do not push the page sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto('/content');
+    await pageReady(page);
+    await expect(page.locator(tile('theatre'))).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `/content scrolls sideways by ${overflow}px at 320px`).toBeLessThanOrEqual(1);
+  });
+
   test('the design’s claim that the analysis is tuned to the format is not made', async ({ page }) => {
     await page.goto('/content');
     await pageReady(page);
