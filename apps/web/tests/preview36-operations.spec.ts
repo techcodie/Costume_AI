@@ -1,0 +1,149 @@
+/**
+ * THE DESIGNER'S OPERATIONS, AS PREVIEW36 DRAWS THEM (24 November 2026).
+ *
+ * Billing (preview36 renderBilling, design 17223–17227): the section head
+ * with the tab's one action, preview36's four tiles — Money out, Sales, Open
+ * POs, Statements — from saved rows, and the six tabs each counting what it
+ * lists. The figures are asserted against rows written here, never against
+ * preview36's sample ones.
+ *
+ * Each test seeds its own org (a fresh one, so nothing is left from another);
+ * rows are addressed by id; the first touch of async content is an
+ * auto-retrying expect.
+ */
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import postgres from 'postgres';
+
+import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+
+async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try { return await run(sql); } finally { await sql.end({ timeout: 5 }); }
+}
+
+async function signedIn(page: Page, context: BrowserContext, label: string): Promise<Seeded> {
+  const org = await seedOrg(label);
+  await useSession(context, org);
+  return org;
+}
+
+async function post(page: Page, url: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const r = await page.request.post(url, { data: body });
+  expect(r.ok(), `${url} answered ${r.status()}: ${await r.text()}`).toBe(true);
+  return (await r.json()) as Record<string, unknown>;
+}
+
+/**
+ * Every kind of record the tiles read, in amounts chosen so each tile's rule shows in its figure:
+ * two purchase bills (₹200 overdue, ₹1,000 pending), a voucher with no bill (₹65), two cash expenses
+ * (₹3,400.50 and $50), two sales bills (₹15,000, and ₹5,000 made void), two purchase orders (₹12,600 —
+ * one sent, one cancelled).
+ */
+async function seedBilling(page: Page, org: Seeded): Promise<{ sentPo: string; cancelledPo: string }> {
+  const ids = await withSql(async (sql) => {
+    const [s] = await sql<{ id: string }[]>`
+      insert into scripts (org_id, project_id, sha256, source_format, parser_version)
+      values (${org.orgId}, ${org.projectId}, ${org.orgId.replace(/-/g, '').padEnd(64, '1')}, 'fountain', 'test') returning id`;
+    for (const [key, amount, due] of [['c:VESNA:p:b1', 20_000, '2000-01-01'], ['c:VESNA:p:b2', 100_000, '2999-01-01']] as const) {
+      await sql`
+        insert into wardrobe_spend (org_id, script_id, change_key, amount_minor, currency, payee, incurred_on, due_on, created_by)
+        values (${org.orgId}, ${s?.id ?? ''}, ${key}, ${amount}, 'INR', 'Workshop', current_date, ${due}::date, ${org.userId}::uuid)`;
+    }
+    const [h] = await sql<{ id: string }[]>`
+      insert into production_houses (org_id, name, created_by) values (${org.orgId}, 'Lantern Pictures', ${org.userId}::uuid) returning id`;
+    return { houseId: h?.id ?? '' };
+  });
+  await post(page, '/api/cash-vouchers', { paidTo: 'Auto-rickshaw, fabric run', paidOn: '2026-11-09', amountMinor: 6_500, currency: 'INR', payMode: 'Cash', purpose: 'Auto fare; no bill is given' });
+  await post(page, '/api/cash-expenses', { spentOn: '2026-11-10', vendorName: 'Market stall fourteen', category: 'Trims', amountMinor: 340_050, currency: 'INR', paidBy: 'UPI' });
+  await post(page, '/api/cash-expenses', { spentOn: '2026-11-10', vendorName: 'Button shop abroad', category: 'Trims', amountMinor: 5_000, currency: 'USD', paidBy: 'Card' });
+  await post(page, '/api/sales-bills', { productionHouseId: ids.houseId, issuedOn: '2026-11-01', currency: 'INR', lines: [{ description: 'Costume design, ten days', quantity: 10, rateMinor: 150_000 }] });
+  const voided = await post(page, '/api/sales-bills', { productionHouseId: ids.houseId, issuedOn: '2026-11-02', currency: 'INR', lines: [{ description: 'Fittings, two days', quantity: 2, rateMinor: 250_000 }] });
+  const order = (title: string) => post(page, '/api/purchase-orders', {
+    issuedTo: 'freelancer', partyName: 'R. Iyer', orderedOn: '2026-11-05', currency: 'INR', projectId: org.projectId,
+    lines: [{ description: title, quantity: 6, unit: 'pc', rateMinor: 210_000 }],
+  });
+  const sent = await order('Six waistcoats');
+  const cancelled = await order('Six capes');
+  const idOf = (b: Record<string, unknown>): string => String((b['order'] as { id?: string } | undefined)?.id ?? b['id'] ?? '');
+  const voidId = String((voided['bill'] as { id?: string } | undefined)?.id ?? voided['id'] ?? '');
+  await withSql(async (sql) => {
+    await sql`update sales_bills set status = 'void' where id = ${voidId}::uuid`;
+    await sql`update purchase_orders set status = 'sent' where id = ${idOf(sent)}::uuid`;
+    await sql`update purchase_orders set status = 'cancelled' where id = ${idOf(cancelled)}::uuid`;
+  });
+  return { sentPo: idOf(sent), cancelledPo: idOf(cancelled) };
+}
+
+test.describe('Billing, as preview36 draws it', () => {
+  test('the head, the four tiles from saved rows, and six tabs counting what each lists', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'p36-bill');
+    await page.goto('/designer/billing');
+    await pageReady(page);
+    await seedBilling(page, org);
+    await page.reload();
+    await pageReady(page);
+
+    const head = page.getByTestId('billing-head');
+    await expect(head.getByRole('heading', { level: 2, name: 'Billing' })).toBeVisible();
+    await expect(head).toContainText('each tagged to a project, scene and character');
+
+    /* Money out: the bills, the voucher and the expenses — ₹200 + ₹1,000 + ₹65 + ₹3,400.50 = ₹4,665.50, shown to two
+       significant figures — and the dollars on their own. The ₹12,600 orders are not money out: counted, they would read ₹17,000. */
+    await expect(page.getByTestId('billing-tile-money-out')).toContainText('₹4,700 · $50');
+    // Sales: the ₹15,000 bill; the void ₹5,000 one is not a sale.
+    await expect(page.getByTestId('billing-tile-sales')).toContainText('₹15,000');
+    await expect(page.getByTestId('billing-tile-sales')).not.toContainText('₹20,000');
+    // Open POs: the sent order; the cancelled one is closed.
+    await expect(page.getByTestId('billing-tile-open-pos')).toContainText('1');
+    await expect(page.getByTestId('billing-tile-statements')).toContainText('0');
+
+    // Each tab counts what it lists. Vouchers list both: the one with no bill, and one per current invoice.
+    for (const [tab, n] of [['purchase', '2'], ['sales', '2'], ['orders', '2'], ['vouchers', '3'], ['expenses', '2'], ['statements', '0']] as const) {
+      await expect(page.getByTestId(`billing-tab-${tab}-count`), `the ${tab} tab's count`).toHaveText(n);
+    }
+    await expect(page.getByTestId('billing-tab-purchase')).toHaveAttribute('aria-current', 'page');
+    // The table reads as preview36's: No. · Date · Party · Tagged to · Status · Amount.
+    await expect(page.getByTestId('purchase-bills').locator('thead th')).toHaveText(['No.', 'Date', 'Party', 'Tagged to', 'Status', 'Amount', '']);
+  });
+
+  test('each tab\'s one action sits in the head: the purchase chooser, and the forms\' own toggles', async ({ page, context }) => {
+    await signedIn(page, context, 'p36-bill-act');
+    await page.goto('/designer/billing');
+    await pageReady(page);
+    const head = page.getByTestId('billing-head');
+    // Purchase bills: preview36's "＋ New purchase bill" chooser — upload a paper bill, or record one on a costume's budget line.
+    await head.getByText('＋ New purchase bill').click();
+    await expect(head.getByTestId('billing-paper')).toHaveAttribute('href', '/designer/billing/upload');
+    await expect(head.getByTestId('billing-create')).toHaveAttribute('href', '/budget/actuals');
+
+    // Sales, orders, vouchers, expenses: the form's own toggle, rendered in the head, opens the form below.
+    for (const [route, toggle, label, form] of [
+      ['/designer/billing/sales', 'sales-bills-new', '＋ New sales bill', 'sales-bills-form'],
+      ['/designer/billing/orders', 'po-new', '＋ New purchase order', 'po-form'],
+      ['/designer/billing/vouchers', 'no-bill-new', '＋ New voucher', 'no-bill-form'],
+      ['/designer/billing/expenses', 'cash-expenses-new', '＋ New expense', 'cash-expense-form'],
+    ] as const) {
+      await page.goto(route);
+      await pageReady(page);
+      await expect(head.getByTestId(toggle), `${route}: the toggle is in the head`).toHaveText(label);
+      await expect(page.getByTestId(toggle)).toHaveCount(1);
+      await head.getByTestId(toggle).click();
+      await expect(page.getByTestId(form)).toBeVisible();
+    }
+    // Statements: the form is always open; the head's action goes to it.
+    await page.goto('/designer/billing/statements');
+    await pageReady(page);
+    await expect(head.getByTestId('statement-new')).toHaveAttribute('href', '#bank-statement-form');
+    await expect(page.locator('#bank-statement-form')).toBeVisible();
+  });
+
+  test('a fresh org: a money tile says nothing is recorded; a count read as nothing is a 0', async ({ page, context }) => {
+    await signedIn(page, context, 'p36-bill-fresh');
+    await page.goto('/designer/billing');
+    await pageReady(page);
+    await expect(page.getByTestId('billing-tile-money-out')).toHaveText('Money outNone yet');
+    await expect(page.getByTestId('billing-tile-sales')).toHaveText('SalesNone yet');
+    await expect(page.getByTestId('billing-tile-open-pos')).toHaveText('Open POs0');
+    await expect(page.getByTestId('billing-tab-purchase-count')).toHaveText('0');
+  });
+});

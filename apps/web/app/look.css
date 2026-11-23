@@ -2773,3 +2773,84 @@ button.stucomm__action { cursor: pointer; }
 .student-board-tile { width: auto; flex: 1 1 auto; padding: 14px; border-radius: 14px; }
 .student-board-tile.is-selected { padding: 13px; }
 .student-board-tile__cover { height: 184px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * PREVIEW36 PARITY — OPERATIONS, RESOURCES AND INSPIRATION (24 November 2026)
+ *
+ * One block, appended, for the page bodies of the designer's last three
+ * sidebar groups matched to preview36 screen by screen — Billing, Courier
+ * Partners, Inventory, Patterns, Reports; Production House Directory, Tailor
+ * Network, Articles & knowledge, Clients, Vendors, Image workspace; Content
+ * Types — with preview36's computed values on this file's tokens. The shared
+ * chrome is the look track's and is not restyled here. Motion is `transform`
+ * and `opacity` only, and the block's last rule stops it under reduced motion.
+ *
+ * `pvt` is the workspace screens' title head (preview36 `h3.title` + `p.mini`
+ * + `span.pill`), `pvo` Operations, `pvr` Resources, `pvi` Inspiration.
+ *
+ * @prefix pvo
+ */
+
+/* ── Billing (preview36 renderBilling, design 17223–17227: the u-head, kpis(), .pw-tabs, .u-panel .u-table) ── */
+/* The head's action slot: the tab's own toggle, laid out as the head's button. */
+.pvo-slot { display: contents; }
+/* kpis(): four `.u-stat`s — ivory, one soft rule, a 14px corner, the colour down the left edge (prussian, ochre, ok, bad). */
+.pvo-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.pvo-stats__tile {
+  min-width: 0; padding: 14px 16px; background: var(--surface);
+  border: 1px solid var(--rule-soft); border-left: 3px solid var(--accent); border-radius: 14px;
+}
+.pvo-stats__tile:nth-child(2) { border-left-color: var(--highlight); }
+.pvo-stats__tile:nth-child(3) { border-left-color: var(--good-ink); }
+.pvo-stats__tile:nth-child(4) { border-left-color: var(--warn-ink); }
+.pvo-stats__tile dt { font: 700 10.5px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-tertiary); }
+.pvo-stats__tile dd { margin: 4px 0 0; font: 600 26px/1.2 var(--font-serif); color: var(--ink-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pvo-stats__tile dd.is-quiet { padding-top: 7px; font: 500 15px/1.3 var(--font-sans); color: var(--ink-tertiary); }
+/* "＋ New purchase bill": preview36's chooser (`bd-choose`) — upload, or create. */
+.pvo-new { position: relative; }
+.pvo-new > summary { list-style: none; cursor: pointer; }
+.pvo-new > summary::-webkit-details-marker { display: none; }
+.pvo-new__menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  width: 360px; padding: 10px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; box-shadow: var(--shadow-2);
+  animation: pvo-rise var(--dur-2) var(--ease);
+}
+.pvo-new__choice {
+  display: flex; flex-direction: column; gap: 3px; padding: 14px; text-decoration: none; color: var(--ink-secondary);
+  background: var(--panel); border: 1px dashed var(--rule); border-radius: 12px; transition: transform var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+}
+.pvo-new__choice:is(:hover, :focus-visible) { transform: translateY(-2px); border-color: var(--accent); }
+.pvo-new__choice b { font: 600 14px var(--font-serif); }
+.pvo-new__choice small { font-size: 11.5px; line-height: 1.4; color: var(--ink-tertiary); }
+@keyframes pvo-rise { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* The tab's panel: preview36's `.u-panel` — ivory, one soft rule, an 18px corner, no shadow. */
+.pvo-bill .tprof__panel { padding: 18px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); box-shadow: none; }
+/* Its table: preview36's `.u-table` as it computes — a white sheet, the head row on a cool tint in small caps, dashed rules. */
+.pvo-bill .phx__table { background: var(--card); font-size: 13px; }
+.pvo-bill .phx__table th {
+  padding: 8px 10px; background: color-mix(in srgb, var(--accent) 4%, var(--card));
+  color: color-mix(in srgb, var(--accent-hover) 70%, var(--accent)); border-bottom: 1px solid var(--rule-soft);
+}
+.pvo-bill .phx__table td { padding: 10px; font-size: 12.5px; color: var(--ink); border-bottom: 1px dashed var(--rule-faint); vertical-align: middle; }
+.pvo-no { font: 700 11.5px var(--font-mono); color: var(--ink-secondary); letter-spacing: -.01em; }
+.pvo-tag { font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.pvo-bill .phx__table .pvo-num, .pvo-num { text-align: right; font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; }
+/* `.u-badge`: a small pill in its meaning's colour — prussian, ochre (pending), ok (paid), bad (overdue). */
+.pvo-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: var(--radius-pill); white-space: nowrap;
+  font: 700 10.5px var(--font-sans); letter-spacing: .04em; color: var(--ink-secondary); background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.pvo-badge.is-ochre { color: var(--highlight-ink); background: var(--highlight-soft); }
+.pvo-badge.is-ok { color: var(--good-ink); background: color-mix(in srgb, var(--good-ink) 12%, transparent); }
+.pvo-badge.is-bad { color: var(--warn-ink); background: color-mix(in srgb, var(--warn-ink) 10%, transparent); }
+@media (max-width: 1100px) { .pvo-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .pvo-new__menu { position: static; width: auto; grid-template-columns: minmax(0, 1fr); margin-top: 8px; }
+}
+
+/* ── the block's last rule: nothing of it moves under reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  .pvo-new__menu { animation: none; }
+  .pvo-new__choice { transition: none; }
+  .pvo-new__choice:is(:hover, :focus-visible) { transform: none; }
+}

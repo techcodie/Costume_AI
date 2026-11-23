@@ -4,6 +4,9 @@
  * the browser read the same function. No React here.
  */
 
+/** Where each Billing tab's own "＋ New …" toggle renders: up in the page's head, as preview36 places it (components/HeadSlot.tsx). */
+export const BILLING_ACTION_SLOT = 'billing-action';
+
 /** The design's "Issued to" kinds; a category the studio names is shown as its own name. */
 export const ISSUED_TO_LABEL: Record<string, string> = { tailor: 'Tailor', freelancer: 'Freelancer', vendor: 'Vendor' };
 

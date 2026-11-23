@@ -229,7 +229,7 @@ export function BankStatements({ orgId }: { orgId: string }): React.ReactElement
       <RecordNote state={state} what="Bank statements" />
       {error === null ? null : <p className="prj__note" role="alert" data-testid="statement-save-error">Not saved: {error}</p>}
       <KeptImports orgId={orgId} collection={BILLING_COLLECTIONS.statements} onMoved={reload} />
-      <div className="bpv__form" data-testid="statement-form">
+      <div className="bpv__form" id="bank-statement-form" data-testid="statement-form">
         <div className="bpv__grid">
           <label className="bpv__field"><span>Bank</span>
             <input className="phx__input" placeholder="e.g. a bank's name" value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} data-testid="statement-bank" /></label>
