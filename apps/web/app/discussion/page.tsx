@@ -75,7 +75,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ g
       ) : null}
       <DiscussionRoom projectId={here.id} projectTitle={here.title} me={{ userId: me.body.userId, name: me.body.displayName ?? me.body.email }}
         initialGroup={typeof group === 'string' && UUID.test(group) ? group : null}
-        canMakeGroups={!guest && me.body.role !== 'viewer'} />
+        canMakeGroups={!guest && me.body.role !== 'viewer'}
+        // A guest has no production switch in the bar: their others are the row above, when they have any.
+        otherProductions={!guest ? 'menu-bar' : theirs.length > 1 ? 'listed-above' : 'none'} />
     </PageShell>
   );
 }

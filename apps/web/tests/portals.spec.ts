@@ -11,6 +11,8 @@
  *     the cast member is told on their bell;
  *   - the house portal's counts equal counts read from the database here
  *     (the KPI count asserted before the values);
+ *   - both portals' posters name the production's content type by its label,
+ *     not "Production" (before the deploy, 23 November 2026);
  *   - a cast member's shared chart appears on the character's measurements
  *     page and is NOT copied until somebody presses Copy;
  *   - the cast member's gallery keeps a picture on the server.
@@ -30,7 +32,8 @@ async function world(label: string): Promise<World> {
   const org = await seedOrg(label);
   return withOwner(async (sql) => {
     const one = async (q: Promise<{ id: string }[]>) => (await q)[0]?.id ?? '';
-    await sql`update projects set director = 'Mira Basu' where id = ${org.projectId}::uuid`;
+    // A content type, as a production made in the app records it (0074) — the posters name it (before the deploy).
+    await sql`update projects set director = 'Mira Basu', content_type = 'feature' where id = ${org.projectId}::uuid`;
     const script = await one(sql<{ id: string }[]>`insert into scripts (org_id, project_id, sha256, source_format, parser_version, status)
       values (${org.orgId}::uuid, ${org.projectId}::uuid, ${randomBytes(32).toString('hex')}, 'fountain', 'test', 'ready') returning id`);
     const vesna = await one(sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${org.orgId}::uuid, ${org.projectId}::uuid, 'VESNA', 'Vesna') returning id`);
@@ -91,6 +94,7 @@ test('a cast member sees their own production and cannot approve; a director app
     await expect(a.page.getByTestId('portal-production')).toHaveCount(1);
     await expect(a.page.getByTestId('portal-production')).toHaveAttribute('data-project', w.org.projectId);
     await expect(a.page.getByTestId('portal-production')).toContainText('You play Vesna');
+    await expect(a.page.getByTestId('portal-production-type')).toHaveText('Feature Film');
     await expect(a.page.getByTestId('portal-kpi')).toHaveCount(4);
     await expect(a.page.locator('[data-testid="portal-kpi"][data-kpi="scenes"] b')).toHaveText('2');
 
@@ -169,6 +173,8 @@ test('the house portal counts what the database holds, and decides a sent propos
     await expect(kpi('characters')).toHaveText(String(db?.characters));
     await expect(kpi('approved')).toHaveText(`0 of ${db?.looks}`);
     await expect(kpi('notes')).toHaveText('0');
+    await expect(h.page.getByTestId('portal-production')).toHaveCount(1);
+    await expect(h.page.getByTestId('portal-production-type')).toHaveText('Feature Film');
     await h.page.getByTestId('portal-production').click();
     await expect(h.page.getByTestId('portal-proposal')).toHaveAttribute('data-status', 'sent');
     await h.page.getByTestId('portal-accept').click();

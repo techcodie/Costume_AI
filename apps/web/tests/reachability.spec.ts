@@ -494,6 +494,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* A print surface must not host a credential — it would print it. */
       await expect(page.locator('input[type="password"]'), `${route} renders a password field`)
         .toHaveCount(0);
+      /* One <main> a page: the refusal is the page's main (before the deploy, the voucher wrapped it in a second). */
+      await expect(page.locator('main'), `${route} has other than one <main>`).toHaveCount(1);
     });
   }
 

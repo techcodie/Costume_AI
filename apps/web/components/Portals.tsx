@@ -62,7 +62,8 @@ function Kpis({ items }: { items: [string, string, string][] }): React.ReactElem
 
 /* ── the production house ── */
 
-interface HouseRead { kpis: { productions: number; characters: number; looksApproved: number; looks: number; openNotes: number }; productions: { id: string; title: string; contentType: string | null; house: string | null; proposal: string | null }[] }
+/* `contentLabel` is the production's content type as its own vocabulary names it (`content_types.label`); none set reads "Production". */
+interface HouseRead { kpis: { productions: number; characters: number; looksApproved: number; looks: number; openNotes: number }; productions: { id: string; title: string; contentType: string | null; contentLabel: string | null; house: string | null; proposal: string | null }[] }
 
 export function HousePortal(): React.ReactElement {
   const { data, error } = usePortal<HouseRead>('/house');
@@ -91,7 +92,7 @@ export function HousePortal(): React.ReactElement {
           {shown.map((p) => (
             <li key={p.id}>
               <Link className="ptl__poster" href={`/portal/house/${encodeURIComponent(p.id)}`} data-testid="portal-production" data-project={p.id}>
-                <small>{p.contentType ?? 'Production'}</small>
+                <small data-testid="portal-production-type">{p.contentLabel ?? 'Production'}</small>
                 <b>{p.title}</b>
                 {p.proposal === null ? null : <span className="ptl__chip">Proposal: {p.proposal}</span>}
               </Link>
@@ -153,7 +154,7 @@ export function PortalLooks({ projectId, base, lookId }: { projectId: string; ba
 
 /* ── the cast ── */
 
-interface CastRead { kpis: { productions: number; scenes: number; costumeChanges: number; approved: number }; productions: { id: string; title: string; contentType: string | null; plays: { id: string; name: string }[]; scenes: number; costumeChanges: number; approved: number; designer: string | null }[] }
+interface CastRead { kpis: { productions: number; scenes: number; costumeChanges: number; approved: number }; productions: { id: string; title: string; contentType: string | null; contentLabel: string | null; plays: { id: string; name: string }[]; scenes: number; costumeChanges: number; approved: number; designer: string | null }[] }
 
 export function CastPortal(): React.ReactElement {
   const { data, error } = usePortal<CastRead>('/cast');
@@ -172,7 +173,7 @@ export function CastPortal(): React.ReactElement {
           {data.productions.map((p) => (
             <li key={p.id}>
               <Link className="ptl__poster" href={`/portal/cast/${encodeURIComponent(p.id)}`} data-testid="portal-production" data-project={p.id}>
-                <small>{p.contentType ?? 'Production'}</small>
+                <small data-testid="portal-production-type">{p.contentLabel ?? 'Production'}</small>
                 <b>{p.title}</b>
                 <span>You play {p.plays.map((x) => x.name).join(', ')}</span>
                 <span data-testid="portal-production-counts">{p.scenes} {p.scenes === 1 ? 'scene' : 'scenes'} · {p.costumeChanges} costume {p.costumeChanges === 1 ? 'change' : 'changes'} · {p.approved} approved</span>

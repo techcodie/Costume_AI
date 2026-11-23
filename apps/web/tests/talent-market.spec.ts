@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, signToken, useSession, type Seeded } from './fixtures';
+import { OWNER_URL, pageReady, seedOrg, signToken, useSession, type Seeded } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -70,6 +70,29 @@ test('talent: a person added, rated by the team, and Hire starts a job with them
   await page.getByTestId('review-rating').selectOption('4');
   await page.getByTestId('review-save').click();
   await expect(page.getByTestId('talent-profile-rating')).toHaveText('★ 4.0 · 1 review by your team');
+});
+
+/* Before the deploy, 23 November 2026: "Shared with every studio" read the studio's freelancers once, so a person
+   added above it was not there to publish until the page was opened again. */
+test('a person added on Community is at once in “Shared with every studio”, ready to publish — no reload', async ({ page, context }) => {
+  await signedIn(page, context, 'tm-shared-refresh');
+  await page.goto('/graphic-designers');
+  await pageReady(page);
+  const shared = page.getByTestId('publish-profile');
+  await expect(shared).toContainText('Nothing of yours to publish yet.');
+  await expect(shared.getByTestId('publish-row')).toHaveCount(0);
+
+  await page.getByTestId('talent-add').click();
+  await page.getByTestId('talent-name').pressSequentially('Mira Basu');
+  const created = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/talent');
+  await page.getByTestId('talent-save').click();
+  const answer = await created;
+  expect(answer.status()).toBe(201);
+  const id = ((await answer.json()) as { talent?: { id?: string } }).talent?.id ?? '';
+  expect(id, 'the new person has no id').toMatch(/^[0-9a-f-]{36}$/);
+
+  await expect(shared.getByTestId('publish-row')).toHaveCount(1);
+  await expect(shared.locator(`[data-testid="publish-row"][data-item="${id}"]`)).toHaveAttribute('data-state', 'private');
 });
 
 test('marketplace: the price sort follows the stored price; ♥ is per person; an enquiry reaches the seller', async ({ page, context, browser }) => {

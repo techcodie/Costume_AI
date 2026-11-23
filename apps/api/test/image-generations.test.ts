@@ -25,7 +25,7 @@ import { migrate, resetSchema } from '@costume/db';
 import { buildServer } from '../src/app.js';
 import { pngSize } from '../src/images/png.js';
 import { swatchPng } from '../src/images/swatch.js';
-import { MARKS_ARE_NOT_COSTUME } from '../src/routes/image-generations.js';
+import { IMAGE_WORKSPACE_NOT_SET_UP, MARKS_ARE_NOT_COSTUME } from '../src/routes/image-generations.js';
 import { createS3Storage } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
@@ -145,6 +145,28 @@ describe('drawing a brief', () => {
     expect((await generate('brief-ref', {})).json()).toMatchObject({ error: 'marked_picture_missing' });
     expect((await generate('brief-ref', { marked: Buffer.from('not a picture').toString('base64') })).json()).toMatchObject({ error: 'marked_picture_invalid' });
     expect((await generate('brief-ref', { marked: marked() }, 'outsider', OTHER)).statusCode).toBe(404);
+  });
+
+  it('says in a person’s words that image generation is not set up when no service is configured, and spends nothing', async () => {
+    // Before the deploy, 23 November 2026: this answered with the operator's sentence ("Set IMAGE_API_KEY …").
+    const vars = ['IMAGE_PROVIDER', 'IMAGE_API_KEY', 'OPENAI_API_KEY'] as const;
+    const saved = Object.fromEntries(vars.map((k) => [k, process.env[k]]));
+    for (const k of vars) delete process.env[k];
+    try {
+      const before = await imageSpend();
+      const r = await generate('brief-words', {});
+      expect(r.statusCode).toBe(503);
+      const body = r.json() as { error: string; message: string };
+      expect(body).toEqual({ error: 'image_provider_unavailable', message: IMAGE_WORKSPACE_NOT_SET_UP });
+      expect(body.message).not.toMatch(/API_KEY|IMAGE_PROVIDER|\.env/);
+      expect(await imageSpend()).toBe(before);
+    } finally {
+      for (const k of vars) {
+        const was = saved[k];
+        if (was === undefined) delete process.env[k];
+        else process.env[k] = was;
+      }
+    }
   });
 });
 

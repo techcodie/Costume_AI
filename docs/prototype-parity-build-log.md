@@ -8144,3 +8144,189 @@ apps/web: measurement-drag-commits, each test three times                 2 fail
   - the plan page and Scene Studio's column show one draft's payments against the whole allocation;
   - `StaleBanner`'s buttons push `/scene` sideways at 320px;
   - Shiprocket's sign-in answer has not been seen from a real account.
+
+## Before the deploy — the user-visible fixes (23 November 2026)
+
+**Scope (the user, 23 November).** `main` is being deployed, and every known user-visible bug in the "Found, not
+fixed" lists above was to be fixed first. Ten were named. Each was checked against the code before anything
+changed; each fix is its own commit, with a test and a mutation check. No migration was needed.
+
+**The branch.** `web/deploy-fixes-ui`, from `47c45891` (`main`, the merged #51), in its own worktree. Docker
+project `pvz` (Postgres 5723), Playwright on 3512–3514, every browser run under the shared lock. Not pushed.
+
+### Item by item (each checked against the code first)
+
+| # | what a person saw | what the code did | the fix | test |
+|---|---|---|---|---|
+| 1 | The house's and the cast's posters said "Production" | `/v1/portal/house` and `/v1/portal/cast` selected `p.format as content_type`: the legacy free text (0074 calls it unread), which a production made in the app never has | Both read `projects.content_type` and its label (`left join content_types`), as `portal-house.ts` does; the label is a new optional field, `contentLabel`, shown on the posters | `portals.test.ts`: key and label from both routes, the legacy text set and not read, nothing named when unset · `portals.spec.ts`: each poster reads "Feature Film" |
+| 2 | A house's list could say "Proposal: draft" | `/v1/portal/house` read every proposal | It reads `status in ('sent', 'accepted', 'declined')`, as the house's production read does | `portals.test.ts`: a draft reads `null`, then `sent` once sent |
+| 3 | A house opening `/projects/<id>` read "Cannot reach the breakdown service" | `ProjectFrame` drew every failed read but a 404 as `ApiUnreachable`, and the API refuses a guest there (403) | A 403 says "NOT OPEN TO YOUR ROLE — This production's own pages are for its costume team", with a link to the production in the person's own portal (by the account's role: a house's workspace, an actor's projects, a reviewer's looks; otherwise Home). Every production tab goes through `ProjectFrame` | `guest-pages.spec.ts`: two tabs, no outage panel, the link opens the house's workspace |
+| 4 | On a phone a long button label pushed the page sideways; the stale-parse banner's second button ended at 508px on a 320px window | `.button` is `white-space: nowrap` at a fixed `height: 40px`; `.stale-banner .button` adds its own `nowrap` in a one-row flex | Below 700px only, the shared button may wrap (`max-width: 100%; height: auto; min-height: 40px; padding-block: 8px`), compact 36px, a finger's 44px kept; the banner's row wraps, its words keeping the first row. In `look.css`, straight after the shared button rules | `buttons-wrap-on-a-phone.spec.ts`: a long label wraps inside 320px with no sideways scroll; a short one stays 40px; at 1440px a normal button is 40px and `nowrap`, a compact one 36px, and the long label one 40px line; the banner and both its buttons inside 320px, its words wider than 160px |
+| 4b | `/scene` still scrolled 47px sideways at 320px, banner or none (found while measuring 4) | A hidden glossary tooltip (`Term.tsx`, `.term__tip`) was laid out at full width beside the story-day line's "open transition" | Hidden, the tooltip is `transform: scale(0)`; shown, it is drawn as before (`ux.css`) | `hidden-tooltip-takes-no-room.spec.ts`: `/scene` at 320px does not scroll sideways; the tooltip shows on focus |
+| 5 | The Image workspace showed "No image provider key is configured. Set IMAGE_API_KEY…" | `image-generations.ts` answered 503 with the error class's operator sentence | It answers "Image generation is not set up for this studio yet, so no picture can be generated." (`IMAGE_WORKSPACE_NOT_SET_UP`); code and status unchanged | `image-generations.test.ts`: with no provider, 503 with that sentence, no setting named, nothing spent |
+| 6 | A guest was told to "switch production in the bar above" | `DiscussionRoom` said it to everyone | An optional `otherProductions` (default `'menu-bar'`, as before): a guest on several productions is pointed to the row above the room; on one, and in a house's workspace, the notice only names whose groups these are | `guest-pages.spec.ts`: one production, no switch offered; two, the row and its words; a member, the bar |
+| 7 | Signed out, the payment voucher page was a `<main>` inside a `<main>` | `/budget/voucher/[id]` wrapped `NoSessionPrint`, itself a `<main>` | It returns the refusal alone | `reachability.spec.ts`: every signed-out print route has exactly one `<main>` |
+| 8 | A hire request under Needs you had nothing to open | The `hires` source sent `kind: null, id: null`, and no screen showed a received request | The source sends the request's own id (kind stays null); Needs you links it to `/graphic-designers?request=<id>`; Community lists the hire requests to the studio's freelancers at the top — who asked, for whom, when, their words — marking and scrolling to the one opened (`HireRequests.tsx`, drawn only when there is one) | `needs-me.test.ts`: the item names the request · `needs-you.spec.ts`: Home, the link, the request marked and in view with its words |
+| 9 | After "+ Add person", "Shared with every studio" did not list the person until Community was opened again | The two panels each read the list once | Creative Talent says when it changed the list (`lib/talent-events.ts`, a browser event) and the shared panel reads again | `talent-market.spec.ts`: the new person's row, by the id the server answered, appears with no reload |
+| 10 | At 1280px More sometimes did not open (J.5) | An open panel closed on every `scroll` event, captured from anywhere | A panel closes on a scroll only when its button has moved; a resize still closes it | `menu-more-opens.spec.ts`, below |
+
+**Item 10, reproduced before it was fixed** (`menu-more-opens.spec.ts`, 1280 × 640, each entry by its
+`menu-more-<key>` test id):
+
+- From the top of `/home`: More opens. Green in every run.
+- From `/home` scrolled to its end: green in run 1, red in run 2 — `aria-expanded` read `"false"` after the click.
+- J.5's own path (More → Community, "+ Add person", then More → Freelance gigs): red in run 2 with the journey's
+  signature. `expect(menu-more-gigs).toBeVisible()` passed, then the click found the entry "not visible" until
+  the timeout. The panel had opened and closed.
+- Made certain: scroll the window back to the bar and press More in one task, then read only after two frames,
+  once that scroll's event has been delivered (a read straight after the press sees the panel open either way).
+  Red on the unfixed code. A box scrolling inside the page closed it too: red.
+- The cause: `MenuBar.tsx` closed an open panel on every `scroll` event. The bar is not sticky, so pressing
+  More from further down a page first brings the window back to it, and when that scroll's event arrived after
+  the panel opened, it closed the panel. A trackpad still gliding does the same, and so did any inner scroller.
+
+### Decisions, and why
+
+1. **One meaning per name across the portal routes (item 1).** `contentType` now holds the content type's key
+   in `/v1/portal/house` and `/v1/portal/cast`, as it already did in the house's production read; the label is
+   the new optional `contentLabel`. The field used to hold the legacy text, and the two posters were its only
+   readers; both now show the label.
+2. **The refusal links to the person's own way in (item 3)**, by the account's role, read only on that path.
+   A link to Home alone was simpler, and left a house one page further from its answer.
+3. **The button wraps below 700px only (item 4).** "No change at desktop widths" was the requirement, and a
+   wrapping button in a crowded desktop row would share the shrinking with its neighbours and break onto two
+   lines where it never had to. So desktop is untouched by construction, and proven at 1440px. The rule sits
+   before every screen's own button rules, so a screen that sizes its buttons still wins. The two places
+   that meant one line or a size are restored: the file chooser's ellipsis and the families' 40px actions. A
+   finger's 44px target is restated for coarse pointers, which the new minimum would otherwise undercut.
+   `text-align` is left alone, so a left-aligned button stays left-aligned.
+4. **The tooltip is its own commit (4b).** The banner's test first measured the whole page, which was still
+   367px wide; a diagnostic listed every element past the edge, and the only one outside a scroller was a hidden
+   glossary tooltip, banner or none. The banner's spec now measures the banner, and the page is the tooltip
+   spec's. Scaling the hidden tip to nothing keeps the fade a `display: none` would lose.
+5. **Plain words in the API (item 5)**, as `hairstyles.ts` already did, so every caller gets them; the
+   operator's sentence stays in the error class for the log.
+6. **An optional prop with its default unchanged (item 6):** `DiscussionRoom` is shared, and a member's notice
+   reads as before.
+7. **One `<main>` on every signed-out print route (item 7)**, asserted for all of them, not only the voucher.
+8. **Where a hire request opens (item 8).** No screen showed a received request, so the link needed somewhere
+   to land: Community, where the studio publishes its freelancers. Hire requests are not added to the entity
+   registry (a shared surface, and a request has no page of its own); Needs you maps the `hires` source to
+   Community by the request's id. The list sits at the top of Community and draws nothing when there is no
+   request: at the bottom, panels still loading above it pushed the opened request back out of view (run 1).
+   There is no Accept or Decline, because nothing in the API changes a request's status.
+9. **A browser event for the talent list (item 9):** the talent routes publish no live event, and only this
+   page draws the list twice. Its name lives in `lib/talent-events.ts`, so `SharedBoards.tsx` does not pull
+   `TalentMarket.tsx` into the Marketplace's and the moderation queue's pages.
+10. **More closes when its button moves, not on any scroll (item 10).** The panel is `fixed` at the button,
+    so a real move must still close it, and does (asserted). A resize still closes it.
+11. **Each commit can be dropped or merged alone.** In a throwaway worktree, every commit reverted cleanly on
+    the branch and cherry-picked cleanly onto `47c45891`. Items 1 and 2 touch neighbouring lines of one query,
+    which a three-way merge keeps apart. Item 8's list moved into a file of its own for this reason: in
+    `SharedBoards.tsx` it sat beside item 9's import.
+
+### Mutation checks (each broke the fix, went red at its own assertion, and was restored)
+
+The API halves, one at a time, with vitest (each restored from a copy and `cmp`-checked):
+
+- Item 1, `/v1/portal/house` reading `p.format as content_type` again: `- "series"` / `+ "Legacy words nobody
+  reads"`, `Tests  1 failed | 14 passed (15)`.
+- Item 2, the status filter removed: `- null` / `+ "draft"`, `Tests  1 failed | 15 passed (16)`.
+- Item 5, `message: error.message` again: received "No image provider key is configured. Set IMAGE_API_KEY …",
+  `Tests  1 failed | 7 skipped (8)` (the one test, by name).
+- Item 8, `null::text as id` again: `Tests  1 failed | 4 passed (5)`.
+
+The web halves all at once, in one build — each break visible only to its own test — over the eight specs
+(`14 failed · 220 passed (7.5m)`; the fourteen were exactly these, and the tree was restored with `git checkout`):
+
+| item | the break | went red with |
+|---|---|---|
+| 1 | posters show `contentType` | `portal-production-type` expected "Feature Film", received "feature" (both portal tests) |
+| 3 | a 403 drawn as an outage | `/projects/<id> does not say it is not open` — `project-no-access` not found |
+| 4 | the phone rule unreachable | "the long label runs past the window" (579 > 320); "reparse runs past the 320px window" (508 > 320) |
+| 4b | the hidden tip full size | "/scene scrolls sideways at 320px (367 > 320)" |
+| 6 | every guest told to use the bar | `room-connected` expected not to contain "bar above" |
+| 7 | the second `<main>` back | "/budget/voucher/… has other than one `<main>`" — expected 1, received 2 |
+| 8 | the `hires` link removed | `needs-link` not found |
+| 9 | the add never says so | `publish-row` expected 1, received 0 |
+| 10 | every scroll closes again | the deterministic and inner-scroll tests, `aria-expanded` "false"; from a page scrolled down, "false"; J.5's path, the click timing out on a hidden entry |
+
+### Not changed, and why
+
+- `StaleBanner.tsx` and `StoryDayHeader.tsx` (Scene Studio's, Ritik's): both fixed through the shared
+  stylesheets, the components untouched.
+- No body file, no `packages/` file, no migration.
+
+### Shared surfaces touched
+
+- `apps/web/app/look.css` — the phone rule after the shared button rules (with the stale banner's row), and one
+  rule at the end marking the opened hire request.
+- `apps/web/app/ux.css` — `.term__tip`'s hidden state.
+- `apps/web/components/`:
+  - `MenuBar.tsx` — **a behaviour change**: an open panel closes when its button moves, not on any scroll.
+  - `DiscussionRoom.tsx` — the optional `otherProductions`, its default unchanged.
+  - `NeedsYou.tsx` — the `hires` link.
+  - `ProjectFrame.tsx` — the 403 state.
+  - `Portals.tsx` — the posters' label.
+  - `SharedBoards.tsx` — `CommunityShared` reads again when told.
+  - `TalentMarket.tsx` — says when it changed the list.
+  - `HouseWorkspace.tsx` — passes `otherProductions="none"`.
+  - New: `HireRequests.tsx`, and `lib/talent-events.ts`.
+- `docs/whats-new.md` — one line per fix.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/routes/portals.ts`:
+  - `/v1/portal/house` and `/v1/portal/cast` read `content_type` and its label. `contentType` now carries the
+    key (it was the legacy `format` text), and `contentLabel` is new and optional.
+  - `/v1/portal/house` reads a sent or decided proposal only.
+- `apps/api/src/routes/needs-me.ts` — the `hires` items carry the request's id in `id` (was null); `kind` is
+  still null.
+- `apps/api/src/routes/image-generations.ts` — the 503's message in plain words (new export
+  `IMAGE_WORKSPACE_NOT_SET_UP`); code and status unchanged.
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export`.
+- Tests: `apps/api/test/portals.test.ts`, `needs-me.test.ts`, `image-generations.test.ts`.
+
+### Found, not fixed
+
+- **The moodboard studio's AI edits show the operator's sentence too.** `components/studio/AiApply.tsx` lines
+  82 and 139: "AI edits are not set up: add OPENAI_API_KEY or IMAGE_API_KEY to .env and restart the API." It is
+  the same defect as item 5, on the studio's screen.
+- **A hire request cannot be answered in the app.** Nothing sets `hire_requests.status`: the app role may not
+  update the table (0126), and no function does. So a request stays under Needs you for good. Fixing it needs a
+  function (a migration) and a route, and a decision on what Accept and Decline mean.
+- **`/v1/portal/house` still reads the legacy `projects.production_house` text** for the house's name, where
+  the production read uses `coalesce(production_houses.name, …)`. That name drives the house filter, which
+  shows only when one account is the house of productions with two different names.
+- **Community's Help does not mention hire requests** (`lib/help.ts`, `graphic-designers`); help text is the
+  lead's.
+- **A shown tooltip near a phone's right edge** still reaches past the window while it is shown.
+- **More still closes when the page really moves under it**, for instance a trackpad still gliding after the
+  press. Moving the panel with its button instead would be a design change.
+
+### Runner output (this session)
+
+```
+pnpm typecheck (final tree)                          Tasks:    9 successful, 9 total
+apps/api: portals, needs-me, image-generations,
+          portal-house, guest-allowlist, hairstyles  Test Files  6 passed (6) · Tests  51 passed (51)
+apps/web run 1 (10 files)                            3 failed · 239 passed (5.2m)
+          the stale banner's test measured the whole page (367 > 320: a hidden tooltip, item 4b); the
+          first More test's premise failed (Community scrolls 30px at 640px); the opened hire request was
+          pushed out of view by panels loading above it — each a test or placement fixed before run 3
+apps/web run 2 (diagnostic + More + Needs you)       4 failed · 4 passed (3.8m)
+          the four: item 10 reproduced on the unfixed code (two by J.5's path and a scrolled page,
+          two deterministically)
+apps/web run 3 (fixed code + layout/a11y guards)     32 passed (2.3m)
+apps/web run 4 (every web fix broken at once)        14 failed · 220 passed (7.5m)  — exactly the fourteen above
+apps/web run 5 (all fix specs + guards)             256 passed (4.0m)
+          portals, guest-pages, buttons-wrap-on-a-phone, hidden-tooltip-takes-no-room, reachability,
+          needs-you, talent-market, menu-more-opens, no-page-scrolls-sideways, class-prefixes-are-registered,
+          no-hardcoded-colour, accessibility, help-guides-current, links-from-registry, menu-one-row,
+          narrow-window
+apps/web run 6 (menu-more-opens ×3)                  1 failed · 14 passed (1.1m)
+          the failure was the premise guard, before More was pressed: /home's scroll room read once
+          (171px) while its content was still arriving — a one-shot read, now polled
+apps/web run 7 (menu-more-opens ×3, the guard polled) 15 passed (1.1m)
+          after run 5 only that spec's premise guard changed, so run 5 and run 7 together cover the final tree
+```

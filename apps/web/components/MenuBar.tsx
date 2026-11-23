@@ -126,20 +126,33 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
 
   useEffect(() => {
     if (open === null) return undefined;
+    /*
+     * CLOSED BY A MOVE, NOT BY ANY SCROLL (before the deploy, 23 November 2026). An open panel is `fixed`
+     * at its button's rectangle, so it closes when the page moves the button — and only then. Closing on
+     * every scroll event shut a panel the moment it opened whenever a scroll was already on its way (the
+     * window coming back to the bar, which is not sticky; a trackpad still gliding), and whenever any box
+     * inside the page scrolled: More "highlighted, and no panel" at 1280px (journey J.5). Where the button
+     * was when the panel opened is kept, and a scroll that leaves it there leaves the panel open.
+     */
+    const placed = buttons.current[open]?.getBoundingClientRect();
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') close(open); };
     const onDown = (e: MouseEvent): void => {
       if (bar.current !== null && !bar.current.contains(e.target as Node)) close();
     };
-    const onMove = (): void => close();
+    const onResize = (): void => close();
+    const onScroll = (): void => {
+      const now = buttons.current[open]?.getBoundingClientRect();
+      if (placed === undefined || now === undefined || Math.abs(now.top - placed.top) > 1 || Math.abs(now.left - placed.left) > 1) close();
+    };
     window.addEventListener('keydown', onKey);
     window.addEventListener('mousedown', onDown);
-    window.addEventListener('resize', onMove);
-    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('resize', onMove);
-      window.removeEventListener('scroll', onMove, true);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [open, close]);
 

@@ -9,6 +9,16 @@ lines.
 
 ## November 2026
 
+- The production house's portal and the cast's name each production's type — Feature Film, Series and the rest — where they said "Production".
+- A production house no longer sees a proposal while it is still a draft; it learns of a proposal when it is sent.
+- Anyone invited to a production — a production house, an actor, a director or crew — who opens one of the production's own pages is told the page is for its costume team, with a link to the production in their own portal, instead of being told the service cannot be reached.
+- On a phone, a button whose label is longer than its row wraps onto a second line instead of pushing the page sideways, Scene Studio's re-parse banner included; on a wider screen buttons are as they were. Scene Studio on a phone no longer scrolls sideways because of an explanation hidden beside its story-day line.
+- Where image generation is not set up, the Image workspace says so in plain words.
+- In the Discussion room, a guest is pointed to the row of their productions above the room to reach another production's groups, rather than to a switch they do not have.
+- A hire request under Needs you now opens: Community lists the hire requests sent to your studio's freelancers — who asked, for whom, when and what they wrote — with the one you opened marked.
+- On Community, a person added with "+ Add person" is listed at once under "Shared with every studio", ready to publish.
+- The Menu bar's More stays open when it is pressed from further down a page or while something on the page scrolls; it closes when the page moves it away.
+- Signed out, the payment voucher page is one page to a screen reader, not a page inside a page.
 - Budgeting's overview counts each production once, however many drafts of its script were uploaded: its allocated budget once, the projection from its newest draft's plan, and what has been paid on all its drafts — a card says "across 2 drafts" when there is more than one, and Open budget opens the newest draft's plan. The totals say how many productions they come from.
 - Courier Partners connects to Shiprocket. A studio's owner or an admin connects the studio's own Shiprocket account with its API user; then a shipment can be booked with Shiprocket from its own row — the courier Shiprocket assigns and the AWB, which becomes its tracking reference — and its pickup requested, its label opened and its tracking brought up to date. When Shiprocket refuses, its reason is shown on the shipment. Tracking can also arrive by itself once the address under Tracking updates is added in Shiprocket. Until the server is set up for it, Courier Partners says Shiprocket is not set up yet, and recording shipments by hand works as before.
 - A production house invited to a production now opens it as a workspace: the team and who reports to whom, the scenes and characters, each scene's text and who speaks in it, each character's scenes and looks with their garments, and the whole script, raw or formatted — all to read, not to change. The proposal to accept or decline and the looks to approve are on the same page.

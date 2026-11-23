@@ -173,6 +173,22 @@ describe('the house portal', () => {
     expect(k).toEqual({ productions: 1, characters: db?.chars, looks: db?.looks, looksApproved: 1, openNotes: 0 });
     expect((await call('actor', 'GET', '/v1/portal/house')).json().kpis.productions).toBe(0);
   });
+
+  it('never shows a draft proposal: the house learns of it when it is sent (before the deploy)', async () => {
+    const proposalOf = async (): Promise<(string | null)[]> => {
+      const body = (await call('house', 'GET', '/v1/portal/house')).json() as { productions: { id: string; proposal: string | null }[] };
+      expect(body.productions).toHaveLength(1);
+      return body.productions.filter((p) => p.id === ids.project).map((p) => p.proposal);
+    };
+    await owner`insert into proposals (org_id, project_id, status, created_by) values (${ORG}, ${ids.project}::uuid, 'draft', ${users['designer'] ?? ''}::uuid)`;
+    try {
+      expect(await proposalOf()).toEqual([null]);
+      await owner`update proposals set status = 'sent', sent_at = now() where project_id = ${ids.project}::uuid`;
+      expect(await proposalOf()).toEqual(['sent']);
+    } finally {
+      await owner`delete from proposals where project_id = ${ids.project}::uuid`;
+    }
+  });
 });
 
 describe('a shared chart', () => {
@@ -235,5 +251,32 @@ describe('a guest and files', () => {
     expect((await call('actor', 'POST', `/v1/portal/me/boards/${board}/images`, { fileId: pic, caption: 'Silk' })).statusCode).toBe(201);
     const boards = (await call('actor', 'GET', '/v1/portal/me/boards')).json().boards as { id: string; images: { fileId: string }[] }[];
     expect(boards.find((b) => b.id === board)?.images.map((i) => i.fileId)).toEqual([pic]);
+  });
+});
+
+describe('the portals name a production by its content type', () => {
+  /*
+   * Before the deploy, 23 November 2026: both portals read the legacy free-text
+   * `projects.format` (unread since 0074), so every production made in the app —
+   * which records `content_type` and never `format` — said "Production". The
+   * legacy text is set here too, to prove it is no longer what is read.
+   */
+  it('the house and the cast read content_type and its label, never the legacy format', async () => {
+    await owner`update projects set content_type = 'series', format = 'Legacy words nobody reads' where id = ${ids.project}::uuid`;
+    try {
+      const house = (await call('house', 'GET', '/v1/portal/house')).json() as { productions: { id: string; contentType: string | null; contentLabel: string | null }[] };
+      expect(house.productions).toHaveLength(1);
+      expect(house.productions.map((p) => [p.id, p.contentType, p.contentLabel])).toEqual([[ids.project, 'series', 'Series']]);
+      const cast = (await call('actor', 'GET', '/v1/portal/cast')).json() as { productions: { id: string; contentType: string | null; contentLabel: string | null }[] };
+      expect(cast.productions).toHaveLength(1);
+      expect(cast.productions.map((p) => [p.id, p.contentType, p.contentLabel])).toEqual([[ids.project, 'series', 'Series']]);
+
+      // No content type set: nothing is named, whatever the legacy text says.
+      await owner`update projects set content_type = null where id = ${ids.project}::uuid`;
+      const unset = (await call('house', 'GET', '/v1/portal/house')).json() as { productions: { contentType: string | null; contentLabel: string | null }[] };
+      expect(unset.productions.map((p) => [p.contentType, p.contentLabel])).toEqual([[null, null]]);
+    } finally {
+      await owner`update projects set content_type = null, format = null where id = ${ids.project}::uuid`;
+    }
   });
 });
