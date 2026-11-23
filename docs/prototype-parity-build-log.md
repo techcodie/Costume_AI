@@ -8144,3 +8144,244 @@ apps/web: measurement-drag-commits, each test three times                 2 fail
   - the plan page and Scene Studio's column show one draft's payments against the whole allocation;
   - `StaleBanner`'s buttons push `/scene` sideways at 320px;
   - Shiprocket's sign-in answer has not been seen from a real account.
+
+## Navigation as preview36 (23 November 2026)
+
+Branch `web/nav-as-preview36`, from `47c45891` (`main`). No migration. Docker project `pvn` (5733 / 6679 /
+9300–9301 / 1335 / 8335, on its own subnet: the machine's default address pools were full), e2e on 3522–3524.
+
+**The user's words (23 November).** The app has lots of new features in the sidebar; at last it must have the same
+sidebar as preview36; what was built is good, so keep it in between the features, wherever its place is; merge what is
+mergeable; and the app must not open on the dashboard page.
+
+### Step 0 — what existed, read from the tree and from preview36 rendered
+
+preview36 was rendered per role with `enterDemo(<role>)` and read after every layer had run (the scratch dump
+script): each role's visible `.nav-section`s, every visible link **and button** of `.top-nav`, each dropdown's
+`#tnSub` chips, and `ROLE_DEFS[role].home`.
+
+- **The designer's sidebar** (`lib/nav.ts` `GROUPS`) had preview36's 31 items, with four differences: Video
+  transcription was last in My Space (preview36: third, after Tailor Requests); the group read "Design Studio"
+  (preview36: "Design Studio / Create"); "All boards" (preview36: "Pinterest board"); "Design & styling" (preview36:
+  "3D design & styling"). Seven theme swatches sat above + New Project.
+- **Every other role's sidebar** was the designer's `GROUPS` filtered by `lib/role-nav.ts` (`ROLE_NAV`, a set of
+  keys), plus a "Your portal" group and a tailor's Workshop group — not preview36's groups, order or labels.
+- **The Menu bar** drew My Library ▾ (6 entries, with All folders) · Design Studio ▾ (7, with Embroidery Studio and
+  Design Requests) · Merchandise · ✦ Research · Community · Marketplace · Shop · Freelance gigs · "Prepare a proposal",
+  filtered by the same key sets; other roles saw a few of these.
+- **The landing:** `/` redirected to `/dashboard` (Production Home); signing in opened `/home` for every role.
+- **The corner button:** "Students Workspace" on every Designer page.
+
+**What preview36 draws, rendered (the ground truth):**
+
+- The **top bar** for the designer, production house, freelancer, cast, crew and director is My Library ▾ · Design
+  Studio ▾ · Merchandise · Community | ✦ Costume AI Research ▾ | Marketplace · Shop · Freelance gigs · Proposal. The
+  two dropdowns are buttons (`.tn-ddb`), so a dump of the bar's links alone does not list them; a screenshot of the
+  rendered bar shows both. My Library's entries: Closet, Brands, E-Commerce, Articles, Glossary. Design Studio's:
+  Pinterest Moodboard, Made to Measure, Measurements Library, 3D Design & Styling, Tech Pack Creator. A tailor's bar is
+  ✦ Research · Articles · Glossary · Notepad; a student's ✦ Research · Assignments · Community · Chat · Fashion Laws ·
+  My Library ▾ (Articles, Glossary, Brands). The 📁 Library is in the strip under the bar (`#utilBar`).
+- The **sidebar's chrome**: preview36 still draws a row of six theme swatches above + New Project (`.in-side`:
+  Prussian & Ochre, Studio, Mist, Atelier, Noir, Pastel — buttons with titles and no text, so a dump of the row's
+  text reads it as empty; a screenshot shows them).
+- **The homes** after every layer: designer → Designer House, production house → Productions (`ph-portal`), cast → My
+  Projects and director → Look Reviews (`cast-portal`), freelancer and crew → Home (`role-home`), **tailor → Tailor
+  Desk** (15602 changes `ROLE_DEFS.tailor.home`), **student → Assignments** (16410). The brief's `role-home` for a
+  tailor and `students` for a student are the base layer's.
+
+### Checklist
+
+- [x] **Designer sidebar = preview36's** (design 16656, regrouped by 17169–17181, 17726–17728, 17926, 18124–18130,
+  18146–18148, 18219–18221): same groups, same 31 items, same order; "Design Studio / Create"; "Pinterest board";
+  Video transcription third in My Space. One deliberate difference: "Design & styling" (D45).
+- [x] **Every other role's sidebar = preview36's list for it, cut to what the account can use** (ROLE_NAV 15092–15099,
+  16126, 16409, 17045; the layers that add to every role, 17720, 17924, 18146, 18154, 18219). Per-role table below.
+- [x] **Sidebar chrome as preview36**: the swatches stay above + New Project, because preview36 draws them there —
+  its six in its order, and the app's seventh, Marigold. A departure from the brief's "the swatches leave the
+  sidebar", recorded under Decisions.
+- [x] **Top menu per role = preview36's** (layers 30, 31, 34, 35; `.tn-tl` 6051–6053; `.tn-st` 5898–5899). The research
+  pill stays (preview36's `#crBtn`); search, the bell and Help stay at the right as utilities.
+- [x] **Homes inside pages** for what the Menu bar carried beyond preview36: Embroidery Studio is a tab of Design &
+  styling; Design Requests a tab of Mood board; the Library (All folders) is the care strip's 📁 Library pill, where
+  preview36 draws it, and lights Articles & knowledge; Closet stays in My Library ▾, where preview36 shows it. Every
+  old address still renders.
+- [x] **No Students Workspace corner button on Designer pages** (design 16765, 16774–16777). Inside the Students
+  workspace, "Designer Workspace" opens Designer House.
+- [x] **Landing**: `/` and signing in open each role's preview36 home; Production Home is Designer House's tab and
+  nobody's landing.
+- [x] **Tests**: every spec pinning the old sidebar, menu, swatches, corner button or landing updated to this spec; a
+  new spec renders preview36 per role and holds the app to it item for item; guards and affected specs run under the
+  lock; the matcher mutation-checked.
+
+### Roles × pages — preview36's sidebar, the app's, and what is withheld (from `lib/role-nav.ts`; the spec prints the same)
+
+| Account | preview36 | the app | withheld, and why |
+|---|---|---|---|
+| Costume designer | 31 | 31, same order | none. "Design & styling" for "3D design & styling" (D45) |
+| Production house, own studio | 22 | 22 | none — "Productions" is the house's portal |
+| Tailor, own studio | 22 | 22 | none — Tailor Desk first in My Space, the Workshop group last |
+| Freelancer, own studio | 17 | 17 | none |
+| Student, own studio | 23 | 23 | none — "Styles" for "Styling AI" (no model makes anything there); Learn, Library and My work open the Students workspace's pages |
+| Production house, invited (guest) | 22 | 2: Productions, Discussion room | 20: Video transcription, Projects, Characters, Size Universe, Budgeting, Movie Merchandise, Mood board, Pinterest board, Made to measure, Design & styling, Tech pack creator, Measurements library, Reports, Production House Directory, Tailor Network, Articles & knowledge, Clients, Vendors, Image workspace, Settings |
+| Cast (guest) | 18 | 5: My Projects, My Gallery, My Measurements, My Moodboards, Discussion room | 13: Video transcription, Size Universe, Movie Merchandise, Pinterest board, Made to measure, Design & styling, Tech pack creator, Measurements library, Articles & knowledge, Clients, Vendors, Image workspace, Settings |
+| Crew (guest) | 20 | 3: Look Reviews, Home, Discussion room | 17: Video transcription, Scene Studio, Characters, Sizes & Measurements, Size Universe, Movie Merchandise, Pinterest board, Made to measure, Design & styling, Tech pack creator, Measurements library, Tailor Network, Articles & knowledge, Clients, Vendors, Image workspace, Settings |
+| Director (guest) | 20 | 2: Look Reviews, Discussion room | 18: Video transcription, Projects, Scene Studio, Characters, Size Universe, Movie Merchandise, Mood board, Pinterest board, Made to measure, Design & styling, Tech pack creator, Measurements library, Reports, Articles & knowledge, Clients, Vendors, Image workspace, Settings |
+
+**Why a guest's items are withheld:** each is a page of the studio — its productions, scripts, characters, sizes,
+budgets, boards, library, transcripts, image allowance or settings — and a guest's token reaches the guest allowlist
+(`apps/api/src/auth/guests.ts`) and nothing else, so the page would open on a refusal. A guest keeps their portal and
+its pages (`/v1/portal/`), the Discussion room (their own groups), and Home (`/v1/me`, `/v1/roles`, `/v1/needs-me`)
+where preview36 gives it (crew).
+
+**Menu bar per account:** the designer, a production house and a freelancer with studios of their own have the
+designer's bar; a tailor's and a student's are their own (above). A guest's bar shows only the search, bell and Help:
+every control preview36 puts there (the dropdowns' pages, Merchandise, Community, research, Marketplace, Shop, gigs,
+Proposal) is a studio page the allowlist refuses.
+
+**Homes:** designer `/designer`; production house `/portal/house` (invited or not); tailor `/tailor/open` (the desk
+kept on the account, or how to keep one); freelancer and crew `/home`; cast `/portal/cast`; director `/portal/reviews`;
+student `/students/assignments`. A guest whose role's home is a studio page (a designer invited to someone else's
+production) opens Home.
+
+### Decisions, and why
+
+- **The top bar keeps My Library ▾ and Design Studio ▾ — a deliberate departure from the brief's "remove the
+  dropdowns", recorded here.** That instruction rested on "preview36's designer has Merchandise | Community |
+  Marketplace | Shop | Freelance gigs | Proposal", which came from a dump of the bar's links only; the dropdowns are
+  buttons. Rendered, preview36's bar has both dropdowns for six of the eight roles, and the brief's governing line is
+  "top menu per role = preview36's". So the dropdowns stay, trimmed to exactly preview36's entries. Removing them
+  later is a two-line change (`DESIGNER_MENU` in `lib/nav.ts`) if the teacher wants it.
+- **The theme swatches stay in the sidebar — the brief's second premise that did not hold.** "preview36 does not show
+  them" came from reading the swatch row's text, and the swatches carry none: rendered, preview36's sidebar draws six
+  above + New Project for every role. "Sidebar chrome as preview36" therefore keeps them where they were, and the
+  relocation into Settings was not made (a first version made it; it was undone before any commit). The app's seventh
+  swatch, Marigold — the new look it was given in Update 4, Phase 9 — is kept as a decided difference: the user's word
+  is to keep what was built.
+- **Community sits left of the research pill and the gold pill reads "Proposal"**, as preview36's layers place and
+  word them (18112, 18016). The dialog it opens is still "Prepare a proposal".
+- **Design Requests is a tab of Mood board, not the Image workspace**: every request is made from a mood-board
+  picture's detail panel, and that picture is the request's reference. The Image workspace's briefs are a different
+  record.
+- **Embroidery Studio is a tab of Design & styling**: it puts embroidery on a costume, as Design & styling puts a
+  print or a picture on one.
+- **The Library stays the care strip's pill** (preview36's `#utilBar` draws it there) and lights Articles &
+  knowledge in the sidebar; preview36's My Library dropdown has no All folders entry.
+- **"Design Studio / Create" keeps the slug `design-studio`** (`NavGroup.slug`): a fold a browser kept and every test
+  id naming the group survive the label.
+- **Portal labels are preview36's**: My Projects, Look Reviews, My Gallery, My Measurements, My Moodboards. The
+  house's portal is "Productions" in a production house's own sidebar and breadcrumb, and keeps "Production house
+  portal" in the command palette, which every role shares: there "Productions" would read as the designer's list.
+- **A student's sidebar ends with Learn, Library and My work**, opening the Students workspace's pages (My Gallery is
+  `/me/gallery`, which already has the student's kinds; Moodboard is the student's study boards; Scene Studio is
+  `/scene`). The workspace keeps its own rail: the brief says students keep their workspace.
+- **A tailor's sidebar is preview36's**: Tailor Desk heads My Space and opens the desk; Tailor Requests is not in
+  preview36's tailor list, so it is not in the sidebar — it stays one click from the tailor's Home (its tile) and at its
+  address.
+- **A guest's Home** (`role-home`, which preview36 gives crew) joins `GUEST_REACHES`: `/home` reads only `/v1/me`,
+  `/v1/roles` and `/v1/needs-me`, all on the guest allowlist. Settings stays withheld from guests: it reads the studio.
+- **Landing:** `/` reads `/v1/me` and redirects to `homeFor(persona, role)`; signed out, or a session the API refuses,
+  to `/sign-in` with no `next`, so signing in lands home; any other failure opens Home, which says it could not read
+  who you are. Signing in, signing up from an invitation and accepting one go to `/`, so there is one rule. The Back
+  button's fallback is `/` too.
+- **Switching production, and the Students workspace's quick New Project, still open Production Home**: that is the
+  production you just chose, opened on purpose — not where the app opens.
+- **The research tag tray** reads the person's own sidebar and dropdowns (as preview36's `crMenus` reads its own); a
+  page tagged from a menu it has since left keeps its name.
+- **One test rule written into the new spec:** a guest's openable pages are written out from the API's allowlist, not
+  imported from `lib/role-nav.ts`, so widening what a guest is offered is reviewed there.
+
+### Mutation checks
+
+| Rule | Broken on purpose | Result |
+|---|---|---|
+| The designer's sidebar is preview36's, in its order | Video transcription moved back to the end of My Space | red, designer only: `designer's sidebar`, `- Expected - 4 / + Received + 4` |
+| A guest is offered only what a guest's token opens | `transcription` added to `GUEST_REACHES` | red on all four guests, at the count: invited house `Expected: 2 Received: 3`, cast `5`/`6`, crew `3`/`4`, director `2`/`3` |
+| Each role lands on preview36's home | a tailor's home made `/home` | red, tailor only: `Expected pattern: /\/tailor\/open$/ Received string: "http://localhost:3522/home"` |
+| Each role's Menu bar is preview36's, in its order | a student's Fashion Laws put before Chat | red, student only: `student's Menu bar`, `- Expected - 1 / + Received + 1` |
+
+The four breaks ran together, each aimed at a different role's test, and each test went red at its own assertion:
+`7 failed · 3 passed (3.7m)` — the production house with its own studio, the freelancer and the signed-out landing,
+which none of the breaks touch, stayed green.
+
+Each was restored (`git checkout` of the two files) and the restore checked: `git status` showed no difference left
+in either. The red runs' `test-results` were copied to the session's scratch folder before anything re-ran.
+
+### Not in preview36, not built
+
+- Nothing new was added. The Students workspace's own rail was not reshaped into preview36's single student sidebar
+  (students keep their workspace).
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` (the page names and `docs/whats-new.md`
+  it reads changed). **After merging, run `pnpm guides:export` once rather than resolving it by hand.**
+- `apps/web/tests/scene-studio.spec.ts` — one assertion: Embroidery Studio is reached from Design & styling's tab, not
+  the Menu bar's Design Studio. Scene Studio's code was not touched.
+
+Shared web surfaces changed: `lib/nav.ts`, `lib/role-nav.ts`, `components/Sidebar.tsx` (the role's list;
+stable slugs), `MenuBar.tsx` (the role's bar in order), `PageShell.tsx` (no corner button on Designer pages; Back to
+`/`; the breadcrumb's section in the role's words), `CornerSwitch.tsx`, `lib/designer-nav.ts` (two tab inventories),
+`lib/research-tags.ts`, `NavIcon.tsx` (one alias: Home draws the house), `AccountForm.tsx`, `AccountActions.tsx`,
+`TailorShell.tsx`, and `docs/whats-new.md`. No CSS was needed. Pages: `/`, `/designer/styling`, `/embroidery`,
+`/moodboards`, `/design-requests`, `/invite/[token]`. No body file was touched; Scene Studio was not touched.
+
+### Found, not fixed
+
+- **`chrome.spec.ts:234`, the context bar's director — a race in the test, not in the app.** It waits for
+  `getByText('Saved')` after pressing Save, then opens `/scene`. The toast host shows "Saved" for any successful write,
+  and the Costume AI helper's own `PUT /api/me/preferences/ask.seen` (200) produced one while the director's `PATCH
+  /api/projects/<id>` was still pending — the trace shows that PATCH with no response, aborted by the navigation, and
+  the context bar then showed Members only. It failed once in the first batch on a loaded machine. The test's own fix
+  is to wait for the PATCH's response rather than for the word. Not changed here: the line is from `f200d270` (#47,
+  merged by Ritik) and the helper's write from `47c45891` (#51); reported for its owner.
+- **The portals' page titles still use the old words**: `/portal/reviews` is titled "Awaiting your notes",
+  `/portal/cast` "Your projects", `/portal/house` "Production house portal", while the sidebar now reads preview36's
+  Look Reviews, My Projects and (for a house) Productions. preview36's page titles match its sidebar. Page content was
+  outside this track.
+- **The Students workspace's own rail is not preview36's student sidebar**: it has LEARN, LIBRARY, CONNECT and STUDY
+  with more items; preview36 gives a student one sidebar ending Learn · Library · My work, and puts Community, Chat and
+  Fashion Laws in the top bar, which the workspace does not have. A student sees preview36's list on every other page.
+- **The sign-in's "Inside the studio" Scene Studio does not light the student**, although a student's own studio has
+  Scene Studio (`student-scene`): `lib/sign-in.ts`'s area names only `scene`. Unchanged from before.
+- **Every role's sidebar landmark is still named "Designer sections"** (two specs read the name).
+- **The command palette offers every page to every role**; it does not follow the role's lists.
+- **A guest's utility strip** has no 📁 Library and no ➕ Post a lead, where preview36's cast sees both: the earlier
+  "who sees what" decision (the studio's library and leads are not a guest's) stands.
+
+### Runner output (this session)
+
+```
+pnpm typecheck                                        Tasks:    9 successful, 9 total
+apps/web batch 1 (with a first version that moved the swatches to Settings): preview36-sidebar, navigation, chrome,
+         reachability, accounts, guest-pages, settings, themes, library, students, getting-started, proposal-picker,
+         help-guides-current, menu-one-row, class-prefixes, no-hardcoded-colour, no-page-scrolls-sideways,
+         scene-studio:420, security-pass:198, journeys/cast-chart
+                                                      3 failed · 290 passed (11.4m)
+         the three: chrome:234 (the race under Found, not fixed); the new spec's student test (it clicked preview36's
+         hidden designer My Library — two dropdowns share the words; it now takes the visible one); the new spec's
+         cast test (its guest had no character: project_members_cast_has_character)
+apps/web batch 2, on the final code: preview36-sidebar, chrome, navigation, guest-pages, accounts,
+         help-guides-current, themes, sign-in, research, designer-home, home-guest-tiles, portals, workshop-account,
+         journeys/house-decides, journeys/freelancer-hired, dashboard
+                                                      95 passed (4.4m)
+apps/web mutation run (four breaks, preview36-sidebar) 7 failed · 3 passed (3.7m)
+apps/web batch 3, on the final code: reachability, library, students, getting-started, proposal-picker,
+         menu-one-row, no-page-scrolls-sideways, no-hardcoded-colour, class-prefixes, scene-studio:420,
+         security-pass:198, settings, journeys/cast-chart, link-integrity
+                                                      247 passed (4.4m)
+         link-integrity: 207 route patterns, 228 distinct links followed
+```
+
+The new spec's own lines, from batch 2 (one per account; the withheld lists are cut here at the table above):
+
+```
+designer: preview36 31 sidebar items, the app 31; withheld 0; Menu bar 9 → 9
+production house, own studio: preview36 22 sidebar items, the app 22; withheld 0; Menu bar 9 → 9
+production house, invited: preview36 22 sidebar items, the app 2; withheld 20 (…); Menu bar 9 → 0
+tailor: preview36 22 sidebar items, the app 22; withheld 0; Menu bar 4 → 4
+freelancer: preview36 17 sidebar items, the app 17; withheld 0; Menu bar 9 → 9
+student: preview36 23 sidebar items, the app 23; withheld 0; Menu bar 6 → 6
+cast: preview36 18 sidebar items, the app 5; withheld 13 (…); Menu bar 9 → 0
+crew: preview36 20 sidebar items, the app 3; withheld 17 (…); Menu bar 9 → 0
+director: preview36 20 sidebar items, the app 2; withheld 18 (…); Menu bar 9 → 0
+```
