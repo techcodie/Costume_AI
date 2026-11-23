@@ -8,10 +8,10 @@
  * a slug not in it does not type-check. Never a platform emoji in their place:
  * those differ by operating system, and Windows draws no flags at all.
  *
- * Sixteen more came from the same commit for the look as preview36 draws it
+ * Fifteen more came from the same commit for the look as preview36 draws it
  * (23–24 November 2026): the emoji its sidebar, top menu, page guides and
  * floating helper show that the first set lacked — clipboard, coat, compass,
- * dress, factory, gear, handshake, house, ice, pencil, printer, rocket,
+ * dress, factory, gear, handshake, ice, pencil, printer, rocket,
  * studio microphone, technologist, triangular ruler and writing hand (the
  * Default skin tone where an emoji has several) — and four for the menus'
  * entries: newspaper, memo, balance scale and star.

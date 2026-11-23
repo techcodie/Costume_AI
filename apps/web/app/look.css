@@ -2050,3 +2050,9 @@ main.main { view-transition-name: look-page; }
   .nav__tile, .sguide__tile { transition: none; }
   .nav__item:hover:not(.is-disabled) .nav__tile, .sguide__tile:hover { transform: none; }
 }
+
+/* ── the 📜 Scripts tab (`#scriptTab`): a white tab 38 by 46, its corners round on the page side, one rule, no right edge ── */
+.scrt__tab {
+  width: 38px; height: 46px; border: 1px solid var(--rule); border-right: 0; border-radius: 12px 0 0 12px;
+  background: var(--card); box-shadow: none;
+}
