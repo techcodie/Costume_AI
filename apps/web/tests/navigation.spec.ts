@@ -132,11 +132,13 @@ test.describe("the navigation is the design's", () => {
     }
   });
 
-  test('/ opens the Dashboard, which lights Designer House', async ({ page, context }) => {
+  /* preview36 sends a designer to Designer House (ROLE_DEFS.designer.home); Production Home is its tab, nobody's landing. */
+  test('/ opens Designer House, never Production Home', async ({ page, context }) => {
     const org = await seedOrg('nav-root');
     await useSession(context, org);
     await page.goto('/');
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/designer$/);
+    await expect(page.getByTestId('designer-screen-overview')).toBeVisible();
     // preview36 took Dashboard out of the designer's sidebar (layer 26).
     await expect(page.getByTestId('nav-dashboard')).toHaveCount(0);
     await expect(page.getByTestId('nav-designer')).toHaveAttribute('aria-current', 'page');

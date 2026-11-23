@@ -209,8 +209,9 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
   const [problem, setProblem] = useState<string | null>(null);
   const role = roles.find((r) => r.key === persona) ?? null;
   const go = (): void => {
-    // Only a path in this app; anything else goes to the role's home. A full load: the cookies were just set.
-    window.location.assign(next !== null && next.startsWith('/') && !next.startsWith('//') ? next : '/home');
+    // Only a path in this app; anything else goes to `/`, which opens the role's own home (lib/role-nav.ts `homeFor`).
+    // A full load: the cookies were just set.
+    window.location.assign(next !== null && next.startsWith('/') && !next.startsWith('//') ? next : '/');
   };
 
   const submit = async (e: React.FormEvent): Promise<void> => {

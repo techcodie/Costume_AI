@@ -47,7 +47,7 @@ function patterns(): string[] {
 
 /** Patterns not walked signed in as a studio member, one reason each. */
 const NOT_WALKED: Readonly<Record<string, string>> = {
-  '/': 'redirects to Home',
+  '/': 'redirects to the role\'s own home (navigation as preview36)',
   '/sign-in': 'a signed-out page', '/sign-up/[persona]': 'a signed-out page', '/verify': 'a signed-out page',
   '/forgot': 'a signed-out page', '/reset/[token]': 'a mailed link', '/invite/[token]': 'a mailed link',
   '/legal/[doc]': 'public policies',
@@ -69,7 +69,7 @@ const UNLINKED_ALLOWED: readonly [string, string][] = [
   ['/sign-up/[persona]', 'reached from the sign-in page'], ['/forgot', 'reached from the sign-in page'],
   ['/verify', 'a mailed link'], ['/reset/[token]', 'a mailed link'], ['/invite/[token]', 'a mailed link'],
   ['/legal/[doc]', 'linked from the signed-out sign-up and billing pages'],
-  ['/dashboard', 'Home, reached from the shell (C.6: a top-level area)'],
+  ['/dashboard', 'Production Home, Designer House\'s tab (nobody\'s landing since navigation followed preview36)'],
   // C.6: "23 pages are reached from the shell alone" — the top-level areas.
   ['/discussion', 'a top-level area, reached from the sidebar (C.6)'], ['/library', 'a top-level area (C.6)'],
   ['/research', 'a top-level area, the Menu bar\'s centre (C.6)'], ['/shop', 'a top-level area (C.6)'],
