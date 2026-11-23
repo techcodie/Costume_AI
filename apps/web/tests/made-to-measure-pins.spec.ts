@@ -150,6 +150,9 @@ test('+ Add client adds a personal client from the board and opens them', async 
   const org = await seedOrg('m2m-add-client');
   await useSession(context, org);
   await page.goto('/designer/made-to-measure');
+  // preview36's board: its title and line, and the Clients card that holds the people and + Add client.
+  await expect(page.getByTestId('m2m-head').getByRole('heading', { level: 2 })).toHaveText('Made to Measure Board');
+  await expect(page.locator('.dstudio-m2m__clients').getByRole('heading', { level: 3 })).toHaveText('Clients');
   await pageReady(page);
   await page.getByTestId('m2m-add-client').click();
   // Typed key by key: a field that loses focus after one character fails here.

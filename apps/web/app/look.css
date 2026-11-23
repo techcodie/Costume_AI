@@ -2105,6 +2105,20 @@ main.main { view-transition-name: look-page; }
 .pinb__new b { font-size: 12.5px; }
 .pinb__new small { font-size: 11px; color: var(--ink-tertiary); }
 
+/* ── Made to measure (preview36 `dw-m2m`: the board panel, the Clients card) ── */
+.dstudio-m2m { display: flex; flex-direction: column; gap: 16px; padding: 18px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); }
+.dstudio-m2m__clients { align-self: start; min-width: 0; padding: 14px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; }
+.dstudio-m2m__title { margin: 0 0 8px; font: 600 17px var(--font-serif); color: var(--ink-secondary); }
+
+/* ── Tech pack creator (preview36 `dw-techpack`: Request Summary's rows, the two full-width actions) ── */
+.dstudio-pack__summary { display: flex; flex-direction: column; gap: 4px; margin: 0 0 6px; padding: 10px 12px; background: var(--inset); border-radius: 10px; }
+.dstudio-pack__summary div { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.dstudio-pack__summary dt { color: var(--ink-tertiary); }
+.dstudio-pack__summary dd { margin: 0; font-weight: 700; color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.dstudio-pack__acts { display: grid; gap: 8px; }
+.dstudio-pack__acts .button { justify-content: center; width: 100%; }
+.dstudio-pack__past { margin-top: 10px; }
+
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

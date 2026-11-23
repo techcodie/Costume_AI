@@ -361,25 +361,33 @@ export function MadeToMeasure(): React.ReactElement {
   const { sheet } = useSheet(person);
   if (failed) return <p className="tlib__error" role="alert">Could not load people. Reload to try again.</p>;
   if (people === null) return <p className="tprof__muted" aria-busy="true">Loading…</p>;
+  /* preview36's board (`dw-m2m`): one panel — its title and line, the Clients card on the left, the pinned references on the right. */
   return (
-    <div className="dcreate__split" data-testid="m2m">
-      <PeopleList people={people} selected={selected} onSelect={setSelected} testid="m2m"
-        afterClients={<AddClient onAdded={async (id) => { await reload(); setSelected(`client:${id}`); }} />} />
-      <div className="dhome__stack">
-        {person === null ? <p className="tlib__empty" data-testid="m2m-pick">Pick a person to see their measurements and references.</p> : (
-          <>
-            <section className="tprof__panel" data-testid="m2m-sheet">
-              <h3 className="tprof__panel-title">{person.name} — measurements</h3>
-              {person.kind === 'client' && person.performerId === null
-                ? <p className="tprof__muted" data-testid="m2m-unlinked">A personal client keeps measurements through an actor record. Link one on the <Link href="/designer/measurements">Measurements Library</Link>.</p>
-                : sheet === undefined ? <p className="tprof__muted" aria-busy="true">Loading…</p>
-                  : sheet === null ? <p className="tlib__error">Could not read this sheet.</p> : <MeasurementCard sheet={sheet} />}
-            </section>
-            <References person={person} />
-          </>
-        )}
+    <section className="dstudio-m2m" data-testid="m2m">
+      <SectionHead title="Made to Measure Board" testid="m2m-head"
+        line="Pin measurement references, inspirations, and silhouettes for each client." />
+      <div className="dcreate__split">
+        <div className="dstudio-m2m__clients">
+          <h3 className="dstudio-m2m__title">Clients</h3>
+          <PeopleList people={people} selected={selected} onSelect={setSelected} testid="m2m"
+            afterClients={<AddClient onAdded={async (id) => { await reload(); setSelected(`client:${id}`); }} />} />
+        </div>
+        <div className="dhome__stack">
+          {person === null ? <p className="tlib__empty" data-testid="m2m-pick">Pick a client to see their pinned references and measurements.</p> : (
+            <>
+              <References person={person} />
+              <section className="tprof__panel" data-testid="m2m-sheet">
+                <h3 className="tprof__panel-title">{person.name} — measurements</h3>
+                {person.kind === 'client' && person.performerId === null
+                  ? <p className="tprof__muted" data-testid="m2m-unlinked">A personal client keeps measurements through an actor record. Link one on the <Link href="/designer/measurements">Measurements Library</Link>.</p>
+                  : sheet === undefined ? <p className="tprof__muted" aria-busy="true">Loading…</p>
+                    : sheet === null ? <p className="tlib__error">Could not read this sheet.</p> : <MeasurementCard sheet={sheet} />}
+              </section>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -940,10 +948,13 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
 
   return (
     <div className="dhome__stack" data-testid="tech-packs" data-hydrated={hydrated ? 'true' : 'false'}>
+      {/* preview36's head (`dw-techpack`). With nobody assigned, a sent pack reaches the studio's admins (preview36's "to Admin"). */}
+      <SectionHead title="Tech Pack Creator" testid="tech-head"
+        line="Select designs from your library, fill in specs, and send a Tech Pack request — to the person you assign, or to the studio's admins." />
       <div className="dcreate__split dcreate__split--wide">
         <div className="dhome__stack">
           <section className="tprof__panel" data-testid="tech-designs">
-            <h3 className="tprof__panel-title">Choose designs <span className="tprof__pill">{picked.length} chosen</span></h3>
+            <h3 className="tprof__panel-title">Select Designs from Library <span className="tprof__pill">{picked.length} chosen</span></h3>
             {designs === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
               : designs.length === 0 ? <p className="tlib__empty" data-testid="tech-designs-empty">No designs yet — save one in <Link href="/designer/styling">Design &amp; Styling</Link> or add images to a moodboard.</p> : (
                 <ul className="dcreate__picks">
@@ -977,8 +988,14 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
           </section>
         </div>
         <aside className="tprof__panel" data-testid="tech-summary">
-          <h3 className="tprof__panel-title">Request</h3>
-          <p data-testid="tech-summary-line">{form.title.trim() === '' ? 'Untitled' : form.title.trim()} · {picked.length} design{picked.length === 1 ? '' : 's'} · ×{form.quantity || '—'}</p>
+          <h3 className="tprof__panel-title">Request Summary</h3>
+          {/* preview36's summary rows: what is chosen, what it is called, how many, by when. */}
+          <dl className="dstudio-pack__summary" data-testid="tech-summary-line">
+            <div><dt>Designs selected</dt><dd>{picked.length}</dd></div>
+            <div><dt>Style name</dt><dd>{form.title.trim() === '' ? 'Untitled' : form.title.trim()}</dd></div>
+            <div><dt>Qty</dt><dd>{form.quantity === '' ? '—' : `${form.quantity} piece${form.quantity === '1' ? '' : 's'}`}</dd></div>
+            <div><dt>Target date</dt><dd>{form.targetOn === '' ? 'Not set' : form.targetOn}</dd></div>
+          </dl>
           <label className="dcreate__field"><span>Assign to</span>
             <select className="pid__select" value={form.assignedTo} data-testid="tech-assign" onChange={set('assignedTo')}>
               <option value="">Nobody yet</option>
@@ -992,12 +1009,12 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
             ))}
           </fieldset>
           {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
-          <div className="tlib__dialog-actions">
-            <button type="button" className="button button--ghost button--sm" data-testid="tech-draft" onClick={() => { void submit(false); }}>Save as draft</button>
-            <button type="button" className="button button--primary button--sm" data-testid="tech-send" onClick={() => { void submit(true); }}>Send</button>
+          <div className="dstudio-pack__acts">
+            <button type="button" className="button button--primary" data-testid="tech-send" onClick={() => { void submit(true); }}>Send Tech Pack Request</button>
+            <button type="button" className="button button--ghost" data-testid="tech-draft" onClick={() => { void submit(false); }}>Save as Draft</button>
           </div>
           {told === null ? null : <p className="tprof__muted" role="status" data-testid="tech-told">{told}</p>}
-          <h3 className="tprof__panel-title">Past requests</h3>
+          <h3 className="tprof__panel-title dstudio-pack__past">Past requests</h3>
           {packs === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
             : packs.length === 0 ? <p className="tlib__empty" data-testid="tech-packs-empty">No requests yet.</p> : (
               <ul className="dhome__activity">
