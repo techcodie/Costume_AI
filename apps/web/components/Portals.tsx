@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * THE PORTALS (Update 5, Prompt 8): the production house's (`renderPH`), the
+ * THE PORTALS (Update 5, Prompt 8): the production house's list (`renderPH`), the
  * cast's (`renderCast`, `castScene`), the reviewer's ("Projects awaiting your
  * notes"), a production's looks for anyone on it, and the cast member's own
  * space (`renderCastGallery`, `renderCastMeasure`, `renderCastMood`).
@@ -103,35 +103,7 @@ export function HousePortal(): React.ReactElement {
   );
 }
 
-export function HouseProduction({ projectId }: { projectId: string }): React.ReactElement {
-  const { data, error, reload } = usePortal<HouseRead>('/house');
-  const [problem, setProblem] = useState<string | null>(null);
-  const p = data?.productions.find((x) => x.id === projectId);
-  const decide = async (decision: 'accepted' | 'declined'): Promise<void> => {
-    const r = await send(`/api/portal/house/proposals/${encodeURIComponent(projectId)}`, 'POST', { decision });
-    setProblem(r.ok ? null : errorOf(r.body));
-    await reload();
-  };
-  return (
-    <div className="ptl" data-testid="portal-house-production">
-      {error !== null ? <Unread what="This production" error={error} /> : data === null ? <Reading /> : p === undefined ? <p className="prj__note" role="alert">This production has not linked you as its production house.</p> : (
-        <section className="iws__panel" aria-label="Proposal">
-          <h3 className="iws__title">The designer&rsquo;s proposal</h3>
-          {p.proposal === null ? <p className="know__hint" data-testid="portal-proposal">No proposal has been sent yet.</p>
-            : p.proposal === 'sent' ? (
-              <div className="iws__tools" data-testid="portal-proposal" data-status="sent">
-                <span>Sent, waiting for your decision.</span>
-                <button type="button" className="button button--primary button--sm" onClick={() => { void decide('accepted'); }} data-testid="portal-accept">Accept</button>
-                <button type="button" className="button button--ghost button--sm" onClick={() => { void decide('declined'); }} data-testid="portal-decline">Decline</button>
-              </div>
-            ) : <p className="know__hint" data-testid="portal-proposal" data-status={p.proposal}>You {p.proposal} the proposal.</p>}
-          {problem === null ? null : <p className="tlib__error" role="alert">{problem}</p>}
-        </section>
-      )}
-      <PortalLooks projectId={projectId} base={`/portal/house/${encodeURIComponent(projectId)}`} />
-    </div>
-  );
-}
+/* One production, as its house reads it, is components/HouseWorkspace.tsx (preview36 completion). */
 
 /* ── a production's looks, for anyone on it ── */
 
