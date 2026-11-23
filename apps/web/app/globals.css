@@ -4829,14 +4829,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
    ── A PRINTED LINE IS NEVER RE-WRAPPED ──
 
    From a PDF or a text file the parser gives one element per PRINTED line,
-   already wrapped by whoever typed the script. Wrapping it again at a margin
-   one character narrower breaks a sentence the page did not break — and puts
-   a line on the page that the parser did not count. So each margin's right
-   edge is generous (dialogue and parentheticals to 6.5in, the common wider
-   template; everything else to 7.5in) and every line may reach half a
-   character past it: Courier's advance is 0.60009em, not 0.6, so sixty
-   characters are a hair wider than six inches. A Final Draft or Fountain
-   paragraph, which arrives unwrapped, still wraps — at those edges.
+   already wrapped by whoever typed the script — not always at the standard
+   60 characters (the corpus runs action to 62 in a text file and to 70 in
+   its A4 PDF). Wrapping it again at a narrower margin breaks a sentence the
+   page did not break, and puts a line on the page the parser did not count.
+   So when every line of a script fits between its margin and the paper's
+   edge (`setAsPrinted` in lib/screenplay.ts), the lines are set exactly as
+   printed (`.book__column.is-printed`: no wrapping; a long one runs on into the margin).
+   A Final Draft or Fountain script arrives as unwrapped paragraphs, and
+   those wrap at the standard right edges: action 7.5in, dialogue 6.0in,
+   parentheticals 5.5in.
 
    ── PAGINATION IS NOT HERE ──
 
@@ -4938,6 +4940,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   top: 9.804cqw;            /* 1.0in, less one line */
   height: 109.804cqw;       /* one line of padding + 55 lines */
   padding: 1.961cqw 11.765cqw 0 17.647cqw;
+  overflow-x: hidden;       /* a printed line never pushes the page sideways */
   overflow-y: auto;
   font-family: var(--font-script);
   font-size: 1.961cqw;      /* 12pt on an 8.5in page */
@@ -4965,7 +4968,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .book__block { position: relative; }
 .book__heading { position: relative; }
 .book__slug {
-  margin: 0 -.5em 0 0;
+  margin: 0;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--ink);
@@ -4983,16 +4986,25 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .book__mood.is-quiet { color: var(--ink-tertiary); }
 
-.book__action, .book__shot { margin: 0 -.5em 0 0; }
-.book__cue, .book__super { margin: 0 -.5em 0 36.667%; }                /* 3.7in */
-.book__paren { margin: 0 calc(16.667% - .5em) 0 25%; color: var(--ink-body); } /* 3.0in to 6.5in */
-.book__dialogue { margin: 0 calc(16.667% - .5em) 0 16.667%; }          /* 2.5in to 6.5in */
-.book__transition { margin: 0 0 0 50%; text-align: right; }             /* flush to 7.5in */
+.book__action, .book__shot { margin: 0; }                               /* 1.5in to 7.5in */
+.book__cue, .book__super { margin: 0 0 0 36.667%; }                      /* 3.7in */
+.book__paren { margin: 0 33.333% 0 25%; color: var(--ink-body); }        /* 3.0in to 5.5in */
+.book__dialogue { margin: 0 25% 0 16.667%; }                             /* 2.5in to 6.0in */
+.book__transition { margin: 0 0 0 50%; text-align: right; }              /* flush to 7.5in */
+/* The page's own printed lines (setAsPrinted): set as they were printed,
+   never wrapped again — a line one character past the standard margin runs
+   on into the margin, as it did on the paper, rather than breaking a
+   sentence the page did not break. The standard right edges above apply to
+   paragraphs, which arrive unwrapped. */
+.book__column.is-printed [data-line], .book__column.is-printed .book__slug,
+.book__flow-text.is-printed [data-line], .book__flow-text.is-printed .book__slug { white-space: pre; }
 .book__raw { white-space: pre-wrap; }
 /* A super is set where paper sets it — at the cue's margin — and it is not a
    speaker. The page says so quietly, beside it, as the scene panel's ON SCREEN
    box does: generated content, so the line's own text stays the parser's. */
 .book__super { position: relative; }
+/* Once per super: a two-line card is one piece of on-screen text. */
+.book__super + .book__super::before { content: none; }
 .book__super::before {
   content: 'on screen';
   position: absolute; right: 100%; top: 0;
