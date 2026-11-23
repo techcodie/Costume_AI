@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, signToken, useSession, type Seeded } from './fixtures';
+import { OWNER_URL, pageReady, seedOrg, signToken, useSession, type Seeded } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -69,6 +69,7 @@ test.describe('the overview', () => {
   test('the quick-add bar saves a research note, and it appears in the feed and on Research', async ({ page, context }) => {
     await signedIn(page, context, 'dh-quick');
     await page.goto('/designer');
+    await pageReady(page);
     await page.getByTestId('designer-quicknote-input').fill('Check brass button suppliers');
     await page.getByTestId('designer-quicknote-save').click();
     await expect(page.getByText('Note saved to Research')).toBeVisible();
