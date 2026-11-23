@@ -246,17 +246,26 @@ test.describe('the libraries', () => {
     await expect(page.locator(`[data-testid="house-profile"][data-house="${ids.lantern}"]`)).toBeVisible();
   });
 
-  test('closet: a piece saved with the category the select showed, and chips counting it', async ({ page, context }) => {
+  test('closet: a piece saved with the category the select showed, badged, counted and found by preview36\'s select', async ({ page, context }) => {
     await signedIn(page, context, 'dh-closet');
     await page.goto('/designer/closet');
     await expect(page.getByTestId('closet')).toHaveAttribute('data-hydrated', 'true');
+    // preview36's head: the real count, read — none yet.
+    await expect(page.getByTestId('closet-count')).toHaveText('0 pieces');
+    await expect(page.getByTestId('closet-add')).toHaveText('+ Add Piece');
     await page.getByTestId('closet-add').click();
     await page.getByTestId('closet-field-title').fill('Waxed field jacket');
     await page.getByTestId('closet-field-brand').fill('Loom & Lantern');
     await page.getByTestId('closet-save').click();
     await expect(page.getByTestId('closet-item')).toHaveCount(1);
-    // The select showed "Outerwear" untouched; that is what was saved and counted.
-    await expect(page.getByTestId('closet-chip-outerwear')).toContainText('1');
+    // The form's select showed "Outerwear" untouched; that is what was saved, badged on the picture and counted.
+    await expect(page.getByTestId('closet-badge')).toHaveText('Outerwear');
+    await expect(page.getByTestId('closet-count')).toHaveText('1 piece');
+    // preview36's category select filters by the saved category, not by position or by text.
+    await page.getByTestId('closet-filter').selectOption('top');
+    await expect(page.getByTestId('closet-item')).toHaveCount(0);
+    await page.getByTestId('closet-filter').selectOption('outerwear');
+    await expect(page.getByTestId('closet-item')).toHaveCount(1);
     // The count sits on the Menu bar's Closet entry now (it was the rail's).
     await expect(page.getByTestId('designer-count-closet')).toHaveText('0'); // server-rendered before the add
     await page.reload();

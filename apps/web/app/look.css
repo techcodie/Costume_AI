@@ -2773,3 +2773,59 @@ button.stucomm__action { cursor: pointer; }
 .student-board-tile { width: auto; flex: 1 1 auto; padding: 14px; border-radius: 14px; }
 .student-board-tile.is-selected { padding: 13px; }
 .student-board-tile__cover { height: 184px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * THE MENU BAR'S PAGES, AS PREVIEW36 DRAWS THEM (24 November 2026)
+ *
+ * The page bodies a designer reaches from preview36's top menu — My Library ▸
+ * Closet, Merchandise, Community, Marketplace, Shop, Freelance gigs and the
+ * Proposal picker — matched to preview36's computed values on this file's
+ * tokens. The Menu bar itself, the titles and the guides are the look track's
+ * and are not restyled here. One new family, `mpg` ("menu pages"), holds each
+ * screen's own blocks (`mpg-comm__…`, `mpg-mkt__…`); the Closet's look is
+ * LibraryGrid's opt-in head (`libgrid--headed`). The one motion is a card's
+ * lift on hover (transform) and a reveal (opacity), both off under reduced
+ * motion.
+ */
+
+/* ── My Library ▸ Closet (preview36 `dw-closet`: `.closet-grid`, `.closet-item`, `.ci-*`) ── */
+.libgrid--headed { gap: 13px; }
+.libgrid__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.libgrid__head-text { min-width: 0; flex: 1 1 18rem; }
+.libgrid__heading {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0;
+  font: 600 20px/1.25 var(--font-serif); letter-spacing: -.3px; color: var(--accent);
+}
+.libgrid__count {
+  padding: 2px 8px; border: 1px solid var(--rule); border-radius: var(--radius-pill); background: var(--surface);
+  font: 600 10.5px var(--font-sans); letter-spacing: .02em; color: var(--accent);
+}
+.libgrid__line { margin: 3px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.libgrid__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
+.libgrid__controls .libgrid__search { flex: 0 1 180px; max-width: 220px; margin: 0; }
+.libgrid__filter { width: auto; min-width: 0; padding: 7px 11px; font-size: 12px; border-radius: 9px; background: var(--card); }
+.libgrid--headed .libgrid__items { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 11px; }
+.libgrid--headed .libgrid__item {
+  gap: 0; padding: 0; overflow: hidden; background: var(--card); border: 1px solid var(--rule); border-radius: 13px;
+  transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+}
+.libgrid--headed .libgrid__item:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.libgrid--headed .libgrid__image { position: relative; aspect-ratio: 3 / 4; border-radius: 0; }
+.libgrid__badge {
+  position: absolute; top: 8px; left: 8px; padding: 2px 7px; border-radius: 5px;
+  font: 700 9.5px var(--font-sans); letter-spacing: .04em; text-transform: uppercase;
+  color: var(--brand-ivory); background: color-mix(in srgb, var(--brand-navy-deep) 62%, transparent);
+}
+.libgrid--headed .libgrid__text { gap: 2px; padding: 9px 11px; }
+.libgrid--headed .libgrid__title { font: 600 13px/1.2 var(--font-serif); color: var(--accent); }
+.libgrid--headed .libgrid__meta { font-size: 10.5px; color: var(--muted); }
+.libgrid__foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto;
+  padding: 7px 11px; border-top: 1px dashed var(--rule); font-size: 10.5px; color: var(--muted);
+}
+.libgrid__foot .libgrid__who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--muted); }
+.libgrid__foot .button { min-height: 26px; padding: 3px 10px; font-size: 11px; }
+@media (prefers-reduced-motion: reduce) {
+  .libgrid--headed .libgrid__item { transition: none; }
+  .libgrid--headed .libgrid__item:hover { transform: none; }
+}
