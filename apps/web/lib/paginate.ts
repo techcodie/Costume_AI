@@ -42,7 +42,12 @@ export interface BookPage {
 }
 
 export type Pagination =
-  | { kind: 'paginated'; pages: BookPage[] }
+  /**
+   * `notInScript`: scenes the breakdown ADDED (Scene Studio's add), which are
+   * on no page of the document and so on no page here — counted, so the book
+   * can say so rather than leave them silently out.
+   */
+  | { kind: 'paginated'; pages: BookPage[]; notInScript: number }
   /** The script predates `page` being carried. Re-parse; do not guess. */
   | { kind: 'unpaginated'; elementsWithoutPage: number; elementsTotal: number };
 
@@ -64,7 +69,18 @@ export function paginate(scenes: readonly Scene[]): Pagination {
   const placed: { scene: Scene; element: BodyElement; page: number; first: boolean }[] = [];
   let total = 0;
   let missing = 0;
+  let notInScript = 0;
   for (const scene of scenes) {
+    /*
+     * AN ADDED SCENE IS NOT IN THE DOCUMENT (23 November 2026). Its one line
+     * is the text somebody typed into Scene Studio, with no page, because no
+     * page of the script holds it. Treated as a stale row it failed the WHOLE
+     * book — one scene added, and My Canvas, the costume sheet and the
+     * Scripts viewer all said the script "cannot be laid out as pages". It is
+     * not a stale row: it is outside the script, so it is left off the pages
+     * and counted.
+     */
+    if (scene.origin === 'added') { notInScript += 1; continue; }
     let first = true;
     for (const element of scene.bodyElements) {
       total += 1;
@@ -116,6 +132,7 @@ export function paginate(scenes: readonly Scene[]): Pagination {
     pages: [...byPage.entries()]
       .sort((a, b) => a[0] - b[0])
       .map(([page, blocks]) => ({ page, blocks })),
+    notInScript,
   };
 }
 

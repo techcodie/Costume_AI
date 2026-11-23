@@ -191,6 +191,8 @@ export interface FlowScene {
   elements: readonly BodyElement[];
   /** The stored text, for a scene written with no classified lines. */
   body: string;
+  /** Added in Scene Studio: on no page of the script, and marked as such. */
+  added?: boolean;
 }
 
 /**
@@ -253,6 +255,12 @@ export function ScreenplayFlow(
           sceneId: scene.key, displayNumber: scene.displayNumber, slug: scene.slug,
           moodLabel: null, moodDeclined: false, isSceneStart: true, elements: [],
         };
+        if (scene.added === true) {
+          // Not the parser's: somebody typed it into the breakdown. Said where it sits.
+          out.push(<p key="added" className="book__added" data-testid="book-flow-added" style={above(previous === null || atTop ? 0 : 2)}>Added in Scene Studio — not in the script</p>);
+          previous = 'heading';
+          atTop = true;
+        }
         if (headings) {
           // The section below carries the scene's key; the heading does not repeat it.
           out.push(<Heading key="h" block={block} blank={blankBeforeHeading(previous, atTop)} showMoods={false} carriesScene={false} />);

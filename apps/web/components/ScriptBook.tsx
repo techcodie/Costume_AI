@@ -416,6 +416,14 @@ export function ScriptBook(
     >
       <ScreenplayFace />
       <div className="book__tools">
+        {/* Scenes the breakdown added are in no page of the script: said, not dropped. */}
+        {pagination.notInScript === 0 ? null : (
+          <p className="book__note" data-testid="book-not-in-script" data-count={pagination.notInScript}>
+            {pagination.notInScript === 1
+              ? '1 scene added in Scene Studio is not in the script, so it is on no page.'
+              : `${pagination.notInScript} scenes added in Scene Studio are not in the script, so they are on no page.`}
+          </p>
+        )}
         {/* The mood is the model's suggestion for a scene; the pages are the
             parser's. Off by default, so the script reads as a script. */}
         <label className="book__moods">

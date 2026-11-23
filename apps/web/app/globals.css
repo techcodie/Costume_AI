@@ -4855,14 +4855,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
 
 /* The reader's own control, above the page and aligned to its edge: whether
    to show the moods. */
-.book__tools { display: flex; justify-content: flex-end; width: min(100%, calc(var(--book-page, 680px) * 2)); }
+.book__tools { display: flex; justify-content: flex-end; gap: var(--space-lg); width: min(100%, calc(var(--book-page, 680px) * 2)); }
 .book--single .book__tools { width: min(100%, var(--book-page, 680px)); }
 .book__moods {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; cursor: pointer;
   border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--surface);
   font: 600 12px var(--font-sans); color: var(--ink-secondary);
 }
+.book__moods { margin-left: auto; }
 .book__moods input { margin: 0; accent-color: var(--accent); }
+.book__note { margin: 0; align-self: center; font: 12px/1.4 var(--font-sans); color: var(--ink-tertiary); }
 .book__moods:hover { border-color: var(--accent); }
 
 /* ── THE PAGE: preview36's e-book page — paper, a gold rule along the top,
@@ -5147,6 +5149,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
   color: var(--ink-tertiary);
 }
 .book__flow-break--first { margin: 0 0 1em; padding: 0; border-top: 0; }
+/* A scene the breakdown added: not the parser's, said so above its heading. */
+.book__added { margin: 0 0 1em; font: italic 500 .8em/1 var(--font-sans); color: var(--ink-tertiary); }
 .book__flow-scene .book__heading { position: relative; }
 
 /* ── PRINTED: every page, one to an A4 sheet (`printable`), after a cover.

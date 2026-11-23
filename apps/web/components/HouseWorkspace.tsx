@@ -216,7 +216,7 @@ async function SceneDetail({ session, projectId, sceneKey, tab }: { session: Ses
           {/* Set as a screenplay from the parser's lines (23 Nov 2026); the stored text where there are none. */}
           <ScreenplayFlow
             testId="house-scene-text"
-            scenes={[{ key: scene.key, displayNumber: scene.displayNumber ?? null, slug: scene.heading, elements: scene.bodyElements ?? [], body: scene.body }]}
+            scenes={[{ key: scene.key, displayNumber: scene.displayNumber ?? null, slug: scene.heading, elements: scene.bodyElements ?? [], body: scene.body, added: scene.key.startsWith('a:') }]}
           />
         </section>
       </div>
@@ -326,7 +326,7 @@ async function ScriptTab({ session, projectId, mode }: { session: Session; proje
         <ScreenplayFlow
           testId="house-script-text"
           pageLabel={(page) => folio(labelOf(page, printed))}
-          scenes={s.scenes.map((x) => ({ key: x.key, displayNumber: x.displayNumber ?? null, slug: x.heading, elements: x.bodyElements ?? [], body: x.body }))}
+          scenes={s.scenes.map((x) => ({ key: x.key, displayNumber: x.displayNumber ?? null, slug: x.heading, elements: x.bodyElements ?? [], body: x.body, added: x.key.startsWith('a:') }))}
         />
       </div>
     );
