@@ -4,8 +4,9 @@
  *
  * Journey J.5 saw More fail at 1280px: on its second use in a page — More
  * clicked, then "Freelance gigs" inside it — the entry never became visible;
- * the screenshot showed More highlighted and no panel. Below 1600px Community,
- * Marketplace, Shop and Freelance gigs fold into More (Prompt 17.5). Every
+ * the screenshot showed More highlighted and no panel. Below 1440px Community,
+ * Marketplace, Shop and Freelance gigs fold into More (Prompt 17.5; 1440 since
+ * the look as preview36 draws it, 24 November 2026). Every
  * entry is found by its own test id (`menu-more-<key>`), never by its place.
  *
  * An open panel is `fixed` at its button's rectangle, so it closes when the

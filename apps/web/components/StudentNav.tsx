@@ -22,7 +22,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { STUDENT_GROUPS as GROUPS } from '../lib/student-nav';
-import { NavIcon } from './NavIcon';
+import { NavTile } from './NavTile';
 import { NavBrand, NavFrame, SearchButton } from './Sidebar';
 
 
@@ -51,7 +51,8 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
         {GROUPS.map((group) => (
           <div key={group.label} className="nav__group">
             <div className="nav__group-label"><span>{group.label}</span></div>
-            {group.items.map((item) => {
+            {/* Each icon in its tinted tile, as the designer's sidebar draws it (preview36's look; lib/nav-tiles.ts). */}
+            {group.items.map((item, i) => {
               const built = item.href !== undefined;
               if (!built) {
                 return (
@@ -63,7 +64,7 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
                     data-built="false"
                     data-tip={`${item.name} — not built yet`}
                   >
-                    <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
+                    <NavTile itemKey={item.key} position={i + 1} persona="student" />
                     <span>{item.name}</span>
                     <span className="nav__soon">SOON</span>
                   </div>
@@ -79,7 +80,7 @@ export function StudentNav({ active }: { active: string }): React.ReactElement {
                   data-tip={item.name}
                   aria-current={active === item.key ? 'page' : undefined}
                 >
-                  <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
+                  <NavTile itemKey={item.key} position={i + 1} persona="student" />
                   <span>{item.name}</span>
                   {item.count === undefined || counts === null ? null : (
                     <span className="sidebar__count" data-testid={`student-nav-count-${item.key}`}>{item.count === 'assignments' ? counts.assignments : counts.unread}</span>

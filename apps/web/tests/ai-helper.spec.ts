@@ -56,7 +56,9 @@ test('the helper answers from the guides, says when it cannot, and nudges once p
   const root = page.getByTestId('ai-helper-root');
   await expect(root).toHaveAttribute('data-nudge', 'shown');
   await expect(page.getByTestId('ai-helper-nudge')).toHaveAttribute('data-section', 'image-workspace');
-  await expect(page.getByTestId('ai-helper-nudge')).toContainText('Need a hand? Ask me, or I can email or schedule a call with our team.');
+  // preview36's words for the tip, and its "Ask ✦" (the look as preview36 draws it, 24 November 2026).
+  await expect(page.getByTestId('ai-helper-nudge')).toContainText('Need a hand? Ask me, or I can email / schedule a call with our team.');
+  await expect(page.getByTestId('ai-helper-nudge-ask')).toHaveText('Ask ✦');
   await expect.poll(() => seenOnServer(page)).toContain('image-workspace');
   // Never twice.
   await page.reload();

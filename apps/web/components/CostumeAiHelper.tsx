@@ -28,6 +28,7 @@ import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } 
 import { useAskTurns } from '../lib/use-ask';
 import { usePreference } from '../lib/use-knowledge';
 import { AskTurnView } from './AskConversation';
+import { FluentIcon } from './FluentIcon';
 
 /** The HTML's `caSuggest`. */
 const CHIPS = ['How do I use this page?', 'Email our team', 'Schedule a call', 'What is new in the app?'] as const;
@@ -139,7 +140,10 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
     <div className="caih" data-testid="ai-helper-root" data-nudge={nudgeState}>
       {nudge && !open ? (
         <div className="caih__nudge" role="status" data-testid="ai-helper-nudge" data-section={section}>
-          <b>{pageName}</b> — Need a hand? Ask me, or I can email or schedule a call with our team.
+          {/* preview36's tip (`#aiNudge`): the page on its own line, its sentence, and "Ask ✦", which opens the helper. */}
+          <b className="caih__nudge-page">{pageName}</b>
+          Need a hand? Ask me, or I can email / schedule a call with our team.{' '}
+          <button type="button" className="caih__nudge-ask" onClick={() => { setOpen(true); setNudge(false); }} data-testid="ai-helper-nudge-ask">Ask ✦</button>
           <button type="button" className="caih__x" aria-label="Close the tip" onClick={() => setNudge(false)}>×</button>
         </div>
       ) : null}
@@ -182,10 +186,11 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
       ) : null}
       {/* Below 700px it shrinks to its ✦ (Update 5, Prompt 17.5): the label is then visually
           hidden, not removed, so the name stays "Costume AI", the same words as its tooltip. */}
-      <button type="button" className="caih__fab" title="Costume AI" aria-expanded={open} onClick={() => { setOpen(!open); setNudge(false); }} data-testid="ai-helper-toggle">
-        <span className="caih__fab-mark" aria-hidden="true">✦</span>
-        <span className="caih__fab-label">Costume AI</span>
-        <span className="caih__fab-mic" aria-hidden="true">🎙</span>
+      <button type="button" className="caih__fab" title="Costume AI help" aria-expanded={open} onClick={() => { setOpen(!open); setNudge(false); }} data-testid="ai-helper-toggle">
+        {/* preview36's `#aiBtn`: the dress in a white disc, its words, the microphone in a soft disc — drawn as Fluent icons. */}
+        <span className="caih__fab-mark" aria-hidden="true"><FluentIcon name="dress" size={20} /></span>
+        <span className="caih__fab-label">Costume AI help</span>
+        <span className="caih__fab-mic" aria-hidden="true"><FluentIcon name="studio-microphone" size={14} /></span>
       </button>
     </div>
   );

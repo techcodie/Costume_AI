@@ -213,31 +213,37 @@
 
 /* ══ THE COMPONENTS (17.6): restyled once, so every screen inherits ══ */
 
-/* ── buttons ───────────────────────────────────────────────────────────────
- * Primary: 40px (36px compact), radius 12, navy, Inter 600 14px; hover lifts
- * with --shadow-2. No navy hard-coded edge (the old #0f2743 border is gone). */
+/* ── buttons, as preview36 draws them (the look as preview36 draws it, 23–24 November 2026) ──
+ * Primary: preview36's steel pill (`.btn-primary`, design 6613): 27px, the
+ * serif at 700 12px, steel top to bottom with navy-black words (9.76:1).
+ * Ghost and secondary: its soft button (`.btn-ghost`, `.btn-secondary`): 29px,
+ * a 9px corner, prussian 7% into the card, the navy words. preview36 has one
+ * size, so compact buttons only tighten their sides. */
 .button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 12px;
-  font: 600 14px var(--font-sans); white-space: nowrap;
-  transition: background var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 27px; padding: 0 14px; border: 1px solid var(--chrome-edge); border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--chrome-from), var(--chrome-to)); color: var(--chrome-ink);
+  box-shadow: 0 1px 3px rgba(20, 35, 59, .18);
+  font: 700 12px/15px var(--font-serif); letter-spacing: .005em; white-space: nowrap;
+  transition: box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
-.button:hover:not(:disabled) { box-shadow: var(--shadow-2); }
-.button--sm, .button--small { height: 36px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
-/* Ghost: the card ground, one rule, secondary ink; the edge turns navy on hover. */
-.button--ghost {
-  background: var(--surface); color: var(--ink-secondary); border: 1px solid var(--rule); box-shadow: none;
+.button:hover:not(:disabled) { background: linear-gradient(180deg, var(--chrome-hover-from), var(--chrome-hover-to)); box-shadow: 0 1px 3px rgba(20, 35, 59, .18); }
+.button--sm, .button--small { padding: 0 12px; font-size: 12px; }
+.button--ghost, .button--secondary {
+  height: 29px; padding: 0 12px; border: 1px solid var(--soft-edge); border-radius: 9px;
+  background: var(--soft); color: var(--accent); box-shadow: none;
 }
-.button--ghost:hover:not(:disabled) { border-color: var(--accent); box-shadow: none; }
-.button--danger:hover:not(:disabled) { box-shadow: none; }
-/* THE one special action: the gold pill. Only "Prepare a proposal",
-   "Choose <plan>" and the sign-in's primary wear it (17.6). */
+.button--ghost:hover:not(:disabled), .button--secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--card); box-shadow: none; }
+/* A destructive action: the soft button's shape in the warning's colours. */
+.button--danger { height: 29px; border-radius: 9px; background: var(--surface); color: var(--warn-ink); border: 1px solid rgba(155, 59, 34, .35); box-shadow: none; }
+.button--danger:hover:not(:disabled) { background: var(--warn-bg); border-color: var(--warn-ink); box-shadow: none; }
+/* THE one special action: preview36's honey pill (the Menu bar's Proposal). "Choose <plan>" wears it; the sign-in's primary keeps its own gold (see THE SIGN-IN). */
 .button--gold {
-  background: var(--pill-gold-bg); color: var(--pill-gold-ink); border: 0; border-radius: var(--radius-pill);
-  font-weight: 700; font-size: 13px; padding: 0 18px;
-  box-shadow: 0 6px 16px -8px rgba(196, 138, 44, .8);
+  height: 34px; padding: 0 16px; border: 1px solid var(--honey-edge); border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--honey-from), var(--honey-to)); color: var(--honey-ink);
+  box-shadow: 0 2px 5px rgba(20, 35, 59, .18), inset 0 1px 0 rgba(255, 255, 255, .7);
 }
-.button--gold:hover:not(:disabled) { background: var(--pill-gold-bg); filter: brightness(1.03); box-shadow: 0 10px 24px -10px rgba(196, 138, 44, .9); }
+.button--gold:hover:not(:disabled) { background: linear-gradient(180deg, var(--honey-from), var(--honey-to)); filter: brightness(1.04); }
 
 /* ── a button on a phone (before the deploy, 23 November 2026) ─────────────
  * Below 700px a label longer than its row wraps inside the button, which grows
@@ -249,8 +255,8 @@
  * places that meant one line or a size: the file chooser's ellipsis, and the
  * families' 40px actions (whose own 30px minimum predates the fixed height). */
 @media (max-width: 700px) {
-  .button { max-width: 100%; height: auto; min-height: 40px; padding-block: 8px; white-space: normal; }
-  .button--sm, .button--small { min-height: 36px; padding-block: 6px; }
+  .button { max-width: 100%; height: auto; min-height: 27px; padding-block: 5px; white-space: normal; }
+  .button--ghost, .button--secondary, .button--danger { min-height: 29px; padding-block: 6px; }
   .psu__file-btn { max-width: 160px; white-space: nowrap; }
   .sizes-family__actions .button { min-height: 40px; }
   /* Scene Studio's stale-parse banner: the words keep the first row, the two buttons wrap beneath them. */
@@ -263,40 +269,42 @@
   .button { min-height: var(--tap-target); }
 }
 
-/* ── chips and pills: 28px, a pill's corners, 12.5px Inter 600 ──────────── */
+/* ── chips: preview36's filter chips (`.kn-chips button`): 30px, borderless,
+ * the serif at 600 12px on the soft ochre ground; the chosen one navy. ── */
 .chip {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 11px;
-  border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--rule-soft);
-  font: 600 12.5px var(--font-sans); color: var(--ink-secondary);
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px;
+  border-radius: var(--radius-pill); background: var(--count-bg); border: 1px solid transparent;
+  font: 600 12px var(--font-serif); color: var(--ink);
 }
-.chip:hover { border-color: var(--accent); color: var(--ink-secondary); }
-/* Selected: navy text on the panel ground with a navy edge — not a filled block. */
-.chip.is-active { background: var(--panel); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chip:hover { border-color: var(--rule-soft); color: var(--ink); }
+.chip.is-active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 
-/* ── tabs: text tabs, a 2px gold underline on the current one ───────────── */
+/* ── tabs: preview36's tab bar (`.pw-tabs`, design 5586–5591, 6512): a green
+ * tray with a 4px green rule on its left, each tab the serif at 600 13px, the
+ * current one a solid navy pill, counts in small mono pills. (The bar is
+ * sticky, parity.css.) ── */
 .ptabs {
-  gap: 24px; padding: 8px 0 0; margin: 0 0 18px; border: 0;
-  border-bottom: 1px solid var(--rule-soft); border-radius: 0;
-  /* The bar is sticky (parity.css), so it keeps the page's ground behind it. */
-  background: var(--ground);
+  gap: 4px; padding: 5px; margin: 0 0 16px; border: 1px solid var(--tabs-edge); border-left: 4px solid var(--tabs-rule);
+  border-radius: 14px; background: var(--tabs);
 }
 .ptabs__tab {
-  padding: 0 0 11px; border-radius: 0; background: none; color: var(--ink-tertiary);
-  font: 600 13.5px var(--font-sans);
+  gap: 7px; padding: 9px 14px; border-radius: 10px; background: transparent; color: var(--ink-body); box-shadow: none;
+  font: 600 13px var(--font-serif); letter-spacing: .005em;
 }
-.ptabs__tab:hover { background: none; color: var(--ink-secondary); }
-.ptabs__tab.is-current { background: none; color: var(--accent); box-shadow: inset 0 -2px 0 var(--highlight); }
+.ptabs__tab:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); color: var(--accent); }
+.ptabs__tab.is-current { background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .ptabs__count {
-  font-family: var(--font-sans); font-variant-numeric: tabular-nums; border-radius: var(--radius-pill);
-  background: var(--panel); border: 1px solid var(--rule-faint); color: var(--ink-secondary);
+  padding: 1px 7px; border: 0; border-radius: var(--radius-pill); background: rgba(27, 58, 92, .1); color: inherit;
+  font: 700 10.5px var(--font-mono); font-variant-numeric: tabular-nums;
 }
-.ptabs__tab.is-current .ptabs__count { background: var(--panel); color: var(--accent); }
-.ptabs--profile { gap: 20px; padding: 0; margin-bottom: 14px; background: none; border-radius: 0; }
-.ptabs--profile .ptabs__tab { padding: 0 0 10px; border-radius: 0; color: var(--ink-tertiary); }
-.ptabs--profile .ptabs__tab.is-current { color: var(--accent); }
-.ptabs__tab:focus-visible { box-shadow: var(--focus-ring); border-radius: 6px; }
+.ptabs__tab.is-current .ptabs__count { background: rgba(255, 255, 255, .2); color: var(--on-accent); }
+/* A profile's tabs (preview36 `.tp-tabs`): the smaller bar on the panel ground. */
+.ptabs--profile { gap: 3px; padding: 4px; margin-bottom: 14px; background: var(--panel); border: 1px solid var(--rule); border-radius: 13px; }
+.ptabs--profile .ptabs__tab { padding: 8px 13px; border-radius: 9px; font-size: 12.5px; color: var(--nav-item); }
+.ptabs--profile .ptabs__tab.is-current { color: var(--on-accent); }
+.ptabs__tab:focus-visible { box-shadow: var(--focus-ring); }
 @media (max-width: 767px) {
-  .ptabs { gap: 18px; }
+  .ptabs { gap: 4px; }
 }
 
 /* ── inputs: 40px, radius 10, one rule; the label above in 12px Inter 600 ── */
@@ -315,8 +323,8 @@
 }
 .field__error { color: var(--warn-ink); font-size: 13px; }
 
-/* ── panels and cards ──────────────────────────────────────────────────── */
-.panel { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1); }
+/* ── panels and cards: preview36's are flat — the ivory ground, one soft rule, no shadow ── */
+.panel { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: none; }
 .panel__headline { font-size: var(--size-h3); }
 /* An empty state: a 48px colour icon, one sentence, one action. The icon is
    the section's own (PageShell sets --area-icon from lib/area-icons.ts). */
@@ -326,19 +334,20 @@
   background: var(--area-icon, url('/icons/fluent/file-folder.svg')) center / contain no-repeat;
 }
 
-/* ── KPI cards: a kicker, a 34px Fraunces figure, one line of context, and a
- * 3px top border in the meaning colour (never decoration) ── */
+/* ── KPI tiles: preview36's `.dw-stat` — white, one rule, a 14px corner, a 3px
+ * strip down the left edge (navy, navy, ochre, green in its order), a small
+ * caps kicker, a 26px serif figure and one monospace line of context in green. ── */
 .dhome__tile {
-  gap: 6px; padding: 14px 16px; border: 1px solid var(--rule-soft); border-top: 3px solid var(--accent);
-  border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+  position: relative; overflow: hidden; gap: 0; padding: 13px; border: 1px solid var(--rule); border-radius: 14px;
+  background: var(--card); box-shadow: none;
 }
-/* The approved design's alternation (Prussian first, ochre second — Update 2,
-   Prompt 2b, C.3), moved from the left edge to the top. No role colour here:
-   a generic tile cannot say which role a figure belongs to. */
-.dhome__tile:nth-child(2) { border-left-color: var(--rule-soft); border-top-color: var(--highlight); }
-.dhome__tile dt { font-size: 11px; letter-spacing: .12em; }
-.dhome__tile dd, .dhome__tile strong { font-size: var(--size-display-3); line-height: 1.05; font-variant-numeric: tabular-nums; }
-.dhome__tile small { font-size: 12.5px; }
+.dhome__tile::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--accent); }
+.dhome__tile:nth-child(3)::before { background: var(--highlight); }
+.dhome__tile:nth-child(4)::before { background: var(--delta-up); }
+.dhome__tile:nth-child(2) { border-color: var(--rule); }
+.dhome__tile dt, .dhome__tile .dhome__label { font: 700 10.5px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.dhome__tile dd, .dhome__tile strong { margin: 3px 0 0; font: 600 var(--size-figure)/1 var(--font-serif); color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.dhome__tile small { display: block; margin-top: 5px; font: 600 11px/1.35 var(--font-mono); color: var(--delta-up); }
 
 /* ── production posters: the HTML's posterBG by content type, with a shade
  * under the title so white text clears AA on the light end of each tone ── */
@@ -596,7 +605,13 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
 .signin__chip:focus-within { box-shadow: var(--focus-ring); }
 .signin__chip.is-on { color: var(--accent); background: var(--panel); border-color: var(--accent); }
 .signin__actions { display: flex; align-items: center; gap: 22px; margin-top: 26px; }
-.signin__primary { height: 44px; padding: 0 24px; font-size: 14.5px; }
+.signin__primary {
+  height: 44px; padding: 0 24px; border: 0; border-radius: var(--radius-pill);
+  background: var(--pill-gold-bg); color: var(--pill-gold-ink); font: 700 14.5px var(--font-sans);
+  box-shadow: 0 6px 16px -8px rgba(196, 138, 44, .8);
+}
+/* The sign-in keeps its own gold primary, whatever the shared buttons wear (the look as preview36 draws it). */
+.signin__primary:hover:not(:disabled) { background: var(--pill-gold-bg); filter: brightness(1.03); box-shadow: 0 10px 24px -10px rgba(196, 138, 44, .9); }
 .signin__error { margin: 12px 0 0; }
 
 /* 18.6 — under 1024px the navy panel is a 260px banner on top. */
@@ -643,8 +658,8 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
 .toast__message { animation-name: look-toast-in; }
 /* A link inside a sentence is underlined, so it is not told apart by colour alone. */
 .link { text-decoration: underline; text-underline-offset: 2px; }
-/* A KPI tile's line of context, now its second <dd> so the list is a list. */
-.dhome__tile dd.dhome__tile-note { font: 400 12.5px/1.3 var(--font-sans); color: var(--ink-tertiary); font-variant-numeric: normal; }
+/* A KPI tile's line of context, now its second <dd> so the list is a list — preview36's monospace line in green. */
+.dhome__tile dd.dhome__tile-note { margin-top: 5px; font: 600 11px/1.35 var(--font-mono); color: var(--delta-up); font-variant-numeric: normal; }
 
 /* A role's home: each tile opens with its area's colour icon (17.4). */
 .rol__tile { gap: 4px; padding: 14px; border-radius: var(--radius-card); background: var(--surface); border-color: var(--rule-soft); box-shadow: var(--shadow-1); }
@@ -1698,3 +1713,354 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
  * printed names), one quiet line heading its Appearances list. The hero above
  * the tabs is the character's one header. */
 .appearances__facts { margin: 0 0 var(--space-md); font-size: var(--size-meta); color: var(--ink-secondary); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * THE LOOK, AS PREVIEW36 DRAWS IT — THE SHARED CHROME (23–24 November 2026)
+ *
+ * The look track's block. preview36 (design/uploads/preview36.html, after all
+ * of its script layers run, `enterDemo('designer')`, 1440×900) is the
+ * specification; every value below is its computed style, through the CHROME
+ * tokens (lib/tokens.ts) wherever it is a colour, so each theme takes it from
+ * themes.css. Where preview36's own text colour falls below AA, the token is
+ * that hue darkened and says so. Motion is transform and opacity only, and
+ * stops under reduced motion (this block's last rules).
+ *
+ * No new class family: every rule belongs to one already registered.
+ */
+
+/* ── the sidebar (`.sidebar`, design 6318–6324, 6415, 6496) ──────────────── */
+.nav__logo span { font: 800 22px/1 var(--font-serif); font-style: normal; color: var(--on-accent); }
+.nav__wordmark { font: 800 17px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--nav-text); }
+.nav__version { margin-top: 2px; font: 600 11px var(--font-sans); letter-spacing: .02em; color: var(--nav-meta); }
+/* The care button: a white circle with its headphone (`.sb-care`). */
+.sidebar__care { width: 30px; height: 30px; margin-top: 6px; border: 0; background: var(--card); box-shadow: var(--shadow-1); }
+.sidebar__care:hover { box-shadow: var(--shadow-2); }
+.sidebar__care-mail { padding-left: 60px; }
+/* The swatches: one row in a soft box (`#themePill`); seven, where preview36 has six, so each is 27px rather than 30. */
+.ntheme { flex-wrap: nowrap; justify-content: space-between; gap: 4px; padding: 6px 8px; border-color: var(--rule-soft); border-radius: 14px; }
+.ntheme__swatch { width: 27px; height: 27px; }
+/* + New Project: preview36's slim navy pill, the serif at 800. */
+.sidebar__new-project {
+  height: 20px; min-height: 20px; margin: 14px 0 4px; padding: 0 12px; gap: 6px; border: 0;
+  border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent);
+  font: 800 13px/16px var(--font-serif); letter-spacing: .005em; box-shadow: none;
+}
+.sidebar__new-project:hover:not(:disabled) { background: var(--accent); box-shadow: none; filter: brightness(1.1); }
+.sidebar__new-project .navicon { width: 12px; height: 12px; }
+/* A group's label: 800 10.5px, .14em, the rail's ochre; a hairline runs from it to the fold button. */
+.nav__group-label {
+  position: relative; margin: 14px 0 4px; padding: 4px 4px 4px 10px; gap: 8px;
+  font: 800 10.5px var(--font-sans); letter-spacing: .14em; color: var(--nav-label);
+}
+.nav__group-label::after { content: ''; order: 1; flex: 1; height: 1px; background: var(--rule-soft); }
+.nav__group-label > .navfold__btn { order: 2; }
+.navfold__btn {
+  width: 20px; height: 20px; border: 0; background: var(--post); color: var(--nav-text);
+  font: 800 15px/1 var(--font-sans);
+}
+.navfold__btn:hover:not(:disabled) { color: var(--nav-text); filter: brightness(.96); }
+/* An item: its icon in a 32px tinted tile, 600 13px, a 12px corner and a clear edge that the hover fills. */
+.nav__item {
+  min-height: 0; margin: 3px 0; padding: 6px 8px; gap: 11px; border: 1px solid transparent; border-radius: 12px;
+  font: 600 13px var(--font-sans); color: var(--nav-item);
+}
+.nav__item:hover:not(.is-disabled) { background: var(--count-bg); border-color: var(--rule-soft); color: var(--nav-item); }
+.nav__tile {
+  flex: 0 0 32px; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--tile-1); transition: transform 150ms var(--ease);
+}
+.nav__tile[data-tint="2"] { background: var(--tile-2); }
+.nav__tile[data-tint="3"] { background: var(--tile-3); }
+.nav__tile[data-tint="4"] { background: var(--tile-4); }
+.nav__tile[data-tint="5"] { background: var(--tile-5); }
+.nav__tile[data-tint="6"] { background: var(--tile-6); }
+.nav__tile > .navicon { color: var(--tile-ink); }
+.nav__glyph { font: 600 16px/1 var(--font-sans); color: var(--tile-ink); }
+.nav__item:hover:not(.is-disabled) .nav__tile { transform: scale(1.08) rotate(-4deg); }
+/* The current item: a solid navy pill, white words, its tile white, its count white on navy, and the ochre bar at the rail's edge. */
+.nav__item.is-active {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: none;
+}
+.nav__item.is-active:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.nav__item.is-active .nav__tile { background: rgba(255, 255, 255, .92); transform: none; }
+.nav__item.is-active::before { left: -12px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--highlight); }
+/* A count: a small pill at the item's end. */
+.sidebar__count {
+  margin-left: auto; padding: 1px 8px; border-radius: var(--radius-pill);
+  background: var(--count-bg); color: var(--count-ink); font: 600 13px/16px var(--font-sans);
+}
+.nav__item.is-active .sidebar__count { background: rgba(255, 255, 255, .2); color: var(--on-accent); }
+/* The profile block (`.profile`): avatar, name, role chip and plan chip, Sign out at the right. */
+.sidebar__me {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
+  padding: 14px 0 0; border-top: 1px solid var(--rule); background: var(--profile);
+}
+.sidebar__me > .sidebar__profile { padding: 0; border-top: 0; }
+.sidebar__me > .plan-chip { grid-column: 1; justify-self: start; margin: 4px 0 0 50px; }
+.sidebar__avatar { width: 40px; height: 40px; }
+.sidebar__role { background: var(--role-chip); border: 1px solid var(--role-chip-edge); color: var(--nav-text); }
+.sidebar__signout {
+  padding: 6px 9px; border: 1px solid var(--rule); border-radius: 9px; background: var(--surface); color: var(--nav-text);
+  font: 600 11px var(--font-serif); white-space: nowrap; cursor: pointer;
+}
+.sidebar__signout:hover:not(:disabled) { border-color: var(--accent); }
+.sidebar__signout:disabled { opacity: .55; cursor: default; }
+.plan-chip { padding: 1px 9px; font: 400 14px/18px var(--font-serif); }
+/* In a rail of icons the profile is its avatar alone (ux.css); Sign out goes with the words. */
+@media (max-width: 1023px) { .shell > .nav .sidebar__signout { display: none; } }
+:where(html[data-nav="rail"]) .shell > .nav .sidebar__signout { display: none; }
+@media (max-width: 767px) { .shell > .nav .sidebar__signout { display: inline-flex; } }
+/* The rail of icons has no room for a label's hairline; the drawer is the full sidebar again, at preview36's spacing. */
+@media (max-width: 1023px) { .shell > .nav .nav__group-label::after { display: none; } }
+:where(html[data-nav="rail"]) .shell > .nav .nav__group-label::after { display: none; }
+@media (max-width: 767px) {
+  .shell > .nav .nav__group-label::after { display: block; }
+  .shell > .nav .nav__item { padding: 6px 8px; }
+}
+
+/* ── the Menu bar (`.top-nav.tn-3`, design 6539–6716; `#tnSub`; `#utilBar`) ──
+ * A tray of separate steel pills at 1440px, each pill 107px in preview36 and
+ * shrinking here to share the row (the bar's own width is the app's, a little
+ * narrower than preview36's), the icon's white bubble at each pill's right
+ * end. Folds by width are the ones MenuBar.tsx lists. */
+.menubar {
+  min-height: 50px; margin: 14px 0 4px; padding: 8px; gap: 4px;
+  background: var(--tray); border: 1px solid var(--tray-edge); border-radius: 14px; box-shadow: none;
+}
+.menubar__items { gap: 6px; }
+/* Each pill shares the row from preview36's 107px and grows with a wider window, never past 160px (a bar of three pills does not stretch them). */
+.menubar__dd, .menubar__link { flex: 1 1 104px; min-width: 0; max-width: 160px; }
+.menubar__dd.menubar__more { flex: 0 0 auto; }
+.menubar__button, .menubar__link {
+  width: 100%; height: 34px; min-height: 34px; padding: 0 4px 0 9px; gap: 5px; justify-content: flex-start;
+  border: 1px solid var(--chrome-edge); border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--chrome-from), var(--chrome-to)); color: var(--chrome-ink);
+  box-shadow: 0 2px 5px rgba(20, 35, 59, .18), inset 0 1px 0 rgba(255, 255, 255, .7);
+  font: 700 11px/1 var(--font-serif); letter-spacing: .005em; white-space: nowrap; overflow: hidden;
+}
+/* preview36 sets its two dropdowns' words in Manrope (the root layout loads it). */
+.menubar__button { font-family: 'Manrope', var(--font-sans); letter-spacing: .01em; }
+.menubar__more .menubar__button { width: auto; padding: 0 12px; }
+/* The words never shrink: where a pill is narrow its icon's bubble is cut at the pill's edge, as preview36's are at 1440px. */
+.menubar__button > span:first-child, .menubar__link > span:first-child { flex: 0 0 auto; }
+/* Pointed at, open, or the page you are on: preview36's lit pill (`filter: brightness(1.25)`). */
+.menubar__button:hover, .menubar__dd.is-open .menubar__button, .menubar__link:hover,
+.menubar__dd.is-current .menubar__button, .menubar__link.is-current {
+  border-color: var(--chrome-edge); background: linear-gradient(180deg, var(--chrome-from), var(--chrome-to));
+  box-shadow: 0 2px 5px rgba(20, 35, 59, .18), inset 0 1px 0 rgba(255, 255, 255, .7); filter: brightness(1.25);
+}
+.menubar__caret { order: 2; margin-left: 1px; font-size: 9px; color: inherit; opacity: .85; }
+.menubar__bubble {
+  order: 3; flex: 0 0 21px; width: 21px; height: 21px; margin-left: auto;
+  display: none; place-items: center; border-radius: 50%; background: var(--bubble);
+}
+.menubar__fluent { display: inline-block; width: 13px; height: 13px; }
+@media (min-width: 1280px) { .menubar__bubble { display: grid; } }
+/* The right four come back into the bar at 1440px, as preview36 draws them there. */
+.menubar__link--fold-1440 { display: none; }
+@media (min-width: 1440px) {
+  .menubar__link--fold-1440 { display: inline-flex; }
+  .menubar__entry--fold-1440, .menubar__more--to-1440 { display: none; }
+}
+/* The research pill: violet into magenta into amber, 2px of white edge and a magenta glow, its ✦ in a white bubble at the right. */
+.menubar__research {
+  flex: 0 0 auto; height: 40px; margin-inline: auto; padding: 0 6px 0 20px; gap: 3px; justify-content: flex-start;
+  border: 2px solid rgba(255, 255, 255, .75); border-radius: var(--radius-pill); overflow: hidden;
+  background: linear-gradient(115deg, var(--pill-ai-deep), var(--pill-ai-mid) 60%, var(--pill-ai-to)); color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(192, 38, 211, .18), 0 6px 18px rgba(124, 58, 237, .45);
+  font: 700 13px/1 var(--font-serif); letter-spacing: .005em;
+}
+@media (min-width: 1280px) { .menubar__research { flex-basis: 184px; } }
+.menubar__research:hover { filter: brightness(1.08); }
+.menubar__research-icon {
+  order: 3; flex: 0 0 30px; width: 30px; height: 30px; margin-left: auto; display: grid; place-items: center;
+  border-radius: 50%; background: var(--bubble); color: var(--pill-ai-mid); font: 700 17px/1 var(--font-serif);
+}
+.menubar__research-caret { order: 2; margin-left: 5px; font-size: 10px; }
+/* The Proposal pill: honey, its writing hand in a bubble. */
+.menubar__proposal {
+  flex: 0 1 136px; min-width: 0; height: 34px; margin-left: 0; padding: 0 5px 0 12px; gap: 5px; justify-content: flex-start;
+  border: 1px solid var(--honey-edge); border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--honey-from), var(--honey-to)); color: var(--honey-ink);
+  box-shadow: 0 2px 5px rgba(20, 35, 59, .18), inset 0 1px 0 rgba(255, 255, 255, .7);
+  font: 700 12px/1 var(--font-serif); letter-spacing: .005em;
+}
+.menubar__proposal:hover { border-color: var(--honey-edge); filter: brightness(1.04); }
+/* Below 1024px the bar scrolls inside itself: each pill keeps its words whole. */
+@media (max-width: 1023px) {
+  .menubar__dd, .menubar__link { flex: 0 0 auto; }
+  .menubar__button, .menubar__link { width: auto; padding: 0 12px; }
+  .menubar__proposal { flex: 0 0 auto; }
+}
+/* A dropdown's sub-bar (`#tnSub`): cream with an ochre rule on its left, the kicker, white pills with their icons and counts, and a close button. */
+.menubar__panel {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0;
+  padding: 10px 14px; border: 0; border-left: 4px solid var(--highlight); border-radius: 14px;
+  background: var(--sub); box-shadow: var(--shadow-2);
+}
+.menubar__panel[hidden] { display: none; }
+.menubar__panel-head {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 12px 0 0; border-right: 1px solid var(--rule-soft);
+  font: 800 10.5px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--count-ink);
+}
+.menubar__panel-head > .menubar__bubble { order: 0; flex: 0 0 auto; width: auto; height: auto; margin: 0; background: none; }
+.menubar__entry {
+  width: auto; min-height: 0; gap: 9px; padding: 6px 14px 6px 7px;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--card); color: var(--ink);
+  font: 600 13px var(--font-sans);
+}
+.menubar__entry:hover { border-color: var(--accent); background: var(--card); }
+.menubar__entry.is-current { border-color: var(--accent); background: var(--card); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
+.menubar__entry-icon { flex: 0 0 30px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--card); }
+.menubar__entry-name { flex: 0 1 auto; }
+.menubar__count { margin-left: 0; padding: 0 7px; border-radius: var(--radius-pill); background: var(--count-strong); color: #ffffff; font: 600 10.5px/13px var(--font-sans); }
+.menubar__close {
+  flex: 0 0 28px; width: 28px; height: 28px; margin-left: auto; padding: 0; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--close-edge); border-radius: 7px; background: var(--close-bg); color: var(--close-ink);
+  font: 800 14px/1 var(--font-serif);
+}
+/* The row under the bar (`#utilBar`): the app's Search, bell and Help, then preview36's care button, Post a lead and Library, right-aligned. */
+.pageshell__notices { min-height: 34px; margin: 0 0 10px; gap: 8px 8px; }
+.pageshell__utils { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.pageshell__utils > .menubar__tools { gap: 8px; }
+.pageshell__utils > .care-strip { margin: 0; }
+.menubar__tools :is(.menubar__icon, .help__button, .bell__button) {
+  width: 34px; height: 34px; min-width: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--util-edge); border-radius: 50%; background: var(--post); color: var(--util-ink); font-size: 15px;
+}
+.menubar__tools :is(.menubar__icon, .help__button, .bell__button):hover { border-color: var(--accent); }
+.menubar__tools .menubar__kbd { display: none; }
+.care-strip { min-height: 34px; margin: 0; gap: 8px; }
+.care-strip__care {
+  width: 34px; height: 34px; border: 2px solid var(--bubble); color: #ffffff;
+  background: linear-gradient(135deg, var(--pill-ai-from), var(--pill-ai-mid) 60%, var(--pill-ai-to));
+  box-shadow: 0 3px 10px rgba(124, 58, 237, .4);
+}
+.care-strip__care:hover { background: linear-gradient(135deg, var(--pill-ai-from), var(--pill-ai-mid) 60%, var(--pill-ai-to)); filter: brightness(1.08); }
+.care-strip__pill {
+  height: 34px; padding: 4px 12px; gap: 6px; border: 1px solid var(--util-edge); border-radius: var(--radius-pill);
+  background: var(--post); color: var(--util-ink); font: 400 11.5px var(--font-serif);
+}
+.care-strip__pill--lib { background: var(--lib); }
+.care-strip__pill:hover { border-color: var(--accent); }
+
+/* ── the page head (`.topbar`, `.crumb`, `.nav-back`, `.page-title`; design 6475–6477, 5255) ──
+ * Back, the crumbs in the muted ochre, and the title: the name upright in the
+ * serif at 30px, then " · " and the descriptor in the gold italic. */
+.pageshell__crumbs { gap: 8px; margin: 4px 0 8px; font: 400 12px/1 var(--font-sans); color: var(--crumb-ink); }
+.pageshell__crumbs ol, .pageshell__crumbs li { gap: 8px; }
+.pageshell__crumbs li + li::before { color: currentColor; opacity: .45; }
+.pageshell__crumbs a, .pageshell__crumbs [aria-current='page'], .pageshell__production-select { color: var(--crumb-ink); font-size: 12px; }
+.pageshell__back {
+  height: 26px; margin-right: 10px; padding: 0 11px; gap: 5px;
+  border: 1px solid var(--soft-edge); border-radius: var(--radius-pill); background: var(--soft); color: var(--accent);
+  font: 700 11.5px 'Manrope', var(--font-sans);
+}
+.pageshell__back:hover { border-color: var(--accent); background: var(--card); }
+.pageshell__head { align-items: flex-start; gap: 18px; margin: 0 0 18px; }
+.page-head__title { font: 600 var(--size-page-title)/1.1 var(--font-serif); letter-spacing: -.02em; color: var(--ink-secondary); }
+.page-head__title em { font-weight: 500; color: var(--highlight-title); }
+
+/* ── the page guide (`#secBanner`, design 6388–6391, 6589) ──
+ * One row: the section's name, its sentence cut to the row, Ask and Hide as
+ * soft buttons, then the three tiles — each a tinted pill with its icon in a
+ * white disc — at the right, from 1280px. */
+.sguide, .sguide--banner {
+  grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "title line acts";
+  gap: 12px; margin: 0 0 14px; padding: 8px 14px; min-height: 0;
+  background: linear-gradient(100deg, var(--card), var(--count-bg)); border: 1px solid var(--rule-soft); border-radius: 14px;
+}
+.sguide__title { font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); }
+.sguide__line { font: 400 12px/1.45 var(--font-sans); color: var(--ink-body); }
+.sguide__acts { gap: 6px; }
+.sguide__hide, .sguide__ask {
+  height: 29px; padding: 6px 12px; border: 1px solid var(--soft-edge); border-radius: 9px; background: var(--soft);
+  color: var(--accent); font: 700 12px/15px var(--font-serif); letter-spacing: .005em;
+}
+.sguide__hide:hover:not(:disabled), .sguide__ask:hover { border-color: var(--accent); background: var(--card); color: var(--accent); }
+.sguide__tiles { grid-area: tiles; display: none; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sguide__tile {
+  position: static; display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 4px;
+  border: 0; border-radius: var(--radius-pill); background: var(--tile-3); transition: transform 150ms var(--ease);
+}
+.sguide__tile:nth-child(2) { background: var(--tile-4); }
+.sguide__tile:nth-child(3) { background: var(--tile-5); }
+.sguide__tile:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0, 0, 0, .12); }
+.sguide__tile-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, .7); }
+.sguide__tile small {
+  position: static; z-index: auto; width: auto; max-width: none; padding: 0; border-radius: 0; background: none;
+  font: 700 11px/1.2 var(--font-sans); color: var(--tile-ink); white-space: nowrap; transform: none; opacity: 1; transition: none;
+}
+@media (min-width: 1280px) {
+  .sguide, .sguide--banner { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "title line acts tiles"; }
+  .sguide__tiles { display: flex; }
+}
+/* On a phone, as preview36 draws it at 390px: the name and its sentence (cut to the row) first, Ask and Hide on a row of their own. */
+@media (max-width: 767px) {
+  .sguide, .sguide--banner {
+    grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "title line" "acts acts"; row-gap: 8px; padding: 8px 14px;
+  }
+  .sguide__title { white-space: nowrap; }
+  .sguide__line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: none; }
+}
+
+/* ── a KPI line that says things went the wrong way: preview36's `.delta.down`, in rust ── */
+.dhome__tile .dhome__tile-note--down, .dhome__tile small.dhome__tile-note--down { color: var(--delta-down); }
+
+/* ── the floating helper (`#aiWrap`, `#aiBtn`, `#aiNudge`; design 6348–6349, 6666–6668) ──
+ * The pill: violet into magenta into amber, 2px of white edge, the dress in a
+ * white disc at its left and the microphone in a soft disc at its right. The
+ * tip above it: white, one soft rule, the page on its own line, "Ask ✦". */
+.caih { right: 16px; bottom: 14px; gap: 10px; }
+.caih__fab {
+  height: 54px; padding: 8px 16px 8px 10px; gap: 8px; border: 2px solid rgba(255, 255, 255, .8); border-radius: var(--radius-pill);
+  background: linear-gradient(120deg, var(--pill-ai-from), var(--pill-ai-mid) 55%, var(--pill-ai-to)); color: #ffffff;
+  box-shadow: 0 8px 22px rgba(124, 58, 237, .45); font: 800 12.5px var(--font-serif); letter-spacing: .005em;
+}
+.caih__fab-mark { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--bubble); }
+.caih__fab-mic { flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .18); }
+@media (max-width: 700px) {
+  .caih__fab { width: 54px; padding: 0; }
+  .caih__fab-mic { display: none; }
+}
+.caih__nudge {
+  max-width: 260px; padding: 10px 28px 10px 12px; border: 1px solid var(--rule-soft); border-radius: 14px;
+  background: var(--card); color: var(--ink); font: 400 12.5px/1.45 var(--font-sans); box-shadow: none;
+}
+.caih__nudge-page { display: block; font-weight: 700; }
+.caih__nudge-ask {
+  pointer-events: auto; padding: 0; border: 0; background: none; cursor: pointer;
+  font: 700 12.5px var(--font-sans); color: var(--ask-ink);
+}
+
+/* ── preview36's motion, on transform alone, and only inside a control that
+ * stays put (so a click never waits on a moving target): the research
+ * pill's ✦ turns, the helper's dress sways. ── */
+@keyframes look-cr-spin { to { transform: rotate(360deg); } }
+@keyframes look-ai-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .menubar__research-icon { animation: look-cr-spin 3.2s linear infinite; }
+  .caih__fab-mark { animation: look-ai-sway 2.4s var(--ease) infinite; }
+}
+/* Under reduced motion none of it moves: no turn, no sway, no lift. */
+@media (prefers-reduced-motion: reduce) {
+  .menubar__research-icon, .caih__fab-mark { animation: none; }
+  .nav__tile, .sguide__tile { transition: none; }
+  .nav__item:hover:not(.is-disabled) .nav__tile, .sguide__tile:hover { transform: none; }
+}
+
+/* ── the 📜 Scripts tab (`#scriptTab`): a white tab 38 by 46, its corners round on the page side, one rule, no right edge ── */
+.scrt__tab {
+  width: 38px; height: 46px; border: 1px solid var(--rule); border-right: 0; border-radius: 12px 0 0 12px;
+  background: var(--card); box-shadow: none;
+}
+
+/* ── the phone's menu button: preview36's navy square with its ☰ at the top-left (390px). It stays in the
+ * page's flow rather than over the Menu bar, so nothing under it is covered; its word stays for a screen reader. ── */
+@media (max-width: 767px) {
+  .sidebar__menu {
+    align-self: flex-start; top: 14px; width: 42px; height: 42px; min-height: 42px; margin: 14px 0 0 14px; padding: 0;
+    justify-content: center; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-2);
+  }
+  .sidebar__menu > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}

@@ -8,9 +8,18 @@
  * a slug not in it does not type-check. Never a platform emoji in their place:
  * those differ by operating system, and Windows draws no flags at all.
  *
- * WHERE THEY GO: the Menu bar, the sign-in's "Inside the studio" row, role
- * cards, role-home tiles and empty states — where the teacher's picture puts
- * colour. The sidebar keeps its line icons (`NavIcon`), for calm.
+ * Fifteen more came from the same commit for the look as preview36 draws it
+ * (23–24 November 2026): the emoji its sidebar, top menu, page guides and
+ * floating helper show that the first set lacked — clipboard, coat, compass,
+ * dress, factory, gear, handshake, ice, pencil, printer, rocket,
+ * studio microphone, technologist, triangular ruler and writing hand (the
+ * Default skin tone where an emoji has several) — and four for the menus'
+ * entries: newspaper, memo, balance scale and star.
+ *
+ * WHERE THEY GO: the Menu bar, the sidebar's items (each in a tinted tile, as
+ * preview36 draws them), the sign-in's "Inside the studio" row, role cards,
+ * role-home tiles, page guides and empty states — where the teacher's picture
+ * puts colour.
  *
  * ALWAYS DECORATIVE: `alt=""`, because the label beside it carries the name. An
  * icon that would stand alone needs a visible label or an accessible name on

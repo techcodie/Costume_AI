@@ -99,10 +99,11 @@ import { CostumeAiHelper } from './CostumeAiHelper';
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
-import { MenuBar } from './MenuBar';
+import { MenuBar, MenuTools } from './MenuBar';
 import { VerifyBanner } from './VerifyBanner';
 import { NavIcon } from './NavIcon';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
+import { PageTitles } from './PageTitles';
 import { ScriptsTab } from './ScriptsTab';
 import { SectionGuide } from './SectionGuide';
 import { Sidebar, type SidebarMe } from './Sidebar';
@@ -244,13 +245,17 @@ export async function PageShell({
   const last = item ?? tabName ?? studentItem;
   const next = workspace === 'designer' ? nextOnPath(active) : undefined;
   /*
-   * preview36's section guide, on Designer pages that have help. Not on Scene
-   * Studio or its tabs: those screens are Ritik's, and a band above the
-   * contact sheet would change them from here. The key goes into a CSS
-   * attribute selector, so only a plain key is accepted.
+   * preview36's section guide, on Designer pages that have help, and on every
+   * page of the Students workspace, as preview36 draws one on a student's
+   * Assignments (the look as preview36 draws it, 24 November 2026; a student
+   * page without help takes its title's descriptor as its sentence, as
+   * preview36's `SB_FALLBACK` does). Not on Scene Studio or its tabs: those
+   * screens are Ritik's, and a band above the contact sheet would change them
+   * from here. The key goes into a CSS attribute selector, so only a plain key
+   * is accepted.
    */
-  const guide = !students && help !== undefined && lit !== 'scene' && /^[a-z0-9-]+$/.test(active)
-    ? { title: own?.name ?? litItem?.name ?? '', steps: help.steps }
+  const guide = (students || help !== undefined) && lit !== 'scene' && active !== 'scene' && active !== 'student-scene' && /^[a-z0-9-]+$/.test(active)
+    ? { title: students ? (studentItem ?? 'Students Workspace') : (own?.name ?? litItem?.name ?? ''), steps: help?.steps ?? [] }
     : null;
 
   /* The care strip, its popover and the sidebar's care line, for everyone signed in: a guest's token reaches
@@ -283,7 +288,14 @@ export async function PageShell({
         <div className="pageshell__notices">
           {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
           {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
-          <CareStrip persona={me?.persona ?? null} role={me?.role} />
+          {/* Search, the bell and Help — the app's own — beside preview36's care button, Post a lead and Library rather than in its bar,
+              one group at the row's right end that wraps as a whole (the Students workspace has neither). */}
+          {students ? null : (
+            <div className="pageshell__utils">
+              <MenuTools active={active} />
+              <CareStrip persona={me?.persona ?? null} role={me?.role} />
+            </div>
+          )}
         </div>
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
         <PageCrumbs
@@ -295,10 +307,8 @@ export async function PageShell({
         />
         <header className="page-head pageshell__head">
           <div className="pageshell__titles">
-            <h1 className="page-head__title">{title}</h1>
-            {help === undefined ? null : (
-              <p className="pageshell__purpose" data-testid="page-purpose">{help.purpose}</p>
-            )}
+            {/* preview36's "<name> · <descriptor>" where lib/page-titles.ts lists the route; the page's own title elsewhere. */}
+            <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} />
             <div className="page-head__crumb">{crumb}</div>
           </div>
           {action === undefined && !students ? null : (
