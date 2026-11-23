@@ -10,7 +10,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page, type Response } from '@playwright/test';
 
 import { WEB_ORIGIN } from './ports';
 
@@ -307,6 +307,42 @@ export async function seedWarnedScript(
  * one informative event into a green tick, which is the same shape as a skip
  * counted as a pass.
  */
+/**
+ * THE PAGE CAN ANSWER: its skeleton has gone and its <main> has hydrated.
+ *
+ * Since Prompt 15j every route streams in behind a skeleton, and React 19.2
+ * holds a streamed page back for a moment, so `goto`'s load event no longer
+ * means React is listening. `setInputFiles`, `focus`, `selectOption`,
+ * `pressSequentially` and a one-shot read do not wait for React, and an event
+ * before hydration is lost — a file never uploaded, an option never saved.
+ * Call this after a `goto` or `reload` and before the first of those.
+ * `PageMain` sets `data-page-hydrated`; a page without the shared shell has its own.
+ */
+export async function pageReady(page: Page): Promise<void> {
+  await expect(page.getByTestId('page-loading')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('main#main[data-page-hydrated="true"]')).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * NOT FOUND — AS A STREAMED PAGE CAN SAY IT.
+ *
+ * Since Prompt 15j a route answers with its skeleton before its server parts
+ * are read, so its status line is sent before the page knows the record is
+ * missing. Next then renders the not-found page and marks it `noindex`, and the
+ * status stays 200; its documentation says so. A route that decides before it
+ * streams still answers 404. Either way the page must say not found — never
+ * the record, never "the API is unreachable".
+ */
+export async function expectNotFound(page: Page, response: Response | null, why: string): Promise<void> {
+  await expect(page.getByText('This page could not be found.'), why).toBeVisible();
+  const status = response?.status() ?? 0;
+  if (status !== 404) {
+    expect(status, `${why}: not found is a 404, or a 200 once the page has begun to stream`).toBe(200);
+    // Next writes the tag more than once on a streamed not-found page; at least one is the claim.
+    await expect(page.locator('meta[name="robots"][content*="noindex"]').first(), `${why}: streamed, so marked noindex`).toBeAttached();
+  }
+}
+
 export async function expectBreakdown(page: Page, timeout = 60_000): Promise<void> {
   try {
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout });

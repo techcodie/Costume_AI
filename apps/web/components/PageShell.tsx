@@ -116,6 +116,7 @@ import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { studentItemName } from '../lib/student-nav';
+import { PageMain } from './PageMain';
 import { apiFetch, readSession } from '../lib/proxy';
 import { loadProjectRows } from '../lib/project-profile';
 
@@ -257,7 +258,7 @@ export async function PageShell({
       {students
         ? <StudentNav active={active} />
         : <Sidebar active={active} counts={counts} me={me} plan={usage === null || me?.role === 'guest' ? null : { name: usage.plan.name, colour: usage.plan.colour }} />}
-      <main className="main" id="main" tabIndex={-1}>
+      <PageMain>
         {/* GLOBAL, AND NOT WEAKENED. The shim announces itself on every page
             or it is a lie on the ones it does not. It renders null unless the
             server says the shim is live, so it costs a production build
@@ -306,7 +307,7 @@ export async function PageShell({
         {children}
         {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
         {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
-      </main>
+      </PageMain>
       <VisitRecorder />
       <ToastHost />
       {/* Update 5, Prompt 13c: the 📜 Scripts tab on the right edge of every
