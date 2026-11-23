@@ -113,6 +113,16 @@ test('marketplace: the price sort follows the stored price; ♥ is per person; a
     (${org.orgId}, 'Zardozi lehenga', 950000, 'INR', 'bridal', 'listed', ${org.userId}::uuid)`);
   await page.goto('/marketplace');
   await expect(page.getByTestId('listing')).toHaveCount(3);
+  // preview36's sort opens on "Price: Low to High", and the order follows the stored price from the start.
+  await expect(page.getByTestId('market-sort')).toHaveValue('price_asc');
+  await expect(page.getByTestId('listing').first()).toHaveAttribute('data-price', '120000');
+  // preview36's search: a word typed in narrows the pieces to those it names, and clearing it brings them back.
+  await pageReady(page);
+  await page.getByTestId('market-search').pressSequentially('brocade');
+  await expect(page.getByTestId('listing')).toHaveCount(1);
+  await expect(page.getByTestId('listing')).toHaveAttribute('data-price', '450000');
+  await page.getByTestId('market-search').fill('');
+  await expect(page.getByTestId('listing')).toHaveCount(3);
   await page.getByTestId('market-sort').selectOption('price_asc');
   await expect(page.getByTestId('listing').first()).toHaveAttribute('data-price', '120000');
   await expect(page.getByTestId('listing').last()).toHaveAttribute('data-price', '950000');

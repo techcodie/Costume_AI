@@ -331,10 +331,14 @@ function EnquiryForm({ listing, kind, onDone }: { listing: Listing; kind: 'buy' 
   );
 }
 
+/* preview36's sort, in its order and with its words; the first is what the page opens on, as there. */
+const SORTS = [['price_asc', 'Price: Low to High'], ['price_desc', 'Price: High to Low'], ['newest', 'Newest First']] as const;
+
 export function Marketplace(): React.ReactElement {
   const [listings, setListings] = useState<Listing[] | null>(null);
   const [category, setCategory] = useState('all');
-  const [sort, setSort] = useState('newest');
+  const [sort, setSort] = useState<string>(SORTS[0][0]);
+  const [query, setQuery] = useState('');
   const [selling, setSelling] = useState(false);
   const [enquiry, setEnquiry] = useState<Listing | null>(null);
   const [draft, setDraft] = useState({ title: '', maker: '', material: '', price: '', currency: 'INR', sizes: '', category: 'period', badge: '', description: '' });
@@ -359,14 +363,21 @@ export function Marketplace(): React.ReactElement {
     }
     setSelling(false); setFile(null); setError(null); toast(status === 'listed' ? 'Listed' : 'Saved as a draft'); await load();
   };
+  const q = query.trim().toLowerCase();
+  const shown = (listings ?? []).filter((l) => q === '' || [l.title, l.maker ?? '', l.material ?? '', l.description ?? ''].join(' ').toLowerCase().includes(q));
   return (
     <div className="dhome__stack" data-testid="marketplace">
-      <section className="gmkt__hero">
-        <h2 className="tlib__title">Marketplace</h2>
-        <p className="tprof__muted">Pieces listed by members of this organisation. There is no online payment — an enquiry goes to the seller.</p>
-        <div className="tlib__actions">
-          <button type="button" className="button button--primary button--sm" data-testid="market-sell" onClick={() => setSelling((s) => !s)}>Sell your pieces</button>
-          <Link className="button button--ghost button--sm" href="/marketplace/inbox" data-testid="market-inbox">Enquiries to you</Link>
+      {/* preview36's navy hero (`.mkt-hero`). Its "curated by the CostumeAI team, film-production-tested" was the
+          design's claim and is not the app's: the words say who lists here and how buying works. */}
+      <section className="mpg-mkt__hero">
+        <div className="mpg-mkt__hero-text">
+          <h2 className="mpg-mkt__title">CostumeAI Marketplace</h2>
+          <p className="mpg-mkt__line">One-of-a-kind garments listed by members of your studio — to buy, sell or rent. There is no online payment: an enquiry goes to the seller.</p>
+          <span className="mpg-mkt__badge">✨ Listed by your studio · Enquiries go to the seller · Custom requests open</span>
+        </div>
+        <div className="mpg-mkt__hero-acts">
+          <button type="button" className="mpg-mkt__sell" data-testid="market-sell" onClick={() => setSelling((s) => !s)}>Sell Your Pieces</button>
+          <Link className="mpg-mkt__inbox" href="/marketplace/inbox" data-testid="market-inbox">Enquiries to you</Link>
         </div>
       </section>
       {selling ? (
@@ -394,35 +405,46 @@ export function Marketplace(): React.ReactElement {
         </section>
       ) : null}
       {enquiry === null ? null : <EnquiryForm listing={enquiry} kind="custom" onDone={() => setEnquiry(null)} />}
-      <div className="tlib__toolbar">
-        <div className="tlib__chips" role="group" aria-label="Category">
+      {/* preview36's filter row (`.mkt-filter`): search, the categories, and the sort at the far end. */}
+      <div className="mpg-mkt__filter">
+        <input className="mpg-mkt__search" type="search" placeholder="⌕ Search pieces..." aria-label="Search pieces" value={query}
+          data-testid="market-search" onChange={(e) => setQuery(e.target.value)} />
+        <div className="mpg-mkt__cats" role="group" aria-label="Category">
           {['all', ...Object.keys(CATEGORY_LABEL)].map((c) => (
-            <button key={c} type="button" className={`tlib__chip${category === c ? ' is-current' : ''}`} aria-pressed={category === c} data-testid={`market-chip-${c}`} onClick={() => setCategory(c)}>
+            <button key={c} type="button" className={`mpg-mkt__cat${category === c ? ' is-on' : ''}`} aria-pressed={category === c} data-testid={`market-chip-${c}`} onClick={() => setCategory(c)}>
               {c === 'all' ? 'All' : CATEGORY_LABEL[c]}
             </button>
           ))}
         </div>
-        <select className="pid__select" aria-label="Sort" value={sort} data-testid="market-sort" onChange={(e) => setSort(e.target.value)}>
-          <option value="newest">Newest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option>
+        <select className="mpg-mkt__sort" aria-label="Sort" value={sort} data-testid="market-sort" onChange={(e) => setSort(e.target.value)}>
+          {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
-      {listings === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : listings.length === 0 ? <p className="tlib__empty" data-testid="market-empty">Nothing listed yet.</p> : (
-        <ul className="gmkt__grid">
-          {listings.map((l) => (
-            <li key={l.id} className="gmkt__card" data-testid="listing" data-listing={l.id} data-price={l.priceMinor}>
-              <Link href={hrefFor('listing', l.id)} className="gmkt__image">
-                {l.images[0]?.imageUrl == null ? <Monogram name={l.title} size="fill" /> : <img src={l.images[0].imageUrl} alt={l.title} />}
-                {l.badge === null ? null : <span className="tprof__pill gmkt__badge">{BADGE_LABEL[l.badge] ?? l.badge}</span>}
-              </Link>
-              <div className="tlib__actions">
-                <button type="button" className="button button--ghost button--sm" aria-pressed={l.saved} aria-label={l.saved ? 'Saved — unsave' : 'Save'} data-testid={`save-${l.id}`} onClick={() => { void toggle(l); }}>{l.saved ? '♥' : '♡'}</button>
-                {l.isSeller || l.status !== 'listed' ? null : <button type="button" className="button button--ghost button--sm" data-testid={`custom-${l.id}`} onClick={() => setEnquiry(l)}>Request custom →</button>}
+      {listings === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : listings.length === 0 ? <p className="tlib__empty" data-testid="market-empty">Nothing listed yet.</p>
+        : shown.length === 0 ? <p className="tlib__empty" data-testid="market-no-match">No piece matches.</p> : (
+        <ul className="mpg-mkt__grid">
+          {shown.map((l) => (
+            /* preview36's piece (`.mkt-card`): the picture with the seller's badge, ♥ and "Customize →" (here, Request
+               custom) over it; the title, maker and material; the price in figures and the sizes. */
+            <li key={l.id} className="mpg-mkt__card" data-testid="listing" data-listing={l.id} data-price={l.priceMinor}>
+              <div className="mpg-mkt__img">
+                <Link href={hrefFor('listing', l.id)} className="mpg-mkt__img-link" aria-label={l.title}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a presigned listing picture, not a page asset */}
+                  {l.images[0]?.imageUrl == null ? <Monogram name={l.title} size="fill" /> : <img src={l.images[0].imageUrl} alt={l.title} />}
+                </Link>
+                {l.badge === null ? null : <span className="mpg-mkt__badge-pill">{BADGE_LABEL[l.badge] ?? l.badge}</span>}
+                <button type="button" className="mpg-mkt__wish" aria-pressed={l.saved} aria-label={l.saved ? 'Saved — unsave' : 'Save'} data-testid={`save-${l.id}`} onClick={() => { void toggle(l); }}>{l.saved ? '♥' : '♡'}</button>
+                {l.isSeller || l.status !== 'listed' ? null : <button type="button" className="mpg-mkt__custom" data-testid={`custom-${l.id}`} onClick={() => setEnquiry(l)}>Request custom →</button>}
               </div>
-              <Link href={hrefFor('listing', l.id)}><strong>{l.title}</strong></Link>
-              <span className="tprof__muted">{[l.maker, l.material].filter((x) => x !== null).join(' · ')}</span>
-              <span className="gmkt__price" data-testid={`price-${l.id}`}>{money(l.priceMinor, l.currency)}</span>
-              {l.sizes.length === 0 ? null : <span className="tprof__muted">{l.sizes.join(' · ')}</span>}
-              {l.status === 'listed' ? null : <span className="tprof__pill">{STATUS_LABEL[l.status]}</span>}
+              <div className="mpg-mkt__body">
+                <Link href={hrefFor('listing', l.id)} className="mpg-mkt__name">{l.title}</Link>
+                {l.maker === null && l.material === null ? null : <small>{[l.maker, l.material].filter((x) => x !== null).join(' · ')}</small>}
+                {l.status === 'listed' ? null : <span className="tprof__pill mpg-mkt__status">{STATUS_LABEL[l.status]}</span>}
+              </div>
+              <div className="mpg-mkt__foot">
+                <span className="mpg-mkt__price" data-testid={`price-${l.id}`}>{money(l.priceMinor, l.currency)}</span>
+                {l.sizes.length === 0 ? null : <span className="mpg-mkt__sizes">{l.sizes.join(' ')}</span>}
+              </div>
             </li>
           ))}
         </ul>
