@@ -242,7 +242,7 @@ export function DesignerClients(): React.ReactElement {
         testid="clients-head"
       />
       <div className="pvr-clients__tabs" role="group" aria-label="Which clients">
-        <button type="button" className={`pvr-clients__tab${sub === 'houses' ? ' is-on' : ''}`} aria-pressed={sub === 'houses'} data-testid="clients-sub-houses" onClick={() => setSub('houses')}>
+        <button type="button" className={`pvr-clients__tab${sub === 'houses' ? ' is-on' : ''}`} aria-pressed={sub === 'houses'} data-testid="clients-sub-houses" onClick={() => { setSub('houses'); setAdds(0); }}>
           <i aria-hidden="true">🎬</i> Production Houses {houses === null ? null : <span className="pvr-clients__num">{houses.length}</span>}
         </button>
         <button type="button" className={`pvr-clients__tab${sub === 'personal' ? ' is-on' : ''}`} aria-pressed={sub === 'personal'} data-testid="clients-sub-personal" onClick={() => setSub('personal')}>
