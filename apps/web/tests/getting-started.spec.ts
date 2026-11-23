@@ -1,6 +1,10 @@
 /**
- * A BRAND-NEW ORGANISATION LANDS ON HOME, STARTS THE SAMPLE IN ONE CLICK, AND
- * SEES THE CHECKLIST UPDATE.
+ * A BRAND-NEW ORGANISATION FINDS PRODUCTION HOME ONE TAB FROM WHERE IT LANDS,
+ * STARTS THE SAMPLE IN ONE CLICK, AND SEES THE CHECKLIST UPDATE.
+ *
+ * Since navigation followed preview36, a designer lands on Designer House
+ * (preview36's `designer-house` home), and Production Home — the page with
+ * the three steps and the checklist — is Designer House's tab.
  *
  * Fresh org per test — `CLAUDE.md`: a fresh org is its own test surface, and
  * this is exactly the page a fresh org sees first. Rows are found by their
@@ -21,6 +25,8 @@ test.describe('first run', () => {
     await useSession(context, org);
 
     await page.goto('/');
+    await expect(page).toHaveURL(/\/designer$/);
+    await page.getByTestId('designer-entry-home').click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByTestId('home-lede')).toBeVisible();
     await expect(page.getByTestId('home-steps').locator('li')).toHaveCount(3);

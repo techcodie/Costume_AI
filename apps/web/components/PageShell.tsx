@@ -34,7 +34,8 @@
  *   `NoSessionPrint` instead, which refuses WITHOUT rendering a password field
  *   — a sheet meant for printing must not put one on paper.
  *
- *   `/`. A redirect to Home (`/dashboard`) with no chrome and no session branch.
+ *   `/`. A redirect to the signed-in role's home (lib/role-nav.ts `homeFor`)
+ *   with no chrome; signed out, to the sign-in.
  *
  *   THE CRUMB'S CONTENT. It is a prop, not a computed value, because it carries
  *   real per-page state: `NOT SIGNED IN`, `COULD NOT BE READ`, `NO SCRIPT YET`,
@@ -68,8 +69,9 @@
  * ── WHAT EVERY PAGE NOW GETS FROM HERE ──
  *
  * A skip-to-content link; the design's Menu bar (Designer pages), with Search
- * and Help at its right end; the Students / Designer corner button;
- * breadcrumbs (Back, then Production › Section › Item); one line under the
+ * and Help at its right end; the Designer Workspace corner button inside the
+ * Students workspace (preview36 removed the Students one from Designer pages,
+ * layer 24); breadcrumbs (Back, then Production › Section › Item); one line under the
  * title saying what the page is for (`lib/help.ts`, by the same key as
  * `active`); a slot for the page's ONE primary button; on pages along the main
  * path, a "Next step →" link; and the toast that confirms every save
@@ -115,6 +117,7 @@ import type { CareState } from '../lib/care';
 import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath, sidebarKeyFor, type NavCounts } from '../lib/nav';
+import { sidebarFor } from '../lib/role-nav';
 import { studentItemName } from '../lib/student-nav';
 import { PageMain } from './PageMain';
 import { apiFetch, readSession } from '../lib/proxy';
@@ -226,7 +229,11 @@ export async function PageShell({
    */
   const own = navItem(active);
   const lit = sidebarKeyFor(active);
-  const litItem = lit === undefined ? undefined : navItem(lit);
+  /* The section is named as this account's sidebar names it ("Productions" for a production house's portal). */
+  const roleName = lit === undefined ? undefined
+    : sidebarFor(me?.persona, me?.role).flatMap((g) => g.items).find((i) => i.key === lit)?.name;
+  const litNamed = lit === undefined ? undefined : navItem(lit);
+  const litItem = litNamed === undefined || roleName === undefined ? litNamed : { ...litNamed, name: roleName };
   const parent = litItem ?? own;
   const sec = section ?? (students
     ? { name: 'Students', href: '/students' }
@@ -283,8 +290,8 @@ export async function PageShell({
           production={production}
           section={sec}
           item={last}
-          workspaceRoot={students ? '/students' : '/dashboard'}
-          aside={<CornerSwitch workspace={workspace} />}
+          workspaceRoot={students ? '/students' : '/'}
+          aside={students ? <CornerSwitch workspace={workspace} /> : undefined}
         />
         <header className="page-head pageshell__head">
           <div className="pageshell__titles">

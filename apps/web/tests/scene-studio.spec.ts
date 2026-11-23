@@ -553,10 +553,11 @@ test.describe('navigation', () => {
     await expect(reports).toHaveAttribute('data-built', 'true');
     await expect(reports).toHaveAttribute('href', '/reports');
 
-    // Embroidery Studio is in the Menu bar's Create now, not the rail.
+    // Embroidery Studio is a tab of Design & styling now (navigation as preview36), not the rail or the Menu bar.
     await expect(page.getByTestId('nav-embroidery')).toHaveCount(0);
     await page.getByTestId('menu-create').click();
-    await expect(page.getByTestId('menu-entry-embroidery')).toHaveAttribute('href', '/embroidery');
+    await expect(page.getByTestId('designer-entry-styling')).toHaveAttribute('href', '/designer/styling');
+    await expect(page.getByTestId('menu-entry-embroidery')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     /*

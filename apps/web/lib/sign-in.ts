@@ -40,8 +40,8 @@ export const ROLE_LOOK: Readonly<Record<string, { icon: FluentName; tone: string
  * the HTML's section banner where that sentence is true (lib/section-banners,
  * D42), else the page's own purpose line (lib/help.ts). Choosing one lights
  * the roles that use it, read from what each role sees (lib/role-nav.ts's
- * ROLE_NAV, where a designer sees everything): `keys` are the nav keys of
- * the area's pages.
+ * lists, where a designer sees everything): `keys` are the nav keys of the
+ * area's pages.
  */
 export interface StudioArea { key: string; label: string; icon: FluentName; tip: string; keys: readonly string[]; gold?: boolean }
 

@@ -17,15 +17,16 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { GROUPS, PORTAL_GROUP } from '../lib/nav';
-import { EVERY_ROLE_TOOLS, visibleNavKeys } from '../lib/role-nav';
+import { EVERY_ROLE_TOOLS, sidebarFor } from '../lib/role-nav';
 import { pageReady, seedOrg, type Seeded } from './fixtures';
 import { browserFor, guestOf, memberOf } from './journeys/people';
 import { withOwner } from './moodboard-helpers';
 
 /** The API's sentence for a guest outside the allowlist (apps/api/src/auth/guests.ts GUEST_REFUSED). */
 const GUEST_REFUSED = 'This part of the studio is not open to your role on this production.';
-const DRAWN = new Set([...GROUPS.flatMap((g) => g.items.map((i) => i.key)), ...PORTAL_GROUP.items.map((i) => i.key)]);
+/** The keys a sidebar draws for this account, from lib/role-nav.ts — never a copy. */
+const drawnFor = (persona: string, membershipRole: string): string[] =>
+  sidebarFor(persona, membershipRole).flatMap((g) => g.items.map((i) => i.key)).sort();
 
 async function character(org: Seeded): Promise<string> {
   return withOwner(async (sql) => (await sql<{ id: string }[]>`
@@ -62,7 +63,7 @@ test.describe('a guest is offered only what a guest can use', () => {
     test(`a ${persona} guest: every sidebar link opens, and nothing the API refuses is offered`, async ({ browser }) => {
       const org = await seedOrg(`guest-${persona}`);
       const who = await guestOf(org, { name: `Guest ${persona}`, persona, role, characterId: role === 'cast' ? await character(org) : null });
-      const expected = [...(visibleNavKeys(persona, 'guest') ?? [])].filter((k) => DRAWN.has(k)).sort();
+      const expected = drawnFor(persona, 'guest');
       expect(expected, 'a guest with nothing to open').toContain('discussion');
       const { page, close } = await browserFor(browser, who);
       try {
@@ -173,7 +174,7 @@ test('a role with a studio of its own has the four every role gets, and each ope
   try {
     await page.goto('/home');
     await pageReady(page);
-    const expected = [...(visibleNavKeys('production', 'designer') ?? [])].filter((k) => DRAWN.has(k)).sort();
+    const expected = drawnFor('production', 'designer');
     const links = await sidebarLinks(page, expected.length);
     const tools = links.filter((l) => (EVERY_ROLE_TOOLS as readonly string[]).includes(l.key));
     expect(tools.map((l) => l.key).sort()).toEqual([...EVERY_ROLE_TOOLS].sort());

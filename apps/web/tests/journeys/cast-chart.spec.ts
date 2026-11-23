@@ -10,7 +10,8 @@
  *   1. The designer invites a cast member for a character, from the
  *      character's page.
  *   2. As the cast member: sign up from the invitation link, land on their
- *      home, and open their cast portal and My measurements from the sidebar.
+ *      cast portal (their home, as preview36 has it), and open it and My
+ *      measurements from the sidebar.
  *   3. Share their chart for this production with the costume team.
  *   4. As the designer: the character's Measurements & body tab shows
  *      "<Actor>'s own chart" beside the team's; Copy it in, and the team's
@@ -78,8 +79,9 @@ test('J.3 an actor’s own chart: invited, signed up, shared, copied into the te
     await expect(actor.page.getByTestId('account-name')).toHaveValue('Ana Marsh');
     await actor.page.getByTestId('account-password').pressSequentially(PASSWORD);
     await actor.page.getByTestId('sign-up-submit').click();
-    await expect(actor.page).toHaveURL(/\/home$/, { timeout: 30_000 });
-    await expect(actor.page.getByTestId('home')).toHaveAttribute('data-persona', 'cast');
+    // An actor lands on their own projects: preview36's cast home is `cast-portal` (navigation as preview36).
+    await expect(actor.page).toHaveURL(/\/portal\/cast$/, { timeout: 30_000 });
+    await expect(actor.page.getByTestId('nav-portal-cast')).toHaveAttribute('aria-current', 'page');
 
     // Their cast portal, from the sidebar: the production, and the character they play.
     await actor.page.getByTestId('nav-portal-cast').click();

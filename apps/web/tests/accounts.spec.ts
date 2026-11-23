@@ -5,10 +5,13 @@
  *
  *   - each of the five roles that get their own studio signs up from
  *     /sign-in — the role chosen, every field typed key by key — lands on its
- *     home, and its sidebar draws exactly that role's sections (as a set);
+ *     preview36 home (HOMES below), and its sidebar draws exactly that role's
+ *     list, in its order (lib/role-nav.ts; preview36-sidebar.spec holds that
+ *     list to the rendered preview);
  *   - the confirmation mail arrives in Mailpit and its link confirms the email
  *     (the banner goes);
- *   - signing out ends the session, and signing in again opens the same home;
+ *   - signing out ends the session, and signing in again — with no `next` —
+ *     opens the same home;
  *   - cast, crew and a director are invited by a designer, sign up from the
  *     mailed link with the invitation's role and email, and land on their home
  *     with their own navigation.
@@ -18,30 +21,50 @@
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { GROUPS, PORTAL_GROUP, WORKSHOP_GROUP } from '../lib/nav';
-import { visibleNavKeys } from '../lib/role-nav';
+import { GROUPS } from '../lib/nav';
+import { sidebarFor } from '../lib/role-nav';
 import { withOwner } from './moodboard-helpers';
 
 const PASSWORD = 'tissue silk organza 2026';
 const MAILPIT = `http://localhost:${process.env['MAILPIT_UI_PORT'] ?? '8025'}`;
 const SIDEBAR_KEYS = new Set(GROUPS.flatMap((g) => g.items.map((i) => i.key)));
-/** A role with a portal also draws PORTAL_GROUP (Update 5, Prompt 8), and a tailor's own account WORKSHOP_GROUP (D34);
- *  a designer draws neither, so its count is still SIDEBAR_KEYS.size. */
-const DRAWN_KEYS = new Set([...SIDEBAR_KEYS, ...PORTAL_GROUP.items.map((i) => i.key), ...WORKSHOP_GROUP.items.map((i) => i.key)]);
 
 /**
- * What a role's sidebar draws, as far as the sidebar holds them: read from lib/role-nav.ts, never a copy.
- * An owner of their own studio sees their role's sections, everyone's and the four every role gets; a
- * guest sees only what a guest's token can use (preview36 completion).
+ * WHERE EACH ROLE LANDS — preview36's `ROLE_DEFS[role].home` as its last layers leave it (design
+ * 15040–15082, then 15602 for the tailor and 16410 for the student), as the app's pages, with the
+ * sidebar item lit there (a student's landing is a page of the Students workspace, whose own rail
+ * marks it). Written out here, not read from lib/role-nav.ts, so a changed home is reviewed here.
+ */
+const HOMES: Record<string, { path: RegExp; lit: string }> = {
+  designer: { path: /\/designer$/, lit: 'nav-designer' },
+  production: { path: /\/portal\/house$/, lit: 'nav-portal-house' },
+  tailor: { path: /\/tailor\/open$/, lit: 'nav-tailor-desk' },
+  freelancer: { path: /\/home$/, lit: 'nav-role-home' },
+  student: { path: /\/students\/assignments$/, lit: 'student-nav-student-assignments' },
+  cast: { path: /\/portal\/cast$/, lit: 'nav-portal-cast' },
+  crew: { path: /\/home$/, lit: 'nav-role-home' },
+  director: { path: /\/portal\/reviews$/, lit: 'nav-portal-reviews' },
+};
+
+async function landsHome(page: Page, persona: string): Promise<void> {
+  const home = HOMES[persona];
+  if (home === undefined) throw new Error(`no home written for ${persona}`);
+  await expect(page).toHaveURL(home.path, { timeout: 30_000 });
+  await expect(page.getByTestId(home.lit), `${persona} lands on their home`).toHaveAttribute('aria-current', 'page');
+}
+
+/**
+ * What a role's sidebar draws, in its order: read from lib/role-nav.ts, never a copy. An owner of their
+ * own studio sees their role's whole list; a guest sees only what a guest's token can use.
  */
 const expectedSidebar = (persona: string, membershipRole: 'owner' | 'guest'): string[] =>
-  [...(visibleNavKeys(persona, membershipRole) ?? [])].filter((k) => DRAWN_KEYS.has(k)).sort();
+  sidebarFor(persona, membershipRole).flatMap((g) => g.items.map((i) => i.key));
 
 async function sidebarKeys(page: Page): Promise<string[]> {
   const nav = page.locator('nav.nav__groups [data-testid^="nav-"]');
   await expect(nav.first()).toBeVisible();
   const ids = await nav.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid') ?? ''));
-  return [...new Set(ids.map((id) => id.replace(/^nav-/, '')).filter((k) => !k.includes('-count') && !k.startsWith('group')))].filter((k) => DRAWN_KEYS.has(k)).sort();
+  return ids.map((id) => id.replace(/^nav-/, ''));
 }
 
 /** The link in the newest mail of a kind to an address, as Mailpit received it. */
@@ -81,7 +104,9 @@ async function signUp(page: Page, persona: string, email: string, firstAnswer: s
   await first.pressSequentially(firstAnswer);
   await expect(first).toHaveValue(firstAnswer);
   await page.getByTestId('sign-up-submit').click();
-  await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
+  await landsHome(page, persona);
+  // Home keeps the account's role and answers, whatever the landing.
+  await page.goto('/home');
   await expect(page.getByTestId('home')).toHaveAttribute('data-persona', persona);
 }
 
@@ -109,13 +134,14 @@ test.describe('accounts for the eight roles', () => {
           await page.getByTestId('account-password').pressSequentially(PASSWORD);
           await page.locator('[data-testid="account-answer"][data-question="skill"]').selectOption({ index: 1 });
           await page.getByTestId('sign-up-submit').click();
-          await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
+          await landsHome(page, persona);
         } else {
           await signUp(page, persona, email, answer);
           await expect(page.getByTestId('home-answer').first()).toContainText(answer);
         }
 
-        // What this role sees.
+        // What this role sees, read where every role has the shared sidebar (a student lands in the Students workspace).
+        await page.goto('/home');
         if (persona === 'designer') expect((await sidebarKeys(page)).length).toBe(SIDEBAR_KEYS.size);
         else await expect.poll(() => sidebarKeys(page)).toEqual(expectedSidebar(persona, 'owner'));
 
@@ -133,7 +159,9 @@ test.describe('accounts for the eight roles', () => {
         await expect(page).toHaveURL(/\/sign-in/);
         await page.goto('/home');
         await expect(page.getByTestId('no-session')).toBeVisible();
-        await page.goto('/sign-in?next=%2Fhome');
+        // Signed out, `/` is the sign-in; with no `next`, signing in opens the role's own home.
+        await page.goto('/');
+        await expect(page).toHaveURL(/\/sign-in$/);
         // The roles come first since Prompt 18; the account, not the card, decides where it lands.
         await hydratedForm(page, 'roles');
         await page.locator(`[data-testid="account-role"][data-role="${persona}"]`).click();
@@ -141,7 +169,8 @@ test.describe('accounts for the eight roles', () => {
         await page.getByTestId('sign-in-email').pressSequentially(email);
         await page.getByTestId('sign-in-password').pressSequentially(PASSWORD);
         await page.getByTestId('sign-in-submit').click();
-        await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
+        await landsHome(page, persona);
+        await page.goto('/home');
         await expect(page.getByTestId('home')).toHaveAttribute('data-persona', persona);
       } finally {
         await close();
@@ -181,12 +210,13 @@ test.describe('accounts for the eight roles', () => {
           await guest.page.getByTestId('account-name').pressSequentially('Vee Menon');
           await guest.page.getByTestId('account-password').pressSequentially(PASSWORD);
           await guest.page.getByTestId('sign-up-submit').click();
-          await expect(guest.page).toHaveURL(/\/home$/, { timeout: 30_000 });
-          await expect(guest.page.getByTestId('home')).toHaveAttribute('data-persona', persona);
+          await landsHome(guest.page, persona);
           // Every guest role has a portal now, so the sidebar is never empty; polled, because it
           // is drawn before the account's role arrives (a one-shot read could see the full list).
           expect(expectedSidebar(persona, 'guest').length).toBeGreaterThan(0);
           await expect.poll(() => sidebarKeys(guest.page)).toEqual(expectedSidebar(persona, 'guest'));
+          await guest.page.goto('/home');
+          await expect(guest.page.getByTestId('home')).toHaveAttribute('data-persona', persona);
         } finally {
           await guest.close();
         }
