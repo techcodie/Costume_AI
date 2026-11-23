@@ -2000,13 +2000,13 @@ main.main { view-transition-name: look-page; }
   .sguide, .sguide--banner { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "title line acts tiles"; }
   .sguide__tiles { display: flex; }
 }
+/* On a phone, as preview36 draws it at 390px: the name and its sentence (cut to the row) first, Ask and Hide on a row of their own. */
 @media (max-width: 767px) {
   .sguide, .sguide--banner {
-    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title acts" "line line";
-    row-gap: 2px; padding: 8px 8px 10px 14px; border-radius: var(--radius-card);
+    grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "title line" "acts acts"; row-gap: 8px; padding: 8px 14px;
   }
-  /* "✦ Ask" on a phone, so the page's name keeps its room; the link's text is still the whole label. */
-  .sguide__ask-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sguide__title { white-space: nowrap; }
+  .sguide__line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: none; }
 }
 
 /* ── a KPI line that says things went the wrong way: preview36's `.delta.down`, in rust ── */
