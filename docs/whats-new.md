@@ -9,6 +9,14 @@ lines.
 
 ## November 2026
 
+- Designer House looks as the approved design draws it: four tabs — Overview, Projects, Team hierarchy and AI Research. The Overview opens with a greeting that counts what is waiting for you, your active projects, pending vendor invoices and unanswered tailor chats, then an "Ask Costume AI" bar that asks the research on the AI Research tab, four tiles (Active Projects, Cast & Characters, Open POs and This Month Revenue from sales bills sent or paid), Jump to and Recent Activity. Production Home opens from the projects strip.
+- Designer House's AI Research tab holds Costume AI Research itself and your private research notes, with the quick note at the head of the list.
+- Projects shows each production as a card with its type, house, designer, characters and scenes, and looks approved, with Hierarchy and Open studio; switching, renaming, status, cover and scripts are under Manage productions.
+- Tailor Requests always shows its Gallery tab; with no workshop chosen it asks whose catalogue to open. Coming up folds into one line at the head of the Requests tab.
+- Video transcription has one row to add a video, with the folder a new transcript is saved in, above its Videos and Transcripts tabs, which show their counts.
+- The Characters library has a gender filter in one control, each card shows the gender mark and the name over the picture, and an "Add New Character" tile ends the grid.
+- 3D design & styling turns the try-on figure to the front, the side and the back, and says it is a figure drawn from three sides, not a 3D render.
+- My Canvas, the Pinterest board, Made to measure, the Tech pack creator, the Measurements library, Mood board, Size Universe, the Discussion room, Sizes & Measurements and Budgeting take the approved design's headings, layout and labels.
 - Designer House's Recent activity shows the latest eight events, with See all for the rest and Show fewer to go back; its dates are in the same type as the text.
 - A character's Overview no longer repeats the name, scenes and costumes shown above its tabs. How many scenes the character speaks in, how many they are only heard in, and the other names the script prints for them now head the Appearances list.
 - A workshop's page has one way back, its breadcrumb; the second "Back to Tailor Network" link under it is gone.
