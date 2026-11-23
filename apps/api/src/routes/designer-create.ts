@@ -9,13 +9,25 @@
  *
  * Moodboards, measurements and the people themselves are read and written
  * through the routes that already own them; nothing here duplicates them.
+ *
+ * ── SENDING A TECH PACK TELLS SOMEBODY ──
+ *
+ * preview36 (8711–8775): "send a Tech Pack request to Admin". Sending — on
+ * create, or a draft's own Send — writes a bell notification for the person
+ * the pack is assigned to; with nobody assigned, for the studio's owners and
+ * admins (the design's "Admin"). The response names exactly the people a row
+ * was written for (`told`), so the screen's confirmation can say who was told,
+ * and says so when that is nobody. "Needs you" lists the pack for the same
+ * people until it is put in review (routes/needs-me.ts, `techpacks`).
  */
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import type { EventBus } from '../events.js';
 import { UUID, readFields, registerLibrary, unknownFields, type Field, type LibrarySpec } from '../library.js';
 import { paletteFor } from '../images/palette.js';
-import type { OrgTx } from '../org-context.js';
+import { notifyUsers } from '../notify.js';
+import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 
 const GARMENTS = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const;
@@ -192,6 +204,46 @@ async function refsOk(tx: OrgTx, values: ReadonlyMap<string, unknown>, projectId
   return null;
 }
 
+/** Who a send reached: the assignee, or the studio's owners and admins when nobody is assigned. */
+export interface Told { audience: 'assignee' | 'admins'; people: { id: string; name: string }[] }
+
+export interface TellOptions { events: EventBus | null; publicUrl: string }
+
+const PRIORITY_WORD: Record<string, string> = { priority: 'priority', urgent: 'urgent' };
+
+/**
+ * Write the bell notification for a pack that has just been sent, and say who
+ * it reached. The sender is never told about their own send (notifyUsers
+ * leaves them out), so a pack assigned to its sender reaches nobody — and the
+ * answer says so rather than claiming a delivery. A disabled owner or admin is
+ * not told; an assignee was checked to be a member when they were assigned.
+ */
+async function tellSent(
+  tx: OrgTx, m: Membership, options: TellOptions,
+  pack: { id: string; title: string; assignedTo: string | null; priority: string },
+): Promise<Told> {
+  const audience = pack.assignedTo === null ? 'admins' : 'assignee';
+  const people = pack.assignedTo === null
+    ? await tx<{ id: string; name: string }[]>`
+        select u.id, coalesce(nullif(btrim(u.display_name), ''), u.email) as name
+        from memberships ms join users u on u.id = ms.user_id
+        where ms.role in ('owner', 'admin') and ms.user_id <> ${m.userId}::uuid and not app.user_disabled(ms.user_id)
+        order by lower(coalesce(nullif(btrim(u.display_name), ''), u.email)), u.id`
+    : await tx<{ id: string; name: string }[]>`
+        select u.id, coalesce(nullif(btrim(u.display_name), ''), u.email) as name
+        from users u where u.id = ${pack.assignedTo}::uuid and u.id <> ${m.userId}::uuid`;
+  const [me] = await tx<{ name: string }[]>`
+    select coalesce(nullif(btrim(display_name), ''), email) as name from users where id = ${m.userId}::uuid`;
+  const urgency = PRIORITY_WORD[pack.priority];
+  await notifyUsers(tx, m, options.events, options.publicUrl, people.map((p) => p.id), {
+    kind: 'tech-pack',
+    title: audience === 'assignee' ? `Tech pack for you: ${pack.title}` : `Tech pack for the studio: ${pack.title}`,
+    body: `${me?.name ?? 'A teammate'} sent it${urgency === undefined ? '' : ` (${urgency})`}.`,
+    link: `/designer/tech-packs/${pack.id}/print`,
+  });
+  return { audience, people };
+}
+
 type ItemRef = { moodboardImageId: string } | { libraryItemId: string };
 
 function readItemRef(raw: unknown): ItemRef | string {
@@ -226,7 +278,7 @@ async function addItem(tx: OrgTx, orgId: string, userId: string, packId: string,
   return null;
 }
 
-export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
+export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage, tell: TellOptions): void {
   for (const spec of [ACTOR_REFS, CLIENT_REFS, STYLING]) registerLibrary(app, orgRoute, storage, spec);
 
   /** This production's palette, for the styling preview's swatches. Null when none is set. */
@@ -314,7 +366,12 @@ export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteW
       if (missing !== null) return reply.code(404).send({ error: missing });
     }
     const [created] = await readPacks(tx, storage, 't.id = $1::uuid', [pack.id]);
-    return reply.code(201).send({ pack: created });
+    if (created === undefined) throw new Error('impossible: the tech pack just inserted could not be read');
+    if (!send) return reply.code(201).send({ pack: created });
+    const told = await tellSent(tx, membership, tell, {
+      id: pack.id, title: created['title'] as string, assignedTo: (created['assignedTo'] as string | null) ?? null, priority: created['priority'] as string,
+    });
+    return reply.code(201).send({ pack: created, told });
   }));
 
   app.get('/v1/tech-packs/:id', orgRoute(async ({ tx, request, reply }) => {
@@ -326,7 +383,7 @@ export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteW
     return { pack, sheet };
   }));
 
-  app.patch('/v1/tech-packs/:id', orgRoute(async ({ tx, request, reply }) => {
+  app.patch('/v1/tech-packs/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'tech pack id must be a uuid' });
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -346,13 +403,20 @@ export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteW
       }
       if (pack.status === 'draft') read.values.set('sent_at', new Date().toISOString());
     }
+    const sending = pack.status === 'draft' && status === 'sent';
     const sets: string[] = [];
     const values: unknown[] = [];
     for (const [c, v] of read.values) { values.push(v); sets.push(`"${c}" = $${values.length}`); }
     values.push(id);
     await tx.unsafe(`update tech_packs set ${sets.join(', ')}, updated_at = now() where id = $${values.length}::uuid`, values as never[]);
     const [updated] = await readPacks(tx, storage, 't.id = $1::uuid', [id]);
-    return { pack: updated };
+    if (updated === undefined) throw new Error('impossible: the tech pack just updated could not be read');
+    if (!sending) return { pack: updated };
+    // A draft's own Send tells the same people a send on create does, after the update so a reassignment in this request counts.
+    const told = await tellSent(tx, membership, tell, {
+      id, title: updated['title'] as string, assignedTo: (updated['assignedTo'] as string | null) ?? null, priority: updated['priority'] as string,
+    });
+    return { pack: updated, told };
   }));
 
   /** Only a draft is deleted. A sent pack is a record that somebody was asked to make something. */

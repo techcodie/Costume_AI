@@ -8971,6 +8971,109 @@ describe('the operations console (0133): every CHECK refuses its bad row, by nam
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0134 — Billing's create forms (preview36 completion, Operations & money)
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe("billing's create forms (0134): every CHECK refuses its bad row, by name", () => {
+  let vendorId = '';
+  let billId = '';
+  let mailId = '';
+  beforeAll(async () => {
+    const [v] = await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${ORG}, 'Needle Row (0134)', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    const [h] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${ORG}, 'Lantern Pictures (0134)', ${userId}) returning id`;
+    const [b] = await sql<{ id: string }[]>`
+      insert into sales_bills (org_id, production_house_id, issued_on, currency, created_by) values (${ORG}, ${h?.id ?? ''}, '2026-11-01', 'INR', ${userId}) returning id`;
+    billId = b?.id ?? '';
+    const [m] = await sql<{ id: string }[]>`
+      insert into mail_outbox (org_id, to_email, subject, text_body, kind, created_by)
+      values (${ORG}, 'accounts@lantern.test', 'Bill', 'The bill.', 'notify', ${userId}) returning id`;
+    mailId = m?.id ?? '';
+  });
+
+  const expense = (over: Record<string, unknown>) => () => {
+    const r = { place: null, vendor_name: 'Stall 14', purpose: null, category: 'Trims', quantity: null, amount_minor: 34000, currency: 'INR',
+      paid_by: 'Cash', description: null, project_id: projectId, scene_key: null, character_id: null, ...over };
+    return sql`
+      insert into cash_expenses (org_id, spent_on, place, vendor_name, purpose, category, quantity, amount_minor, currency, paid_by,
+        description, project_id, scene_key, character_id, created_by)
+      values (${ORG}, '2026-11-10', ${r.place as string | null}, ${r.vendor_name as string}, ${r.purpose as string | null},
+        ${r.category as string}, ${r.quantity as string | null}, ${r.amount_minor as number}, ${r.currency as string}, ${r.paid_by as string},
+        ${r.description as string | null}, ${r.project_id as string | null}, ${r.scene_key as string | null}, ${r.character_id as string | null}, ${userId})`;
+  };
+
+  it('a cash expense: a whole row goes in, and each bad one is refused by the constraint that owns it', async () => {
+    await expect(expense({ place: 'A market, Mumbai', purpose: 'Trims for the gown', quantity: '2.5', scene_key: 'p:abc123', character_id: characterId })()).resolves.toBeDefined();
+    await expectCheckViolation('cash_expenses_place_usable', expense({ place: ' ' }));
+    await expectCheckViolation('cash_expenses_vendor_name_usable', expense({ vendor_name: '  ' }));
+    await expectCheckViolation('cash_expenses_purpose_usable', expense({ purpose: '' }));
+    await expectCheckViolation('cash_expenses_category_valid', expense({ category: 'Catering' }));
+    await expectCheckViolation('cash_expenses_quantity_positive', expense({ quantity: '0' }));
+    await expectCheckViolation('cash_expenses_amount_non_negative', expense({ amount_minor: -1 }));
+    await expectCheckViolation('cash_expenses_currency_shape', expense({ currency: 'rs' }));
+    // The design's expense form offers Cash, UPI, Card and Company account — not a bank transfer.
+    await expectCheckViolation('cash_expenses_paid_by_valid', expense({ paid_by: 'Bank transfer' }));
+    await expectCheckViolation('cash_expenses_description_usable', expense({ description: ' ' }));
+    // A scenes row id is exactly what a re-parse destroys: refused.
+    await expectCheckViolation('cash_expenses_scene_key_is_derived', expense({ scene_key: sceneId }));
+    await expectCheckViolation('cash_expenses_tag_has_production', expense({ project_id: null, scene_key: 'p:abc123' }));
+    await expectCheckViolation('cash_expenses_tag_has_production', expense({ project_id: null, character_id: characterId }));
+  });
+
+  const voucher = (over: Record<string, unknown>) => () => {
+    const r = { paid_to: 'Auto-rickshaw, fabric run', amount_minor: 6500, currency: 'INR', pay_mode: 'Cash', purpose: 'Auto fare; no bill is given',
+      approved_by: null, project_id: projectId, scene_key: null, character_id: null, ...over };
+    return sql`
+      insert into cash_vouchers (org_id, paid_on, paid_to, amount_minor, currency, pay_mode, purpose, approved_by, project_id, scene_key, character_id, created_by)
+      values (${ORG}, '2026-11-09', ${r.paid_to as string}, ${r.amount_minor as number}, ${r.currency as string}, ${r.pay_mode as string},
+        ${r.purpose as string}, ${r.approved_by as string | null}, ${r.project_id as string | null}, ${r.scene_key as string | null},
+        ${r.character_id as string | null}, ${userId})`;
+  };
+
+  it('a voucher with no bill: a whole row goes in, and each bad one is refused by name', async () => {
+    await expect(voucher({ approved_by: 'Lead Designer', character_id: characterId })()).resolves.toBeDefined();
+    await expectCheckViolation('cash_vouchers_paid_to_usable', voucher({ paid_to: ' ' }));
+    await expectCheckViolation('cash_vouchers_amount_non_negative', voucher({ amount_minor: -5 }));
+    await expectCheckViolation('cash_vouchers_currency_shape', voucher({ currency: 'INRS' }));
+    // The voucher's modes are Cash, UPI, Card and Bank transfer.
+    await expectCheckViolation('cash_vouchers_pay_mode_valid', voucher({ pay_mode: 'Company account' }));
+    await expectCheckViolation('cash_vouchers_purpose_usable', voucher({ purpose: '' }));
+    await expectCheckViolation('cash_vouchers_approved_by_usable', voucher({ approved_by: ' ' }));
+    await expectCheckViolation('cash_vouchers_scene_key_is_derived', voucher({ scene_key: 'scene 4' }));
+    await expectCheckViolation('cash_vouchers_tag_has_production', voucher({ project_id: null, character_id: characterId }));
+  });
+
+  const order = (over: Record<string, unknown>) => () => {
+    const r = { vendor_id: null, party_name: 'R. Iyer', issued_to: 'freelancer', issued_category: null, scene_key: null, ...over };
+    return sql`
+      insert into purchase_orders (org_id, project_id, vendor_id, title, issued_to, issued_category, party_name, scene_key, ordered_on, currency, created_by)
+      values (${ORG}, ${projectId}, ${r.vendor_id as string | null}, 'Hand embroidery', ${r.issued_to as string | null},
+        ${r.issued_category as string | null}, ${r.party_name as string | null}, ${r.scene_key as string | null}, '2026-11-05', 'INR', ${userId})`;
+  };
+
+  it('a purchase order is to a workshop or to a named party — exactly one — and names a category only when issued to one', async () => {
+    await expect(order({})()).resolves.toBeDefined();
+    await expect(order({ vendor_id: vendorId, party_name: null, issued_to: null })()).resolves.toBeDefined();
+    await expect(order({ issued_to: 'category', issued_category: 'Jewellers' })()).resolves.toBeDefined();
+    await expectCheckViolation('purchase_orders_counterparty_is_one', order({ vendor_id: vendorId }));
+    await expectCheckViolation('purchase_orders_counterparty_is_one', order({ party_name: null }));
+    await expectCheckViolation('purchase_orders_counterparty_is_one', order({ issued_to: null }));
+    await expectCheckViolation('purchase_orders_counterparty_is_one', order({ party_name: '  ' }));
+    await expectCheckViolation('purchase_orders_issued_to_valid', order({ issued_to: 'cousin' }));
+    await expectCheckViolation('purchase_orders_category_named', order({ issued_to: 'category' }));
+    await expectCheckViolation('purchase_orders_category_named', order({ issued_category: 'Jewellers' }));
+    await expectCheckViolation('purchase_orders_scene_key_is_derived', order({ scene_key: sceneId }));
+  });
+
+  it('a bill’s send names an address', async () => {
+    const send = (to: string) => () => sql`
+      insert into sales_bill_sends (org_id, sales_bill_id, mail_id, to_email, created_by) values (${ORG}, ${billId}, ${mailId}, ${to}, ${userId})`;
+    await expect(send('accounts@lantern.test')()).resolves.toBeDefined();
+    await expectCheckViolation('sales_bill_sends_to_shape', send('not an address'));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -11707,6 +11810,17 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'video_folders_client_id_usable',
       'video_folders_name_usable',
       'video_folders_position_non_negative',
+      // 0134 — Billing's create forms (preview36 completion).
+      'cash_expenses_place_usable', 'cash_expenses_vendor_name_usable', 'cash_expenses_purpose_usable',
+      'cash_expenses_category_valid', 'cash_expenses_quantity_positive', 'cash_expenses_amount_non_negative',
+      'cash_expenses_currency_shape', 'cash_expenses_paid_by_valid', 'cash_expenses_description_usable',
+      'cash_expenses_scene_key_is_derived', 'cash_expenses_tag_has_production',
+      'cash_vouchers_paid_to_usable', 'cash_vouchers_amount_non_negative', 'cash_vouchers_currency_shape',
+      'cash_vouchers_pay_mode_valid', 'cash_vouchers_purpose_usable', 'cash_vouchers_approved_by_usable',
+      'cash_vouchers_scene_key_is_derived', 'cash_vouchers_tag_has_production',
+      'purchase_orders_issued_to_valid', 'purchase_orders_counterparty_is_one', 'purchase_orders_category_named',
+      'purchase_orders_scene_key_is_derived',
+      'sales_bill_sends_to_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

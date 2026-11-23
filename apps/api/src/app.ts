@@ -42,6 +42,8 @@ import { registerPerformers } from './routes/performers.js';
 import { registerBody } from './routes/body.js';
 // PROPOSAL — the budget plan, line items per costume. Migration 0092.
 import { registerBudgetPlan } from './routes/budget-plan.js';
+// PROPOSAL — the Budgeting overview across productions (preview36 completion).
+import { registerBudgetOverview } from './routes/budget-overview.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerFiles } from './routes/files.js';
@@ -115,6 +117,8 @@ import { registerDesignerHome } from './routes/designer-home.js';
 import { registerDesignerHouse } from './routes/designer-house.js';
 import { registerPortalProductions } from './routes/portal-productions.js';
 import { registerBilling } from './routes/billing.js';
+// PROPOSAL — Billing's create forms (preview36 completion). Migration 0134.
+import { registerBillingForms } from './routes/billing-forms.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
 import { registerStudents } from './routes/students.js';
@@ -875,7 +879,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerTailorDesk(app, workshopRoute, storage);
   registerDesignerHome(app, orgRoute, storage);
   registerBilling(app, orgRoute);
-  registerDesignerCreate(app, orgRoute, storage);
+  registerBillingForms(app, orgRoute, storage);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
   registerTalentMarket(app, orgRoute, storage);
@@ -893,6 +897,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerBody(app, orgRoute);
   // PROPOSAL — the budget plan: line items per costume, buffers, a lock. Migration 0092.
   registerBudgetPlan(app, orgRoute);
+  registerBudgetOverview(app, orgRoute);
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
@@ -931,6 +936,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // Designer Home's Create section, after the event bus: sending a tech pack tells somebody (preview36 completion).
+  registerDesignerCreate(app, orgRoute, storage, { events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Update 5, Prompt 12: the care details (for every page, signed out, and for administrators) and the platform's training videos.
   registerCareSettings(app, orgRoute, sql);
   registerTrainingVideos(app, orgRoute, storage, { ffprobePath: options.ffprobePath ?? ((process.env['FFPROBE_PATH'] ?? '').trim() || 'ffprobe') });

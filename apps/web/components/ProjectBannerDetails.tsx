@@ -77,24 +77,30 @@ export function ProjectBannerDetails({ projectId, title, cover, typeLabel, house
  * Scene Studio and the budget plan show the production the session is in. For
  * another one, the button switches the session first, as the breadcrumb's
  * switcher does, and says so when the switch is refused.
+ *
+ * `tone` is optional and defaults to the primary button every existing caller
+ * draws; the Budgeting overview's cards ask for the ghost one, so a grid of
+ * them does not carry a row of primary actions.
  */
-export function SwitchAndOpen({ projectId, current, href, label, testid }: {
+export function SwitchAndOpen({ projectId, current, href, label, testid, tone = 'primary' }: {
   projectId: string;
   current: boolean;
   href: string;
   label: string;
   testid: string;
+  tone?: 'primary' | 'ghost';
 }): React.ReactElement {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const className = `button button--${tone} button--sm`;
   if (current) {
-    return <Link className="button button--primary button--sm" href={href} data-testid={testid}>{label}</Link>;
+    return <Link className={className} href={href} data-testid={testid}>{label}</Link>;
   }
   return (
     <>
       <button
         type="button"
-        className="button button--primary button--sm"
+        className={className}
         data-testid={testid}
         disabled={busy}
         onClick={() => {

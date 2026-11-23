@@ -14,6 +14,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 
+import { hrefFor } from '../lib/entities';
+import { money } from '../lib/money';
 import { addedBy } from '../lib/tailors';
 import { ConfirmAction } from './ConfirmAction';
 import { LibraryGrid } from './LibraryGrid';
@@ -139,12 +141,36 @@ export function ResearchNotes({ projects, persona = null }: {
 interface House { id: string; name: string; retired: boolean; projectCount: number }
 interface Project { id: string; title: string; productionHouseId: string | null }
 
+/* What each client was billed this financial year (preview36 7632, "YTD revenue"), as the API sums it. */
+interface BilledTotal { currency: string; totalMinor: number; bills: number }
+interface Billed { financialYear: { from: string; to: string }; clients: { kind: 'house' | 'personal'; id: string; totals: BilledTotal[] }[] }
+
+const longDay = (iso: string): string =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * The figure, only where there are bills to make it: sent and paid sales bills
+ * issued this financial year (from 1 April), one amount per currency, never
+ * added across. The API leaves out a client with none, so no zero is drawn.
+ */
+function BilledThisYear({ totals, from, testid }: { totals: BilledTotal[]; from: string; testid: string }): React.ReactElement {
+  const bills = totals.reduce((n, t) => n + t.bills, 0);
+  return (
+    <span className="ledger-figure" data-testid={testid}>
+      <span className="ledger-figure__label">Billed this financial year</span>
+      <b className="ledger-figure__value">{totals.map((t) => money(t.totalMinor, t.currency)).join(' · ')}</b>
+      <span className="ledger-figure__sub">{bills} bill{bills === 1 ? '' : 's'} since {longDay(from)}</span>
+    </span>
+  );
+}
+
 export function DesignerClients(): React.ReactElement {
   const [sub, setSub] = useState<'houses' | 'personal'>('houses');
   const [houses, setHouses] = useState<House[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [failed, setFailed] = useState(false);
   const [personalCount, setPersonalCount] = useState<number | null>(null);
+  const [billed, setBilled] = useState<Billed | null>(null);
 
   useEffect(() => {
     void Promise.all([fetch('/api/production-houses'), fetch('/api/projects'), fetch('/api/personal-clients')]).then(async ([h, p, c]) => {
@@ -153,7 +179,11 @@ export function DesignerClients(): React.ReactElement {
       setProjects(((await p.json()) as { projects: Project[] }).projects);
       if (c.ok) setPersonalCount(((await c.json()) as { count: number }).count);
     }).catch(() => setFailed(true));
+    // A figure that could not be read is not drawn; the rows stay as they are.
+    void fetch('/api/sales-bills/by-client').then(async (r) => { if (r.ok) setBilled((await r.json()) as Billed); }).catch(() => undefined);
   }, []);
+  const billedFor = (kind: 'house' | 'personal', id: string): BilledTotal[] | undefined =>
+    billed?.clients.find((c) => c.kind === kind && c.id === id)?.totals;
 
   return (
     <section className="tprof__panel" data-testid="designer-clients">
@@ -174,13 +204,16 @@ export function DesignerClients(): React.ReactElement {
           <ul className="tprof__clients">
             {(houses ?? []).map((h) => {
               const linked = projects.filter((p) => p.productionHouseId === h.id);
+              const totals = billedFor('house', h.id);
               return (
                 <li key={h.id} className="tprof__client" data-testid="clients-house" data-house={h.id}>
                   <Monogram name={h.name} size="sm" />
-                  <Link href="/houses" className="tprof__client-name">{h.name}</Link>
+                  <Link href={hrefFor('house', h.id)} className="tprof__client-name" data-testid={`clients-house-open-${h.id}`}>{h.name}</Link>
                   <span className="tprof__client-meta">
                     {linked.length === 0 ? 'No productions linked' : linked.map((p) => p.title).join(', ')}
                   </span>
+                  {totals === undefined || billed === null ? null
+                    : <BilledThisYear totals={totals} from={billed.financialYear.from} testid={`clients-billed-${h.id}`} />}
                 </li>
               );
             })}
@@ -198,7 +231,13 @@ export function DesignerClients(): React.ReactElement {
             { key: 'phone', label: 'Phone', kind: 'text', max: 60 },
             { key: 'note', label: 'Note', kind: 'textarea', max: 1000 },
           ]}
-          metaKeys={['focus', 'city', 'email', 'phone']} />
+          metaKeys={['focus', 'city', 'email', 'phone']}
+          // The per-row slot carries the billed figure (preview36's per-client money); LibraryGrid itself is unchanged.
+          itemAction={(it) => {
+            const totals = billedFor('personal', it.id);
+            return totals === undefined || billed === null ? null
+              : <BilledThisYear totals={totals} from={billed.financialYear.from} testid={`clients-billed-${it.id}`} />;
+          }} />
       )}
     </section>
   );

@@ -612,6 +612,24 @@ const NEXT_STEP: Partial<Record<TechPack['status'], [TechPack['status'], string]
 
 interface Design { key: string; ref: { moodboardImageId: string } | { libraryItemId: string }; url: string; label: string }
 
+/** Who a send reached, as the API answers it: exactly the people a bell notification was written for. */
+export interface Told { audience: 'assignee' | 'admins'; people: { id: string; name: string }[] }
+
+/**
+ * The confirmation after a send, naming who was told (preview36: "Tech Pack
+ * request sent to Admin!"). Nobody told is said in words, never left as a
+ * "sent" that implies somebody knows.
+ */
+export function toldLine(told: Told): string {
+  const names = told.people.map((p) => p.name).join(', ');
+  if (told.audience === 'assignee') {
+    return told.people.length === 0 ? 'Tech pack sent. It is assigned to you, so nobody else was told.' : `Tech pack sent — ${names} was told.`;
+  }
+  return told.people.length === 0
+    ? 'Tech pack sent, but nobody was told: the studio has no other owner or admin. Assign it to someone.'
+    : `Tech pack sent — the studio’s ${told.people.length === 1 ? 'admin' : 'admins'} ${told.people.length === 1 ? 'was' : 'were'} told: ${names}.`;
+}
+
 export function TechPacks({ preselect }: { preselect: string | null }): React.ReactElement {
   const [designs, setDesigns] = useState<Design[] | null>(null);
   const [packs, setPacks] = useState<TechPack[] | null>(null);
@@ -621,6 +639,7 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
   const blank = { title: '', category: '', quantity: '1', fabricSpec: '', targetOn: '', notes: '', characterId: '', assignedTo: '', priority: 'standard' };
   const [form, setForm] = useState(blank);
   const [error, setError] = useState<string | null>(null);
+  const [told, setTold] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
 
@@ -659,12 +678,16 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
       }),
     });
     if (!r.ok) { setError(await errorOf(r, 'Not saved.')); return; }
-    setForm(blank); setChosen(new Set()); setError(null); toast(send ? 'Tech pack sent' : 'Saved as a draft');
+    const sent = ((await r.json()) as { told?: Told }).told;
+    const line = sent === undefined ? null : toldLine(sent);
+    setForm(blank); setChosen(new Set()); setError(null); setTold(line); toast(line ?? 'Saved as a draft');
     await loadPacks();
   };
   const move = async (p: TechPack, status: TechPack['status']): Promise<void> => {
     const r = await fetch(`/api/tech-packs/${p.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }) });
     if (!r.ok) { setError(await errorOf(r, 'Not changed.')); return; }
+    const sent = ((await r.json()) as { told?: Told }).told;
+    if (sent !== undefined) { const line = toldLine(sent); setTold(line); toast(line); }
     setError(null); await loadPacks();
   };
   const remove = async (p: TechPack): Promise<void> => {
@@ -732,6 +755,7 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
             <button type="button" className="button button--ghost button--sm" data-testid="tech-draft" onClick={() => { void submit(false); }}>Save as draft</button>
             <button type="button" className="button button--primary button--sm" data-testid="tech-send" onClick={() => { void submit(true); }}>Send</button>
           </div>
+          {told === null ? null : <p className="tprof__muted" role="status" data-testid="tech-told">{told}</p>}
           <h3 className="tprof__panel-title">Past requests</h3>
           {packs === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
             : packs.length === 0 ? <p className="tlib__empty" data-testid="tech-packs-empty">No requests yet.</p> : (

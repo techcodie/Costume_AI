@@ -6912,3 +6912,171 @@ apps/web final, on 9880f5dc: help-guides-current, no-page-scrolls-sideways, link
          section-banners, class-prefixes, character-looks-hair-pairing (now with its 320px checks)
                                                 11 passed (2.1m)
 ```
+
+## Preview36 completion — Operations & money (23 November 2026)
+
+Branch `web/pv-money-and-ops`, from `ac9cdfc0`. Four items from the sidebar audit's Design Studio, Resources,
+My Space and Operations groups, built as preview36 draws them once its script layers have run. Migration `0134`.
+
+**Step 0 — what the tree had (read at `ac9cdfc0`).**
+
+- *Tech pack creator.* `DesignerCreate.tsx` `TechPacks` (615–763) saved and sent packs; Send toasted
+  "Tech pack sent" (662). `routes/designer-create.ts` (POST 284–318, PATCH 329–356) wrote no notification, and
+  `routes/needs-me.ts` had no tech-pack source. The bell (`notify.ts` `notifyUsers`) existed, unused here.
+- *Clients.* `DesignerScreens.tsx` `DesignerClients` (130–193): houses and personal clients, no money figure;
+  a house's name linked to `/houses` (168). Sales bills held the figures (`routes/billing.ts`).
+- *Budgeting overview.* `app/budget/overview/page.tsx`: one table, read from `/v1/scripts/:id/budget` — which
+  returns `{ scriptId, rateCard, budget, costumes }` and no `totals` or `invoiced`, so every cell could only
+  print a dash. `components/BudgetPlan.tsx` 1–25 records what the plan leaves out (per-scene budgets, payment
+  modes, maps, approvals).
+- *Billing.* Purchase bills (production budgets), sales bills, purchase orders (to network workshops only:
+  `purchase_orders.vendor_id NOT NULL`), vouchers printed from invoices, paper bills and statements. No cash
+  expense, no voucher without a bill, no email of a bill.
+
+**Checklist** (design lines in `design/uploads/preview36.html`).
+
+- [x] **Tech pack: Send tells somebody** (8711–8775; the toast at 8773: "Tech Pack request sent to Admin!").
+  Send — on create, or a draft's own Send — writes a bell notification for the assignee; with nobody assigned,
+  for the studio's owners and admins (not the sender, not a disabled admin). The confirmation names who was
+  told, or says nobody was. "Needs you" lists the pack for the same people until it is put in review.
+- [x] **Clients: the money figure per client** (houses 7651 "YTD revenue"; personal clients 7682 "2 orders
+  $8,400"): "Billed this financial year", the client's sent and paid sales bills since 1 April, per currency,
+  with the bill count; drawn only where there are bills. A house's name opens its own profile (`/houses/<id>`).
+- [~] **Budgeting overview** (`renderBA` 15868–15880, `budgetOf` 15794, `bullet` 15799, `colsChart` 15802; the
+  guide 17766): the headline tiles, "Spend against allocation", "Paid so far, by production" (inline SVG
+  columns), and a card per production with **Over budget / On track** or what is missing. Two of the design's
+  figures have no source and are drawn differently (decisions 6–7): *Committed*, and spend *by category*.
+- [x] **Billing (a): log a cash expense** (17213: date, location, vendor name, purpose, category, quantity,
+  amount, paid by, description, receipt, tag to).
+- [x] **Billing (b): a voucher for a payment with no bill** (17212: paid to, date, amount, mode, purpose,
+  approved by; the receiver's and authorised signature lines), printed at `/designer/billing/vouchers/<id>/print`.
+- [~] **Billing (c): purchase orders issued to Tailor / Freelancer / Vendor / a category you name** (17211):
+  issued to, + Add category, name, PO date, delivery by, the lines, terms, tag to. Not built: the form's tax %
+  (decision 11).
+- [x] **Billing (d): email a bill** (the Billing guide's "Send", 17768): through the mail outbox, with the
+  mail's own state on the row.
+
+**Decisions, and why.**
+
+1. *Who a tech pack tells.* The design sends to "Admin"; the app has owners and admins. Assigned → the
+   assignee; unassigned → every owner and admin who is not the sender and not disabled. A pack assigned to its
+   own sender tells nobody, and the confirmation says so instead of implying a delivery.
+2. *Needs you is computed, never stored.* A pack waits while it is `sent`; "in review" is picking it up. So an
+   owner made admin later sees unassigned packs sent before, and a pack sent back from review waits again.
+3. *The notification kind `tech-pack`* joins the email preferences, so a person can turn its mail off.
+4. *The year is India's financial year, 1 April to 31 March.* The studio bills in rupees under GST, and GST
+   returns, TDS and the books its accountant keeps all run April to March; "this year" for money billed means
+   that year. Worked out from the database's date, as `due_in_days` is.
+5. *What a client was billed* counts sent and paid bills only: a draft has been billed to nobody, a void bill
+   was withdrawn. Per currency, never added across. Personal clients carry it too (the design gives them a money
+   figure), through `LibraryGrid`'s existing per-row slot — the grid itself is unchanged.
+6. *"Committed" is not drawn.* Nothing records money committed apart from the plan; the tiles show the plan's
+   **Projected** in its place, with the plan page's own words (Allocated, Projected, Paid so far, Remaining /
+   Over budget by).
+7. *Spend by category has no source.* Invoices carry no category, and a plan allocates one total, not one per
+   category. So the panel sets what was paid against the allocation (on the plans that have one, like for like),
+   and shows the plans' lines by category as plain bars — with no track, which would claim a per-category
+   allocation that does not exist. One sentence on the panel says so.
+8. *Over budget* is the plan page's rule — the projection over the allocation — or money already paid over it.
+   No allocation, or a projection that cannot be made yet, is neither over nor on track and says which.
+9. *Totals across productions say what they are made of:* per currency, with "from 2 of 3 plans" when a plan
+   has no allocation or projection; a plan that cannot be read is counted (`unreadable`) and named, never
+   dropped. The overview reads every plan through `planView`, the plan page's own code, so the two cannot
+   disagree. The old table stays, as the charts' table twin under "Every plan, as a table".
+10. *Expenses and vouchers are their own records, not invoices.* An invoice (`wardrobe_spend`) is anchored to
+    one costume and has one permitted kind; a market stall or an auto fare is neither. New tables, append-only
+    routes (create, list, delete with confirmation). References `EX-…` and `VC-…` are derived from the id.
+11. *Purchase orders:* `vendor_id` becomes nullable and exactly one of a network workshop or a named party is
+    set (CHECK). A tailor or a vendor may still be picked from the network, so its profile and stats keep
+    counting the order (a select beside the design's Name box). The design's form has no title and an order
+    needs one, so it takes its first line's description. Saving issues it (`sent`), as the design's save does.
+    Each line has a unit select because a line's unit is required and a silent "pc" would print metres of
+    fabric as pieces. The design's tax % is not built: the order model has no tax, and adding one changes what
+    every existing order's total means.
+12. *A named category is read from the orders* (`issued_category`), not kept in a table of its own: it exists
+    because an order uses it.
+13. *Sending a bill:* the bill goes as the mail itself — lines, total, dates — because the client has no account
+    to open a link with. Sending a draft issues it (the send is the issuing); a sent or paid bill keeps its
+    status; every send is kept (`sales_bill_sends`) and the row shows the last one's mail state in the mail's
+    own words. A failed mail also appears under Needs you → Mail.
+14. *How it was paid is recorded* — the audit's parked "payment mode" — with the design's own options: an
+    expense's "Paid by" (Cash, UPI, Card, Company account), a voucher's "Mode" (Cash, UPI, Card, Bank transfer).
+    "Approved by" is a name the writer types, as on paper; no record is ever marked approved. The map tag stays
+    parked: an expense's location is typed text.
+15. *Currency* sits beside each amount (the design prints ₹): every money record here keeps its currency, as the
+    sales bill form already does.
+
+**Mutation checks** (each broken on purpose, watched red, restored):
+
+| part | the break | what went red |
+|---|---|---|
+| 1 | `tellSent` passes no recipients to `notifyUsers` | 3 of 16 in `designer-create.test.ts` |
+| 2 | the client figure counts every bill that is not void (drafts too) | 2 of 4 in `clients-billed.test.ts` |
+| 3 | "over budget" ignores money already paid over the allocation | 3 of 6 in `budget-overview.test.ts` |
+| 4 (db) | the counterparty CHECK drops `issued_to IS NOT NULL` | the 0134 block: "the row was ACCEPTED — purchase_orders_counterparty_is_one did not reject it" |
+| 4 | the order reader joins workshops with an inner join again | 3 of 15 in `billing-forms.test.ts` |
+
+**Not in preview36, not built.**
+
+- Telling a new assignee when a *sent* pack is reassigned (the screen never reassigns; see Found).
+- Editing a logged expense or a voucher in place (the design's "Open"): delete and write again.
+- A total of logged expenses on the Expenses tab, or in Billing's summary (see Found).
+
+**Changes to Ritik's areas, for his review.**
+
+- `packages/db/migrations/0134_billing_forms.sql` (new): `cash_expenses`, `cash_vouchers`, `sales_bill_sends`;
+  `purchase_orders.vendor_id` nullable with `issued_to`, `issued_category`, `party_name`, `scene_key` and four
+  CHECKs. RLS and the archived-production trigger on both new tables with a `project_id`.
+- `packages/db/src/schema.ts`: the three tables declared; `purchaseOrders` widened.
+- `packages/db/test/constraints.test.ts`: the 0134 block; 24 names added to `AUDITED`.
+- `apps/api/src/routes/designer-create.ts`: `tellSent`; POST and PATCH answer `told` (an optional field) when a
+  pack is sent; `registerDesignerCreate` takes `{ events, publicUrl }`.
+- `apps/api/src/app.ts`: `registerDesignerCreate` moved after the event bus; `registerBudgetOverview` and
+  `registerBillingForms` registered.
+- `apps/api/src/routes/needs-me.ts`: the `techpacks` source.
+- `apps/api/src/routes/messaging.ts`: `tech-pack` in `NOTIFICATION_KINDS`.
+- `apps/api/src/routes/billing.ts`: `GET /v1/sales-bills/by-client` (new); `readSalesBill`; sales bills carry
+  `lastSend` (optional); `GET /v1/purchase-orders` adds `categories` (optional); the quarter's orders by kind no
+  longer drops an order with no workshop.
+- `apps/api/src/routes/budget-overview.ts` (new): `GET /v1/budget/overview`.
+- `apps/api/src/routes/budget-plan.ts`: `planView` exported (one word).
+- `apps/api/src/routes/billing-forms.ts` (new): cash expenses, no-bill vouchers, `POST /v1/purchase-orders`,
+  `POST /v1/sales-bills/:id/send`.
+- `apps/api/src/routes/tailor-network.ts`: the order reader left-joins workshops and returns the four new fields;
+  `readLine` exported. `vendorId`/`vendorName` are null only on the new kind of order.
+- `apps/api/src/routes/designer-home.ts`: the activity feed keeps an order with no workshop.
+- Tests: `apps/api/test/{designer-create,clients-billed,budget-overview,billing-forms}.test.ts`.
+
+**Shared surfaces touched (additive).** `components/NeedsYou.tsx` (one source title), `components/ProjectBannerDetails.tsx`
+(`SwitchAndOpen` gains an optional `tone`, default unchanged), `app/look.css` (one block at the end, family
+`ledger` registered there), `tests/reachability.spec.ts` (the new print route on the signed-out list).
+
+**Found, not fixed.**
+
+- **Billing's summary and quarterly figures count invoices only.** "Expenses" in the tiles and "Cash flow this
+  quarter" are invoices recorded on budgets; logged expenses and no-bill vouchers are listed on their tabs and not
+  added in. Whether they should be changes what an existing figure means — Ritik's call.
+- **Two different years on two screens.** Billing's summary uses the calendar year (`date_trunc('year', …)`);
+  Clients uses the financial year (decision 4). And the summary's "Billed" includes drafts.
+- **A sent pack reassigned through the API** reaches its new assignee's Needs you but not their bell.
+- `docs/whats-new.md` gained four lines and `apps/api/src/help/guides.generated.ts` was regenerated with
+  `pnpm guides:export`. Three tracks edit both: after merging, run the export once more.
+
+**Runner output** (this turn).
+
+```
+pnpm typecheck                     Tasks:    9 successful, 9 total
+packages/db test                   Tests  1804 passed (1804)
+apps/api, 16 files                 Tests  174 passed (174)
+          designer-create, needs-me, messaging, clients-billed, budget-overview, budget-plan, billing-forms,
+          billing, tailor-network, tailor-network-2, designer-home, activity, control-room, dependents,
+          entities, guest-allowlist
+apps/web, first run (10 files)     4 failed · 247 passed (5.1m)
+          designer-create, designer-home, budget-overview, billing-forms, sections, class-prefixes-are-registered,
+          no-hardcoded-colour, links-from-registry, reachability, no-model-claims. The four: billing-forms ×3 —
+          no /api/cash-expenses or /api/cash-vouchers proxy existed, and the order form sat inside the toolbar's
+          flex row, so its lines widened the page at 320px — and reachability, whose list of parameterised routes
+          did not name the new print route. Results copied before the rerun.
+apps/web, the rerun (5 files)      215 passed (3.2m)
+          billing-forms, reachability, budget-overview, class-prefixes-are-registered, help-guides-current
+```

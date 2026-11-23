@@ -3757,10 +3757,15 @@ export const purchaseOrders = pgTable('purchase_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
-  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  /** Null when the order is issued to somebody outside the network (0134): `partyName` says who, `issuedTo` what kind. */
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'restrict' }),
   title: text('title').notNull(),
   changeKey: text('change_key'),
   characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  issuedTo: text('issued_to'),
+  issuedCategory: text('issued_category'),
+  partyName: text('party_name'),
+  sceneKey: text('scene_key'),
   status: text('status').notNull().default('draft'),
   orderedOn: date('ordered_on').notNull(),
   dueOn: date('due_on'),
@@ -6206,3 +6211,57 @@ export const ownershipTransfers = pgTable('ownership_transfers', {
   acceptedAt: timestamp('accepted_at', { withTimezone: true }),
   cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
 });
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Billing's create forms (0134, preview36 completion): a cash expense, a
+ * voucher for a payment with no bill, and every emailing of a sales bill.
+ * Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const cashExpenses = pgTable('cash_expenses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  spentOn: date('spent_on').notNull(),
+  place: text('place'),
+  vendorName: text('vendor_name').notNull(),
+  purpose: text('purpose'),
+  category: text('category').notNull(),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  paidBy: text('paid_by').notNull(),
+  description: text('description'),
+  receiptFileId: uuid('receipt_file_id').references(() => orgFiles.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  sceneKey: text('scene_key'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const cashVouchers = pgTable('cash_vouchers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  paidOn: date('paid_on').notNull(),
+  paidTo: text('paid_to').notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  payMode: text('pay_mode').notNull(),
+  purpose: text('purpose').notNull(),
+  approvedBy: text('approved_by'),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  sceneKey: text('scene_key'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const salesBillSends = pgTable('sales_bill_sends', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  salesBillId: uuid('sales_bill_id').notNull().references(() => salesBills.id, { onDelete: 'cascade' }),
+  mailId: uuid('mail_id').notNull().references(() => mailOutbox.id, { onDelete: 'restrict' }),
+  toEmail: text('to_email').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('sales_bill_sends_by_bill').on(t.salesBillId)]);
