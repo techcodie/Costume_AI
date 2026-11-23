@@ -8965,3 +8965,135 @@ integrating): the full web suite; the API, db, parser and llm suites (the one AP
 regenerated guides string, which `help-guides-current` checks); the body suite (no body file changed); the
 visual tour; the route budget (not measured: the client-side additions are `Term.tsx`'s ten-line function and
 one string in `AiApply.tsx`); `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).
+
+## After the merge — three specs that raced the page (23 November 2026)
+
+Branch `web/fix-view-transition`, on `e01aee9c` (main `eae3f1ce` and the view-transition fix). On `main` three web
+specs failed on every run: `looks.spec.ts:24` (choosing a look never opened its review), the last step of
+`journeys/house-decides.spec.ts:31` (the designer's Look reviews never listed the approved look) and
+`activity-feed.spec.ts:18` (`?kind=costume` never reached the URL). The assumption handed over was a test acting
+before the production build had hydrated. It was measured, and it is not the cause: the page dropped the click.
+
+### What the evidence said
+
+Every figure is from a diagnostic spec run in this session against the production build (`.next-e2e`) on the `pvl`
+stack, one Playwright run at a time under the shared lock. The diagnostic specs were never committed; they and their
+logs are in the session's scratch folder (`navfix/`).
+
+- **Waiting for the page does not fix it.** The Looks steps with `pageReady(page)` after the reload: the character's
+  looks appeared 6.9 s after the click, and the look's review never opened (10 s). Without the wait, 7.4 s and never.
+- **The answer arrived; nothing dropped it.** For each choice the router's request was answered in full within
+  123–610 ms (CDP), the same 36,122–36,274 bytes the server sends when the request is replayed from Node, where it
+  completed in 51–164 ms. The `net::ERR_ABORTED` on every `_rsc` request in the original trace is the browser closing a
+  finished stream: CDP marks it `canceled` after the last byte, and prefetches that landed carry it too.
+- **Nothing ran while the page waited.** No request, no long task, no animation-frame gap; React's scheduler posted
+  nothing for 6.5 s.
+- **An unrelated update ended the wait.** Costume AI's first-visit tip hides itself on a 7-second timer
+  (`CostumeAiHelper`, `NUDGE_MS`), set as the click landed. It fired 7,001 ms later, and the waiting navigation's
+  `pushState` followed 13 ms after it. With the tip switched off, nothing woke the page.
+- **React and the router during the wait** (a stub DevTools hook kept React's root; the router's `actionQueue` was read
+  from the fiber tree): the router had finished — the navigation reduced, the lazy fetch's server patch reduced,
+  `actionQueue.state` at the new address with the page's data in its cache node — while React held three transition
+  lanes, all suspended, none pinged, no work scheduled and no commit pending.
+- **What those lanes waited on** (every thenable React attached a ping to, recorded through its ping cache): one lane
+  was parked on a thenable nothing ever resolves — Next's `unresolvedThenable`, on which `layout-router` suspends
+  "infinitely" when a segment's data is missing and a server patch is expected to render a different tree. The later
+  attempts, with the patch in them, ended on the same thenable.
+
+**Why a production build, and not `next dev`.** Next 15.5 answers a navigation that changes only the search params from
+the page's own param-less cache entry ("aliased") only when `NODE_ENV !== 'development'`
+(`router-reducer/prefetch-cache-utils.js`), and only when that entry holds a loading boundary — which every production
+tab has, `app/projects/[id]/loading.tsx` (Prompt 15j). The aliased navigation renders the page with no data, fetches it
+lazily, and waits on that thenable for the patch. The person who clicked through the user's dev demo was on the path
+that never aliases. **The deployed site is a production build**: there, a choice on Look reviews or an Activity filter
+can wait until something else on the page happens to update.
+
+**Why the loading boundary was not removed instead.** With `app/projects/[id]/loading.tsx` moved aside (and restored),
+the three specs passed unchanged — but the diagnostic still caught one navigation of three left the same way on the
+plain path: two lanes suspended, none pinged. The boundary makes the hang near-certain; it is not all of it. And it is
+the skeleton every production tab shows.
+
+### The fix
+
+None of the three actions needs the server to render a page: each is a choice or a filter on the page the person is
+already on. The house rule for that exists (Prompt 15g, written into `CharacterProfile` and `StudentMoodboards`): the
+browser's own `history.pushState` / `replaceState`, which Next's router follows — `useSearchParams` updates through an
+`ACTION_RESTORE` with the same tree and the same cache, so there is no fetch and nothing to suspend on.
+
+- **`ActivityFeed`** (`fc067aaf`): person and kind are state; a change writes the address with `replaceState`, built
+  from the live `window.location.search` (the control room keeps its `?tab=` there the same way). Replace, never push,
+  as before.
+- **`LookReviewDesk`** (`748b6db5`): the choice is read back from the address (`useSearchParams`). The character and
+  look links keep their `href` — a new tab, a copied link and a click before hydration open the same review — and
+  `onNavigate` writes the address with `pushState`, so Back still steps through the choices. The server still reads the
+  looks of the address's character (`ProjectLooks`, now without its unused `lookId`); for a character chosen on the
+  page the desk reads them itself, saying "Reading …'s looks…" meanwhile and "could not be read" if the read fails —
+  never an empty list.
+- **`/api/characters/[id]/costumes` GET** (`748b6db5`) takes an optional `?projectId=`: the desk names the production
+  it shows, which need not be the session's current one. Without it the route reads the current production as before;
+  the API still refuses a character outside the named production (`resolveCharacterInProject`).
+
+### The specs
+
+Each waits on a state, never a timeout: `pageReady(page)` after the `goto` or reload that precedes a click or a select,
+and `toHaveURL` after each choice before the next (`house-decides.spec`: `1e516570`). `looks.spec` also asserts the
+reload reopens the same review from the address; `activity-feed.spec` asserts the select keeps the chosen kind
+(`toHaveValue`) — the visible half of the failure was the select snapping back to "Every kind".
+
+### Mutation checks
+
+- **The app fix, reverted** (the two fix commits' app files reverse-applied, the specs' new waits kept; restored
+  after, the tree clean): all three red, each at the wait that names the step. `activity-feed.spec:49`,
+  `toHaveURL(/\?kind=costume$/)`, received `…/activity`. `house-decides.spec:118`, `toHaveURL(/looks?character=…$/)`,
+  received `…/looks`. `looks.spec:64`, `toHaveURL(…&look=…$)`, received `…/looks?character=…` — the first choice
+  landed and the second did not, as on main. Evidence: `navfix/r2-mutant-appfix-reverted-results/`.
+- **One wait, reverted** (`looks.spec`'s `pageReady` after the first reload; restored after): green. The waits do not
+  carry the fix, and the evidence says they never could: before it the same spec with `pageReady` still hung; after
+  it a click made before hydration simply follows the link's `href`. What a wait buys is the failure reported at the
+  step that caused it — which is what the reverted fix showed.
+
+### Found, not fixed
+
+- **`PortalLooks`** (the house, director and cast portals) sets the chosen look in state on click *and* lets the Link
+  navigate to `?look=`. The review shows at once, so its specs pass; the URL is the half that can be left waiting.
+  The same `onNavigate` and `pushState` would close it.
+- **`MoodboardsWorkspace`'s category filter** is a `router.replace` on `/moodboards`, which has a `loading.tsx`: the
+  same shape as the Activity filter. `moodboards.spec` passed in the last full run.
+- **The other routes with a `loading.tsx`** (`home`, `characters/[id]`, `actors/[id]`, `vendors/[id]`,
+  `tailor-requests/[id]`, `measurements/specs/[id]`) were not swept for search-param-only router navigations.
+- **The framework state underneath** — transition lanes suspended with no ping pending — was also seen once without
+  the loading boundary. Next 15.5.29's vendored React is `19.2.0-canary-0bdb9206-20250818`. A Next upgrade is a
+  dependency change for Ritik and the owner to decide; nothing here changes a dependency.
+- **The machine slept during a verification run.** R1 below ran on battery; macOS entered Idle Sleep at 22:42:55 (its
+  power log) and every failure in that run falls inside the sleep (`net::ERR_NETWORK_IO_SUSPENDED`, `Failed to fetch`,
+  a mail send that never completed). Its evidence is kept (`navfix/r1-final-x3-results/`); the runs after it are
+  wrapped in `caffeinate -i`, which lasts only as long as the run.
+
+### Runner output (this session)
+
+Each line copied from its runner in this session; one Playwright run at a time under the shared lock; a red run's
+`test-results/` copied beside its log before anything re-ran.
+
+```
+the original failures (the lead's runs, read, not re-run)
+  cipv2/finalweb.log (main, the full suite)      4 failed  1439 passed (47.2m)
+  cipv2/rerun4.log                               3 failed  24 passed (3.5m)
+  cipv2/vtfix.log (e01aee9c)                     3 failed  36 passed (2.9m)
+apps/web: pnpm run typecheck (tsc --noEmit), on the final code   exit 0
+R1   the three specs, --repeat-each=3 (the machine slept; see above)
+  4 failed
+  5 passed (7.0m)
+R1b  the same                Error: Timed out waiting 180000ms from config.webServer.
+R1c  the same, after a locked pre-build (commits fc067aaf..1e516570, before they were made: identical code)
+  9 passed (3.8m)
+R2   the three specs, the app fix reverted (mutant; restored after)
+  3 failed
+R3+R4  looks.spec with one wait reverted (restored after), and students-moodboards, cinematic, accessibility,
+       keep-my-place, look-sketch, portals, two-surfaces-one-costume, on 1e516570
+  44 passed (3.3m)
+       of which students-moodboards 24 of 24 (its narrow-screens test, fixed by e01aee9c, among them), cinematic 4,
+       accessibility 4, keep-my-place 5, portals 3, two-surfaces-one-costume 2, look-sketch 1, looks 1
+```
+
+**Not run on this branch:** the full web suite; the API, db, parser and llm suites (nothing under `apps/api/` or
+`packages/` changed); the body suite (no body file changed). CI did not run (the workflow is disabled on GitHub).
