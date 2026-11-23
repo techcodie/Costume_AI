@@ -9,6 +9,12 @@ lines.
 
 ## November 2026
 
+- Designer House's Recent activity shows the latest eight events, with See all for the rest and Show fewer to go back; its dates are in the same type as the text.
+- A character's Overview no longer repeats the name, scenes and costumes shown above its tabs. How many scenes the character speaks in, how many they are only heard in, and the other names the script prints for them now head the Appearances list.
+- A workshop's page has one way back, its breadcrumb; the second "Back to Tailor Network" link under it is gone.
+- Where AI edits are not set up, the mood board's Customize studio says so in plain words.
+- Community's Help says that hire requests from other studios are listed at the top of the page.
+- On a phone, an explanation that opens under a word in Scene Studio's story-day line stays inside the screen.
 - The production house's portal and the cast's name each production's type — Feature Film, Series and the rest — where they said "Production".
 - A production house no longer sees a proposal while it is still a draft; it learns of a proposal when it is sent.
 - Anyone invited to a production — a production house, an actor, a director or crew — who opens one of the production's own pages is told the page is for its costume team, with a link to the production in their own portal, instead of being told the service cannot be reached.
