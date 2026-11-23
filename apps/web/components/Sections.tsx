@@ -12,11 +12,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { money } from '../lib/money';
+import { approx, money } from '../lib/money';
 import type { Scene } from '../lib/api';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { FluentIcon } from './FluentIcon';
-import { Monogram } from './Monogram';
+import { initials } from './Monogram';
 import { SectionHead } from './SectionHead';
 import { ScriptBook } from './ScriptBook';
 import { TOAST_EVENT } from './Toast';
@@ -188,11 +188,43 @@ export function OpenStudio({ projectId, current }: { projectId: string; current:
   );
 }
 
-interface HouseCard { id: string; name: string; city: string | null; foundedYear: number | null; productions: number; wrapped: number; projects: { id: string; title: string; status: string }[] }
+/**
+ * A house in the directory, as the page's loader joins it: the houses overview, and — by
+ * production id — each production's format, scenes and characters (the projects overview)
+ * and its allocated budget (the budget overview). A figure whose read failed is null and
+ * shows as "—"; nothing here is counted on the client from rows it did not read.
+ */
+export interface HouseCard {
+  id: string; name: string; city: string | null; foundedYear: number | null; productions: number; wrapped: number;
+  projects: { id: string; title: string; status: string; contentLabel?: string | null; scenes?: number | null }[];
+  characters?: number | null;
+  /** Summed over the productions with a script read; null when none has one, or the read failed. */
+  scenes?: number | null;
+  /** Each production's allocated budget, summed per currency; [] when none is allocated; null when unread. */
+  budget?: { currency: string; minor: number }[] | null;
+}
 
+/** Focus the directory's own "Add a production house" field (ProductionHouses), wherever the page has put it. */
+function focusAddHouse(): void {
+  const field = document.getElementById('phx-new');
+  if (field instanceof HTMLInputElement) {
+    field.scrollIntoView({ block: 'center' });
+    field.focus({ preventScroll: true });
+  }
+}
+
+/**
+ * THE DIRECTORY, AS PREVIEW36 DRAWS IT (`sec-houses`, its final `houseCard` at design 18049–18058):
+ * the section head with a search and "＋ Add production house", three cards a row — Details in
+ * the corner, the logo, the name with its city and year, four figures (Projects, Characters,
+ * Scenes, Budget), up to two productions with their format and scenes, the formats, and Profile
+ * and Open project — then a dashed card to add one. preview36's "Verified" badge is invented and
+ * is not drawn. The search filters the cards on name, city and format; nothing is fetched.
+ */
 export function HouseCards({ houses }: { houses: HouseCard[] }): React.ReactElement {
   const [rows, setRows] = useState(houses);
   const [edit, setEdit] = useState<{ id: string; city: string; year: string } | null>(null);
+  const [q, setQ] = useState('');
   const save = async (): Promise<void> => {
     if (edit === null) return;
     const r = await fetch(`/api/house-place/${edit.id}/place`, { method: 'PATCH', headers: { 'content-type': 'application/json' },
@@ -200,24 +232,90 @@ export function HouseCards({ houses }: { houses: HouseCard[] }): React.ReactElem
     if (r.ok) { setRows((rs) => rs.map((h) => (h.id === edit.id ? { ...h, city: edit.city || null, foundedYear: edit.year === '' ? null : Number(edit.year) } : h))); setEdit(null); }
     else toast('Not saved');
   };
+  const formatsOf = (h: HouseCard): string[] => [...new Set(h.projects.map((p) => p.contentLabel).filter((x): x is string => typeof x === 'string' && x !== ''))];
+  const needle = q.trim().toLowerCase();
+  const shown = needle === '' ? rows
+    : rows.filter((h) => [h.name, h.city ?? '', ...formatsOf(h)].some((t) => t.toLowerCase().includes(needle)));
+  const figure = (n: number | null | undefined): string => (n === null || n === undefined ? '—' : String(n));
   return (
-    <ul className="cstud__cards" data-testid="house-cards">
-      {rows.map((h) => (
-        <li key={h.id} className="cstud__card" data-testid="house-card" data-house={h.id}>
-          <div className="tlib__heading"><Monogram name={h.name} /> <strong><Link href={hrefFor('house', h.id)} data-testid="house-card-profile">{h.name}</Link></strong></div>
-          <span className="tprof__muted">{[h.city, h.foundedYear === null ? null : `est. ${h.foundedYear}`].filter((x) => x !== null).join(' · ') || 'City and year not recorded'}</span>
-          <span data-testid={`house-stats-${h.id}`}>{h.productions} production{h.productions === 1 ? '' : 's'} · {h.wrapped} wrapped</span>
-          {h.projects.length === 0 ? null : <ul className="tprof__muted">{h.projects.map((p) => <li key={p.id}><Link href={hrefFor('production', p.id)} data-testid="house-card-project" data-project={p.id}>{p.title}</Link></li>)}</ul>}
-          {edit?.id === h.id ? (
-            <div className="tlib__form-row">
-              <input className="phx__input" placeholder="City" aria-label="City" value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })} />
-              <input className="phx__input" placeholder="Founded" aria-label="Founded year" inputMode="numeric" value={edit.year} onChange={(e) => setEdit({ ...edit, year: e.target.value })} />
-              <button type="button" className="button button--ghost button--sm" onClick={() => { void save(); }}>Save</button>
-            </div>
-          ) : <button type="button" className="button button--ghost button--sm" onClick={() => setEdit({ id: h.id, city: h.city ?? '', year: h.foundedYear === null ? '' : String(h.foundedYear) })}>Edit city and year</button>}
-        </li>
-      ))}
-    </ul>
+    <div className="pvr-houses">
+      <SectionHead
+        title="Production House Directory"
+        line="Studios and producers you work with. Add them once here — then link them to any project."
+        aside={(
+          <>
+            <input className="pvr-search" type="search" placeholder="Search name, city, format…" aria-label="Search production houses"
+              value={q} onChange={(e) => setQ(e.target.value)} data-testid="house-search" />
+            <button type="button" className="button button--primary button--sm" onClick={focusAddHouse} data-testid="house-add">＋ Add production house</button>
+          </>
+        )}
+        testid="houses-head"
+      />
+      <ul className="pvr-house__grid" data-testid="house-cards">
+        {shown.map((h) => {
+          const formats = formatsOf(h);
+          const budget = h.budget === undefined || h.budget === null ? '—'
+            : h.budget.length === 0 ? '—' : h.budget.map((b) => approx(b.minor, b.currency)).join(' · ');
+          return (
+            <li key={h.id} className="pvr-house" data-testid="house-card" data-house={h.id}>
+              <Link className="pvr-house__corner" href={hrefFor('house', h.id)} title="More details"><small>Details</small> ↗</Link>
+              <div className="pvr-house__top">
+                <span className="pvr-house__logo" aria-hidden="true">{initials(h.name)}</span>
+                <div className="pvr-house__who">
+                  <h3 className="pvr-house__name"><Link href={hrefFor('house', h.id)} data-testid="house-card-profile">{h.name}</Link></h3>
+                  <p className="pvr-house__place">
+                    <span aria-hidden="true">📍 </span>
+                    {[h.city, h.foundedYear === null ? null : `Est. ${h.foundedYear}`].filter((x) => x !== null).join(' · ') || 'City and year not recorded'}
+                  </p>
+                  {edit?.id === h.id ? (
+                    <div className="tlib__form-row">
+                      <input className="phx__input" placeholder="City" aria-label="City" value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })} />
+                      <input className="phx__input" placeholder="Founded" aria-label="Founded year" inputMode="numeric" value={edit.year} onChange={(e) => setEdit({ ...edit, year: e.target.value })} />
+                      <button type="button" className="button button--ghost button--sm" onClick={() => { void save(); }}>Save</button>
+                    </div>
+                  ) : (
+                    <button type="button" className="pvr-house__edit" onClick={() => setEdit({ id: h.id, city: h.city ?? '', year: h.foundedYear === null ? '' : String(h.foundedYear) })}>Edit city and year</button>
+                  )}
+                </div>
+              </div>
+              <div className="pvr-house__stats" data-testid={`house-figures-${h.id}`}>
+                <span className="pvr-house__stat" data-stat="projects"><i aria-hidden="true">🎬</i><b>{h.productions}</b><small>Projects</small></span>
+                <span className="pvr-house__stat" data-stat="characters"><i aria-hidden="true">🎭</i><b>{figure(h.characters)}</b><small>Characters</small></span>
+                <span className="pvr-house__stat" data-stat="scenes"><i aria-hidden="true">🎞</i><b>{figure(h.scenes)}</b><small>Scenes</small></span>
+                <span className="pvr-house__stat" data-stat="budget"><i aria-hidden="true">💰</i><b>{budget}</b><small>Budget</small></span>
+              </div>
+              <div className="pvr-house__projects">
+                {h.projects.length === 0 ? <em>No projects with you yet.</em> : h.projects.slice(0, 2).map((p) => (
+                  <Link key={p.id} className="pvr-house__project" href={hrefFor('production', p.id)} data-testid="house-card-project" data-project={p.id}>
+                    <b>{p.title}</b>
+                    <span>{[p.contentLabel ?? null, p.scenes === undefined || p.scenes === null ? 'No script read yet' : `${p.scenes} scene${p.scenes === 1 ? '' : 's'}`].filter((x) => x !== null).join(' · ')}</span>
+                  </Link>
+                ))}
+                <span className="pvr-house__count" data-testid={`house-stats-${h.id}`}>{h.productions} production{h.productions === 1 ? '' : 's'} · {h.wrapped} wrapped</span>
+              </div>
+              {formats.length === 0 ? null : (
+                <div className="pvr-house__formats">{formats.map((f) => <span key={f}>{f}</span>)}</div>
+              )}
+              <div className="pvr-house__acts">
+                <Link className="button button--secondary pvr-house__btn" href={hrefFor('house', h.id)}>Profile <span className="pvr-house__go" aria-hidden="true">→</span></Link>
+                <Link className="button button--primary pvr-house__btn" href={hrefFor('house', h.id, { query: { tab: 'projects' } })} data-testid="house-card-projects">
+                  Open project <span className="pvr-house__go" aria-hidden="true">→</span>
+                </Link>
+              </div>
+            </li>
+          );
+        })}
+        {needle === '' ? (
+          <li>
+            <button type="button" className="pvr-house__add" onClick={focusAddHouse} data-testid="house-add-card">
+              ＋ Add production house
+              <small>A name is enough — add the city and a full profile any time.</small>
+            </button>
+          </li>
+        ) : null}
+      </ul>
+      {needle !== '' && shown.length === 0 ? <p className="tprof__muted" data-testid="house-search-none">No house matches “{q.trim()}”.</p> : null}
+    </div>
   );
 }
 

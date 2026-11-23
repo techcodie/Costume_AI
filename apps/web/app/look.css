@@ -2788,7 +2788,7 @@ button.stucomm__action { cursor: pointer; }
  * `pvt` is the workspace screens' title head (preview36 `h3.title` + `p.mini`
  * + `span.pill`), `pvo` Operations, `pvr` Resources, `pvi` Inspiration.
  *
- * @prefix pvo          pvt
+ * @prefix pvo          pvt          pvr
  */
 
 /* ── Billing (preview36 renderBilling, design 17223–17227: the u-head, kpis(), .pw-tabs, .u-panel .u-table) ── */
@@ -2996,6 +2996,83 @@ button.stucomm__action { cursor: pointer; }
 @media (max-width: 1100px) { .pvo-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .pvo-cards { grid-template-columns: minmax(0, 1fr); } }
 
+/* ── Production House Directory (preview36 `sec-houses`, its final `houseCard` at 18049–18058: `.hc2`, `.hc-stats`, `.hc-pj`, `.hd-formats`) ── */
+.pvr-houses { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* The head's search (`.u-select`): the cool tint, one rule, a 10px corner. */
+.pvr-search {
+  width: 230px; max-width: 100%; min-height: 34px; padding: 8px 10px; font: 600 13px var(--font-sans); color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--accent) 4%, var(--card)); border: 1px solid var(--rule); border-radius: 10px;
+}
+.pvr-search::placeholder { color: var(--ink-tertiary); font-weight: 500; }
+.pvr-house__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
+.pvr-house__grid > li { display: flex; min-width: 0; }
+/* `.hc2`: white, a soft rule, an 18px corner, the prussian-to-ochre bar across the top; it lifts on hover. */
+.pvr-house {
+  position: relative; display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-width: 0; padding: 18px; overflow: hidden;
+  background: var(--card); border: 1px solid var(--rule-soft); border-radius: 18px; box-shadow: 0 2px 10px rgba(20, 35, 59, .06);
+  transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+}
+.pvr-house::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 5px; background: linear-gradient(90deg, var(--accent), var(--highlight)); }
+.pvr-house:hover { transform: translateY(-3px); box-shadow: 0 10px 26px rgba(20, 35, 59, .14); }
+.pvr-house__corner {
+  position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; text-decoration: none;
+  font: 800 13px var(--font-serif); color: var(--ink-secondary); border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--card));
+}
+.pvr-house__corner small { font-size: 10.5px; font-weight: 700; }
+.pvr-house__top { display: flex; align-items: center; gap: 12px; padding-right: 84px; min-width: 0; }
+.pvr-house__logo { display: grid; place-items: center; flex: 0 0 auto; width: 56px; height: 56px; border-radius: 16px; font: 700 19px var(--font-serif); color: var(--on-accent); background: var(--accent); }
+.pvr-house__who { min-width: 0; }
+.pvr-house__name { margin: 0 0 2px; font: 700 18px/1.25 var(--font-serif); overflow-wrap: anywhere; }
+.pvr-house__name a { color: var(--ink-secondary); text-decoration: none; }
+.pvr-house__name a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.pvr-house__place { margin: 0 0 2px; font-size: 12px; color: var(--muted); }
+.pvr-house__edit { padding: 0; border: 0; background: none; cursor: pointer; font: 600 11px var(--font-sans); color: var(--accent-hover); }
+.pvr-house__edit:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 2px; }
+/* `.hc-stats`: four figures on a prussian tint. */
+.pvr-house__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pvr-house__stat {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 8px 4px; text-align: center; border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--card));
+}
+.pvr-house__stat i { font-style: normal; font-size: 14px; }
+.pvr-house__stat b { font: 400 14px var(--font-sans); color: var(--ink-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pvr-house__stat small { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+/* `.hc-pj`: each production on an ochre edge; the house's count under them. */
+.pvr-house__projects { display: flex; flex-direction: column; gap: 6px; min-height: 52px; }
+.pvr-house__project {
+  display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: 12px; text-decoration: none; color: var(--ink);
+  background: color-mix(in srgb, var(--highlight) 9%, var(--card)); border-left: 3px solid var(--highlight); border-radius: 0 9px 9px 0;
+}
+.pvr-house__project b { font-weight: 700; overflow-wrap: anywhere; }
+.pvr-house__project span { flex: 0 1 auto; color: var(--muted); text-align: right; }
+.pvr-house__project:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: 2px; }
+.pvr-house__projects em { font-size: 12px; color: var(--ink-tertiary); }
+.pvr-house__count { font-size: 11px; color: var(--ink-tertiary); }
+.pvr-house__formats { display: flex; flex-wrap: wrap; gap: 4px; }
+.pvr-house__formats span { padding: 2px 7px; border-radius: 6px; font-size: 10.5px; color: var(--ink-body); background: var(--ground); }
+.pvr-house__acts { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; margin-top: auto; }
+.pvr-house__btn { justify-content: space-between; min-height: 36px; }
+/* `.go`: the arrow in a white disc. */
+.pvr-house__go { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 800 12px var(--font-serif); color: var(--brand-navy-deep); background: var(--card); }
+/* The add card (`.g-card.add`): dashed, the serif, centred. */
+.pvr-house__add {
+  display: grid; place-content: center; gap: 4px; width: 100%; min-height: 150px; padding: 14px; cursor: pointer; text-align: center;
+  font: 600 14px var(--font-serif); color: var(--ink-secondary); background: none; border: 1px dashed var(--rule); border-radius: 14px;
+  transition: border-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+}
+.pvr-house__add:is(:hover, :focus-visible) { border-color: var(--accent); transform: translateY(-2px); }
+.pvr-house__add small { font: 600 11.5px/1.55 var(--font-serif); color: var(--muted); }
+/* The directory's own table, folded under the cards. */
+.pvr-phx__body { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; }
+@media (max-width: 1100px) { .pvr-house__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .pvr-house__grid { grid-template-columns: minmax(0, 1fr); }
+  .pvr-house__top { padding-right: 0; flex-wrap: wrap; }
+  .pvr-house__corner { position: static; align-self: flex-end; }
+}
+@media (max-width: 400px) { .pvr-house__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* ── the block's last rule: nothing of it moves under reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .pvo-new__menu { animation: none; }
@@ -3007,4 +3084,6 @@ button.stucomm__action { cursor: pointer; }
   .pvo-pat__card:hover { transform: none; }
   .pvo-card { transition: none; }
   .pvo-card:is(:hover, :focus-visible) { transform: none; }
+  .pvr-house, .pvr-house__add { transition: none; }
+  .pvr-house:hover, .pvr-house__add:is(:hover, :focus-visible) { transform: none; }
 }

@@ -15,9 +15,21 @@ import { openProjectsManage } from './projects-helpers';
 const houseNamed = (page: Page, name: string) =>
   page.locator(`[data-testid="phx-row"][data-house-name="${name}"]`);
 
+/**
+ * The table folds under preview36's cards ("Manage the directory", closed until
+ * opened); open it once it exists. It stays open across the list's reloads.
+ */
+async function openManage(page: Page): Promise<void> {
+  const fold = page.getByTestId('phx-manage');
+  await expect(fold).toBeVisible();
+  if ((await fold.getAttribute('open')) === null) await fold.locator('summary').click();
+  await expect(fold).toHaveAttribute('open', '');
+}
+
 async function addHouse(page: Page, name: string): Promise<void> {
   await page.getByTestId('phx-new-name').fill(name);
   await page.getByTestId('phx-add').click();
+  await openManage(page);
   await expect(houseNamed(page, name)).toBeVisible();
 }
 
