@@ -18,6 +18,7 @@ import { Monogram } from './Monogram';
 import { ScriptBook } from './ScriptBook';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
+import { Tally } from './Tally';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
 async function getJson<T>(url: string): Promise<T | null> {
@@ -178,10 +179,10 @@ export function DashboardTiles(): React.ReactElement | null {
   if (t === null) return null;
   return (
     <div className="dhome__tiles" data-testid="dashboard-tiles">
-      <div className="dhome__tile"><span className="dhome__label">Active productions</span><strong data-testid="tile-active">{t.activeProductions}</strong><small>not wrapped</small></div>
-      <div className="dhome__tile"><span className="dhome__label">Scenes parsed</span><strong data-testid="tile-scenes">{t.scenesParsed}</strong><small>from each production’s script</small></div>
-      <div className="dhome__tile"><span className="dhome__label">Vendors</span><strong data-testid="tile-vendors">{t.vendors}</strong><small>in the Tailor Network</small></div>
-      <div className="dhome__tile"><span className="dhome__label">Spend this month</span><strong data-testid="tile-spend">{t.spendThisMonth.length === 0 ? 'None recorded' : t.spendThisMonth.map((s) => money(s.totalMinor, s.currency)).join(' · ')}</strong><small>current invoices only</small></div>
+      <div className="dhome__tile"><span className="dhome__label">Active productions</span><strong data-testid="tile-active"><Tally value={t.activeProductions} /></strong><small>not wrapped</small></div>
+      <div className="dhome__tile"><span className="dhome__label">Scenes parsed</span><strong data-testid="tile-scenes"><Tally value={t.scenesParsed} /></strong><small>from each production’s script</small></div>
+      <div className="dhome__tile"><span className="dhome__label">Vendors</span><strong data-testid="tile-vendors"><Tally value={t.vendors} /></strong><small>in the Tailor Network</small></div>
+      <div className="dhome__tile"><span className="dhome__label">Spend this month</span><strong data-testid="tile-spend">{t.spendThisMonth.length === 0 ? 'None recorded' : <Tally value={t.spendThisMonth.map((s) => money(s.totalMinor, s.currency)).join(' · ')} />}</strong><small>current invoices only</small></div>
     </div>
   );
 }

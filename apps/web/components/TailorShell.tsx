@@ -30,6 +30,7 @@ import { CategoryTag } from './TailorCatalogue';
 import { Monogram } from './Monogram';
 import { NavIcon } from './NavIcon';
 import { NavBrand } from './Sidebar';
+import { Tally } from './Tally';
 
 /** The page a browser without a workshop session gets on any /tailor route. */
 export function DeskGate({ closed, member, signedOut = false }: {
@@ -177,7 +178,7 @@ export async function TailorShell({ tab, kpis = false, activeStatus = null, item
                       {STATUS_LABEL[s]}<span className="visually-hidden">{on ? ' — showing only these; show every status' : ' — show only these'}</span>
                     </Link>
                   </dt>
-                  <dd>{me.statuses[s] ?? 0}</dd>
+                  <dd><Tally value={me.statuses[s] ?? 0} /></dd>
                 </div>
               );
             })}

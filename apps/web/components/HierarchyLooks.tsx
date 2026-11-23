@@ -27,6 +27,7 @@ import type { LookSketchFacts } from '../lib/look-sketch';
 import { formatDay } from '../lib/sizes';
 import { LookSketch } from './LookSketch';
 import { ServerImage } from './ServerMedia';
+import { Tally } from './Tally';
 
 export interface WorkspaceRound {
   id: string; kind: 'notes' | 'approved'; byName: string; asRole: string; note: string; at: string;
@@ -89,10 +90,10 @@ export function HierarchyLooks({ projectId, looks, deskHref }: { projectId: stri
   return (
     <div className="hws__stack" data-testid="hws-looks">
       <div className="dhome__tiles">
-        <div className="dhome__tile"><span className="dhome__label">Looks</span><strong data-testid="hws-kpi-looks">{looks.length}</strong></div>
-        <div className="dhome__tile"><span className="dhome__label">{STATUS_LABEL.waiting}</span><strong>{count('waiting')}</strong></div>
-        <div className="dhome__tile"><span className="dhome__label">{STATUS_LABEL.changes}</span><strong>{count('changes')}</strong></div>
-        <div className="dhome__tile"><span className="dhome__label">{STATUS_LABEL.approved}</span><strong>{count('approved')}</strong></div>
+        <div className="dhome__tile"><span className="dhome__label">Looks</span><strong data-testid="hws-kpi-looks"><Tally value={looks.length} /></strong></div>
+        <div className="dhome__tile"><span className="dhome__label">{STATUS_LABEL.waiting}</span><strong><Tally value={count('waiting')} /></strong></div>
+        <div className="dhome__tile"><span className="dhome__label">{STATUS_LABEL.changes}</span><strong><Tally value={count('changes')} /></strong></div>
+        <div className="dhome__tile"><span className="dhome__label">{STATUS_LABEL.approved}</span><strong><Tally value={count('approved')} /></strong></div>
       </div>
       <div className="hws__chips" role="group" aria-label="Show looks">
         {FILTERS.map((f) => (

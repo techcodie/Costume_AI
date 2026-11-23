@@ -1148,6 +1148,8 @@ a.phw__card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
  * pages in the new shapes, and the cinematic layer. Tokens only; motion is
  * `transform` and `opacity` only, and every piece of it stops under reduced
  * motion (the block's own `prefers-reduced-motion` rules, near its end).
+ *
+ * @prefix tally        clap         cheer
  */
 
 /* ── the page guide: one calm line (preview36's compact banner, 6388–6391) ──
@@ -1473,3 +1475,180 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 
 /* A garment specification: its header's character tag in the body face, as the look's chips (the fitting surface itself is untouched). */
 .spec-editor__mode-note { font: 600 11.5px var(--font-sans); letter-spacing: 0; color: var(--ink-secondary); }
+
+/* ══ the cinematic layer ══════════════════════════════════════════════════
+ * Seven touches, each `transform` or `opacity` only, no script library, and
+ * all of them off under reduced motion (the last rules of this block). Moving
+ * words never fade: a half-transparent sentence is one axe measures as low
+ * contrast (17.8), so text arrives by moving and only pictures, light and
+ * scrims fade. */
+
+/* 1 · Pages glide into each other. Between documents, the browser's own View
+   Transition where it has one: the sidebar holds still and the page beside it
+   cross-fades as it rises. Inside the app, where a page is swapped without a
+   new document, the page's head and body rise into place as they mount. */
+@view-transition { navigation: auto; }
+.shell > .nav { view-transition-name: look-rail; }
+/* `main.main`, the page itself: a loading skeleton's `div.main` streams beside it, and a name must be unique. */
+main.main { view-transition-name: look-page; }
+::view-transition-group(look-rail) { animation: none; }
+::view-transition-old(look-page) { animation: look-vt-out var(--dur-2) var(--ease) both; }
+::view-transition-new(look-page) { animation: look-vt-in var(--dur-3) var(--ease) both; }
+@keyframes look-vt-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes look-vt-in { from { opacity: 0; transform: translateY(12px); } }
+.main > .pageshell__head { animation: look-rise var(--dur-2) var(--ease) both; }
+.main > .pageshell__head ~ * { animation: look-rise var(--dur-2) var(--ease) 40ms both; }
+@keyframes look-rise { from { transform: translateY(10px); } }
+
+/* 2 · Posters lift under a soft spotlight: a warm light from above and a
+   deeper shadow fade in on a layer of their own while the card rises. */
+:is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile) {
+  position: relative; isolation: isolate; transition: transform var(--dur-3) var(--ease), border-color var(--dur-2) var(--ease);
+}
+:is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile)::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(85% 65% at 50% -12%, color-mix(in srgb, var(--brand-chip-ink) 58%, transparent), transparent 72%);
+  opacity: 0; transition: opacity var(--dur-3) var(--ease);
+}
+.tlib__cell::before, :is(.dhp__card, .dhp__strip-card, .cprof__card)::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius-card); pointer-events: none;
+  box-shadow: 0 26px 48px -24px color-mix(in srgb, var(--brand-navy-deep) 55%, transparent);
+  opacity: 0; transition: opacity var(--dur-3) var(--ease);
+}
+:is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile):is(:hover, :focus-visible) { transform: translateY(-4px); }
+:is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile):is(:hover, :focus-visible)::after,
+:is(.dhp__card, .dhp__strip-card, .cprof__card):is(:hover, :focus-visible)::before,
+.tlib__cell:hover::before, .tlib__cell:focus-within::before { opacity: 1; }
+.tlib__cell:hover > .tlib__tile, .tlib__cell:focus-within > .tlib__tile { transform: translateY(-4px); }
+.tlib__cell:hover::before, .tlib__cell:focus-within::before { transform: translateY(-4px); }
+.tlib__cell::before { transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease); }
+
+/* 3 · A gold shimmer crosses the primary button (and the gold pill) when it is
+   pointed at or reached by the keyboard: a band of light sweeping once. */
+:is(.button:not(.button--ghost, .button--danger, .button--secondary), .sidebar__new-project, .menubar__proposal) {
+  position: relative; overflow: hidden; isolation: isolate;
+}
+:is(.button:not(.button--ghost, .button--danger, .button--secondary), .sidebar__new-project, .menubar__proposal)::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 46%; z-index: -1; pointer-events: none;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--brand-gold) 60%, transparent), transparent);
+  transform: translateX(-130%) skewX(-18deg); opacity: 0;
+}
+:is(.button--gold, .menubar__proposal)::after {
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent);
+}
+:is(.button:not(.button--ghost, .button--danger, .button--secondary), .sidebar__new-project, .menubar__proposal):is(:hover, :focus-visible):not(:disabled)::after {
+  animation: look-shimmer 1100ms cubic-bezier(.45, .05, .25, 1) both;
+}
+@keyframes look-shimmer {
+  from { opacity: 1; transform: translateX(-130%) skewX(-18deg); }
+  to { opacity: 1; transform: translateX(330%) skewX(-18deg); }
+}
+
+/* 4 · Gentle reveals as you scroll: a card below the fold rises a little as it
+   comes into view (scroll-driven, so the compositor runs it; a browser without
+   scroll timelines simply shows the card). Cards only — never a panel that may
+   hold a fixed overlay. */
+@supports (animation-timeline: view()) {
+  :is(.dhp__card, .cprof__card, .tlib__cell, .ledger-card, .dstudio-merch__card, .ctype__tile, .phw__card, .hws__look, .trq__card) {
+    animation: look-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 70%;
+  }
+}
+@keyframes look-reveal { from { transform: translateY(26px) scale(.985); } }
+
+/* 5 · KPI figures count up (components/Tally.tsx). The real digits are the
+   text; a column of digits drawn here rolls up to each one and hands over
+   when it lands. A figure never wraps, and shrinks to fit its tile. */
+.tally { white-space: nowrap; }
+.tally__d { position: relative; display: inline-block; }
+:is(.dhome__tile, .trq__kpi) { container-type: inline-size; }
+:is(.dhome__tile, .trq__kpi) .tally { font-size: min(1em, 17cqi); }
+@media (prefers-reduced-motion: no-preference) {
+  /* The digit's own box clips its rolling column; clip-path keeps the digit on the text's baseline, as overflow would not. */
+  .tally__d { clip-path: inset(0); }
+  .tally__d::before {
+    content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9" / "";
+    position: absolute; top: 0; left: 0; right: 0; white-space: pre; text-align: center; pointer-events: none;
+    animation: tally-roll 1100ms var(--ease) calc(var(--i, 0) * 70ms) both;
+  }
+  .tally__g { animation: tally-land 1100ms steps(1, end) calc(var(--i, 0) * 70ms) both; }
+}
+@keyframes tally-roll {
+  from { opacity: 1; transform: translateY(0); }
+  99% { opacity: 1; }
+  to { opacity: 0; transform: translateY(calc(var(--d, 0) * -1lh)); }
+}
+@keyframes tally-land { from { opacity: 0; } to { opacity: 1; } }
+
+/* 6 · A clapperboard while a hub page is read (components/PageSkeleton.tsx):
+   a navy slate, its striped arm clapping, three bars where the lines will be. */
+.clap { gap: var(--space-lg); }
+.clap__board { position: relative; display: block; width: 92px; height: 66px; margin-top: 14px; }
+.clap__slate {
+  position: absolute; inset: 14px 0 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 12px;
+  border-radius: 6px; background: var(--brand-navy);
+}
+.clap__line { display: block; height: 4px; border-radius: 2px; background: var(--brand-chip-ink); opacity: .55; }
+.clap__line + .clap__line { width: 60%; }
+.clap__arm {
+  position: absolute; top: 0; left: 0; right: 0; height: 14px; border-radius: 4px 4px 2px 2px; transform-origin: 3px 100%;
+  background: repeating-linear-gradient(-45deg, var(--brand-navy-deep) 0 9px, var(--brand-chip-ink) 9px 18px);
+}
+.clap__bars { display: flex; flex-direction: column; gap: 10px; width: min(520px, 100%); }
+.clap__bar { position: relative; display: block; height: 12px; overflow: hidden; border-radius: 6px; background: var(--inset); }
+.clap__bar:nth-child(2) { width: 82%; }
+.clap__bar:nth-child(3) { width: 64%; }
+.clap__bar::after {
+  content: ''; position: absolute; inset: 0; width: 40%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 80%, transparent), transparent);
+  transform: translateX(-100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .clap__arm { animation: clap-snap 1.4s var(--ease) infinite; }
+  .clap__bar::after { animation: clap-sheen 1.6s var(--ease) infinite; }
+}
+@keyframes clap-snap { 0%, 55%, 100% { transform: rotate(0deg); } 20%, 35% { transform: rotate(-24deg); } }
+@keyframes clap-sheen { to { transform: translateX(260%); } }
+
+/* 7 · A short celebration when a look is approved (components/Cheer.tsx):
+   bits of gold, ochre and navy burst from the status pill, which gives one pop. */
+.lrv__status { position: relative; }
+.lrv__status:has(> .cheer) { animation: cheer-pop 520ms var(--ease) both; }
+.cheer { position: absolute; top: 50%; left: 50%; width: 0; height: 0; pointer-events: none; animation: cheer-life 1000ms linear both; }
+.cheer__bit {
+  position: absolute; top: -5px; left: -3px; width: 6px; height: 10px; border-radius: 2px; background: var(--pill-gold-bg);
+  animation: cheer-burst 900ms var(--ease) both;
+}
+.cheer__bit:nth-child(3n + 2) { background: var(--highlight); }
+.cheer__bit:nth-child(3n) { background: var(--accent); }
+@keyframes cheer-life { to { opacity: 1; } }
+@keyframes cheer-pop { 40% { transform: scale(1.14); } }
+@keyframes cheer-burst {
+  from { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(.6); }
+  to { opacity: 0; transform: rotate(var(--a)) translateY(calc(-34px - var(--k) * 9px)) rotate(160deg) scale(1); }
+}
+
+/* ── under reduced motion: nothing glides, rises, lifts, sweeps, rolls, claps or bursts ──
+ * Not only shorter (ux.css already caps every duration): turned off, so no
+ * animation exists, no hover moves a card, and the figures are their digits. */
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  ::view-transition-old(look-page), ::view-transition-new(look-page) { animation: none; }
+  .main > .pageshell__head, .main > .pageshell__head ~ * { animation: none; }
+  :is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile, .tlib__cell, .ledger-card, .dstudio-merch__card, .ctype__tile, .phw__card, .hws__look, .trq__card) {
+    animation: none; transition: none;
+  }
+  :is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile):is(:hover, :focus-visible),
+  .tlib__cell:hover > .tlib__tile, .tlib__cell:focus-within > .tlib__tile { transform: none; }
+  :is(.dhp__card, .dhp__strip-card, .cprof__card, .tlib__tile)::after,
+  :is(.dhp__card, .dhp__strip-card, .cprof__card)::before, .tlib__cell::before { transition: none; transform: none; }
+  :is(.button, .sidebar__new-project, .menubar__proposal)::after { animation: none; display: none; }
+  .tally__d::before { content: none; animation: none; }
+  .tally__g { animation: none; }
+  .clap__arm, .clap__bar::after { animation: none; }
+  .lrv__status:has(> .cheer) { animation: none; }
+  .cheer { display: none; }
+  .pageshell__next > .navicon, .pageshell__next:hover > .navicon { transition: none; transform: none; }
+  .prj__cast-card, .prj__cast-card:hover, .tprof__play, .tprof__play:hover { transition: none; transform: none; }
+  .cmdk__scrim, .cmdk__dialog { animation: none; }
+  .sguide__tile small { transition: none; }
+}
