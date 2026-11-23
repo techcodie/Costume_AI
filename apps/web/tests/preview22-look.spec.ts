@@ -11,10 +11,11 @@
  * that has not rendered; and every collection is counted before it is
  * checked, so an empty one cannot pass.
  */
+import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
 import { GROUPS } from '../lib/nav';
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { OWNER_URL, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 /** The eight pages Update 2 names for the label checks. */
 const PAGES: readonly (readonly [string, string])[] = [
@@ -92,7 +93,9 @@ test.describe("the approved design's look", () => {
     const labels = page.locator('.nav__groups .nav__group-label > span:first-child');
     await expect(labels).toHaveCount(GROUPS.length);
     await expect(labels).toHaveText(GROUPS.map((g) => g.label));
-    for (const [, route] of PAGES) {
+    // The students section is a student's: preview36 draws it for the student role alone, and a designer's sidebar
+    // holds no Students item (navigation as preview36). It is checked below, as a student.
+    for (const [, route] of PAGES.filter(([, r]) => r !== '/students')) {
       await page.goto(route);
       await expect(page.locator('h1')).toBeVisible();
       await expect(
@@ -100,6 +103,13 @@ test.describe("the approved design's look", () => {
         `${route} marks exactly one navigation item current`,
       ).toHaveCount(1);
     }
+    const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try { await sql`update users set persona = 'student' where id = ${org.userId}::uuid`; } finally { await sql.end({ timeout: 5 }); }
+    await page.goto('/students');
+    await expect(page.locator('h1')).toBeVisible();
+    const current = page.locator('.nav [aria-current="page"], [data-testid="menubar"] [aria-current="page"]');
+    await expect(current, '/students marks exactly one navigation item current, for a student').toHaveCount(1);
+    await expect(current).toHaveAttribute('data-testid', 'nav-student-assignments');
   });
 
   test('labels are kickers, and monospace is for values, on the eight pages', async ({ page, context }) => {
