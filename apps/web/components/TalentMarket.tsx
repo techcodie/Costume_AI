@@ -44,12 +44,22 @@ interface Job { id: string; title: string; brief: string | null; role: string; b
 const JOB_STATUS = { open: 'Open', in_progress: 'In progress', closed: 'Closed' } as const;
 const rating = (t: Talent): string => (t.reviewAverage === null ? 'No reviews yet' : `★ ${t.reviewAverage.toFixed(1)} · ${t.reviewCount} review${t.reviewCount === 1 ? '' : 's'} by your team`);
 
-function Collage({ images, name }: { images: { id: string; imageUrl: string | null }[]; name: string }): React.ReactElement {
-  const shown = images.filter((i) => i.imageUrl !== null).slice(0, 3);
-  if (shown.length === 0) return <div className="gtal__collage is-empty"><LineArt name="document" label={`${name} — no portfolio yet`} /></div>;
+/* preview36's chips name the people ("Graphic designers") and a card the person ("Graphic designer"); the roles are the app's own. */
+const ROLE_PEOPLE: Record<string, string> = {
+  graphic_design: 'Graphic designers', surface_design: 'Surface designers', jacquard: 'Jacquard designers', pattern_making: 'Pattern makers', video_editing: 'Video editors', other: 'Other',
+};
+const ROLE_PERSON: Record<string, string> = {
+  graphic_design: 'Graphic designer', surface_design: 'Surface designer', jacquard: 'Jacquard designer', pattern_making: 'Pattern maker', video_editing: 'Video editor', other: 'Other',
+};
+
+/** preview36's four portfolio squares (`.flc-th`): the person's pieces with a picture, or one line saying there are none. */
+function Thumbs({ images, name }: { images: { id: string; imageUrl: string | null }[]; name: string }): React.ReactElement {
+  const shown = images.filter((i) => i.imageUrl !== null).slice(0, 4);
+  if (shown.length === 0) return <div className="mpg-comm__thumbs is-empty"><LineArt name="document" label={`${name} — no portfolio yet`} /></div>;
   return (
-    <div className="gtal__collage">
-      {shown.map((i, n) => <img key={i.id} src={i.imageUrl ?? ''} alt="" className={n === 0 ? 'is-large' : undefined} />)}
+    <div className="mpg-comm__thumbs">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a presigned portfolio picture, not a page asset */}
+      {shown.map((i) => <img key={i.id} src={i.imageUrl ?? ''} alt="" />)}
     </div>
   );
 }
@@ -108,19 +118,22 @@ export function TalentLibrary(): React.ReactElement {
   };
   return (
     <div className="dhome__stack" data-testid="talent">
-      <div className="tlib__toolbar">
-        <div className="tlib__heading">
-          <h2 className="tlib__title">Creative Talent</h2>
-          <p className="tlib__lede">Designers your team has worked with or wants to — added by your team, rated by your team.</p>
+      {/* preview36's head (`.u-head`): "Freelancers" and its line; the app's search, + Add person and + Post a Job on the right. */}
+      <div className="mpg-head">
+        <div className="mpg-head__text">
+          <h3 className="mpg-head__title">Freelancers</h3>
+          <p className="mpg-head__line">Open a card to see the portfolio, rates and to hire or message.</p>
         </div>
-        <input className="phx__input tlib__search" type="search" placeholder="Search name or skill" aria-label="Search talent" value={query} data-testid="talent-search" onChange={(e) => setQuery(e.target.value)} />
-        <button type="button" className="button button--ghost button--sm" data-testid="talent-add" onClick={() => setAdding((a) => !a)}>+ Add person</button>
-        <button type="button" className="button button--primary button--sm" data-testid="talent-post-job" onClick={() => setForm({ talent: null })}>+ Post a Job</button>
+        <div className="mpg-head__acts">
+          <input className="phx__input mpg-head__search" type="search" placeholder="Search name or skill" aria-label="Search talent" value={query} data-testid="talent-search" onChange={(e) => setQuery(e.target.value)} />
+          <button type="button" className="button button--secondary button--sm" data-testid="talent-add" onClick={() => setAdding((a) => !a)}>+ Add person</button>
+          <button type="button" className="button button--primary button--sm" data-testid="talent-post-job" onClick={() => setForm({ talent: null })}>+ Post a Job</button>
+        </div>
       </div>
       <nav className="dbill__tabs" aria-label="Talent">
         {(['talent', 'jobs'] as const).map((t) => (
           <button key={t} type="button" className={`dhome__tab${tab === t ? ' is-current' : ''}`} aria-pressed={tab === t} data-testid={`talent-tab-${t}`} onClick={() => setTab(t)}>
-            {t === 'talent' ? 'Talent' : `Jobs (${(jobs ?? []).length})`}
+            {t === 'talent' ? 'Freelancers' : `Jobs (${(jobs ?? []).length})`}
           </button>
         ))}
       </nav>
@@ -143,24 +156,47 @@ export function TalentLibrary(): React.ReactElement {
       {form === null ? null : <JobForm talent={form.talent} onDone={() => { setForm(null); setTab('jobs'); void load(); }} />}
       {tab === 'talent' ? (
         <>
-          <div className="tlib__chips" role="group" aria-label="Role">
+          {/* preview36's chips (`.fchips`): every role, with how many people the team keeps in it. */}
+          <div className="mpg-chips" role="group" aria-label="Role">
             {['all', ...Object.keys(ROLE_LABEL)].map((r) => (
-              <button key={r} type="button" className={`tlib__chip${role === r ? ' is-current' : ''}`} aria-pressed={role === r} data-testid={`talent-chip-${r}`} onClick={() => setRole(r)}>
-                {r === 'all' ? 'All' : ROLE_LABEL[r]} <span className="tlib__chip-count">{(talent ?? []).filter((t) => r === 'all' || t.role === r).length}</span>
+              <button key={r} type="button" className={`mpg-chips__chip${role === r ? ' is-on' : ''}`} aria-pressed={role === r} data-testid={`talent-chip-${r}`} onClick={() => setRole(r)}>
+                {r === 'all' ? 'All' : ROLE_PEOPLE[r] ?? ROLE_LABEL[r]} <span className="mpg-chips__n">{(talent ?? []).filter((t) => r === 'all' || t.role === r).length}</span>
               </button>
             ))}
           </div>
           {talent === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : shown.length === 0 ? <p className="tlib__empty" data-testid="talent-empty">No one here yet.</p> : (
-            <ul className="gtal__grid">
+            <ul className="mpg-comm__grid">
               {shown.map((t) => (
-                <li key={t.id} className="gtal__card" data-testid="talent-card" data-talent={t.id}>
-                  <Collage images={t.portfolio} name={t.name} />
-                  <div className="tlib__heading"><Monogram name={t.name} size="sm" /> <Link href={hrefFor('talent', t.id)}><strong>{t.name}</strong></Link></div>
-                  <span className="tprof__muted">{ROLE_LABEL[t.role] ?? t.role}{t.city === null ? '' : ` · ${t.city}`}</span>
-                  <span data-testid={`talent-rating-${t.id}`}>{rating(t)}</span>
-                  {t.skills.length === 0 ? null : <p className="tlib__tags">{t.skills.slice(0, 4).map((s) => <span key={s} className="tprof__chip">{s}</span>)}</p>}
-                  {t.rateNote === null ? null : <span className="tprof__muted">{t.rateNote}</span>}
-                  <button type="button" className="button button--ghost button--sm" data-testid={`talent-hire-${t.id}`} onClick={() => setForm({ talent: t })}>Hire</button>
+                /* preview36's freelancer card (`.flc`). Its experience years are not recorded, so they are not drawn; the
+                   figures are the person's portfolio pieces, the jobs your team gave them and the rate as it was quoted. */
+                <li key={t.id} className="mpg-comm__card" data-testid="talent-card" data-talent={t.id}>
+                  <div className="mpg-comm__head">
+                    <span className="mpg-comm__av" aria-hidden="true"><Monogram name={t.name} size="md" /></span>
+                    <div className="mpg-comm__who">
+                      <h4 className="mpg-comm__name"><Link href={hrefFor('talent', t.id)}>{t.name}</Link></h4>
+                      <small>{ROLE_PERSON[t.role] ?? ROLE_LABEL[t.role] ?? t.role}{t.city === null ? '' : ` · 📍 ${t.city}`}</small>
+                    </div>
+                    <span className={`mpg-comm__rating${t.reviewAverage === null ? ' is-none' : ''}`} data-testid={`talent-rating-${t.id}`}
+                      title={t.reviewAverage === null ? undefined : rating(t)}>
+                      {t.reviewAverage === null ? 'No reviews yet' : `★ ${t.reviewAverage.toFixed(1)}`}
+                    </span>
+                  </div>
+                  {t.headline === null ? null : <p className="mpg-comm__tagline">{t.headline}</p>}
+                  {t.skills.length === 0 ? null : (
+                    <p className="mpg-comm__skills">{t.skills.slice(0, 4).map((s, i) => <span key={`${i}:${s}`} data-tone={i % 4}>{s}</span>)}</p>
+                  )}
+                  <dl className="mpg-comm__stats">
+                    <div><dt>Portfolio</dt><dd data-testid={`talent-portfolio-${t.id}`}>{t.portfolio.length}</dd></div>
+                    <div><dt>Jobs with you</dt><dd data-testid={`talent-jobs-${t.id}`}>{t.jobCount}</dd></div>
+                    <div><dt>Rate, as quoted</dt><dd data-testid={`talent-rate-${t.id}`}>{t.rateNote ?? 'Not quoted'}</dd></div>
+                  </dl>
+                  <Thumbs images={t.portfolio} name={t.name} />
+                  <div className="mpg-comm__acts">
+                    <Link className="button mpg-comm__view" href={hrefFor('talent', t.id)} data-testid={`talent-view-${t.id}`}>
+                      View portfolio <span className="mpg__go" aria-hidden="true">→</span>
+                    </Link>
+                    <button type="button" className="button button--secondary button--sm" data-testid={`talent-hire-${t.id}`} onClick={() => setForm({ talent: t })}>Hire</button>
+                  </div>
                 </li>
               ))}
             </ul>

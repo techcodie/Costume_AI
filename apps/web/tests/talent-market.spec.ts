@@ -58,13 +58,23 @@ test('talent: a person added, rated by the team, and Hire starts a job with them
   await expect(card).toHaveCount(1);
   const id = await card.getAttribute('data-talent');
   await expect(page.getByTestId(`talent-rating-${id}`)).toHaveText('No reviews yet');
-  await expect(page.getByTestId('talent-chip-surface_design')).toContainText('1');
+  // preview36's chips name the people, each with its real count.
+  await expect(page.getByTestId('talent-chip-surface_design')).toHaveText('Surface designers 1');
   await expect(page.getByTestId('talent')).not.toContainText(/verified/i);
+  // preview36's card, with the app's figures: no portfolio yet, no jobs yet, and the rate exactly as it was quoted.
+  await expect(card).toContainText('Surface designer');
+  await expect(page.getByTestId(`talent-portfolio-${id}`)).toHaveText('0');
+  await expect(page.getByTestId(`talent-jobs-${id}`)).toHaveText('0');
+  await expect(page.getByTestId(`talent-rate-${id}`)).toHaveText('₹4,000 / day, as quoted');
+  await expect(page.getByTestId(`talent-view-${id}`)).toHaveAttribute('href', `/graphic-designers/${id}`);
 
   await page.getByTestId(`talent-hire-${id}`).click();
   await page.getByTestId('job-title').fill('Border repeat for the lead');
   await page.getByTestId('job-save').click();
   await expect(page.getByTestId('jobs-in_progress').getByTestId('job')).toContainText('Wren Hollis');
+  // The job Hire started is counted on the person's card.
+  await page.getByTestId('talent-tab-talent').click();
+  await expect(page.getByTestId(`talent-jobs-${id}`)).toHaveText('1');
 
   await page.goto(`/graphic-designers/${id}`);
   await page.getByTestId('review-rating').selectOption('4');
