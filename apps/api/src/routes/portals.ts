@@ -357,7 +357,8 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       return { costumeId: c.id, characterId: c.character_id, name: c.name, pictureFileId: r?.pictureFileId ?? '', status: statusOf(r?.rounds ?? []), sketch: sketchOf(c.config) };
     };
     return {
-      scene: { key: scene.key, label: scene.label, heading: scene.heading, body: scene.body },
+      // The text as the parser classified it, so the scene reads set as a screenplay (23 Nov 2026).
+      scene: { key: scene.key, label: scene.label, heading: scene.heading, body: scene.body, displayNumber: scene.layout.displayNumber, bodyElements: scene.layout.bodyElements },
       mine: costumes.filter((c) => mineIds.has(c.character_id)).map(look),
       coStars: costumes.filter((c) => !mineIds.has(c.character_id)).map((c) => ({ ...look(c), character: inScene.find((x) => x.id === c.character_id)?.name ?? '' })),
     };
