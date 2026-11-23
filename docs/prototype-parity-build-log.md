@@ -8144,3 +8144,228 @@ apps/web: measurement-drag-commits, each test three times                 2 fail
   - the plan page and Scene Studio's column show one draft's payments against the whole allocation;
   - `StaleBanner`'s buttons push `/scene` sideways at 320px;
   - Shiprocket's sign-in answer has not been seen from a real account.
+
+## The look, more cinematic and calmer (23 November 2026)
+
+Branch `web/ui-cinematic`, cut from `main` at `47c45891` (verified: `git log -1 main` and the branch's
+merge base). Docker project `pvx` (Postgres 5743, Redis 6689, MinIO 9310/9311, Mailpit 1345/8345), e2e on
+3532/3533/3534, one Playwright run at a time under the shared lock. No migration, no API route, no token
+added. The user's words (23 Nov): "we have to make the UI more more good" — it should feel like a
+Bollywood or Hollywood film-industry app, with animations that never make the site slow; the teacher
+judges the app by its screens. The navigation's structure (which items the sidebar and Menu bar show, their
+order and labels, the theme swatches, the landing redirect) and the shared `.button` wrapping fix belong to
+other branches and were not touched.
+
+**Step 0 — what exists, read from the tree at `47c45891`.**
+
+- Every Designer page opened with the guide band (`SectionGuide.tsx`): a "Guide" or "Section guide"
+  kicker over the page's name, then either the Help panel's three numbered steps or the HTML's sentence
+  with three emoji tiles, and Ask and Hide on a row of their own — about 110px before any content.
+  preview36's final banner layer is one row (`#secBanner` "compact banner", 6388–6391; `SB` and
+  `renderBanner`, 17753–17800; the tiles as small pills, hidden under its 1100px).
+- The connected pieces of Prompt 15 kept their own rules: `.echip`, `.conn`, `.needs`, `.actv`,
+  `.etrail`, `.actr` in `parity.css`, `.pageshell__next` and `.cmdk` in `ux.css` — hard 1px rules,
+  monospaced counts, the palette's current row on the warning colour (`--warn-bg`).
+- The record pages and the desk (`tprof`, `cprof`, `prj`, `desk`, `trq__kpi`): 1px hard rules,
+  filled navy tabs (`.tprof__tab.is-current`), monospaced figures (`.tprof__stat dd`, `.cprof__stats dd`),
+  a 56px empty Menu bar holding the desk's two links, status tiles with a coloured left edge.
+- Motion: hover lifts on a few cards (role cards, content types, ledger cards, look cards, merchandise
+  cards), Budgeting's columns rising, the toast sliding in; the reduced-motion `:root` (durations 1ms) and
+  `ux.css`'s global cap. No View Transition, count-up, shimmer, scroll reveal or loading drawing.
+  `PageSkeleton` was a panel saying "Reading …".
+- Seen in the before shots (dev stack, demo org, 1440px): Budgeting's KPI figures broke across two lines
+  (`₹40,00,` / `000`) in their tiles.
+
+**Checklist**
+
+- [x] 1. The page guide is one calm line — preview36's compact banner (6336–6391, 17753–17800): the
+      section's name, one sentence cut to the row, Ask and Hide; the HTML's three tiles as colour icons from
+      1440px and with their words from 1700px; under 768px the sentence takes a second line of at most two.
+      The steps stay in the Help panel ("How to do it").
+- [x] 2. The connected pieces in the look's shapes: the record chip, the Connected rail, Needs you,
+      Activity, the trail, the actor page, the next-step bar and the ⌘K palette.
+- [x] 3a. The section guide's tiles draw the look's Fluent icons, not the computer's emoji.
+- [x] 3b. The record pages and the desk in the look — a production, a workshop, a character and the desk
+      at `/tailor`, each looked at by eye at 1440px (and the guide and a workshop at 390px). A garment
+      specification gets only its header's character tag: its body is the fitting surface (techcodie's).
+- [~] 4. The cinematic layer — all seven pieces built and tested, with one deliberate limit: the browser's
+      View Transition runs between documents; navigations inside the app (Next swaps the page without a
+      new document) glide by a transform on mount instead (see Decisions).
+- [~] 5. Calm screens wherever this pass touched: one line of guide copy, kicker labels over figures,
+      a figure's words at a reading size, one radius and shadow per kind of panel. What was seen and left
+      is under "Found, not fixed".
+
+**What was looked at.** Before and after screenshots on the dev stack's demo organisation, at 1440px:
+Designer House, Scene Studio, Characters and a character, a production and its Activity, Mood board,
+Merchandise, Budgeting, Tailor Network and a workshop, a garment specification, Billing, Home, and the
+workshop's desk; at 390px Designer House and a workshop; and frames of the count-up mid-roll, a poster under
+the pointer, the shimmer's sweep and the clapperboard. They are in `scratchpad/pvx/shots/`, never committed.
+Each was looked at; what they showed is under Decisions and "Found, not fixed".
+
+**Decisions, and why.**
+
+- The guide's line, where the HTML's sentence is not true of the page, is the Help panel's FIRST STEP,
+  not the page's purpose: the purpose already sits under the title, and repeating it a line lower would be
+  the clutter this removes. The band's `data-words` keeps saying which words it carries.
+- The tiles join the row as icons from 1440px and with their words from 1700px, not from preview36's
+  1100px (which maps to 1280 in the chosen breakpoints): at 1280 the sentence would be left about 150px
+  and read as a stub. At 1440–1699 a tile's words are its tooltip and stay in the page for a screen reader.
+- The tiles' icons are the nearest of the 43 the look ships; nothing new was vendored. ✅ and 👍 both
+  become `page-facing-up` (no tick or thumb is shipped); the full map is in `lib/section-banners.ts`.
+- Old rules are MOVED, not overridden: the guide's rules out of `parity.css` and the Prompt 17 block, the
+  connected pieces out of `parity.css` and `ux.css`, into one new block at the end of `look.css`. Each
+  family is then defined once, and the block can be read or reverted as one thing.
+- The palette's current row is lit with the gold bar on the panel ground, not `--warn-bg`: colour means
+  something (17.2), and a selected search result is not a warning.
+- PAGES GLIDE: `@view-transition { navigation: auto }` gives the browser's own transition between
+  documents (the sidebar named and held still, the page beside it cross-fading as it rises). Inside the app
+  Next swaps the page without a new document, and its own `experimental.viewTransition` needs the
+  experimental React channel (`next/dist/lib/needs-experimental-react.js`); wrapping `router.push` by hand
+  would freeze the old page until the server answers and turn every plain link into a client navigation.
+  So an in-app page's head and body rise 10px into place as they mount (200ms, transform only).
+- WORDS NEVER FADE. The entrance and the scroll reveals move by transform only; only pictures, light,
+  shadows and scrims fade. axe measures a half-transparent sentence as low contrast (the toast's lesson,
+  17.8), and a test can land mid-fade.
+- THE COUNT-UP IS VISUAL ONLY (`components/Tally.tsx`). The digits are the real text from the first
+  frame; the rolling column is a `::before` whose content has an empty alternative (`content: "…" / ""`),
+  so nothing reads it, moved by `transform`, while the real glyph waits at opacity 0 and takes over when
+  the column lands. No script runs. `clip-path: inset(0)` clips each digit's column, because `overflow`
+  would move an inline-block's baseline off the text's.
+- A KPI figure never wraps and shrinks to fit its tile (`container-type: inline-size`, `min(1em, 17cqi)`),
+  which fixes Budgeting's broken figures. A tile whose answer is words ("None recorded") sets them at h3.
+- Reveals are on CARDS ONLY, never on a panel: a transform makes an element the containing block for
+  fixed-position descendants, and a panel may hold a fixed overlay. Scroll-driven (`animation-timeline:
+  view()`), so the compositor runs them; a browser without scroll timelines shows the card as it is.
+- The spotlight and the deeper shadow are layers of their own (`::after`, `::before`) whose OPACITY
+  changes, so a hovered poster animates transform and opacity only — never a shadow repaint.
+- The shimmer is a band in a `::after` of the primary button (navy `.button`, the sidebar's + New Project,
+  the gold pill), which takes `overflow: hidden` to clip it; ghost, danger and secondary buttons, and any
+  disabled one, have none.
+- The celebration is on approving a LOOK only (`Review` in `LookReviewDesk.tsx`, which both the
+  production's Looks tab and the portals render), decorative and hidden from screen readers: the pill's
+  "Approved" and the round's line already say what happened.
+- The page's entrance fills BACKWARDS only: a rise that filled both ways stayed in effect on the page for
+  as long as it lived (the mutation run below showed what that looks like to `getAnimations()`).
+- The celebration's test opens the review by its address (`?character=` and `?look=`, the page's documented
+  way in). Its first version chose from the lists right after load and timed out twice: the trace shows the
+  click landing and the navigation's request answering, and the page not moving on. `looks.spec.ts`, which
+  chooses from the lists after reading their counts, passed in the same run; choosing is its subject, the
+  celebration is this one's.
+- Under reduced motion every piece is TURNED OFF, not merely shortened (`ux.css` already caps durations):
+  `animation: none`, hovered posters do not move, the shimmer layer is not displayed, the rolling column is
+  not drawn, `@view-transition` is `none`, the celebration is not displayed.
+
+**Mutation check** (the rule that matters most here: reduced motion really turns the motion off).
+In one Playwright run (`scratchpad/pvx/e2e-2-mutation.log`, `4 failed`, `2 passed (1.3m)`), two
+mutants at once, each guarded by different tests: the block's reduced-motion rules deleted from
+`app/look.css` (25 lines), and the two new entries deleted from the toast host's list of writes that are
+not a person's save (`components/Toast.tsx`). Both files were then restored with `git checkout --` and
+`git status` showed neither changed. The two tests with motion allowed stayed green.
+
+| broken on purpose | what went red, quoted |
+|---|---|
+| the reduced-motion rules gone | `cinematic.spec.ts:101` — `+ "body": "look-rise"`, `+ "head": "look-rise"`, `+ "shimmer": "block"` where `none` was expected; `cinematic.spec.ts:122` (reduced motion) — `+ "display": "block"` where `"none"` was expected for the celebration; and the existing `accessibility.spec.ts:127` — `Error: /designer` … `+ "look-rise", "look-rise", "look-rise"` where `Array []` was expected: `ux.css`'s cap ends the animations, but a finished one that fills stays on the page, so only turning the motion off passes |
+| the two toast exclusions gone | `no-toast-for-own-writes.spec.ts:23` — `+ "Saved", "Saved", "Saved"` where `Array []` was expected |
+
+**Not in preview36, not built.** The cinematic layer is not in preview36: it is the user's own request
+(23 Nov), built within their rules. Nothing else beyond the design was added.
+
+**Changes to Ritik's areas, for his review.**
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` for the what's-new lines
+  (one line: the `WHATS_NEW` string).
+- Scene Studio: no file of it touched. It inherits the page-entrance rise from the shared CSS (its page
+  head and body rise 10px over 200ms on mount), and nothing else; it carries no guide.
+
+**Shared surfaces touched.**
+
+- `app/look.css` — the Prompt 17 guide-band rules removed (moved), and one block appended: the guide, the
+  connected pieces, the record pages and desk, the cinematic layer, its reduced-motion rules; families
+  `tally`, `clap` and `cheer` registered in the block's own `@prefix` line.
+- `app/parity.css` — the guide's rules and the connected pieces' rules moved out (a comment in each place
+  says where to). `app/ux.css` — `.pageshell__next` and `.cmdk` moved out.
+- `components/SectionGuide.tsx` — the band's markup: no kicker, no steps; the line and the tiles' icons.
+  `lib/section-banners.ts` — each tile names a Fluent icon instead of an emoji (captions unchanged).
+- `components/PageSkeleton.tsx` — the clapperboard (same test id, same "Reading …" status).
+- `components/LookReviewDesk.tsx` — the celebration after an approval is kept (new `components/Cheer.tsx`).
+- KPI figures wrapped in the new `components/Tally.tsx` (their text unchanged): `app/designer/page.tsx`,
+  `components/BudgetOverview.tsx`, `HierarchyLooks.tsx`, `Sections.tsx`, `TailorRequestsInbox.tsx`,
+  `TailorShell.tsx`.
+- `components/Toast.tsx` — two writes added to its list of writes that are not a person's save.
+- Tests: `section-banners.spec.ts` and `themes.spec.ts` (the guide's line instead of its three steps, and
+  the steps in the Help panel); new `cinematic.spec.ts` and `no-toast-for-own-writes.spec.ts`.
+- `docs/whats-new.md` — seven lines.
+
+**Found and fixed: "Saved" on every page.** Most before shots carried a "Saved" toast with nothing saved.
+A failed test's trace showed why: opening a record posts it to your recent items (`POST /api/me/recent`,
+`RecordVisit`) and the helper notes the sections it has greeted you on (`PUT /api/me/preferences/ask.seen`),
+and the toast host says "Saved" for every successful write not on its list of writes that are not a
+person's save — which neither was. Both are now on the list (`components/Toast.tsx`, its documented
+mechanism), and `no-toast-for-own-writes.spec.ts` records every toast while a production is opened and
+expects none (its mutation is in the table above).
+
+**Found, not fixed.**
+
+- **Typewriter type is left in Scene Studio's own family** (`sheet-bar`, "CONTACT SHEET 14 scenes"), which
+  Mood board ("NEW BOARD", "BOARDS 2 boards") and Merchandise ("NEW COLLECTION") reuse, and in Mood board's
+  "Customize" pills and "2 of 2 images available". Restyling `sheet-bar` would restyle Scene Studio.
+- **A character's Overview repeats its hero**: a "← Roster / <name> / Scenes · Speaking · Costumes" card
+  sits under a hero that already names the character and counts its scenes and costumes. Only its
+  Speaking count is new there.
+- **A workshop's page has "‹ Back to Tailor Network"** under a breadcrumb whose Back does the same.
+- **Designer House shows "Prepare a proposal" twice on one screen** — the gold pill in the Menu bar and a
+  navy button beside the tabs — and its Recent activity lists every record, about 35 rows, with dates in
+  the monospaced face.
+- **The palette is reached by ⌘K and the Menu bar's Search only**; the next-step pill and chips now read as
+  buttons, which is right, but `NextStepBar`'s arrow is a line icon while the look's other arrows are
+  text (→). Cosmetic.
+- **`/measurements/specs/[id]` is over the 250 kB route budget**: 256.3 kB on `main` (`47c45891`, built
+  here) and 256.2 kB on this branch. It is the body specification page, techcodie's area; this pass changes
+  no route by more than 0.3 kB.
+
+**Runs** — every line copied from its runner in this session; the e2e runs one at a time under the shared
+lock, a red run's `test-results/` copied beside its log before anything re-ran.
+
+```
+pnpm --filter @costume/web typecheck        (after each part; tsc --noEmit, no output)
+pnpm typecheck (root, at the end)
+ Tasks:    9 successful, 9 total
+apps/web playwright, e2e-1 (the tree at ce5930e1 — b0f780a6's two CSS lines were committed while it built — 30 files: no-hardcoded-colour class-prefixes-are-registered
+         breakpoints-are-the-chosen-four tokens-mirror-the-stylesheet fluent-icons help-guides-current
+         no-model-claims accessibility no-page-scrolls-sideways section-banners themes cinematic
+         command-palette palette-search connected-rails needs-you activity-feed one-way-facts looks portals
+         designer-home budget-overview sections tailor-desk tailor-board tailor-filters tailor-profile
+         tailor-sends ask research)
+  2 failed
+    tests/cinematic.spec.ts:122:5 › the cinematic layer › approving a look bursts one short celebration, which clears itself
+    tests/cinematic.spec.ts:122:5 › the cinematic layer › approving a look draws no celebration under reduced motion
+  114 passed (8.4m)
+         the two failures: the spec's own race (it chose from the lists right after load; see Decisions) —
+         now opened by the review's address; evidence in scratchpad/pvx/e2e-1-cheer-failure/
+apps/web playwright, e2e-2 (the two mutants applied; see Mutation check): cinematic no-toast-for-own-writes
+         accessibility:127
+  4 failed
+  2 passed (1.3m)
+apps/web playwright, e2e-3 (1cbbf1ad, with this section, the what's-new lines and the regenerated guides on disk): cinematic ×4, no-toast-for-own-writes ×1,
+         class-prefixes-are-registered ×2, no-hardcoded-colour ×2, breakpoints-are-the-chosen-four ×2,
+         help-guides-current ×1, accessibility ×4 (axe in both themes, tooltips, reduced motion),
+         no-page-scrolls-sideways ×1, section-banners ×1, themes ×7, tailor-compare ×2, tailor-profile ×17
+  44 passed (2.7m)
+pnpm perf:budget -- --dist .next-e2e --url http://localhost:3532   (e2e-3's build, `next start`, under the lock)
+  JavaScript per route (gzipped, kB of 1,000 bytes), budget 250 kB — 208 routes
+    largest  /measurements/specs/[id] 256.2 kB
+    median   176.4 kB
+    over budget: 1
+  Sign-in LCP on throttled 4G, budget 2500 ms — 3 loads: 1844 ms, 1824 ms, 1828 ms
+    median 1828 ms, LCP element: h1.gate__title
+         (no API and no fake poster server were running, so the reel plays and the title is the LCP element)
+main (47c45891) built into .next-base in a scratch worktree, each route compared by the perf-budget method
+  routes: 208; change per route: min -0.1 kB, max 0.3 kB
+  over 250 kB on A: 1; on B: 1
+    /measurements/specs/[id]  256.3 → 256.2 kB
+```
+
+**Not run on this branch** (the user's build-first decision; the lead runs everything once after
+integrating): the full web suite, the body suite (no body file changed), the API, db, parser and llm
+suites (the one API change is the regenerated guides string, which `help-guides-current` checks), the
+visual tour, `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).
