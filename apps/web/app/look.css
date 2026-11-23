@@ -2007,6 +2007,14 @@ main.main { view-transition-name: look-page; }
 .sizes-head__title .sizes-head__chip { letter-spacing: .04em; text-transform: none; border-radius: var(--radius-pill); padding: 2px 9px; }
 .sizes-head__text .sizes-head__lead { display: block; margin-top: 3px; font-size: 11.5px; color: var(--ink-label); }
 
+/* ── Size Universe (preview36 `size-universe`: its one card — the globe, the title, one line) ── */
+.suv__hero {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 56px 24px 52px; text-align: center;
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel);
+}
+.suv__hero-title { margin: 8px 0 0; font: 600 28px/1.2 var(--font-serif); color: var(--ink-secondary); }
+.suv__hero-line { max-width: 52ch; margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-body); }
+
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
