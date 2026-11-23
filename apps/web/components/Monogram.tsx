@@ -9,7 +9,8 @@
 import { MONOGRAM } from '../lib/tokens';
 
 export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  // A word in brackets is a note on the name, not part of it: "Kabir Sen (demo)" is KS, never "K(".
+  const words = name.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w) && !/^\(.*\)$/.test(w));
   const first = words[0]?.[0] ?? '?';
   const second = words.length > 1 ? (words[words.length - 1]?.[0] ?? '') : (words[0]?.[1] ?? '');
   return `${first}${second}`.toUpperCase();
