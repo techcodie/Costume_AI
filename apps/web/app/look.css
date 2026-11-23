@@ -1919,7 +1919,12 @@ main.main { view-transition-name: look-page; }
 button.stucomm__action { cursor: pointer; }
 .stucomm__action.is-on { color: var(--highlight-ink); }
 .stucomm__comments { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px 12px; list-style: none; border-left: 3px solid var(--rule); background: var(--inset); border-radius: 0 8px 8px 0; font-size: 12.5px; }
-.stucomm__composer textarea { width: 100%; }
+.stucomm__composer textarea { width: 100%; min-height: 0; }
+.stucomm__opener {
+  width: 100%; padding: 14px 18px; border: 1px dashed var(--rule); border-radius: 14px; background: var(--surface);
+  text-align: left; font: 500 13.5px var(--font-sans); color: var(--ink-muted); cursor: pointer;
+}
+.stucomm__opener:hover { border-color: var(--accent); color: var(--accent); }
 
 /* ── Fashion Laws: the library's panel, its tabs and a § row per law (`#sw-laws`, design 9604) ── */
 .stulaw__library { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border: 1px solid var(--rule); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface); }

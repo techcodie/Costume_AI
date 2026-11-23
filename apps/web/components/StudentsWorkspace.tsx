@@ -525,6 +525,8 @@ export function Community(): React.ReactElement {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [discover, setDiscover] = useState<Discover>('recommended');
   const [feed, setFeed] = useState<Feed>('recent');
+  /* The composer is the app's own (preview36's feed has none), so it waits behind one line until asked for. */
+  const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState({ kind: 'discussion', body: '', groupId: '' });
   const [file, setFile] = useState<File | null>(null);
   const [newGroup, setNewGroup] = useState('');
@@ -544,7 +546,7 @@ export function Community(): React.ReactElement {
     if (file !== null) { const up = await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES); if ('error' in up) { setError(up.error); return; } Object.assign(body, up); }
     const r = await fetch('/api/community/posts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) { setError(await errorOf(r, 'Not posted.')); return; }
-    setDraft({ kind: 'discussion', body: '', groupId: '' }); setFile(null); setError(null); await load();
+    setDraft({ kind: 'discussion', body: '', groupId: '' }); setFile(null); setError(null); setComposing(false); await load();
   };
   const act = async (url: string, method = 'POST', payload?: unknown): Promise<void> => {
     const r = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
@@ -597,8 +599,13 @@ export function Community(): React.ReactElement {
             ))}
           </div>
         </div>
+        {!composing ? (
+          <button type="button" className="stucomm__opener" data-testid="community-compose" onClick={() => setComposing(true)}>
+            Share work, ask the class, start a discussion
+          </button>
+        ) : (
         <div className="stucomm__post stucomm__composer" data-testid="community-composer">
-          <textarea className="phx__input" rows={3} maxLength={4000} placeholder="Share work, ask the class, start a discussion" aria-label="Post" value={draft.body}
+          <textarea className="phx__input" rows={3} maxLength={4000} placeholder="Share work, ask the class, start a discussion" aria-label="Post" value={draft.body} autoFocus
             data-testid="community-body" onChange={(e) => setDraft((d) => ({ ...d, body: e.target.value }))} />
           <div className="tlib__form-row">
             <select className="pid__select" aria-label="Kind" value={draft.kind} data-testid="community-kind" onChange={(e) => setDraft((d) => ({ ...d, kind: e.target.value }))}>
@@ -608,10 +615,12 @@ export function Community(): React.ReactElement {
               <option value="">Everyone</option>{(groups ?? []).filter((g) => g.joined).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
             <input type="file" accept={IMAGE_TYPES.join(',')} aria-label="Image" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <button type="button" className="button button--ghost button--sm" data-testid="community-compose-cancel" onClick={() => setComposing(false)}>Cancel</button>
             <button type="button" className="button button--primary button--sm" data-testid="community-post" onClick={() => { void post(); }}>Post</button>
           </div>
           {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
         </div>
+        )}
         {posts === null ? <p className="tprof__muted" aria-busy="true">Loading…</p> : shown.length === 0 ? (
           <p className="stu__empty" data-testid="community-empty">{feed === 'hot' ? 'Nothing has been liked or answered in the last two weeks.' : 'No posts yet.'}</p>
         ) : (

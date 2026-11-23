@@ -130,6 +130,8 @@ test('community: a group counts its members; a post takes a like and a comment',
   await expect(group).toHaveCount(1);
   const gid = await group.getAttribute('data-group');
   await expect(page.getByTestId(`group-members-${gid}`)).toHaveText('1 member');
+  // The composer waits behind one line (preview36's feed draws none).
+  await page.getByTestId('community-compose').click();
   await page.getByTestId('community-body').fill('Which interlining for a frock coat?');
   await page.getByTestId('community-kind').selectOption('question');
   await page.getByTestId('community-post').click();
