@@ -1847,7 +1847,8 @@ main.main { view-transition-name: look-page; }
 /* preview36 sets its two dropdowns' words in Manrope (the root layout loads it). */
 .menubar__button { font-family: 'Manrope', var(--font-sans); letter-spacing: .01em; }
 .menubar__more .menubar__button { width: auto; padding: 0 12px; }
-.menubar__button > span:first-child, .menubar__link > span:first-child { min-width: 0; overflow: hidden; text-overflow: clip; }
+/* The words never shrink: where a pill is narrow its icon's bubble is cut at the pill's edge, as preview36's are at 1440px. */
+.menubar__button > span:first-child, .menubar__link > span:first-child { flex: 0 0 auto; }
 /* Pointed at, open, or the page you are on: preview36's lit pill (`filter: brightness(1.25)`). */
 .menubar__button:hover, .menubar__dd.is-open .menubar__button, .menubar__link:hover,
 .menubar__dd.is-current .menubar__button, .menubar__link.is-current {
